@@ -16,13 +16,13 @@ import type {
 } from "../herdrOfficeProjection";
 import type { Relation } from "../../../../shared/relations";
 import { terminalColorKey, type TerminalColor } from "../terminalColor";
-import { officeRoomActionCapabilities } from "../officeRoomActions";
+import { townRoomMoveReason } from "./townRoomMovability";
 import type { WorldObject } from "../worldObject";
 import { saveDeskPinOrder, type DeskPins } from "../useDeskPins";
 import { TownChooser } from "./TownChooser";
 import type { TownToast } from "./TownToasts";
-import { townDeskColorTarget, townRoomColorKey } from "./townModel";
-import { saveRoomSpots } from "./townRoomPins";
+import { townDeskColorTarget } from "./townModel";
+import { roomSpotsByRuntime, saveRoomSpots } from "./townRoomPins";
 import type { TownRoomPlacement } from "./townRoomPlace";
 import { townMoveMenu, type TownMoveFlow } from "./townMoveMenu";
 import { townPinnedReorder, townRoomPinnedSeats } from "./townPinOrder";
@@ -30,13 +30,15 @@ import {
   requestAgentMove,
   requestDeskMove,
   requestDeskReorder,
-  requestRoomOrder,
+  requestBuildingRoomOrder,
   townMoveNotice,
   townMoveResult,
   type TownMoveOutcome,
   type TownMoveResult,
 } from "./townMoves";
 import { townTeamActions } from "./townTeamActions";
+import { needsAgentHandoff } from "./townMoveEligibility";
+import { deskAgentAddress, requestAgentHandoff } from "./townRuntimeMove";
 import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 
 /** The confirmation asked before a move closes its room. */
@@ -149,12 +151,26 @@ export function townMoveActions({
     setMovingKey(desk.key);
     toast("ok", `Moving ${desk.displayLabel} to ${room.displayLabel}…`);
     try {
-      const outcome = await requestDeskMove(
-        desk,
-        room,
-        allowCloseRoom,
-        inheritsColor(desk),
-      );
+      const outcome = needsAgentHandoff(desk, room)
+        ? await requestAgentHandoff(
+            deskAgentAddress(
+              desk,
+              source?.workspaceRef.nativeId ?? "",
+              office.roomRoster
+                .filter(
+                  (r) =>
+                    r.workspaceRef.connectionId === desk.tabRef.connectionId,
+                )
+                .map((r) => r.workspaceRef.nativeId),
+            ),
+            room,
+          )
+        : await requestDeskMove(
+            desk,
+            room,
+            allowCloseRoom,
+            inheritsColor(desk),
+          );
       const result = reportMove(
         desk.displayLabel,
         outcome,
@@ -277,11 +293,9 @@ export function townMoveActions({
       setMovingKey(null);
     }
   };
-  /** Whether a room's host can change its rooms now, as renaming needs. */
-  const canMoveRoom = (roomKey: string) => {
-    const room = roomForKey(roomKey);
-    return Boolean(room && officeRoomActionCapabilities(world, room).rename);
-  };
+  const moveReason = (roomKey: string) =>
+    townRoomMoveReason(world, roomForKey(roomKey));
+  const canMoveRoom = (roomKey: string) => moveReason(roomKey) === null;
   /**
    * Save where a building's rooms stand (World keeps the spots, so a reload
    * and every device show them), then put Herdr's workspace order in their
@@ -295,38 +309,53 @@ export function townMoveActions({
     const room = roomForKey(roomKey);
     if (!room || movingKey) return "returned";
     const label = what ?? room.displayLabel;
-    if (!canMoveRoom(roomKey)) {
-      toast("error", `${label} not moved: this host cannot change rooms now.`);
-      return "returned";
-    }
     const rooms = placement.order.map(roomForKey);
     if (rooms.some((other) => !other)) {
       toast("error", `${label} not moved: the building changed.`);
       return "returned";
     }
-    const spots = Object.fromEntries(
-      [...placement.spots].map(([key, spot]) => [
-        townRoomColorKey(roomForKey(key)!),
-        spot,
-      ]),
+    // The first room can be fixed, or a core app space. Check every changed
+    // spot instead; collision placement must never displace a fixed room.
+    const refused = [...placement.spots].find(([key, spot]) => {
+      const before = placement.before.get(key);
+      return (
+        (!before || before.x !== spot.x || before.y !== spot.y) &&
+        !canMoveRoom(key)
+      );
+    });
+    if (refused) {
+      const key = refused[0];
+      toast(
+        "error",
+        `${label} not moved: ${roomForKey(key)!.displayLabel}: ${moveReason(key)}.`,
+      );
+      return "returned";
+    }
+    // A building per host can hold several runtimes' rooms: each runtime
+    // keeps its own spots and workspace order.
+    const spots = roomSpotsByRuntime(
+      [...placement.spots].map(([key, spot]) => [roomForKey(key)!, spot]),
     );
     setMovingKey(room.key);
     try {
-      const conflict = await saveRoomSpots(
-        room.workspaceRef.connectionId,
-        spots,
-      );
+      const conflict = await saveRoomSpots(spots);
       if (conflict) {
         toast("error", `${label} not moved: ${conflict}`);
         return "returned";
       }
-      const outcome = await requestRoomOrder(rooms as OfficeRoom[]).catch(
-        (cause: unknown) => ({
-          status: "refused" as const,
-          reason: "failed",
-          message: String(cause),
-        }),
-      );
+      // herdr-core keeps no workspace order: its rooms keep their spots.
+      const outcome = await requestBuildingRoomOrder(
+        rooms as OfficeRoom[],
+        (each) =>
+          canMoveRoom(each.key) &&
+          world.hosts.find(
+            (host) => host.connectionId === each.workspaceRef.connectionId,
+          )?.connection.runtime !== "herdr-core",
+      ).catch((cause: unknown) => ({
+        status: "refused" as const,
+        reason: "failed",
+        message: String(cause),
+      }));
       if (DEVTOOLS) trace.record("move", { label, status: outcome.status });
       if (outcome.status !== "moved")
         toast(
@@ -388,6 +417,17 @@ export function townMoveActions({
     roomMoves: {
       onPlaceRooms: runRoomPlace,
       canMoveRoom,
+      onRoomsStayed: (keys: readonly string[]) => {
+        toast(
+          "ok",
+          `Stayed in place: ${keys
+            .map(
+              (key) =>
+                `“${roomForKey(key)?.displayLabel ?? "Room"}” (${moveReason(key) ?? "the room cannot move now"})`,
+            )
+            .join("; ")}.`,
+        );
+      },
       onRoomsTidied: (
         hostLabel: string,
         undo: (() => Promise<TownMoveResult>) | null,

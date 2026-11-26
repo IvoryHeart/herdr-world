@@ -20,7 +20,7 @@ export type OutboxMessage = {
 };
 
 /** How long a sent message may take to show in the transcript. */
-export const OUTBOX_TIMEOUT_MS = 90_000;
+const OUTBOX_TIMEOUT_MS = 90_000;
 
 let counter = 0;
 
@@ -47,7 +47,7 @@ function isUserMessage(entry: HistoryEntry) {
 }
 
 /** Whitespace as the transcript may rewrite it: runs folded, ends trimmed. */
-export function normalizedMessageText(text: string) {
+function normalizedMessageText(text: string) {
   return text.replace(/\s+/g, " ").trim();
 }
 
@@ -123,6 +123,7 @@ const outboxes = new Map<string, readonly OutboxMessage[]>();
 const outboxListeners = new Set<() => void>();
 const NO_MESSAGES: readonly OutboxMessage[] = [];
 /** The most messages kept for one pane; the oldest go first. */
+/** @internal — regression-test seam. */
 export const OUTBOX_LIMIT = 50;
 
 export function readOutbox(key: string): readonly OutboxMessage[] {

@@ -9,7 +9,9 @@
 
 - Preserve generated third-party dependency copyright emails during privacy
   checks, exempting only the root licence artifact's email rule. Keep all other
-  privacy rules active and use a synthetic path in the pane-chat fixture.
+  privacy rules active and use a synthetic path in the pane-chat fixture. Scope
+  the approved immutable upstream synthetic-path exception to its exact commit,
+  blob, file, line and home-path rule; keep metadata checks active.
 
 - Let Ranger use workspaces it creates in the current chat and turn, and run fixed
   tasks over still-open original workspaces with restart and omission notices.

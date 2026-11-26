@@ -14,6 +14,7 @@
 - `server/src/agent/session-history.ts`
 - `server/src/herdr/task-summary.ts`
 - `server/src/herdr-core/history.ts`
+- `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
 - `web/src/components/AgentHistoryChat.tsx`
 - `web/src/components/HistoryTerminalComposer.tsx`
 

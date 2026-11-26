@@ -14,6 +14,7 @@ import {
   townPlaceLots,
   type TownColumnSpan,
 } from "./townLots";
+import { townRoomColumnsFor } from "./townShape";
 
 /** A room's top-left in its building: tiles from the building's corner. */
 export type TownRoomSpot = { x: number; y: number };
@@ -86,9 +87,12 @@ export function townStackRooms<R extends { w: number; h: number }>(
  * Place rooms (in workspace order) at their spots, each clear of the rooms
  * placed before it: a room that would overlap moves down until it is clear.
  * The `first` rooms (the one just dropped) keep their spots; the others go
- * in reading order of their spots. A room without a spot (one opened since)
- * takes the first free place, reading from the top, within the width the
- * placed rooms already take, or else below them.
+ * in reading order of their spots. A room without a spot (one opened since,
+ * or one of another runtime's building merged in) takes the first free
+ * place, reading from the top, within the width the placed rooms take or
+ * the width all rooms would take stacked in `columns` columns, whichever is
+ * wider, or else below them. So a few saved rooms never narrow the
+ * building to their own width (#1188).
  */
 export function townArrangeRooms<
   R extends { key: string; w: number; h: number },
@@ -96,7 +100,10 @@ export function townArrangeRooms<
   rooms: readonly R[],
   spots: TownRoomSpots,
   first: readonly string[] = [],
+  columns = 1,
 ): Map<string, TownRoomSpot> {
+  const fill =
+    townStackRooms(rooms, columns, () => undefined, ROOM_TOP).width - GAP;
   const placed: Box[] = [];
   const out = new Map<string, TownRoomSpot>();
   const put = (room: R, x: number, y: number) => {
@@ -132,7 +139,7 @@ export function townArrangeRooms<
   }
   for (const room of rooms) {
     if (spots.has(room.key)) continue;
-    const right = Math.max(0, ...placed.map((box) => box.x + box.w));
+    const right = Math.max(fill, ...placed.map((box) => box.x + box.w));
     const xs = [GAP, ...placed.map((box) => box.x + box.w + GAP)];
     const ys = [ROOM_TOP, ...placed.map((box) => box.y + box.h + GAP)];
     const free = ys
@@ -183,6 +190,8 @@ export function townReadingOrder(
 /** Where a building's rooms would stand after a move, and what it changes. */
 export type TownRoomPlacement = {
   hostKey: string;
+  /** Spots before this placement, for checking every room that changes. */
+  before: TownRoomSpots;
   /** Every room of the building: its spot, tiles from the building's corner. */
   spots: Map<string, TownRoomSpot>;
   /** The building's rooms in reading order, which Herdr's order follows. */
@@ -204,12 +213,14 @@ const spotOf = (
  * once the spots are saved: the moved rooms first, the others moving down
  * out of their way, the building's floor fitted to its rooms, and the
  * buildings placed on their streets again. Null when a room is not in that
- * host's building.
+ * host's building. Rooms rejected by `canMove` reserve their current spots
+ * first and never make way for another room.
  */
 export function townRoomPlacement(
   layout: TownLayout,
   hostKey: string,
   moves: ReadonlyMap<string, TownRoomSpot>,
+  canMove: (key: string) => boolean = () => true,
 ): TownRoomPlacement | null {
   const index = layout.buildings.findIndex((b) => b.hostKey === hostKey);
   const building = layout.buildings[index];
@@ -223,10 +234,13 @@ export function townRoomPlacement(
   const current = new Map(
     building.rooms.map((room) => [room.key, spotOf(room, building)]),
   );
+  // Fixed rooms reserve their spots before moved rooms and those making way.
+  const fixed = building.rooms.filter((room) => !canMove(room.key));
+  const allowed = [...moves].filter(([key]) => canMove(key));
   const spots = townArrangeRooms(
     building.rooms,
-    new Map([...current, ...moves]),
-    [...moves.keys()],
+    new Map([...current, ...allowed]),
+    [...fixed.map((room) => room.key), ...allowed.map(([key]) => key)],
   );
   const { spans, width } = townRoomSpans(building.rooms, spots);
   const floors = layout.buildings.map((b, i) =>
@@ -253,6 +267,7 @@ export function townRoomPlacement(
   });
   return {
     hostKey,
+    before: current,
     spots,
     order: townReadingOrder(spots),
     rooms,
@@ -285,12 +300,13 @@ export function townBuildingSpots(
 export function townRoomTidy(
   layout: TownLayout,
   hostKey: string,
+  canMove: (key: string) => boolean = () => true,
 ): TownRoomPlacement | null {
   const building = layout.buildings.find((b) => b.hostKey === hostKey);
   if (!building) return null;
   const { positions } = townStackRooms(
     building.rooms,
-    layout.shape.roomColumns,
+    townRoomColumnsFor(building.rooms, layout.shape),
     () => undefined,
     ROOM_TOP,
   );
@@ -303,6 +319,7 @@ export function townRoomTidy(
         { x: positions[index]!.rx, y: positions[index]!.ry },
       ]),
     ),
+    canMove,
   );
 }
 
@@ -315,6 +332,7 @@ export function townRoomRestore(
   layout: TownLayout,
   hostKey: string,
   spots: TownRoomSpots,
+  canMove: (key: string) => boolean = () => true,
 ): TownRoomPlacement | null {
   const building = layout.buildings.find((b) => b.hostKey === hostKey);
   if (!building) return null;
@@ -327,6 +345,7 @@ export function townRoomRestore(
         .filter((key) => present.has(key))
         .map((key) => [key, spots.get(key)!]),
     ),
+    canMove,
   );
 }
 
@@ -358,13 +377,15 @@ export function townRoomSwap(
   layout: TownLayout,
   roomKey: string,
   step: -1 | 1,
+  canMove: (key: string) => boolean = () => true,
 ): TownRoomPlacement | null {
   const building = layout.buildings.find((b) =>
     b.rooms.some((room) => room.key === roomKey),
   );
   const room = building?.rooms.find((r) => r.key === roomKey);
   const other = townRoomNeighbor(layout, roomKey, step);
-  if (!building || !room || !other) return null;
+  if (!building || !room || !other || !canMove(room.key) || !canMove(other.key))
+    return null;
   return townRoomPlacement(
     layout,
     building.hostKey,
@@ -372,6 +393,7 @@ export function townRoomSwap(
       [room.key, spotOf(other, building)],
       [other.key, spotOf(room, building)],
     ]),
+    canMove,
   );
 }
 

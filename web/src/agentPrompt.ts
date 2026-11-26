@@ -5,7 +5,7 @@
  * question), answered by moving its ❯ cursor and pressing Enter. `input` is
  * what to type for a choice; `key` the number shown for it, if any.
  */
-export type AgentPromptOption = {
+type AgentPromptOption = {
   key: string;
   label: string;
   input: string;
@@ -25,7 +25,7 @@ export type AgentPromptOption = {
  * One question of several (AskUserQuestion's "← ☐ Color ☐ Fruit ✔ Submit →"
  * line): answered or not, the one shown, and what moves there from it.
  */
-export type AgentPromptTab = {
+type AgentPromptTab = {
   label: string;
   done: boolean;
   current: boolean;

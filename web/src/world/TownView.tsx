@@ -16,7 +16,6 @@ import { useCreationProgress } from "../creationRequests";
 import { isMobileLayout } from "../layoutPreferences";
 import { useSystemBack } from "../systemBack";
 import { useTownFinished, withTownFinished } from "./town/townFinished";
-import { WorldSearchResults } from "./WorldSearchResults";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
@@ -33,13 +32,13 @@ import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
 import type { TownQuestMark } from "./town/townQuestPennant";
-import { townDeskColorTarget, townRoomColorKey } from "./town/townModel";
-import { TOWN_HOST_THEMES } from "./town/townPaint";
 import {
-  hostColorKey,
-  resolveTerminal,
-  type TerminalColor,
-} from "./terminalColor";
+  townDeskColorTarget,
+  townHostColorKey,
+  townRoomColorKey,
+} from "./town/townModel";
+import { TOWN_HOST_THEMES } from "./town/townPaint";
+import { resolveTerminal, type TerminalColor } from "./terminalColor";
 import {
   setTerminalColor,
   usePlaceColorChoices,
@@ -425,7 +424,7 @@ export default function TownView({
         host.deterministicSkin.themeIndex % TOWN_HOST_THEMES.length
       ]!;
     return {
-      ...placeChoices(hostColorKey(host.connectionId)),
+      ...placeChoices(townHostColorKey(host)),
       defaultHex: theme.roof,
     };
   };
@@ -765,11 +764,6 @@ export default function TownView({
   return (
     <TownContexts outbox={townSummary.openOutbox} lenses={lenses}>
       {toolbarPortal ? createPortal(toolbar, toolbarPortal) : toolbar}
-      <WorldSearchResults
-        world={world}
-        onSelect={onSelect}
-        {...search.results}
-      />
       {townSummary.window}
       <div
         className={`world-office-shell world-stage-shell town-view-shell`}
@@ -839,6 +833,7 @@ export default function TownView({
               else void onOpenTerminal(peekAgent.nodeId).catch(() => undefined);
             }}
             leaf={peekLeaf}
+            artefacts={peekLeaf && deskReads.artefacts.get(peekLeaf.id)}
             onFiles={
               peekAgent.viewOnly &&
               onOpenInspectorView &&
@@ -850,6 +845,7 @@ export default function TownView({
                   }
                 : null
             }
+            onMove={(deskKey) => setMoveFlow({ step: "room", deskKey })}
             quiet={quiet.text(peekAgent.key)}
             onNext={
               reception.step(peekAgent.key, peek!.anchor) ??
@@ -945,8 +941,8 @@ export default function TownView({
               onReorderDesk: runDeskReorder,
               onDropAgent: runAgentMove,
               ...roomMoves,
-              onBinDrop: (kind, key) =>
-                putTownDropInBin(office, world, kind, key),
+              onBinDrop: (kind, key, stop) =>
+                putTownDropInBin(office, world, kind, key, stop),
               onMoveDesk: (deskKey) => {
                 setPeek(null);
                 setMoveFlow({ step: "room", deskKey });

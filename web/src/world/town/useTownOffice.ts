@@ -10,6 +10,13 @@ import { useRoomPins } from "./townRoomPins";
 import { DEVTOOLS } from "../devtools/flag";
 import { countWorldWork } from "../devtools/renderer";
 import type { WorldObject } from "../worldObject";
+import { useStoreSelector } from "../../store";
+import {
+  createTownBuildings,
+  townBuildingsMode,
+  townRuntimes,
+} from "./townBuildings";
+import { useRuntimeGrouping } from "../runtimeGrouping";
 
 /** Town reveals the first 24 native-order tabs, then 20 more per expansion. */
 export function useTownOffice(world: WorldObject, selectedId: string | null) {
@@ -22,10 +29,6 @@ export function useTownOffice(world: WorldObject, selectedId: string | null) {
   const roomPins = useRoomPins();
   // Preserve the pin-key identity; pinned tabs are admitted first in folded rooms.
   const pinnedTabKeys = Object.keys(deskPins).sort().join("\n");
-  const pinnedTabs = useMemo(
-    () => new Set(pinnedTabKeys ? pinnedTabKeys.split("\n") : []),
-    [pinnedTabKeys],
-  );
   const sequence = useRef(0);
   const [requestedRoom, requestRoom] = useState<{
     roomKey: string;
@@ -75,9 +78,21 @@ export function useTownOffice(world: WorldObject, selectedId: string | null) {
       return next;
     });
   }, []);
+  const runtimes = useStoreSelector(townRuntimes);
+  // Every view of an endpoint reads its anchor's pins (useDeskPins.ts
+  // `anchoredDeskPins`), so a stand-in admits them first in folded rooms.
+  const pinnedTabs = useMemo(
+    () => new Set(pinnedTabKeys ? pinnedTabKeys.split("\n") : []),
+    [pinnedTabKeys],
+  );
+  const buildings = useMemo(() => createTownBuildings(), []);
+  // World's "Group runtimes" setting (runtimeGrouping.ts); the page flag,
+  // read once per mount, compares the two building layouts (townBuildings.ts).
+  const [buildingsFlag] = useState(() => globalThis.location?.search ?? "");
+  const buildingsMode = townBuildingsMode(buildingsFlag, useRuntimeGrouping());
   const observedOffice = useMemo((): HerdrOfficeProjection => {
     if (DEVTOOLS) countWorldWork("office.project");
-    return projectOffice(
+    const office = projectOffice(
       world,
       Date.now(),
       selectedId,
@@ -86,7 +101,11 @@ export function useTownOffice(world: WorldObject, selectedId: string | null) {
       roomFocus?.roomKey ?? null,
       expandedDeskLimits,
     );
+    return buildings(office, runtimes, buildingsMode);
   }, [
+    buildings,
+    runtimes,
+    buildingsMode,
     world,
     selectedId,
     projectOffice,

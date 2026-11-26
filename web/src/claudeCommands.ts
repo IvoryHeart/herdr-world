@@ -12,7 +12,7 @@ export type { AgentCommand };
  * Claude Code's own commands. Its transcript records a session's skills and
  * custom commands, not these.
  */
-export const CLAUDE_BUILTIN_COMMANDS: AgentCommand[] = [
+const CLAUDE_BUILTIN_COMMANDS: AgentCommand[] = [
   { name: "add-dir", description: "Add a working directory" },
   { name: "agents", description: "Manage subagents" },
   { name: "clear", description: "Start a new conversation" },

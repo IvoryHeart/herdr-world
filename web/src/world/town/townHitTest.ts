@@ -11,6 +11,7 @@ import {
   type TownLayout,
 } from "./townLayout";
 import type { TownModel } from "./townModel";
+import { townPlaceAt, type TownPlaceKey } from "./townPlaces";
 
 export type TownHit =
   /** `standing` when the agent was hit away from its seat (lounge, queue, walking). */
@@ -24,7 +25,9 @@ export type TownHit =
   | { kind: "reception"; key: string }
   | { kind: "building"; key: string }
   /** The town center: a tap opens its radial menu. */
-  | { kind: "center" };
+  | { kind: "center" }
+  /** A place's building (townPlaces.ts): a tap opens its window. */
+  | { kind: "place"; key: TownPlaceKey };
 
 export type TownHitContext = {
   layout: TownLayout;
@@ -34,7 +37,8 @@ export type TownHitContext = {
   /** Standing or walking agents only; seated agents are found through their seat. */
   standing: () => Iterable<{
     key: string;
-    hostKey: string;
+    /** The building it stands in (townBuildingOf), not its runtime host. */
+    buildingKey: string;
     x: number;
     y: number;
   }>;
@@ -44,6 +48,8 @@ export type TownHitContext = {
    */
   seated?: (agentKey: string) => boolean;
   zoom: number;
+  /** Whether a place's building opens anything; without it, none does. */
+  places?: (key: TownPlaceKey) => boolean;
 };
 
 export function townBuildingAt(
@@ -80,6 +86,10 @@ export function townHitTest(
 ): TownHit | null {
   if (townCenterContains(context.layout.center, T, x, y))
     return { kind: "center" };
+  if (context.places) {
+    const place = townPlaceAt(context.layout, x, y);
+    if (place && context.places(place)) return { kind: "place", key: place };
+  }
   const building = townBuildingAt(context.layout, x, y);
   if (!building) return null;
   if (context.roofAlpha(building.hostKey) > 0.5)
@@ -87,7 +97,7 @@ export function townHitTest(
   const pad = context.zoom < 0.9 ? 6 : 0;
   if (context.level !== "overview" || context.zoom >= 0.5) {
     const standing = [...context.standing()]
-      .filter((actor) => actor.hostKey === building.hostKey)
+      .filter((actor) => actor.buildingKey === building.hostKey)
       .sort((a, b) => b.y - a.y);
     for (const actor of standing)
       if (
@@ -177,7 +187,8 @@ export function townHitKey(hit: TownHit | null) {
   if (
     hit.kind === "building" ||
     hit.kind === "reception" ||
-    hit.kind === "center"
+    hit.kind === "center" ||
+    hit.kind === "place"
   )
     return null;
   return hit.key;

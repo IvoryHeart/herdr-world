@@ -9,7 +9,7 @@ import {
   parseAgentPrompt,
   parseAgentActivity,
 } from "../agentPrompt";
-export function b64toBytes(b64: string): Uint8Array {
+function b64toBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -65,7 +65,7 @@ export function trimCopiedLinePadding(text: string) {
 }
 
 /** The bottom screen of a terminal, as text, whatever is scrolled into view. */
-export function terminalScreenLines(term: Terminal): string[] {
+function terminalScreenLines(term: Terminal): string[] {
   const buffer = term.buffer.active;
   const lines: string[] = [];
   for (let row = 0; row < term.rows; row++)

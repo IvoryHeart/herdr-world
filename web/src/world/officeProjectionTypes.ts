@@ -23,6 +23,12 @@ export type OfficeAgent = {
   observedGeneration: number;
   roomKey: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   displayLabel: string;
   /** The name Herdr gives the agent (agent.list), when it has one. */
   agentName?: string;
@@ -61,6 +67,12 @@ export type OfficePaneDevice = {
   terminalRef: OfficeQualifiedTarget;
   deskKey: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   roomKey: string;
   displayLabel: string;
   order: number;
@@ -91,6 +103,12 @@ export type OfficeDesk = {
   appearanceStatus?: string;
   key: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   roomKey: string;
   tabRef: OfficeQualifiedTarget;
   terminalSelectionKeys: string[];
@@ -109,8 +127,25 @@ export type OfficeDesk = {
 };
 
 export type OfficeRoom = {
+  /** A live herdr-core room: desks move in through world.core.* or a handoff. */
+  coreOpen?: true;
   key: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
+  /** Town only: its order in a merged building (`order` stays its own). */
+  buildingOrder?: number;
+  /**
+   * Town only, display: the connection its saved spot and colour are read
+   * and saved under, when Town shows it through a second view of the same
+   * Herdr endpoint (townBuildings.ts), so a takeover moves nothing. Never
+   * identity: actions read `workspaceRef`.
+   */
+  placeConnectionId?: string;
   workspaceRef: OfficeQualifiedTarget;
   observedGeneration: number;
   displayLabel: string;
@@ -129,11 +164,24 @@ export type OfficeRoom = {
   deskRenderLimit: number;
   /** Current per-room reveal target; expansion survives closures until Fold. */
   deskFold?: "folded" | "expanded";
+  /**
+   * Town only: the room's runtime ("Herdr TUI", "herdr-core") when its
+   * building holds rooms of more than one runtime (townBuildings.ts).
+   */
+  runtimeTag?: string;
+  /** Town only: the runtime whose icon stands beside the room's name. */
+  runtimeKind?: "herdr" | "herdr-core";
 };
 
 export type OfficeReception = {
   key: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   hostLabel: string;
   stale: boolean;
   waitingAgents: OfficeAgent[];
@@ -146,6 +194,12 @@ export type OfficeRosterEntry = {
   roomKey: string;
   roomLabel: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   hostLabel: string;
   roomPresented: boolean;
   deskPresented: boolean;
@@ -162,6 +216,12 @@ export type OfficeDeskRosterEntry = {
 export type OfficeRoomRosterEntry = {
   key: string;
   hostKey: string;
+  /**
+   * Town only, display: the building it stands in when that is not its own
+   * host's (a machine's later runtime, townBuildings.ts). Never identity:
+   * actions read `hostKey` and the qualified refs.
+   */
+  buildingKey?: string;
   hostLabel: string;
   workspaceRef: OfficeQualifiedTarget;
   observedGeneration: number;

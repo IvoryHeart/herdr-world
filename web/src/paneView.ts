@@ -120,7 +120,3 @@ export function usePaneView(
     paneView(connectionId, paneId),
   );
 }
-
-export function useDefaultPaneView(): PaneView {
-  return useSyncExternalStore(subscribePaneView, defaultPaneView);
-}

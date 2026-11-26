@@ -3,13 +3,14 @@
  * their uploaded paths, which is what the agent gets; the box shows each as
  * `[Image #N]`, as Claude Code does, with a thumbnail above it.
  */
-export type ComposerAttachment = { path: string; name: string; url?: string };
+type ComposerAttachment = { path: string; name: string; url?: string };
 
 const known = new Map<string, ComposerAttachment>();
 /**
  * The most images remembered, most recent last: an older one's thumbnail is
  * released, and its path shows as typed again.
  */
+/** @internal — regression-test seam. */
 export const REMEMBERED_ATTACHMENTS = 50;
 
 function forget(path: string) {

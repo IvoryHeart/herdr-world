@@ -27,6 +27,7 @@ const outputs = {
     object({ hosts: Type.Array(object()), connections: Type.Array(object()) }),
   ]),
   history: Type.Array(object()),
+  "ask ls": Type.Array(object()),
   "result ls": Type.Array(object()),
   "group list": Type.Array(object()),
   result: object({ id: text, task: text, summary: text, status: text }),
@@ -55,6 +56,11 @@ const cli = (
   );
 
 export const cliVerbs = [
+  cli("board element types", {}, "read"),
+  cli("board element list", {}, "read"),
+  cli("board element put", { element: object() }),
+  cli("board element delete", { id: text, rev: Type.Integer({ minimum: 1 }) }),
+  cli("board element read", { id: text }, "read"),
   cli("whoami", {}, "read"),
   cli("ls", {}, "read"),
   cli("usage", {}, "read"),
@@ -71,6 +77,7 @@ export const cliVerbs = [
     { field: "herdr", flag: "--herdr" },
   ]),
   cli("ask", { question: text }, "reconcilable"),
+  cli("ask ls", {}, "read", [], true),
   cli("ask get", { id: text }, "read"),
   cli("ask acknowledge", {
     id: text,

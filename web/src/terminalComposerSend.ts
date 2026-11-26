@@ -33,9 +33,10 @@ const UPLOADED_PATH = /[\\/]herdr-world-uploads-[^\\/\s]+[\\/]/;
  * Claude Code reads a pasted image path into an attachment and drops an
  * Enter that arrives meanwhile, leaving the message unsent.
  */
-export const IMAGE_SETTLE_MS = 400;
+const IMAGE_SETTLE_MS = 400;
 
 /** The text cut around the uploaded image paths in it. */
+/** @internal — regression-test seam. */
 export function uploadedPathPieces(
   text: string,
 ): Array<{ text: string; path: boolean }> {

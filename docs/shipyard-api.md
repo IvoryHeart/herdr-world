@@ -48,7 +48,7 @@ errors appear in responses. Each response is a point-in-time observation.
 
 | Call | Input | Response |
 | --- | --- | --- |
-| `GET /api/world/shipyard` | None | Catalog: `observedAt`, up to eight repository suggestions, `instances`, `limits`. No GitHub refresh. |
+| `GET /api/world/shipyard` | None | Catalog: `observedAt`, the GitHub `repositories` of the projects open in World's rooms and spaces, `projects` (each `{repo, name, rooms}`, `repo` null without a GitHub remote), `pending` (folders still being read), `omitted` (open folders past the bound), `instances`, `limits`. No GitHub refresh. |
 | `GET /api/world/shipyard?repo=example-org/widgets` | One `repo`, github.com `owner/repository` only | Snapshot described below; starts a due bounded read. |
 | `POST /api/world/shipyard/refresh?repo=example-org/widgets` | One `repo`, **no body** | Same snapshot; requests a refresh subject to five-second cooldown. |
 | `POST /api/world/shipyard/cli` | Local CLI only: `{ "command": "list", "params": {} }` or `{ "command": "show", "params": { "repo": "example-org/widgets", "refresh": true } }` | `{ "ok": true, "actor": { "label": "local Shipyard CLI", "verified": false }, "result": <catalog or snapshot> }`. Errors use existing `{ok:false, code, error}`. |
@@ -72,8 +72,14 @@ Catalog example (instance records are the same as the snapshot's):
 {
   "observedAt": 1767484800000,
   "repositories": ["example-org/widgets"],
+  "projects": [
+    { "repo": "example-org/widgets", "name": "widgets", "rooms": 2 },
+    { "repo": null, "name": "scratch-notes", "rooms": 1 }
+  ],
+  "pending": 0,
+  "omitted": 0,
   "instances": { "items": [], "complete": true, "detail": null },
-  "limits": { "repositories": 8, "releases": 50, "tags": 100, "workflows": 100, "commits": 200, "prsPerCommit": 5, "instances": 64, "refreshMs": 60000, "forcedRefreshMs": 5000, "deadlineMs": 60000, "requestMs": 10000, "outputBytes": 4194304, "waitMs": 2000, "instanceLeaseMs": 45000 }
+  "limits": { "repositories": 64, "pipelines": 96, "concurrentReads": 4, "releases": 50, "tags": 100, "workflows": 100, "commits": 200, "prsPerCommit": 5, "instances": 64, "refreshMs": 60000, "forcedRefreshMs": 5000, "deadlineMs": 60000, "requestMs": 10000, "outputBytes": 4194304, "waitMs": 2000, "instanceLeaseMs": 45000 }
 }
 ```
 
@@ -181,22 +187,42 @@ Each source read has a 60-second total deadline, 10 seconds per request and a
 separately read latest stable), 100 tags, 100 head-qualified workflow runs, 200
 comparison commits, five associated PRs per commit, at most 17 external calls
 including authentication. Full release/tag display windows conservatively set `complete` false; workflow
-counts and comparison counts can prove their exact bounded window complete. At most eight repository cache entries and **one** in-flight repository
-refresh exist. Normal reads refresh after 60 seconds; forced reads wait at least
+counts and comparison counts can prove their exact bounded window complete. At most 96 repository cache entries exist and **four** repository
+refreshes run at once; others wait for a slot. When every entry is reading or
+waiting, a new repository is not admitted: it returns `refreshing` with a retry
+hint and is asked again. Normal reads refresh after 60 seconds; forced reads wait at least
 five seconds after an attempt. Requests wait up to two seconds, then return
 `refreshing` and `retryAfterMs`. No background GitHub polling or automatic retry
-runs. If another repository is refreshing, this repository returns its current
-observation and a retry hint. Catalog entries are bounded suggestions, not an
-inventory of every accessible repository. Disabling/changing the GitHub settings
+runs. While a repository waits for a slot it returns its current observation and
+a retry hint. The catalog is the projects open in World, not an inventory of
+every accessible repository: each room or space on a current, non-stale
+connection with a folder (checkout, else its own, else its first terminal's),
+read with read-only `git rev-parse`/`git remote -v` on that connection's host
+(PowerShell on Windows), cached per connection ID, generation and folder for 60
+seconds, at most four at a time with a six-second deadline. The GitHub remote is
+`origin`'s, else the first github.com remote; projects sharing one are one.
+A folder that is not a Git checkout, has no GitHub remote or cannot be read is
+a project with `repo` null, never dropped.
+Folders past 64 are counted in `omitted`, never dropped silently. Cached
+topology of a failed host contributes nothing. Disabling/changing the GitHub settings
 invalidates its cache and fences in-flight results. Credentials stay in gh;
 World stores no new credentials.
 
 ## Local instance registry
 
-Only listeners running this implementation self-report. Each instance writes a
-private 0600 file in `<data directory>/instances`, renews its 45-second lease every
-15 seconds, and removes its own report on graceful stop. A crash leaves a stale
-report after expiry. The stable ID is an opaque hash of the data-folder identity;
+Only listeners running this implementation self-report. The default registry
+is shared by Worlds running as the same user on this machine, independently
+of their data folders:
+
+- Linux: `$XDG_STATE_HOME/herdr-world/instances` when the state directory is
+  absolute, otherwise `~/.local/state/herdr-world/instances`.
+- macOS: `~/Library/Application Support/herdr-world/instances`.
+- Windows: `%LOCALAPPDATA%/herdr-world/instances`, falling back to
+  `~/AppData/Local/herdr-world/instances`.
+
+Each instance writes a private 0600 file in this 0700 directory, renews its
+45-second lease every 15 seconds, and removes its own report on graceful stop.
+A crash leaves a stale report after expiry. The stable ID is an opaque hash of the data-folder identity;
 the generation changes on restart. Source metadata is captured from World's own
 checkout at startup, not an agent's cwd; installed builds know their version and
 World repository, with unknown branch/commit. Filesystem paths, remote URLs,
@@ -205,9 +231,12 @@ and 4 KiB per report; malformed, symlinked, oversized or overflowing entries mar
 the window incomplete. Old stale reports remain display-only until that data
 folder next reports or its registry is removed outside World.
 
-Different isolated data folders are separate by default. To see several local
-previews together, explicitly set `HERDR_WORLD_INSTANCE_REGISTRY_DIR` to the
-**same private directory** for each World process when starting it. There is no
+`HERDR_WORLD_INSTANCE_REGISTRY_DIR` overrides the default with a selected
+**private directory**; Worlds using different registries do not discover one
+another. Data folders, credentials and question storage remain separate. Old
+per-data-folder reports are not imported. An older World that does not publish
+(including 0.3.5) is simply absent, without discovery errors or peer questions;
+existing alert-only notification handling still applies. There is no
 network registration endpoint, port scanning, remote probing, remote host URL
 collection or inference from runtime connections. A fresh record confirms only
 that World recently reported; it does not promise the port still answers.
@@ -240,5 +269,5 @@ it on the asker's own connection.
 Presentation: `web/src/world/shipyard/shipyardModel.test.ts` (view model),
 `shipyardStore.test.ts` (reads, refresh, repository choice),
 `web/src/world/town/townHarbour.test.ts` (lot geometry) and the isolated DOM
-suite `web/src/world/town/TownShipyard.dom.test.ts` (harbour, fold, Releases
+suite `web/src/world/town/TownShipyard.dom.test.ts` (harbour, phone, Releases
 tab, links and refresh).

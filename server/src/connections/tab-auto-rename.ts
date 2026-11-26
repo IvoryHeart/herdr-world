@@ -230,4 +230,3 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
     },
   };
 }
-export type TabAutoRenamer = ReturnType<typeof createTabAutoRenamer>;

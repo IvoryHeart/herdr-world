@@ -28,6 +28,7 @@ function annotationTitle(text: string): string | null {
   const match = text.match(/(?:^|\n)\s*title:\s*("(?:\\.|[^"\\])*")/);
   return match ? cleanTitle(JSON.parse(match[1])) : null;
 }
+/** @internal — regression-test seam. */
 export function readHermesSessionTitle(
   path: string,
   id: string,

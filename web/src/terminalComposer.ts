@@ -463,7 +463,6 @@ export {
   sendTerminalComposerText,
   terminalComposerRequest,
   uploadedPathPieces,
-  IMAGE_SETTLE_MS,
 } from "./terminalComposerSend";
 
 /**
