@@ -94,6 +94,13 @@ does. Report that preparation separately; a clean checkout without these assets
 correctly fails HTTP fixture checks rather than supplying production files.
 High-load measurements retain failures and do not establish quiet timing acceptance.
 
+Named reuse origins require the complete unfiltered CI interval between alias
+and origin. The selector reads up to ten 100-run pages and caches those pages
+within its command; event or branch filters cannot hide an intervening failed
+verdict. Missing endpoints, unreadable/incomplete pages, or shifting page order
+refuse reuse. Main stays held; a PR validates afresh. A changed-tree base update
+also requires fresh applicable validation before squash-main can reuse its proof.
+
 Each combined runner records separate unit, static, security and web outcomes in
 its summary and `unit-evidence-*` artifact, even after another lane fails. Delivery
 requires all four receipts, checks the actual lane verdicts and also requires the

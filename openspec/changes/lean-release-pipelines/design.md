@@ -50,13 +50,20 @@ parts. Reuse carries the original run and attempt through scope outputs to Deliv
 Main validates that named CI origin, its current successful attempt, checkout tree
 and applicable/full proof even outside recent-run discovery; aliases alone never
 authorize a tree. Origin IDs strictly decrease and newer failed tree verdicts remain
-barriers. Legacy proofs still require a discoverable fresh same-tree origin.
+barriers. Resolving an alias reads the unfiltered CI workflow history through
+both alias and origin, including intervening pages, before accepting the older
+proof. At most ten 100-run pages are read, shared within the selection command;
+missing endpoints, unreadable pages, repeated/out-of-order IDs or exhausting
+that budget refuse reuse. A direct origin lookup alone cannot establish the
+absence of a newer failed verdict. Legacy proofs still require a discoverable
+fresh same-tree origin.
 When commit-to-PR association metadata lags the push, discover recent CI runs
 across branches and retain the identical immutable tree and origin requirements.
 A successful unfiltered main CI dispatch can supply exact-tree recovery when PR
 association or origin evidence is unavailable. Neither a held report nor failed
 recovery becomes passing evidence. Real Git-tree and producer/selector subprocess
-fixtures cover the full/base-update/reused/squash path and refused origins; hosted
+fixtures cover unchanged-tree reuse and changed-tree fresh scoped validation
+through base update/squash, off-page failure barriers and refused origins; hosted
 Actions availability and actual recovery remain platform acceptance.
 An independent main-only
 job warms per-model evidence caches for PRs. Its model jobs use four TLC workers

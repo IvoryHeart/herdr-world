@@ -1,4 +1,5 @@
 import { appendFileSync, readFileSync } from "node:fs";
+import { ciRunsBetween } from "./ci-run-history";
 import {
   validationProofFromLog,
   sameValidationSelection,
@@ -331,6 +332,10 @@ export async function treeEvidence(
     selection?: ValidationSelection;
     acceptScoped?: boolean;
     runForId?: (runId: number) => Promise<Run>;
+    runsBetween?: (
+      originId: number,
+      aliasId: number,
+    ) => Promise<Run[] | undefined>;
     onEvidence?: (origin: ValidationOrigin) => void;
   },
 ): Promise<number | undefined> {
@@ -388,6 +393,15 @@ export async function treeEvidence(
         prior.conclusion !== "success"
       )
         return undefined;
+      // A direct origin lookup proves identity, not the absence of intervening
+      // failures. Production reads the unfiltered interval through both
+      // endpoints; an off-page origin without that history must stay held.
+      const interval = options.runsBetween
+        ? await options.runsBetween(prior.id, run.id)
+        : runs.some(({ id }) => id === prior.id)
+          ? runs.filter(({ id }) => id > prior.id && id < run.id)
+          : undefined;
+      if (!interval) return undefined;
       // Validate the named origin itself before considering intervening runs;
       // a different-tree or missing origin cannot expose an unrelated success.
       if (
@@ -405,8 +419,13 @@ export async function treeEvidence(
         return undefined;
       // Keep all intervening verdicts: a newer failed tree must never expose
       // the origin's older success. IDs decrease strictly, bounding the chain.
+      const earlier = new Map(
+        runs.filter(({ id }) => id < run.id).map((run) => [run.id, run]),
+      );
+      for (const candidate of interval) earlier.set(candidate.id, candidate);
+      earlier.set(prior.id, prior);
       return treeEvidence(
-        [prior, ...runs.filter(({ id }) => id < run.id && id !== prior.id)],
+        [...earlier.values()],
         currentRunId,
         tree,
         jobName,
@@ -680,6 +699,22 @@ async function ciRun(repo: string, token: string, id: number): Promise<Run> {
   return run;
 }
 
+function ciHistoryReader(repo: string, token: string) {
+  const pages = new Map<number, Promise<Run[]>>();
+  return (originId: number, aliasId: number) =>
+    ciRunsBetween(originId, aliasId, (page) => {
+      if (!pages.has(page))
+        pages.set(
+          page,
+          githubJson<{ workflow_runs: Run[] }>(
+            `/repos/${repo}/actions/workflows/ci.yml/runs?per_page=100&page=${page}`,
+            token,
+          ).then(({ workflow_runs }) => workflow_runs),
+        );
+      return pages.get(page)!;
+    });
+}
+
 /** Recent CI runs of one PR branch, newest first. */
 async function branchRuns(
   repo: string,
@@ -765,6 +800,7 @@ async function mainPushEvidence(
       acceptScoped: true,
       onEvidence,
       runForId: (id) => ciRun(repo, token, id),
+      runsBetween: ciHistoryReader(repo, token),
     },
   );
 }
@@ -919,6 +955,7 @@ if (import.meta.main) {
               origin = evidence;
             },
             runForId: (id) => ciRun(repo, token, id),
+            runsBetween: ciHistoryReader(repo, token),
           },
         );
         if (reused) reportReuse(repo, reused, tree);

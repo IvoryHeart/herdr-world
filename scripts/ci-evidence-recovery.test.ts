@@ -119,7 +119,11 @@ globalThis.fetch = async input => {
 };`,
     );
     const outputs = join(directory, "outputs");
-    const select = (event: string, sha: string) => {
+    const select = (
+      event: string,
+      sha: string,
+      context: { base?: string; head?: string } = {},
+    ) => {
       writeFileSync(data, JSON.stringify(api));
       writeFileSync(outputs, "");
       const eventFile = join(directory, "event.json");
@@ -146,8 +150,8 @@ globalThis.fetch = async input => {
             REQUIRED_JOB_NAME: "Delivery checks",
             REQUIRED_FULL_STEP: "Run full repository check",
             PR_NUMBER: "42",
-            PR_BASE_SHA: baseUpdate,
-            PR_HEAD_SHA: updatedHead,
+            PR_BASE_SHA: context.base ?? baseUpdate,
+            PR_HEAD_SHA: context.head ?? updatedHead,
             PR_HEAD_REF: "candidate",
             PR_ACTION: "synchronize",
           },
@@ -186,7 +190,13 @@ globalThis.fetch = async input => {
               "WORLD",
               "WEB",
               "BEHAVIORAL",
-            ].map((lane) => [`${lane}_RESULT`, reused ? "skipped" : "success"]),
+            ].map((lane) => [
+              `${lane}_RESULT`,
+              reused ||
+              (plan.mode === "docs" && !["SECURITY", "STATIC"].includes(lane))
+                ? "skipped"
+                : "success",
+            ]),
           ),
         },
       });
@@ -230,7 +240,7 @@ globalThis.fetch = async input => {
           },
           {
             name: "Verify applicable or reused results",
-            conclusion: mode === "reuse" ? "success" : "skipped",
+            conclusion: mode === "full" ? "skipped" : "success",
           },
         ],
       }));
@@ -271,6 +281,14 @@ globalThis.fetch = async input => {
     const recoveryPath =
       "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=30";
     api[recoveryPath] = { workflow_runs: [] };
+    const history =
+      "/repos/example/world/actions/workflows/ci.yml/runs?per_page=100&page=";
+    api[history + "1"] = {
+      workflow_runs: Array.from({ length: 100 }, (_, index) =>
+        run(119 - index),
+      ),
+    };
+    api[history + "2"] = { workflow_runs: [run(10)] };
     const main = select("push", squash);
     expect(main.mode).toBe("reuse");
     expect(JSON.parse(main.origin)).toEqual({ runId: 10, attempt: 1 });
@@ -278,6 +296,29 @@ globalThis.fetch = async input => {
       runId: 10,
       attempt: 1,
     });
+    // The alias is discoverable but both its origin and a newer same-tree
+    // failure sit beyond the first workflow-history page. Fetching just the
+    // origin would incorrectly turn this failed tree green on main.
+    installRun(15, updatedMerge, "", "full");
+    for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+      api[history + "2"] = {
+        workflow_runs: [{ ...run(15), conclusion }, run(10)],
+      };
+      expect(select("push", squash).mode).toBe("hold");
+    }
+    delete api[history + "2"];
+    expect(select("push", squash).mode).toBe("hold");
+    api[history + "2"] = { workflow_runs: [] };
+    expect(select("push", squash).mode).toBe("hold");
+    api[history + "2"] = { workflow_runs: [run(10)] };
+    expect(select("push", squash).mode).toBe("reuse");
+    // A failed unrelated tree is not a verdict on this one.
+    installRun(15, baseUpdate, "", "full");
+    api[history + "2"] = {
+      workflow_runs: [{ ...run(15), conclusion: "failure" }, run(10)],
+    };
+    expect(select("push", squash).mode).toBe("reuse");
+    api[history + "2"] = { workflow_runs: [run(10)] };
     // Every origin failure is a hold, never an old-success fallback.
     const originPath = "/repos/example/world/actions/runs/10";
     for (const altered of [
@@ -327,6 +368,64 @@ globalThis.fetch = async input => {
       workflow_runs: [{ ...run(40), conclusion: "failure" }],
     };
     expect(select("push", squash).mode).toBe("hold");
+    // A real base update that changes the tree requires fresh scoped evidence;
+    // the old full run cannot authorize either the new PR tree or squash main.
+    git("read-tree", `${base}^{tree}`);
+    writeFileSync(join(directory, "base.txt"), "new base input\n");
+    git("add", "base.txt");
+    const changedBase = git(
+      "commit-tree",
+      git("write-tree"),
+      "-p",
+      baseUpdate,
+      "-m",
+      "changed base",
+    );
+    git("read-tree", tree);
+    git("add", "base.txt");
+    const changedTree = git("write-tree");
+    const changedHead = git(
+      "commit-tree",
+      changedTree,
+      "-p",
+      head,
+      "-p",
+      changedBase,
+      "-m",
+      "update changed main",
+    );
+    const changedMerge = git(
+      "commit-tree",
+      changedTree,
+      "-p",
+      changedBase,
+      "-p",
+      changedHead,
+      "-m",
+      "changed tested merge",
+    );
+    const changedSquash = git(
+      "commit-tree",
+      changedTree,
+      "-p",
+      changedBase,
+      "-m",
+      "changed squash",
+    );
+    expect(changedTree).not.toBe(tree);
+    api[branch] = { workflow_runs: [run(20), run(10)] };
+    const scoped = select("pull_request", changedMerge, {
+      base: changedBase,
+      head: changedHead,
+    });
+    expect(scoped.mode).toBe("docs");
+    api[recent] = { workflow_runs: [run(20), run(10)] };
+    expect(select("push", changedSquash).mode).toBe("hold");
+    installRun(60, changedMerge, produce(scoped, "pull_request"), scoped.mode);
+    api[recent] = { workflow_runs: [run(60), run(20), run(10)] };
+    const changedMain = select("push", changedSquash);
+    expect(changedMain.mode).toBe("reuse");
+    expect(JSON.parse(changedMain.origin)).toEqual({ runId: 60, attempt: 1 });
     expect(workflow.jobs["validation-scope"].outputs?.origin).toBe(
       "${{ steps.scope.outputs.origin }}",
     );
