@@ -211,3 +211,66 @@ test("closing a coloured tab keeps the colour's binding while its appearance sta
   expect(kept[0]!.binding.evidence.terminals).toEqual(["terminal-b"]);
   expect(liveBindingCount(database)).toBe(1);
 });
+
+test("a witnessed desk pin keeps its ended binding across close, restart and tab ID reuse", () => {
+  const { database, open } = fresh();
+  const target = {
+    connection_id: "studio",
+    kind: "tab" as const,
+    native_id: "pinned-tab",
+    witness: ["pinned-terminal"],
+    color_key: "studio:tab:pinned-tab",
+  };
+  session(open, [
+    { op: "desk.pin", key: target.color_key, cell: null },
+    { op: "appearance.set", target, fields: {} },
+  ]);
+  expect(liveBindingCount(database)).toBe(2);
+  const after = session(open, [{ op: "tab.close", keys: [target.color_key] }]);
+  expect(after.layout.desk_pins).toEqual({});
+  const kept = closedBindings(database);
+  expect(
+    kept.map((row) => [row.family, row.binding.policy, row.binding.state]),
+  ).toEqual([["desk_pins", "desk-pin", "ended"]]);
+  expect(kept[0]!.binding.evidence.terminals).toEqual(["pinned-terminal"]);
+  expect(kept[0]!.binding.native_id).toBe(target.native_id);
+  session(open, [
+    { op: "appearance.prune", keys: [appearanceKey(target)] },
+    { op: "desk.pin", key: target.color_key, cell: null },
+    {
+      op: "appearance.set",
+      target: { ...target, witness: ["new-terminal"] },
+      fields: {},
+    },
+  ]);
+  expect(closedBindings(database)).toEqual(kept);
+  expect(liveBindingCount(database)).toBe(2);
+});
+
+test("pruning appearance leaves a live desk pin's witness available until the tab closes", () => {
+  const { database, open } = fresh();
+  const target = {
+    connection_id: "studio",
+    kind: "tab" as const,
+    native_id: "empty-tab",
+    witness: ["old-terminal"],
+    color_key: "studio:tab:empty-tab",
+  };
+  session(open, [
+    { op: "desk.pin", key: target.color_key, cell: null },
+    { op: "appearance.set", target, fields: {} },
+  ]);
+  session(open, [{ op: "appearance.prune", keys: [appearanceKey(target)] }]);
+  expect(liveBindingCount(database)).toBe(1);
+  // A rank update after the prune still uses that binding.
+  session(open, [{ op: "desk.rank", key: target.color_key, rank: 2 }]);
+  session(open, [{ op: "tab.close", keys: [target.color_key] }]);
+  const pin = closedBindings(database).find(
+    (row) => row.family === "desk_pins",
+  );
+  expect(pin?.binding).toMatchObject({
+    policy: "desk-pin",
+    state: "ended",
+    evidence: { terminals: ["old-terminal"] },
+  });
+});

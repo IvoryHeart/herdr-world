@@ -35,7 +35,7 @@ World SHALL keep each agent's name, colour, look, status text and placement as f
 
 ### Requirement: Closing hides appearance instead of deleting it
 
-Closing or losing a terminal, or closing a tab, SHALL NOT delete its colour, look, status text or desk pin. The row SHALL move, in its own table, to a closed key that no live key can take, SHALL be hidden from every view, SHALL NOT count toward the layout or appearance limits, and SHALL NOT be trimmed. A reused tab or pane ID SHALL NOT show or overwrite it.
+Closing or losing a terminal, or closing a tab, SHALL NOT delete its colour, look, status text or desk pin. The row SHALL move, in its own table, to a closed key that no live key can take, SHALL be hidden from every view, SHALL NOT count toward the layout or appearance limits, SHALL NOT be trimmed, and SHALL keep its source binding, ended, with its witness. A reused tab or pane ID SHALL NOT show or overwrite it.
 
 #### Scenario: Reused tab ID
 - **WHEN** a tab with a chosen colour closes and a new tab later gets the same native ID

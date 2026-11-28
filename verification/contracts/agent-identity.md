@@ -11,6 +11,13 @@ single writer and derive each reply's agents and terminal-row `agent_id`
 under the snapshot's revision. The requirement is the `world-agent-identity`
 OpenSpec change (`world-identity`, `world-storage`).
 
+The same identity rules cover every entry in `SESSION_AGENTS`. Conversation
+reader metadata normalizes only the runtime's explicitly reported ID or path;
+missing reports stay unknown. The resolver, real-writer conversation-history
+tests and cross-view reload/restart tests iterate all eight supported harness
+fixtures, including ID and path reports. A newly supported harness adds its
+reader metadata and fixture without changing the agent identity rules.
+
 Order: a complete, current listing → ambiguous (a terminal shown twice, or an
 occupant of an unlisted terminal) binds, moves and ends nothing, and every
 agent seated on that connection is unresolved → otherwise a held agent whose
@@ -21,6 +28,12 @@ occupant is a new agent; if exactly one away agent ran its conversation it is
 offered as that agent, never merged → each reply derives live, away,
 unresolved or ended from the stored record and the newest listing, and marks a
 conversation two live agents claim as a conflict for both.
+
+When a write waits, complete observations queue in order per connection;
+only adjacent equal waiting listings fold together. Real-writer deferred-write
+tests retain harness replacements, empty seats and intervening conversations.
+An ambiguous listing leaves the newest view unresolved without discarding the
+observations already waiting to commit.
 
 ## Model and replay
 

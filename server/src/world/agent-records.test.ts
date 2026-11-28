@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { harnessSessionFixtures } from "../agent/testing/harness-session-fixtures";
 import { createAgentsPort } from "../storage/agent-store";
 import type { StorageRequest } from "../storage/world-protocol";
 import { openWorldWriter } from "../storage/world-writer";
@@ -52,6 +54,7 @@ function world() {
     },
   });
   return {
+    database: join(root, "world.sqlite"),
     port,
     observe: (connection: string, panes: Record<string, unknown>[]) =>
       records.observeComplete(connection, 1, panes),
@@ -76,6 +79,83 @@ function world() {
     },
   };
 }
+
+for (const fixture of harnessSessionFixtures)
+  test(`${fixture.harness}: conversation reports by path and ID share history; no report stays unknown`, async () => {
+    const w = world();
+    let id: string;
+    let unknownId: string;
+    try {
+      const known = {
+        ...pane("t1", fixture.reported),
+        agent_session: { kind: "path", value: fixture.path, source: "runtime" },
+      };
+      w.observe("studio", [known, pane("t2", fixture.reported)]);
+      await w.settled();
+      const first = w.port
+        .list()
+        .find((row) => row.seat?.terminal_id === "t1")!;
+      id = first.id;
+      expect(first.harness).toBe(fixture.harness);
+      expect(first.conversation).toBe(`${fixture.harness}/${fixture.id}`);
+      const unknown = w.port
+        .list()
+        .find((row) => row.seat?.terminal_id === "t2")!;
+      unknownId = unknown.id;
+      expect(unknown.conversation).toBeNull();
+      w.observe("studio", [
+        {
+          ...known,
+          agent_session: { kind: "id", value: fixture.id, source: "runtime" },
+        },
+        pane("t2", fixture.reported),
+      ]);
+      await w.settled();
+      expect(w.port.list().find((row) => row.id === id)!.conversation).toBe(
+        `${fixture.harness}/${fixture.id}`,
+      );
+      w.observe("studio", [
+        pane("t1", fixture.reported, "next-session"),
+        pane("t2", fixture.reported),
+      ]);
+      await w.settled();
+      expect(w.port.list().find((row) => row.id === id)!.conversation).toBe(
+        `${fixture.harness}/next-session`,
+      );
+      w.observe("studio", []);
+      await w.settled();
+      expect(w.port.list().find((row) => row.id === id)).toMatchObject({
+        seat: null,
+        ended_at: null,
+      });
+      expect(w.port.list().find((row) => row.id === unknownId)).toBeUndefined();
+    } finally {
+      w.close();
+    }
+    const db = new Database(w.database, { readonly: true });
+    try {
+      const items = db
+        .query(
+          "SELECT item FROM facts WHERE entity_id=? AND field='conversation' ORDER BY item",
+        )
+        .all(id!) as { item: string }[];
+      expect(items.map((row) => row.item)).toEqual(
+        [
+          `${fixture.harness}/${fixture.id}`,
+          `${fixture.harness}/next-session`,
+        ].sort(),
+      );
+      expect(
+        (
+          db
+            .query("SELECT ended_at FROM entities WHERE id=?")
+            .get(unknownId!) as { ended_at: number }
+        ).ended_at,
+      ).toBeGreaterThan(0);
+    } finally {
+      db.close();
+    }
+  });
 
 const pane = (terminal: string, agent?: string, session?: string) => ({
   terminal_id: terminal,

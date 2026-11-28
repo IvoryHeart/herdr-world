@@ -28,7 +28,7 @@ flowchart LR
   end
   subgraph R["Runtime: observed, never stored"]
     T["Terminal on Herdr TUI or herdr-core<br/>foreground pid, folder, tab name"]
-    H["Harness's own record<br/>Claude: sessions/&lt;pid&gt;.json<br/>Codex: held thread lock"]
+    H["Harness's own session report or record<br/>all supported harnesses, section 3"]
   end
   V["Town, Desk, Board, Spaces, CLI"] -- "read and write by agent ID" --> A
   V -- "group places by" --> G
@@ -43,7 +43,13 @@ flowchart LR
 
 ## 1. The agent
 
-An agent is one Claude Code or Codex worker as the user sees it: "reviewer-3".
+An agent is one worker of any harness World supports as the user sees it:
+"reviewer-3". Today `SESSION_AGENTS` in `server/src/agent/chat-harnesses.ts`
+lists Claude Code, Codex, Kimi, Grok, Pi, oh-my-pi, Muse and Antigravity.
+The store, seat resolver and snapshot apply the same rules to every harness;
+adding a supported harness needs its conversation reader and fixture, never
+new agent identity rules. A detected harness without a conversation reader
+still gets a record and a seat, with an unknown conversation.
 Its ID is store-issued (`a-` and eight symbols), immutable and never reused. Its
 name, folder and harness are observed labels and claims, never identity.
 
@@ -104,6 +110,32 @@ name the process's own conversation may set it:
 | Herdr's harness report (`herdr:claude`, `herdr:codex`) | today | — |
 | Launch argument (`--resume`, `codex resume`) | until the process record is read | same |
 | The user's link in Chat | fallback | fallback |
+
+The record and snapshot in tasks 3–6 consume the runtime's own `agent_session`
+report (`kind: id` or `path`); they do not search transcripts or use a title or
+folder to guess a conversation. Task 2 adds the process readers above. The
+session sources for all current conversation readers are:
+
+| Harness (`SESSION_AGENTS` key) | Session identity and where it lives | When no stable ID is reported |
+| --- | --- | --- |
+| Claude Code (`claude`) | Reported ID or `projects/<project>/<id>.jsonl` under the Claude config home. Task 2 also reads `sessions/<pid>.json`, fenced by process start time. | Unknown; no conversation-based resume or same-agent offer. |
+| Codex (`codex`) | Reported thread ID or the UUID in `sessions/<date>/rollout-<time>-<id>.jsonl` under the Codex home. Task 2 also reads the process's held thread lock, excluding sub-agents. | Unknown; no conversation-based resume or same-agent offer. |
+| Kimi (`kimi`) | Reported ID or `<id>/agents/main/wire.jsonl` under `.kimi-code/sessions/<project>/`. | Unknown; no conversation-based resume or same-agent offer. |
+| Grok (`grok`) | Reported ID or the session directory of `chat_history.jsonl` (with `summary.json`) under the Grok home's `sessions/<project>/<id>/`. | Unknown; no conversation-based resume or same-agent offer. |
+| Pi (`pi`) | Reported ID or `<id>.jsonl` / `<time>_<id>.jsonl` under the Pi agent directory's `sessions/<project>/`. | Unknown; no conversation-based resume or same-agent offer. |
+| oh-my-pi (`omp`) | Reported ID or the same filename layout as Pi, under its agent or profile `sessions/` directory; the reader also supports its XDG roots. | Unknown; no conversation-based resume or same-agent offer. |
+| Muse (`muse`) | Reported ID or `<date>/<id>/session.jsonl` under the XDG data home's `muse/sessions/`. | Unknown; no conversation-based resume or same-agent offer. |
+| Antigravity (`agy`) | Reported cascade ID or `<id>.db` under the configured conversations directory (default `.gemini/antigravity-cli/conversations/`). | Unknown; no conversation-based resume or same-agent offer. |
+
+Path layouts are conversation-reader metadata in
+`server/src/agent/harness-session-id.ts`; only a path explicitly reported by the
+runtime is read, with no filesystem discovery. An unrecognised path is unknown.
+Every harness gets the same fallback: the witnessed seat still gives continuity
+while held; a close with nothing known to resume ends that agent. A hand resume
+with a known ID creates a newcomer, with a possible same-agent offer; without
+an ID there is no offer. The choices themselves remain task 9. Resolver,
+conversation-history and cross-view tests run every supported harness fixture;
+a test compares the fixtures and path layouts against `SESSION_AGENTS`.
 
 Each process read is fenced by the process start time, as today. Codex's home
 comes from the lock's own path. Claude's comes from the process's
@@ -249,7 +281,10 @@ saved, so nothing is copied for it.
    `board-store.ts`), never trimmed, and never sent to the views. A desk pin closes
    under a declared `desk-pin` close policy in `world_bindings`, the same as
    `tab-colour`: the runtime's close event confirmed by an absence read, never a
-   listing gap alone. Task 7.3 copies a closed row only to the agent its witness
+   listing gap alone. A pin captures its own binding from the existing tab
+   target on a complete, current observation, even without a chosen colour;
+   if appearance closes first, the live pin keeps that binding until its tab
+   closes. Task 7.3 copies a closed row only to the agent its witness
    proves. An away agent keeps its colour and look like its other fields.
 
 ## 5. One record for every view

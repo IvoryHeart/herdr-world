@@ -10,6 +10,7 @@ import {
 } from "../world/board-store";
 import { boardBindingCaptures } from "../world/board-bindings";
 import type { createBindingWriter } from "./world-bindings";
+import type { SourceBinding } from "../world/binding-types";
 
 const maps = [
   "anchors",
@@ -169,9 +170,10 @@ export function readBoard(db: Database): BoardDocument | null {
   return doc;
 }
 const signature = (doc: BoardDocument) =>
-  JSON.stringify(
+  JSON.stringify([
     boardBindingCaptures(doc).sort((a, b) => a.key.localeCompare(b.key)),
-  );
+    Object.keys(doc.layout.desk_pins).sort(),
+  ]);
 export function writeBoard(
   db: Database,
   next: BoardDocument,
@@ -196,8 +198,50 @@ export function writeBoard(
   for (const id of Object.keys(next.layout.group_interest ?? {}))
     reserve.run(id, id);
   closeRows(db, next, closing);
+  const captures = boardBindingCaptures(next);
+  const deskPins = new Map(
+    Object.entries(next.appearance ?? {})
+      .filter(
+        ([, r]) =>
+          r.kind === "tab" && r.color_key && next.layout.desk_pins[r.color_key],
+      )
+      .map(([key, r]) => [r.color_key!, JSON.stringify(["desk-pin", key])]),
+  );
+  // A tab can outlive all its terminals. Appearance may close first, but
+  // the pin keeps its own binding and witness until the tab's confirmed close.
+  for (const row of db
+    .query(
+      "SELECT r.key AS pin_key,l.key,b.body FROM board_desk_pins r JOIN world_bindings b ON b.id=r.binding_id JOIN world_binding_legacy l ON l.binding_id=b.id",
+    )
+    .all() as { pin_key: string; key: string; body: string }[]) {
+    if (!next.layout.desk_pins[row.pin_key] || deskPins.has(row.pin_key))
+      continue;
+    const {
+      record_id,
+      slot,
+      policy,
+      adapter,
+      instance,
+      kind,
+      native_id,
+      evidence,
+    } = JSON.parse(row.body) as SourceBinding;
+    captures.push({
+      key: row.key,
+      input: {
+        record_id,
+        slot,
+        policy,
+        adapter,
+        instance,
+        kind,
+        native_id,
+        evidence,
+      },
+    });
+    deskPins.set(row.pin_key, row.key);
+  }
   if (!previous || signature(next) !== signature(previous)) {
-    const captures = boardBindingCaptures(next);
     bindings.execute({ type: "legacy", operation: { type: "begin" } }, at);
     for (let i = 0; i < captures.length; i += 64)
       bindings.execute(
@@ -221,7 +265,7 @@ export function writeBoard(
       );
     bindings.execute({ type: "legacy", operation: { type: "finish" } }, at);
   }
-  const captureKeys = new Set(boardBindingCaptures(next).map((c) => c.key));
+  const captureKeys = new Set(captures.map((c) => c.key));
   const bound = new Map(
     (
       db
@@ -261,7 +305,9 @@ export function writeBoard(
             ? JSON.stringify(["interest", key])
             : family === "colors"
               ? colours.get(key)
-              : undefined;
+              : family === "desk_pins"
+                ? deskPins.get(key)
+                : undefined;
       const binding = owned(capture);
       if (
         capture &&

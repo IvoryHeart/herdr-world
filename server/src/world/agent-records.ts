@@ -1,4 +1,5 @@
 import { normalizeAgentName } from "../agent/chat-harnesses";
+import { reportedSessionId } from "../agent/harness-session-id";
 import type { AgentsPort } from "../storage/agent-store";
 import {
   agentObservationAmbiguous,
@@ -23,7 +24,8 @@ const text = (value: unknown) =>
 /**
  * One complete native pane listing as the resolver reads it. A row without
  * a terminal ID cannot witness a seat, so the whole listing is unusable.
- * The conversation is set only from the runtime's own session report.
+ * The conversation is set only from the runtime's own session report, by ID
+ * or by transcript path, for any harness (harness-session-id.ts).
  */
 function agentObservation(
   connectionId: string,
@@ -40,7 +42,7 @@ function agentObservation(
     if (!agent) continue;
     const harness = normalizeAgentName(agent);
     const session = pane.agent_session as Row | undefined;
-    const id = session && session.kind === "id" ? text(session.value) : null;
+    const id = reportedSessionId(harness, session);
     occupants.push({
       terminal_id: terminal,
       harness,

@@ -36,6 +36,8 @@
 - `server/src/storage/world-storage-crash.test.ts`
 - `server/src/storage/agent-store.ts` (`entities` and `facts`; agent facts declared once with their owner)
 - `server/src/storage/agent-store.test.ts`
+- `server/src/storage/world-board.ts`, `server/src/storage/board-closed-rows.test.ts` (closed appearance, colour and desk-pin rows retain ended bindings and witnesses)
+- `server/src/world/board-bindings.ts`, `server/src/world/appearance-observation.ts` (pins and colours capture the existing tab target; live pins retain their witness when appearance closes first)
 - `server/src/storage/`
 - `server/src/config/`
 

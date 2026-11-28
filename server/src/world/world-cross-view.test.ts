@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  harnessSessionFixtures,
+  type HarnessSessionFixture,
+} from "../agent/testing/harness-session-fixtures";
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
 import { runWorldCommand } from "../cli/world";
 import type { CliContext } from "../cli/command";
@@ -105,6 +109,7 @@ type Fixture = {
   catalogue: (GroupingProfile & ConnectionSummary)[];
   core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
+  harness?: HarnessSessionFixture;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -177,7 +182,7 @@ function agentStore(database: string) {
 }
 
 function service(
-  { catalogue, core, rooms }: Fixture = sharedSocket,
+  { catalogue, core, rooms, harness }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
   /** Connections that answer, with their runtime generation. */
@@ -242,7 +247,20 @@ function service(
                   tab_id: `${workspace_id}:t1`,
                   pane_id: `${workspace_id}:p1`,
                   terminal_id: `${id}-${workspace_id}`,
-                  agent: "claude",
+                  agent: harness?.reported ?? "claude",
+                  ...(harness
+                    ? {
+                        agent_session: {
+                          kind: core.some((row) => row.id === id)
+                            ? "path"
+                            : "id",
+                          value: core.some((row) => row.id === id)
+                            ? harness.path
+                            : harness.id,
+                          source: `runtime:${harness.harness}`,
+                        },
+                      }
+                    : {}),
                   agent_status: "idle",
                 }));
                 return {
@@ -713,82 +731,95 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
 
 // Fact 2. agents (world-agent-identity task 6.1): one record per agent, in
 // the same reply and revision as the terminal rows it sits in.
-test("agents: one World record per agent across both runtimes, a reload and a service restart", async () => {
-  const database = join(root, "world.sqlite");
-  type Reply = {
-    revision: number;
-    agents?: {
-      agent_id: string;
-      state: string;
-      name: string | null;
-      seat: { connection_id: string; terminal_id: string } | null;
-    }[];
-    connections: {
-      connection_id: string;
-      snapshot?: { panes: Record<string, unknown>[] };
-    }[];
-  };
-  const look = (reply: Reply) =>
-    Object.fromEntries(
-      (reply.agents ?? []).map((agent) => [
-        agent.seat!.connection_id,
-        [agent.agent_id, agent.state, agent.name],
-      ]),
-    );
-  /** Each terminal row's agent_id is its seated agent's, in the same reply. */
-  const rowsAgree = (reply: Reply) => {
-    const seated = new Map(
-      (reply.agents ?? []).map((agent) => [
-        `${agent.seat!.connection_id}/${agent.seat!.terminal_id}`,
-        agent.agent_id,
-      ]),
-    );
-    for (const connection of reply.connections)
-      for (const pane of connection.snapshot?.panes ?? [])
-        expect(pane.agent_id).toBe(
-          seated.get(`${connection.connection_id}/${pane.terminal_id}`),
-        );
-  };
+for (const harness of harnessSessionFixtures)
+  test(`agents: ${harness.harness} keeps one record across both runtimes, a reload and a service restart`, async () => {
+    const database = join(root, "world.sqlite");
+    type Reply = {
+      revision: number;
+      agents?: {
+        agent_id: string;
+        state: string;
+        name: string | null;
+        harness: string;
+        conversation: { state: string; item: string | null };
+        seat: { connection_id: string; terminal_id: string } | null;
+      }[];
+      connections: {
+        connection_id: string;
+        snapshot?: { panes: Record<string, unknown>[] };
+      }[];
+    };
+    const look = (reply: Reply) =>
+      Object.fromEntries(
+        (reply.agents ?? []).map((agent) => [
+          agent.seat!.connection_id,
+          [agent.agent_id, agent.state, agent.name],
+        ]),
+      );
+    /** Each terminal row's agent_id is its seated agent's, in the same reply. */
+    const rowsAgree = (reply: Reply) => {
+      const seated = new Map(
+        (reply.agents ?? []).map((agent) => [
+          `${agent.seat!.connection_id}/${agent.seat!.terminal_id}`,
+          agent.agent_id,
+        ]),
+      );
+      for (const connection of reply.connections)
+        for (const pane of connection.snapshot?.panes ?? [])
+          expect(pane.agent_id).toBe(
+            seated.get(`${connection.connection_id}/${pane.terminal_id}`),
+          );
+    };
 
-  let store = agentStore(database);
-  let world = service(twoMachines, store.port);
-  // The first complete listing admits each agent; the reply that follows
-  // the commit carries the records and the rows they sit in.
-  await world.reply();
-  await store.settled();
-  const admitted = (await world.reply()) as Reply;
-  const ids = look(admitted);
-  expect(Object.keys(ids).sort()).toEqual(["box", "core", "tui"]);
-  for (const [id, state, name] of Object.values(ids)) {
-    expect(id).toMatch(/^a-[0-9a-z]{8}$/);
-    expect([state, name]).toEqual(["live", "desk"]);
-  }
-  rowsAgree(admitted);
+    let store = agentStore(database);
+    const fixture = { ...twoMachines, harness };
+    let world = service(fixture, store.port);
+    // The first complete listing admits each agent; the reply that follows
+    // the commit carries the records and the rows they sit in.
+    await world.reply();
+    await store.settled();
+    const admitted = (await world.reply()) as Reply;
+    const ids = look(admitted);
+    expect(Object.keys(ids).sort()).toEqual(["box", "core", "tui"]);
+    for (const [id, state, name] of Object.values(ids)) {
+      expect(id).toMatch(/^a-[0-9a-z]{8}$/);
+      expect([state, name]).toEqual(["live", "desk"]);
+    }
+    rowsAgree(admitted);
+    for (const agent of admitted.agents ?? []) {
+      expect(agent.harness).toBe(harness.harness);
+      // The same conversation in the fixture's three live terminals conflicts;
+      // each still has its own agent identity, through either report kind.
+      expect(agent.conversation).toMatchObject({
+        state: "conflict",
+        item: `${harness.harness}/${harness.id}`,
+      });
+    }
 
-  // A browser reload asks again: the same records, nothing written.
-  const reloaded = (await world.reply()) as Reply;
-  expect(look(reloaded)).toEqual(ids);
+    // A browser reload asks again: the same records, nothing written.
+    const reloaded = (await world.reply()) as Reply;
+    expect(look(reloaded)).toEqual(ids);
 
-  // A host World cannot see: its agent is unresolved under the same ID.
-  world.offline("box");
-  const away = (await world.reply()) as Reply;
-  expect(look(away).box).toEqual([ids.box![0], "unresolved", null]);
-  expect(look(away).tui).toEqual(ids.tui);
+    // A host World cannot see: its agent is unresolved under the same ID.
+    world.offline("box");
+    const away = (await world.reply()) as Reply;
+    expect(look(away).box).toEqual([ids.box![0], "unresolved", null]);
+    expect(look(away).tui).toEqual(ids.tui);
 
-  // A listing that repeats a terminal binds and ends nothing.
-  world.double("tui");
-  const doubled = (await world.reply()) as Reply;
-  await store.settled();
-  expect(look(doubled).tui).toEqual([ids.tui![0], "unresolved", null]);
+    // A listing that repeats a terminal binds and ends nothing.
+    world.double("tui");
+    const doubled = (await world.reply()) as Reply;
+    await store.settled();
+    expect(look(doubled).tui).toEqual([ids.tui![0], "unresolved", null]);
 
-  // A service restart: the same agents from the store, live again.
-  store.close();
-  store = agentStore(database);
-  world = service(twoMachines, store.port);
-  await world.reply();
-  await store.settled();
-  const restarted = (await world.reply()) as Reply;
-  expect(look(restarted)).toEqual(ids);
-  rowsAgree(restarted);
-  store.close();
-});
+    // A service restart: the same agents from the store, live again.
+    store.close();
+    store = agentStore(database);
+    world = service(fixture, store.port);
+    await world.reply();
+    await store.settled();
+    const restarted = (await world.reply()) as Reply;
+    expect(look(restarted)).toEqual(ids);
+    rowsAgree(restarted);
+    store.close();
+  });
