@@ -38,6 +38,8 @@
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
+- `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, exact-tree unfiltered dispatch recovery and refused evidence)
+- `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
 - `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets)
 - `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts`, `scripts/ci-verification.test.ts` (complete split-model evidence, all-attempt receipt uniqueness and canonical aggregation)
 - `quint/model-verification.ts`, `quint/model-verification.test.ts` (strict native positive exits and invariant-bearing negative controls shared with the model runner)

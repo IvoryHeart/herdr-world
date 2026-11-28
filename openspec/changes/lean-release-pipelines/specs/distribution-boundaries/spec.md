@@ -72,6 +72,17 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **AND** the required aggregate reports exactly `Delivery checks` on that commit without reusing a passing PR result
 - **AND** GitHub merges only after the queue checks and review requirements pass; side workflows add no required queue report
 
+#### Scenario: A reused PR result reaches squash main
+- **WHEN** a passing full PR run is reused by a later green run after a base update and the tested tree is squash-merged
+- **THEN** the reused proof retains the origin run and attempt, and main validates the origin's successful Delivery proof and identical immutable checkout tree even when the origin is outside recent-run discovery
+- **AND** missing, malformed, failed, cancelled, wrong-workflow, changed-attempt or different-tree origins cannot authorize reuse, nor can an older success hide a newer failed verdict on that tree
+- **AND** machine proof records remain bounded and complete regardless of the number of selected tests
+
+#### Scenario: An explicit unfiltered run recovers main evidence
+- **WHEN** main holds because immutable PR evidence is unavailable and a full CI dispatch on main succeeds
+- **THEN** a later evidence report may consume that run only for the identical checkout tree and successful current attempt
+- **AND** the original held run remains failed until its evidence report is explicitly rerun; a failed or incomplete recovery remains red
+
 #### Scenario: Model evidence reuse
 - **WHEN** a PR model has unchanged model, adapter, replay, production dependency, seed and tool inputs compared with complete passing evidence saved by a main push
 - **THEN** the model lane reuses that evidence with its original source and resource receipts; a changed input, invalid receipt or cache miss runs the affected model checks afresh

@@ -215,15 +215,29 @@ proof establishes an identical tree. A newer red/cancelled verdict is never
 skipped; absent proof or API errors keep a red metadata result without starting
 another suite in that aggregate. An independent **Main model evidence** job runs
 the model lane fresh and saves successful per-model evidence in main's cache scope.
+Delivery emits ordered, digest-bound proof chunks so the complete selection never
+depends on one large log line. Reused results carry an origin run and attempt from
+Validation scope to Delivery. Main reads that named CI run even outside recent
+branch discovery, verifies its successful current attempt and identical checkout
+tree, and retains every newer failed-tree barrier. A metadata-only result restored
+from a different base tree cannot authorize a squash tree it never validated.
+If commit-to-PR association metadata is unavailable, main searches recent CI runs
+and applies those same immutable proof checks; an association never substitutes
+for a tested tree.
+When immutable PR proof is unavailable, run **Actions → CI → Run workflow → main**
+with browser diagnostics disabled. This is a full unfiltered validation, separate
+from the lightweight main report. Retain its actual verdict; after it succeeds,
+rerun the held main report's failed jobs to consume its identical-tree proof.
+Failed/incomplete recovery or a different main tree keeps the report red.
 IDE lifecycle retains replay plus three check groups; core runtime retains replay
 plus three control groups, so their longest controls can overlap other parts.
-The 27 immutable model/part identities are packed longest-first by recorded
+The 29 immutable model/part identities are packed longest-first by recorded
 resource-step times from main run 46077711273 into four balanced groups
 (`scripts/ci-model-plan.ts`). Whole-part timing estimates now use run 46155401222;
 the padded memory peaks retain the earlier isolated measurements.
 Each group admits at most four concurrent parts inside one existing
 400% CPU / 4 GiB cgroup. Every part keeps its scope, controls, cache validation and
-resource receipt; the complete aggregate still requires all 27 parts. A group
+resource receipt; the complete aggregate still requires all 29 parts. A group
 cache restores the latest bundle set, and each part independently validates its
 current content/tool key before dependency/checker installation. Invalid or
 missing parts run fresh. Only main saves successful bundles. Group 1 always

@@ -120,6 +120,7 @@ jobs:
         outputs:
             mode: ${{ steps.scope.outputs.mode || 'full' }}
             selection: ${{ steps.scope.outputs.selection }}
+            origin: ${{ steps.scope.outputs.origin }}
             world: ${{ steps.scope.outputs.world }}
             verification: ${{ steps.scope.outputs.verification }}
             unit_comparison: ${{ steps.unit-comparison.outputs.required }}
@@ -366,6 +367,7 @@ jobs:
         needs: [validation-scope, static, unit-tests, world-browser, behavioral]
         env:
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
+            HERDR_CI_ORIGIN: ${{ needs.validation-scope.outputs.origin }}
         if: always() && needs.validation-scope.result != 'skipped'
         runs-on: ubuntu-latest
         steps:

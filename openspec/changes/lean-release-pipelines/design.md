@@ -44,7 +44,21 @@ accepts only that intentional skip, requiring every publisher and label job to
 succeed.
 
 Linux PR jobs retry failed test steps once within the job. Main reports immutable
-PR proof; absence stays visible in the main-red issue. An independent main-only
+PR proof; absence stays visible in the main-red issue. Delivery encodes its proof
+as ordered bounded log records with a digest, refusing missing, duplicate or mixed
+parts. Reuse carries the original run and attempt through scope outputs to Delivery.
+Main validates that named CI origin, its current successful attempt, checkout tree
+and applicable/full proof even outside recent-run discovery; aliases alone never
+authorize a tree. Origin IDs strictly decrease and newer failed tree verdicts remain
+barriers. Legacy proofs still require a discoverable fresh same-tree origin.
+When commit-to-PR association metadata lags the push, discover recent CI runs
+across branches and retain the identical immutable tree and origin requirements.
+A successful unfiltered main CI dispatch can supply exact-tree recovery when PR
+association or origin evidence is unavailable. Neither a held report nor failed
+recovery becomes passing evidence. Real Git-tree and producer/selector subprocess
+fixtures cover the full/base-update/reused/squash path and refused origins; hosted
+Actions availability and actual recovery remain platform acceptance.
+An independent main-only
 job warms per-model evidence caches for PRs. Its model jobs use four TLC workers
 and a 400% CPU quota (owner approval, 2026-11-26); other lanes and the local
 resource command retain their existing envelope. Each model has its own content
