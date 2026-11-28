@@ -99,6 +99,20 @@ quiet CPU admission and every original budget; no retry or averaging hides failu
 The workflow remains advisory and adds no runner job. Explicit browser paths must
 report the reviewed Chrome version before fixtures start.
 
+Ordinary Bun discovery always excludes performance suites, including flags-only,
+directory and explicit-file selections. A direct World budget selection requires
+the dedicated performance runner's admission marker, passed only after its quiet
+check. Caller exclusions remain in effect. Synthetic subprocess fixtures execute
+the real wrappers without starting Chrome or World services.
+
+Quiet admission reads Linux's allowed CPU list and sums only those per-CPU
+counters. The CPU identity must stay fixed across samples. Missing affinity or
+counter data, counter rollback, non-advancing samples and changing affinity fail
+setup; the host aggregate is never a fallback. The existing 90% idle threshold,
+three consecutive samples, 60-second bound and three independent measurements
+remain unchanged. Injected file reads and sample advances cover saturated and
+quiet affinity sets on a synthetic 64-CPU host without wall-clock waits.
+
 The dense production-context reproduction exposed a positive feedback loop:
 independent real-time input continues for longer on slower rendering, generating
 an increasingly large RPC backlog. Functional production/concurrent runs use 16 ordered native key

@@ -42,6 +42,7 @@ if (import.meta.main) {
             env: {
               ...process.env,
               ...heldEnv("browser"),
+              HERDR_TEST_PERFORMANCE_ADMITTED: "1",
               HERDR_WORLD_TEST_LABEL: `performance-${iteration}`,
               HERDR_WORLD_TEST_GPU: "0",
               HERDR_TEST_BROWSER_RENDERING: "swiftshader",

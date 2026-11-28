@@ -28,3 +28,4 @@
 - [x] 5.3 Separate intact native budgets into three quiet pinned performance runs and document testing guidance.
 - [ ] 5.4 Complete twenty pressure runs per fixed file, quality/threshold comparison, required local checks and the stacked PR handoff.
 - [ ] 5.5 Dispatcher verifies three green hosted runs and independent review; repeat main reproduction after #1484 merges.
+- [x] 5.6 Repair review findings: exclude native budgets from every ordinary selector and require workload-affinity quiet admission; verify wrapper/telemetry regressions and twenty pressure runs without changing any budget.

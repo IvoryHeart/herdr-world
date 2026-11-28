@@ -21,6 +21,9 @@ export const worldLatencyTrendSuites = [
 export const worldPerformanceSuites = [
   "web/src/world/town/TownFrameBudget.browser.test.ts",
 ];
+export const worldPerformanceIgnorePattern = ignorePattern(
+  worldPerformanceSuites,
+);
 
 // Opt-in report suites share the browser queue but never join protected shards.
 export const reportBrowserSuites = [

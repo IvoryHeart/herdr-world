@@ -16,6 +16,7 @@ import {
   webBrowserSuites,
   includesBrowserSuites,
   worldBrowserIgnorePattern,
+  worldPerformanceIgnorePattern,
 } from "./world-browser-suites";
 import { cleanupRunTemp, createRunTemp, sweepStaleRunTemps } from "./test-temp";
 
@@ -72,6 +73,9 @@ if (excludeWorld)
   testArgs.push(`--path-ignore-patterns=${browserWorkflowIgnorePattern}`);
 else if (runWorldAfter)
   testArgs.push(`--path-ignore-patterns=${worldBrowserIgnorePattern}`);
+// Flags, directory selectors and explicit files still use ordinary discovery.
+// Native budgets are admitted only by the separate performance runner.
+else testArgs.push(`--path-ignore-patterns=${worldPerformanceIgnorePattern}`);
 console.info(
   `[test-runner] ${testArgs.filter((arg) => arg.startsWith("--")).join(" ")}`,
 );

@@ -28,6 +28,13 @@ const allArgs = process.argv.slice(2);
 const named = allArgs.filter((arg) =>
   [...worldBrowserSuites, ...worldPerformanceSuites].includes(arg),
 );
+if (
+  named.some((file) => worldPerformanceSuites.includes(file)) &&
+  process.env.HERDR_TEST_PERFORMANCE_ADMITTED !== "1"
+)
+  throw new Error(
+    "Native budgets require quiet admission through bun run test:performance",
+  );
 const args = allArgs.filter((arg) => !named.includes(arg));
 const shardArg = args.find((arg) => arg.startsWith("--shard="));
 const shard = shardArg?.slice("--shard=".length);

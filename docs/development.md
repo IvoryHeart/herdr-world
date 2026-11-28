@@ -113,6 +113,11 @@ times with the pinned Chrome and SwiftShader, serially. CI measures on Ubuntu
 24.04 with the pinned Bun and Chrome versions. Each run requires a quiet
 CPU admission check; a busy machine fails setup instead of producing a budget
 verdict. All three runs must pass, with no retry or averaging away a failure.
+Ordinary `bun run test` discovery excludes native budgets even with flags,
+directories or explicit file selectors; use `bun run test:performance` to run them.
+Quiet admission measures the Linux CPU affinity inherited by the workload, so
+idle CPUs outside that set cannot mask a busy runner. Missing or changing
+affinity and invalid or non-advancing counters refuse measurement.
 Functional production-context and concurrent-context fixtures send a finite sequence of 16 native key
 pairs per phase, gated by actual delivery. The latency workflow retains the
 original independent 75 ms producer and requires quiet admission before it runs;

@@ -100,6 +100,16 @@ use the reviewed Chrome pin, including explicitly selected executable paths.
 - **AND** every one of three serial measurements SHALL pass, without retry or averaging away failure
 - **AND** a busy setup SHALL refuse measurement
 
+#### Scenario: Ordinary test selectors include native budgets
+- **WHEN** ordinary test discovery uses flags, directories or explicit file selectors
+- **THEN** it SHALL exclude native performance suites while retaining selected behaviour tests
+- **AND** direct budget selection SHALL require admission through the dedicated performance entry point
+
+#### Scenario: Workload CPU availability differs from the host
+- **WHEN** a performance workload is restricted to a subset of host CPUs
+- **THEN** quiet admission SHALL measure only that allowed CPU set; idle CPUs outside it SHALL NOT admit a saturated workload
+- **AND** unavailable, changing or invalid CPU telemetry SHALL refuse measurement
+
 #### Scenario: A behaviour phase runs slowly
 - **WHEN** a production-context functional phase takes longer under CPU pressure
 - **THEN** its finite native input workload SHALL be gated by delivery rather than grow with elapsed time

@@ -242,7 +242,6 @@
       "scripts/verification-setup.ts#setupVerification",
       "scripts/verification-setup.ts#verificationCacheDirectory",
       "scripts/wait-for-quiet.ts#idleShare",
-      "scripts/wait-for-quiet.ts#parseStat",
       "scripts/web-asset-headroom.ts#CONTEXT",
       "scripts/web-asset-headroom.ts#alignStackedBase",
       "scripts/web-asset-headroom.ts#judge",
