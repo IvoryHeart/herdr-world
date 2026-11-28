@@ -26,7 +26,7 @@ import {
 import { parseCoreKillConfirmation, planCoreKill } from "./operations";
 import type { CoreConnectionRuntime } from "./runtime";
 import { FakeCore, type FakeCoreOptions } from "./testing/fake-core";
-import { CORE_FLOAT_LABEL, CORE_UNPLACED_WORKSPACE } from "./topology";
+import { CORE_FLOAT_LABEL, coreFolderWorkspaceId } from "./topology";
 import { localCoreTransport } from "./transport";
 import { STREAM_WINDOW } from "./wire";
 
@@ -178,6 +178,9 @@ const agentFields = {
   },
 };
 
+/** The agent sits in no shared space, so its room is its working folder. */
+const AGENT_ROOM = coreFolderWorkspaceId(agentFields.cwd);
+
 const runCalls = (fake: FakeCore) =>
   fake.calls.filter((call) => call.method === "terminal.run");
 
@@ -194,8 +197,8 @@ describe("World float shell on herdr-core", () => {
       size: { cols: 100, rows: 30 },
     });
     expect(opened).toMatchObject({
-      name: floatShellName(CORE_UNPLACED_WORKSPACE),
-      room: CORE_UNPLACED_WORKSPACE,
+      name: floatShellName(AGENT_ROOM),
+      room: AGENT_ROOM,
       created: true,
     });
     expect(opened.name).toMatch(/^[a-z0-9._-]{1,32}$/);
@@ -205,7 +208,7 @@ describe("World float shell on herdr-core", () => {
         params: {
           name: opened.name,
           cwd: "/srv/example/repo/web",
-          labels: { [CORE_FLOAT_LABEL]: CORE_UNPLACED_WORKSPACE },
+          labels: { [CORE_FLOAT_LABEL]: AGENT_ROOM },
           size: { cols: 100, rows: 30 },
           no_parent: true,
           no_notify: true,
@@ -276,7 +279,7 @@ describe("World float shell on herdr-core", () => {
   test("a terminal World didn't start holding the name is never attached", async () => {
     const w = await world();
     const agent = w.fake.create(agentFields);
-    w.fake.create({ name: floatShellName(CORE_UNPLACED_WORKSPACE) });
+    w.fake.create({ name: floatShellName(AGENT_ROOM) });
     const lease = await w.connect();
     const tab = browser();
     await expect(
@@ -690,7 +693,7 @@ describe("World float shell on herdr-core", () => {
     expect(detached).toBe(1);
     expect(w.floats.openStreams).toBe(0);
     // The shell it started keeps running, with no viewer left behind.
-    const name = floatShellName(CORE_UNPLACED_WORKSPACE);
+    const name = floatShellName(AGENT_ROOM);
     await until(() =>
       lease.runtime.core.mirror.terminals().some((t) => t.name === name),
     );
@@ -749,9 +752,9 @@ describe("World float shell on herdr-core", () => {
     expect(runCalls(w.fake)).toEqual([]);
     const opened = await w.floats.open(browser(), {
       ...request,
-      room: CORE_UNPLACED_WORKSPACE,
+      room: AGENT_ROOM,
     });
-    expect(opened.room).toBe(CORE_UNPLACED_WORKSPACE);
+    expect(opened.room).toBe(AGENT_ROOM);
   });
 
   test("refusals: a core without shells, a connection not ready, an agent gone", async () => {
@@ -812,9 +815,25 @@ describe("World float shell on herdr-core", () => {
     const w = await world();
     const placed = w.fake.create({
       ...agentFields,
-      labels: { "herdr.space": "s1", where: "Web / main" },
+      // Labels never place: only the shared layout does.
+      labels: { "herdr.space": "elsewhere", where: "Elsewhere / main" },
     });
     const loose = w.fake.create(agentFields);
+    w.fake.setDocument("herdr-app", {
+      spaces: [
+        {
+          id: "s1",
+          name: "Web",
+          tabs: [
+            {
+              id: "c1",
+              name: "main",
+              root: { type: "block", content: { terminal: placed } },
+            },
+          ],
+        },
+      ],
+    });
     const lease = await w.connect();
     const tab = browser();
     const request = (terminal: string) => ({
@@ -826,8 +845,35 @@ describe("World float shell on herdr-core", () => {
     const a = await w.floats.open(tab, request(placed));
     const b = await w.floats.open(tab, request(loose));
     expect(a.room).toBe("hc:space:s1");
-    expect(b.room).toBe(CORE_UNPLACED_WORKSPACE);
+    expect(b.room).toBe(AGENT_ROOM);
     expect(a.address).not.toBe(b.address);
     expect(a.name).not.toBe(b.name);
+  });
+
+  test("a long folder room still recognises its shell under core's 80-character labels", async () => {
+    const w = await world();
+    const deep = `/srv/example/${"nested-folder/".repeat(8)}repo`;
+    const agent = w.fake.create({
+      ...agentFields,
+      cwd: deep,
+      foreground: { ...agentFields.foreground, cwd: deep },
+    });
+    const lease = await w.connect();
+    const request = {
+      connectionId: "box",
+      generation: lease.generation,
+      terminal: agent,
+      size: { cols: 80, rows: 24 },
+    };
+    const room = coreFolderWorkspaceId(deep);
+    expect(room.length).toBeLessThanOrEqual(80);
+    const first = await w.floats.open(browser(), request);
+    expect(first).toMatchObject({ room, created: true });
+    const { labels } = runCalls(w.fake)[0]!.params as {
+      labels: Record<string, string>;
+    };
+    expect(labels[CORE_FLOAT_LABEL]!.length).toBeLessThanOrEqual(80);
+    const again = await w.floats.open(browser(), request);
+    expect(again).toMatchObject({ address: first.address, created: false });
   });
 });

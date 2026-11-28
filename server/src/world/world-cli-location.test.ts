@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { coreCallerSource } from "../herdr-core/ask-caller";
-import { moveCore } from "../herdr-core/town-move";
-import { coreWorld } from "../herdr-core/testing/core-world";
+import { coreWorld, until } from "../herdr-core/testing/core-world";
 import { BoardStore, emptyBoardDocument } from "./board-store";
 import {
   createWorldCli,
@@ -12,6 +11,19 @@ import type { CoreCallerSource } from "./world-cli-actor";
 import { paneActor } from "./world-cli-actor";
 import type { WorldCliRequest } from "./world-cli-protocol";
 import { WorldLedger, type CliActor } from "./world-ledger";
+
+/** One shared-layout tab showing `terminals` side by side. */
+const tab = (id: string, terminals: string[]) => ({
+  id,
+  name: id,
+  root: {
+    type: "row",
+    children: terminals.map((terminal) => ({
+      type: "block",
+      content: { terminal },
+    })),
+  },
+});
 
 const worlds: Awaited<ReturnType<typeof coreWorld>>[] = [];
 afterEach(async () => {
@@ -217,28 +229,26 @@ test("TUI launch aliases resolve to the current pane, tab and room for every new
   });
 });
 
-test("core moves and resumed runtime claims record the current location without changing prior records", async () => {
+test("a shared-layout move and resumed runtime claims record the current location without changing prior records", async () => {
   const core = await coreWorld();
   worlds.push(core);
   const address = core.fake.create({
     argv: ["claude"],
     pid: 200,
     foreground: { pid: 200, name: "claude", argv: ["claude"] },
-    labels: {
-      "herdr.space": "source",
-      "herdr.tab": "one",
-      where: "Source / One",
-    },
   });
   core.fake.report(address, { state: "working", app: "claude" });
-  core.fake.create({
-    labels: {
-      "herdr.space": "target",
-      "herdr.tab": "two",
-      where: "Target / Two",
-    },
+  const other = core.fake.create({});
+  // Herdr's shared layout places both; another Herdr client moves one later.
+  const layout = (sourceTerminals: string[], targetTerminals: string[]) => ({
+    spaces: [
+      { id: "source", name: "Source", tabs: [tab("one", sourceTerminals)] },
+      { id: "target", name: "Target", tabs: [tab("two", targetTerminals)] },
+    ],
   });
+  core.fake.setDocument("herdr-app", layout([address], [other]));
   await core.connect();
+  await until(() => core.lease().runtime.appLayout.layout?.version === 1);
   const source = coreCallerSource(() => ({
     manager: core.core.manager,
     host: () => ({}),
@@ -270,13 +280,11 @@ test("core moves and resumed runtime claims record the current location without 
   };
   await record(runCore, actor);
   const beforeMove = structuredClone(w.ledger.get());
-  expect(
-    await moveCore(core.lease(), core.topology, {
-      kind: "pane",
-      pane_id: address,
-      tab_id: String(target.tab_id),
-    }),
-  ).toMatchObject({ status: "moved" });
+  const moved = core.fake.setDocument(
+    "herdr-app",
+    layout([], [other, address]),
+  );
+  await until(() => core.lease().runtime.appLayout.layout?.version === moved);
   await core.settle();
   await record(runCore, {
     ...actor,

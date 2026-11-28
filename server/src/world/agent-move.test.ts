@@ -1,3 +1,4 @@
+import { CORE_MOVE_REFUSAL } from "../herdr-core/town-move";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
@@ -496,7 +497,12 @@ describe("closing a herdr-core original (real kill path)", () => {
     const w = await coreWorld();
     worlds.push(w);
     await w.connect();
-    const room = await createCoreRoom(w.lease(), w.topology, "A");
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
     await launchCore(
       w.lease(),
       {
@@ -562,7 +568,12 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
   const w = await coreWorld();
   try {
     await w.connect();
-    const room = await createCoreRoom(w.lease(), w.topology, "A");
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
     await launchCore(
       w.lease(),
       {
@@ -621,12 +632,22 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
   }
 });
 
-test("a herdr-core desk moved to another core room keeps running, and its Board colour and pin follow the new tab", async () => {
+test("a herdr-core desk moved to another core room is refused with why; it keeps running and its Board colour and pin stay", async () => {
   const w = await coreWorld();
   try {
     await w.connect();
-    const a = await createCoreRoom(w.lease(), w.topology, "A");
-    const b = await createCoreRoom(w.lease(), w.topology, "B");
+    const a = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const b = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "B",
+      "/srv/example/b",
+    );
     await launchCore(
       w.lease(),
       { workspaceId: a.workspace_id, kind: "claude", label: "Ada", text: "" },
@@ -678,20 +699,18 @@ test("a herdr-core desk moved to another core room keeps running, and its Board 
         workspace_id: b.workspace_id,
       },
     });
+    // World can't edit Herdr's shared layout yet, and a relabel is no move.
     expect(outcome).toMatchObject({
-      status: "moved",
-      target: { workspace_id: b.workspace_id, terminal_id: "t1" },
+      status: "refused",
+      message: CORE_MOVE_REFUSAL,
     });
-    const target = (outcome as { target: AgentAddress }).target;
-    expect(target.tab_id).not.toBe(pane.tab_id);
-    expect(target.color_key).not.toBe(key);
-    // Native: nothing started or closed; the same terminal keeps running.
     expect(log).toEqual([]);
     await w.settle();
     expect(w.fake.terminal("t1")!.state).toBe("live");
+    expect(w.fake.calls.some((c) => c.method === "terminal.label")).toBe(false);
     const { layout } = board.get();
-    expect(layout.colors).toEqual({ [target.color_key]: "teal" });
-    expect(Object.keys(layout.desk_pins)).toEqual([target.color_key]);
+    expect(layout.colors).toEqual({ [key]: "teal" });
+    expect(Object.keys(layout.desk_pins)).toEqual([key]);
   } finally {
     await w.dispose();
   }

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CORE_APP_DOCUMENT } from "./app-layout";
 import { FakeCore } from "./testing/fake-core";
 import { checkCoreOnlyFirstRun } from "./first-run-fixture";
 import { headlessFixture } from "./headless-fixture";
@@ -30,9 +31,32 @@ type Profiles = {
 };
 
 /** Synthetic terminals the fixture holds; see `populate`. */
-const FIXTURE_TERMINALS = 10;
+const FIXTURE_TERMINALS = 12;
 /** Folders of the app spaces the desktop app left unnamed (#1103). */
 const FIXTURE_UNNAMED_SPACES = ["api", "docs", "infra"] as const;
+/** Crew worktrees whose agents all carry the same shared-layout hints. */
+const FIXTURE_CREW = ["crew-1", "crew-2"] as const;
+/** The labels a crew dispatcher stamps on every agent, whatever its folder. */
+const FIXTURE_CREW_LABELS = {
+  "herdr.space": "crew",
+  "herdr.tab": "main",
+  where: "crew / main",
+};
+
+type CoreFixtureScenario =
+  | "default"
+  | "alphabet"
+  | "first-run"
+  | "headless"
+  /** No `herdr-app` document: World groups by working folder. */
+  | "no-layout";
+const SCENARIOS: readonly CoreFixtureScenario[] = [
+  "default",
+  "alphabet",
+  "first-run",
+  "headless",
+  "no-layout",
+];
 /** How long after a start the scout finishes its turn. */
 export const FIXTURE_FINISH_MS = 3_000;
 /** How often the working builder prints a line, so a watch is visibly live. */
@@ -58,12 +82,15 @@ function screen(program: string, lines: string[]) {
 }
 
 /**
- * Agents as Herdr's desktop app would leave them: two placed in its "web"
- * space (one waiting for an answer, one working), one in another tab that
- * finishes soon after World connects, one harness with no status
- * integration, and a plain shell; then one idle agent in each of three
- * spaces the app left unnamed, in different folders, which World names from
- * their folders. Returns the agents the fixture drives.
+ * Agents as Herdr's desktop app would leave them: two in its "web" space
+ * (one waiting for an answer, one working) with a sub-agent floating over
+ * them, one in another tab that finishes soon after World connects, one
+ * harness with no status integration, and a plain shell; one idle agent in
+ * each of three spaces the app left unnamed, in different folders, which
+ * World names from their folders; and two crew agents in their own
+ * worktrees that carry the same `crew` hints. Placement is Herdr's shared
+ * layout (`fixtureLayout`), never these hints. Returns the terminals the
+ * fixture drives and places.
  */
 function populate(
   fake: FakeCore,
@@ -79,6 +106,7 @@ function populate(
       if (ordinal < 19) fake.remove(address);
     }
   }
+  // What World itself stamps on what it starts: hints, never placement.
   const space = (tab: string, where: string) => ({
     "herdr.space": "fx-web",
     "herdr.tab": tab,
@@ -175,7 +203,7 @@ function populate(
     },
   });
   fake.report(tests, { state: "working", app: "claude-code" });
-  fake.create({
+  const previewServer = fake.create({
     name: "preview-server",
     parent: builder,
     die_with_parent: false,
@@ -190,25 +218,151 @@ function populate(
   const helper = agent("helper", "opencode");
   fake.output(helper, screen("opencode", ["Waiting for a task."]));
   fake.create({ name: "fixture-shell" });
+  const unnamed: string[] = [];
   for (const folder of FIXTURE_UNNAMED_SPACES) {
     const project = join(root, "projects", folder);
     mkdirSync(project, { recursive: true });
-    const unnamed = fake.create({
+    const address = fake.create({
       name: `${folder}-agent`,
       argv: ["codex"],
       keep: true,
       cwd: project,
-      // No `where`: the app's space has no name.
-      labels: { "herdr.space": `fx-${folder}`, "herdr.tab": "fx-main" },
       foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: project },
     });
-    fake.report(unnamed, { state: "idle", app: "codex" });
+    fake.report(address, { state: "idle", app: "codex" });
+    unnamed.push(address);
+  }
+  const crew: string[] = [];
+  for (const folder of FIXTURE_CREW) {
+    const worktree = join(root, "worktrees", folder);
+    mkdirSync(worktree, { recursive: true });
+    const address = fake.create({
+      name: folder,
+      argv: ["claude"],
+      keep: true,
+      cwd: worktree,
+      labels: FIXTURE_CREW_LABELS,
+      foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: worktree },
+    });
+    fake.report(address, { state: "working", app: "claude-code" });
+    crew.push(address);
   }
   // The desktop app shows its placed agents; the unplaced helper has no
   // pane, so core runs it at its headless size.
   for (const placed of [reviewer, builder, scout])
     fake.desktopAttach(placed, ...FIXTURE_PANE_SIZES[0]!);
-  return { scout, reviewer, builder };
+  return {
+    scout,
+    reviewer,
+    builder,
+    tests,
+    previewServer,
+    unnamed,
+    crew,
+    folder: cwd,
+    projects: join(root, "projects"),
+  };
+}
+
+/** What a person changed in Herdr's app while World watched. */
+type FixtureLayoutEdits = { webName: string; scoutIn: "web" | "docs" };
+
+const block = (terminal: string) => ({
+  type: "block",
+  content: { terminal },
+});
+
+/**
+ * Herdr's shared app layout (`herdr-app`) for the fixture's terminals, in the
+ * app's own schema: a named "web" space whose review tab nests a row, a
+ * stack with a Files mod and a floating sub-agent, plus a tab-level float,
+ * a linked machine's terminal and fields World doesn't know; three spaces
+ * the app left unnamed; and one "crew" space holding both crew worktrees.
+ * The helper, shells and preview server are not in it: World shows them by
+ * their folder.
+ */
+function fixtureLayout(
+  agents: ReturnType<typeof populate>,
+  edits: FixtureLayoutEdits,
+) {
+  const research = edits.scoutIn === "web" ? [block(agents.scout)] : [];
+  return {
+    spaces: [
+      {
+        id: "fx-web",
+        name: edits.webName,
+        folder: agents.folder,
+        colour: "teal",
+        tabs: [
+          {
+            id: "fx-review",
+            name: "review",
+            root: {
+              type: "row",
+              ratio: [0.6, 0.4],
+              children: [
+                block(agents.reviewer),
+                {
+                  type: "stack",
+                  active: 0,
+                  children: [
+                    block(agents.builder),
+                    { type: "block", content: { mod: "files", props: {} } },
+                    // A newer app's node: kept, never read as a desk.
+                    { type: "sheet", content: { note: "release plan" } },
+                  ],
+                },
+              ],
+              floating: [
+                { id: "fx-float", content: { terminal: agents.tests } },
+              ],
+            },
+            // A linked machine's terminal: shown by the app, never World's desk.
+            floating: [{ pane: block("laptop/t3"), rect: { x: 4, y: 2 } }],
+          },
+          {
+            id: "fx-research",
+            name: "research",
+            root: research.length
+              ? { type: "row", children: research }
+              : { type: "block", content: { mod: "notes" } },
+          },
+        ],
+      },
+      ...FIXTURE_UNNAMED_SPACES.map((folder, index) => ({
+        id: `fx-${folder}`,
+        name: "",
+        folder: join(agents.projects, folder),
+        tabs: [
+          {
+            id: `fx-${folder}-main`,
+            name: "",
+            root: {
+              type: "column",
+              children: [
+                block(agents.unnamed[index]!),
+                ...(folder === "docs" && edits.scoutIn === "docs"
+                  ? [block(agents.scout)]
+                  : []),
+              ],
+            },
+          },
+        ],
+      })),
+      {
+        id: "fx-crew",
+        name: "crew",
+        folder: "",
+        tabs: agents.crew.map((address, index) => ({
+          id: `fx-${FIXTURE_CREW[index]}`,
+          name: FIXTURE_CREW[index],
+          root: block(address),
+        })),
+      },
+    ],
+    // A newer app's top-level field: kept in the raw document World reads.
+    focus: { space: "fx-web" },
+  };
 }
 
 export type CoreFixtureStatus = {
@@ -261,7 +415,21 @@ export function createCoreFixture(
   let ticker: ReturnType<typeof setInterval> | null = null;
   let ticks = 0;
   let paneStep = 0;
-  let scenario: "default" | "alphabet" | "first-run" | "headless" = "default";
+  let scenario: CoreFixtureScenario = "default";
+  let edits: FixtureLayoutEdits = { webName: "web", scoutIn: "web" };
+  /** Writes the shared layout as Herdr's app would, with a doc event. */
+  const writeLayout = () => {
+    if (!fake || !agents || scenario === "no-layout") return;
+    fake.setDocument(CORE_APP_DOCUMENT, fixtureLayout(agents, edits));
+  };
+  const runningLayout = () => {
+    if (!fake?.isRunning || !agents)
+      throw new Error("start the fixture core first");
+    if (scenario === "no-layout")
+      throw new Error(
+        "this scenario has no shared layout; start the default one to edit it",
+      );
+  };
   let headless: Awaited<ReturnType<typeof headlessFixture>> | null = null;
   let firstRunDefault: string | null = null;
   const status = (): CoreFixtureStatus => {
@@ -327,13 +495,9 @@ export function createCoreFixture(
       };
     },
     async start(value: unknown = "default"): Promise<CoreFixtureStatus> {
-      if (
-        value !== "default" &&
-        value !== "alphabet" &&
-        value !== "first-run" &&
-        value !== "headless"
-      )
+      if (!SCENARIOS.includes(value as CoreFixtureScenario))
         throw new Error("unknown core fixture scenario");
+      const wanted = value as CoreFixtureScenario;
       const service = profiles();
       const existing = fixtureProfile(service);
       const owner = ownership(existing);
@@ -341,9 +505,9 @@ export function createCoreFixture(
         throw new Error(
           `the connection with ID ${CORE_FIXTURE_CONNECTION_ID} is not this fixture's; remove it in Settings first`,
         );
-      if (fake && scenario !== value) {
+      if (fake && scenario !== wanted) {
         await this.remove();
-        return this.start(value);
+        return this.start(wanted);
       }
       if (!fake || !root) {
         // Short: Unix socket paths are limited to about 100 bytes.
@@ -396,8 +560,10 @@ export function createCoreFixture(
             );
         }
         paneStep = 0;
-        scenario = value;
+        scenario = wanted;
         agents = populate(fake, repo, root, scenario === "alphabet");
+        edits = { webName: "web", scoutIn: "web" };
+        writeLayout();
         if (scenario === "headless")
           headless = await headlessFixture(fake, root, agents);
         scout = agents.scout;
@@ -466,6 +632,21 @@ export function createCoreFixture(
         const pinned = Boolean(record.labels?.["herdr.pinned"]);
         fake!.label(running, { "herdr.pinned": pinned ? "" : "1" });
       }
+      return status();
+    },
+    /**
+     * What a person does in Herdr's app while World stays connected: rename
+     * the "web" space (web ↔ web app), or move scout between web's research
+     * tab and the unnamed docs space. Each is a new `herdr-app` version and
+     * a doc event, as the app writes it.
+     */
+    editLayout(change: "rename" | "move"): CoreFixtureStatus {
+      runningLayout();
+      edits =
+        change === "rename"
+          ? { ...edits, webName: edits.webName === "web" ? "web app" : "web" }
+          : { ...edits, scoutIn: edits.scoutIn === "web" ? "docs" : "web" };
+      writeLayout();
       return status();
     },
     replaceReviewer(): CoreFixtureStatus {

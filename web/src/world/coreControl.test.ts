@@ -4,7 +4,6 @@ import {
   coreKillDescendantsText,
   parseCoreKillPlan,
 } from "./coreControl";
-import { isCoreAppSpace } from "./coreRooms";
 
 /** A plan as world.core.kill_plan sends it (server/src/herdr-core/operations.ts). */
 const sent = {
@@ -71,11 +70,5 @@ describe("a core kill plan in the browser", () => {
         descendants: "x",
       }),
     ).toEqual({ core_id: "c", roots: [], descendants: [] });
-  });
-
-  test("only the app's spaces are the app's", () => {
-    expect(isCoreAppSpace("hc:space:s1")).toBe(true);
-    expect(isCoreAppSpace("hc:unplaced")).toBe(false);
-    expect(isCoreAppSpace("hc:room:r0123456789ab")).toBe(false);
   });
 });

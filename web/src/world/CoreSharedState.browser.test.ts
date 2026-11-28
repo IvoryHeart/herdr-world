@@ -71,11 +71,6 @@ async function coreWorld(root: string) {
   const scout = fake.create({
     name: "scout",
     argv: ["gemini"],
-    labels: {
-      "herdr.space": "fx-web",
-      "herdr.tab": "fx-research",
-      where: "web / research",
-    },
     foreground: { pid: 9, name: "gemini", argv: ["gemini"], cwd: "/w" },
   });
   fake.report(scout, { state: "working", app: "gemini" });

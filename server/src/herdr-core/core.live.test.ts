@@ -206,21 +206,35 @@ int main(void) {
 }`),
       });
       expect(compile.exitCode).toBe(0);
-      await core.hc(
-        "run",
-        "--bg",
-        "--keep",
-        "--name",
-        "reviewer",
-        "--label",
-        "herdr.space=s1",
-        "--label",
-        "herdr.tab=c1",
-        "--label",
-        "where=web / review",
-        "--",
-        claude,
-      );
+      const reviewer = (
+        await core.hc(
+          "run",
+          "--bg",
+          "--keep",
+          "--name",
+          "reviewer",
+          "--label",
+          "where=elsewhere / review",
+          "--",
+          claude,
+        )
+      ).match(/\bt\d+\b/)![0];
+      // Herdr's shared layout places it; the `where` label never names a room.
+      await core.setDocument("herdr-app", {
+        spaces: [
+          {
+            id: "s1",
+            name: "web",
+            tabs: [
+              {
+                id: "c1",
+                name: "review",
+                root: { type: "block", content: { terminal: reviewer } },
+              },
+            ],
+          },
+        ],
+      });
       // A turn that ends while World watches, then a plain shell.
       await core.hc(
         "run",
@@ -938,21 +952,34 @@ int main(void) {
       const core = new ScratchCore(bin!);
       scratch.push(core);
       await core.start();
-      await core.hc(
-        "run",
-        "--bg",
-        "--keep",
-        "--name",
-        "agent",
-        "--label",
-        "herdr.space=s1",
-        "--label",
-        "where=web / main",
-        "--",
-        "sh",
-        "-c",
-        "printf '\\033]7501;state=idle:app=claude-code\\033\\\\'; exec sleep 600",
-      );
+      const placed = (
+        await core.hc(
+          "run",
+          "--bg",
+          "--keep",
+          "--name",
+          "agent",
+          "--",
+          "sh",
+          "-c",
+          "printf '\\033]7501;state=idle:app=claude-code\\033\\\\'; exec sleep 600",
+        )
+      ).match(/\bt\d+\b/)![0];
+      await core.setDocument("herdr-app", {
+        spaces: [
+          {
+            id: "s1",
+            name: "web",
+            tabs: [
+              {
+                id: "c1",
+                name: "main",
+                root: { type: "block", content: { terminal: placed } },
+              },
+            ],
+          },
+        ],
+      });
       const w = worldFor(core.stateDir);
       await w.service.create(w.profile);
       await until(() => w.observation()?.counts.live === 1);

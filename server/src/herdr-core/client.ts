@@ -69,9 +69,15 @@ const FLOAT_SHELL_METHODS = [
   "terminal.attach",
   "terminal.kill",
 ] as const;
+/**
+ * Optional read: Herdr's shared documents (`doc.get`). World never calls
+ * `doc.set`; a core without `doc.get` leaves the app layout unavailable.
+ */
+export const DOC_READ_METHOD = "doc.get";
 type CoreMethod =
   | ObservationMethod
   | CoreWriteMethod
+  | typeof DOC_READ_METHOD
   | (typeof FLOAT_SHELL_METHODS)[number];
 /** Watching a terminal: `terminal.attach` as an observer, nothing else. */
 const WATCH_METHOD = "terminal.attach";
@@ -423,8 +429,23 @@ export class CoreClient {
     ) as Promise<Record<string, unknown>>;
   }
 
+  /**
+   * One shared document as core holds it: `{value, version}`; an absent
+   * document is `{value: null, version: 0}`. Read only; never `doc.set`.
+   */
+  docGet(name: string, timeoutMs = 5_000) {
+    if (!this.hello.methods.includes(DOC_READ_METHOD))
+      return Promise.reject(
+        new CoreUnsupportedError(this.hello.version, DOC_READ_METHOD),
+      );
+    return this.call(DOC_READ_METHOD, { name }, timeoutMs) as Promise<{
+      value: unknown;
+      version: number;
+    }>;
+  }
+
   /** Whether the connected core offers `method` (negotiated, never pinned). */
-  offers(method: CoreWriteMethod): boolean {
+  offers(method: CoreWriteMethod | typeof DOC_READ_METHOD): boolean {
     return this.hello.methods.includes(method);
   }
 

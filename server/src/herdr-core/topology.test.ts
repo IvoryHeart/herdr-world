@@ -5,7 +5,9 @@ import type { CoreEventLine } from "./client";
 import { harnessInvocation, harnessName, harnessOfArgv } from "./harness";
 import { CoreMirror, type CoreMirrorTerminal } from "./mirror";
 import type { CoreRecording } from "./testing/capture-core";
+import { parseAppLayout } from "./app-layout";
 import {
+  CORE_ROOM_REFUSALS,
   CORE_UNPLACED_WORKSPACE,
   CoreDeskMemory,
   CoreFirstSight,
@@ -13,6 +15,7 @@ import {
   coreAgentStatus,
   coreDeskProcess,
   coreDeskStatus,
+  coreFolderWorkspaceId,
   coreHarness,
   coreHidesAgent,
   coreRuntimeReader,
@@ -606,61 +609,162 @@ describe("a working agent shows at its desk: reports checked against the process
   });
 });
 
-describe("rooms follow Herdr's desktop app placement", () => {
+/** Herdr's shared app layout as core's `doc.get` returns it. */
+function appLayout(spaces: unknown[], version = 1) {
+  const read = parseAppLayout({ spaces }, version);
+  if (read.kind !== "present") throw new Error(`layout ${read.kind}`);
+  return read.layout;
+}
+const appTab = (id: string, terminals: string[], name = "") => ({
+  id,
+  name,
+  root: {
+    type: "row",
+    children: terminals.map((terminal) => ({
+      type: "block",
+      content: { terminal },
+    })),
+  },
+});
+const appSpace = (id: string, name: string, tabs: unknown[], folder = "") => ({
+  id,
+  name,
+  folder,
+  tabs,
+});
+const folderRoom = (path: string) => coreFolderWorkspaceId(path);
+
+describe("rooms are Herdr's shared app layout", () => {
+  const app = appLayout([
+    appSpace("s1", "web", [
+      appTab("c1", []),
+      {
+        id: "c2",
+        name: "review",
+        root: {
+          type: "column",
+          children: [
+            { type: "block", content: { terminal: "t1" } },
+            {
+              type: "stack",
+              children: [
+                { type: "block", content: { terminal: "t10" } },
+                { type: "block", content: { terminal: "mac/t1" } },
+              ],
+            },
+          ],
+          floating: [{ content: { terminal: "t2" } }],
+        },
+      },
+    ]),
+    // Only a linked machine's terminal: still one of the machine's spaces.
+    appSpace("s2", "remote", [appTab("c3", ["mac/t2"])]),
+  ]);
   const terminals = [
     record({
       address: "t1",
       name: "reviewer",
-      labels: {
-        "herdr.space": "s1",
-        "herdr.tab": "c2",
-        where: "web / review",
-      },
+      // Labels and the caption never place: the document does.
+      labels: { "herdr.space": "s9", "herdr.tab": "c9", where: "api / x" },
       status: { state: "blocked", kind: "permission", msg: "Run tests?" },
       foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: "/w/a" },
       cwd: "/w",
     }),
+    // A float in the document.
     record({ address: "t2", parent: "t1", argv: ["codex"] }),
     record({ address: "t3", name: "build shell", argv: ["bash"] }),
     record({ address: "t4", state: "finished", argv: ["claude"] }),
     record({ address: "mac/t1", remote: true, argv: ["claude"] }),
+    // A sub-agent the document doesn't list: its own folder, not its parent's.
     record({
-      address: "t10",
-      labels: { "herdr.space": "s1", "herdr.tab": "c2", where: "a / b / c" },
-      argv: ["gemini"],
+      address: "t5",
+      parent: "t1",
+      argv: ["codex"],
+      cwd: "/srv/example/api",
+      labels: { "herdr.space": "s1", "herdr.tab": "c2" },
     }),
+    record({ address: "t10", argv: ["gemini"] }),
   ];
-  const topology = coreTopology(terminals, "example-host");
+  const topology = coreTopology(terminals, "example-host", { app });
 
-  test("placed terminals share the app's spaces and tabs, named from its caption", () => {
-    expect(topology.workspaces).toEqual([
-      { workspace_id: "hc:space:s1", label: "web", focused: false },
-      {
-        workspace_id: CORE_UNPLACED_WORKSPACE,
-        label: "example-host",
-        focused: false,
-      },
+  test("spaces and tabs come from the document; labels, `where` and parentage never place", () => {
+    expect(topology.workspaces.map((w) => [w.workspace_id, w.label])).toEqual([
+      ["hc:space:s1", "web"],
+      ["hc:space:s2", "remote"],
+      // Rooms first seen through their terminals, in address order.
+      [CORE_UNPLACED_WORKSPACE, "example-host"],
+      [folderRoom("/srv/example/api"), "api"],
     ]);
+    // Document tabs keep their order, including empty and linked-only tabs.
     expect(topology.tabs.map((tab) => [tab.tab_id, tab.label])).toEqual([
+      ["hc:space:s1:tab:c1", "1"],
       ["hc:space:s1:tab:c2", "review"],
+      ["hc:space:s2:tab:c3", "1"],
       ["hc:unplaced:tab:main", "example-host"],
+      [`${folderRoom("/srv/example/api")}:tab:main`, "api"],
     ]);
-  });
-
-  test("a sub-agent joins its parent; finished and linked-machine terminals stay out", () => {
     expect(
       topology.panes.map((pane) => [pane.pane_id, pane.workspace_id]),
     ).toEqual([
       ["t1", "hc:space:s1"],
       ["t2", "hc:space:s1"],
       ["t3", CORE_UNPLACED_WORKSPACE],
+      ["t5", folderRoom("/srv/example/api")],
       ["t10", "hc:space:s1"],
     ]);
     expect(topology.agents.map((agent) => agent.pane_id)).toEqual([
       "t1",
       "t2",
+      "t5",
       "t10",
     ]);
+  });
+
+  test("an unnamed tab reads as its place in its space", () => {
+    const rows = coreTopology([record({ address: "t1" })], "box", {
+      app: appLayout([
+        appSpace("s1", "web", [appTab("a", []), appTab("b", ["t1"])]),
+      ]),
+    });
+    expect(rows.tabs.map((tab) => tab.label)).toEqual(["1", "2"]);
+  });
+
+  test("document tab order wins over the addresses of its live terminals", () => {
+    const rows = coreTopology(
+      [record({ address: "t1" }), record({ address: "t2" })],
+      "box",
+      {
+        app: appLayout([
+          appSpace("s1", "web", [
+            appTab("second-terminal", ["t2"], "first"),
+            appTab("first-terminal", ["t1"], "second"),
+          ]),
+        ]),
+      },
+    );
+    expect(rows.tabs.map((tab) => [tab.label, tab.pane_count])).toEqual([
+      ["first", 1],
+      ["second", 1],
+    ]);
+  });
+
+  test("a document space can't be edited from World; a folder room can only close", () => {
+    const rows = (appUnavailable: boolean) =>
+      coreTopology(terminals, "example-host", { app, appUnavailable })
+        .workspaces;
+    expect(rows(false)[0]).toMatchObject({
+      rename_refusal: CORE_ROOM_REFUSALS.space,
+      close_refusal: CORE_ROOM_REFUSALS.space,
+    });
+    expect(rows(true)[0]).toMatchObject({
+      rename_refusal: CORE_ROOM_REFUSALS.unavailable,
+      close_refusal: CORE_ROOM_REFUSALS.unavailable,
+    });
+    const folder = rows(false).find(
+      (w) => w.workspace_id === folderRoom("/srv/example/api"),
+    );
+    expect(folder).toMatchObject({ rename_refusal: CORE_ROOM_REFUSALS.folder });
+    expect(folder).not.toHaveProperty("close_refusal");
   });
 
   test("an agent row carries what Needs you shows and its runtime", () => {
@@ -724,6 +828,113 @@ describe("rooms follow Herdr's desktop app placement", () => {
   });
 });
 
+describe("without a document, rooms are working folders", () => {
+  test("distinct crew worktrees are distinct rooms, whatever labels they share", () => {
+    const crew = (address: string, cwd: string) =>
+      record({
+        address,
+        argv: ["codex"],
+        cwd,
+        labels: {
+          "herdr.space": "crew",
+          "herdr.tab": "main",
+          where: "crew / main",
+        },
+      });
+    const rows = coreTopology(
+      [
+        crew("t1", "/srv/example/worktrees/crew-1"),
+        crew("t2", "/srv/example/worktrees/crew-2/"),
+        crew("t3", "/srv/example/worktrees/crew-1"),
+      ],
+      "example-host",
+    );
+    expect(
+      rows.workspaces.map((w) => [
+        w.workspace_id,
+        w.label,
+        w.label_derived_from ?? null,
+        w.cwd,
+      ]),
+    ).toEqual([
+      [
+        folderRoom("/srv/example/worktrees/crew-1"),
+        "crew-1",
+        "folder",
+        "/srv/example/worktrees/crew-1",
+      ],
+      [
+        folderRoom("/srv/example/worktrees/crew-2"),
+        "crew-2",
+        "folder",
+        "/srv/example/worktrees/crew-2",
+      ],
+    ]);
+    expect(rows.panes.map((pane) => pane.workspace_id)).toEqual([
+      folderRoom("/srv/example/worktrees/crew-1"),
+      folderRoom("/srv/example/worktrees/crew-2"),
+      folderRoom("/srv/example/worktrees/crew-1"),
+    ]);
+    // One desk tab per folder room, reading as its room.
+    expect(rows.tabs.map((tab) => tab.label)).toEqual(["crew-1", "crew-2"]);
+  });
+
+  test("an absent document places as no document does; folders sharing a name get a number", () => {
+    const terminals = [
+      record({ address: "t1", cwd: "/srv/a/api" }),
+      record({ address: "t2", cwd: "/srv/b/api" }),
+    ];
+    const absent = coreTopology(terminals, "box", { app: null });
+    expect(absent.workspaces.map((w) => w.label)).toEqual(["api", "api 2"]);
+    // A terminal the document doesn't list still goes to its folder.
+    const listed = coreTopology(terminals, "box", {
+      app: appLayout([appSpace("s1", "", [appTab("c1", ["t1"])])]),
+    });
+    expect(listed.workspaces.map((w) => [w.workspace_id, w.label])).toEqual([
+      ["hc:space:s1", "api"],
+      [folderRoom("/srv/b/api"), "api 2"],
+    ]);
+  });
+
+  test("World's worktree rooms keep their checkout as their folder's room, even empty", () => {
+    const world = {
+      core_id: "core-a",
+      revision: 1,
+      rooms: [
+        {
+          id: "r1",
+          label: "feature-x",
+          checkout: {
+            path: "/srv/example/worktrees/feature-x",
+            source: "/srv/example/repo",
+            branch: "feature-x",
+          },
+          tabs: [],
+        },
+        { id: "r2", label: "Notes", tabs: [] },
+      ],
+    };
+    const rows = coreTopology([], "box", { world });
+    expect(rows.workspaces).toEqual([
+      {
+        workspace_id: folderRoom("/srv/example/worktrees/feature-x"),
+        label: "feature-x",
+        label_derived_from: "folder",
+        focused: false,
+        cwd: "/srv/example/worktrees/feature-x",
+        worktree: {
+          checkout_path: "/srv/example/worktrees/feature-x",
+          repo_root: "/srv/example/repo",
+          repo_name: "repo",
+          branch: "feature-x",
+          is_linked_worktree: true,
+        },
+        rename_refusal: CORE_ROOM_REFUSALS.folder,
+      },
+    ]);
+  });
+});
+
 describe("a core always has a room to start in", () => {
   test("a new core with no terminals and no rooms offers its main room, empty", () => {
     const empty = coreTopology([], "example-host");
@@ -749,48 +960,17 @@ describe("a core always has a room to start in", () => {
 
   test("any other room means no extra main room", () => {
     const placed = coreTopology(
-      [record({ address: "t1", labels: { "herdr.space": "s1" } })],
+      [record({ address: "t1", cwd: "/srv/example/api" })],
       "example-host",
     );
     expect(placed.workspaces.map((w) => w.workspace_id)).toEqual([
-      "hc:space:s1",
+      folderRoom("/srv/example/api"),
     ]);
-  });
-});
-
-describe("no core room is ever unnamed", () => {
-  test("an app space World recorded keeps the app's name, not a generic one", () => {
-    const world = {
-      core_id: "core-1",
-      revision: 1,
-      rooms: [
-        {
-          id: "r1",
-          label: "",
-          app_space: "s1",
-          tabs: [{ id: "b1", label: "Builder", terminals: ["t1"] }],
-        },
-        { id: "r2", label: "", app_space: "s2", tabs: [] },
-      ],
-    };
-    const rows = coreTopology(
-      [
-        record({
-          address: "t1",
-          labels: {
-            "herdr.space": "world-r1",
-            "herdr.tab": "world-b1",
-            where: "web / Builder",
-          },
-        }),
-      ],
-      "example-host",
-      { world },
-    );
-    expect(rows.workspaces.map((w) => [w.workspace_id, w.label])).toEqual([
-      ["hc:space:s1", "web"],
-      // Nothing in it says the app's name yet: still a named room.
-      ["hc:space:s2", "Herdr space"],
+    const space = coreTopology([], "example-host", {
+      app: appLayout([appSpace("s1", "web", [])]),
+    });
+    expect(space.workspaces.map((w) => w.workspace_id)).toEqual([
+      "hc:space:s1",
     ]);
   });
 
@@ -804,35 +984,33 @@ describe("no core room is ever unnamed", () => {
         },
       ]);
   });
+});
 
+describe("no core room is ever unnamed", () => {
   // #1103: unnamed app spaces all read "Herdr space" on plates and cards.
-  const unnamedSpace = (
-    address: string,
-    space: string,
-    fields: Partial<CoreMirrorTerminal> = {},
-    where = "",
-  ) =>
-    record({
-      address,
-      labels: { "herdr.space": space, "herdr.tab": "b1", where },
-      ...fields,
-    });
   const named = (rows: ReturnType<typeof coreTopology>) =>
     rows.workspaces.map((w) => [w.label, w.label_derived_from ?? null]);
 
-  test("an unnamed app space is named from its oldest terminal's folder, marked as derived", () => {
+  test("an unnamed space is named from its first terminal's folder, marked as derived", () => {
     const rows = coreTopology(
       [
-        unnamedSpace("t3", "s1", { cwd: "/srv/example/later" }),
-        unnamedSpace("t1", "s1", { cwd: "/srv/example/api/" }),
-        unnamedSpace("t2", "s2", { cwd: "/srv/example/docs" }),
+        record({ address: "t1", cwd: "/srv/example/later" }),
+        record({ address: "t2", cwd: "/srv/example/docs" }),
+        record({ address: "t3", cwd: "/srv/example/api/" }),
         record({
           address: "t4",
-          labels: { "herdr.space": "s3", where: "web / review" },
           cwd: "/srv/example/api",
+          labels: { where: "Herdr space / Review" },
         }),
       ],
       "example-host",
+      {
+        app: appLayout([
+          appSpace("s1", "", [appTab("c1", ["t3", "t1"])]),
+          appSpace("s2", "", [appTab("c2", ["t2"])]),
+          appSpace("s3", "web", [appTab("c3", ["t4"], "review")]),
+        ]),
+      },
     );
     expect(named(rows)).toEqual([
       ["api", "folder"],
@@ -840,55 +1018,81 @@ describe("no core room is ever unnamed", () => {
       ["web", null],
     ]);
     // Tabs keep their own names; only the room is derived.
-    expect(rows.tabs.map((tab) => tab.label)).toEqual(["Tab", "Tab", "review"]);
+    expect(rows.tabs.map((tab) => tab.label)).toEqual(["1", "1", "review"]);
+  });
+
+  test("`where` never names a room; the document's own name is kept as it is", () => {
+    const rows = coreTopology(
+      [
+        record({
+          address: "t1",
+          cwd: "/srv/example/api",
+          labels: { where: "web / Review", "herdr-world.unnamed-space": "1" },
+        }),
+        record({ address: "t2", cwd: "/srv/example/docs" }),
+      ],
+      "example-host",
+      {
+        app: appLayout([
+          appSpace("s1", "", [appTab("c1", ["t1"])]),
+          appSpace("s2", "Herdr space", [appTab("c2", ["t2"])]),
+        ]),
+      },
+    );
+    expect(named(rows)).toEqual([
+      ["api", "folder"],
+      ["Herdr space", null],
+    ]);
   });
 
   test("the name holds while newer agents come and go", () => {
-    const oldest = unnamedSpace("t1", "s1", { cwd: "/srv/example/api" });
-    const before = coreTopology([oldest], "example-host");
+    const oldest = record({ address: "t1", cwd: "/srv/example/api" });
+    const before = coreTopology([oldest], "example-host", {
+      app: appLayout([appSpace("s1", "", [appTab("c1", ["t1"])])]),
+    });
     const after = coreTopology(
       [
         oldest,
-        unnamedSpace("t2", "s1", {
+        record({
+          address: "t2",
           cwd: "/srv/example/other",
           name: "newcomer",
           status: { state: "working", app: "claude-code" },
         }),
       ],
       "example-host",
+      { app: appLayout([appSpace("s1", "", [appTab("c1", ["t1", "t2"])])]) },
     );
     expect(named(before)).toEqual([["api", "folder"]]);
     expect(named(after)).toEqual(named(before));
   });
 
-  test("without a folder: World's tab name, then the first agent, else Herdr space", () => {
-    const world = {
-      core_id: "core-a",
-      rooms: [
-        {
-          id: "r1",
-          label: "",
-          app_space: "s1",
-          tabs: [{ id: "b1", label: "Builder", terminals: ["t1"] }],
-        },
-      ],
-    };
+  test("without a terminal's folder: the space's folder, a tab's name, the first agent, else Herdr space", () => {
     const rows = coreTopology(
       [
-        unnamedSpace("t1", "s1"),
-        unnamedSpace("t2", "s2", {
+        record({ address: "t1" }),
+        record({ address: "t2" }),
+        record({
+          address: "t3",
           name: "scout",
           status: { state: "working", app: "gemini" },
         }),
-        unnamedSpace("t3", "s3", {
-          status: { state: "idle", app: "codex" },
-        }),
-        unnamedSpace("t4", "s4"),
+        record({ address: "t4", status: { state: "idle", app: "codex" } }),
+        record({ address: "t5" }),
       ],
       "example-host",
-      { world: world as never },
+      {
+        app: appLayout([
+          appSpace("s1", "", [appTab("c1", ["t1"])], "/srv/example/site"),
+          appSpace("s2", "", [appTab("c2", ["t2"], "Builder")]),
+          appSpace("s3", "", [appTab("c3", ["t3"])]),
+          appSpace("s4", "", [appTab("c4", ["t4"])]),
+          appSpace("s5", "", [appTab("c5", ["t5"])]),
+        ]),
+      },
     );
     expect(named(rows)).toEqual([
+      ["site", "folder"],
       ["Builder", "tab"],
       ["scout", "agent"],
       ["codex", "agent"],
@@ -899,101 +1103,99 @@ describe("no core room is ever unnamed", () => {
   test("rooms that would share a derived name get a number; a named room keeps its own", () => {
     const rows = coreTopology(
       [
-        record({
-          address: "t1",
-          labels: { "herdr.space": "s0", where: "API / main" },
-        }),
-        unnamedSpace("t2", "s1", { cwd: "/srv/a/api" }),
-        unnamedSpace("t3", "s2", { cwd: "/srv/b/api" }),
-        unnamedSpace("t4", "s3", { cwd: "/srv/c/web" }),
+        record({ address: "t1" }),
+        record({ address: "t2", cwd: "/srv/a/api" }),
+        record({ address: "t3", cwd: "/srv/b/api" }),
+        record({ address: "t4", cwd: "/srv/c/web" }),
       ],
       "example-host",
+      {
+        app: appLayout([
+          appSpace("s0", "API", [appTab("c0", ["t1"])]),
+          appSpace("s1", "", [appTab("c1", ["t2"])]),
+          appSpace("s2", "", [appTab("c2", ["t3"])]),
+        ]),
+      },
     );
     expect(named(rows)).toEqual([
       ["API", null],
       ["api 2", "folder"],
       ["api 3", "folder"],
+      // Not in the document: its folder's room.
       ["web", "folder"],
     ]);
   });
 
-  test("a newer terminal's folder never outranks the oldest terminal's agent", () => {
-    const scout = unnamedSpace("t1", "s1", {
+  test("a later terminal's folder never outranks the first terminal's agent", () => {
+    const scout = record({
+      address: "t1",
       name: "scout",
       status: { state: "working", app: "gemini" },
     });
-    const newer = unnamedSpace("t2", "s1", { cwd: "/srv/example/api" });
-    expect(named(coreTopology([scout], "example-host"))).toEqual([
-      ["scout", "agent"],
-    ]);
-    expect(named(coreTopology([scout, newer], "example-host"))).toEqual([
-      ["scout", "agent"],
-    ]);
+    const newer = record({ address: "t2", cwd: "/srv/example/api" });
+    const one = (list: string[]) =>
+      appLayout([appSpace("s1", "", [appTab("c1", list)])]);
+    expect(
+      named(coreTopology([scout], "example-host", { app: one(["t1"]) })),
+    ).toEqual([["scout", "agent"]]);
+    expect(
+      named(
+        coreTopology([scout, newer], "example-host", {
+          app: one(["t1", "t2"]),
+        }),
+      ),
+    ).toEqual([["scout", "agent"]]);
   });
 
   test("with World's memory, a name holds when its terminals or another room leave", () => {
     const roomNames = new CoreRoomNames();
-    const observe = (terminals: CoreMirrorTerminal[]) =>
-      named(
-        coreTopology(terminals, "example-host", {
-          coreId: "core-a",
-          roomNames,
-        }),
+    const t = {
+      first: record({ address: "t1", cwd: "/srv/a/api" }),
+      second: record({ address: "t2", cwd: "/srv/b/api" }),
+      secondNewer: record({ address: "t3", cwd: "/srv/b/docs" }),
+      third: record({ address: "t4", cwd: "/srv/c/api" }),
+      named: record({ address: "t0" }),
+    };
+    const observe = (spaces: unknown[]) => {
+      const app = appLayout(spaces);
+      const listed = new Set(
+        app.spaces.flatMap((s) => s.tabs.flatMap((tab) => tab.terminals)),
       );
-    const first = unnamedSpace("t1", "s1", { cwd: "/srv/a/api" });
-    const second = unnamedSpace("t2", "s2", { cwd: "/srv/b/api" });
-    const secondNewer = unnamedSpace("t3", "s2", { cwd: "/srv/b/docs" });
-    expect(observe([first, second, secondNewer])).toEqual([
+      return named(
+        coreTopology(
+          Object.values(t).filter((r) => listed.has(r.address)),
+          "example-host",
+          { coreId: "core-a", roomNames, app },
+        ),
+      );
+    };
+    const s1 = appSpace("s1", "", [appTab("c1", ["t1"])]);
+    const s2 = (list: string[]) => appSpace("s2", "", [appTab("c2", list)]);
+    const s3 = appSpace("s3", "", [appTab("c3", ["t4"])]);
+    expect(observe([s1, s2(["t2", "t3"])])).toEqual([
       ["api", "folder"],
       ["api 2", "folder"],
     ]);
     // The first room leaves: the second keeps its number.
-    expect(observe([second, secondNewer])).toEqual([["api 2", "folder"]]);
-    // Its oldest terminal leaves: the name stays.
-    expect(observe([secondNewer])).toEqual([["api 2", "folder"]]);
+    expect(observe([s2(["t2", "t3"])])).toEqual([["api 2", "folder"]]);
+    // Its first terminal leaves: the name stays.
+    expect(observe([s2(["t3"])])).toEqual([["api 2", "folder"]]);
     // A new room that would read `api` takes the free name.
-    const third = unnamedSpace("t4", "s3", { cwd: "/srv/c/api" });
-    expect(observe([secondNewer, third])).toEqual([
+    expect(observe([s2(["t3"]), s3])).toEqual([
       ["api 2", "folder"],
       ["api", "folder"],
     ]);
     // A room's own name that reads the same wins; the derived one renumbers.
-    const named2 = record({
-      address: "t0",
-      labels: { "herdr.space": "s0", where: "API 2 / main" },
-    });
-    expect(observe([named2, secondNewer, third])).toEqual([
+    expect(
+      observe([
+        appSpace("s0", "API 2", [appTab("c0", ["t0"])]),
+        s2(["t3"]),
+        s3,
+      ]),
+    ).toEqual([
       ["API 2", null],
       ["docs", "folder"],
       ["api", "folder"],
-    ]);
-  });
-
-  test("the app's own `Herdr space` caption names its space; World's placeholder does not", () => {
-    const rows = coreTopology(
-      [
-        unnamedSpace(
-          "t1",
-          "s1",
-          { cwd: "/srv/example/api" },
-          "Herdr space / Review",
-        ),
-        record({
-          address: "t2",
-          cwd: "/srv/example/docs",
-          labels: {
-            "herdr.space": "s2",
-            "herdr.tab": "b1",
-            where: "Herdr space / Builder",
-            "herdr-world.unnamed-space": "1",
-          },
-        }),
-      ],
-      "example-host",
-    );
-    expect(named(rows)).toEqual([
-      ["Herdr space", null],
-      ["docs", "folder"],
     ]);
   });
 });

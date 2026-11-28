@@ -6,9 +6,9 @@
 
 ## 2. Read path PR (after design)
 
-- [ ] 2.1 Observe herdr-app on the original connection/generation; test local doc events, missed cuts, overtaken replies, reconnects and unavailable layouts.
-- [ ] 2.2 Project real document spaces/tabs/names into the shared World object with folder fallback, never where; test nested/floating/unknown content and linked references across consumers.
-- [ ] 2.3 Correct label-room fixtures and stage unsupported edits honestly; run affected units, typecheck and the required coverage gate.
+- [x] 2.1 Observe herdr-app on the original connection/generation; test local doc events, missed cuts, overtaken replies, reconnects and unavailable layouts.
+- [x] 2.2 Project real document spaces/tabs/names into the shared World object with folder fallback, never where; test nested/floating/unknown content and linked references across consumers.
+- [x] 2.3 Correct label-room fixtures and stage unsupported edits honestly; run affected units, typecheck and the required coverage gate.
 - [ ] 2.4 Capture Town/Board before/after and compare actual phone Spaces for this machine; record rendering limits and keep Q8 open until observed.
 
 ## 3. Write path PR (after reads)

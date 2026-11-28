@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { defaultGuiSettings } from "../config/gui-settings";
 import { coreHostRuntimes, createCoreHostRuntime } from "./host-runtime";
 import { coreWorld, until } from "./testing/core-world";
+import { coreFolderWorkspaceId } from "./topology";
 
 /**
  * A core connection's host consumers (P4) over World's real provider and an
@@ -54,7 +55,8 @@ describe("core host runtime (P4)", () => {
     expect(read).toEqual({
       read: {
         pane_id: address,
-        workspace_id: "hc:unplaced",
+        // Its folder's room (the fake core's synthetic folder).
+        workspace_id: coreFolderWorkspaceId("/tmp/example"),
         source: "screen",
         text: "$",
         truncated: false,
@@ -152,12 +154,12 @@ describe("core host runtime (P4)", () => {
         candidateId: read.selectedCandidateId,
       };
       const listed = (await runtime.files.listWorkspaceFiles({
-        workspace_id: "hc:unplaced",
+        workspace_id: coreFolderWorkspaceId(repo),
         agent_worktree: target,
       })) as { entries?: Array<{ name: string }> };
       expect(listed.entries?.map((e) => e.name)).toContain("agent-folder.txt");
       await runtime.files.runWorkspaceGitFileAction({
-        workspace_id: "hc:unplaced",
+        workspace_id: coreFolderWorkspaceId(repo),
         agent_worktree: target,
         action: "stage",
         path: "agent-folder.txt",
@@ -179,7 +181,7 @@ describe("core host runtime (P4)", () => {
       await w.settle();
       await expect(
         runtime.files.listWorkspaceFiles({
-          workspace_id: "hc:unplaced",
+          workspace_id: coreFolderWorkspaceId(repo),
           agent_worktree: target,
         }),
       ).rejects.toThrow("binding changed");

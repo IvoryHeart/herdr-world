@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtime";
+import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
 import { CoreMirror } from "../../../server/src/herdr-core/mirror";
 import {
   CoreFirstSight,
@@ -108,26 +109,30 @@ async function ownerSnapshot(started: boolean) {
             runtime: herdr,
           },
   };
-  // World's own rooms of this core (renamable and closable), each with one
-  // desk; a started terminal joins core-alpha's desk.
-  const world = {
-    core_id: "c0ffee",
-    revision: 1,
-    rooms: CORE_ROOMS.map((room, index) => ({
-      id: room,
-      label: room,
-      tabs: [
-        {
-          id: `${room}-desk`,
-          label: "desk",
-          terminals: [
-            `t${index + 1}`,
-            ...(started && index === 0 ? ["t9"] : []),
-          ],
-        },
-      ],
-    })),
-  };
+  // Herdr's shared app layout of this core: two spaces, each with one desk;
+  // a started terminal joins core-alpha's desk.
+  const layout = parseAppLayout(
+    {
+      spaces: CORE_ROOMS.map((room, index) => ({
+        id: room,
+        name: room,
+        tabs: [
+          {
+            id: `${room}-desk`,
+            name: "desk",
+            root: {
+              type: "row",
+              children: [
+                `t${index + 1}`,
+                ...(started && index === 0 ? ["t9"] : []),
+              ].map((terminal) => ({ type: "block", content: { terminal } })),
+            },
+          },
+        ],
+      })),
+    },
+    1,
+  );
   // Live terminals as herdr-core reports them: an agent and two shells.
   const live = (address: string, argv: string[], pid: number) => ({
     address,
@@ -152,8 +157,8 @@ async function ownerSnapshot(started: boolean) {
       actionable: true,
       coreName: () => "herdr-world-linux",
       firstSight: sight,
-      world: () => world,
-      coreId: () => world.core_id,
+      app: () => (layout.kind === "present" ? layout.layout : null),
+      coreId: () => "c0ffee",
     }),
   };
   const coreStatus = {
@@ -627,7 +632,25 @@ test.skipIf(!chrome)(
             }
             await move(point);
             const state = await reach(select);
-            if (!state?.reached || state.disabled)
+            // A core room is a space of Herdr's shared layout: World can't
+            // rename or close it yet, so those stay disabled, saying why.
+            const coreEdit = core && /^(Rename|Close) room /.test(each);
+            const why = coreEdit
+              ? await evaluate<string | null>(
+                  `${select}?.getAttribute('title') ?? ${select}?.dataset.herdrTooltipTitle ?? null`,
+                )
+              : null;
+            if (coreEdit) {
+              // A disabled button receives no pointer events, so check what
+              // is on screen at its centre instead.
+              const shown = await evaluate<boolean>(
+                `${select}?.contains(document.elementFromPoint(${point.x}, ${point.y})) ?? false`,
+              );
+              if (!shown || !state?.disabled || !why?.includes("Herdr"))
+                misses.push(
+                  `${label}: ${each} ${JSON.stringify({ ...state, shown, why })}`,
+                );
+            } else if (!state?.reached || state.disabled)
               misses.push(`${label}: ${each} ${JSON.stringify(state)}`);
           }
           // A second click on the title closes the card and uncovers the
@@ -719,7 +742,7 @@ test.skipIf(!chrome)(
         expect(launches[0]!.params).toMatchObject({
           connection_id: "core-local",
           connection_generation: 1,
-          workspace_id: "hc:room:core-alpha",
+          workspace_id: "hc:space:core-alpha",
         });
         // World observes again and the new terminal sits in core-alpha.
         await waitFor(
