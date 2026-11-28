@@ -440,7 +440,7 @@ describe("a core connection reads Herdr's shared layout", () => {
     // A linked machine's layout and other documents are not this core's.
     w.fake.emitDoc("herdr-app", 9, "laptop");
     w.fake.setDocument("notes", { text: "x" });
-    await w.settle();
+    await w.synchronize();
     expect(docReads(w)).toBe(reads);
     // The Herdr app renames the space: World follows on the same connection.
     const generation = w.lease().generation;
@@ -470,7 +470,7 @@ describe("a core connection reads Herdr's shared layout", () => {
     w.fake.setDocument("herdr-app", named("two"));
     await until(() => docReads(w) === 2);
     w.fake.setDocument("herdr-app", named("three"));
-    await w.settle();
+    await w.synchronize();
     const seen = new Set<number | undefined>();
     release();
     await until(() => {
@@ -512,7 +512,7 @@ describe("a core connection reads Herdr's shared layout", () => {
       reason: expect.stringContaining("doc.get"),
     });
     expect(docReads(w)).toBe(0);
-    await w.settle();
+    await w.synchronize();
     // Its terminals still show, grouped by folder.
     expect(await roomNames(w)).toEqual(["web"]);
   });

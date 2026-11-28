@@ -62,7 +62,7 @@ async function sharedLayout() {
   });
   await core.connect();
   await until(() => core.lease().runtime.appLayout.layout?.version === version);
-  await core.settle();
+  await core.synchronize();
   return core;
 }
 
@@ -149,7 +149,7 @@ test("Town's core moves are refused with why until World can edit the shared lay
   expect(requests).toEqual([]);
   // Nothing reached core: no relabel stands in for a shared placement.
   expect(core.fake.calls.slice(before)).toEqual([]);
-  await core.settle();
+  await core.synchronize();
   expect(await core.rows()).toEqual(rows);
 });
 

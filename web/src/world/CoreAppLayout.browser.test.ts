@@ -2,8 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { ConnectionManager } from "../../../server/src/connections/manager";
 import { FakeCore } from "../../../server/src/herdr-core/testing/fake-core";
+import { until } from "../../../server/src/herdr-core/testing/events";
 import { CoreObservationStore } from "../../../server/src/herdr-core/observations";
 import {
   createCoreConnectionRuntime,
@@ -30,15 +35,6 @@ const VIEWPORTS = [
   { name: "linux-wide", width: 2560, height: 1440 },
   { name: "portrait", width: 1440, height: 2560 },
 ] as const;
-
-async function until(predicate: () => boolean, ms = 3000) {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline)
-      throw new Error("core observation did not arrive");
-    await Bun.sleep(2);
-  }
-}
 
 async function layoutWorld(root: string) {
   const fake = new FakeCore({ heartbeatMs: 60000, name: "fixture-host" });
@@ -171,12 +167,12 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let child: TestBrowser | undefined;
     let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
       const profile = join(dir, "profile"),
         log = join(dir, "chrome.log");
-      child = Bun.spawn(
+      child = await launchTestBrowser(
         [
           chrome!,
           "--headless=new",
@@ -189,6 +185,7 @@ test.skipIf(!chrome)(
         ],
         { stdout: "ignore", stderr: Bun.file(log) },
       );
+      await child.start();
       connection = await connectCapture(
         await waitForChromePort(child, profile, log),
       );

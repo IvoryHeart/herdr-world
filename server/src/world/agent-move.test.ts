@@ -516,7 +516,7 @@ describe("closing a herdr-core original (real kill path)", () => {
         resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
       },
     );
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {
@@ -543,7 +543,7 @@ describe("closing a herdr-core original (real kill path)", () => {
       die_with_parent: true,
       name: "late",
     });
-    await w.settle();
+    await w.synchronize();
     await expect(
       side.close({ pane_id: "", terminal_id: "t1" }, admitted),
     ).rejects.toThrow("Nothing was ended.");
@@ -588,7 +588,7 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
       },
     );
     w.fake.status("t1", "idle");
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {
@@ -625,7 +625,7 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
     });
     expect(outcome).toMatchObject({ status: "moved" });
     expect(log[0]).toStartWith("start tui claude --resume session-1");
-    await w.settle();
+    await w.synchronize();
     expect(w.fake.terminal("t1")!.state).not.toBe("live");
   } finally {
     await w.dispose();
@@ -657,7 +657,7 @@ test("a herdr-core desk moved to another core room is refused with why; it keeps
       },
     );
     w.fake.status("t1", "idle");
-    await w.settle();
+    await w.synchronize();
     const initial = emptyBoardDocument();
     const board = new BoardStore({ read: () => initial, commit: () => {} });
     const services = {
@@ -705,7 +705,7 @@ test("a herdr-core desk moved to another core room is refused with why; it keeps
       message: CORE_MOVE_REFUSAL,
     });
     expect(log).toEqual([]);
-    await w.settle();
+    await w.synchronize();
     expect(w.fake.terminal("t1")!.state).toBe("live");
     expect(w.fake.calls.some((c) => c.method === "terminal.label")).toBe(false);
     const { layout } = board.get();
@@ -727,7 +727,7 @@ test("a core terminal is idle only while its own shell is alone in front", async
       name: "sleep",
       argv: ["/bin/sleep", "3600"],
     });
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {

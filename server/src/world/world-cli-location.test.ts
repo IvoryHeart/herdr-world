@@ -285,7 +285,7 @@ test("a shared-layout move and resumed runtime claims record the current locatio
     layout([], [other, address]),
   );
   await until(() => core.lease().runtime.appLayout.layout?.version === moved);
-  await core.settle();
+  await core.synchronize();
   await record(runCore, {
     ...actor,
     tab_id: String(target.tab_id),
