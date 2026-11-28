@@ -1,3 +1,13 @@
+import type {
+  CoreServerStatus,
+  CoreTerminalRecord,
+  CoreEventLine,
+} from "./observation-types";
+export type {
+  CoreServerStatus,
+  CoreTerminalRecord,
+  CoreEventLine,
+} from "./observation-types";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import {
   CoreRpcError,
@@ -88,39 +98,6 @@ export const WATCH_HISTORY_LINES = 500;
 const HELLO_LINE_LIMIT = 1 << 20;
 /** Unclaimed stream bytes held while a subscribe reply is still in flight. */
 const MAX_UNCLAIMED_BYTES = 8 << 20;
-
-export type CoreServerStatus = {
-  core: { id: string; name: string };
-  version: string;
-  pid: number;
-  uptime_ms: number;
-  live: number;
-  finished: number;
-};
-
-export type CoreTerminalRecord = Record<string, unknown> & {
-  address: string;
-  labels: Record<string, string>;
-  argv: string[];
-  state: string;
-};
-
-export type CoreEventLine =
-  | {
-      method: "event";
-      params: {
-        seq: number;
-        type: string;
-        terminal?: string;
-        machine?: string;
-        data: unknown;
-      };
-    }
-  | { method: "heartbeat"; params: { seq: number } }
-  | {
-      method: "missed";
-      params: { seq: number; terminals: CoreTerminalRecord[] };
-    };
 
 type Pending = {
   resolve(value: unknown): void;

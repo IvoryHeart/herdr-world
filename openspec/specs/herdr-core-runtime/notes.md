@@ -8,7 +8,8 @@
 
 **Code:**
 
-- `server/src/herdr-core/topology.ts`, `server/src/herdr-core/topology.test.ts`,
+- `server/src/herdr-core/topology.ts`, `server/src/herdr-core/room-identity.ts`,
+  `server/src/herdr-core/topology.test.ts`,
   `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection:
   app spaces, folder rooms, room IDs and refusals)
 - `server/src/herdr-core/app-layout.ts`, `server/src/herdr-core/app-layout.test.ts`
@@ -22,7 +23,8 @@
 - `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
   `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
 - `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
-  `server/src/herdr-core/client.ts` (observation, document events and framed RPC)
+  `server/src/herdr-core/client.ts`, `server/src/herdr-core/observation-types.ts`
+  (observation, document events, framed RPC and shared response/event types)
 - `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
   (launch placement)
 - `server/src/herdr-core/run-params.ts` (shared host-native absolute folder
