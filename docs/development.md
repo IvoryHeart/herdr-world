@@ -117,7 +117,13 @@ Ordinary `bun run test` discovery excludes native budgets even with flags,
 directories or explicit file selectors; use `bun run test:performance` to run them.
 Quiet admission measures the Linux CPU affinity inherited by the workload, so
 idle CPUs outside that set cannot mask a busy runner. Missing or changing
-affinity and invalid or non-advancing counters refuse measurement.
+affinity and invalid or non-advancing counters refuse measurement. CPU controller
+availability distinguishes genuine unlimited roots and uncontrolled descendants
+from missing or hidden quota telemetry; every ancestor is still checked. Admission also
+requires a fully visible cgroup v2 hierarchy with unlimited CPU bandwidth at
+every ancestor. Finite shared quotas can throttle a browser while CPUs appear
+idle; those quotas and unverifiable hierarchies refuse measurement. The admitted
+performance selection crosses both test wrappers without ordinary exclusions.
 Functional production-context and concurrent-context fixtures send a finite sequence of 16 native key
 pairs per phase, gated by actual delivery. The latency workflow retains the
 original independent 75 ms producer and requires quiet admission before it runs;
@@ -127,6 +133,10 @@ without adding a runner job. Ordinary World case shards retain behaviour and
 bounded-work checks. No budget value, assertion or case is removed.
 
 ## Waiting in tests
+
+Bun's file deadline markers belong to each loader start, including concurrent
+aliases of one resolved file. The preload carries that start token into cleanup;
+one alias completing cannot remove another alias's still-active watchdog.
 
 Tests react instead of pausing. Await the event, promise, message, DOM change or
 counted read the case checks; when code gives no signal, add one to the code

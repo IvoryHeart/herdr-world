@@ -60,6 +60,11 @@ but pixel, animation and native performance checks SHALL retain their real rende
 - **THEN** a parent-owned real-time file deadline SHALL fail and name that file
 - **AND** the failure SHALL NOT depend on the stopped clock
 
+#### Scenario: Concurrent aliases load the same file
+- **WHEN** parallel loader invocations resolve to the same test file
+- **THEN** each invocation SHALL publish its own atomic start marker and retain the unchanged file deadline
+- **AND** completion of one invocation SHALL remove only its own marker, including when watch notifications are delayed or lost
+
 #### Scenario: One combined runner lane fails
 - **WHEN** a unit or browser batch fails or reaches its hard file deadline
 - **THEN** unrelated static, security and browser steps SHALL still execute unless the run is cancelled
@@ -104,13 +109,31 @@ use the reviewed Chrome pin, including explicitly selected executable paths.
 - **WHEN** ordinary test discovery uses flags, directories or explicit file selectors
 - **THEN** it SHALL exclude native performance suites while retaining selected behaviour tests
 - **AND** direct budget selection SHALL require admission through the dedicated performance entry point
+- **AND** an admitted selection SHALL execute every selected budget through the nested wrappers and propagate its actual verdict
 
 #### Scenario: Workload CPU availability differs from the host
 - **WHEN** a performance workload is restricted to a subset of host CPUs
 - **THEN** quiet admission SHALL measure only that allowed CPU set; idle CPUs outside it SHALL NOT admit a saturated workload
+- **AND** finite shared CPU bandwidth quotas at any cgroup ancestor, hidden ancestors or unsupported hierarchies SHALL refuse measurement even when allowed CPUs appear idle
 - **AND** unavailable, changing or invalid CPU telemetry SHALL refuse measurement
 
 #### Scenario: A behaviour phase runs slowly
 - **WHEN** a production-context functional phase takes longer under CPU pressure
 - **THEN** its finite native input workload SHALL be gated by delivery rather than grow with elapsed time
 - **AND** the original independent input cadence SHALL remain in the quiet latency lane with all RPC deadlines and workload assertions retained
+
+#### Scenario: A Board journey accumulates independent scenarios
+- **WHEN** a native Board acceptance journey includes scenarios that each start from a fresh Board
+- **THEN** each fresh scenario SHALL be its own case, in bounded file registrations retaining every original viewport, motion setting, deadline and assertion
+- **AND** the fixture SHALL prove every scenario is assigned exactly once and every selected scenario completed
+
+#### Scenario: Cold capture renderer startup
+- **WHEN** a native capture fixture mounts before its renderer finishes initialization
+- **THEN** fixture startup SHALL report an actual draw receipt within the existing startup guard before capture queries begin
+- **AND** startup failure SHALL be reported explicitly, retaining every CDP/capture deadline, raster assertion and negative control
+
+#### Scenario: Native capture overlaps logical observation time
+- **WHEN** a native capture fixture renders static synthetic World inputs
+- **THEN** service observations and periodic logical ticks SHALL be controlled by fixture ports while native graphics and deadlines remain live
+- **AND** an explicit time-driven World source update during screenshot SHALL still invalidate the receipt through the unchanged revision fence
+- **AND** unplanned service reads SHALL fail the fixture

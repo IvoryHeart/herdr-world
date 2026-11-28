@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldEnv } from "./check-lock";
-import { worldPerformanceSuites } from "./world-browser-suites";
+import {
+  worldBrowserSuites,
+  worldPerformanceSuites,
+} from "./world-browser-suites";
 
 test.each([
   "flags-only",
@@ -101,3 +111,82 @@ test("direct World budget selection requires the dedicated performance admission
     "Native budgets require quiet admission through bun run test:performance",
   );
 });
+
+test.each([false, true])(
+  "admitted native budgets cross both real wrappers and preserve failure (fail=%s)",
+  async (fail) => {
+    const root = mkdtempSync(join(tmpdir(), "test-performance-admitted-"));
+    const marker = join(root, "cases.jsonl");
+    const preload = join(root, "ports.ts");
+    const names = ["composer", "desk-pan", "interaction", "zoom"].map(
+      (phase) =>
+        `Town frame budget (${phase}): display-rate pans, bounded zoom restyles and composer quiet`,
+    );
+    try {
+      symlinkSync(import.meta.dir, join(root, "scripts"), "dir");
+      for (const file of worldBrowserSuites) {
+        mkdirSync(join(root, file, ".."), { recursive: true });
+        writeFileSync(join(root, file), "// @world-browser-suite\n");
+      }
+      for (const file of worldPerformanceSuites) {
+        mkdirSync(join(root, file, ".."), { recursive: true });
+        writeFileSync(
+          join(root, file),
+          `// @world-browser-suite
+import { test, expect } from "bun:test";
+import { appendFileSync } from "node:fs";
+for (const name of ${JSON.stringify(names)}) test(name, () => {
+  appendFileSync(${JSON.stringify(marker)}, JSON.stringify(name) + "\\n");
+  expect(${fail} && name === ${JSON.stringify(names[0])}).toBe(false);
+});`,
+        );
+      }
+      // Fake only the native ports. Both wrappers, case selectors and Bun test
+      // execution remain real, including the admitted suite's result propagation.
+      writeFileSync(
+        preload,
+        `import { mock } from "bun:test";
+mock.module(${JSON.stringify(join(import.meta.dir, "test-chrome.ts"))}, () => ({ localTestChrome: async () => process.execPath }));
+mock.module(${JSON.stringify(join(import.meta.dir, "testing/browser-session.ts"))}, () => ({ browserSession: async () => ({ env: {}, close: async () => {} }) }));
+mock.module(${JSON.stringify(join(import.meta.dir, "../web/src/world/testing/browserBundles.ts"))}, () => ({ buildWorldBrowserBundle: async () => {} }));`,
+      );
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "--preload",
+          preload,
+          join(import.meta.dir, "run-world-tests.ts"),
+          ...worldPerformanceSuites,
+          "--parallel=1",
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            ...heldEnv("browser"),
+            CI: "",
+            HERDR_TEST_PERFORMANCE_ADMITTED: "1",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(code, stdout + stderr).toBe(fail ? 1 : 0);
+      expect(
+        readFileSync(marker, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+          .sort(),
+      ).toEqual([...names].sort());
+      expect(stdout + stderr).not.toContain("did not match any test files");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

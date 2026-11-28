@@ -684,8 +684,11 @@ serial case execution and three quiet runs; every run must pass. Busy admission
 fails before measurement, and a failed budget is neither retried nor averaged away.
 The quiet check uses only the workload's allowed Linux CPUs and rejects missing,
 changing or invalid telemetry. Host-wide idle cannot admit a saturated affinity
-set. Ordinary discovery excludes these suites for every selector form; direct
-World budget selection requires the dedicated performance runner's admission.
+set. Admission also verifies unlimited CPU bandwidth at every visible cgroup v2
+ancestor; finite shared quotas and hidden or unsupported hierarchies refuse
+measurement even when per-CPU counters appear idle. Ordinary discovery excludes
+these suites for every selector form; the dedicated runner's admitted selection
+crosses both wrappers and executes every case, preserving a failing verdict.
 The ordinary World shards keep functional and bounded-work acceptance. The lane
 adds no job and preserves the workflow's existing advisory status.
 

@@ -1,4 +1,8 @@
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+
+// These are Linux kernel paths, including when a test supplies the file port.
+const { dirname, join, resolve } = posix;
 
 /**
  * Wait until the workload's CPUs are quiet before a latency measurement: the World
@@ -58,7 +62,82 @@ export function readWorkloadCpu(
       throw new Error("Cannot verify workload CPU affinity");
     for (let cpu = first; cpu <= last; cpu++) cpus.push(cpu);
   }
+  assertUnrestrictedCpuBandwidth(read);
   return parseStat(read("/proc/stat"), cpus);
+}
+
+/**
+ * Per-CPU idle cannot reveal consumption of a shared cgroup quota. Refuse any
+ * finite quota, including a parent's: peers outside our affinity may exhaust it.
+ * Only a fully visible, unlimited v2 hierarchy is verifiable by this sampler.
+ */
+function assertUnrestrictedCpuBandwidth(read: (path: string) => string) {
+  const fail = () =>
+    new Error(
+      "Cannot verify CPU bandwidth: require a visible unlimited cgroup v2 hierarchy",
+    );
+  try {
+    const membership = read("/proc/self/cgroup").trim().split("\n");
+    const group = /^0::(\/.*)$/.exec(membership[0] ?? "")?.[1];
+    if (
+      membership.length !== 1 ||
+      !group ||
+      group.split("/").some((part) => part === "." || part === "..")
+    )
+      throw fail();
+    const mounts = read("/proc/self/mountinfo")
+      .split("\n")
+      .filter((line) => line.includes(" - cgroup2 "));
+    const mount = mounts.find((line) => line.split(" ")[3] === "/");
+    const point = mount
+      ?.split(" ")[4]
+      ?.replace(/\\(040|011|012|134)/g, (_, octal) =>
+        String.fromCharCode(parseInt(octal, 8)),
+      );
+    if (!point?.startsWith("/")) throw fail();
+    const root = resolve(point);
+    const hasCpu = (directory: string) => {
+      const controllers = read(join(directory, "cgroup.controllers"))
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (controllers.some((name) => !/^[a-z0-9_]+$/.test(name))) throw fail();
+      return controllers.includes("cpu");
+    };
+    // CPU availability exposes its interface files in every non-root cgroup.
+    // Only the real root has CPU available without cpu.max. Both facts matter:
+    // a namespaced root lacking the controller can hide a capped ancestor.
+    if (!hasCpu(root)) throw fail();
+    try {
+      read(join(root, "cpu.max"));
+      throw fail();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const check = (directory: string) => {
+      const period = /^max\s+([1-9]\d*)\s*$/.exec(
+        read(join(directory, "cpu.max")),
+      )?.[1];
+      if (!period || !Number.isSafeInteger(Number(period))) throw fail();
+    };
+    let directory = resolve(join(root, group));
+    while (directory !== root) {
+      try {
+        check(directory);
+      } catch (error) {
+        // An ancestor can stop distributing CPU to its children. That removes
+        // their CPU files, but its own inherited quota still needs checking.
+        if (
+          (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+          hasCpu(directory)
+        )
+          throw error;
+      }
+      directory = dirname(directory);
+    }
+  } catch {
+    throw fail();
+  }
 }
 
 /** The idle share between two samples. */

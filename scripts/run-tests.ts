@@ -75,7 +75,8 @@ else if (runWorldAfter)
   testArgs.push(`--path-ignore-patterns=${worldBrowserIgnorePattern}`);
 // Flags, directory selectors and explicit files still use ordinary discovery.
 // Native budgets are admitted only by the separate performance runner.
-else testArgs.push(`--path-ignore-patterns=${worldPerformanceIgnorePattern}`);
+else if (process.env.HERDR_TEST_PERFORMANCE_ADMITTED !== "1")
+  testArgs.push(`--path-ignore-patterns=${worldPerformanceIgnorePattern}`);
 console.info(
   `[test-runner] ${testArgs.filter((arg) => arg.startsWith("--")).join(" ")}`,
 );

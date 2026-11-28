@@ -6,6 +6,146 @@ import {
   readWorkloadCpu,
 } from "./wait-for-quiet";
 
+const membership = "0::/team/runner/browser\n";
+const mount = "1 0 0:1 / /sys/fs/cgroup rw - cgroup2 cgroup rw\n";
+const unlimited = (path: string) => {
+  if (path === "/proc/self/cgroup") return membership;
+  if (path === "/proc/self/mountinfo") return mount;
+  if (path.endsWith("/cgroup.controllers")) return "cpu memory\n";
+  if (path === "/sys/fs/cgroup/cpu.max")
+    throw Object.assign(new Error("hierarchy root"), { code: "ENOENT" });
+  if (path.endsWith("/cpu.max")) return "max 100000\n";
+  throw new Error(`Unexpected file: ${path}`);
+};
+
+test.each(["root", "uncontrolled-child", "limited-parent", "hidden-root"])(
+  "controller-aware bandwidth admission: %s",
+  async (kind) => {
+    let tick = 0;
+    const child = kind === "uncontrolled-child" || kind === "limited-parent";
+    const read = (path: string): string => {
+      if (path === "/proc/self/status") return "Cpus_allowed_list:\t0\n";
+      if (path === "/proc/stat") return `cpu0 0 0 0 ${tick} 0 0 0 0`;
+      if (path === "/proc/self/cgroup")
+        return `0::${child ? "/team/leaf" : "/"}\n`;
+      if (
+        kind === "hidden-root" &&
+        path === "/sys/fs/cgroup/cgroup.controllers"
+      )
+        return "memory\n";
+      if (child && path === "/sys/fs/cgroup/team/leaf/cgroup.controllers")
+        return "memory\n";
+      if (child && path === "/sys/fs/cgroup/team/leaf/cpu.max")
+        throw Object.assign(new Error("CPU not distributed to child"), {
+          code: "ENOENT",
+        });
+      if (kind === "limited-parent" && path === "/sys/fs/cgroup/team/cpu.max")
+        return "400000 100000\n";
+      return unlimited(path);
+    };
+    const operation = waitForQuiet({
+      read: () => readWorkloadCpu(read),
+      sleep: async () => {
+        tick++;
+      },
+      limit: 3,
+    });
+    if (kind === "hidden-root" || kind === "limited-parent")
+      await expect(operation).rejects.toThrow("CPU bandwidth");
+    else
+      expect(await operation).toEqual({
+        quiet: true,
+        seconds: 3,
+        shares: [1, 1, 1],
+      });
+  },
+);
+
+test.each([
+  "/sys/fs/cgroup/team/runner/browser",
+  "/sys/fs/cgroup/team/runner",
+  "/sys/fs/cgroup/team",
+  "/sys/fs/cgroup",
+])(
+  "a shared bandwidth quota at %s refuses otherwise-idle CPU admission",
+  async (group) => {
+    let tick = 0;
+    const read = (path: string) => {
+      if (path === "/proc/self/status") return "Cpus_allowed_list:\t0-63\n";
+      if (path === "/proc/stat")
+        return Array.from(
+          { length: 64 },
+          (_, i) =>
+            `cpu${i} ${i < 4 ? tick : 0} 0 0 ${i < 4 ? 0 : tick} 0 0 0 0`,
+        ).join("\n");
+      if (path === `${group}/cpu.max`) return "400000 100000\n";
+      return unlimited(path);
+    };
+    await expect(
+      waitForQuiet({
+        read: () => readWorkloadCpu(read),
+        sleep: async () => {
+          tick++;
+        },
+      }),
+    ).rejects.toThrow("CPU bandwidth");
+  },
+);
+
+test("bandwidth admission refuses hidden, unsupported, malformed and changing constraints", async () => {
+  const status = "Cpus_allowed_list:\t0\n";
+  let tick = 0;
+  const read = (path: string) =>
+    path === "/proc/self/status"
+      ? status
+      : path === "/proc/stat"
+        ? `cpu0 0 0 0 ${tick} 0 0 0 0`
+        : unlimited(path);
+  for (const [path, value] of [
+    ["/proc/self/cgroup", ""],
+    ["/proc/self/cgroup", "2:cpu:/team\n"],
+    ["/proc/self/cgroup", "0::/team/../elsewhere\n"],
+    ["/proc/self/cgroup", "0::/team\n2:cpu:/elsewhere\n"],
+    ["/proc/self/mountinfo", ""],
+    ["/proc/self/mountinfo", mount.replace(" / /sys", " /hidden /sys")],
+    ["/sys/fs/cgroup/cpu.max", "max 100000\n"],
+    ["/sys/fs/cgroup/team/cpu.max", "max 0\n"],
+    ["/sys/fs/cgroup/team/cpu.max", "max NaN\n"],
+    ["/sys/fs/cgroup/team/cpu.max", "max 9007199254740992\n"],
+  ])
+    expect(() =>
+      readWorkloadCpu((file) => (file === path ? value! : read(file))),
+    ).toThrow("CPU bandwidth");
+  expect(() =>
+    readWorkloadCpu((path) => {
+      if (path === "/sys/fs/cgroup/team/cpu.max")
+        throw Object.assign(new Error("missing ancestor"), { code: "ENOENT" });
+      return read(path);
+    }),
+  ).toThrow("CPU bandwidth");
+  // A genuine hierarchy root has no quota file; its non-root children do.
+  expect(
+    readWorkloadCpu((path) => {
+      if (path === "/sys/fs/cgroup/cpu.max")
+        throw Object.assign(new Error("root"), { code: "ENOENT" });
+      return read(path);
+    }),
+  ).toMatchObject({ idle: 0, total: 0 });
+  await expect(
+    waitForQuiet({
+      read: () =>
+        readWorkloadCpu((path) =>
+          tick && path === "/sys/fs/cgroup/team/cpu.max"
+            ? "100000 100000\n"
+            : read(path),
+        ),
+      sleep: async () => {
+        tick++;
+      },
+    }),
+  ).rejects.toThrow("CPU bandwidth");
+});
+
 test("reads the aggregate CPU line, counting iowait as idle", () => {
   const sample = parseStat(
     "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4 5 6 7 8 9 10\n",
@@ -25,8 +165,7 @@ test.each([false, true])(
             return quiet
               ? "Cpus_allowed_list:\t0-3\n"
               : "Cpus_allowed_list:\t12-13,40-41\n";
-          if (path !== "/proc/stat")
-            throw new Error(`Unexpected file: ${path}`);
+          if (path !== "/proc/stat") return unlimited(path);
           const busy = new Set(
             quiet
               ? Array.from({ length: 60 }, (_, i) => i + 4)
@@ -58,7 +197,12 @@ test("quiet admission measures only the allowed CPUs and rejects unverifiable te
   const status = "Cpus_allowed_list:\t2,4-5\n";
   const stat =
     "cpu 1000 0 0 0 0 0 0 0\ncpu2 1 0 0 95 4 0 0 0\ncpu4 2 0 0 94 4 0 0 0\ncpu5 3 0 0 93 4 0 0 0\n";
-  const read = (path: string) => (path === "/proc/self/status" ? status : stat);
+  const read = (path: string) =>
+    path === "/proc/self/status"
+      ? status
+      : path === "/proc/stat"
+        ? stat
+        : unlimited(path);
   const sample = readWorkloadCpu(read);
   expect(sample).toMatchObject({ idle: 294, total: 300 });
   expect(idleShare({ ...sample, idle: 0, total: 0 }, sample)).toBe(0.98);
@@ -73,7 +217,11 @@ test("quiet admission measures only the allowed CPUs and rejects unverifiable te
       waitForQuiet({
         read: () =>
           readWorkloadCpu((path) =>
-            path === "/proc/self/status" ? invalid : stat,
+            path === "/proc/self/status"
+              ? invalid
+              : path === "/proc/stat"
+                ? stat
+                : unlimited(path),
           ),
         sleep: async () => {},
       }),
@@ -90,7 +238,11 @@ test("quiet admission measures only the allowed CPUs and rejects unverifiable te
   ])
     expect(() =>
       readWorkloadCpu((path) =>
-        path === "/proc/self/status" ? status : invalid,
+        path === "/proc/self/status"
+          ? status
+          : path === "/proc/stat"
+            ? invalid
+            : unlimited(path),
       ),
     ).toThrow("Cannot verify CPU counters");
   expect(() => idleShare(sample, sample)).toThrow();
@@ -102,7 +254,11 @@ test("quiet admission measures only the allowed CPUs and rejects unverifiable te
     idleShare(
       { ...sample, idle: 0, total: 0 },
       readWorkloadCpu((path) =>
-        path === "/proc/self/status" ? "Cpus_allowed_list:\t2\n" : stat,
+        path === "/proc/self/status"
+          ? "Cpus_allowed_list:\t2\n"
+          : path === "/proc/stat"
+            ? stat
+            : unlimited(path),
       ),
     ),
   ).toThrow();
