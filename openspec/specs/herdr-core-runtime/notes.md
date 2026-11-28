@@ -25,6 +25,8 @@
   `server/src/herdr-core/client.ts` (observation, document events and framed RPC)
 - `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
   (launch placement)
+- `server/src/herdr-core/run-params.ts` (shared host-native absolute folder
+  validation for projection and launch; drive and UNC paths)
 - `server/src/herdr-core/layout.ts`, `server/src/storage/core-topology.ts`,
   `server/src/storage/catalog.ts` (legacy layout and migration metadata)
 - `server/src/herdr-core/delivery.ts`, `server/src/herdr-core/delivery.test.ts`
@@ -191,6 +193,9 @@ floating panes) name terminals. Unknown node types and fields stay in the raw
 JSON and place nothing. A reference with `/` is a linked machine's terminal:
 shown, never acted on. A core without `doc.get`, or a document that fails to
 parse, is **unavailable** (World keeps the last good layout), never absent.
+Known string/list fields default only when omitted: explicit null (for example
+`spaces: null`) is malformed. A document event arriving between read publication
+and promise cleanup still schedules its read on that same generation.
 
 Placement, for every view and the CLI: a terminal in the document sits in its
 space and tab, named as the app names them (an unnamed space takes its
@@ -200,6 +205,9 @@ worktrees are separate rooms. Without a working folder it is in the core's own
 room. `herdr.space`, `herdr.tab`,
 `where`, M1 layout and parentage never place or name a room. Room IDs are
 `hc:space:<id>` for a plain space ID (else a digest) and `hc:folder:<digest>`.
+Folder paths use the core host's syntax: Unix absolute paths, Windows drive
+roots and UNC shares keep their native spelling. World removes trailing
+separators while keeping roots absolute; its own OS never resolves these paths.
 
 Edits that need document writes are explained, not faked: renaming or closing
 an app space, Town and Board moves and adding a named space are refused with a
@@ -212,6 +220,9 @@ api/docs/infra spaces and crew folders; **Herdr app: rename web space** and
 **Herdr app: move scout** edit the document as another client would, with no
 reconnect. `?coreFixture=no-layout` has no document: crew-1 and crew-2 are
 separate folder rooms despite shared labels.
+`?coreFixture=no-layout-windows` gives crew-1 `C:\Projects\crew-1` and crew-2
+`\\server.example\share\crew-2`; start it the same way and check both folder
+rooms in Town and Board. These are synthetic paths, not real Windows evidence.
 
 Q8 remains open for real desktop/phone rendering and before/after Town, Board
 and phone evidence. Fixture pictures are not phone evidence. The standalone browser check can save

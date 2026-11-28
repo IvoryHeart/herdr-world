@@ -101,7 +101,11 @@ test.skipIf(!chrome)(
     const names = ["reviewer", "scout", "crew-1", "crew-2"];
     const addresses = names.map((name, index) => {
       const cwd =
-        index < 2 ? "/srv/example/web" : `/srv/example/worktrees/${name}`;
+        index < 2
+          ? "/srv/example/web"
+          : index === 2
+            ? String.raw`C:\Projects\crew-1`
+            : String.raw`\\server.example\share\crew-2`;
       const address = backend.fake.create({
         name,
         cwd,
@@ -326,6 +330,18 @@ test.skipIf(!chrome)(
           await setDocument(document(true));
           await save(view, "renamed", viewport);
           expect((await labels()).join(" ")).toContain("web app");
+          // Malformed known fields must not replace the good membership.
+          backend.fake.setDocument("herdr-app", { spaces: null });
+          await until(
+            () =>
+              backend.lease().runtime.appLayout.state.kind === "unavailable",
+          );
+          await evaluate("window.__coreLayout.refresh()");
+          expect((await labels()).join(" ")).toContain("web app");
+          expect(
+            (await backend.rows()).panes.find((p) => p.pane_id === addresses[0])
+              ?.workspace_id,
+          ).toBe("hc:space:web");
           await setDocument(document(true, true));
           await save(view, "after", viewport);
           const docsSummary = await evaluate(

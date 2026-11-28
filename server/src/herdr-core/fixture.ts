@@ -49,13 +49,15 @@ type CoreFixtureScenario =
   | "first-run"
   | "headless"
   /** No `herdr-app` document: World groups by working folder. */
-  | "no-layout";
+  | "no-layout"
+  | "no-layout-windows";
 const SCENARIOS: readonly CoreFixtureScenario[] = [
   "default",
   "alphabet",
   "first-run",
   "headless",
   "no-layout",
+  "no-layout-windows",
 ];
 /** How long after a start the scout finishes its turn. */
 export const FIXTURE_FINISH_MS = 3_000;
@@ -97,6 +99,7 @@ function populate(
   cwd: string,
   root: string,
   alphabet: boolean,
+  windowsFolders: boolean,
 ) {
   if (alphabet) {
     // Allocate through the native boundary, keeping t19 beside reviewer at
@@ -234,8 +237,12 @@ function populate(
   }
   const crew: string[] = [];
   for (const folder of FIXTURE_CREW) {
-    const worktree = join(root, "worktrees", folder);
-    mkdirSync(worktree, { recursive: true });
+    const worktree = windowsFolders
+      ? folder === "crew-1"
+        ? String.raw`C:\Projects\crew-1`
+        : String.raw`\\server.example\share\crew-2`
+      : join(root, "worktrees", folder);
+    if (!windowsFolders) mkdirSync(worktree, { recursive: true });
     const address = fake.create({
       name: folder,
       argv: ["claude"],
@@ -419,13 +426,19 @@ export function createCoreFixture(
   let edits: FixtureLayoutEdits = { webName: "web", scoutIn: "web" };
   /** Writes the shared layout as Herdr's app would, with a doc event. */
   const writeLayout = () => {
-    if (!fake || !agents || scenario === "no-layout") return;
+    if (
+      !fake ||
+      !agents ||
+      scenario === "no-layout" ||
+      scenario === "no-layout-windows"
+    )
+      return;
     fake.setDocument(CORE_APP_DOCUMENT, fixtureLayout(agents, edits));
   };
   const runningLayout = () => {
     if (!fake?.isRunning || !agents)
       throw new Error("start the fixture core first");
-    if (scenario === "no-layout")
+    if (scenario === "no-layout" || scenario === "no-layout-windows")
       throw new Error(
         "this scenario has no shared layout; start the default one to edit it",
       );
@@ -561,7 +574,13 @@ export function createCoreFixture(
         }
         paneStep = 0;
         scenario = wanted;
-        agents = populate(fake, repo, root, scenario === "alphabet");
+        agents = populate(
+          fake,
+          repo,
+          root,
+          scenario === "alphabet",
+          scenario === "no-layout-windows",
+        );
         edits = { webName: "web", scoutIn: "web" };
         writeLayout();
         if (scenario === "headless")

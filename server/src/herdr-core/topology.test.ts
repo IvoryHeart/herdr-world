@@ -15,10 +15,12 @@ import {
   coreAgentStatus,
   coreDeskProcess,
   coreDeskStatus,
+  coreFolderPath,
   coreFolderWorkspaceId,
   coreHarness,
   coreHidesAgent,
   coreRuntimeReader,
+  coreRoomOfWorkspace,
   coreTopology,
 } from "./topology";
 import { FrameDecoder, FrameKind } from "./wire";
@@ -633,6 +635,77 @@ const appSpace = (id: string, name: string, tabs: unknown[], folder = "") => ({
   tabs,
 });
 const folderRoom = (path: string) => coreFolderWorkspaceId(path);
+
+describe("host-native working folders", () => {
+  test.each([
+    ["/srv/example/crew-1/", "/srv/example/crew-1"],
+    ["/", "/"],
+    ["C:\\Projects\\crew-1\\", String.raw`C:\Projects\crew-1`],
+    ["C:/Projects/crew-1/", "C:/Projects/crew-1"],
+    ["C:\\", "C:\\"],
+    ["C:/", "C:/"],
+    [
+      "\\\\server.example\\share\\crew-2\\",
+      String.raw`\\server.example\share\crew-2`,
+    ],
+    ["\\\\server.example\\share\\", String.raw`\\server.example\share`],
+    [String.raw`/srv/example/back\slash`, String.raw`/srv/example/back\slash`],
+  ])("preserves absolute host folder %s", (path, expected) => {
+    expect(coreFolderPath(path)).toBe(expected);
+    expect(coreFolderWorkspaceId(path)).toBe(coreFolderWorkspaceId(expected));
+  });
+
+  test.each([
+    "crew-1",
+    "C:crew-1",
+    String.raw`\crew-1`,
+    String.raw`\\server.example`,
+  ])("rejects a folder without an absolute bounded location: %s", (path) =>
+    expect(coreFolderPath(path)).toBeNull(),
+  );
+
+  test("rejects oversized absolute folders", () => {
+    expect(coreFolderPath("/" + "x".repeat(4096))).toBeNull();
+  });
+
+  test.each([
+    "/srv/\0crew",
+    "C:\\Projects\\\0crew",
+    "\\\\server\0.example\\share\\crew",
+  ])("rejects NUL in a host folder: %j", (path) => {
+    expect(coreFolderPath(path)).toBeNull();
+  });
+
+  test.each([
+    [String.raw`C:\Projects\crew-1`, String.raw`C:\Projects\crew-2`],
+    [
+      String.raw`\\server.example\share\crew-1`,
+      String.raw`\\server.example\share\crew-2`,
+    ],
+  ])("separate Windows worktrees stay separate rooms: %s", (one, two) => {
+    const terminals = [one, two].map((cwd, index) =>
+      record({
+        address: `t${index + 1}`,
+        cwd,
+        labels: { "herdr.space": "crew", where: "crew / main" },
+      }),
+    );
+    const rows = coreTopology(terminals, "box");
+    expect(
+      rows.workspaces.map((room) => [room.workspace_id, room.label, room.cwd]),
+    ).toEqual([
+      [folderRoom(one), "crew-1", one],
+      [folderRoom(two), "crew-2", two],
+    ]);
+    expect(rows.panes.map((pane) => pane.workspace_id)).toEqual([
+      folderRoom(one),
+      folderRoom(two),
+    ]);
+    expect(
+      coreRoomOfWorkspace(null, null, folderRoom(one), terminals),
+    ).toMatchObject({ kind: "folder", path: one });
+  });
+});
 
 describe("rooms are Herdr's shared app layout", () => {
   const app = appLayout([

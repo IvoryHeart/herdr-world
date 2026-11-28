@@ -472,9 +472,11 @@ export function CoreFixturePanel({
                 ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
                 : coreFixtureScenario() === "headless"
                   ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
-                  : coreFixtureScenario() === "no-layout"
-                    ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
-                    : ""}
+                  : coreFixtureScenario() === "no-layout-windows"
+                    ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
+                    : coreFixtureScenario() === "no-layout"
+                      ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
+                      : ""}
             A stand-in herdr-core inside this World service with synthetic
             agents and shells, placed by Herdr's shared app layout. Nothing is
             installed; the headless scenario runs only disposable transcript

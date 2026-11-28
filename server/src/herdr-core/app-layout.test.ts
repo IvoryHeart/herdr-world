@@ -144,6 +144,24 @@ describe("parseAppLayout", () => {
     ).toBe("invalid");
   });
 
+  test.each([
+    { spaces: null },
+    { spaces: [{ id: null }] },
+    { spaces: [{ name: null }] },
+    { spaces: [{ folder: null }] },
+    { spaces: [{ tabs: null }] },
+    { spaces: [{ tabs: [{ id: null }] }] },
+    { spaces: [{ tabs: [{ name: null }] }] },
+    { spaces: [{ tabs: [{ floating: null }] }] },
+    { spaces: [{ tabs: [{ root: { type: "row", children: null } }] }] },
+    { spaces: [{ tabs: [{ root: { type: "block", floating: null } }] }] },
+  ])(
+    "explicit null known fields cannot use omitted-field defaults: %j",
+    (value) => {
+      expect(parseAppLayout(value, 2)).toMatchObject({ kind: "invalid" });
+    },
+  );
+
   test("bounds size, depth and node count", () => {
     expect(
       parseAppLayout(
@@ -192,6 +210,63 @@ const space = (id: string, name = id) => ({
 });
 
 describe("CoreAppLayoutObserver", () => {
+  test.each([
+    "before reply",
+    "at publication",
+    "before finalization",
+    "after finalization",
+  ])("a doc event %s drains the new version", async (when) => {
+    let count = 0;
+    const seen: number[] = [];
+    const observer = new CoreAppLayoutObserver({
+      read: async () => {
+        const version = ++count;
+        return { value: space("s", `version ${version}`), version };
+      },
+      current: () => true,
+      changed: () => {
+        seen.push(observer.layout!.version);
+        if (when === "at publication" && count === 1) observer.docEvent(2);
+      },
+    });
+    const done = observer.refresh();
+    if (when === "before reply") observer.docEvent(2);
+    // The first read continuation is already queued; this cue runs after
+    // publication/loop exit, before the running promise's finalizer.
+    if (when === "before finalization")
+      queueMicrotask(() => observer.docEvent(2));
+    await done;
+    if (when === "after finalization") {
+      observer.docEvent(2);
+      await settle();
+    }
+    expect(count).toBe(2);
+    expect(observer.layout?.version).toBe(2);
+    expect(seen).toEqual(when === "before reply" ? [2] : [1, 2]);
+  });
+
+  test.each(["retired", "replaced"])(
+    "a finalization-window cue cannot reread a %s lease",
+    async (fence) => {
+      let count = 0;
+      let current = true;
+      const observer = new CoreAppLayoutObserver({
+        read: async () => ({ value: space("s"), version: ++count }),
+        current: () => current,
+        changed: () => {},
+      });
+      const done = observer.refresh();
+      queueMicrotask(() => {
+        observer.docEvent(2);
+        if (fence === "retired") observer.retire();
+        else current = false;
+      });
+      await done;
+      expect(count).toBe(1);
+      expect(observer.layout?.version).toBe(1);
+    },
+  );
+
   test("all 24 cue/reply/retire/replacement orders fence the outstanding read", async () => {
     const permutations = (steps: string[]): string[][] =>
       steps.length === 0
@@ -323,7 +398,12 @@ describe("CoreAppLayoutObserver", () => {
     });
     expect(observer.layout?.spaces[0]?.name).toBe("api");
     done = observer.refresh();
-    io.pending[3]!.resolve({ value: null, version: 0 });
+    io.pending[3]!.resolve({ value: { spaces: null }, version: 3 });
+    await done;
+    expect(observer.state).toMatchObject({ kind: "unavailable" });
+    expect(observer.layout?.spaces[0]?.name).toBe("api");
+    done = observer.refresh();
+    io.pending[4]!.resolve({ value: null, version: 0 });
     await done;
     expect(observer.state).toEqual({ kind: "absent", version: 0 });
     expect(observer.layout).toBeNull();

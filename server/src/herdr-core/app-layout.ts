@@ -71,13 +71,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 function text(value: unknown, what: string): string {
-  if (value === undefined || value === null) return "";
+  if (value === undefined) return "";
   if (typeof value !== "string") throw new Invalid(`${what} is not text`);
   return value;
 }
 
 function list(value: unknown, what: string): unknown[] {
-  if (value === undefined || value === null) return [];
+  if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Invalid(`${what} is not a list`);
   return value;
 }
@@ -211,6 +211,7 @@ type DocReply = { value: unknown; version: number };
 export class CoreAppLayoutObserver {
   #state: CoreAppLayoutState = { kind: "pending" };
   #wanted = 0;
+  #completed = 0;
   #running: Promise<void> | null = null;
   #retired = false;
 
@@ -243,10 +244,21 @@ export class CoreAppLayoutObserver {
   refresh(): Promise<void> {
     if (this.#retired) return Promise.resolve();
     this.#wanted++;
-    this.#running ??= this.#loop().finally(() => {
+    return this.#drain();
+  }
+
+  #drain(): Promise<void> {
+    return (this.#running ??= this.#loop().finally(() => {
       this.#running = null;
-    });
-    return this.#running;
+      // A cue can arrive after the loop exits but before this finalizer.
+      // Include that read in the same completion promise instead of losing it.
+      if (
+        this.#completed < this.#wanted &&
+        !this.#retired &&
+        this.deps.current()
+      )
+        return this.#drain();
+    }));
   }
 
   /** A local `doc` event: read again unless this version is already held. */
@@ -267,7 +279,7 @@ export class CoreAppLayoutObserver {
   }
 
   async #loop() {
-    for (let done = 0; done < this.#wanted; ) {
+    while (this.#completed < this.#wanted) {
       const target = this.#wanted;
       let next: CoreAppLayoutState;
       try {
@@ -293,7 +305,7 @@ export class CoreAppLayoutObserver {
       if (this.#retired || !this.deps.current()) return;
       // Overtaken: a newer notification arrived while this read was out.
       if (this.#wanted !== target) continue;
-      done = target;
+      this.#completed = target;
       const before = JSON.stringify(this.#state);
       this.#state = next;
       if (JSON.stringify(next) !== before) this.deps.changed();

@@ -200,22 +200,35 @@ test("the preview's rooms are Herdr's shared layout; unnamed spaces read as thei
   }
 });
 
-test("without a shared layout, distinct crew worktrees are distinct folder rooms despite shared labels", async () => {
-  const w = await coreWorld();
-  const fixture = createCoreFixture(() => w.service);
-  try {
-    await fixture.start("no-layout");
-    await until(
-      () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
-    );
-    const rooms = await roomsOf(w);
-    expect(rooms).toContainEqual(["crew-1", "folder", ["crew-1"]]);
-    expect(rooms).toContainEqual(["crew-2", "folder", ["crew-2"]]);
-    // Every room is a folder's: shared labels and captions never group.
-    for (const [, derived] of rooms) expect(derived).toBe("folder");
-    expect(() => fixture.editLayout("rename")).toThrow("no shared layout");
-  } finally {
-    await fixture.remove();
-    await w.dispose();
-  }
-});
+test.each(["no-layout", "no-layout-windows"])(
+  "%s: distinct crew worktrees are distinct folder rooms despite shared labels",
+  async (scenario) => {
+    const w = await coreWorld();
+    const fixture = createCoreFixture(() => w.service);
+    try {
+      await fixture.start(scenario);
+      await until(
+        () =>
+          w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+      );
+      const rooms = await roomsOf(w);
+      expect(rooms).toContainEqual(["crew-1", "folder", ["crew-1"]]);
+      expect(rooms).toContainEqual(["crew-2", "folder", ["crew-2"]]);
+      // Every room is a folder's: shared labels and captions never group.
+      for (const [, derived] of rooms) expect(derived).toBe("folder");
+      if (scenario === "no-layout-windows") {
+        const rows = await w.rows(CORE_FIXTURE_CONNECTION_ID);
+        expect(rows.workspaces.map((room) => room.cwd)).toEqual(
+          expect.arrayContaining([
+            String.raw`C:\Projects\crew-1`,
+            String.raw`\\server.example\share\crew-2`,
+          ]),
+        );
+      }
+      expect(() => fixture.editLayout("rename")).toThrow("no shared layout");
+    } finally {
+      await fixture.remove();
+      await w.dispose();
+    }
+  },
+);

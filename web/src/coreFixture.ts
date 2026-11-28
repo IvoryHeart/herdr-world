@@ -10,10 +10,17 @@
  * `?coreFixture=headless` gives builder/reviewer real synthetic transcript writers.
  * `?coreFixture=no-layout` starts it without Herdr's shared app layout, so
  * World groups its agents by working folder.
+ * `?coreFixture=no-layout-windows` uses drive and UNC paths for the crew folders.
  */
 const PARAM = "coreFixture";
 let enabled: boolean | undefined;
-type Scenario = "default" | "alphabet" | "first-run" | "headless" | "no-layout";
+type Scenario =
+  | "default"
+  | "alphabet"
+  | "first-run"
+  | "headless"
+  | "no-layout"
+  | "no-layout-windows";
 let scenario: Scenario = "default";
 
 /** The switch, read once per page load; the parameter is removed. */
@@ -29,7 +36,8 @@ export function coreFixtureEnabled(): boolean {
     selected === "alphabet" ||
     selected === "first-run" ||
     selected === "headless" ||
-    selected === "no-layout"
+    selected === "no-layout" ||
+    selected === "no-layout-windows"
       ? selected
       : "default";
   url.searchParams.delete(PARAM);

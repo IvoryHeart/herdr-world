@@ -345,6 +345,45 @@ describe("launching in herdr-core (M2, M3)", () => {
     );
   });
 
+  test.each([
+    String.raw`C:\Projects\crew-1`,
+    String.raw`\\server.example\share\crew-2`,
+  ])(
+    "a saved Windows folder room remains visible and launches there: %s",
+    async (cwd) => {
+      const w = await world();
+      const room = await createCoreRoom(w.lease(), w.topology, "Crew", cwd);
+      expect((await w.rows()).workspaces).toContainEqual(
+        expect.objectContaining({ workspace_id: room.workspace_id, cwd }),
+      );
+      const outcome = await launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: null, label: "", text: "" },
+        { topology: w.topology, resolveExecutable },
+      );
+      expect(outcome).toMatchObject({ status: "started" });
+      expect(runs(w)[0]!.params).toMatchObject({ cwd });
+    },
+  );
+
+  test.each([
+    String.raw`C:\Projects\crew-1`,
+    String.raw`\\server.example\share\crew-2`,
+  ])("an app space launches in its Windows working folder: %s", async (cwd) => {
+    const w = await world();
+    await appLayout(w, [appSpace("s1", "Crew", [], cwd)]);
+    expect((await w.rows()).workspaces).toContainEqual(
+      expect.objectContaining({ workspace_id: "hc:space:s1", cwd }),
+    );
+    const outcome = await launchCore(
+      w.lease(),
+      { workspaceId: "hc:space:s1", kind: null, label: "", text: "" },
+      { topology: w.topology, resolveExecutable },
+    );
+    expect(outcome).toMatchObject({ status: "started" });
+    expect(runs(w)[0]!.params).toMatchObject({ cwd });
+  });
+
   test("a plain shell starts in its room's folder and shows there", async () => {
     const w = await world();
     const room = await folderRoom(w, "Ops");

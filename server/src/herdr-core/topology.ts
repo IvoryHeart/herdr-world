@@ -17,6 +17,7 @@ import type { CoreMirror, CoreMirrorTerminal } from "./mirror";
 import { coreSpawnedBy, coreSummaryOf } from "./labels";
 import { coreRecipientToken } from "./recipient";
 import { coreOccupantFingerprint } from "./occupant";
+import { isAbsoluteCoreFolder } from "./run-params";
 import type {
   CoreRoomCheckout,
   CoreTopologyDocument,
@@ -418,10 +419,22 @@ function placementOf(
   return path ? { kind: "folder", path } : { kind: "unplaced" };
 }
 
-/** A folder as World groups by it: absolute, without trailing slashes. */
+/**
+ * An absolute folder on the core's host, which need not share World's OS.
+ * Preserve its native spelling; remove trailing separators except at a root.
+ */
 export function coreFolderPath(value: unknown): string | null {
-  if (typeof value !== "string" || !value.startsWith("/")) return null;
-  if (value.length > 4096) return null;
+  if (
+    typeof value !== "string" ||
+    value.length > 4096 ||
+    !isAbsoluteCoreFolder(value)
+  )
+    return null;
+  if (/^[A-Za-z]:[\\/]/.test(value)) {
+    const path = value.replace(/[\\/]+$/, "");
+    return path.length === 2 ? value.slice(0, 3) : path;
+  }
+  if (value.startsWith("\\\\")) return value.replace(/[\\/]+$/, "");
   return value.replace(/\/+$/, "") || "/";
 }
 
