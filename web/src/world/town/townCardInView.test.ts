@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { areaClearOf, type Box, shiftInto } from "./townCardInView";
+import { shiftInto } from "./townCardInView";
+import { areaClearOf, type Box } from "../visibleArea";
 
 const box = (
   left: number,
@@ -70,5 +71,13 @@ describe("a place card stays on screen (#1392)", () => {
     ).toEqual(town);
     // Zen's hidden navigator keeps a 6px reveal strip.
     expect(areaClearOf(stage, [box(-284, 6, 290, 794)]).left).toBe(6);
+  });
+
+  test("a navigator and a top bar leave the same bounds in either DOM order", () => {
+    const navigator = box(0, 0, 290, 800);
+    const topbar = box(0, 0, 1200, 48);
+    const clear = { left: 290, top: 48, right: 1200, bottom: 800 };
+    expect(areaClearOf(stage, [navigator, topbar])).toEqual(clear);
+    expect(areaClearOf(stage, [topbar, navigator])).toEqual(clear);
   });
 });

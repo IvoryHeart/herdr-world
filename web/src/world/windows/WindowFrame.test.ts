@@ -78,7 +78,8 @@ test.skipIf(!chrome).each(["fine", "coarse", "none"])(
           chrome!,
           "--headless",
           "--disable-gpu",
-          "--window-size=1100,700",
+          // Keep the fixture's 600px work area inside the actual CSS viewport.
+          "--window-size=1100,900",
           // Blink's pointer/hover "none" capability uses bit value 1.
           pointer === "coarse"
             ? "--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"

@@ -137,7 +137,9 @@
   gap: 4px;
   box-sizing: border-box;
   width: max-content;
-  max-width: 260px;
+  max-width: min(260px, var(--town-card-width, 260px));
+  max-height: var(--town-card-height, none);
+  overflow: auto;
   font-weight: 400;
   text-align: left;
   white-space: normal;
@@ -149,7 +151,7 @@
 .town-room-plaque-card {
   left: -2px;
   top: calc(100% - 1px);
-  min-width: calc(100% + 4px);
+  min-width: min(calc(100% + 4px), var(--town-card-width, 10000px));
 }
 
 /* Hovered or focused, a plate rises over its neighbours; only a click on its

@@ -288,6 +288,41 @@ export async function checkTownRoomPlates(
     );
     title.blur();
     title.style.translate = "";
+    // Keep an already open card clear when shell chrome appears over Town.
+    // Animation frames are browser layout events, not elapsed-time sleeps.
+    title.focus();
+    const navigator = document.createElement("aside");
+    navigator.className = "sidebar";
+    navigator.style.cssText = `position:fixed;left:0;top:0;width:${edge + 160}px;height:100vh;z-index:110`;
+    document.body.append(navigator);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    check(
+      deskCard.getBoundingClientRect().left >=
+        navigator.getBoundingClientRect().right,
+      "an open table card must move clear of a revealed navigator",
+    );
+    const topbar = document.createElement("header");
+    topbar.className = "topbar";
+    topbar.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${deskCard.getBoundingClientRect().top + 20}px;z-index:120`;
+    document.body.append(topbar);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    check(
+      deskCard.getBoundingClientRect().top >=
+        topbar.getBoundingClientRect().bottom,
+      "an open table card must move below a revealed top bar",
+    );
+    check(
+      deskCard.getBoundingClientRect().bottom <=
+        Math.min(window.innerHeight, host.getBoundingClientRect().bottom) + 1 &&
+        deskCard.getBoundingClientRect().right <=
+          Math.min(window.innerWidth, host.getBoundingClientRect().right) + 1,
+      "a card below chrome must keep its bottom and right edges on screen too",
+    );
+    navigator.remove();
+    topbar.remove();
+    title.blur();
     // The table itself, drawn on the canvas: a mouse over its centre, away
     // from the plate, opens the same card, which leaves the table uncovered.
     const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
