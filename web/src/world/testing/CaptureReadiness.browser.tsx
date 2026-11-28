@@ -1,3 +1,7 @@
+import { clock } from "./installTestClock";
+import { injectClock } from "../../clock";
+import { withTestClock } from "./testClock";
+import { setCapturePaintFrameForTesting } from "../useDrawReadiness";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { BoardDocumentStore } from "../board/boardDocument";
@@ -137,13 +141,14 @@ function retainHiddenTown() {
     ),
   );
 }
-const nativeNow = performance.now.bind(performance);
 let budgetElapsed = 0;
+let restoreBudgetClock: (() => void) | undefined;
 const fixture = {
   exhaustMaterializationBudget(enabled: boolean) {
-    performance.now = enabled
-      ? () => nativeNow() + (budgetElapsed += 6)
-      : nativeNow;
+    restoreBudgetClock?.();
+    restoreBudgetClock = enabled
+      ? injectClock({ monotonic: () => clock.now() + (budgetElapsed += 6) })
+      : undefined;
   },
   retainHiddenTown,
   removeAssets() {
@@ -166,4 +171,14 @@ const fixture = {
 };
 Object.assign(window, { captureFixture: fixture });
 mount("town");
+// Drive scene time only while waiting for a capture. Native paint, asset and
+// layout events still run, but elapsed screenshot time cannot trigger a later
+// scene commit and invalidate an otherwise settled receipt on a slow runner.
+setCapturePaintFrameForTesting((callback) => {
+  const id = clock.real.requestAnimationFrame!(callback);
+  return () => clock.real.cancelAnimationFrame!(id);
+});
+const capture = window.__HERDR_WORLD_CAPTURE__!;
+const wait = capture.wait.bind(capture);
+capture.wait = (options) => withTestClock(clock, wait(options));
 void fetch("/mounted");
