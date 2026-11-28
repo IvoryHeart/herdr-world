@@ -64,6 +64,54 @@ function closingRows(before: BoardDocument, ops: readonly BoardOp[]): Closing {
   }
   return closing;
 }
+/**
+ * Move each closed row to its closed key before bindings synchronize. Its
+ * binding ends and leaves the legacy capture set, so the synchronization
+ * cannot delete it and the closed row keeps its witness and provenance
+ * through `binding_id` (world-agent-identity task 7.1). A key the same
+ * operations write again stays live.
+ */
+function closeRows(db: Database, next: BoardDocument, closing: Closing) {
+  const live = {
+    colors: next.layout.colors,
+    desk_pins: next.layout.desk_pins,
+    appearance: next.appearance ?? {},
+  } as const;
+  const ended = new Set<string>();
+  for (const family of ["colors", "desk_pins", "appearance"] as const)
+    for (const key of new Set(closing[family] ?? [])) {
+      if (Object.hasOwn(live[family], key)) continue;
+      const row = db
+        .query(`SELECT binding_id FROM board_${family} WHERE key=?`)
+        .get(key) as { binding_id: string | null } | null;
+      if (!row) continue;
+      if (row.binding_id) ended.add(row.binding_id);
+      db.query(`UPDATE board_${family} SET key=? WHERE key=?`).run(
+        closedBoardKey(next.revision, key),
+        key,
+      );
+    }
+  for (const id of ended) {
+    db.query("DELETE FROM world_binding_legacy WHERE binding_id=?").run(id);
+    const saved = db
+      .query("SELECT body FROM world_bindings WHERE id=?")
+      .get(id) as { body: string } | null;
+    if (!saved) continue;
+    const binding = JSON.parse(saved.body) as {
+      state: string;
+      revision: number;
+    };
+    if (binding.state === "ended") continue;
+    db.query("UPDATE world_bindings SET body=? WHERE id=?").run(
+      JSON.stringify({
+        ...binding,
+        state: "ended",
+        revision: binding.revision + 1,
+      }),
+      id,
+    );
+  }
+}
 type Row = {
   key: string;
   position: number;
@@ -147,6 +195,7 @@ export function writeBoard(
     reserve.run(record.id, record.id);
   for (const id of Object.keys(next.layout.group_interest ?? {}))
     reserve.run(id, id);
+  closeRows(db, next, closing);
   if (!previous || signature(next) !== signature(previous)) {
     const captures = boardBindingCaptures(next);
     bindings.execute({ type: "legacy", operation: { type: "begin" } }, at);
@@ -194,22 +243,11 @@ export function writeBoard(
     entries: readonly (readonly [string, unknown])[],
   ) {
     const keep = new Set(entries.map(([key]) => key));
-    const closed = new Set(
-      family === "colors" || family === "desk_pins" || family === "appearance"
-        ? (closing[family] ?? [])
-        : [],
-    );
     for (const row of db.query(`SELECT key FROM board_${family}`).all() as {
       key: string;
-    }[]) {
-      if (keep.has(row.key) || isClosedBoardKey(row.key)) continue;
-      if (closed.has(row.key))
-        db.query(`UPDATE board_${family} SET key=? WHERE key=?`).run(
-          closedBoardKey(next.revision, row.key),
-          row.key,
-        );
-      else db.query(`DELETE FROM board_${family} WHERE key=?`).run(row.key);
-    }
+    }[])
+      if (!keep.has(row.key) && !isClosedBoardKey(row.key))
+        db.query(`DELETE FROM board_${family} WHERE key=?`).run(row.key);
     const put =
       db.query(`INSERT INTO board_${family}(key,position,row_revision,body,record_id,binding_id) VALUES(?,?,?,?,?,?)
    ON CONFLICT(key) DO UPDATE SET position=excluded.position,row_revision=excluded.row_revision,body=excluded.body,record_id=excluded.record_id,binding_id=excluded.binding_id

@@ -50,6 +50,50 @@ const rows = (database: string, family: string) => {
   }
 };
 
+type Binding = {
+  state: string;
+  policy: string;
+  native_id: string;
+  evidence: { terminals: string[] };
+};
+/** Closed Board rows joined to the binding each keeps, by family then key. */
+const closedBindings = (database: string) => {
+  const db = new Database(database, { readonly: true });
+  try {
+    return (["appearance", "colors", "desk_pins"] as const).flatMap((family) =>
+      (
+        db
+          .query(
+            `SELECT r.key,b.body FROM board_${family} r LEFT JOIN world_bindings b ON b.id=r.binding_id WHERE r.key LIKE '["closed",%' ORDER BY r.key`,
+          )
+          .all() as { key: string; body: string | null }[]
+      )
+        .filter((row) => row.body)
+        .map((row) => ({
+          family,
+          key: row.key,
+          binding: JSON.parse(row.body!) as Binding,
+        })),
+    );
+  } finally {
+    db.close();
+  }
+};
+const liveBindingCount = (database: string) => {
+  const db = new Database(database, { readonly: true });
+  try {
+    return (
+      db
+        .query(
+          "SELECT count(*) AS n FROM world_binding_legacy l JOIN world_bindings b ON b.id=l.binding_id WHERE json_extract(b.body,'$.state')<>'ended'",
+        )
+        .get() as { n: number }
+    ).n;
+  } finally {
+    db.close();
+  }
+};
+
 /** Run ops in a fresh writer session, then read rows once its lock is gone. */
 function session(
   open: () => Writer,
@@ -126,4 +170,44 @@ test("a pruned appearance and its tab colour are kept closed, hidden from the do
   expect(rows(database, "colors")).toEqual([
     { key: closedKey(target.color_key), body: '"pink"' },
   ]);
+  // Both closed rows keep their binding: ended, with its terminal witness.
+  const kept = closedBindings(database);
+  expect(kept.map((row) => [row.family, row.key])).toEqual([
+    ["appearance", closedKey(appearanceKey(target))],
+    ["colors", closedKey(target.color_key)],
+  ]);
+  for (const row of kept) {
+    expect(row.binding.state).toBe("ended");
+    expect(row.binding.evidence.terminals).toEqual(["terminal-a"]);
+    expect(row.binding.native_id).toBe("tab-a");
+  }
+  expect(kept.map((row) => row.binding.policy).sort()).toEqual([
+    "appearance",
+    "tab-colour",
+  ]);
+  // The same tab coming back gets new live bindings; the closed ones stay ended.
+  session(open, [{ op: "appearance.set", target, fields: { color: "teal" } }]);
+  const again = closedBindings(database);
+  expect(again.map((row) => row.binding.state)).toEqual(["ended", "ended"]);
+  expect(liveBindingCount(database)).toBe(2);
+});
+
+test("closing a coloured tab keeps the colour's binding while its appearance stays live", () => {
+  const { database, open } = fresh();
+  const target = {
+    connection_id: "studio",
+    kind: "tab" as const,
+    native_id: "tab-b",
+    witness: ["terminal-b"],
+    color_key: "studio:tab:tab-b",
+  };
+  session(open, [{ op: "appearance.set", target, fields: { color: "green" } }]);
+  const after = session(open, [{ op: "tab.close", keys: [target.color_key] }]);
+  expect(after.layout.colors).toEqual({});
+  const kept = closedBindings(database);
+  expect(
+    kept.map((row) => [row.family, row.binding.policy, row.binding.state]),
+  ).toEqual([["colors", "tab-colour", "ended"]]);
+  expect(kept[0]!.binding.evidence.terminals).toEqual(["terminal-b"]);
+  expect(liveBindingCount(database)).toBe(1);
 });
