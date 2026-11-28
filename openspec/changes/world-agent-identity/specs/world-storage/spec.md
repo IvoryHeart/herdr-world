@@ -49,6 +49,11 @@ Closing or losing a terminal, or closing a tab, SHALL NOT delete its colour, loo
 
 The upgrade SHALL add agent storage without changing existing rows, after the usual pre-upgrade snapshot.
 
+#### Scenario: Existing SQLite desk pin lacks a capture
+
+- **WHEN** an existing SQLite Board has a witnessed tab appearance and desk pin but no desk-pin binding, and the user edits a note after upgrading
+- **THEN** the edit SHALL commit with the pin bound to that tab's existing witness, preserving the pin, appearance and prior bindings; if the edit is refused, the capture repair SHALL roll back with it
+
 #### Scenario: Migration evidence and retained rows
 
 - **WHEN** World migrates existing agent facts

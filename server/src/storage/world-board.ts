@@ -241,7 +241,24 @@ export function writeBoard(
     });
     deskPins.set(row.pin_key, row.key);
   }
-  if (!previous || signature(next) !== signature(previous)) {
+  const readBound = () =>
+    new Map(
+      (
+        db
+          .query(
+            "SELECT l.key,b.id,b.record_id FROM world_binding_legacy l JOIN world_bindings b ON b.id=l.binding_id",
+          )
+          .all() as { key: string; id: string; record_id: string }[]
+      ).map((row) => [row.key, row]),
+    );
+  let bound = readBound();
+  // An existing SQLite Board may predate a capture policy (notably desk-pin).
+  // Equal document signatures cannot establish that every binding was saved.
+  if (
+    !previous ||
+    signature(next) !== signature(previous) ||
+    captures.some((capture) => !bound.has(capture.key))
+  ) {
     bindings.execute({ type: "legacy", operation: { type: "begin" } }, at);
     for (let i = 0; i < captures.length; i += 64)
       bindings.execute(
@@ -264,17 +281,9 @@ export function writeBoard(
         at,
       );
     bindings.execute({ type: "legacy", operation: { type: "finish" } }, at);
+    bound = readBound();
   }
   const captureKeys = new Set(captures.map((c) => c.key));
-  const bound = new Map(
-    (
-      db
-        .query(
-          "SELECT l.key,b.id,b.record_id FROM world_binding_legacy l JOIN world_bindings b ON b.id=l.binding_id",
-        )
-        .all() as { key: string; id: string; record_id: string }[]
-    ).map((row) => [row.key, row]),
-  );
   const owned = (capture: string | undefined) =>
     capture ? bound.get(capture) : undefined;
   const colours = new Map(
