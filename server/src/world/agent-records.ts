@@ -54,6 +54,19 @@ function agentObservation(
 
 type View = AgentConnectionView & { generation: number };
 
+/** What the resolver reads from a listing; two equal ones are one observation. */
+const identityOf = (observation: AgentObservation) =>
+  JSON.stringify([
+    observation.terminals,
+    observation.occupants.map((o) => [
+      o.terminal_id,
+      o.harness,
+      o.folder,
+      o.conversation,
+      o.source,
+    ]),
+  ]);
+
 /**
  * World's agents beside its topology (world-agent-identity tasks 4 and 6).
  * Each complete, current listing is resolved and committed by the store's
@@ -72,15 +85,31 @@ export function createAgentRecords(deps: {
   log(message: string): void;
 }) {
   const views = new Map<string, View>();
-  const pending = new Map<string, AgentObservation>();
+  /**
+   * Each connection's observations waiting for the store's writer, oldest
+   * first. A pending write never hides an observed transition: a harness
+   * replacing another, an empty seat or a passing conversation is resolved
+   * in the order World saw it. Only a repeat of the newest waiting listing
+   * folds into it, so the queue grows only with real changes.
+   */
+  const pending = new Map<string, AgentObservation[]>();
   let running = false;
+
+  const next = (): [string, AgentObservation] | null => {
+    for (const [id, queue] of pending) {
+      const observation = queue.shift();
+      if (!queue.length) pending.delete(id);
+      if (observation) return [id, observation];
+    }
+    return null;
+  };
 
   const drain = async () => {
     if (running) return;
     running = true;
     try {
-      for (const [id, observation] of pending) {
-        pending.delete(id);
+      for (let item = next(); item; item = next()) {
+        const [id, observation] = item;
         const port = deps.port();
         if (
           !port ||
@@ -109,9 +138,9 @@ export function createAgentRecords(deps: {
     ) {
       const observation = agentObservation(connectionId, generation, panes);
       if (!observation || agentObservationAmbiguous(observation)) {
-        // World cannot tell: every agent seated here is unresolved.
+        // World cannot tell: every agent seated here is unresolved. What it
+        // saw before this listing still resolves in order.
         views.delete(connectionId);
-        pending.delete(connectionId);
         return;
       }
       views.set(connectionId, {
@@ -124,7 +153,16 @@ export function createAgentRecords(deps: {
           ),
         ]),
       });
-      pending.set(connectionId, observation);
+      const queue = pending.get(connectionId) ?? [];
+      const last = queue.at(-1);
+      if (
+        last &&
+        last.generation === observation.generation &&
+        identityOf(last) === identityOf(observation)
+      )
+        queue[queue.length - 1] = observation;
+      else queue.push(observation);
+      pending.set(connectionId, queue);
       void drain();
     },
 
