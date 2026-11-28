@@ -65,6 +65,7 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
       const assets = new Map<string, Blob>();
       const result = Promise.withResolvers<unknown>();
       const pageRequested = Promise.withResolvers<void>();
+      let devtools: Awaited<ReturnType<typeof connectCapture>> | undefined;
       const server = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
@@ -73,6 +74,14 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
           if (path === "/") pageRequested.resolve();
           if (path === "/result" && request.method === "POST") {
             result.resolve(await request.json());
+            return new Response("ok");
+          }
+          if (path === "/mouse" && request.method === "POST") {
+            if (!devtools) throw new Error("Browser input is not connected");
+            await devtools.command(
+              "Input.dispatchMouseEvent",
+              await request.json(),
+            );
             return new Response("ok");
           }
           if (path.startsWith("/api/world/observability"))
@@ -88,7 +97,6 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
         },
       });
       let browser: ReturnType<typeof Bun.spawn> | undefined;
-      let devtools: Awaited<ReturnType<typeof connectCapture>> | undefined;
       try {
         for (const [path, output] of bundle.assets) assets.set(path, output);
         const browserLog = join(dir, "browser.log");

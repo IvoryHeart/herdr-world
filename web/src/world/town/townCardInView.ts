@@ -71,6 +71,13 @@ export function useCardInView<T extends HTMLElement>(
       if (card.style.getPropertyValue(property) !== value)
         card.style.setProperty(property, value);
     }
+    // Overview summaries normally pass input through to Town. A constrained
+    // summary needs its own pointer input so every clipped row is reachable.
+    card.classList.toggle(
+      "is-scrollable",
+      card.scrollHeight > card.clientHeight ||
+        card.scrollWidth > card.clientWidth,
+    );
     rect = card.getBoundingClientRect();
     const hung: Box = {
       left: rect.left - shift.current.x * scale,

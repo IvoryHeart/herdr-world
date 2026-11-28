@@ -140,12 +140,25 @@
   max-width: min(260px, var(--town-card-width, 260px));
   max-height: var(--town-card-height, none);
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: currentColor transparent;
   font-weight: 400;
   text-align: left;
   white-space: normal;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+}
+
+.town-place-card::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.town-place-card::-webkit-scrollbar-thumb {
+  background: currentColor;
+  border-radius: 4px;
 }
 
 .town-room-plaque-card {
@@ -239,7 +252,8 @@
 
 /* Zoomed out, a room's overview card stands in for its plaque: a mouse over
    the room, or over the card, shows the room's summary just under the card.
-   The summary only shows; the pointer passes through it to the town. */
+   Fitting summaries pass the pointer through to Town; overflowing summaries
+   take input so their rows can be reached with the wheel or scrollbar. */
 .town-room-overview {
   position: absolute;
   inset: 0;
@@ -256,10 +270,18 @@
 }
 
 .town-world[data-level="overview"]
-  .town-room-overview:is(.is-open, :has(.town-room-card-frame:hover))
+  .town-room-overview:is(
+    .is-open,
+    :has(.town-room-card-frame:hover),
+    :has(.town-room-overview-card.is-scrollable:hover)
+  )
   .town-room-overview-card {
   opacity: 1;
   visibility: visible;
+}
+
+.town-room-overview-card.is-scrollable {
+  pointer-events: auto;
 }
 
 /* A building's Tidy rooms: on its sign, and on its reception board beside

@@ -609,6 +609,7 @@ export async function checkOverviewRoomHover(
     condition: () => boolean,
     message: string | (() => string),
   ) => Promise<void>,
+  checkOverflow = false,
 ) {
   const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
   const hover = (clientX: number, clientY: number) =>
@@ -703,5 +704,99 @@ export async function checkOverviewRoomHover(
       !wrap.classList.contains("is-open") &&
       getComputedStyle(card).visibility === "hidden",
     "a zoomed-out room's summary stayed open after the mouse left the town",
+  );
+  if (!checkOverflow) return;
+
+  // A short visible area forces real summary rows below the card's fold.
+  // Use the same shell reveal/layout events as Zen, without a timed sleep.
+  const topbar = document.createElement("header");
+  topbar.className = "topbar";
+  topbar.style.cssText = `position:fixed;inset:0 0 auto;height:${window.innerHeight - 96}px;z-index:120`;
+  document.body.append(topbar);
+  const mouse = async (params: Record<string, unknown>) => {
+    const response = await fetch("/mouse", {
+      method: "POST",
+      body: JSON.stringify(params),
+    });
+    if (!response.ok) throw new Error("Native summary input failed");
+  };
+  try {
+    hover(clientX, clientY);
+    await waitFor(
+      () =>
+        summaryShown(wrap) &&
+        card.scrollHeight > card.clientHeight &&
+        card.getBoundingClientRect().top >=
+          topbar.getBoundingClientRect().bottom,
+      () =>
+        `the overview summary never constrained its rows below revealed chrome (shown ${summaryShown(wrap)}, rows ${card.scrollHeight}/${card.clientHeight}, top ${card.getBoundingClientRect().top}/${topbar.getBoundingClientRect().bottom})`,
+    );
+    const box = card.getBoundingClientRect();
+    const at = { x: box.left + 4, y: box.top + box.height / 2 };
+    const hit = document.elementFromPoint(at.x, at.y);
+    const receivesPointer = card.contains(hit);
+    check(
+      receivesPointer && getComputedStyle(card).scrollbarWidth !== "none",
+      "an overflowing overview summary must receive pointer input and expose its scrollbar",
+    );
+    if (!receivesPointer) return;
+    await mouse({ type: "mouseMoved", ...at });
+    // Leaving the canvas clears its hover state; the card's own hover must
+    // keep it visible while reading or dragging its scrollbar.
+    canvas.dispatchEvent(
+      new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+    );
+    await waitFor(
+      () => !wrap.classList.contains("is-open"),
+      "leaving the canvas did not clear the room's canvas hover",
+    );
+    check(
+      getComputedStyle(card).visibility === "visible",
+      "an overflowing summary must stay visible while the pointer is over it",
+    );
+    const zoom = window.__HERDR_TOWN_RENDERER__!.zoom;
+    await mouse({
+      type: "mouseWheel",
+      ...at,
+      deltaX: 0,
+      deltaY: card.scrollHeight,
+    });
+    await waitFor(
+      () => card.scrollTop + card.clientHeight >= card.scrollHeight - 1,
+      "native wheel input never reached the overview summary's lower rows",
+    );
+    check(
+      window.__HERDR_TOWN_RENDERER__!.zoom === zoom &&
+        card.getBoundingClientRect().bottom <= window.innerHeight,
+      "scrolling an overview summary must keep Town still and the card on screen",
+    );
+    await mouse({ type: "mouseMoved", x: 0, y: 0 });
+    await waitFor(
+      () => getComputedStyle(card).visibility === "hidden",
+      "the overview summary stayed visible after leaving both room and card",
+    );
+  } finally {
+    topbar.remove();
+    canvas.dispatchEvent(
+      new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+    );
+  }
+  // Expanding the visible area must restore pointer-through, including for
+  // a summary that was previously scrollable.
+  hover(clientX, clientY);
+  await waitFor(
+    () =>
+      summaryShown(wrap) &&
+      card.scrollHeight <= card.clientHeight &&
+      card.scrollWidth <= card.clientWidth &&
+      getComputedStyle(card).pointerEvents === "none",
+    "a summary that fits again did not restore pointer-through to Town",
+  );
+  canvas.dispatchEvent(
+    new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+  );
+  await waitFor(
+    () => getComputedStyle(card).visibility === "hidden",
+    "the fitting overview summary stayed open after leaving Town",
   );
 }
