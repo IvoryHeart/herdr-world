@@ -1,3 +1,4 @@
+import type { TestClock } from "../testing/testClock";
 import { store } from "../../store";
 import type { LaunchTarget } from "../agentProfiles";
 import { prepareTownRoomCard } from "./townRoomCard.browser";
@@ -17,6 +18,7 @@ export async function checkTownRoomPlates(
   target: Pick<LaunchTarget, "connectionId" | "generation" | "workspaceId">,
   /** How many agents the town has opened or selected so far. */
   activations: () => number,
+  clock: Pick<TestClock, "frame" | "advance">,
 ) {
   const renderer = window.__HERDR_TOWN_RENDERER__!;
   await prepareTownRoomCard(host, renderer, waitFor);
@@ -147,7 +149,7 @@ export async function checkTownRoomPlates(
     new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
   );
   plate.focus();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await clock.frame();
   check(
     !cardOpen() && plate.getAttribute("aria-expanded") === "false",
     "hovering or focusing a room plate must not open its card",
@@ -232,7 +234,7 @@ export async function checkTownRoomPlates(
   );
   plate.blur();
   // With every card closed, each agent of each room's top row takes a tap.
-  await checkTopRowAgentsTappable(host, check, waitFor, activations);
+  await checkTopRowAgentsTappable(host, check, waitFor, activations, clock);
   // A table's nameplate takes its own pointer and opens the table's card.
   plate.blur();
   const title = plate
@@ -289,16 +291,15 @@ export async function checkTownRoomPlates(
     title.blur();
     title.style.translate = "";
     // Keep an already open card clear when shell chrome appears over Town.
-    // Animation frames are browser layout events, not elapsed-time sleeps.
+    // The fixture's wait advances the injected clock through layout events.
     title.focus();
     const navigator = document.createElement("aside");
     navigator.className = "sidebar";
     navigator.style.cssText = `position:fixed;left:0;top:0;width:${edge + 160}px;height:100vh;z-index:110`;
     document.body.append(navigator);
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-    check(
-      deskCard.getBoundingClientRect().left >=
+    await waitFor(
+      () =>
+        deskCard.getBoundingClientRect().left >=
         navigator.getBoundingClientRect().right,
       "an open table card must move clear of a revealed navigator",
     );
@@ -306,10 +307,9 @@ export async function checkTownRoomPlates(
     topbar.className = "topbar";
     topbar.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${deskCard.getBoundingClientRect().top + 20}px;z-index:120`;
     document.body.append(topbar);
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-    check(
-      deskCard.getBoundingClientRect().top >=
+    await waitFor(
+      () =>
+        deskCard.getBoundingClientRect().top >=
         topbar.getBoundingClientRect().bottom,
       "an open table card must move below a revealed top bar",
     );
@@ -468,6 +468,7 @@ export async function checkTopRowAgentsTappable(
     message: string | (() => string),
   ) => Promise<void>,
   activations: () => number,
+  clock: Pick<TestClock, "frame" | "advance">,
 ) {
   const renderer = window.__HERDR_TOWN_RENDERER__!;
   const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
@@ -533,7 +534,7 @@ export async function checkTopRowAgentsTappable(
   const within = async (condition: () => boolean) => {
     for (let wait = 0; wait < 40; wait++) {
       if (condition()) return true;
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await clock.advance(25);
     }
     return condition();
   };
@@ -589,7 +590,7 @@ export async function checkTopRowAgentsTappable(
         new PointerEvent("pointerleave", { pointerId: 81, pointerType: kind }),
       );
       // Past the double-tap window, so the next agent's tap stands alone.
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await clock.advance(350);
     }
   check(
     tapped > 0 && misses.length === 0,

@@ -1,3 +1,5 @@
+import { clock } from "../clock";
+
 /**
  * A screen rectangle in CSS pixels (client coordinates).
  * @internal Test seam.
@@ -113,7 +115,7 @@ export function observeVisibleArea(element: HTMLElement, measure: () => void) {
     if (transitioning.size) schedule();
   }
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(update);
+    if (!frame) frame = clock.requestAnimationFrame(update);
   }
   const transition = (event: TransitionEvent) => {
     const target = event.target;
@@ -143,7 +145,7 @@ export function observeVisibleArea(element: HTMLElement, measure: () => void) {
     document.addEventListener(event, transition as EventListener, true);
   update();
   return () => {
-    cancelAnimationFrame(frame);
+    clock.cancelAnimationFrame(frame);
     mutations.disconnect();
     sizes.disconnect();
     window.removeEventListener("resize", schedule);
