@@ -219,6 +219,17 @@ test("browser discovery follows new imported, helper and scoped keys and flags u
       expect(locations("browser").some((pattern) => match(pattern, key))).toBe(
         false,
       );
+    // A new inventory must observe changed imported keys while retaining
+    // independent lexical scopes and unresolved-builder diagnostics.
+    writeFileSync(constants, 'export const KEY = "synthetic.changed";');
+    const rescannedUnresolved: string[] = [];
+    expect(browserKeys([constants, consumer], rescannedUnresolved)).toEqual([
+      "synthetic.changed",
+      "synthetic.one",
+      "synthetic.scope:*",
+      "synthetic.two",
+    ]);
+    expect(rescannedUnresolved).toEqual(unresolved);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
