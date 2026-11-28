@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { dirname, relative, resolve } from "node:path";
 import { verificationModels } from "../quint/models";
 import {
+  spaceAdmissionOrders,
+  spaceAdmissionPart,
+} from "../quint/space-admission-parts";
+import {
   modelPartScope,
   verificationJob,
   verificationJobs,
@@ -78,10 +82,37 @@ export async function combineModelParts(root: string, records: Record[]) {
     const results = parts.map(
       (part) => part.manifest.results[0] as { controls: unknown[] },
     );
-    assert(
-      results.every((result) => Array.isArray(result.controls)),
-      "Missing partial controls",
-    );
+    let combined: unknown;
+    if (model === "space-admission") {
+      const sensitivity = parts.flatMap((part) => {
+        const result = part.manifest.results[0] as {
+          sensitivity: { order: number[]; configurations: number }[];
+        };
+        const expected = spaceAdmissionPart(
+          verificationJob(part.index).part,
+        ).orders;
+        assert.deepEqual(
+          result.sensitivity.map((item) => item.order),
+          expected.map((index) => spaceAdmissionOrders[index]),
+          "Missing or duplicate host-order evidence",
+        );
+        assert(
+          result.sensitivity.every((item) => item.configurations === 5103),
+          "Incomplete host-order exploration",
+        );
+        return result.sensitivity;
+      });
+      combined = { ...results[0], sensitivity };
+    } else {
+      assert(
+        results.every((result) => Array.isArray(result.controls)),
+        "Missing partial controls",
+      );
+      combined = {
+        ...results[0],
+        controls: results.flatMap((result) => result.controls),
+      };
+    }
     return {
       ...first,
       elapsedMs: Math.max(...parts.map((part) => part.elapsedMs)),
@@ -98,12 +129,7 @@ export async function combineModelParts(root: string, records: Record[]) {
             ),
           })),
         ),
-        results: [
-          {
-            ...results[0],
-            controls: results.flatMap((result) => result.controls),
-          },
-        ],
+        results: [combined],
       },
     };
   });

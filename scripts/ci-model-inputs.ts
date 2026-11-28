@@ -9,11 +9,13 @@ import { verificationModels } from "../quint/models";
  * its dependencies, but do not traverse other models' unselected branches.
  * Mutants read production files by name, so literal source paths are inputs too.
  */
+/** @internal Single-selection seam used by closure regressions. */
 export function modelInputs(root: string, files: string[], model: string) {
-  assert(
-    verificationModels.includes(model as (typeof verificationModels)[number]),
-    "Unknown model key",
-  );
+  return prepareModelInputs(root, files)(model);
+}
+
+/** One immutable dependency graph per command; model selections never mutate it. */
+export function prepareModelInputs(root: string, files: string[]) {
   const graph = buildGraph(root, files);
   const aliases: Record<string, string> = {
     "herdr-core-verification": "herdr-core-runtime",
@@ -38,25 +40,6 @@ export function modelInputs(root: string, files: string[], model: string) {
       (name.startsWith("herdr-core-") ? "herdr-core-runtime" : undefined)
     );
   };
-  const roots = files.filter(
-    (path) =>
-      /^(?:package\.json|bun\.lock|bunfig\.toml|(?:web|server)\/package\.json|.*tsconfig[^/]*\.json)$/.test(
-        path,
-      ) ||
-      (path.startsWith("tools/quint/") && !path.endsWith("README.md")) ||
-      (/^scripts\/(?:verification[^/]*|ci-model[^/]*|ci-verification)\.ts$/.test(
-        path,
-      ) &&
-        !path.endsWith(".test.ts")) ||
-      (path.startsWith("quint/") &&
-        /\.(?:ts|qnt|json)$/.test(path) &&
-        !path.endsWith(".test.ts") &&
-        (!owner(path) || owner(path) === model)),
-  );
-  assert(
-    roots.includes(`quint/${model}.qnt`) && roots.includes("quint/run.ts"),
-    "Missing model input root",
-  );
   const dispatchers = new Set([
     "quint/run.ts",
     "quint/traces.ts",
@@ -101,17 +84,46 @@ export function modelInputs(root: string, files: string[], model: string) {
       ))
         if (graph.files.has(match[1]!)) deps.add(match[1]!);
     }
-    // Actual Quint module imports always remain, including cross-model modules.
-    graph.deps.set(
-      path,
-      new Set(
-        [...deps].filter(
-          (dep) =>
-            !dispatchers.has(path) || !owner(dep) || owner(dep) === model,
-        ),
-      ),
-    );
+    graph.deps.set(path, deps);
   }
-  // Missing imports fail closed rather than minting incomplete reusable evidence.
-  return contentInputs(graph, roots);
+  return (model: string) => {
+    assert(
+      verificationModels.includes(model as (typeof verificationModels)[number]),
+      "Unknown model key",
+    );
+    const roots = files.filter(
+      (path) =>
+        /^(?:package\.json|bun\.lock|bunfig\.toml|(?:web|server)\/package\.json|.*tsconfig[^/]*\.json)$/.test(
+          path,
+        ) ||
+        (path.startsWith("tools/quint/") && !path.endsWith("README.md")) ||
+        (/^scripts\/(?:verification[^/]*|ci-model[^/]*|ci-verification)\.ts$/.test(
+          path,
+        ) &&
+          !path.endsWith(".test.ts")) ||
+        (path.startsWith("quint/") &&
+          /\.(?:ts|qnt|json)$/.test(path) &&
+          !path.endsWith(".test.ts") &&
+          (!owner(path) || owner(path) === model)),
+    );
+    assert(
+      roots.includes(`quint/${model}.qnt`) && roots.includes("quint/run.ts"),
+      "Missing model input root",
+    );
+
+    // Clone only dispatcher edges. Cross-model Quint imports always remain.
+    const deps = new Map(graph.deps);
+    for (const path of dispatchers) {
+      const edges = deps.get(path);
+      if (edges)
+        deps.set(
+          path,
+          new Set(
+            [...edges].filter((dep) => !owner(dep) || owner(dep) === model),
+          ),
+        );
+    }
+    // Missing imports fail closed rather than minting incomplete reusable evidence.
+    return contentInputs({ ...graph, deps }, roots);
+  };
 }

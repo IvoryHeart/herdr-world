@@ -44,18 +44,26 @@ workflows and matrix expansions for default full PR, merge-queue and manual runs
 more than sixteen fails. Optional release previews and browser diagnostics are
 outside that default graph. Browser repartitioning must satisfy the same total
 job budget; a `max-parallel` limit alone does not reduce the count.
-Model groups retain all 27 immutable parts on four runners, with three disjoint
-core-control partitions and every fault retained. Packing uses peak memory ×
+Model groups retain 29 immutable parts on four runners, with three disjoint
+core-control partitions and every fault retained. Space admission keeps its base
+checks on part 10 and appends parts 28/29 for host orders 0–2 and 3–4. Aggregation
+requires all five original orders, each with 5,103 configurations, replay and
+mutation detection; local canonical acceptance runs the complete original model.
+Key, restore, save and execution commands each construct one dependency graph and
+observe Node/Java once; cached-part aggregation also shares one graph while
+retaining each origin's admitted tool identity. Model selection copies dispatcher edges instead of
+mutating that graph, and each new command observes the checkout afresh. Packing uses peak memory ×
 recorded time and simulates each runner's longest-first queue. Parts refill free
 workers only when their padded reservations fit: each reservation rounds 125% of
 the recorded peak up to 64 MiB, with 256 MiB reserved for group overhead. Cache
 misses use the same admission rule. Failure or cancellation stops admission and
 drains started work. The hard 4 GiB, zero-swap cgroup and four-CPU quota remain
 authoritative; estimates cannot establish hosted fit. Packing uses complete part
-durations from hosted run 46147624726, including replay and evidence publication,
+durations from hosted run 46155401222, including replay and evidence publication,
+with space-admission subparts estimated from run 46166590542's command receipts,
 and includes group 1's diagnostic overhead during initial placement and refinement.
 World's six runners balance individual case times across three logical queues,
-admitting at most two isolated browser contexts in one Chrome per runner. Cases over 50 seconds
+admitting at most three isolated browser contexts in one Chrome per runner. Cases over 50 seconds
 are split into independent fixtures with their assertions retained.
 A fallback selector owns all new/renamed cases, so stale timing names cannot drop
 coverage. `scripts/ci-world-tests.ts` owns this browser scheduling separately from
@@ -64,6 +72,10 @@ and starts verification after both browser lanes to avoid CPU contention.
 Browser launch and bundle-build phases are recorded once, while each case records
 queue admission, context creation, page load, first document frame, real-event waits and synchronous
 assertion work. Job summaries and local `test:timings` retain those measurements.
+The complete Board journeys use the same exclusive Chrome lease as native tracing;
+short targeted Board controls retain ordinary context admission. Their original
+case names, scenarios, assertions and deadlines remain unchanged. Browser queue
+admission remains separate from execution in timing receipts.
 The IDE security fixture uses a generated job-only certificate trusted by its
 public-key pin and an isolated CONNECT proxy for its synthetic webview origin;
 HTTPS, cookies, CORS and service-worker checks still execute in Chrome.
@@ -74,13 +86,26 @@ Static checks never retry. `check:changed` remains an explicit local affected
 check and `check:delivery` an explicit complete local gate. Neither is a push hook.
 `check:source` is a local compatibility command, not a release gate.
 
+`test:timings` records the exact source revision and whether the working tree was
+modified, plus queue admission seconds separately from each lane's execution and
+load readings. For isolated unit measurements, prepare current process-test web
+assets with `bun run build` first, as the complete delivery gate's static lane
+does. Report that preparation separately; a clean checkout without these assets
+correctly fails HTTP fixture checks rather than supplying production files.
+High-load measurements retain failures and do not establish quiet timing acceptance.
+
 Each combined runner records separate unit, static, security and web outcomes in
 its summary and `unit-evidence-*` artifact, even after another lane fails. Delivery
 requires all four receipts, checks the actual lane verdicts and also requires the
 combined runners themselves to succeed. Setup or artifact failures cannot pass.
+A partial model rerun retains earlier successful parts, selects the newest whole
+receipt for each part and rejects incomplete newer evidence and duplicate receipts
+from any attempt. Combined-runner verdicts also remain mandatory when a setup
+failure prevents writing a fresh receipt.
 The large `uiScale` browser table runs in five disjoint groups under the unchanged
-120-second file deadline, each retaining its JUnit/retry report. The last group
-also owns future case names. This browser-only schedule leaves units unchanged.
+120-second file deadline, each retaining its JUnit/retry report. Three groups run
+on web partition 1 and two on partition 2, including table-only scoped changes;
+other files retain their original partition. The last group also owns future case names. This browser-only schedule leaves units unchanged.
 `check:pr-body <file> <base-ref>` validates the exact committed PR description in
 CI and before handoff. `check:dead` is read-only unless given `--prune`.
 `check:privacy --range <base-ref> <head-ref>` scans committed additions; the hook

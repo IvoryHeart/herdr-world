@@ -24,3 +24,12 @@
 - [x] Split heavy models, retain all controls, and use per-model content closures with main-only evidence saves.
 - [x] Apply four TLC workers and the approved 400% CPU envelope only to model CI, with unchanged memory/OOM/cancellation enforcement.
 - [ ] Verify local gates and hosted fresh/reused timings; record two PR run durations against main baselines.
+
+
+## 5. Six-minute CI follow-up (#1496)
+- [x] Split long space-admission sensitivity into complete disjoint parts, preserve existing part indices and resource bounds, and reuse dependency/tool setup within each command.
+- [x] Share cached-part aggregation setup and distribute the long web table across the two existing runners, retaining ordinary-file ownership and table-only admission.
+- [x] Regress exact host-order aggregation and partial-rerun rejection, including duplicate older receipts following newer evidence.
+- [x] Reserve the existing exclusive Chrome lease for complete Board journeys after reproducing the mobile deadline under concurrent render load; retain all cases and deadlines.
+- [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
+- [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.

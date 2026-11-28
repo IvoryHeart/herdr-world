@@ -1,4 +1,7 @@
-import { prepareModelVerification } from "./model-verification";
+import {
+  prepareModelVerification,
+  assertModelCommand,
+} from "./model-verification";
 import { runTapLockVerification } from "./claude-tap-lock-verification";
 import { composedCases, replayTracesPerSeed } from "./composed-cases";
 import { runRegistryVerification } from "./connection-registry-verification";
@@ -24,6 +27,7 @@ import { replayBrowserPreparation } from "./browser-preparation";
 import { replayRuntimeDrain } from "./runtime-drain";
 import { randomUUID } from "node:crypto";
 import { runSensitivity } from "./sensitivity";
+import { spaceAdmissionPart } from "./space-admission-parts";
 import { replayChunkCredits } from "./chunk-credits";
 import { replayChunkAssembly } from "./chunk-assembly";
 import { replayCreationFlow } from "./creation-flow";
@@ -63,7 +67,6 @@ const output = resolve(
   new Date().toISOString().replaceAll(":", "-") + "-" + randomUUID(),
 );
 const artifacts = relative(root, output);
-const cli = quintCli;
 const cancellation = new AbortController();
 const cases = [
   ...composedCases,
@@ -416,7 +419,7 @@ async function command(
   let checkerLog = "";
   const invoke = (commandArgs: string[], workerSignal = signal) =>
     runVerificationProcess(
-      ["node", "--max-old-space-size=512", cli, ...commandArgs],
+      ["node", "--max-old-space-size=512", quintCli, ...commandArgs],
       {
         cwd: output,
         env: {
@@ -499,18 +502,7 @@ async function command(
   );
   await commandPublication;
   try {
-    if (expectedViolation) {
-      assert.notEqual(code, 0, `${label}: faulty model unexpectedly passed`);
-      assert.match(
-        log,
-        args[0] === "verify"
-          ? /Invariant violated|invariant.*violat|\[violation\] Found an issue/i
-          : /Invariant violated|invariant.*violat/i,
-        `${label}: failed without invariant counterexample`,
-      );
-    } else {
-      assert.equal(code, 0, `${label} failed; see ${result.log}`);
-    }
+    assertModelCommand(label, args, expectedViolation, code, log, result.log);
   } catch (error) {
     failedLabel ??= label;
     throw error;
@@ -736,6 +728,13 @@ export async function runReviewedQuintModels(
         });
         results.push(result);
         console.log(JSON.stringify(result));
+        continue;
+      }
+      if (
+        item.name === "space-admission" &&
+        !spaceAdmissionPart(modelPart).replay
+      ) {
+        results.push({ name: item.name });
         continue;
       }
       const witnesses: readonly string[] = item.witnesses;
@@ -1230,6 +1229,7 @@ export async function runReviewedQuintModels(
       replayWorker,
       mutation: implementationMutation,
       cases: runCases,
+      part: modelPart,
     });
     await writeFile(
       resolve(output, "sensitivity.json"),

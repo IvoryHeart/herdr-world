@@ -44,7 +44,9 @@ test("every cache subset fits the shared memory envelope, including the hosted O
     ),
   ).toBe(4);
   expect(() => modelGroupWaves([1, 1])).toThrow("Duplicate model part");
-  expect(() => modelGroupWaves([28])).toThrow("Invalid verification shard");
+  expect(() => modelGroupWaves([verificationJobs.length + 1])).toThrow(
+    "Invalid verification shard",
+  );
 });
 
 test("four memory-packed runners balance wave wall time and execute every immutable model part exactly once", () => {
@@ -81,6 +83,11 @@ test("every model owns a job; heavy models retain all disjoint parts", () => {
       .filter((job) => job.model === "herdr-core-runtime")
       .map((job) => job.part),
   ).toEqual(["replay", "controls-1", "controls-2", "controls-3"]);
+  expect(
+    verificationJobs
+      .filter((job) => job.model === "space-admission")
+      .map((job) => job.part),
+  ).toEqual(["replay", "orders-1", "orders-2"]);
   expect(
     verificationJobs.filter((job) => job.model === "observation-base"),
   ).toHaveLength(1);

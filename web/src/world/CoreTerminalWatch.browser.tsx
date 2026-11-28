@@ -1,5 +1,6 @@
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { presentTestFrame } from "./testing/testClock";
+import { observeCondition } from "./testing/browserEvents";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
@@ -689,9 +690,15 @@ async function typing() {
       cancelable: true,
     }),
   );
-  const uploaded = await until(() =>
-    composer.value.includes("herdr-world-uploads-"),
+  // Upload completion crosses native fetch and React work. Advancing 2s of
+  // fixture time cannot acknowledge either; observe the rendered draft within
+  // the same 2s failure boundary before driving the next send's test time.
+  await observeCondition(
+    () => composer.value.includes("herdr-world-uploads-"),
+    "the uploaded image's host path reaches the draft",
+    2000,
   );
+  const uploaded = composer.value.includes("herdr-world-uploads-");
   check(uploaded, `the image's host path is in the draft: ${composer.value}`);
   const uploads: Array<{ path: string; generation: string | null }> = await (
     await fetch("/uploads")

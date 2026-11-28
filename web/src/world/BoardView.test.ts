@@ -155,6 +155,10 @@ test.skipIf(!chrome).each([
           "about:blank",
         ],
         { stdout: "ignore", stderr: Bun.file(browserLog) },
+        // The full acceptance journey drives many independent layout/animation
+        // checks. Give it the launcher's exclusive lease so concurrent render
+        // workloads cannot consume its unchanged native failure deadline.
+        { exclusive: !scenario },
       );
       await browser.start();
       // Headless Chrome clamps a narrow window to 500 CSS px. Set the actual

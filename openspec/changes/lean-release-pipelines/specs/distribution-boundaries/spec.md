@@ -78,6 +78,11 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **AND** split checks require every expected part before canonical acceptance, retaining all bounds, witnesses, negative controls, replay and sensitivity checks
 - **AND** only the model CI lane uses the owner-approved four-CPU envelope; its hard memory, no-swap, OOM and cancellation controls remain enforced
 
+#### Scenario: Split host-order sensitivity
+- **WHEN** CI distributes space-admission checks across runner groups
+- **THEN** canonical acceptance requires the original base checks and all five disjoint host-order sensitivity checks, each exploring 5,103 configurations with positive replay and mutation detection
+- **AND** the local canonical command remains unfiltered; missing, duplicate, incomplete or newer failed part evidence cannot be replaced by older success
+
 #### Scenario: A channel or agent fails
 - **WHEN** a Windows archive cannot launch, a running service upgrade loses health or data, an agent fails to start or list, or the shipped security audit fails
 - **THEN** no verified seal is produced and no release channel is published

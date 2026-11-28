@@ -49,8 +49,19 @@ job warms per-model evidence caches for PRs. Its model jobs use four TLC workers
 and a 400% CPU quota (owner approval, 2026-11-26); other lanes and the local
 resource command retain their existing envelope. Each model has its own content
 closure and exact tool identity. IDE lifecycle splits into replay plus three
-exhaustive check jobs, core runtime into replay plus two fault-control jobs, and
-other models each have a job. Space admission overlaps independent exhaustive
+exhaustive check parts, core runtime into replay plus three fault-control parts,
+and space admission into its original replay/checks plus two disjoint groups of
+host-order sensitivity checks. The latter retain all five original orders and
+5,103 configurations per order, positive replay and mutation detection. Other
+models each have a part. Twenty-nine stable parts pack onto the same four runners;
+new space-order parts append to the inventory without renumbering other owners.
+Each key/restore/save/execution command builds one immutable dependency graph and
+observes the actual tool versions once, selecting each model's independent closure
+without mutating that graph. Separate commands rebuild the snapshot so checkout
+or tool changes cannot inherit an old key. Cached-part aggregation shares that
+one graph without substituting Delivery's unpinned tools for admitted origin tools.
+The five disjoint uiScale browser groups share the two existing web runners,
+including table-only selections; every other file keeps its original partition. Space admission overlaps independent exhaustive
 verification and sampling. Partial scopes never substitute for canonical evidence;
 Delivery requires every expected part, complete origin receipts and resource proof.
 Only main saves caches; PRs validate them before tool installation, and misses
@@ -69,3 +80,9 @@ Direct workflow graph, real subprocess/retry/registry fixtures and OS channel
 acceptance cover the ordering/recovery boundaries more directly than an abstract
 model of GitHub/npm/Homebrew. Hosted token, native service and RC behavior remains
 platform acceptance. No local test claims to execute publication or owner merges.
+
+Full Board acceptance journeys acquire the common launcher's existing exclusive
+Chrome lease. Concurrent rendering crossed the unchanged 30s fixture deadline,
+while isolated journeys passed; serialize that intensive workload without changing
+its case, scenario sequence, negative checks or time bounds. Targeted controls
+retain ordinary context admission.
