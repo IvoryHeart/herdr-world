@@ -267,6 +267,27 @@ export async function checkTownRoomPlates(
       "focusing a table's nameplate must show the table's summary under it",
     );
     title.blur();
+    // #1392: a table at the stage's left edge (panned there, or under the
+    // navigator) keeps its card, centred on the plate by CSS, on screen.
+    const edge = Math.max(0, host.getBoundingClientRect().left);
+    const from = tag.getBoundingClientRect().left;
+    title.style.translate = `${edge + 4 - from}px 0px`;
+    const moved = tag.getBoundingClientRect().left - from;
+    if (moved && Math.abs(moved - (edge + 4 - from)) > 0.5)
+      title.style.translate = `${(edge + 4 - from) ** 2 / moved}px 0px`;
+    title.focus();
+    await waitFor(
+      () => getComputedStyle(deskCard).visibility === "visible",
+      "the edge table's card never showed",
+    );
+    check(
+      deskCard.getBoundingClientRect().left >= edge + 0.5 &&
+        deskCard.getBoundingClientRect().top >=
+          tag.getBoundingClientRect().bottom - CARD_OVERLAP,
+      `a table's card at the left edge must stay on screen, under its plate: card ${deskCard.getBoundingClientRect().left}, edge ${edge}`,
+    );
+    title.blur();
+    title.style.translate = "";
     // The table itself, drawn on the canvas: a mouse over its centre, away
     // from the plate, opens the same card, which leaves the table uncovered.
     const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
