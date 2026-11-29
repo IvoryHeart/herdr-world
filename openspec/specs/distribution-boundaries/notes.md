@@ -43,7 +43,7 @@ requirements. All tests, assertions, checks and deadlines remain binding.
 - `web/src/world/BoardView.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
 - `scripts/testing/browser-session.ts`, `scripts/run-browser-tests.ts` (one owned Chrome, isolated context routing/lifecycle, event readiness and phase receipts)
 - `scripts/town-golden.ts`, `scripts/town-scale.ts`, `scripts/site-screenshots.ts`, `scripts/help-pictures.ts`, `scripts/film-render.ts`, `scripts/scale/run.ts`, `scripts/scale/browser.ts`, `scripts/chrome-warmup.ts`, `web/src/world/testing/chromeRendering.ts` (managed tool contexts; scale/golden repeats share an owner; smoke, warm-up and probes stay in the helper)
-- `web/src/world/testing/sharedBrowserBuild.ts`, `web/src/world/testing/assertionPhases.ts`, `web/src/world/testing/browserEvents.ts` (immutable prepared bundles, retained assertions and event waits)
+- `web/src/world/testing/sharedBrowserBuild.ts`, `web/src/world/testing/assertionPhases.ts`, `web/src/world/testing/browserEvents.ts` (immutable prepared bundles with shared Vite asset imports, retained assertions and event waits)
 - `web/src/clock.ts`, `web/src/world/testing/testClock.ts`, `web/src/world/testing/installTestClock.ts`, `web/src/world/testing/snapshotClock.ts` (injectable web time and driven test schedulers)
 - `server/src/world/snapshot.ts`, `server/src/world/snapshot-deadline.ts`, `server/src/service/clock.ts`, `server/src/service/world-service.ts` (clock/scheduler ports own snapshot deadlines; the task-turn port admits native I/O independently of fixture time)
 - `scripts/check-test-waits.ts`, `scripts/test-waits-allowlist.ts`, `scripts/check-clock-ports.ts`, `scripts/clock-ports-allowlist.json`, `scripts/test-short-polls-allowlist.json`, `scripts/testing/inline-browser-scripts.ts` (browser wait prohibition and shrinking native production time counts)
@@ -78,7 +78,7 @@ requirements. All tests, assertions, checks and deadlines remain binding.
 - `web/*.test.ts`
 - `web/vite.config.ts` (one `world-startup` chunk for app modules that Town's first load shares with lazy views; no public source maps, because they would exceed the asset budget and carry the builder's folders; `bun scripts/web-bundle-report.ts` builds hidden maps locally)
 - `web/src/world/startupImports.test.ts` (Desk, the Groups body, Apartments and worktree dialogs stay out of Town's first load)
-- `web/src/world/groups/GroupsWindow.tsx`, `web/src/world/groups/GroupsBody.tsx`, `web/src/world/apartments/ApartmentsHost.tsx`, `web/src/components/LazyWorktreeLifecycleDialog.tsx`, `web/src/world/LazyDeskView.ts` (load on first open)
+- `web/src/world/groups/GroupsWindow.tsx`, `web/src/world/groups/GroupsBody.tsx`, `web/src/world/apartments/ApartmentsHost.tsx`, `web/src/components/LazyWorktreeLifecycleDialog.tsx`, `web/src/features/desk/mount.tsx` (load on first open)
 - `web/public/`
 - `server/src/features/`
 - `server/src/features/contract.ts`

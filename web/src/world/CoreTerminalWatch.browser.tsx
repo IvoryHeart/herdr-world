@@ -268,6 +268,55 @@ async function run() {
         Math.abs(scale - MIN_WATCH_SCALE) < 0.001,
       `${width}x${height}: the drawing fits or scrolls at the minimum scale`,
     );
+    // #1392: a drawing larger than the visible area says so (never "fits"),
+    // keeps a real scrollbar (headless Chrome draws none, so its style is
+    // checked), and its last column scrolls into view.
+    const pad = getComputedStyle(view);
+    const wider =
+      drawn.offsetWidth >
+      view.clientWidth -
+        parseFloat(pad.paddingLeft) -
+        parseFloat(pad.paddingRight) +
+        1;
+    const taller =
+      drawn.offsetHeight >
+      view.clientHeight -
+        parseFloat(pad.paddingTop) -
+        parseFloat(pad.paddingBottom) +
+        1;
+    const expected =
+      wider && taller
+        ? "larger"
+        : wider
+          ? "wider"
+          : taller
+            ? "taller"
+            : undefined;
+    check(
+      section().dataset.overflow === expected,
+      `${width}x${height}: the view knows how it overflows: ${section().dataset.overflow} (expected ${expected})`,
+    );
+    check(
+      getComputedStyle(view).scrollbarWidth === "thin",
+      `${width}x${height}: the view keeps a visible scrollbar: ${getComputedStyle(view).scrollbarWidth}`,
+    );
+    if (expected) {
+      check(
+        gridLine().includes(
+          `${expected} than this window, so scroll to see the rest`,
+        ) && !gridLine().includes("fits this window"),
+        `${width}x${height}: the grid line says to scroll: ${gridLine()}`,
+      );
+    }
+    if (wider) {
+      view.scrollLeft = view.scrollWidth;
+      const right = drawn.getBoundingClientRect().right;
+      check(
+        right <= view.getBoundingClientRect().right + 1,
+        `${width}x${height}: the last column scrolls into view: ${right}`,
+      );
+      view.scrollLeft = 0;
+    }
   }
   check(
     new Set(scales).size > 1,
@@ -292,6 +341,10 @@ async function run() {
   check(
     gridLine().includes("fits this window; it goes back when you close it"),
     `the grid line says World holds the size: ${gridLine()}`,
+  );
+  check(
+    section().dataset.overflow === undefined,
+    `World's held size fits the visible area: ${section().dataset.overflow}`,
   );
   check(
     section().dataset.held === `${held.cols}x${held.rows}`,

@@ -24,7 +24,15 @@ afterEach(() => {
   resetCoreFixture();
 });
 
-test.each(["", "=alphabet", "=first-run", "=headless", "=unknown"])(
+test.each([
+  "",
+  "=alphabet",
+  "=first-run",
+  "=headless",
+  "=no-layout",
+  "=no-layout-windows",
+  "=unknown",
+])(
   "coreFixture%s is consumed immediately and retained only for this page",
   (suffix) => {
     const replacements: URL[] = [];
@@ -52,7 +60,11 @@ test.each(["", "=alphabet", "=first-run", "=headless", "=unknown"])(
           ? "first-run"
           : suffix === "=headless"
             ? "headless"
-            : "default",
+            : suffix === "=no-layout"
+              ? "no-layout"
+              : suffix === "=no-layout-windows"
+                ? "no-layout-windows"
+                : "default",
     );
     expect(replacements.map(String)).toEqual([
       "https://world.example.invalid/?other=keep#desk",

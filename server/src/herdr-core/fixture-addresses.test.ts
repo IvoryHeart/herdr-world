@@ -12,7 +12,7 @@ test("the alphabet preview admits reviewer at t1b, its Terminal and its Files un
     await expect(fixture.start("unknown")).rejects.toThrow("scenario");
     expect(await fixture.start("alphabet")).toMatchObject({
       running: true,
-      terminals: 11,
+      terminals: 13,
     });
     await until(
       () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
@@ -132,7 +132,22 @@ test("Start changes only the owned fixture when switching to the alphabet scenar
   }
 });
 
-test("the preview's unnamed app spaces read as their folders, marked derived; the named one as is", async () => {
+/** Each room as World shows it: its name, how it was named, and its desks. */
+async function roomsOf(w: Awaited<ReturnType<typeof coreWorld>>) {
+  const rows = await w.rows(CORE_FIXTURE_CONNECTION_ID);
+  const names = new Map(
+    rows.panes.map((pane) => [pane.pane_id, pane.label ?? pane.pane_id]),
+  );
+  return rows.workspaces.map((row) => [
+    row.label,
+    row.label_derived_from ?? null,
+    rows.panes
+      .filter((pane) => pane.workspace_id === row.workspace_id)
+      .map((pane) => names.get(pane.pane_id)),
+  ]);
+}
+
+test("the preview's rooms are Herdr's shared layout; unnamed spaces read as their folders", async () => {
   const w = await coreWorld();
   const fixture = createCoreFixture(() => w.service);
   try {
@@ -140,19 +155,80 @@ test("the preview's unnamed app spaces read as their folders, marked derived; th
     await until(
       () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
     );
+    expect(await roomsOf(w)).toEqual([
+      // The floating sub-agent shows with its space; a linked machine's
+      // terminal and the app's mods are not World's desks.
+      ["web", null, ["reviewer", "builder", "tests", "scout"]],
+      ["api", "folder", ["api-agent"]],
+      ["docs", "folder", ["docs-agent"]],
+      ["infra", "folder", ["infra-agent"]],
+      // Two worktrees in one space, as the document says.
+      ["crew", null, ["crew-1", "crew-2"]],
+      // Not in the document: each its folder's room, in address order.
+      ["example", "folder", ["preview-server", "fixture-shell"]],
+      ["example-repo", "folder", ["helper"]],
+    ]);
     const rows = await w.rows(CORE_FIXTURE_CONNECTION_ID);
     expect(
-      rows.workspaces
-        .filter((row) => row.workspace_id?.startsWith("hc:space:"))
-        .map((row) => [row.label, row.label_derived_from ?? null]),
-    ).toEqual([
-      ["web", null],
-      ["api", "folder"],
-      ["docs", "folder"],
-      ["infra", "folder"],
+      rows.tabs
+        .filter((tab) => tab.workspace_id === "hc:space:fx-web")
+        .map((tab) => tab.label),
+    ).toEqual(["review", "research"]);
+
+    // Herdr's app renames the space and moves scout; World follows on the
+    // same connection, without reconnecting.
+    const generation = w.lease(CORE_FIXTURE_CONNECTION_ID).generation;
+    fixture.editLayout("rename");
+    fixture.editLayout("move");
+    await until(async () => (await roomsOf(w))[0]?.[0] === "web app");
+    await until(
+      async () =>
+        ((await roomsOf(w))[2]?.[2] as string[] | undefined)?.includes(
+          "scout",
+        ) === true,
+    );
+    expect((await roomsOf(w)).slice(0, 3)).toEqual([
+      ["web app", null, ["reviewer", "builder", "tests"]],
+      ["api", "folder", ["api-agent"]],
+      // Desks list in address order; the space keeps its derived name.
+      ["docs", "folder", ["scout", "docs-agent"]],
     ]);
+    expect(w.lease(CORE_FIXTURE_CONNECTION_ID).generation).toBe(generation);
   } finally {
     await fixture.remove();
     await w.dispose();
   }
 });
+
+test.each(["no-layout", "no-layout-windows"])(
+  "%s: distinct crew worktrees are distinct folder rooms despite shared labels",
+  async (scenario) => {
+    const w = await coreWorld();
+    const fixture = createCoreFixture(() => w.service);
+    try {
+      await fixture.start(scenario);
+      await until(
+        () =>
+          w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+      );
+      const rooms = await roomsOf(w);
+      expect(rooms).toContainEqual(["crew-1", "folder", ["crew-1"]]);
+      expect(rooms).toContainEqual(["crew-2", "folder", ["crew-2"]]);
+      // Every room is a folder's: shared labels and captions never group.
+      for (const [, derived] of rooms) expect(derived).toBe("folder");
+      if (scenario === "no-layout-windows") {
+        const rows = await w.rows(CORE_FIXTURE_CONNECTION_ID);
+        expect(rows.workspaces.map((room) => room.cwd)).toEqual(
+          expect.arrayContaining([
+            String.raw`C:\Projects\crew-1`,
+            String.raw`\\server.example\share\crew-2`,
+          ]),
+        );
+      }
+      expect(() => fixture.editLayout("rename")).toThrow("no shared layout");
+    } finally {
+      await fixture.remove();
+      await w.dispose();
+    }
+  },
+);

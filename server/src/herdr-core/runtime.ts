@@ -64,6 +64,12 @@ import {
 } from "./process-group";
 import type { CoreTopologyDocument } from "./layout";
 import {
+  CORE_APP_DOCUMENT,
+  type CoreAppLayout,
+  CoreAppLayoutObserver,
+  type CoreAppLayoutState,
+} from "./app-layout";
+import {
   type CoreAlert,
   CoreAttention,
   type SharedLabelChange,
@@ -106,6 +112,7 @@ export type CoreRuntimeOptions = {
     alerts: CoreAlert[],
     terminals: CoreMirrorTerminal[],
     coreName: string,
+    app: CoreAppLayout | null,
   ): void;
   livenessIntervalMs?: number;
   livenessTimeoutMs?: number;
@@ -138,8 +145,17 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   readScreen(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<Record<string, unknown>>;
-  /** World's layout of this core (M1), or null before a core is known. */
+  /** Legacy topology/checkout metadata, or null before a core is known. */
   layout(): CoreTopologyDocument | null;
+  /**
+   * Herdr's shared app layout as this connection last read it (`state`),
+   * and the layout to show (`layout`: the current one, else the last good
+   * one while it can't be read). Never a basis for an edit unless present.
+   */
+  readonly appLayout: {
+    readonly state: CoreAppLayoutState;
+    readonly layout: CoreAppLayout | null;
+  };
   /** World's layout of this core changed: re-read the read model. */
   layoutChanged(): void;
   /**
@@ -298,6 +314,7 @@ export function createCoreConnectionRuntime(
       alerts,
       mirror.terminals(),
       coreSummary?.name ?? "herdr-core",
+      appLayout.layout,
     );
   };
   /**
@@ -387,6 +404,24 @@ export function createCoreConnectionRuntime(
   const roomNames = new CoreRoomNames();
   const layout = () =>
     epoch ? (options.layout?.(epoch.coreId) ?? null) : null;
+  // Herdr's shared app layout, read on this connection's own client only:
+  // at the start, after each local doc event and after each recovery cut.
+  // A reconnect is a new runtime with a new observer; a reply that outlives
+  // this one, or that a newer change overtook, never publishes.
+  const appLayout = new CoreAppLayoutObserver({
+    read: () =>
+      client
+        ? client.docGet(CORE_APP_DOCUMENT)
+        : Promise.reject(
+            new CoreUnavailableError("herdr-core is not connected"),
+          ),
+    current: () => !failed && !stopped && options.context.isCurrent(),
+    changed: () => {
+      readModelChanged();
+      notify();
+    },
+  });
+  const appUnavailable = () => appLayout.state.kind === "unavailable";
   const readModelChanged = () => {
     if (!options.context.isCurrent() || !mirror.baselined) return;
     const at = now();
@@ -395,6 +430,8 @@ export function createCoreConnectionRuntime(
       coreTopology(terminals, coreSummary?.name ?? "herdr-core", {
         firstSight,
         world: layout(),
+        app: appLayout.layout,
+        appUnavailable: appUnavailable(),
         coreId: epoch?.coreId,
         occupancy: (address) => mirror.occupancy(address),
         now: at,
@@ -455,6 +492,7 @@ export function createCoreConnectionRuntime(
   const fail = (error: Error) => {
     if (failed || stopped) return;
     failed = true;
+    appLayout.retire();
     abort.abort(error);
     withdraw();
     client?.close(error.message);
@@ -509,6 +547,20 @@ export function createCoreConnectionRuntime(
     };
   }
 
+  /** A cut the app layout may have changed across: read it again. */
+  function appLayoutCue(line: CoreEventLine) {
+    if (line.method === "missed") {
+      void appLayout.refresh();
+      return;
+    }
+    if (line.method !== "event" || line.params.type !== "doc") return;
+    // A linked machine's document is its own, never this core's layout.
+    if (line.params.machine) return;
+    const data = line.params.data as Record<string, unknown> | undefined;
+    if (!data || data.machine || data.name !== CORE_APP_DOCUMENT) return;
+    appLayout.docEvent(data.version);
+  }
+
   async function startBackground() {
     const current = client;
     if (!current || stopped) throw new Error("connection runtime is disposed");
@@ -527,12 +579,17 @@ export function createCoreConnectionRuntime(
           return;
         }
         if (outcome === "applied") {
+          appLayoutCue(line);
           schedulePublish();
           notify();
         }
       },
       end: (error) => fail(error),
     });
+    if (failed) throw new CoreMirrorRetiredError(mirror.retired ?? "closed");
+    // The layout as of this baseline, before the views first see the core;
+    // a read that fails leaves it unavailable, never absent.
+    await appLayout.refresh();
     if (failed) throw new CoreMirrorRetiredError(mirror.retired ?? "closed");
     ready = true;
     publish(true);
@@ -695,6 +752,7 @@ export function createCoreConnectionRuntime(
   function stop() {
     if (stopTask) return stopTask;
     stopped = true;
+    appLayout.retire();
     abort.abort(new Error("connection runtime retired"));
     if (liveness) clearInterval(liveness);
     if (expiryTimer) clearTimeout(expiryTimer);
@@ -748,6 +806,8 @@ export function createCoreConnectionRuntime(
       coreName: () => coreSummary?.name ?? "herdr-core",
       firstSight,
       world: layout,
+      app: () => appLayout.layout,
+      appUnavailable,
       coreId: () => epoch?.coreId ?? null,
       now,
       foregroundGroup,
@@ -756,6 +816,14 @@ export function createCoreConnectionRuntime(
     }),
     readScreen,
     layout,
+    appLayout: {
+      get state() {
+        return appLayout.state;
+      },
+      get layout() {
+        return appLayout.layout;
+      },
+    },
     layoutChanged: () => readModelChanged(),
     offers: (method) => client?.offers(method) ?? false,
     inspect: (fence) =>

@@ -12,6 +12,7 @@
 **Code:**
 
 - `web/src/world/windows/`
+- `web/src/world/visibleArea.ts`: shared visible-area geometry and event observation; `WindowSurface.tsx` fits its scrollable work area beside the visible navigator and below the top bar/Zen dock, including when they reveal over Zen. Window identity and saved placement stay with the shared manager.
 - `web/src/visibleTabLayout.ts`
 - `web/src/visibleTabLayout.test.ts`
 - `web/src/components/WorkspaceInspectorHost.tsx`
@@ -25,6 +26,7 @@
 **Tests:**
 
 - `web/src/world/windows/windowManager.test.ts`
+- `web/src/world/windows/WindowFrame.test.ts`, `WindowFrame.browser.tsx`: shared windows stay on screen when the navigator/top bar appear and reclaim the area when they hide.
 - `web/src/world/terminalWindowArrangement.test.ts`
 - `web/src/world/WorldTerminalHandoff.test.ts`
 - `web/src/world/useSpacesTabWindowArrangement.browser.test.ts`

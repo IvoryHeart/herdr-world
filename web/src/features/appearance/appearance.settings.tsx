@@ -26,7 +26,7 @@ import {
   setChatTextScale,
   subscribeChatTextScale,
 } from "../../textScales";
-import { defineSettings } from "../registry";
+import { defineSettings } from "../../settings/registry";
 
 const percent = (value: number) => `${value}%`;
 

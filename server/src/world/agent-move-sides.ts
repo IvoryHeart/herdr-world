@@ -370,10 +370,7 @@ export function moveSide(
     },
     async moveDesk(request) {
       const before = await rows();
-      const moved = await moveCore(lease, core.topology, {
-        kind: "desk",
-        ...request,
-      });
+      const moved = await moveCore(lease);
       await followCoreDeskMove(
         { board: services.board, publishBoardChanged: publishBoard },
         { connection_id: connectionId, generation, tab_id: request.tab_id },

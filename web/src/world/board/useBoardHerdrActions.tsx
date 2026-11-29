@@ -395,12 +395,26 @@ export function useBoardHerdrActions({
             <button type="button" onClick={() => openDialog("rename", space)}>
               Rename…
             </button>
+          ) : can.manageReason ? (
+            // Why not, as Town's plaque says it: never a silent gap.
+            <button type="button" disabled title={can.manageReason}>
+              Rename…
+            </button>
           ) : null}
           {can.close ? (
             <button
               type="button"
               className="board-danger"
               onClick={() => openDialog("close", space)}
+            >
+              Close…
+            </button>
+          ) : can.manageReason ? (
+            <button
+              type="button"
+              className="board-danger"
+              disabled
+              title={can.manageReason}
             >
               Close…
             </button>

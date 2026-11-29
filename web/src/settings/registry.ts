@@ -3,10 +3,9 @@
  * Settings screen, its search, the command box (Cmd+K), the short Menu and
  * links to a setting all read this list; none keeps its own.
  *
- * A feature adds its own entries in its own folder with `defineSettings`
- * (see world/town/town.settings.ts) and one import line in
- * settings/catalog.ts; the shell (Menu, Settings screen, command box) never
- * changes for a new setting.
+ * A feature defines entries in its own folder with `defineSettings` and
+ * imports them from its discovered mount.tsx. Legacy entries still join
+ * through settings/catalog.ts; the shell never changes for a new setting.
  *
  * An entry holds what it is and how to read and change it, not its value:
  * values stay where they are kept today (this browser's storage, the store,

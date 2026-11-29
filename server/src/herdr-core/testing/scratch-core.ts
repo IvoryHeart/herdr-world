@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CoreClient } from "../client";
 import { resolveLocalCoreEndpoint } from "../endpoint";
+import { CORE_PROTOCOL_GENERATION } from "../hello";
 import { connectUnixStream } from "../stream";
 
 /**
@@ -97,6 +98,61 @@ export class ScratchCore {
     ]);
     if (code !== 0) throw new Error(`hc ${args.join(" ")}: ${err || out}`);
     return out;
+  }
+
+  /**
+   * One plain-mode JSON-RPC call on this core's socket, as another Herdr
+   * client would make it. World itself never writes shared documents.
+   */
+  async rpc(method: string, params: unknown): Promise<unknown> {
+    const path = readFileSync(join(this.stateDir, "core.lock"), "utf8").trim();
+    let buffered = "";
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    const socket = await Bun.connect({
+      unix: path,
+      socket: {
+        data(_socket, chunk) {
+          buffered += new TextDecoder().decode(chunk);
+          for (const line of buffered.split("\n").slice(0, -1)) {
+            const reply = JSON.parse(line) as {
+              id?: number;
+              result?: unknown;
+              error?: { message?: string };
+            };
+            if (reply.id !== 1) continue;
+            if (reply.error) reject(new Error(String(reply.error.message)));
+            else resolve(reply.result);
+          }
+          buffered = buffered.slice(buffered.lastIndexOf("\n") + 1);
+        },
+        close: () => reject(new Error(`${method}: core closed`)),
+        error: (_socket, error) => reject(error),
+      },
+    });
+    const send = (id: number, m: string, p: unknown) =>
+      socket.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id, method: m, params: p })}\n`,
+      );
+    send(0, "hello", { generation: CORE_PROTOCOL_GENERATION });
+    send(1, method, params);
+    try {
+      return await promise;
+    } finally {
+      socket.end();
+    }
+  }
+
+  /** Writes Herdr's shared document `name` at its current version. */
+  async setDocument(name: string, value: unknown): Promise<number> {
+    const current = (await this.rpc("doc.get", { name })) as {
+      version: number;
+    };
+    const written = (await this.rpc("doc.set", {
+      name,
+      value,
+      version: current.version,
+    })) as { version: number };
+    return written.version;
   }
 
   /** Every process carrying this scratch state in its environment. */
