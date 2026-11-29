@@ -1,4 +1,5 @@
 import { remapCoreLayout } from "./core-layout-remap";
+import { isServiceOnlyBoardOp } from "./board-service-ops";
 import { rehomeAgent } from "./agent-rehome";
 import {
   parseBoardElement,
@@ -123,19 +124,7 @@ export function clientBoardOps(
       )
     )
       fail("tab colours require qualified appearance admission");
-    if (
-      op.op === "core.layout.remap" ||
-      op.op === "agent.rehome" ||
-      op.op === "appearance.prune" ||
-      op.op === "tab.close" ||
-      op.op === "appearance.restore" ||
-      op.op === "appearance.relocate" ||
-      op.op === "appearance.set" ||
-      op.op === "anchor.recipient" ||
-      op.op === "spawn.record" ||
-      op.op === "relations.prune"
-    )
-      fail("unknown operation");
+    if (isServiceOnlyBoardOp(op.op)) fail("unknown operation");
     if (op.op !== "string.put" || !isObject(op.string)) return op as BoardOp;
     const string = op.string;
     const strip = (end: unknown, side: "from" | "to") => {

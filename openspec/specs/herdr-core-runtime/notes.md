@@ -20,7 +20,9 @@
   `server/src/herdr-core/app-layout.live.test.ts` (raw JSON intents, CAS conflict
   schedules, migration and isolated real-core readback)
 - `server/src/world/core-layout-remap.ts`, `server/src/world/core-layout-remap.test.ts`,
-  `server/src/world/board-store.ts` (committed room/tab references and pins)
+  `server/src/world/board-store.ts`, `server/src/world/board-service-ops.ts`
+  (committed room/tab references and pins; service-only op), wired in
+  `server/src/service/board-element-sources.ts`
 - `web/src/world/CoreAppLayout.browser.tsx`,
   `web/src/world/CoreAppLayout.browser.test.ts` (standalone Town/Board consumer
   checks and five-viewport captures, without a World server)
