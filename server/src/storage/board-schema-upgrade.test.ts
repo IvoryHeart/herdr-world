@@ -7,6 +7,10 @@ import { apartmentsMigration, apartmentSessionsMigration } from "./apartments";
 import { readBoard, worldBoardElementsMigration } from "./world-board";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
 import { openWorldWriter } from "./world-writer";
+import { createBindingWriter } from "./world-bindings";
+import { createWorldIds } from "./world-ids";
+import { appearanceKey } from "../../../shared/appearance";
+import type { SourceBinding } from "../world/binding-types";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -17,7 +21,13 @@ const previewMigrations = [
   ...worldMigrations.slice(0, 13),
   worldBoardElementsMigration,
 ];
-const note = { id: "sticky", text: "Keep me", color: "yellow", x: 1, y: 2 };
+const note = {
+  id: "sticky",
+  text: "Keep me",
+  color: "yellow",
+  x: 1,
+  y: 2,
+} as const;
 const element = {
   id: "draft",
   kind: "document" as const,
@@ -55,6 +65,162 @@ test("Board migration follows main's immutable Apartments versions", () => {
   expect(worldMigrations[14]).toBe(apartmentSessionsMigration);
   expect(worldMigrations[15]).toBe(worldBoardElementsMigration);
 });
+
+test.each([false, true])(
+  "an existing SQLite desk pin gains its missing binding on a note edit (coloured: %s)",
+  (coloured) => {
+    const { root, path, db } = fixture(worldMigrations.slice(0, 16));
+    db.query("UPDATE board_notes SET body=? WHERE key=?").run(
+      JSON.stringify({ ...note, rev: 7 }),
+      note.id,
+    );
+    const target = {
+      connection_id: "studio",
+      kind: "tab" as const,
+      native_id: "pinned-tab",
+      color_key: "studio:tab:pinned-tab",
+      witness: ["terminal-a"],
+    };
+    const key = appearanceKey(target);
+    // Before agent records, SQLite Boards captured appearance/colour but not pins.
+    const bindings = createBindingWriter(db, createWorldIds(db));
+    const policies = coloured
+      ? (["appearance", "tab-colour"] as const)
+      : (["appearance"] as const);
+    for (const policy of policies) {
+      const binding = bindings.execute(
+        {
+          type: "create",
+          input: {
+            record_id: `legacy-${policy}`,
+            slot: policy,
+            policy,
+            adapter: "herdr",
+            instance: target.connection_id,
+            kind: target.kind,
+            native_id: target.native_id,
+            evidence: { terminals: target.witness },
+          },
+        },
+        1000,
+      ) as SourceBinding;
+      db.query(
+        "INSERT INTO world_binding_legacy(key,binding_id) VALUES(?,?)",
+      ).run(JSON.stringify([policy, key]), binding.id);
+      const family = policy === "appearance" ? "appearance" : "colors";
+      db.query(
+        `INSERT INTO board_${family}(key,position,row_revision,body,record_id,binding_id) VALUES(?,0,7,?,?,?)`,
+      ).run(
+        policy === "appearance" ? key : target.color_key,
+        JSON.stringify(policy === "appearance" ? target : "pink"),
+        binding.record_id,
+        binding.id,
+      );
+    }
+    db.exec("UPDATE board_meta SET appearance=1");
+    db.query(
+      "INSERT INTO board_desk_pins(key,position,row_revision,body) VALUES(?,0,7,?)",
+    ).run(target.color_key, JSON.stringify({ cell: null }));
+    const before = readBoard(db)!;
+    const previousBindings = db
+      .query("SELECT * FROM world_bindings ORDER BY id")
+      .all() as { id: string; record_id: string; slot: string; body: string }[];
+    db.exec(
+      "CREATE TRIGGER refuse_note BEFORE INSERT ON board_notes WHEN json_extract(NEW.body,'$.text')='Refused' BEGIN SELECT RAISE(ABORT,'synthetic note refusal'); END",
+    );
+    db.close();
+
+    const open = () => openWorldWriter(path, join(root, "ledger.json"), 1001);
+    const bindingRows = () => {
+      const saved = new Database(path, { readonly: true });
+      try {
+        const rows = saved
+          .query("SELECT * FROM world_bindings ORDER BY id")
+          .all() as typeof previousBindings;
+        expect(rows.filter((row) => row.slot !== "desk-pin")).toEqual(
+          previousBindings,
+        );
+        expect(
+          saved
+            .query(
+              "SELECT b.body FROM board_desk_pins p JOIN world_bindings b ON b.id=p.binding_id WHERE p.key=? AND p.record_id=b.record_id",
+            )
+            .get(target.color_key),
+        ).toMatchObject({ body: expect.any(String) });
+        const pin = rows.find((row) => row.slot === "desk-pin");
+        expect(pin).toBeDefined();
+        expect(JSON.parse(pin!.body)).toMatchObject({
+          policy: "desk-pin",
+          state: "unresolved",
+          native_id: target.native_id,
+          evidence: { terminals: target.witness },
+        });
+        expect(saved.query("PRAGMA foreign_key_check").all()).toEqual([]);
+        return rows;
+      } finally {
+        saved.close();
+      }
+    };
+    // The document's captures are unchanged: only the persisted set is incomplete.
+    const storedBindings: (typeof previousBindings)[] = [];
+    for (const text of ["Refused", "Edited", "Edited again"]) {
+      const writer = open();
+      try {
+        const [reply] = writer.batch(
+          [
+            {
+              ticket: 0,
+              request: {
+                type: "board",
+                operation: {
+                  ops: [
+                    {
+                      op: "note.put",
+                      note: { ...note, text },
+                      rev: writer.read().board!.notes[0]!.rev,
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+          1002,
+        );
+        const after = writer.read().board!;
+        if (text === "Refused") {
+          expect(reply!.error).toContain("synthetic note refusal");
+          expect(after).toEqual(before);
+        } else {
+          expect(reply!.error).toBeUndefined();
+          expect(after.notes).toEqual([
+            expect.objectContaining({ ...note, text }),
+          ]);
+          expect(after.layout).toEqual(before.layout);
+          expect(after.appearance).toEqual(before.appearance);
+        }
+      } finally {
+        writer.close();
+      }
+      if (text === "Refused") {
+        const saved = new Database(path, { readonly: true });
+        try {
+          expect(
+            saved.query("SELECT * FROM world_bindings ORDER BY id").all(),
+          ).toEqual(previousBindings);
+          expect(
+            saved.query("SELECT binding_id FROM board_desk_pins").all(),
+          ).toEqual([{ binding_id: null }]);
+        } finally {
+          saved.close();
+        }
+        continue;
+      }
+      storedBindings.push(bindingRows());
+    }
+    expect(storedBindings).toHaveLength(2);
+    expect(storedBindings[1]).toEqual(storedBindings[0]);
+  },
+);
 
 test.each([
   ["release v13", worldMigrations.slice(0, 13)],
