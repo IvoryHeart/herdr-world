@@ -72,7 +72,7 @@ test("merge history and size fail before heavy fan-out; bounded comparisons supp
         );
 });
 
-test("exhaustive unit stress is explicit manual-only work and cannot mask ordinary or boundary failures", () => {
+test("exhaustive unit stress is explicit manual-only work and cannot mask ordinary, boundary or core live failures", () => {
   expect(workflow.on.workflow_dispatch.inputs.unit_stress).toEqual({
     description:
       "Run twenty full-pool serial/parallel comparisons (expensive, manual only)",
@@ -103,22 +103,24 @@ test("exhaustive unit stress is explicit manual-only work and cannot mask ordina
   )!;
   const verdict = new Function(
     "steps",
-    `return (${receipt.env!.UNIT_RESULT!.slice(3, -2)});`,
+    `return (${receipt.env!.UNIT_RESULT!.slice(3, -2).replace(/steps\.([\w-]+)/g, 'steps["$1"]')});`,
   );
   for (const units of ["success", "failure", "cancelled", "skipped"])
     for (const comparison of ["success", "failure", "cancelled", "skipped"])
       for (const stress of ["success", "failure", "cancelled", "skipped"])
-        expect(
-          verdict({
-            units: { outcome: units },
-            comparison: { outcome: comparison },
-            stress: { outcome: stress },
-          }),
-        ).toBe(
-          [units, comparison, stress].includes("failure")
-            ? "failure"
-            : [units, comparison, stress].includes("cancelled")
-              ? "cancelled"
-              : units,
-        );
+        for (const coreLive of ["success", "failure", "cancelled", "skipped"])
+          expect(
+            verdict({
+              units: { outcome: units },
+              comparison: { outcome: comparison },
+              stress: { outcome: stress },
+              "core-live": { outcome: coreLive },
+            }),
+          ).toBe(
+            [units, comparison, stress, coreLive].includes("failure")
+              ? "failure"
+              : [units, comparison, stress, coreLive].includes("cancelled")
+                ? "cancelled"
+                : units,
+          );
 });

@@ -32,6 +32,7 @@ function runLiveTests(binary: string, suites: string[]): number {
   );
 }
 
+/** @internal Exported for offline release download and suite admission tests. */
 export async function smokeCoreRelease(
   options: {
     /** PR acceptance pin only; omitted for the newest-release drift signal. */
