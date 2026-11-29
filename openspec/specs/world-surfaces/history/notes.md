@@ -16,6 +16,7 @@
 - `server/src/herdr-core/history.ts`
 - `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
 - `web/src/components/AgentHistoryChat.tsx`
+- `web/src/components/HistoryChatBubbles.tsx` — message rendering, images, receipts and memoized bubble comparison shared by History and Chat.
 - `web/src/components/HistoryTerminalComposer.tsx`
 - `web/src/clock.ts` — shared browser time, timers and animation frames, including pane chat and metadata refresh.
 - `server/src/connections/tab-auto-rename.ts` — injected service scheduler owns debounce, periodic refresh and cancellation.

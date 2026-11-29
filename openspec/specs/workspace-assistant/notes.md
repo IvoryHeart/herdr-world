@@ -11,6 +11,7 @@
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
 - `server/src/assistant/`
+- `server/src/assistant/action-observation.ts` — unchanged pane occupant and process identity checks extracted from action preparation.
 - `web/src/assistant.ts`, `web/src/components/AssistantTasks.tsx`
 - `web/src/requestId.ts` — shared request identity on HTTPS and plain HTTP
 - `web/src/assistant.test.ts`, `web/src/components/AssistantTasks.test.ts`
