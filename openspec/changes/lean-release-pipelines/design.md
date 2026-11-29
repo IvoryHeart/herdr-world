@@ -81,7 +81,7 @@ exhaustive check parts, core runtime into replay plus three fault-control parts,
 and space admission into its original replay/checks plus two disjoint groups of
 host-order sensitivity checks. The latter retain all five original orders and
 5,103 configurations per order, positive replay and mutation detection. Other
-models each have a part. Twenty-nine stable parts pack onto the same four runners;
+models each have a part. Thirty stable parts pack onto the same four runners;
 new space-order parts append to the inventory without renumbering other owners.
 Each key/restore/save/execution command builds one immutable dependency graph and
 observes the actual tool versions once, selecting each model's independent closure
@@ -101,6 +101,10 @@ the event SHA and static ratchets use the queue base SHA. Only CI subscribes
 directly; reusable browser/behavioral workflows stay in its graph and side
 workflows retain their existing triggers. GitHub owns approval, queue ordering,
 rebuilding groups and merging; repository settings stay with the owner.
+Pages uses the common pinned-Chrome installer before browser tests and film
+rendering. Its exact browser cache has no fallback, the installer exports the
+verified path through `GITHUB_ENV` and retains the CI sandbox profile, and the
+pin participates in the workflow's push filters and exact film cache key.
 Nightly provides native/storage/plugin and running upgrade signal without a gate.
 Keep stable Homebrew opt registration and owned-service migration before cleanup.
 

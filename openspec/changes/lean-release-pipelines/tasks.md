@@ -37,5 +37,6 @@
 - [x] Require a complete immutable workflow run-number interval; regress offset-page deletion with ordered visible IDs through the real selector and direct history reader.
 - [x] Extend main candidate discovery through the complete newest-to-candidate unfiltered workflow suffix; regress later cross-branch failed dispatches after reused and fresh scoped proof, missing history and recovery newer than a held main run.
 - [x] Seal native compile fixtures to their existing temporary working directories after reproducing checkout-filesystem ENOSPC; retain every compiled recovery/tap/plugin/installer case and deadline.
+- [x] Install the shared checksum-verified Chrome in Pages before tests/rendering; regress unconditional setup, exact pin caches and pin-change rebuilds while preserving mismatch refusal.
 - [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
 - [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.

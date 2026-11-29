@@ -72,6 +72,11 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **AND** the required aggregate reports exactly `Delivery checks` on that commit without reusing a passing PR result
 - **AND** GitHub merges only after the queue checks and review requirements pass; side workflows add no required queue report
 
+#### Scenario: Documentation site uses a reviewed browser
+- **WHEN** Pages tests or renders the documentation site's film on a hosted runner
+- **THEN** it uses the repository's checksum-verified browser pin rather than the runner image's browser, retaining sandboxing and refusing explicit version mismatches
+- **AND** a reviewed pin change selects the workflow and invalidates rendered media from the previous pin
+
 #### Scenario: A reused PR result reaches squash main
 - **WHEN** a passing full PR run is reused by a later green run after a base update and the tested tree is squash-merged
 - **THEN** the reused proof retains the origin run and attempt, and main validates the origin's successful Delivery proof and identical immutable checkout tree even when the origin is outside recent-run discovery

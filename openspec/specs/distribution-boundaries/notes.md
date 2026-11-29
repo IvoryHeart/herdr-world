@@ -36,6 +36,7 @@
 - `scripts/test-timings.ts`, `scripts/local-verification.ts` (queue-excluded lane measurements and conservative complete local model reuse)
 - `server/src/effects/recovery-matrix.test.ts`, `server/src/usage/claude-tap.test.ts`, `scripts/plugin-native.test.ts`, `scripts/install-plugin.windows.test.ts` (native fixture compiles own their temporary working directory, including Bun's intermediate executable)
 - `scripts/test-chrome.ts`, `scripts/check-delivery.ts` (local/CI Chrome pin and verification after browser lanes)
+- `.github/workflows/pages.yml`, `scripts/pages-workflow.test.ts`, `scripts/test-chrome.test.ts`, `tools/chrome/test-chrome.json` (Pages installs the shared checksum-verified browser before tests/rendering; pin changes trigger a rebuild and invalidate film media)
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)

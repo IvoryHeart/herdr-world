@@ -101,6 +101,13 @@ Static checks never retry. `check:changed` remains an explicit local affected
 check and `check:delivery` an explicit complete local gate. Neither is a push hook.
 `check:source` is a local compatibility command, not a release gate.
 
+Pages installs the same checksum-verified Chrome pin before its browser tests
+and film render. The shared installer exports `CHROME_BIN` and admits the pinned
+binary's sandbox on CI; the runner image's preinstalled Chrome is not a test
+input. A pin change triggers Pages and invalidates the exact film-media cache.
+The Chrome cache has no fallback key, and an explicit mismatched browser remains
+an error. Pages deployment stays independent of Delivery checks.
+
 `test:timings` records the exact source revision and whether the working tree was
 modified, plus queue admission seconds separately from each lane's execution and
 load readings. For isolated unit measurements, prepare current process-test web
