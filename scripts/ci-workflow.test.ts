@@ -713,7 +713,7 @@ test("unit shards run four files at a time, build only for their consumers and r
   const job = workflow.jobs["unit-tests"];
   expect(job.name).toBe("Non-browser tests (${{ matrix.shard }}/4)");
   expect(job["timeout-minutes"]).toBe(
-    "${{ needs.validation-scope.outputs.unit_comparison == 'true' && 120 || 20 }}",
+    "${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}",
   );
   expect(
     (job as WorkflowJob & { env: Record<string, string> }).env,
@@ -736,15 +736,13 @@ test("unit shards run four files at a time, build only for their consumers and r
       (step) =>
         step.run === "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4",
     )?.if,
-  ).toBe("needs.validation-scope.outputs.unit_comparison != 'true'");
+  ).toBeUndefined();
   expect(
     job.steps.find(
-      (step) =>
-        step.run ===
-        "bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4",
+      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
     ),
   ).toMatchObject({
-    if: "needs.validation-scope.outputs.unit_comparison == 'true'",
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
   });
   expect(
     job.steps.find(
@@ -778,6 +776,7 @@ test("Delivery reports timings after every verdict without making timing a gate"
   expect(steps.at(-1)).toEqual({
     name: "Report run timings",
     if: "always()",
+    "continue-on-error": true,
     env: { GH_TOKEN: "${{ github.token }}" },
     run: "bun scripts/ci-run-timing.ts",
   });
@@ -849,6 +848,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   });
   expect(trend.on.schedule).toEqual([{ cron: "53 3 * * *" }]);
   const measure = trend.jobs.measure!;
+  expect(measure["runs-on"]).toBe("ubuntu-24.04");
   expect(
     (measure.strategy?.matrix?.suites ?? [])
       .flatMap((pair) => pair.split(" "))
@@ -860,7 +860,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   const measured = runs.find((run) =>
     run.includes("for suite in $WORLD_LATENCY_SUITES"),
   )!;
-  expect(measured).toContain("bun scripts/wait-for-quiet.ts");
+  expect(measured).toContain("bun scripts/wait-for-quiet.ts --required");
   expect(measured.indexOf("bun scripts/wait-for-quiet.ts")).toBeLessThan(
     measured.indexOf("bun scripts/run-world-tests.ts"),
   );

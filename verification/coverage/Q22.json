@@ -13,7 +13,10 @@
     "web/src/store.test.ts",
     "web/src/tabStripScroll.test.ts",
     "web/src/world/board/boardPaneMove.test.ts",
-    "web/src/world/BoardView.test.ts"
+    "web/src/world/BoardView.test.ts",
+    "web/src/world/BoardView.groups.test.ts",
+    "web/src/world/BoardView.lifecycle.test.ts",
+    "web/src/world/BoardView.followups.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",
