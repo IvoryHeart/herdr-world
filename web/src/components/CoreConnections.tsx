@@ -455,6 +455,8 @@ export function CoreFixturePanel({
       | "replace"
       | "lose-reply"
       | "logout"
+      | "migrate-layout"
+      | "arm-layout-conflict"
       | "rename-space"
       | "move-scout",
     success: string,
@@ -466,17 +468,21 @@ export function CoreFixturePanel({
         <div>
           <strong>Fixture core (testing)</strong>
           <span>
-            {coreFixtureScenario() === "alphabet"
-              ? "Alphabet scenario: reviewer is t1b, after t19. "
-              : coreFixtureScenario() === "first-run"
-                ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
-                : coreFixtureScenario() === "headless"
-                  ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
-                  : coreFixtureScenario() === "no-layout-windows"
-                    ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
-                    : coreFixtureScenario() === "no-layout"
-                      ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
-                      : ""}
+            {coreFixtureScenario() === "migration"
+              ? "Migration scenario: no shared document until Publish legacy layout. Crew desks and legacy rooms are imported without restarting programs. "
+              : coreFixtureScenario() === "layout-conflict"
+                ? "Conflict scenario: the next layout edit races an editor renaming infra. Both edits must survive. "
+                : coreFixtureScenario() === "alphabet"
+                  ? "Alphabet scenario: reviewer is t1b, after t19. "
+                  : coreFixtureScenario() === "first-run"
+                    ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
+                    : coreFixtureScenario() === "headless"
+                      ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
+                      : coreFixtureScenario() === "no-layout-windows"
+                        ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
+                        : coreFixtureScenario() === "no-layout"
+                          ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
+                          : ""}
             A stand-in herdr-core inside this World service with synthetic
             agents and shells, placed by Herdr's shared app layout. Nothing is
             installed; the headless scenario runs only disposable transcript
@@ -563,6 +569,32 @@ export function CoreFixturePanel({
         person using the phone or desktop app:
       </span>
       <div className="connection-profile-actions">
+        {coreFixtureScenario() === "migration" && (
+          <button
+            type="button"
+            disabled={!!pending}
+            onClick={() =>
+              run(
+                "migrate-layout",
+                "Legacy layout published; Crew has its distinct desk tabs.",
+              )
+            }
+          >
+            Publish legacy layout
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
+            run(
+              "arm-layout-conflict",
+              "The next layout edit will race another editor; Infra edited elsewhere must survive.",
+            )
+          }
+        >
+          Race next layout edit
+        </button>
         <button
           type="button"
           disabled={!!pending}

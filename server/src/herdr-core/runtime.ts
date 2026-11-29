@@ -155,7 +155,18 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   readonly appLayout: {
     readonly state: CoreAppLayoutState;
     readonly layout: CoreAppLayout | null;
+    refresh(): Promise<void>;
   };
+  documentRead(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+  ): Promise<{ value: unknown; version: number }>;
+  documentWrite(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    value: unknown,
+    version: number,
+  ): Promise<{ version: number }>;
+  keep(fence: CoreOperationFence<CoreConnectionRuntime>): Promise<void>;
+  now(): number;
   /** World's layout of this core changed: re-read the read model. */
   layoutChanged(): void;
   /**
@@ -817,6 +828,7 @@ export function createCoreConnectionRuntime(
     readScreen,
     layout,
     appLayout: {
+      refresh: () => appLayout.refresh(),
       get state() {
         return appLayout.state;
       },
@@ -825,6 +837,17 @@ export function createCoreConnectionRuntime(
       },
     },
     layoutChanged: () => readModelChanged(),
+    now,
+    documentRead: (fence) =>
+      write(fence, false, (current) => current.docGet(CORE_APP_DOCUMENT)),
+    documentWrite: (fence, value, version) =>
+      write(fence, false, (current) =>
+        current.docSet(CORE_APP_DOCUMENT, value, version),
+      ),
+    keep: (fence) =>
+      write(fence, true, async (current) => {
+        await current.keep(fence.occupant!.address);
+      }),
     offers: (method) => client?.offers(method) ?? false,
     inspect: (fence) =>
       write(fence, true, (current) =>

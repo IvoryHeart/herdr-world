@@ -110,6 +110,11 @@ export type BoardDocument = {
 
 export type BoardOp =
   | {
+      op: "core.layout.remap";
+      connection_id: string;
+      mappings: import("../herdr-core/layout").CoreLayoutRemap[];
+    }
+  | {
       op: "agent.rehome";
       from: import("../../../shared/agentMove").AgentAddress;
       to: import("../../../shared/agentMove").AgentAddress;

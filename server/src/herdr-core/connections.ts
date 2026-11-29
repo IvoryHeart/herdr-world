@@ -1,3 +1,4 @@
+import { migrateCoreAppLayout } from "./app-layout-migration";
 import type { ForegroundGroupReader } from "./process-group";
 import { type CorePage, CoreTerminalWatches } from "./watches";
 import { ConnectionManager } from "../connections/manager";
@@ -64,6 +65,11 @@ type CoreSupervisor = {
  */
 export function createCoreConnections(args: {
   logger: Logger;
+  remapLayout?(
+    connectionId: string,
+    generation: number,
+    mappings: import("./layout").CoreLayoutRemap[],
+  ): Promise<void>;
   changed(): void;
   /** World's read model of this connection changed: re-read it. */
   observed?(connectionId: string, generation: number): void;
@@ -82,14 +88,63 @@ export function createCoreConnections(args: {
   connect?: CoreStreamConnector;
   /** @internal Host process reader override for isolated runtimes. */
   foregroundGroups?: ForegroundGroupReader;
-  /** World's own layout of each core (M1), from its SQLite. */
+  /** Legacy import, migration/provenance and checkout metadata from SQLite. */
   topology?: () => CoreTopologyPort | null;
   /** Sends a watched terminal's push line to its page; false if it cannot. */
   sendToPage?(page: CorePage, line: string): boolean;
 }): CoreConnections {
+  const migrating = new Set<object>();
+  const migratedInputs = new WeakMap<object, string>();
   const observed = (connectionId: string) => {
     if (manager.has(connectionId))
       args.observed?.(connectionId, manager.status(connectionId).generation);
+    const lease = manager.has(connectionId)
+      ? manager.readyRuntimeLease(connectionId)
+      : null;
+    const topology = args.topology?.();
+    if (
+      lease &&
+      lease.runtime.core.actionable &&
+      topology &&
+      fixture?.allowsMigration(connectionId) !== false &&
+      !migrating.has(lease.runtime)
+    ) {
+      const input = JSON.stringify(
+        lease.runtime.core.mirror
+          .terminals()
+          .map((t) => [
+            t.address,
+            t.state,
+            t.labels?.["herdr.space"],
+            t.labels?.["herdr.tab"],
+          ]),
+      );
+      if (migratedInputs.get(lease.runtime) === input) return;
+      migratedInputs.set(lease.runtime, input);
+      migrating.add(lease.runtime);
+      void Promise.resolve()
+        .then(() =>
+          migrateCoreAppLayout(
+            lease,
+            topology,
+            (mappings) =>
+              args.remapLayout?.(
+                lease.connectionId,
+                lease.generation,
+                mappings,
+              ) ?? Promise.resolve(),
+          ),
+        )
+        .catch((error) => {
+          args.logger.warn("Shared app migration could not finish", {
+            message: String(error),
+          });
+        })
+        .finally(() => {
+          migrating.delete(lease.runtime);
+          observed(connectionId);
+        });
+    }
   };
   const observations = new CoreObservationStore((connectionId) => {
     args.changed();
@@ -102,6 +157,7 @@ export function createCoreConnections(args: {
         observations.markStale(status.id, "disconnected");
       args.changed();
       args.observed?.(status.id, status.generation);
+      if (status.state === "ready") observed(status.id);
     },
     args.logger.child("herdr-core"),
   );
@@ -194,7 +250,22 @@ export function createCoreConnections(args: {
     },
     observation: (connectionId) => observations.get(connectionId),
   };
-  const fixture = createCoreFixture(args.profiles);
+  const fixture = createCoreFixture(args.profiles, {
+    topology: args.topology,
+    migrate: async () => {
+      const lease = manager.readyRuntimeLease("core-fixture");
+      const topology = args.topology?.();
+      if (!lease || !topology)
+        throw new Error("The fixture core is not ready.");
+      await migrateCoreAppLayout(
+        lease,
+        topology,
+        (mappings) =>
+          args.remapLayout?.(lease.connectionId, lease.generation, mappings) ??
+          Promise.resolve(),
+      );
+    },
+  });
   // Pages watch core terminals as observers: core's grid, never World's.
   const watches = new CoreTerminalWatches<CorePage>({
     lease: (id) => (manager.has(id) ? manager.readyRuntimeLease(id) : null),

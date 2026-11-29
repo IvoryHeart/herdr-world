@@ -76,7 +76,7 @@ world.sqlite|terminal_marks|Desk stop/open history and watchlist captures|desk|i
 world.sqlite|retired_completion_reviews|Retired completion reviews archive|desk|id|source|4096; 64 MiB; 30 days (existing)|server/src/storage/legacy-review-migration.ts
 world.sqlite|apartment_residents|Past agent sessions|apartments|id; harness + session|source|5000|server/src/storage/apartments.ts
 world.sqlite|apartment_evictions|Sessions explicitly excluded from returning|apartments|session_key|source|20000|server/src/storage/apartments.ts
-world.sqlite|core_topology|World-owned herdr-core rooms and tabs|core|core_id|source|256 rooms; 512 KiB|server/src/storage/core-topology.ts
+world.sqlite|core_topology|Legacy core import, schema-2 app migration/provenance and checkout metadata|core|core_id|source|256 legacy rooms; 16384 import/provenance IDs per list; 512 KiB; no automatic trimming|server/src/storage/core-topology.ts
 assistant/tasks.sqlite|tasks runs proposals requests|Ranger scheduling, runs, proposals and request idempotency|ranger|id (task/run/proposal/request)|source|32 MB state|server/src/assistant/task-storage.ts
 assistant/execution.sqlite|durable_schema durable_metadata|SDK schema version and execution metadata|ranger|singleton|source|1 each|server/src/assistant/durable-storage.ts
 assistant/execution.sqlite|record_ids|SDK issued durable record identities|ranger|record id|source|none — user decides|server/src/assistant/durable-storage.ts

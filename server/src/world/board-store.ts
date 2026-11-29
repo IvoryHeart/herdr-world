@@ -1,3 +1,4 @@
+import { remapCoreLayout } from "./core-layout-remap";
 import { rehomeAgent } from "./agent-rehome";
 import {
   parseBoardElement,
@@ -109,6 +110,7 @@ export function clientBoardOps(
     )
       fail("tab colours require qualified appearance admission");
     if (
+      op.op === "core.layout.remap" ||
       op.op === "agent.rehome" ||
       op.op === "appearance.prune" ||
       op.op === "appearance.restore" ||
@@ -642,6 +644,9 @@ function applyOp(
   )
     return;
   switch (op.op) {
+    case "core.layout.remap":
+      remapCoreLayout(next, op.connection_id, op.mappings);
+      return;
     case "agent.rehome":
       rehomeAgent(next, op.from, op.to);
       return;

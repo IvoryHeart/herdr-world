@@ -1,4 +1,5 @@
 import { composeBoardData } from "./board-element-sources";
+import { coreLayoutRemapper } from "../world/core-layout-remap";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
@@ -298,6 +299,11 @@ async function compose(
     },
     profiles: () => connectionProfiles,
     topology: storage.coreTopology,
+    remapLayout: coreLayoutRemapper({
+      generation: (id) => core.manager.readyRuntimeLease(id)?.generation,
+      board,
+      publish: publishBoardChanged,
+    }),
     // Its pages are always this service's sockets.
     sendToPage: (ws, line) =>
       safeSend(ws as ServerWebSocket<unknown>, line, "core-terminal"),

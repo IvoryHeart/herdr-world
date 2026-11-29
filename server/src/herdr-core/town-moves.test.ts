@@ -1,4 +1,4 @@
-import { CORE_MOVE_REFUSAL, moveCore } from "./town-move";
+import { moveCore } from "./town-move";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import type { RpcServices } from "../rpc/context";
 import type { ServerWebSocket } from "bun";
@@ -66,7 +66,7 @@ async function sharedLayout() {
   return core;
 }
 
-test("Town's core moves are refused with why until World can edit the shared layout", async () => {
+test("Town moves core agents and desks through the shared layout", async () => {
   const core = await sharedLayout();
   const rows = await core.rows();
   const lease = core.lease();
@@ -141,16 +141,19 @@ test("Town's core moves are refused with why until World can edit the shared lay
     ),
   ];
   for (const outcome of outcomes)
-    expect(outcome).toMatchObject({
-      status: "refused",
-      reason: "unsupported",
-      message: CORE_MOVE_REFUSAL,
-    });
+    expect(outcome).toMatchObject({ status: "moved" });
   expect(requests).toEqual([]);
-  // Nothing reached core: no relabel stands in for a shared placement.
-  expect(core.fake.calls.slice(before)).toEqual([]);
+  expect(
+    core.fake.calls.slice(before).some((c) => c.method === "doc.set"),
+  ).toBe(true);
   await core.synchronize();
-  expect(await core.rows()).toEqual(rows);
+  const after = await core.rows();
+  expect(after.panes.find((p) => p.pane_id === "t1")!.workspace_id).toBe(
+    "hc:space:source",
+  );
+  expect(after.panes.find((p) => p.pane_id === "t3")!.workspace_id).toBe(
+    "hc:space:source",
+  );
 });
 
 test("a core move on a replaced connection is stale", async () => {
@@ -158,10 +161,10 @@ test("a core move on a replaced connection is stale", async () => {
   const lease = core.lease();
   expect(await moveCore({ ...lease, isCurrent: () => false })).toMatchObject({
     status: "refused",
-    reason: "stale",
+    reason: "desk_changed",
   });
   expect(await moveCore(lease)).toMatchObject({
     status: "refused",
-    reason: "unsupported",
+    reason: "desk_changed",
   });
 });

@@ -263,7 +263,7 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
         }
         const before =
           request.kind === "desk" ? await coreDeskRows(lease) : null;
-        const result = await moveCore(lease);
+        const result = await moveCore(lease, request);
         if (result.status === "moved") {
           rpc.services.moveSettle?.mark({
             connection_id: connectionId,

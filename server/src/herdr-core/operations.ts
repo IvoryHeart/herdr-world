@@ -1,3 +1,13 @@
+import {
+  appIntentIds,
+  appSpaceId,
+  captionAppPlacement,
+  CoreLayoutPartial,
+  CoreLayoutRefused,
+  editAppDocument,
+  serializeCoreLayout,
+} from "./app-layout-edit";
+import { coreSpaceWorkspaceId } from "./room-identity";
 import { deliverLaunchBrief } from "./launch-brief";
 import { coreShellArgv } from "./shell";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -5,8 +15,6 @@ import { agentNameFor, AGENT_KIND } from "../../../shared/agentProfile";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import {
   type CoreRoomCheckout,
-  type CoreTopologyDocument,
-  type CoreTopologyRoom,
   type CoreTopologyPort,
   CORE_TOPOLOGY_LIMITS,
 } from "./layout";
@@ -27,15 +35,13 @@ import {
   coreKillRefusal,
   coreKillUnconfirmed,
 } from "./kill-plan";
-import { CORE_SPAWNED_BY_LABEL, CORE_UNNAMED_SPACE_LABEL } from "./labels";
+import { CORE_SPAWNED_BY_LABEL } from "./labels";
 import type { CoreMirrorTerminal } from "./mirror";
 import type { CoreConnectionRuntime } from "./runtime";
 import {
   CORE_ROOM_REFUSALS,
-  CORE_UNNAMED_SPACE,
   type CoreRoomKind,
   coreFolderPath,
-  coreFolderWorkspaceId,
   coreHarness,
   corePlaceOfRecord,
   coreRoomOfWorkspace,
@@ -91,29 +97,6 @@ function occupancyOf(lease: Lease) {
 /** A short ID World gives its rooms and tabs (also their app-space IDs). */
 function newCoreLayoutId(prefix: "r" | "b"): string {
   return `${prefix}${randomBytes(6).toString("hex")}`;
-}
-
-/** Drops terminals core no longer runs, and tabs left with none. */
-function pruned(
-  doc: CoreTopologyDocument,
-  live: ReadonlySet<string>,
-): CoreTopologyDocument {
-  return {
-    ...doc,
-    rooms: doc.rooms
-      .map((room) => ({
-        ...room,
-        tabs: room.tabs
-          .map((tab) => ({
-            ...tab,
-            terminals: tab.terminals.filter((a) => live.has(a)),
-          }))
-          .filter((tab) => tab.terminals.length > 0),
-      }))
-      // A room standing for an app space exists only while World keeps
-      // terminals there; World's own rooms stay, even empty.
-      .filter((room) => !room.app_space || room.tabs.length > 0),
-  };
 }
 
 function liveLocal(lease: Lease): Set<string> {
@@ -210,34 +193,8 @@ function folderOf(lease: Lease, room: CoreRoomKind): string | undefined {
 }
 
 /**
- * The room's name for a launched terminal's caption (the app's for its
- * spaces). A room with no name of its own (shown as `Herdr space` or a name
- * World derived, display only) gets World's placeholder, marked so it never
- * names the space.
- */
-async function roomCaptionOf(
-  lease: Lease,
-  workspaceId: string,
-): Promise<{ label: string; placeholder: boolean }> {
-  const { workspaces } = await lease.runtime.operations.listWorkspaces();
-  const room = (
-    workspaces as Array<{
-      workspace_id: string;
-      label?: unknown;
-      label_derived_from?: unknown;
-    }>
-  ).find((w) => w.workspace_id === workspaceId);
-  if (room?.label_derived_from || room?.label === CORE_UNNAMED_SPACE)
-    return { label: CORE_UNNAMED_SPACE, placeholder: true };
-  return {
-    label: typeof room?.label === "string" && room.label ? room.label : "World",
-    placeholder: false,
-  };
-}
-
-/**
  * Starts an agent (placed in Herdr's apps, kept running) or a plain shell
- * (unplaced) in core, and records it in World's layout of that core.
+ * (unplaced) in core, and adopts agents into the shared app document.
  *
  * The run carries no `caller`, no parent and no notes; `keep` is explicit.
  * The executable is absolute, so no core template of the same name can
@@ -282,28 +239,9 @@ export async function launchCore(
       ? request.spawnedBy
       : undefined;
   const tabLabel = label || (kind ?? "Shell");
-  // Into an app space: the app's adoption hints and an output caption.
-  // Neither places anything; the shared document does, once the app adopts
-  // the terminal (World can't write that document yet).
-  const caption =
-    placed && room.kind === "app"
-      ? await roomCaptionOf(lease, request.workspaceId)
-      : null;
   const labels: Record<string, string> = {
     // A terminal a client starts has seen nothing yet (labels.md).
     ...(placed ? { "herdr.seen": "0" } : {}),
-    ...(caption && room.kind === "app"
-      ? {
-          "herdr.space": room.space.id,
-          "herdr.tab": `world-${tabId}`,
-          // The app's caption: the IDs above are not names a person reads.
-          where: `${caption.label} / ${tabLabel}`.slice(
-            0,
-            2 * CORE_TOPOLOGY_LIMITS.label + 3,
-          ),
-          ...(caption.placeholder ? { [CORE_UNNAMED_SPACE_LABEL]: "1" } : {}),
-        }
-      : {}),
     ...(spawnedBy ? { [CORE_SPAWNED_BY_LABEL]: spawnedBy } : {}),
   };
   const text = request.text.trim();
@@ -396,16 +334,64 @@ export async function launchCore(
       message: "herdr-core did not confirm the new terminal.",
     };
   const address = record.address;
-  // Where it shows now: its folder's room until Herdr's app places it.
-  const place = corePlaceOfRecord(
+  let place = corePlaceOfRecord(
     { address, cwd: record.cwd ?? cwd },
     lease.runtime.appLayout.layout,
   );
+  let notPlaced: string | null = null;
+  if (placed) {
+    const ids = appIntentIds();
+    const spaceId = room.kind === "app" ? room.space.id : appSpaceId();
+    const appTab = `world-${tabId}`;
+    try {
+      const program = CoreOperationFence.admit(lease, address, null, {
+        foreground: false,
+      });
+      const layout = await serializeCoreLayout(lease, () =>
+        editAppDocument(
+          lease,
+          (initial) => {
+            if (room.kind === "app" && !initial.space(spaceId))
+              throw new CoreLayoutRefused("The requested space disappeared.");
+            return (document) => {
+              if (room.kind === "app" && !document.space(spaceId))
+                throw new CoreLayoutRefused("The requested space disappeared.");
+              const at = document.place(address);
+              if (at && (at.space !== spaceId || at.tab !== appTab))
+                throw new CoreLayoutRefused(
+                  "Herdr already adopted the new terminal elsewhere.",
+                );
+              document.adopt(
+                spaceId,
+                appTab,
+                address,
+                ids,
+                tabLabel,
+                room.kind === "app" ? "" : label || "World",
+                cwd,
+              );
+            };
+          },
+          [address],
+        ),
+      );
+      program.check("publication");
+      place = corePlaceOfRecord({ address, cwd }, layout);
+      if (
+        place.workspaceId !== coreSpaceWorkspaceId(spaceId) ||
+        place.tabId !== `${coreSpaceWorkspaceId(spaceId)}:tab:${appTab}`
+      )
+        throw new CoreLayoutPartial(
+          "The new desk changed in Herdr before readback.",
+        );
+      await captionAppPlacement(lease, [address], layout, () =>
+        program.check("dispatch"),
+      );
+    } catch (error) {
+      notPlaced = `Started, but shared placement did not finish: ${(error as Error).message}`;
+    }
+  }
   lease.runtime.layoutChanged();
-  const notPlaced =
-    room.kind === "app" && place.workspaceId !== request.workspaceId
-      ? `World can't add it to Herdr's shared layout yet: it shows in its folder's room until the Herdr app places it.`
-      : null;
   const delivery =
     text && kind && !promptArgument
       ? await deliverLaunchBrief(lease, record, text)
@@ -423,7 +409,7 @@ export async function launchCore(
     pane_id: address,
     terminal_id: address,
     ...(name ? { agent_name: name } : {}),
-    placed,
+    placed: placed && !notPlaced,
     ...(delivery && delivery.status !== "sent"
       ? {
           message: [
@@ -684,17 +670,8 @@ function roomOf(lease: Lease, topology: CoreTopologyPort, workspaceId: string) {
   return room;
 }
 
-/** Why an app space can't change from World now. */
-function spaceRefusal(lease: Lease) {
-  return lease.runtime.appLayout.state.kind === "unavailable"
-    ? CORE_ROOM_REFUSALS.unavailable
-    : CORE_ROOM_REFUSALS.space;
-}
-
 /**
- * Opens a folder's room: the room every terminal working there shows in.
- * A room is its folder's, so it needs one; a named room is a space in
- * Herdr's shared layout, which World can't make yet.
+ * Creates a named space in Herdr's shared document, optionally with a folder.
  */
 export async function createCoreRoom(
   lease: Lease,
@@ -703,40 +680,37 @@ export async function createCoreRoom(
   /** A folder on the core's host the caller already resolved. */
   folder?: string,
 ): Promise<{ workspace_id: string; label: string }> {
-  const coreId = coreIdOf(lease);
-  const path = coreFolderPath(folder);
-  if (!path)
-    throw new CoreOperationRefused(
-      "On herdr-core a room is a folder's: choose the folder its agents work in. Named spaces need edits to Herdr's shared layout, which World can't make yet; add one in the Herdr app.",
-    );
   const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label) || "Room";
-  const live = liveLocal(lease);
-  await topology.update(coreId, (current) => {
-    const next = pruned(current, live);
-    if (
-      next.rooms.some(
-        (r) =>
-          !r.app_space && coreFolderPath(r.checkout?.path ?? r.folder) === path,
-      )
-    )
-      return null;
-    if (next.rooms.length >= CORE_TOPOLOGY_LIMITS.rooms)
-      throw new CoreOperationRefused("This host has too many rooms.");
-    next.rooms.push({
-      id: newCoreLayoutId("r"),
-      label: name,
-      folder: path,
-      tabs: [],
-    });
-    return next;
-  });
-  lease.runtime.layoutChanged();
-  return { workspace_id: coreFolderWorkspaceId(path), label: name };
+  const path = coreFolderPath(folder);
+  const spaceId = appSpaceId();
+  const layout = await serializeCoreLayout(lease, () =>
+    editAppDocument(lease, () => (document) => {
+      document.ensureSpace(spaceId, name, path ?? "");
+    }),
+  );
+  if (!layout.spaces.some((s) => s.id === spaceId))
+    throw new CoreLayoutPartial("The created space was not observed.");
+  await topology.update(coreIdOf(lease), (current) => ({
+    ...current,
+    app_migration: {
+      ...(current.app_migration ?? {
+        schema: 2,
+        terminals: [],
+        rooms: {},
+        tabs: {},
+        created_tabs: [],
+      }),
+      created_spaces: [
+        ...(current.app_migration?.created_spaces ?? []),
+        spaceId,
+      ],
+    },
+  }));
+  return { workspace_id: coreSpaceWorkspaceId(spaceId), label: name };
 }
 
 /**
- * A room's name is its app space's, or its folder's: World can't rename
- * either until it can edit Herdr's shared layout. Always refused, with why.
+ * Explicit owner rename: compare the displayed app name before changing it.
  */
 export async function renameCoreRoom(
   lease: Lease,
@@ -746,13 +720,28 @@ export async function renameCoreRoom(
 ): Promise<void> {
   if (!label.trim()) throw new CoreOperationRefused("A room needs a name.");
   const room = roomOf(lease, topology, workspaceId);
-  throw new CoreOperationRefused(
-    room.kind === "app" ? spaceRefusal(lease) : CORE_ROOM_REFUSALS.folder,
+  if (room.kind !== "app")
+    throw new CoreOperationRefused(CORE_ROOM_REFUSALS.folder);
+  const expected = room.space.name;
+  const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label);
+  const layout = await serializeCoreLayout(lease, () =>
+    editAppDocument(lease, () => (document) => {
+      const target = document.space(room.space.id);
+      if (!target || ((target.name ?? "") !== expected && target.name !== name))
+        throw new CoreLayoutRefused(
+          "The space name changed in Herdr. Look again before renaming it.",
+        );
+      target.name = name;
+    }),
   );
+  if (layout.spaces.find((s) => s.id === room.space.id)?.name !== name)
+    throw new CoreLayoutPartial(
+      "The name changed again in Herdr before readback.",
+    );
 }
 
 /**
- * The room World shows a checkout as (P4): its folder's room. `opened` is
+ * The shared space World opens a checkout in (P4). `opened` is
  * false when World already had one for that checkout.
  */
 export async function coreCheckoutRoom(
@@ -762,28 +751,55 @@ export async function coreCheckoutRoom(
   label: string,
 ): Promise<{ workspace_id: string; label: string; opened: boolean }> {
   const coreId = coreIdOf(lease);
+  const existing = topology
+    .get(coreId)
+    .rooms.find((r) => r.checkout?.path === checkout.path);
+  const committed =
+    existing && topology.get(coreId).app_migration?.rooms[existing.id];
+  if (
+    committed &&
+    lease.runtime.appLayout.layout?.spaces.some((s) => s.id === committed)
+  )
+    return {
+      workspace_id: coreSpaceWorkspaceId(committed),
+      label,
+      opened: false,
+    };
   const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label) || "Worktree";
-  const live = liveLocal(lease);
-  let room: CoreTopologyRoom | undefined;
-  let opened = false;
-  await topology.update(coreId, (current) => {
-    const next = pruned(current, live);
-    room = next.rooms.find((r) => r.checkout?.path === checkout.path);
-    if (room) return null;
-    if (next.rooms.length >= CORE_TOPOLOGY_LIMITS.rooms)
-      throw new CoreOperationRefused("This host has too many rooms.");
-    room = { id: newCoreLayoutId("r"), label: name, checkout, tabs: [] };
-    next.rooms.push(room);
-    opened = true;
-    return next;
-  });
-  if (opened) lease.runtime.layoutChanged();
+  const spaceId = appSpaceId();
+  const id = existing?.id ?? newCoreLayoutId("r");
+  await serializeCoreLayout(lease, () =>
+    editAppDocument(lease, () => (document) => {
+      document.ensureSpace(spaceId, name, checkout.path);
+    }),
+  );
+  await topology.update(coreId, (current) => ({
+    ...current,
+    rooms: [
+      ...current.rooms.filter((r) => r.id !== id),
+      { id, label: name, checkout, tabs: [] },
+    ],
+    app_migration: {
+      ...(current.app_migration ?? {
+        schema: 2,
+        terminals: [],
+        rooms: {},
+        tabs: {},
+        created_spaces: [],
+        created_tabs: [],
+      }),
+      rooms: { ...current.app_migration?.rooms, [id]: spaceId },
+      created_spaces: [
+        ...(current.app_migration?.created_spaces ?? []),
+        spaceId,
+      ],
+    },
+  }));
+  lease.runtime.layoutChanged();
   return {
-    workspace_id: coreFolderWorkspaceId(
-      coreFolderPath(checkout.path) ?? checkout.path,
-    ),
-    label: room!.label,
-    opened,
+    workspace_id: coreSpaceWorkspaceId(spaceId),
+    label: name,
+    opened: !existing,
   };
 }
 
@@ -799,8 +815,16 @@ export function coreCheckoutOf(
     workspaceId,
     lease.runtime.core.mirror.terminals(),
   );
-  if (room?.kind !== "folder") return null;
-  const opened = room.rooms.find((r) => r.checkout);
+  const saved = topology.get(coreIdOf(lease));
+  const opened =
+    room?.kind === "app"
+      ? saved.rooms.find(
+          (r) =>
+            r.checkout && saved.app_migration?.rooms[r.id] === room.space.id,
+        )
+      : room?.kind === "folder"
+        ? room.rooms.find((r) => r.checkout)
+        : undefined;
   return opened?.checkout
     ? { roomId: opened.id, checkout: opened.checkout }
     : null;
@@ -813,12 +837,30 @@ export async function dropCoreRoom(
   roomId: string,
 ): Promise<void> {
   const coreId = coreIdOf(lease);
-  const live = liveLocal(lease);
-  await topology.update(coreId, (current) => {
-    const next = pruned(current, live);
-    next.rooms = next.rooms.filter((r) => r.app_space || r.id !== roomId);
-    return next;
-  });
+  const saved = topology.get(coreId);
+  const spaceId = saved.app_migration?.rooms[roomId];
+  if (spaceId && saved.app_migration?.created_spaces.includes(spaceId))
+    await serializeCoreLayout(lease, () =>
+      editAppDocument(lease, (initial) => {
+        // Removing a checkout is not consent to delete app tabs added there.
+        // Leave any populated shared space for an explicit space-close action.
+        if (initial.space(spaceId)?.tabs?.length) return () => {};
+        const original = JSON.stringify(initial.space(spaceId));
+        return (document) => {
+          const space = document.space(spaceId);
+          if (!space) return;
+          if (JSON.stringify(space) !== original)
+            throw new CoreLayoutRefused(
+              "The worktree space changed in Herdr and was preserved.",
+            );
+          document.raw.spaces.splice(document.raw.spaces.indexOf(space), 1);
+        };
+      }),
+    );
+  await topology.update(coreId, (current) => ({
+    ...current,
+    rooms: current.rooms.filter((r) => r.id !== roomId),
+  }));
   lease.runtime.layoutChanged();
 }
 
@@ -846,7 +888,29 @@ export async function closeCoreRoom(
 ): Promise<CoreKillOutcome> {
   const coreId = coreIdOf(lease);
   const room = roomOf(lease, topology, workspaceId);
-  if (room.kind === "app") throw new CoreOperationRefused(spaceRefusal(lease));
+  if (room.kind === "app") {
+    const original = lease.runtime.appLayout.layout;
+    const raw = (
+      original?.raw as { spaces?: Array<{ id: string }> }
+    )?.spaces?.find((s) => s.id === room.space.id);
+    const expected = JSON.stringify(raw);
+    const targets = await coreRoomTerminals(lease, workspaceId);
+    const result = targets.length
+      ? await killCore(lease, targets, confirmation)
+      : { killed: [], uncertain: [], alsoEnded: [] };
+    if (result.uncertain.length) return result;
+    await serializeCoreLayout(lease, () =>
+      editAppDocument(lease, () => (document) => {
+        const current = document.space(room.space.id);
+        if (!current || JSON.stringify(current) !== expected)
+          throw new CoreLayoutPartial(
+            "Terminals ended, but the space changed in Herdr and was left intact.",
+          );
+        document.raw.spaces.splice(document.raw.spaces.indexOf(current), 1);
+      }),
+    );
+    return result;
+  }
   const addresses = await coreRoomTerminals(lease, workspaceId);
   const outcome = addresses.length
     ? await killCore(lease, addresses, confirmation)
@@ -857,7 +921,7 @@ export async function closeCoreRoom(
   const ids = new Set(room.rooms.map((r) => r.id));
   if (ids.size) {
     await topology.update(coreId, (current) => {
-      const next = pruned(current, live);
+      const next = current;
       next.rooms = next.rooms.filter((r) => r.app_space || !ids.has(r.id));
       return next;
     });

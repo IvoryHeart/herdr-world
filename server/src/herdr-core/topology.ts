@@ -8,10 +8,11 @@ import {
 export {
   CORE_UNPLACED_WORKSPACE,
   coreFolderPath,
-  coreFolderWorkspaceId,
   coreRoomOfWorkspace,
   type CoreRoomKind,
 } from "./room-identity";
+/** @internal Existing consumer fixtures use this stable folder identity. */
+export { coreFolderWorkspaceId } from "./room-identity";
 import type {
   RuntimeReader,
   RuntimeRow,
@@ -72,7 +73,7 @@ const TAB_SUFFIX = ":tab:";
 const DEFAULT_TAB = "main";
 const MAX_LABEL = 120;
 /** The name of an app space core gives no name and World can derive none for. */
-export const CORE_UNNAMED_SPACE = "Herdr space";
+const CORE_UNNAMED_SPACE = "Herdr space";
 
 export type CoreAgentStatus =
   | "working"
@@ -513,9 +514,9 @@ export type CoreTopology = {
 /** Why World cannot rename or close a room now (shown on its controls). */
 export const CORE_ROOM_REFUSALS = {
   space:
-    "This room is a space in Herdr's shared layout. World can't edit that layout yet: rename or close it in the Herdr app, and World follows.",
+    "This room is a space in Herdr's shared layout. Close this space in the Herdr app; World preserves shared spaces.",
   folder:
-    "This room is named after the folder its agents work in. Naming rooms needs edits to Herdr's shared layout, which World can't make yet.",
+    "This room is named after the folder its agents work in. Create a named shared space to give it a name.",
   unavailable:
     "Herdr's shared layout can't be read right now, so this space can't be changed from World.",
 } as const;
@@ -583,8 +584,8 @@ export function coreTopology(
       label: explicit ?? CORE_UNNAMED_SPACE,
       focused: false,
       ...(coreFolderPath(space.folder) ? { cwd: space.folder } : {}),
-      rename_refusal: spaceRefusal,
-      close_refusal: spaceRefusal,
+      ...(appUnavailable ? { rename_refusal: spaceRefusal } : {}),
+      ...(appUnavailable ? { close_refusal: spaceRefusal } : {}),
     });
     // Seed tabs in document order before counting live local panes. Empty
     // and linked-only tabs remain visible without gaining terminal authority.
@@ -639,8 +640,15 @@ export function coreTopology(
     }
   };
   for (const room of world?.rooms ?? []) {
+    const committed = world?.app_migration?.rooms[room.id];
+    if (committed) {
+      const row = workspaces.get(coreSpaceWorkspaceId(committed));
+      if (row && room.checkout)
+        Object.assign(row, coreCheckoutFields(room.checkout));
+      continue;
+    }
     const path = legacyFolder(room);
-    if (path) folderRoom(path, room);
+    if (path && !world?.app_migration) folderRoom(path, room);
   }
   const panes: TerminalRow[] = [];
   const agents: RuntimeRow[] = [];

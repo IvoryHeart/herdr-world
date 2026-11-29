@@ -39,7 +39,7 @@ import {
   killCore,
 } from "./operations";
 import type { CoreConnectionRuntime } from "./runtime";
-import { coreFolderWorkspaceId } from "./topology";
+import { coreSpaceWorkspaceId } from "./room-identity";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
 
@@ -271,12 +271,16 @@ export async function listCoreWorktrees(
     workspace_id: workspaceId,
   });
   current();
+  const metadata = deps.topology.get(lease.runtime.core.epoch?.coreId ?? "");
   const rooms = new Map(
-    deps.topology
-      .get(lease.runtime.core.epoch?.coreId ?? "")
-      .rooms.flatMap((room) =>
-        room.checkout ? [[room.checkout.path, room.id] as const] : [],
-      ),
+    metadata.rooms.flatMap((room) => {
+      const space = metadata.app_migration?.rooms[room.id];
+      return room.checkout &&
+        space &&
+        lease.runtime.appLayout.layout?.spaces.some((s) => s.id === space)
+        ? [[room.checkout.path, coreSpaceWorkspaceId(space)] as const]
+        : [];
+    }),
   );
   return {
     worktrees: worktrees.map((entry) => ({
@@ -284,7 +288,7 @@ export async function listCoreWorktrees(
       ...(rooms.has(entry.path)
         ? {
             open: true,
-            workspace_id: coreFolderWorkspaceId(entry.path),
+            workspace_id: rooms.get(entry.path),
           }
         : {}),
     })),
@@ -410,7 +414,18 @@ export async function removeCoreWorktree(
     throw new CoreOperationRefused(
       "That room is the repository's own checkout; close the room instead.",
     );
-  const terminals = await coreRoomTerminals(lease, request.workspaceId);
+  const checkoutTerminals = async () => [
+    ...new Set([
+      ...(await coreRoomTerminals(lease, request.workspaceId)),
+      ...lease.runtime.core.mirror
+        .terminals()
+        .filter(
+          (t) => !t.remote && t.state === "live" && t.cwd === checkout.path,
+        )
+        .map((t) => t.address),
+    ]),
+  ];
+  const terminals = await checkoutTerminals();
   if (terminals.length) {
     if (!request.confirmation)
       throw new CoreOperationRefused(
@@ -441,7 +456,7 @@ export async function removeCoreWorktree(
   // Hooks are arbitrary asynchronous work: the room may have gained a
   // terminal while teardown ran, including when it was originally empty.
   current();
-  const afterHook = await coreRoomTerminals(lease, request.workspaceId);
+  const afterHook = await checkoutTerminals();
   if (afterHook.length) {
     if (!request.confirmation)
       throw new CoreOperationRefused(

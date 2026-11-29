@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renameCoreRoom } from "./operations";
 import { defaultGuiSettings } from "../config/gui-settings";
 import { CoreOperationFence } from "./fence";
 import { createCoreFixture, CORE_FIXTURE_CONNECTION_ID } from "./fixture";
@@ -232,3 +233,80 @@ test.each(["no-layout", "no-layout-windows"])(
     }
   },
 );
+
+test("migration preview starts absent and publishes distinct Crew tabs on a browser action", async () => {
+  const w = await coreWorld();
+  const fixture = w.core.fixture;
+  try {
+    await fixture.start("migration");
+    await until(
+      () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+    );
+    await w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout.refresh();
+    expect(
+      w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout.state.kind,
+    ).toBe("absent");
+    await fixture.migrateLayout();
+    const layout = w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout
+      .layout!;
+    const crew = layout.spaces.find((s) => s.id === "crew")!;
+    expect(crew.name).toBe("Crew");
+    expect(crew.tabs.map((t) => t.id)).toEqual(["crew-1", "crew-2"]);
+    expect(layout.spaces.some((s) => s.name === "Review")).toBe(true);
+    expect(layout.spaces.some((s) => s.name === "Empty")).toBe(true);
+    await fixture.remove();
+    await fixture.start("migration");
+    await until(
+      () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+    );
+    await w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout.refresh();
+    expect(
+      w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout.state.kind,
+    ).toBe("absent");
+    await fixture.migrateLayout();
+    expect(
+      w
+        .lease(CORE_FIXTURE_CONNECTION_ID)
+        .runtime.appLayout.layout!.spaces.find((s) => s.id === "crew")!
+        .tabs.map((t) => t.id),
+    ).toEqual(["crew-1", "crew-2"]);
+  } finally {
+    await fixture.remove();
+    await w.dispose();
+  }
+});
+
+test("conflict preview preserves the concurrent editor when World explicitly renames a space", async () => {
+  const w = await coreWorld();
+  const fixture = w.core.fixture;
+  try {
+    await fixture.start("layout-conflict");
+    await until(
+      () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+    );
+    await w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout.refresh();
+    expect(
+      w
+        .lease(CORE_FIXTURE_CONNECTION_ID)
+        .runtime.appLayout.layout!.spaces.find((s) => s.id === "fx-infra")!
+        .name,
+    ).not.toBe("Infra edited elsewhere");
+    await renameCoreRoom(
+      w.lease(CORE_FIXTURE_CONNECTION_ID),
+      w.topology,
+      "hc:space:fx-web",
+      "Shared web",
+    );
+    const layout = w.lease(CORE_FIXTURE_CONNECTION_ID).runtime.appLayout
+      .layout!;
+    expect(layout.spaces.find((s) => s.id === "fx-web")!.name).toBe(
+      "Shared web",
+    );
+    expect(layout.spaces.find((s) => s.id === "fx-infra")!.name).toBe(
+      "Infra edited elsewhere",
+    );
+  } finally {
+    await fixture.remove();
+    await w.dispose();
+  }
+});

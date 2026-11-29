@@ -20,7 +20,9 @@ type Scenario =
   | "first-run"
   | "headless"
   | "no-layout"
-  | "no-layout-windows";
+  | "no-layout-windows"
+  | "migration"
+  | "layout-conflict";
 let scenario: Scenario = "default";
 
 /** The switch, read once per page load; the parameter is removed. */
@@ -37,7 +39,9 @@ export function coreFixtureEnabled(): boolean {
     selected === "first-run" ||
     selected === "headless" ||
     selected === "no-layout" ||
-    selected === "no-layout-windows"
+    selected === "no-layout-windows" ||
+    selected === "migration" ||
+    selected === "layout-conflict"
       ? selected
       : "default";
   url.searchParams.delete(PARAM);

@@ -287,7 +287,9 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** World edits the shared app layout
 - **THEN** on a definite version conflict World SHALL reread and reapply its intent, preserving
   concurrent edits; it SHALL NOT blindly overwrite or replay an ambiguous write.
-  World SHALL set `keep:true` on adopted terminals as the app does. World SHALL
+  Retries SHALL retain the original target evidence, refuse changed targets and
+  stop after eight attempts or a five-second injected deadline. World SHALL set
+  `keep:true` on adopted terminals before inserting their panes, as the app does. World SHALL
   NOT delete or rename a space/tab it did not create unless the owner requests
   that specific change in World. Unknown provenance SHALL count as foreign.
 
@@ -330,3 +332,20 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** a document write times out or disconnects without a definite result
 - **THEN** World reports uncertainty and reconciles by reading, without replay
   or restoring an earlier document over another editor
+
+#### Scenario: Migration acknowledgement and committed references
+
+- **WHEN** the imported document has been read back on the admitted generation
+- **THEN** World SHALL acknowledge import and created-ID provenance in schema 2
+  of its existing `core_topology` storage, retain legacy records without automatic
+  trimming, and keep checkout metadata and unambiguous room/tab references and
+  pins attached to committed app IDs
+- **AND** a prior app adoption SHALL win over a legacy name or destination;
+  checkout removal SHALL preserve a foreign app space
+
+#### Scenario: Committed edit cannot be read back
+
+- **WHEN** an acknowledged document write cannot be observed at its committed
+  version or a caption update fails afterward
+- **THEN** World SHALL report partial placement, never claim the old layout was
+  restored and never overwrite another editor as compensation

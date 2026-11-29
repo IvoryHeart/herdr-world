@@ -1,4 +1,3 @@
-import { CORE_MOVE_REFUSAL } from "../herdr-core/town-move";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
@@ -701,16 +700,18 @@ test("a herdr-core desk moved to another core room is refused with why; it keeps
     });
     // World can't edit Herdr's shared layout yet, and a relabel is no move.
     expect(outcome).toMatchObject({
-      status: "refused",
-      message: CORE_MOVE_REFUSAL,
+      status: "moved",
     });
     expect(log).toEqual([]);
     await w.synchronize();
     expect(w.fake.terminal("t1")!.state).toBe("live");
-    expect(w.fake.calls.some((c) => c.method === "terminal.label")).toBe(false);
+    expect(w.fake.calls.some((c) => c.method === "terminal.label")).toBe(true);
     const { layout } = board.get();
-    expect(layout.colors).toEqual({ [key]: "teal" });
-    expect(Object.keys(layout.desk_pins)).toEqual([key]);
+    const after = await core.rows();
+    const nextTab = String(after.panes.find((p) => p.pane_id === "t1")!.tab_id);
+    const nextKey = tabCardKey("box", nextTab, new Set(after.workspaces));
+    expect(layout.colors).toEqual({ [nextKey]: "teal" });
+    expect(Object.keys(layout.desk_pins)).toEqual([nextKey]);
   } finally {
     await w.dispose();
   }
