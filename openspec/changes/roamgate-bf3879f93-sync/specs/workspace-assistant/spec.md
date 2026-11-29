@@ -31,12 +31,11 @@ endpoint and workspace identity; an interrupted run SHALL NOT resume on the new 
 
 ### Requirement: Explicit workspace and model permission
 World SHALL initially allow no workspaces. Ranger SHALL read only explicitly
-allowed workspaces, or workspaces created through an approved action in that chat,
-using a configured provider and model. Explicit High-mode
-all-workspace consent MAY authorize current and future workspaces; existing manual
-grants SHALL be preserved, legacy automatic approval SHALL NOT imply that consent,
-and truncated inventories SHALL prevent broader admission. Provider credentials
-and durable state SHALL remain in private service-owned storage.
+allowed workspaces or those created by an approved action in that chat, using a
+configured provider and model. Explicit High-mode all-workspace consent MAY authorize
+current and future workspaces; manual grants SHALL be kept, legacy automatic
+approval SHALL NOT imply consent, and truncated inventories SHALL prevent broader
+admission. Provider credentials and durable state SHALL stay in private service-owned storage.
 
 #### Scenario: Unconfigured assistant
 - **WHEN** no model or authorized workspace is configured
