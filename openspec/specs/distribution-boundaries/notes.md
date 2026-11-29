@@ -34,6 +34,7 @@
 - `server/src/world/snapshot.ts`, `server/src/world/snapshot-deadline.ts`, `server/src/service/clock.ts`, `server/src/service/world-service.ts` (clock/scheduler ports own snapshot deadlines; the task-turn port admits native I/O independently of fixture time)
 - `scripts/check-test-waits.ts`, `scripts/test-waits-allowlist.ts`, `scripts/check-clock-ports.ts`, `scripts/clock-ports-allowlist.json`, `scripts/test-short-polls-allowlist.json`, `scripts/testing/inline-browser-scripts.ts` (browser wait prohibition and shrinking native production time counts)
 - `scripts/test-timings.ts`, `scripts/local-verification.ts` (queue-excluded lane measurements and conservative complete local model reuse)
+- `server/src/effects/recovery-matrix.test.ts`, `server/src/usage/claude-tap.test.ts`, `scripts/plugin-native.test.ts`, `scripts/install-plugin.windows.test.ts` (native fixture compiles own their temporary working directory, including Bun's intermediate executable)
 - `scripts/test-chrome.ts`, `scripts/check-delivery.ts` (local/CI Chrome pin and verification after browser lanes)
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)

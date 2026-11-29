@@ -107,7 +107,11 @@ load readings. For isolated unit measurements, prepare current process-test web
 assets with `bun run build` first, as the complete delivery gate's static lane
 does. Report that preparation separately; a clean checkout without these assets
 correctly fails HTTP fixture checks rather than supplying production files.
-High-load measurements retain failures and do not establish quiet timing acceptance.
+High-load measurements retain failures and do not establish quiet timing acceptance. Native fixture
+compiles run from their own temporary sandbox: Bun creates its intermediate
+`.bun-build` file in the working directory even when `--outfile` is elsewhere.
+This keeps concurrent fixture builds off the checkout filesystem and makes
+fixture cleanup own those temporary executables.
 
 Main first verifies the complete unfiltered suffix from the newest available CI
 run through each candidate, including fresh full/scoped proof. A later failed
