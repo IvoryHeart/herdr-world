@@ -40,12 +40,16 @@ export async function buildWorldBrowserBundle(
   entry: WorldBrowserEntry,
   root: string,
   source = join(import.meta.dir, ".."),
+  options: { production?: boolean } = {},
 ): Promise<WorldBrowserBundle> {
   const directory = await entryDirectory(entry, root, source);
   const build = await Bun.build({
     entrypoints: [join(source, `${entry}.browser.tsx`)],
     outdir: directory,
     target: "browser",
+    ...(options.production
+      ? { define: { "process.env.NODE_ENV": '"production"' } }
+      : {}),
     plugins: [assetUrlImports, rawSvgImports],
   });
   if (!build.success) throw new Error(build.logs.join("\n"));

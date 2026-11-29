@@ -68,3 +68,30 @@ test.each(["../TownCanvas", "/TownCanvas", "town/../../TownCanvas"])(
     );
   },
 );
+
+test("performance fixtures can select production without changing other fixtures", async () => {
+  const defaultMode = Bun.env.NODE_ENV || "development";
+  const directory = await mkdtemp(join(tmpdir(), "browser-bundle-mode-"));
+  try {
+    const source = join(directory, "source");
+    await Bun.write(
+      join(source, "Probe.browser.tsx"),
+      "window.mode = process.env.NODE_ENV;",
+    );
+    for (const production of [false, true]) {
+      const { assets } = await buildWorldBrowserBundle(
+        "Probe",
+        join(directory, production ? "production" : "development"),
+        source,
+        { production },
+      );
+      const page: { mode?: string } = {};
+      new Function("window", await assets.get("/Probe.browser.js")!.text())(
+        page,
+      );
+      expect(page.mode).toBe(production ? "production" : defaultMode);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

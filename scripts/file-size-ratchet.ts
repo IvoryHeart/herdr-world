@@ -178,14 +178,13 @@ if (import.meta.main) {
     const root = resolve(import.meta.dir, "..");
     process.chdir(root);
     // Compare the proposed integration tree, not stale files on a branch
-    // behind main. A stacked PR can select its real target independently of
-    // the main ratchet baseline. Main PRs use the event's immutable base for
-    // both: origin/main may advance (and shrink) while a CI run is queued.
+    // behind its target. CI uses the event's immutable base for both the
+    // baseline and target, including stacked PRs: origin/main may advance
+    // (and shrink) independently. Explicit arguments can still compare a
+    // stack's integration tree against main's stricter baseline.
     const baseRef =
       process.argv[2] ??
-      (process.env.GITHUB_BASE_REF === "main"
-        ? process.env.HERDR_WORLD_RATCHET_TARGET || undefined
-        : undefined) ??
+      (process.env.HERDR_WORLD_RATCHET_TARGET || undefined) ??
       git(["rev-parse", "--verify", "origin/main^{commit}"])?.trim() ??
       (mustGit([
         "fetch",

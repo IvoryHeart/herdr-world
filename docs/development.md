@@ -321,6 +321,11 @@ the newer `origin/<base branch>` commit that base leads to, before
 running the delivery gate; `check:pr-body` remains the
 explicit check before opening the PR.
 
+CI's file-size ratchet uses the immutable PR base for both the proposed merge
+and its limits, including stacked PRs. Locally, pass the stack's base explicitly:
+`bun run check:size origin/<base branch>`. To compare a stack against main's
+limits, use `bun run check:size origin/main origin/<base branch>`.
+
 The runner creates HOME and every XDG directory before launching Bun (a preload
 cannot change Bun's cached home), removes inherited runtime/account settings and
 builds a PATH from system tools plus the selected toolchain. Installed Herdr,

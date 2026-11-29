@@ -66,9 +66,13 @@ test.skipIf(!chrome)(
   "Town pans at the display's rate, zooms without restyling its overlay and quiets for the composer",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "town-frame-budget-"));
+    // Measure the shipped React path: development profiling adds its own
+    // render/commit work and trace events, distorting compositor budgets.
     const { assets } = await buildWorldBrowserBundle(
       "testing/town-scale/TownScale",
       dir,
+      undefined,
+      { production: true },
     );
     const requested = Promise.withResolvers<void>();
     const loaded = Promise.withResolvers<void>();
@@ -169,8 +173,8 @@ test.skipIf(!chrome)(
       const draws = () =>
         evaluate("window.__HERDR_TOWN_RENDERER__.frames") as Promise<number>;
 
-      const missing = (events: TraceEvent[]) =>
-        events.filter((event) => {
+      const missing = (events: TraceEvent[]) => {
+        const reports = events.filter((event) => {
           const frame = event.args?.frame_reporter;
           return (
             event.name === "PipelineReporter" &&
@@ -179,7 +183,18 @@ test.skipIf(!chrome)(
               frame.checkerboarded_needs_raster ||
               frame.checkerboarded_needs_record)
           );
-        }).length;
+        });
+        // Keep the state and flags if CI sees an intermittent miss. Counts
+        // alone cannot distinguish a presented frame from a dropped one.
+        if (reports.length)
+          console.error(
+            "Missing compositor reports",
+            JSON.stringify(
+              reports.slice(0, 8).map((event) => event.args?.frame_reporter),
+            ),
+          );
+        return reports.length;
+      };
       /** Style or layout work inside animation frames: forced by script. */
       const forced = (events: TraceEvent[]) => {
         const frames = events.filter(

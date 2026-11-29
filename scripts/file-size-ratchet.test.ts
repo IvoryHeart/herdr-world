@@ -277,7 +277,48 @@ test("CI compares a main PR with its event base when main advances and shrinks",
   });
 });
 
-test("a stale stacked base is checked against main, including CI's actual merge commit", () => {
+test("CI uses the immutable stacked base and still refuses growth by its child", () => {
+  withRatchetRepo(({ root, git, policy }) => {
+    git("checkout", "-qb", "stack");
+    writeFileSync(join(root, "stack.md"), "stack base\n");
+    git("add", ".");
+    git("commit", "-qm", "stack base");
+    const base = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    policy(1050);
+    git("commit", "-qam", "main lowers its ceiling");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-qb", "topic", base);
+    writeFileSync(join(root, "topic.md"), "child change\n");
+    git("add", ".");
+    git("commit", "-qm", "child change");
+    const topic = git("rev-parse", "HEAD");
+    git("checkout", "-q", "stack");
+    git("merge", "-q", "--no-ff", "--no-edit", topic);
+    const ci = () =>
+      spawnSync(process.execPath, ["scripts/file-size-ratchet.ts"], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_BASE_REF: "stack",
+          HERDR_WORLD_RATCHET_TARGET: base,
+        },
+      });
+    expect(ci().status).toBe(0);
+    policy(1101);
+    const raised = ci();
+    expect(raised.status).toBe(1);
+    expect(raised.stderr).toContain("raised from 1100 to 1101");
+    policy(1100);
+    writeFileSync(join(root, "app.ts"), "// growth\n".repeat(1101));
+    const growth = ci();
+    expect(growth.status).toBe(1);
+    expect(growth.stderr).toContain("app.ts has 1101 lines");
+  });
+});
+
+test("an explicit main baseline checks a stale stack, including CI's actual merge commit", () => {
   withRatchetRepo(({ root, git, policy, run }) => {
     git("checkout", "-qb", "stack");
     writeFileSync(join(root, "stack.md"), "stack base\n");
