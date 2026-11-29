@@ -377,6 +377,9 @@ jobs:
 
     delivery:
         name: Delivery checks
+        # GitHub waits for every current-run dependency (including reusable
+        # matrix children) before evaluating always(). The parent CI run stays
+        # active until Delivery exits; its timing snapshot cannot own a verdict.
         needs: [validation-scope, static, unit-tests, world-browser, behavioral]
         env:
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
@@ -478,6 +481,7 @@ jobs:
               run: bun scripts/ci-delivery-result.ts
             - name: Report run timings
               if: always()
+              continue-on-error: true
               env:
                   GH_TOKEN: ${{ github.token }}
               run: bun scripts/ci-run-timing.ts

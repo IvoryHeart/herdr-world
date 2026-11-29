@@ -37,7 +37,8 @@
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
-- `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets)
+- `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
+- `scripts/ci-delivery-barrier.test.ts`, `scripts/ci-delivery-result.test.ts` (current-run immutable dependency/artifact barrier, fatal completed child results and non-blocking timing reports)
 - `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts` (complete split-model evidence and canonical aggregation)
 - `tools/quint/model-resources.json`, `tools/quint/tlc-ci.json` (owner-approved four-CPU model-only CI envelope)
 - `scripts/features.ts`

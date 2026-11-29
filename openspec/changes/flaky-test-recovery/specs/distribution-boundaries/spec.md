@@ -1,5 +1,23 @@
 ## ADDED Requirements
 
+### Requirement: Delivery uses completed current-run dependencies
+Delivery checks SHALL wait through GitHub's dependency barrier for all required
+jobs in its current immutable event run, including reusable-workflow matrix
+children, before issuing a verdict. Completed required failures or cancellations
+SHALL remain fatal. Timing snapshots SHALL remain advisory, including incomplete
+or unavailable observations; they SHALL NOT supply a Delivery verdict.
+
+#### Scenario: A required child is still queued or running
+- **WHEN** a required current-run job or reusable-workflow child is unfinished
+- **THEN** Delivery remains pending behind its dependency barrier
+- **AND** no timing snapshot can turn that incomplete state into failure or success
+
+#### Scenario: The parent includes the running aggregate
+- **WHEN** every required child has completed and Delivery reports timings
+- **THEN** the report identifies its own enclosing CI parent, whose active status is expected while Delivery runs
+- **AND** completed child failures remain fatal regardless of the parent's active status
+- **AND** advisory workflows and repeated PR events on the same head do not replace current-run results or delay the verdict
+
 ### Requirement: Accountable flaky test recovery
 CI SHALL retry each failed unit test file or browser case at most once in its existing job, without rerunning passing files or unrelated browser cases. A recovered test SHALL pass its job. A second failure SHALL fail the job. Model, static, privacy and PR-description checks SHALL never retry.
 

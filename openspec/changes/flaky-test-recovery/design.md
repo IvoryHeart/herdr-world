@@ -8,6 +8,17 @@ Keep scoped retry recovery and make every accounting operation informational. Re
 
 ## Decisions
 
+- Delivery's native `needs` graph owns waiting and binds every required child to
+  the same immutable event run. Reusable workflow calls join their matrix children;
+  current-run artifact downloads do not select another run or a moving branch.
+  Do not wait for the enclosing CI workflow from inside Delivery: that parent
+  includes Delivery itself. The timing reporter labels its own parent and is
+  non-blocking even if reporting fails. The reported runs 46188732937 and
+  46194093547 rejected completed static/combined and World failures respectively;
+  their later `in_progress` parent observations were not the failure cause.
+  Workflow graph and artifact/config checks establish the dependency boundary;
+  direct verdict regressions retain those failures. GitHub's hosted scheduler
+  remains platform acceptance, rather than a simulated scheduler or polling loop.
 - Keep the existing JUnit proof and isolation guards. Record attempted retries before executing them, including a second failure. The report retains recovered cases separately. Older reports without the attempted list fall back to their recovered cases during rollout.
 - Existing test jobs summarize their runner reports and upload small flaky.json files. Delivery downloads them into separate directories, consolidates the small reports and uploads one artifact per run attempt. All summary/download/upload steps use continue-on-error; there is no token or history lookup in the reporting command. Consolidation avoids daily downloads of every shard.
 - The replacement workflow runs once daily at 04:17 UTC or manually on the default branch. Checkout explicitly selects the default branch; no candidate code executes with the issue-write token. Concurrency permits one active and one pending run, coalescing bursts without cancelling the writer. Candidate CI has no issue/status write permissions.

@@ -3,6 +3,16 @@
 **Delivery checks** is the single required aggregate. Independent review remains
 required. The native launchd shim reports have been removed.
 
+Delivery waits through GitHub's `needs` barrier for every required job in its own
+run, including all reusable-workflow matrix children. Checkouts and artifacts
+belong to that run's immutable event commit; reuse retains its separate exact-head
+evidence checks. Only completed dependency and lane results determine the verdict.
+A completed failure or cancellation stays fatal. The enclosing CI workflow
+necessarily remains `in_progress` while Delivery itself runs; waiting for that
+parent inside Delivery would deadlock. Timing reports label this parent and remain
+advisory, including API errors or incomplete snapshots. They never gate Delivery
+on queued side workflows or repeated PR events on the same head.
+
 | Entry point | Responsibility |
 | --- | --- |
 | Pre-commit | Read-only formatting/lint and staged agent-file guard |

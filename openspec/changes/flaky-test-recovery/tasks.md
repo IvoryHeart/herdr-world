@@ -11,6 +11,7 @@
 
 ## 3. Delivery
 
+- [x] 3.3 Preserve the current-run dependency barrier, distinguish the enclosing active parent from completed child verdicts, keep timing failures advisory, and retain fatal child-result regression controls (#1487 owner review).
 - [x] 3.1 Update CI docs/ruleset notes, capability Code paths and verification mapping; validate OpenSpec and focused checks. Local delivery additionally requires the full unit inventory, quick typecheck and complete verification gate.
 - [ ] 3.2 Independent review and owner acceptance after merge: two real PRs become mergeable when Delivery succeeds without pending Delivery commit statuses or per-run Flaky test tracking runs; the daily report lists retried tests and run links.
 

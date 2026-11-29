@@ -776,6 +776,7 @@ test("Delivery reports timings after every verdict without making timing a gate"
   expect(steps.at(-1)).toEqual({
     name: "Report run timings",
     if: "always()",
+    "continue-on-error": true,
     env: { GH_TOKEN: "${{ github.token }}" },
     run: "bun scripts/ci-run-timing.ts",
   });
