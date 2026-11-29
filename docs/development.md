@@ -421,8 +421,9 @@ control plane's AgentDialogs), renders a slot's hosts by order then id, refuses 
 duplicate id, and fails typecheck when a discovered `Host` does not fit its slot.
 The `editors` slot keeps profile editing between sounds and the launcher. The
 `view` slot receives World's existing reading-pane callbacks and mounts only the
-selected feature; its `label` and `Icon` supply the navigation entry. Feature
-settings register from their mount module through the same generated index.
+selected feature; its ID, `label` and `Icon` supply routing and navigation. View
+mounts also own their reveal, bin-origin and greeting options. Feature settings
+register from their mount module through the same generated index.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.

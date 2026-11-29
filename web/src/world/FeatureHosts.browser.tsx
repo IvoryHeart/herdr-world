@@ -93,19 +93,13 @@ async function run() {
   closeButton("Close library");
   await until(() => !$(".memory-library"), "the Memory Library to close");
 
-  openProfileEditor(STARTER_PROFILES[1]!.id);
+  const profile = STARTER_PROFILES[1]!;
+  openProfileEditor(profile.id);
   await until(() => $(".profile-form"), "agent profiles to open");
-  check(
-    $(".profile-roster-item[aria-pressed=true] b")?.textContent?.startsWith(
-      STARTER_PROFILES[1]!.name,
-    ),
-    "profile selection was lost",
-  );
+  const selected = $(".profile-roster-item[aria-pressed=true] b")?.textContent;
+  check(selected?.startsWith(profile.name), "profile selection was lost");
   $(".profile-primary")?.click();
-  check(
-    launched === STARTER_PROFILES[1]!.id,
-    "profile launch did not reach the shell",
-  );
+  check(launched === profile.id, "profile launch did not reach the shell");
   closeButton("Close agent profiles");
   await until(() => !$(".profile-editor"), "agent profiles to close");
   openProfileEditor();

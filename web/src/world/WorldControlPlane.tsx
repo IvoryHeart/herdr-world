@@ -263,8 +263,10 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     openInBackground,
     focusInspectorPane,
   } = controller;
+  const featureView = featuresIn("view").find(({ id }) => id === view);
+  const ViewHost = featureView?.Host;
   const revealDeskAgent = useDeskReveal({
-    active: active && view === "desk",
+    active: active && Boolean(featureView?.reveal),
     intentRequestRef,
     world: aggregateWorld,
     hostsFilter,
@@ -343,9 +345,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       onBin: () =>
         void putInBin(
           node,
-          view === "town" || view === "board" || view === "desk"
-            ? view
-            : "other",
+          featureView?.binOrigin ??
+            (view === "town" || view === "board" ? view : "other"),
           Boolean(tab && deskPins[terminalColorKey(tab)]),
         ).then((held) => {
           if (held) closeInspector(conversation);
@@ -431,7 +432,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
         onOpenNode={(nodeId) => void openLaunchedNodeById(nodeId)}
         pinned={aggregatePinned}
       />
-      {active && (view === "town" || view === "board" || view === "desk") ? (
+      {active &&
+      (view === "town" || view === "board" || featureView?.greeting) ? (
         <TownMasterGreetingHost
           world={presentedWorld}
           held={connectionRequired}
@@ -530,10 +532,8 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
               fallback={<div className="world-view-loading">Loading view…</div>}
             >
               <WorldViewErrorBoundary key={view}>
-                {featuresIn("view").some(({ id }) => id === view) ? (
-                  <FeatureHosts
-                    slot="view"
-                    feature={view}
+                {ViewHost ? (
+                  <ViewHost
                     world={world}
                     aggregate={aggregateWorld}
                     onOpen={stableOpenNodeById}

@@ -1,3 +1,4 @@
+import { assetUrlImports } from "./testing/assetUrlImports";
 import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
 import {
   launchTestBrowser,
@@ -42,7 +43,7 @@ test.skipIf(!chrome)(
         if (asset) return new Response(asset);
         if (path === "/") {
           return new Response(
-            '<head><link rel="stylesheet" href="/DeskView.browser.css"></head><body><div id="root"></div><script src="/DeskView.browser.js"></script></body>',
+            '<head><link rel="stylesheet" href="/DeskView.browser.css"></head><body><div id="root"></div><script type="module" src="/DeskView.browser.js"></script></body>',
             { headers: { "Content-Type": "text/html" } },
           );
         }
@@ -56,6 +57,7 @@ test.skipIf(!chrome)(
         outdir: dir,
         target: "browser",
         plugins: [
+          assetUrlImports,
           {
             name: "raw-agent-icons",
             setup(build) {

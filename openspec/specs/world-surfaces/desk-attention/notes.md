@@ -11,7 +11,7 @@
 
 **Code:**
 
-- `web/src/features/desk/mount.tsx` (lazy memoized view and navigation contribution)
+- `web/src/features/desk/mount.tsx` (lazy memoized view, route/navigation contribution and reveal/bin/greeting options)
 - `web/src/world/useReviewedWork.ts`
 - `web/src/world/useReviewedWork.test.ts`
 - `web/src/world/DeskView.tsx`

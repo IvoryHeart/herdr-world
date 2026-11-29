@@ -1,8 +1,7 @@
-import type { ComponentType } from "react";
+import type { ComponentProps, ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import type { WorldLeafObject, WorldObject } from "../world/worldObject";
-import type { WorldView } from "../world/worldViewRouting";
-import type { DeskRevealResult } from "../world/deskReveal";
+import type { WorldObject } from "../world/worldObject";
+import type { BinView } from "../../../shared/bin";
 import * as discovered from "./index.gen";
 
 /**
@@ -12,15 +11,7 @@ import * as discovered from "./index.gen";
  */
 export type FeatureSlotProps = {
   /** Inside the shell's existing view loading and failure boundaries. */
-  view: {
-    world: WorldObject;
-    aggregate: WorldObject;
-    onOpen(id: string): Promise<void>;
-    onReveal(leaf: WorldLeafObject): Promise<DeskRevealResult>;
-    reading: string | null;
-    onPreview: ((id: string) => Promise<void>) | null;
-    onCloseReading(): void;
-  };
+  view: ComponentProps<Extract<Declared, { slot: "view" }>["Host"]>;
   /** After sounds and before the launcher, whichever view is open. */
   editors: { world: WorldObject; onLaunch(profileId: string): void };
   /** Beside the launcher in AgentDialogs, whichever view is open. */
@@ -36,13 +27,21 @@ export type FeatureSlotProps = {
 };
 export type FeatureSlot = keyof FeatureSlotProps;
 
+type ViewOptions = {
+  label: string;
+  Icon: LucideIcon;
+  reveal?: boolean;
+  binOrigin?: BinView;
+  greeting?: boolean;
+};
+
 export type WebFeature = {
   [S in FeatureSlot]: {
-    id: S extends "view" ? WorldView : string;
+    id: S extends "view" ? Extract<Declared, { slot: S }>["id"] : string;
     slot: S;
     order: number;
     Host: ComponentType<FeatureSlotProps[S]>;
-  } & (S extends "view" ? { label: string; Icon: LucideIcon } : object);
+  } & (S extends "view" ? ViewOptions : object);
 }[FeatureSlot];
 
 // Compile-time: every discovered module that declares a Host is a WebFeature.
@@ -80,15 +79,11 @@ export function featuresIn<S extends FeatureSlot>(
 /** Renders every feature Host declared for `slot`. */
 export function FeatureHosts<S extends FeatureSlot>({
   slot,
-  feature,
   ...props
-}: { slot: S; feature?: string } & FeatureSlotProps[S]) {
-  return featuresIn(slot)
-    .filter(({ id }) => !feature || id === feature)
-    .map(({ id, Host }) => {
-      const SlotHost = Host as ComponentType<FeatureSlotProps[S]>;
-      return (
-        <SlotHost key={id} {...(props as unknown as FeatureSlotProps[S])} />
-      );
-    });
+}: { slot: S } & FeatureSlotProps[S]) {
+  return featuresIn(slot).map(({ id, Host }) => {
+    const SlotHost = Host as ComponentType<FeatureSlotProps[S]>;
+    const slotProps = props as unknown as FeatureSlotProps[S];
+    return <SlotHost key={id} {...slotProps} />;
+  });
 }

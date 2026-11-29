@@ -15,3 +15,6 @@ export const slot = "view";
 export const order = 10;
 export const label = "Desk";
 export const Icon = LayoutDashboard;
+export const reveal = true;
+export const binOrigin = "desk";
+export const greeting = true;
