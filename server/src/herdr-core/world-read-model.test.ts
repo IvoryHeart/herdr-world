@@ -42,7 +42,7 @@ async function until(predicate: () => boolean | Promise<boolean>, ms = 3_000) {
   const deadline = Date.now() + ms;
   while (!(await predicate())) {
     if (Date.now() > deadline) throw new Error("condition not reached");
-    await Bun.sleep(2);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 
@@ -109,10 +109,11 @@ const tuiRows = {
 
 /** The same three agents and one shell, as core holds them. */
 function coreAgents(fake: FakeCore) {
+  // Labels and the caption are hints only; Herdr's shared layout places.
   const placed = {
     "herdr.space": "s1",
     "herdr.tab": "c1",
-    where: "web / review",
+    where: "elsewhere / hint",
   };
   const reviewer = fake.create({
     name: "reviewer",
@@ -132,7 +133,29 @@ function coreAgents(fake: FakeCore) {
     argv: ["gemini"],
     foreground: { pid: 9, name: "node", argv: ["node", "/opt/gemini"] },
   });
-  fake.create({ labels: placed });
+  const shell = fake.create({ labels: placed });
+  fake.setDocument("herdr-app", {
+    spaces: [
+      {
+        id: "s1",
+        name: "web",
+        folder: "/w",
+        tabs: [
+          {
+            id: "c1",
+            name: "review",
+            root: {
+              type: "row",
+              children: [reviewer, builder, scout, shell].map((terminal) => ({
+                type: "block",
+                content: { terminal },
+              })),
+            },
+          },
+        ],
+      },
+    ],
+  });
   fake.report(reviewer, { state: "working", app: "claude-code" });
   fake.report(reviewer, {
     state: "blocked",
@@ -327,7 +350,8 @@ describe("core agents in World's read model", () => {
     await until(async () => (await status("scout")) === "done");
     const methods = new Set(fake.calls.map((call) => call.method));
     expect([...methods].sort()).toEqual(
-      ["hello", "events.subscribe", "server.status"].sort(),
+      // Reading Herdr's shared layout is a read too.
+      ["hello", "events.subscribe", "server.status", "doc.get"].sort(),
     );
   });
 
@@ -399,9 +423,21 @@ describe("core agents in World's read model", () => {
   test("a room name split inside a UTF-8 character arrives whole", async () => {
     const w = world();
     const { fake, stateDir } = await servedCore(w.root, { splitWritesAt: 1 });
-    fake.create({
-      argv: ["claude"],
-      labels: { "herdr.space": "s9", where: "café ✓ 漢字 / tâche" },
+    const address = fake.create({ argv: ["claude"] });
+    fake.setDocument("herdr-app", {
+      spaces: [
+        {
+          id: "s9",
+          name: "café ✓ 漢字",
+          tabs: [
+            {
+              id: "c9",
+              name: "tâche",
+              root: { type: "block", content: { terminal: address } },
+            },
+          ],
+        },
+      ],
     });
     await w.service.create(coreProfile(stateDir));
     await until(async () => (await w.read("box-core")).snapshot !== null);

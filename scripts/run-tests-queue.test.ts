@@ -78,11 +78,15 @@ test.each([
       },
     );
     let sawWait = false;
+    let stdout = "";
     const output = (async () => {
-      let text = "";
       for await (const chunk of child.stdout) {
-        text += new TextDecoder().decode(chunk);
-        if (!sawWait && text.includes("[queue]") && text.includes("waiting")) {
+        stdout += new TextDecoder().decode(chunk);
+        if (
+          !sawWait &&
+          stdout.includes("[queue]") &&
+          stdout.includes("waiting")
+        ) {
           sawWait = true;
           expect(existsSync(marker)).toBe(false);
           release();
@@ -96,7 +100,7 @@ test.each([
         new Response(child.stderr).text(),
       ]);
       expect(stderr).not.toContain("error:");
-      expect(code).toBe(0);
+      expect(code, stdout + stderr).toBe(0);
       expect(sawWait).toBe(true);
       expect(existsSync(marker)).toBe(true);
     } finally {

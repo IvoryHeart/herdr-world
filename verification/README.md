@@ -54,6 +54,11 @@ Q57 models runtime moves in both directions against source changes, dropped or
 reconnected hosts and lost replies, and replays them through the real controller;
 the model found two faults, fixed and kept as witnesses
 ([audit](contracts/agent-move-audit.md)).
+The `world-write-path` area models World's one publication and its commands
+(room rename first): one revision for every published value, the per-host epoch
+fence, compare-and-set, settling only on a read after the acknowledgement, and
+browser replicas that hold pending values
+([contract](contracts/world-write-path.md)).
 
 The audit also found a **real counterexample**: Q55's stale tap owner can publish
 after its ownership check was superseded (#1086). The repaired canonical case requires
@@ -143,13 +148,38 @@ use that exact distribution and build locally when reproducing CI. Aggregation
 continues to require identical full tool identities, including Java patch
 versions, across all model evidence.
 
-The canonical run has a 15-minute outer deadline; checker commands have a
-240-second deadline. Real SQLite effect replay has a separate 480-second command
-deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node has a 512 MiB old-space cap.
-These per-process limits are not a measurement of total peak memory. Local complete
-execution passed in approximately four minutes after the Ranger additions; Fresh Ubuntu candidate CI passed in 7m11s, with installation taking 6 seconds
-and complete model/replay/sensitivity execution 6m46s. These are observed wall
-times, not peak-memory or all-platform measurements.
+The local canonical run has a 60-minute outer deadline (`localRunTimeoutMs`) in
+[`execution.json`](../tools/quint/execution.json), with up to four isolated case
+workers capped by available CPUs. The recorded workload in
+[`verification-timings.json`](../scripts/verification-timings.json) totals about
+1,830 seconds: already more than two workers can execute in 15 minutes. The
+60-minute budget also accommodates serial execution on a one-CPU host at the
+recorded 1.55× slower speed (about 47 minutes), with headroom for orchestration
+and drain. It is a finite cancellation deadline, not an expected duration.
+Each case retains its 15-minute worker deadline; checker commands retain
+240 seconds. Real SQLite effect replay has a separate 480-second command
+deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node
+has a 512 MiB old-space cap. These per-process limits are not a measurement of
+total peak memory. Model bounds, replay, controls and CI per-model jobs are
+unchanged by the local outer deadline. CI commands keep their separate 15-minute
+outer cancellation timer (`runTimeoutMs`).
+
+The local gate reuses model results the way CI does. Each model's key is CI's
+content key (`scripts/verification-model-key.ts`): the model, its adapter, the
+production code it covers, the pinned tool configuration and this machine's
+Node/Java/Bun identity. Every fresh pass is saved with a copy of its evidence
+in the ignored `.agents/verification/model-cache/<model>/`. On the next run a
+model whose key, closure fingerprints and tools are unchanged, and whose saved
+evidence is complete, is not run again: its last pass is accounted in the
+aggregate, which binds today's revision and complete inventory and records that
+model's `reused` hash, original revision and original time. Any changed byte in
+the closure, a closure that cannot be resolved (an unresolved or still-untracked
+import) or damaged evidence runs that model in full. No case, bound, control or
+deadline is skipped: every model either runs or has a passing result for exactly
+today's inputs, and the diagnostic control always runs.
+`HERDR_VERIFICATION_FRESH=1` (or `--fresh`) runs every model and refreshes the
+cache. The 60-minute deadline is the outer bound for a genuine full run; a full
+four-worker run measured 668 seconds on 2026-11-29.
 No supplemental exploration substitutes for real consumer/platform/browser checks.
 
 CI calls the maintained behavioral workflow as a protected Delivery checks
@@ -165,21 +195,39 @@ pre-push uses the same complete-PR classification for non-browser units only;
 browser suites and behavioral verification run in CI. The explicit local
 `check:delivery` always runs the complete `verification:gate`.
 
-CI partitions all accepted models across three runners by measured work
-(`scripts/verification-timings.json`), retaining the same model inventory and bounds. Every model still runs
+CI preserves every accepted model's immutable part identity (`scripts/ci-model-plan.ts`)
+within four runner jobs. IDE lifecycle has four parts (replay and three exhaustive
+groups); core runtime has three (replay and two fault-control groups). Space admission overlaps
+independent exhaustive verification and simulation. Every model still runs
 its maintained bounds, replay and sensitivity checks. Partial `ci-shard` artifacts
 are not canonical evidence. The final aggregate requires all groups and every
 model exactly once, current source/revision and matching tool identities, plus
 successful enforced accounting for each group. On a rerun it selects each newest
 group attempt; missing, incomplete, duplicate, foreign or mismatched evidence
 fails. Only that aggregate publishes canonical success; late cancellation
-invalidates publication. The diagnostic, OOM and cancellation controls remain
-mandatory on every group runner. Local canonical commands remain unfiltered.
+invalidates publication. The diagnostic control runs once on runner 1 for full
+validation or changed verification tooling; OOM and cancellation controls remain
+mandatory on every group runner. Local canonical commands remain unfiltered;
+their per-model reuse accounts every case, as described under candidate commands.
 
-Each Linux CI group executes in an isolated cgroup with hard 4 GiB memory,
-zero swap and two CPUs of quota. The explicit local `verification:resources`
-command retains one such envelope; ordinary local canonical execution is unchanged.
-The CI aggregate preserves all three per-runner accounting records rather than
+Each Linux model CI group executes in an isolated cgroup with hard 4 GiB memory,
+zero swap and four CPUs of quota (`tools/quint/model-resources.json`), with four
+TLC workers (`tools/quint/tlc-ci.json`). The owner approved this model-only CPU
+change on 2026-11-26. Four model parts cannot all assume that full memory budget
+at once: `scripts/ci-model-plan.ts` packs by peak memory × time, then balances
+predicted pool completion across runners. Reservations retain 25% headroom,
+64 MiB rounding and 256 MiB group overhead. A completed part frees only its own
+reservation; the next part starts while the running sum fits. Failure or
+cancellation stops admission and drains started parts. Runner 1 retains the
+measured diagnostic allowance; recorded serial totals alone do not predict this
+schedule.
+The estimate excludes runner setup and must be confirmed with actual timings.
+Exhaustive cache-subset packing checks and real-pool admission/failure tests guard that
+boundary. Hosted resource receipts are still required: recorded peaks are
+estimates, and a passing unconstrained local canonical gate does not establish CI
+group memory fit. The explicit local `verification:resources` command retains
+its original two-CPU envelope (`resources.json`) and one TLC worker; ordinary local canonical execution is unchanged.
+The CI aggregate preserves every per-runner accounting record rather than
 claiming a single global peak across separate machines. The payload subtree's `memory.peak`, enforced
 limits and OOM events are retained, bound to the canonical manifest. An actual
 64 MiB over-budget control must be OOM-killed and an actual cancellation control
@@ -188,7 +236,7 @@ The service delegates sibling `payload` and `supervisor` cgroups. The hard memor
 limit, zero swap and measured peak cover the payload and all its descendants;
 the supervisor sits outside that memory envelope so payload-wide OOM kills
 cannot destroy its exit notification or accounting. Both siblings share the
-service's two-CPU quota. The live OOM regression checks their separate membership,
+service's CPU quota. The live OOM regression checks their separate membership,
 requires a real OOM kill and retains accounting after the whole payload dies.
 `bun run verification:resources` exercises this through a local systemd user manager;
 CI uses `--system` and its existing passwordless sudo. Missing cgroup accounting or
@@ -206,10 +254,16 @@ be recreated through `verification:setup`; production code does not depend on Qu
 ## Content-matched CI evidence
 
 Applicable PR model groups may reuse a complete passing result with the exact
-model/adapter/production import closure, tool/lock/workflow and seed hash. Main,
+model/adapter/production import closure, tool/lock and seed hash. Unrelated
+models and workflows do not enter that model's key. Main,
 nightly and release executions remain fresh; model inventories, bounds, witnesses,
-mutations and replay are unchanged. The shared runner's adapter imports widen
-the closure conservatively. Cache misses and invalid evidence execute the entire
+mutations and replay are unchanged. Shared runner/helper code stays in every
+applicable closure; runtime dispatch selects only the relevant adapter branches.
+Quint module imports and transitive production dependencies enter the closure;
+unresolved imports refuse reuse. Only passing main-push jobs save reusable
+evidence, under main's cache scope. PRs validate restored evidence before
+installing model tools. IDE/core partial evidence must contain every expected
+part and match source/tools before combination. Cache misses and invalid evidence execute the entire
 group. Original manifests and enforced resource records are retained, and the
 aggregate records each group's `ran` or `reused` mode, hash and origin revision/run
 while binding the current complete source inventory. Reused evidence never claims
@@ -258,11 +312,17 @@ race in which Quint tried to launch a second server on the occupied port. Its
 downloaded logs identified that failure; delayed-readiness and failed-readiness
 regressions preserve the corrected startup and cleanup boundary.
 
+The IDE lifecycle case reuses a compiler daemon per control worker for its positive
+TLC explorations and eight fault controls, avoiding repeated cold compiler startup
+within each selected model part. Each command retains its private temporary directory and
+240-second deadline; the worker retains its 15-minute deadline, cancellation and
+owned-process cleanup. Model bounds, sampled replay and required controls are unchanged.
+
 ## Bounded parallel execution
 
-The canonical gate schedules the 11 independent cases in a bounded process pool,
+The canonical gate schedules every maintained case in a bounded process pool,
 starting longer allocation/preparation cases first. `tools/quint/execution.json`
-defaults to two workers, capped by available CPUs. This follows the repository's
+defaults to four workers, capped by available CPUs. This follows the repository's
 parallel test-file approach while accounting for JVM-backed checker work. Each
 case owns a fresh process, private checker endpoint, generated models, replay
 workers and artifact directory; shared fixture/module state stays within a case.
@@ -270,9 +330,10 @@ Each case's sensitivity/host-order checks and negative controls remain required.
 
 A case failure stops further admission, cancels active peers, waits for their
 owned process cleanup, and leaves an incomplete aggregate with case progress and
-diagnostics. The 15-minute overall deadline and 10-second case termination grace
-remain bounded. Canonical arguments still reject filtering. Changing the tracked
-worker/deadline configuration is an execution-policy change requiring full checks.
+diagnostics. The 60-minute local overall deadline, 15-minute CI command deadline
+and 10-second case termination grace remain bounded. Canonical arguments still
+reject filtering. Changing the tracked worker/deadline configuration is an
+execution-policy change requiring full checks.
 
 Focused worker manifests are explicitly scoped. The complete aggregate requires
 exactly one successful result for every canonical model, identical source/tool
@@ -351,3 +412,12 @@ whole bounded graph; three seeds replay through the production browser
 violate safety and diverge and four production faults must be rejected by a
 valid trace. Core's missing compare-and-set (upstream Q7) is the declared
 residual. Coverage stays pending independent review and real-device step B.
+
+### Combined CI model admission
+
+The four CI groups retain 27 immutable parts, including three disjoint core
+control partitions. `scripts/ci-model-plan.test.ts` exhausts cache-subset
+admission with the original padded memory reservations. `scripts/verification-pool.test.ts`
+checks weighted admission, failure and cancellation; `scripts/ci-model-groups.test.ts`
+connects it to the production group runner. Part splitting changes no model bound,
+fault or source owner. Any such adapter change still requires the complete gate.

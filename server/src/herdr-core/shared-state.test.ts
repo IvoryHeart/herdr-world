@@ -267,12 +267,29 @@ type Split = "recorded" | 1 | "random";
  * when World sends its call, everything else when the test says, chunked
  * as recorded, byte by byte (UTF-8 and frame headers split) or at random.
  */
+/**
+ * The recorded client never read a document, so its call IDs pair with the
+ * recorded replies only if World doesn't either: the hello stops offering
+ * `doc.get` (same length, so every recorded offset holds), as an older core.
+ */
+function withoutDocReads(bytes: Uint8Array) {
+  const hello = bytes.indexOf(0x0a);
+  const line = new TextDecoder().decode(bytes.subarray(0, hello));
+  const offered = '"doc.get",';
+  if (!line.includes(offered)) return bytes;
+  const out = new Uint8Array(bytes);
+  out.set(
+    new TextEncoder().encode(line.replace(offered, " ".repeat(offered.length))),
+  );
+  return out;
+}
+
 async function replayShared(split: Split) {
   const connection = recording.connections[0]!;
   const chunks = connection.inbound.map(
     (b) => new Uint8Array(Buffer.from(b, "base64")),
   );
-  const bytes = new Uint8Array(Buffer.concat(chunks));
+  const bytes = withoutDocReads(new Uint8Array(Buffer.concat(chunks)));
   const frames = framesOf(bytes);
   const boundaries: number[] = [];
   let edge = 0;
@@ -343,12 +360,14 @@ async function replayShared(split: Split) {
     (await runtime.operations.listTerminals()).panes!.find(
       (row) => row.pane_id === address,
     )!;
-  const settle = () => Bun.sleep(2);
+  /** The in-memory streams deliver on microtasks: a macrotask turn runs them all. */
+  const flushTasks = () =>
+    new Promise<void>((resolve) => setImmediate(resolve));
   return {
     calls,
     alerts,
     pane,
-    settle,
+    flushTasks,
     through,
     rest: () => release(bytes.byteLength),
     share: (
@@ -371,7 +390,7 @@ describe("recorded: seen and favourite with herdr-core 0.1.20", () => {
       try {
         // The agent works, then finishes turn 1 while nobody looks: done.
         r.through((f) => f.seq === 4);
-        await r.settle();
+        await r.flushTasks();
         expect((await r.pane("t1")).agent_status).toBe("done");
         expect(r.alerts).toEqual([{ address: "t1", kind: "completed" }]);
         r.through((f) => f.seq === 5);
@@ -381,7 +400,7 @@ describe("recorded: seen and favourite with herdr-core 0.1.20", () => {
           await r.share("t1", (record) => seenToShare(record, 1, null)),
         ).toBe("written");
         r.through((f) => f.seq === 6);
-        await r.settle();
+        await r.flushTasks();
         expect(await r.pane("t1")).toMatchObject({
           agent_status: "idle",
           turn: 1,
@@ -394,13 +413,13 @@ describe("recorded: seen and favourite with herdr-core 0.1.20", () => {
 
         // The other client marks it unread, then pins it: World follows.
         r.through((f) => f.seq === 7);
-        await r.settle();
+        await r.flushTasks();
         expect(await r.pane("t1")).toMatchObject({
           agent_status: "done",
           seen_turn: 0,
         });
         r.through((f) => f.seq === 8);
-        await r.settle();
+        await r.flushTasks();
         expect((await r.pane("t1")).favourite).toBe(true);
 
         // World unpins it: the label goes, the other labels stay.
@@ -408,13 +427,13 @@ describe("recorded: seen and favourite with herdr-core 0.1.20", () => {
           await r.share("t1", (record) => favouriteToShare(record, false)),
         ).toBe("written");
         r.through((f) => f.seq === 9);
-        await r.settle();
+        await r.flushTasks();
         expect((await r.pane("t1")).favourite).toBeUndefined();
         expect((await r.pane("t1")).agent_status).toBe("done");
 
         // A second agent stops to ask: one push, as needing you.
         r.rest();
-        await r.settle();
+        await r.flushTasks();
         expect(r.alerts).toEqual([
           { address: "t1", kind: "completed" },
           { address: "t2", kind: "blocked" },

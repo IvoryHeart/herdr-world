@@ -53,11 +53,12 @@ update changes tool semantics or models, take ownership of its failing gate;
 automation does not weaken verification or approve/merge a PR.
 
 Behavioral verification CI uses Node 24.19.0 and Eclipse Temurin JDK
-21.0.13+9 (Linux x64). The shards and aggregate install that exact Java build
+21.0.13+9 (Linux x64). The model shards install that exact Java build
 through a commit-pinned `actions/setup-java`, reusing its runner tool cache when
 available. They do not select the runner image's preinstalled Java. Use the same
-build locally to reproduce CI tool identities; aggregation rejects differing
-tool identities, including Java patch versions.
+build locally to reproduce CI tool identities. Delivery checks aggregates the
+retained manifests without installing Node, Java or the checker; it still rejects
+differing tool identities, including Java patch versions.
 
 ## Validation
 
@@ -78,8 +79,24 @@ assets required by server typechecks and process tests.
 
 `test:quick` excludes only `{uiScale,mobileTerminal,filePreviewNavigation,TerminalThemeDialog,VisualPreview,ThemedSelect,ThemedSelect.browser,HerdrSetupCard}.test.ts`; it includes other browser and integration tests.
 All required PR checks run on Linux, including native input changes. Main reports existing PR evidence without heavy checks. Release tags build/test/seal native bytes; nightly native checks remain advisory.
+CI units use four timed shards with four files running at once and unchanged case concurrency.
+Only the shard selecting build consumers builds process-test assets. Scheduling
+changes require twenty paired serial/parallel controls; see [unit evidence](docs/ci-pipelines.md#non-browser-units).
 
 Tests sit beside their source. `bun scripts/affected.ts origin/main` lists branch impact.
+
+`bun run verification:gate` runs every maintained Quint case unfiltered; the
+explicit `check:delivery` includes the same gate. Like CI, it reuses a model's
+last passing result while the model's content key (model, adapter, covered code
+and tools) is unchanged, and reruns that model in full when anything in it
+changes; `HERDR_VERIFICATION_FRESH=1` runs every model. Its local outer deadline is
+60 minutes, with up to four isolated workers capped by available CPUs. This
+allows the recorded workload to finish even serially at the measured slower
+runner speed. Each case still has a 15-minute deadline, as does the CI command's
+separate outer cancellation timer. Model bounds, replay and controls retain their
+limits. See the
+[verification policy](verification/README.md#candidate-commands-and-promotion)
+for the timing rationale and evidence requirements.
 
 Tests launched with `bun run test`, the local gates and CI receive a fresh
 HOME, XDG config/cache/data/state/runtime directories and World data directory
@@ -129,6 +146,10 @@ pushed ref for privacy. Description, changelog, source coverage, size, dead-code
 unit and behavioral policies run in CI. Before handoff, validate the exact PR body
 with `bun run check:pr-body <file> <base-ref>`. Non-documentation PRs retain the two
 impact lines and independent review; neither policy runs inside pre-push.
+The event-based description check waives only those two lines when GitHub's
+event sender and PR author both have login `dependabot[bot]` and type `Bot`.
+Title/body claims grant no exception. Source coverage, spec-edit policy, privacy,
+file-based test selection and independent review still apply.
 
 ### Privacy before publication
 
@@ -159,10 +180,19 @@ on the exact `users.noreply.github.com` domain, so bot signoffs and human coauth
 pass. This exception permits only those email values; all other privacy rules
 still apply, including Claude coauthor detection. Added file content retains its
 existing email policy.
+For verified Dependabot events, metadata permits only the exact `support` mailbox
+at `github.com` and `49699333+dependabot[bot]` at `users.noreply.github.com`.
+These are the standard signoff and coauthor identities, listed in
+`scripts/privacy-allowlist.ts`; other mailboxes and lookalike domains fail.
+This does not exempt generated dependency licenses: new copyright addresses
+still require their own attribution review.
 A missing or rewritten previous push head falls back to `origin/main`
 (or all history if main is unavailable); an unavailable requested head fails.
-Branch pushes exclude published main history. Merge commits scan lines absent
-from every parent, so syncing main does not reattribute published content.
+Branch pushes and PR events exclude published main history, including when a
+queued PR event names a base from before the candidate synced main. The PR's
+own commits and title/description remain scanned; without `origin/main`, the
+event's exact base remains the boundary. Merge commits scan lines absent from
+every parent, so syncing main does not reattribute published content.
 Renames scan their added content; binary blobs, existing unchanged lines and
 deletions are outside the text scan.
 
@@ -230,9 +260,15 @@ only for a specific question while developing.
 units against a base. It is available during local development, separate from the
 format/privacy push hook. CI owns browser, behavioral and native acceptance.
 For stacked PRs, pass the actual target as the base to `check:pr-body` and
-`check:size`; CI supplies its immutable base SHA. An unrelated file shrinking
+`check:size`; PR CI supplies the immutable merge checkout's first parent, since
+event metadata can retain a former stacked base after retargeting. Merge-queue
+checks use the queue's immutable base SHA. An unrelated file shrinking
 only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
+Validation scope checks merge history and size before heavy CI fan-out. Unit
+scheduling changes add twenty paired serial/parallel runs once over selected
+deterministic boundaries; every ordinary unit shard still runs once. Full-pool
+stress is an explicit manual CI dispatch, outside blocking PR feedback.
 
 Main reuses a passing full or scoped PR result only for an identical tested tree;
 otherwise it keeps a red metadata result without starting another suite. Native
@@ -254,10 +290,10 @@ full unit inventory locally and full CI gate, even when that input is absent fro
 
 | Suite | PR selection | Full execution |
 | --- | --- | --- |
-| Non-browser tests | Tests reaching changed inputs | All tests, across two CI runners |
-| Behavioral verification | Model/tooling/OpenSpec inputs or model-backed coverage owners; model-free owners run the cheap coverage inventory check | All accepted models, across three CI groups balanced by measured work |
+| Non-browser tests | Tests reaching changed inputs | All tests, across four CI runners |
+| Behavioral verification | Model/tooling/OpenSpec inputs or model-backed coverage owners; model-free owners run the cheap coverage inventory check | All accepted models, across four CI groups balanced by measured work |
 | World browser tests | Nearest consumer suites in the import graph; World runtime paths add the dense end-to-end suites (production and concurrent contexts, terminal handoff) | All six World shards |
-| Web browser tests | Affected registered browser suites | All suites, across two runners |
+| Web browser shards | Affected registered browser suites | All suites, on unit runners 1 and 2 after their unit tests |
 | Native installation | None; PRs run Linux checks | Tags and advisory nightly |
 | Release walk | None; runs with release acceptance | Exact tagged/nightly package, real TUI/core and signed-out Claude/Codex on Linux/macOS |
 
@@ -290,8 +326,11 @@ local lane; platform acceptance and enforced CI accounting remain separate.
 
 CI verification groups are partial evidence. The aggregate requires every accepted
 model exactly once, the current complete source inventory/revision, matching tool
-identities and successful resource accounting for all three groups. Each runner
-retains the 4 GiB/no-swap/two-CPU limit and its OOM/cancellation controls. The
+identities and successful resource accounting for every group, including every IDE/core check part. Model CI uses
+the owner-approved four-CPU quota and four TLC workers (2026-11-26), retaining
+the 4 GiB/no-swap limit and all OOM/cancellation controls. Other lanes keep
+their existing CPU limits. Main independently saves complete per-model evidence;
+PRs reuse it only for identical model input closures and pinned tool identities. The
 bounded payload has a sibling supervisor in the delegated service subtree, so
 even a payload-wide OOM kill preserves exit reporting and resource accounting.
 The supervisor is outside the payload's memory limit and measured peak; the
@@ -383,9 +422,9 @@ parser, adapter, timeout and cleanup errors must fail the run.
 For modeled changes, run `bun run verification:setup`, then
 `bun run verification:typecheck` and `bun run verification:check`. Focused
 `bun quint/run.ts --case <model>` runs help iteration but do not replace
-the complete required run. The canonical command uses two isolated case workers
-by default, as configured in `tools/quint/execution.json`, and requires complete
-source-consistent aggregate evidence. The Behavioral verification
+the complete required run. The canonical command uses up to four isolated case
+workers, capped by available CPUs as configured in `tools/quint/execution.json`,
+and requires complete source-consistent aggregate evidence. The Behavioral verification
 workflow runs all models without case filtering and is a protected Delivery
 checks dependency whenever the shared scope selects it. Verification inputs,
 contract owners and full changes require all accepted models; the agent-tooling
@@ -597,6 +636,13 @@ raise needed. Trim the feature or request a separate owner-approved PR changing
 only the budget data and its reason history before merging; feature PRs must
 not edit the budget or `scripts/check-web-assets.mjs`. Lowering the budget needs
 no raise approval. Per-file, help-picture and startup limits stay unchanged.
+The startup limits count what opening `/town` loads: the entry, the World app
+chunk and the Town view, each JavaScript file once. The same check fails when
+the startup load includes xterm, when unused Shiki or Pierre themes or Shiki's
+JavaScript regex engine are shipped, or when a common grammar (JavaScript, CSS,
+Markdown, shell, SQL, C, Java) loses its own chunk. To see what a build ships,
+`bun scripts/web-bundle-report.ts` builds into a temporary folder and prints the
+largest files, packages, app folders and views; it writes nothing to the tree.
 
 Source files may not regrow. `bun run check:size` (part of `check` and the
 static lane) allows at most 1000 lines per non-test source file; larger files are

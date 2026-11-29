@@ -163,10 +163,6 @@ test("repository completed changes archive past the legacy already-synced baseli
     git("init", "-q");
     git("config", "user.name", "Example");
     git("config", "user.email", "example@example.invalid");
-    git("add", ".");
-    git("commit", "-qm", "Merged baseline");
-    const result = archiveChanges(root);
-    expect(result.stopped).toBeUndefined();
     const completed = [
       ...new Bun.Glob("openspec/changes/*/tasks.md").scanSync({
         cwd: join(import.meta.dir, ".."),
@@ -178,6 +174,38 @@ test("repository completed changes archive past the legacy already-synced baseli
       })
       .map((p) => p.split("/")[2])
       .sort();
+    // A single baseline commit gives every delta the same merge date. Its
+    // alphabetical order can apply a later MODIFIED block before an earlier
+    // one, making the CLI correctly refuse to discard the newer scenarios.
+    git("add", ".");
+    if (completed.length)
+      git(
+        "rm",
+        "--cached",
+        "-qr",
+        "--",
+        ...completed.map((name) => `openspec/changes/${name}`),
+      );
+    git("commit", "-qm", "Current specs and incomplete changes");
+    for (const name of completed) {
+      const path = `openspec/changes/${name}`;
+      const mergedAt = execFileSync(
+        "git",
+        ["log", "--first-parent", "--reverse", "--format=%ct", "--", path],
+        { cwd: join(import.meta.dir, ".."), encoding: "utf8" },
+      )
+        .trim()
+        .split("\n")[0];
+      expect(mergedAt).toMatch(/^\d+$/);
+      git("add", "--", path);
+      execFileSync("git", ["commit", "-qm", name], {
+        cwd: root,
+        stdio: "pipe",
+        env: { ...process.env, GIT_COMMITTER_DATE: `${mergedAt} +0000` },
+      });
+    }
+    const result = archiveChanges(root);
+    expect(result.stopped).toBeUndefined();
     expect(result.archived.sort()).toEqual(completed);
   } finally {
     rmSync(root, { recursive: true, force: true });

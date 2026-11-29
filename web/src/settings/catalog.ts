@@ -1,9 +1,9 @@
 /**
- * Every feature's entries, loaded once (#1035). A feature that adds settings
- * adds one import line here; nothing else in the shell changes.
+ * Every feature's entries, loaded once (#1035). Feature settings arrive
+ * through the generated index; remaining legacy entries are imported below.
  */
 
-import "./catalog/appearance.settings";
+import "../features/index.gen";
 import "../world/town/town.settings";
 import "../world/board/board.settings";
 import "../world/memory/memory.settings";

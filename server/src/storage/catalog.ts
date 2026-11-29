@@ -17,13 +17,19 @@ export type CatalogEntry = {
   code: string;
 };
 
-/** Declarative seam for later feature-owned fact/record kinds; no registration,
- * persistence, migrations, pruning or synchronization happens here.
+/** Declarative seam for feature-owned fact/record kinds; no registration,
+ * persistence, migrations, pruning or synchronization happens here. Each
+ * field names its one owner: `world` for a value World owns, `observed` for a
+ * last-known value World keeps from `source` (a runtime or harness). When a
+ * source takes a field over, this declaration changes once.
  */
 export function declareData<T>(declaration: {
   feature: string;
   name: string;
   kind: "fact" | "record";
+  owner: "world" | "observed";
+  /** Where an observed value comes from. */
+  source?: string;
   validate(body: unknown): T;
   limit: number | null;
   lifetime: "clear" | "drop" | "needs-home" | "native";
@@ -40,9 +46,9 @@ export function declareData<T>(declaration: {
  */
 const rows = `
 world.sqlite|ledger_meta|Question/result revision and replay floor|questions|singleton|source|1|server/src/storage/world-schema.ts
-world.sqlite|asks|Questions and saved answers|questions|id|source|500 open; 20 per verified terminal|server/src/storage/world-schema.ts
-world.sqlite|results|Agent task results|results|id|source|1000|server/src/storage/world-schema.ts
-world.sqlite|ledger_changes|Legacy ledger change records|questions|id|source|2000|server/src/storage/world-schema.ts
+world.sqlite|asks|Questions and saved answers; actor pane/tab/room captured at creation|questions|id|source|500 open; 20 per verified terminal|server/src/storage/world-schema.ts
+world.sqlite|results|Agent task results; actor pane/tab/room captured at creation|results|id|source|1000|server/src/storage/world-schema.ts
+world.sqlite|ledger_changes|Ledger change records, including World command records (room and setting changes); actor pane/tab/room captured at creation|questions|id|source|2000|server/src/storage/world-schema.ts
 world.sqlite|outbox|Durable external-effect intents and recovery evidence|effects|id; unique kind + record_id|source|record lifetime; bounded admission|server/src/storage/world-schema.ts
 world.sqlite|answer_attempts|Answer delivery attempts|effects|intent_id + attempt|source|intent lifetime|server/src/storage/world-schema.ts
 world.sqlite|effect_decisions|Owner effect decisions|effects|seq|source|intent lifetime|server/src/storage/world-schema.ts
@@ -50,7 +56,9 @@ world.sqlite|replay_changes|Ordered reconnect replay window|effects|seq|derived|
 world.sqlite|sqlite_sequence|SQLite AUTOINCREMENT high-water marks|storage|name|derived|one per AUTOINCREMENT table|server/src/storage/world-schema.ts
 world.sqlite|imports|Completed legacy imports|storage|name|source|none — user decides|server/src/storage/world-schema.ts
 world.sqlite|world_ids|Issued identities, never reused|identity|id|source|none — user decides|server/src/storage/world-ids.ts
-world.sqlite|world_bindings|Evidence-backed World/runtime identity links|identity|id; record_id + slot|source|none — user decides|server/src/storage/world-bindings.ts
+world.sqlite|world_bindings|Evidence-backed World/runtime identity links, including each agent's seat|identity|id; record_id + slot|source|none — user decides|server/src/storage/world-bindings.ts
+world.sqlite|entities|One row per World agent; ended_at marks the end, the row stays|agents|id (World ID, a-…)|source|none — never trimmed; the user decides|server/src/storage/agent-store.ts
+world.sqlite|facts|Agent fields, one row per field and item; each field's one owner is declared with declareData (agentFields)|agents|entity_id + field + item|source|4096 bytes per value; none — never trimmed|server/src/storage/agent-store.ts
 world.sqlite|world_binding_legacy|Legacy Board capture identity mapping|identity|key|source|none — user decides|server/src/storage/legacy-bindings.ts
 world.sqlite|world_binding_sync|Legacy Board binding synchronization marker|identity|singleton|source|1|server/src/storage/legacy-bindings.ts
 world.sqlite|board_meta|Board revision and optional family flags|board|singleton|source|1|server/src/storage/world-board.ts
@@ -59,9 +67,9 @@ world.sqlite|board_strings|Connections between cards|board|key (string id)|sourc
 world.sqlite|board_shapes|Canvas drawings|board|key (shape id)|source|BOARD_SHAPE_LIMITS|server/src/storage/world-board.ts
 world.sqlite|board_elements|Canvas source links, images and text|board|key (element id)|source|BOARD_ELEMENT_LIMITS|server/src/storage/world-board.ts
 world.sqlite|board_anchors board_offsets board_pinned board_folded|Canvas placement, pins and folds|board|key (native card/connection)|source|BOARD_LIMITS layout; 2000000-byte document|server/src/storage/world-board.ts
-world.sqlite|board_colors|Host/workspace/tab colours|appearance|key (native card/host)|source|BOARD_LIMITS layout|server/src/storage/world-board.ts
-world.sqlite|board_appearance|Captured terminal appearance|appearance|key (connection + kind + native id)|source|BOARD_LIMITS appearance|server/src/storage/world-board.ts
-world.sqlite|board_desk_pins|Town pinned desks|town|key (tab)|source|BOARD_LIMITS layout|server/src/storage/world-board.ts
+world.sqlite|board_colors|Host/workspace/tab colours; a closed tab's row stays hidden under ["closed", revision, key]|appearance|key (native card/host)|source|BOARD_LIMITS layout (closed rows outside it; never trimmed)|server/src/storage/world-board.ts
+world.sqlite|board_appearance|Captured terminal appearance; a gone terminal's row stays hidden under ["closed", revision, key]|appearance|key (connection + kind + native id)|source|BOARD_LIMITS appearance (closed rows outside it; never trimmed)|server/src/storage/world-board.ts
+world.sqlite|board_desk_pins|Town pinned desks; a closed tab's pin stays hidden under ["closed", revision, key]|town|key (tab)|source|BOARD_LIMITS layout (closed rows outside it; never trimmed)|server/src/storage/world-board.ts
 world.sqlite|board_room_pins|Town room spots|town|key (workspace)|source|BOARD_LIMITS layout|server/src/storage/world-board.ts
 world.sqlite|board_interest board_group_interest|Agent/group mute and focus|interest|key (terminal/group)|source|BOARD_LIMITS interest|server/src/storage/world-board.ts
 world.sqlite|board_spawns|Retained parent/child spawn captures|groups|key (position)|source|RELATION_LIMITS|server/src/storage/world-board.ts
@@ -106,6 +114,7 @@ file|assistant/durable/*/execution.sqlite assistant/durable/*/execution.sqlite-*
 file|*.sqlite-import.bak *.runtime-status-import.bak world.sqlite.v*.bak|Exact import backups and pre-upgrade VACUUM INTO snapshots|storage|content hash / schema version + snapshot id|source|none — user decides|server/src/storage/world-schema.ts
 file|agent-profiles.json.before-terminal-settings connections.json.bak-*|Retained manual/upgrade configuration backups|storage|original file + backup suffix|source|none — user decides|server/src/config/data-paths.ts
 file|<config>/integrations/*.disabled herdr-world.env|Integration opt-outs and installed service environment|installation|integration id / environment key|source|none — user decides|server/src/cli/integration-preferences.ts
+browser|herdr_world_auth_* herdr_world_auth|Signed login session cookie, one per World; the legacy shared name is read once and moved|auth|host + digest of session-secret.json; signed by it|source|one per World; 30-day Max-Age; a login clears expired World cookies and keeps 48 live other ones, least recently set go first|server/src/http/auth.ts
 browser|agentChatVimKeys|Vim editing preference for agent chats|pane-chat|World origin + browser profile|source|one boolean; browser quota|web/src/composerVim.ts
 browser|paneViewDefault|Default terminal or chat presentation|pane-chat|World origin + browser profile|source|one terminal/chat value|web/src/paneView.ts
 browser|paneViews|Remembered explicit terminal or chat choices|pane-chat|World origin + browser profile + connection id + pane id|source|200 most recent choices; existing presentation preference limit|web/src/paneView.ts
@@ -115,7 +124,7 @@ browser|workspacePins.v1 agentOrder.v1 agentListPreferences.v1 agentListScope wo
 browser|agentLaunchCommand.v1:*|Per-agent-kind launch commands|profiles|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|source|one value per key; browser quota|web/src/agentLauncher.ts
 browser|customTerminalThemes.v1 terminalThemeSelection.v1|Custom themes and theme selection|appearance|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|source|one value per key; browser quota|web/src/terminalThemes.ts
 browser|officePreferences:v1|Town behavior, quiet time and presentation settings|town|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|source|one value per key; browser quota|web/src/world/officePreferences.ts
-browser|townReception.v1 runtimeGrouping.v1 keyboardShortcuts.v1 keyboardShortcuts.pending.v1 keyboardShortcuts.serverSeen.v1|Roaming preference caches and pending shortcut edits|settings|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|cache|one value per key; browser quota|web/src/shortcutPreferences.ts web/src/world/town/townReceptionSetting.ts web/src/world/runtimeGrouping.ts
+browser|townReception.v1 keyboardShortcuts.v1 keyboardShortcuts.pending.v1 keyboardShortcuts.serverSeen.v1|Roaming preference caches and pending shortcut edits|settings|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|cache|one value per key; browser quota|web/src/shortcutPreferences.ts web/src/world/town/townReceptionSetting.ts
 browser|taskNotificationPreferences taskNotificationsEnabled taskNotificationTransport chimeDevice|Device notification preferences and sound opt-in|notifications|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|source|one value per key; browser quota|web/src/store/notifications.ts web/src/chimes/chimeCenter.ts
 browser|herdr-world.board.unsaved:* workspaceAnnotations:v1:*|Unsent note/comment drafts|drafts|World origin + browser profile (+ tab for sessionStorage); connection/resource suffix where shown|source|browser quota; annotations: 200 per scope|web/src/world/board/boardDrafts.ts web/src/annotations.ts
 browser|focusChimed focusRecapDismissed|Last chimed and dismissed focus session|focus|World origin + browser profile; session id|source|one session id per key; browser quota|web/src/world/focus.ts
@@ -141,6 +150,7 @@ memory|server/src/world/agent-activity-cache.ts#AgentActivityCache server/src/wo
 memory|server/src/world/apartment-census.ts#ApartmentCensus server/src/world/apartments.ts#WorldApartments|Harness census and live retirement observations|apartments|connection + generation + session|cache|apartment census bounds; active hosts|server/src/world/apartment-census.ts server/src/world/apartments.ts
 memory|server/src/world/bin.ts#WorldBinRegistry|Reversible Bin holding (each entry's Town drop stop as a building corner), bus schedule and recent outcomes|bin|service epoch + entry id|source|64 entries; 12 outcomes; lost on service restart|server/src/world/bin.ts
 memory|server/src/world/board-store.ts#BoardStore server/src/world/persistent-terminal-marks.ts#PersistentTerminalMarks server/src/world/world-ledger.ts#WorldLedger|Acknowledged Board, ledger and mark read state (legacy standalone ports can own JSON)|storage|document revision / record id|cache|same limits as durable families|server/src/world/board-store.ts server/src/world/persistent-terminal-marks.ts server/src/world/world-ledger.ts
+memory|server/src/world/commands.ts#WorldCommands|World commands in progress and recently settled outcomes (each also recorded in ledger_changes)|world-model|command id|cache|64 published; settled outcomes 60 seconds|server/src/world/commands.ts
 memory|server/src/world/desk-state.ts#WorldDeskRegistry server/src/world/watchlist.ts#WorldWatchlistRegistry|Current Desk/watchlist projections of durable captures and runtime observations|desk|connection + generation + terminal + occupant|derived|500 Desk history; 128 watches; 768 KiB|server/src/world/desk-state.ts server/src/world/watchlist.ts
 memory|server/src/world/desk-read-queues.ts#DeskReadQueues server/src/world/desk-watches.ts#DeskWatches server/src/world/focused-acquisition.ts#FocusedAcquisition web/src/world/handoffs.ts#DeskReadQueues|View subscriptions, focused acquisition holds and pending reads|desk|socket + qualified terminal + read kind|source|16 screens / 40 receipts; 64 focused owners per client; subscription lifetime|server/src/world/desk-read-queues.ts server/src/world/desk-watches.ts server/src/world/focused-acquisition.ts web/src/world/handoffs.ts
 memory|server/src/world/field-claims.ts#FieldClaims|Source-owned claims; silence does not retract|identity|source + field|source|one claim per source/channel|server/src/world/field-claims.ts

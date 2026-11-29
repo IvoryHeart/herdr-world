@@ -1,9 +1,11 @@
+import { clock } from "../../clock";
 import { bridge } from "../../api";
 import type {
   AgentAddress,
   AgentMoveOutcome,
 } from "../../../../shared/agentMove";
 import { tabCardKey } from "../../../../shared/terminalColor";
+import { moveBoardRefuses } from "../moveBoardRefuses";
 import type { BoardTab, BoardWorkspace } from "../board/boardModel";
 import type { OfficeDesk } from "../herdrOfficeProjection";
 import { canHandoffDesk } from "./townMoveEligibility";
@@ -71,13 +73,13 @@ const bridgeLink: MoveLink = {
   back: (waitMs) =>
     new Promise((done) => {
       let stop = () => {};
-      const timer = setTimeout(() => {
+      const timer = clock.setTimeout(() => {
         stop();
         done(false);
       }, waitMs);
       stop = bridge.onStatus((status) => {
         if (status !== "connected") return;
-        clearTimeout(timer);
+        clock.clearTimeout(timer);
         queueMicrotask(() => stop());
         done(true);
       });
@@ -122,6 +124,7 @@ export async function requestAgentHandoff(
         workspace_id: room.workspaceRef.nativeId,
       },
       ...(fresh ? { fresh: true } : {}),
+      ...(moveBoardRefuses() ? { test_board_refuses: true } : {}),
       move_id: moveId(),
     };
     // The move runs on in the service when the page's socket closes (a slow
@@ -159,6 +162,8 @@ export async function requestAgentHandoff(
         status: "moved",
         tab_id: result.target.tab_id,
         workspace_id: result.target.workspace_id,
+        // What stayed behind (its desk details), in the service's words.
+        ...(result.message ? { message: result.message } : {}),
       }
     : result.status === "uncertain"
       ? {

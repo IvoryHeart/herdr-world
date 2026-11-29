@@ -18,8 +18,9 @@ uncertain outcomes release them while preserving delayed validation/authority.
 Forbidden: optimistic publication, partial records/bindings, lost independent
 edits, weakened runtime guards, stale-note overwrite, undo over a newer edit,
 replayed import, overwritten backup, resurrected deleted notes, late writes after
-close or database reopen from a closed read. Layout positions/pins/folds and
-workspace/host colours must not create bindings or change native-reuse policy.
+close or database reopen from a closed read. Layout positions/folds,
+workspace/host colours and pins without a witnessed tab target create no bindings.
+Witnessed desk pins keep their own capture under the declared close policy.
 Runtime claims, configuration and secrets must not become Board records.
 
 ## Registered element references
@@ -41,6 +42,13 @@ no new external effect or recovery state machine.
   damage still refuses. This is a single startup transaction; the finite schema
   layouts and before/after-failure SQLite checks cover recovery without a new
   concurrency model.
+- The same schema-upgrade consumer starts from a pre-agent SQLite Board with
+  appearance/colour bindings and an unbound desk pin, with and without colour.
+  An unrelated note edit fills the missing persisted capture atomically even
+  though the document's capture signatures match. A SQL refusal rolls that
+  repair back; repeated edits and startup preserve all existing binding IDs and
+  witnesses. These finite missing/present and refusal/retry cases use the real
+  writer and require the full verification gate; no new identity path is added.
 - `storage/board-elements.test.ts` checks old-schema migration, mixed native/element
   atomic rollback/reopen, independent order permutations, per-element conflicts
   and delete/recreate stale-edit refusal. `rpc/board-elements.test.ts` checks

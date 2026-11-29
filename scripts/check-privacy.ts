@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { isDependabotPullRequest } from "./dependabot-event";
 import {
+  dependabotMetadataEmails,
   publishedAttributionFile,
   reviewedAttributionEmails,
   reviewedHistoricalPrivacyFinding,
@@ -33,7 +35,7 @@ export type PrivacyFinding = {
 function emailMatches(line: string) {
   return [
     ...line.matchAll(
-      /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})\b/gi,
+      /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+(?:\[[a-z0-9-]+\])?@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})\b/gi,
     ),
   ].filter(
     (match) =>
@@ -128,16 +130,18 @@ export function privacyRules(
 export function scanPrivacyText(
   text: string,
   source: string,
+  dependabot = false,
 ): PrivacyFinding[] {
   return text.split(/\r?\n/).flatMap((line, index) => {
     // GitHub publishes these identities in bot signoffs and human coauthors.
     // Permit only the email value in metadata; all other rules still apply.
     const publicEmails = new Set(
       emailMatches(line)
-        .filter(
-          (match) =>
-            match[0].toLowerCase() === ["support", "github.com"].join("@") ||
-            match[1].toLowerCase() === "users.noreply.github.com",
+        .filter((match) =>
+          dependabot
+            ? dependabotMetadataEmails.has(match[0].toLowerCase())
+            : match[0].toLowerCase() === ["support", "github.com"].join("@") ||
+              match[1].toLowerCase() === "users.noreply.github.com",
         )
         .map((match) => match[0].toLowerCase()),
     );
@@ -217,12 +221,53 @@ function addedLines(diff: string): Map<number, string> {
   return lines;
 }
 
+/** One Git read per parent, including binary entries and literal unusual paths. */
+function parentAdditions(cwd: string, parent: string, commit: string) {
+  const diff = git(cwd, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--numstat",
+    "-z",
+    "--patch",
+    "--unified=0",
+    parent,
+    commit,
+    "--",
+  ]);
+  if (!diff) return new Map<string, Map<number, string>>();
+  const boundary = diff.indexOf("\0\0");
+  if (boundary < 0) throw new Error("Privacy diff has no path inventory");
+  // Numstat's NUL-delimited paths are literal, unlike quoted patch headers.
+  const files = diff
+    .slice(0, boundary)
+    .split("\0")
+    .map((entry) => {
+      const name = /^[\d-]+\t[\d-]+\t([\s\S]*)$/.exec(entry)?.[1];
+      if (name === undefined)
+        throw new Error("Privacy diff has an invalid path");
+      return name;
+    });
+  const patches = diff
+    .slice(boundary + 2)
+    .split(/^diff --git /m)
+    .slice(1);
+  if (files.length !== patches.length)
+    throw new Error("Privacy diff path/patch inventory mismatch");
+  return new Map(
+    files.map((file, index) => [file, addedLines(patches[index]!)]),
+  );
+}
+
 /** Scan full messages and additions absent from every parent of each introduced commit.
  * A net tree diff would miss a leak deleted later in the very same push. */
 export function scanPrivacyRange(
   cwd: string,
   base: string | string[] | null,
   head: string,
+  dependabot = false,
 ): PrivacyFinding[] {
   const after = commitId(cwd, head);
   const before = (Array.isArray(base) ? base : base === null ? [] : [base]).map(
@@ -255,6 +300,7 @@ export function scanPrivacyRange(
     for (const finding of scanPrivacyText(
       git(cwd, ["show", "--no-patch", "--format=%B", commit]),
       "commit message",
+      dependabot,
     ))
       findings.push({ ...finding, commit });
     const parents = git(cwd, ["rev-list", "--parents", "-n", "1", commit])
@@ -262,44 +308,21 @@ export function scanPrivacyRange(
       .split(" ")
       .slice(1);
     if (!parents.length) parents.push(emptyTree);
-    const diffArgs = [
-      "diff",
-      "--no-color",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-    ];
-    const files = git(cwd, [
-      ...diffArgs,
-      parents[0],
-      commit,
-      "--name-only",
-      "-z",
-      "--",
-    ])
-      .split("\0")
-      .filter(Boolean);
-    for (const file of files) {
-      let additions: Map<number, string> | undefined;
-      for (const parent of parents) {
-        // Let Git identify binary blobs; never force their bytes into text.
-        const lines = addedLines(
-          git(cwd, [...diffArgs, parent, commit, "--unified=0", "--", file]),
-        );
-        if (!additions) additions = lines;
-        else
-          for (const line of additions.keys())
-            if (!lines.has(line)) additions.delete(line);
-        if (!additions.size) break;
-      }
-      for (const [line, text] of additions ?? [])
+    const [first, ...others] = parents.map((parent) =>
+      parentAdditions(cwd, parent, commit),
+    );
+    for (const [file, additions] of first!) {
+      // Merge additions must be absent from every parent, as before.
+      for (const other of others)
+        for (const line of additions.keys())
+          if (!other.get(file)?.has(line)) additions.delete(line);
+      for (const [line, text] of additions)
         for (const rule of privacyRules(
           text,
           file === publishedAttributionFile ? publishedEmails : undefined,
           syntheticWorldPasswordBindings.get(file),
         ))
           if (
-            (file !== publishedAttributionFile || rule !== "email") &&
             !reviewedHistoricalPrivacyFinding(
               commit,
               git(cwd, ["rev-parse", `${commit}:${file}`]).trim(),
@@ -335,7 +358,11 @@ function pushBaseline(cwd: string, before: string, after: string): string[] {
   return main ? [main] : [];
 }
 type PrivacyRange = [string | string[] | null, string];
-type PrivacyRequest = { ranges: PrivacyRange[]; findings?: PrivacyFinding[] };
+type PrivacyRequest = {
+  ranges: PrivacyRange[];
+  findings?: PrivacyFinding[];
+  dependabot?: boolean;
+};
 /** Pre-push scans the intended description (`HERDR_WORLD_PR_BODY`) or the
  * existing PR's, plus the existing title. With no PR or no `gh` access there is
  * nothing remote to scan; Privacy CI rescans metadata on every PR event. */
@@ -366,19 +393,34 @@ function request(cwd: string, args: string[]): PrivacyRequest {
     return { ranges: [[args[1], args[2]]] };
   if (args[0] === "--event" && args.length === 2) {
     const event = JSON.parse(readFileSync(args[1], "utf8"));
-    if (event.pull_request)
+    const dependabot = isDependabotPullRequest(event);
+    if (event.pull_request) {
+      // Queued events can name an old base after the candidate syncs main.
+      // Published main history is not introduced by this PR.
+      const base = exactSha(event.pull_request.base?.sha);
+      const main = mainBaseline(cwd);
       return {
+        dependabot,
         ranges: [
           [
-            exactSha(event.pull_request.base?.sha),
+            [base, ...(main ? [main] : [])],
             exactSha(event.pull_request.head?.sha),
           ],
         ],
         findings: [
-          ...scanPrivacyText(event.pull_request.title ?? "", "PR title"),
-          ...scanPrivacyText(event.pull_request.body ?? "", "PR body"),
+          ...scanPrivacyText(
+            event.pull_request.title ?? "",
+            "PR title",
+            dependabot,
+          ),
+          ...scanPrivacyText(
+            event.pull_request.body ?? "",
+            "PR body",
+            dependabot,
+          ),
         ],
       };
+    }
     const after = exactSha(event.after);
     const before = exactSha(event.before);
     return {
@@ -409,7 +451,7 @@ if (import.meta.main) {
     const input = request(cwd, process.argv.slice(2));
     const findings = input.findings ?? [];
     for (const [base, head] of input.ranges)
-      findings.push(...scanPrivacyRange(cwd, base, head));
+      findings.push(...scanPrivacyRange(cwd, base, head, input.dependabot));
     for (const finding of findings)
       console.error(formatPrivacyFinding(finding));
     if (findings.length) {

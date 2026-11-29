@@ -1,7 +1,9 @@
+import { CORE_MOVE_REFUSAL } from "../herdr-core/town-move";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { boardRefusingRehome } from "../rpc/agent-move";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import {
   moveAgentAcross,
@@ -461,7 +463,7 @@ test("every start, recheck, close and cleanup outcome leaves one owner of the de
           const desk =
             ops.filter((op) => op.op === "agent.rehome").at(-1)?.to
               .connection_id ?? "tui";
-          const message = "message" in result ? result.message : "";
+          const message = ("message" in result && result.message) || "";
           if (result.status === "moved") {
             expect([label, original, copy, desk]).toEqual([
               label,
@@ -495,7 +497,12 @@ describe("closing a herdr-core original (real kill path)", () => {
     const w = await coreWorld();
     worlds.push(w);
     await w.connect();
-    const room = await createCoreRoom(w.lease(), w.topology, "A");
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
     await launchCore(
       w.lease(),
       {
@@ -509,7 +516,7 @@ describe("closing a herdr-core original (real kill path)", () => {
         resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
       },
     );
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {
@@ -536,7 +543,7 @@ describe("closing a herdr-core original (real kill path)", () => {
       die_with_parent: true,
       name: "late",
     });
-    await w.settle();
+    await w.synchronize();
     await expect(
       side.close({ pane_id: "", terminal_id: "t1" }, admitted),
     ).rejects.toThrow("Nothing was ended.");
@@ -561,7 +568,12 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
   const w = await coreWorld();
   try {
     await w.connect();
-    const room = await createCoreRoom(w.lease(), w.topology, "A");
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
     await launchCore(
       w.lease(),
       {
@@ -576,7 +588,7 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
       },
     );
     w.fake.status("t1", "idle");
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {
@@ -613,19 +625,29 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
     });
     expect(outcome).toMatchObject({ status: "moved" });
     expect(log[0]).toStartWith("start tui claude --resume session-1");
-    await w.settle();
+    await w.synchronize();
     expect(w.fake.terminal("t1")!.state).not.toBe("live");
   } finally {
     await w.dispose();
   }
 });
 
-test("a herdr-core desk moved to another core room keeps running, and its Board colour and pin follow the new tab", async () => {
+test("a herdr-core desk moved to another core room is refused with why; it keeps running and its Board colour and pin stay", async () => {
   const w = await coreWorld();
   try {
     await w.connect();
-    const a = await createCoreRoom(w.lease(), w.topology, "A");
-    const b = await createCoreRoom(w.lease(), w.topology, "B");
+    const a = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const b = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "B",
+      "/srv/example/b",
+    );
     await launchCore(
       w.lease(),
       { workspaceId: a.workspace_id, kind: "claude", label: "Ada", text: "" },
@@ -635,7 +657,7 @@ test("a herdr-core desk moved to another core room keeps running, and its Board 
       },
     );
     w.fake.status("t1", "idle");
-    await w.settle();
+    await w.synchronize();
     const initial = emptyBoardDocument();
     const board = new BoardStore({ read: () => initial, commit: () => {} });
     const services = {
@@ -677,20 +699,18 @@ test("a herdr-core desk moved to another core room keeps running, and its Board 
         workspace_id: b.workspace_id,
       },
     });
+    // World can't edit Herdr's shared layout yet, and a relabel is no move.
     expect(outcome).toMatchObject({
-      status: "moved",
-      target: { workspace_id: b.workspace_id, terminal_id: "t1" },
+      status: "refused",
+      message: CORE_MOVE_REFUSAL,
     });
-    const target = (outcome as { target: AgentAddress }).target;
-    expect(target.tab_id).not.toBe(pane.tab_id);
-    expect(target.color_key).not.toBe(key);
-    // Native: nothing started or closed; the same terminal keeps running.
     expect(log).toEqual([]);
-    await w.settle();
+    await w.synchronize();
     expect(w.fake.terminal("t1")!.state).toBe("live");
+    expect(w.fake.calls.some((c) => c.method === "terminal.label")).toBe(false);
     const { layout } = board.get();
-    expect(layout.colors).toEqual({ [target.color_key]: "teal" });
-    expect(Object.keys(layout.desk_pins)).toEqual([target.color_key]);
+    expect(layout.colors).toEqual({ [key]: "teal" });
+    expect(Object.keys(layout.desk_pins)).toEqual([key]);
   } finally {
     await w.dispose();
   }
@@ -707,7 +727,7 @@ test("a core terminal is idle only while its own shell is alone in front", async
       name: "sleep",
       argv: ["/bin/sleep", "3600"],
     });
-    await w.settle();
+    await w.synchronize();
     const services = {
       connectionManager: { has: () => false },
       coreControl: {
@@ -935,6 +955,32 @@ describe("harness semantics (probe 2026-11-23: Claude re-attaches, Codex locks)"
       "start core codex resume session-1 in /synthetic/project",
       "pin core c5",
     ]);
+  });
+
+  test("a Codex move that lands while the Board refuses its desk says the desk details stayed behind", async () => {
+    const { deps, log, ops, pane } = setup();
+    pane.agent = "codex";
+    // The testing switch (?moveBoardRefuses=1) refuses only the rehome: the
+    // spawn links kept before the close still land.
+    const result = await moveAgentAcross(
+      { ...deps, board: boardRefusingRehome(deps.board) },
+      { source, destination },
+    );
+    expect(result).toEqual({
+      status: "moved",
+      target: expect.objectContaining({
+        connection_id: "core",
+        terminal_id: "c5",
+      }),
+      message:
+        "Its desk details stayed behind: the Board refused the change (testing switch). Its colour, pin and links stay on its old desk.",
+    });
+    expect(log).toEqual([
+      "close tui p1 tui-root-only",
+      "start core codex resume session-1 in /synthetic/project",
+      "pin core c5",
+    ]);
+    expect(ops.some((op) => op.op === "agent.rehome")).toBe(false);
   });
 
   test("a Codex copy that fails to start resumes back where it was; when that fails too, the message says how to resume it", async () => {

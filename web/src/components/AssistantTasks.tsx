@@ -1,3 +1,4 @@
+import { createRequestId } from "../requestId";
 import { TaskForm } from "./AssistantTaskForm";
 import { ChevronLeft, LoaderCircle, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -364,7 +365,7 @@ export function AssistantTasks({
           onSave={async (input) => {
             const key = JSON.stringify(input);
             if (editor === "new" && creationRequest.current?.key !== key)
-              creationRequest.current = { key, id: crypto.randomUUID() };
+              creationRequest.current = { key, id: createRequestId() };
             const result = await mutate(
               editor === "edit" ? "update" : "create",
               {

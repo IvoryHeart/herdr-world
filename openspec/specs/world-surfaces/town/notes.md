@@ -29,20 +29,19 @@
 - Saved room spots: existing `room_pins` in `web/src/world/board/boardDocument.ts`; TUI order: `web/src/world/town/townMoves.ts`.
 - `web/src/world/officePreferences.ts`, `web/src/browserStorage.ts`
 - `web/src/world/town/town.settings.tsx`
-- `web/src/world/town/townQuietWork.ts`
-- `web/src/world/town/useTownQuiet.ts`
-- `web/src/world/town/townRendererActors.ts`
-- `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
+- `web/src/world/town/townQuietWork.ts`, `web/src/world/town/useTownQuiet.ts`
+- `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
+- `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card), `web/src/world/town/townRoomPlaque.css` (card scrollbars and overview input only when content overflows), `web/src/world/town/townCardInView.ts` (a room's, overview's or table's card moves inside the Town's visible area, clear of the navigator, top bar and Zen dock via shared `web/src/world/visibleArea.ts`; follows camera, viewport and chrome reveal events, constraining oversized cards to scroll inside the available area, #1392); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
 - `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`
 - Bin and bus: `web/src/world/town/TownBusLayer.tsx` (the next trip's route report, the bus's speed and distance plate), `web/src/world/town/townBus.ts` (`townTourRouteM`, `townBusSign`, metres per pixel; `townBinStopOf`/`townBinStopAt`, the drop stop as a building corner), `web/src/world/town/townBinDrop.ts` and `TownCanvas.tsx` (the stop a drag was dropped on, kept as the bin entry's `stop` in `shared/bin.ts`), `web/src/world/town/townBusDrive.ts` (`townBusTimeline`, `townBusLeft`), `web/src/world/bin/binStore.ts` (`binBusClock`, the countdown labels); tests `townBus.test.ts`, `townBusCountdown.dom.test.ts`, `web/src/world/bin/binStore.test.ts`
 - `server/src/world/observability.ts`
 
 **Tests:**
 
-- `web/src/world/town/TownCanvas.test.ts`, `web/src/world/town/TownCanvas.fold.test.ts`
+- `web/src/world/town/TownCanvas.test.ts`, `web/src/world/town/TownCanvas.fold.test.ts`; `web/src/world/testing/townRenderSurface.test.ts` (native submission, coalescing and disposal); `web/src/world/testing/testClock.test.ts` (timer/task/frame ordering).; `web/src/world/testing/installLightTownRenderer.ts`, `lightTownRenderer.ts`, `lightTownRenderer.test.ts` and `web/src/world/town/townRendererPort.ts`: behaviour-only renderer port, real camera/actors/DOM authority, no pixels or ambient ticker; native rendering suites retain Pixi.; `web/src/world/testing/captureReadinessBrowser.ts`: capture fixtures drive scene time until readiness, retaining native paint, layout and assets; fences include camera/topology/roof settling and discard stale receipts.
 - `web/src/world/town/townLayout.test.ts`; places: `web/src/world/town/townPlaces.test.ts`, `web/src/world/town/townPlaces.browser.ts` (TownCanvas `places` cases); town center ring: `web/src/world/town/townCenterBuildings.dom.test.ts`
 - `web/src/world/town/townReceptionFilter.test.ts`
-- `web/src/world/town/townQuietWork.test.ts`; plaques and top-row taps: `web/src/world/town/townRoomPlates.browser.ts` (TownCanvas `plates` cases)
+- `web/src/world/town/townQuietWork.test.ts`; plaques and top-row taps: `web/src/world/town/townRoomPlates.browser.ts` (TownCanvas `plates` cases; a table at the left edge keeps its card on screen; overview summaries in short visible areas accept native wheel input through their last row and retain hover without zooming Town); card placement maths: `web/src/world/town/townCardInView.test.ts`
 - Room moves: `web/src/world/town/townRoomMovability.test.ts` (mixed core app space/TUI, both building modes, authority subsets and Undo), `web/src/world/town/townRoomTidy.test.ts`, `web/src/world/town/scene/townInteraction.test.ts`.
 - Frames: `web/src/world/town/townWorldTransform.test.ts`, `web/src/world/worldFrameScheduler.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (budget on the town-scale page)
 
@@ -50,6 +49,7 @@
 
 - Machine buildings may combine runtimes; each room keeps its qualified runtime actions.
 - Room counts cover all observed agents; drawn desks are a native-order prefix.
+- Overview summaries that fit pass pointer input through to Town. If a summary exceeds the visible area, it shows a scrollbar and accepts wheel/scrollbar input; hovering the summary keeps it open after leaving the room. Leaving both hides it. Revealing chrome or resizing the viewport recomputes this from the existing card geometry.
 - Pins and selection do not pull hidden desks across the fold boundary.
 - Moving rooms on the canvas is separate from moving native desks; see town-moves.
 - CLI desk pins/moves use their feature contracts, not canvas coordinates.
@@ -59,6 +59,11 @@
   `TownWorldLayer.tsx`/`TownStepBubble.tsx` draw the hourglass and elapsed time; `TownBoard.tsx` draws the count under Busy.
 
 ## Usage reference
+
+- Capture readiness stays pending during camera flights/glides, camera changes,
+  topology transitions and roof motion. Ambient actors and weather do not hold
+  readiness. The acknowledged draw owns the fence; a prior scene cannot certify
+  a screenshot taken during a later camera move.
 
 - **Town** is the default view (`/town`); the root URL opens it too.
   Each host is a building, each workspace a room, each tab a team table and each
@@ -78,7 +83,8 @@
     and every desk, agent and action stays on its own runtime's connection.
     **Settings → This World → Group runtimes → One per runtime** gives each
     runtime its own building again (**One per machine** is the default); the
-    same setting groups World's navigator and Desk (`web/src/world/runtimeGrouping.ts`).
+    setting changes only Town's buildings: hosts stay machines in the navigator,
+    Desk, Board and the Hosts control (`shared/hostGrouping.ts`).
     Two Herdr TUI connections to the same socket (the startup default and a
     saved profile) show its rooms once, through the writable one.
   - The Town board counts the whole town, every building, in four one-word
@@ -967,6 +973,12 @@
 
 The overlay's initial 3D translation establishes its compositor layer before
 input moves it. The motion-only raster hint is removed at rest so text can
-rerasterize at the settled zoom. Frame acceptance records explicit gesture
-boundaries and still refuses presented missing content; two-CPU runs expose the
-first-pan promotion race without changing the assertions.
+rerasterize at the settled zoom. The frame budget
+(`web/src/world/town/TownFrameBudget.browser.test.ts`) records explicit gesture
+boundaries and counts each shown frame once, by its presentation time: Chrome
+reports some frames twice, adding a FORKED or STATE_PRESENTED_PARTIAL reporter
+for a main frame shown in them. When raster falls behind on two starved cores,
+the moving layer can show a frame before a tile it uncovered is drawn (#1384),
+so at most 1 in 20 shown frames per pan or zoom may have such a tile.
+Re-rasterizing the overlay while it moves, the pre-#1318 patchy drawing, fails
+the raster budget instead.

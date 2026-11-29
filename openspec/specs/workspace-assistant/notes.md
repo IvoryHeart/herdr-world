@@ -11,6 +11,9 @@
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
 - `server/src/assistant/`
+- `web/src/assistant.ts`, `web/src/components/AssistantTasks.tsx`
+- `web/src/requestId.ts` — shared request identity on HTTPS and plain HTTP
+- `web/src/assistant.test.ts`, `web/src/components/AssistantTasks.test.ts`
 
 **Pitfalls:**
 
@@ -36,6 +39,9 @@
   holds them until **Send next**. A replaced runtime requires a refreshed scope.
 - When the model provides reasoning, a collapsible **Thinking** section shows it
   above its reply. Selecting Ranger text is preserved while terminals repaint.
+- Plain HTTP previews on a LAN support Ranger sends and task creation even when
+  the browser does not expose `crypto.randomUUID`. A manual retry after a lost
+  reply keeps the same request ID to prevent duplicate admissions.
 - Background tasks run once, at intervals or daily, with separate conversations
   and optional monitoring alerts. Saved schedules retain endpoint and workspace
   identity; interactive requests capture their runtime generation.

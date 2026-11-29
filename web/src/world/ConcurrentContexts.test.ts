@@ -1,3 +1,13 @@
+import {
+  nativeInputMode,
+  scriptedInput,
+  SCRIPTED_INPUT_COUNT,
+} from "./testing/scriptedInput";
+import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,9 +33,10 @@ test.skipIf(!chrome).each([1440, 390])(
     const assets = new Map<string, Blob>();
     const payload = await denseSnapshot();
     let driver: InputDriver | undefined;
+    const inputMode = nativeInputMode(Bun.env);
     const inputRuns = new Map<
       string,
-      { stop(): void; pending: Promise<void>[] }
+      { stop(): void; pending: Promise<void>[]; done?: Promise<void> }
     >();
     const sentInputs: { phase: string; sentAt: number; dueAt: number }[] = [];
     const result = Promise.withResolvers<{
@@ -104,29 +115,37 @@ test.skipIf(!chrome).each([1440, 390])(
             sentAt: number;
           }) => {
             sentInputs.push({ phase, ...input });
-            pending.push(
-              (async () => {
-                await driver!.call("Input.dispatchKeyEvent", {
-                  type: "keyDown",
-                  key: "z",
-                  code: "KeyZ",
-                  text: "z",
-                  windowsVirtualKeyCode: 90,
-                });
-                await driver!.call("Input.dispatchKeyEvent", {
-                  type: "keyUp",
-                  key: "z",
-                  code: "KeyZ",
-                  windowsVirtualKeyCode: 90,
-                });
-              })(),
-            );
+            const delivered = (async () => {
+              await driver!.call("Input.dispatchKeyEvent", {
+                type: "keyDown",
+                key: "z",
+                code: "KeyZ",
+                text: "z",
+                windowsVirtualKeyCode: 90,
+              });
+              await driver!.call("Input.dispatchKeyEvent", {
+                type: "keyUp",
+                key: "z",
+                code: "KeyZ",
+                windowsVirtualKeyCode: 90,
+              });
+            })();
+            pending.push(delivered);
+            return delivered;
           };
-          const stop = startIndependentInput(send);
-          inputRuns.set(phase, {
+          const run = {
             pending,
-            stop,
-          });
+            stop: () => {},
+            done: undefined as Promise<void> | undefined,
+          };
+          if (inputMode === "scripted") {
+            run.done = scriptedInput((sequence) => {
+              const now = Date.now();
+              return send({ sequence, dueAt: now, sentAt: now });
+            });
+            void run.done.catch(() => {});
+          } else run.stop = startIndependentInput(send);
+          inputRuns.set(phase, run);
           return new Response("ready");
         }
         if (path === "/input-complete") {
@@ -134,8 +153,27 @@ test.skipIf(!chrome).each([1440, 390])(
             new URL(request.url).searchParams.get("phase")!,
           )!;
           run.stop();
+          await run.done;
           await Promise.all(run.pending);
           return Response.json({ count: run.pending.length });
+        }
+        if (path === "/input-once") {
+          const { host, key } = await request.json();
+          if (!["alpha", "beta"].includes(host) || !["a", "b"].includes(key))
+            return new Response("Invalid synthetic input", { status: 400 });
+          await driver!.call("Runtime.evaluate", {
+            expression: `document.querySelector('[data-host="${host}"] .xterm-helper-textarea').focus(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+            awaitPromise: true,
+          });
+          for (const type of ["keyDown", "keyUp"])
+            await driver!.call("Input.dispatchKeyEvent", {
+              type,
+              key,
+              code: `Key${key.toUpperCase()}`,
+              text: type === "keyDown" ? key : undefined,
+              windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+            });
+          return new Response("sent");
         }
         if (path === "/result") {
           result.resolve(await request.json());
@@ -157,9 +195,9 @@ test.skipIf(!chrome).each([1440, 390])(
         },
       },
     });
-    let browser: ReturnType<typeof Bun.spawn> | undefined;
+    let browser: TestBrowser | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "ConcurrentContexts.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -189,7 +227,7 @@ test.skipIf(!chrome).each([1440, 390])(
       expect(build.success).toBe(true);
       for (const output of build.outputs)
         assets.set(`/${basename(output.path)}`, output);
-      browser = Bun.spawn(
+      browser = await launchTestBrowser(
         [
           chrome!,
           "--headless=new",
@@ -203,7 +241,9 @@ test.skipIf(!chrome).each([1440, 390])(
           server.url.href,
         ],
         { stdout: "ignore", stderr: Bun.file(join(dir, "browser.log")) },
+        { exclusive: true },
       );
+      await browser.start();
       const observed = await waitForBrowserFixture(
         pageRequested.promise,
         result.promise,
@@ -249,6 +289,8 @@ test.skipIf(!chrome).each([1440, 390])(
         const sent = sentInputs.filter((input) => input.phase === phase);
         expect(receipts).toHaveLength(sent.length);
         expect(receipts.length).toBeGreaterThan(0);
+        if (inputMode === "scripted")
+          expect(receipts).toHaveLength(SCRIPTED_INPUT_COUNT);
         expect(
           receipts.every(
             (receipt) =>

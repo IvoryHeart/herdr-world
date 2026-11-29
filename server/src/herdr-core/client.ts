@@ -1,3 +1,13 @@
+import type {
+  CoreServerStatus,
+  CoreTerminalRecord,
+  CoreEventLine,
+} from "./observation-types";
+export type {
+  CoreServerStatus,
+  CoreTerminalRecord,
+  CoreEventLine,
+} from "./observation-types";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import {
   CoreRpcError,
@@ -69,9 +79,15 @@ const FLOAT_SHELL_METHODS = [
   "terminal.attach",
   "terminal.kill",
 ] as const;
+/**
+ * Optional read: Herdr's shared documents (`doc.get`). World never calls
+ * `doc.set`; a core without `doc.get` leaves the app layout unavailable.
+ */
+export const DOC_READ_METHOD = "doc.get";
 type CoreMethod =
   | ObservationMethod
   | CoreWriteMethod
+  | typeof DOC_READ_METHOD
   | (typeof FLOAT_SHELL_METHODS)[number];
 /** Watching a terminal: `terminal.attach` as an observer, nothing else. */
 const WATCH_METHOD = "terminal.attach";
@@ -82,39 +98,6 @@ export const WATCH_HISTORY_LINES = 500;
 const HELLO_LINE_LIMIT = 1 << 20;
 /** Unclaimed stream bytes held while a subscribe reply is still in flight. */
 const MAX_UNCLAIMED_BYTES = 8 << 20;
-
-export type CoreServerStatus = {
-  core: { id: string; name: string };
-  version: string;
-  pid: number;
-  uptime_ms: number;
-  live: number;
-  finished: number;
-};
-
-export type CoreTerminalRecord = Record<string, unknown> & {
-  address: string;
-  labels: Record<string, string>;
-  argv: string[];
-  state: string;
-};
-
-export type CoreEventLine =
-  | {
-      method: "event";
-      params: {
-        seq: number;
-        type: string;
-        terminal?: string;
-        machine?: string;
-        data: unknown;
-      };
-    }
-  | { method: "heartbeat"; params: { seq: number } }
-  | {
-      method: "missed";
-      params: { seq: number; terminals: CoreTerminalRecord[] };
-    };
 
 type Pending = {
   resolve(value: unknown): void;
@@ -423,8 +406,23 @@ export class CoreClient {
     ) as Promise<Record<string, unknown>>;
   }
 
+  /**
+   * One shared document as core holds it: `{value, version}`; an absent
+   * document is `{value: null, version: 0}`. Read only; never `doc.set`.
+   */
+  docGet(name: string, timeoutMs = 5_000) {
+    if (!this.hello.methods.includes(DOC_READ_METHOD))
+      return Promise.reject(
+        new CoreUnsupportedError(this.hello.version, DOC_READ_METHOD),
+      );
+    return this.call(DOC_READ_METHOD, { name }, timeoutMs) as Promise<{
+      value: unknown;
+      version: number;
+    }>;
+  }
+
   /** Whether the connected core offers `method` (negotiated, never pinned). */
-  offers(method: CoreWriteMethod): boolean {
+  offers(method: CoreWriteMethod | typeof DOC_READ_METHOD): boolean {
     return this.hello.methods.includes(method);
   }
 
@@ -458,12 +456,12 @@ export class CoreClient {
       timeoutMs,
     ) as Promise<CoreTerminalRecord>;
   }
-
   /** Native scheduling and best-effort cancellation; lost replies stay uncertain. */
   sendText(
     address: string,
     text: string,
     options: Parameters<typeof coreSendRequest>[2] | number = 15_000,
+    cancel?: AbortSignal,
   ) {
     if (typeof options === "number") {
       if (!text.trim() || text.length > 32_000 || text.includes("\0"))
@@ -472,13 +470,13 @@ export class CoreClient {
         "terminal.send",
         { terminal: localAddress(address), text, force: false, wait: false },
         options,
+        cancel,
       ) as Promise<CoreSendResult>;
     }
     return this.write(
       ...coreSendRequest(address, text, options),
     ) as Promise<CoreSendResult>;
   }
-
   /**
    * Presses named keys after ~3 s of a person's quiet. Core cannot cancel
    * keys once asked, so World checks first. `control`: Chat's keys, Stop.

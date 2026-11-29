@@ -1,3 +1,5 @@
+import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { observeCondition } from "./world/testing/browserEvents";
 import { getSharedHighlighter } from "@pierre/diffs";
 import { bundledLanguages } from "./shiki";
 import { useRef, useState } from "react";
@@ -27,14 +29,9 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
-async function until(predicate: () => boolean, label: string) {
-  for (let i = 0; i < 160; i++) {
-    if (predicate()) return;
-    await settle();
-  }
-  throw new Error(`Timed out: ${label}`);
-}
+const advance = () => fixtureTime.advance(25);
+const until = (predicate: () => boolean, label: string) =>
+  observeCondition(predicate, `Timed out: ${label}`);
 const workspace: Workspace = {
   workspace_id: "diff-workspace",
   number: 1,
@@ -214,16 +211,11 @@ async function run() {
     // The real 1.6 resolver must use World's registry, including custom CSP,
     // without falling back to Shiki's complete language bundle.
     const highlighter = await getSharedHighlighter({
-      themes: ["pierre-dark", "pierre-light", "github-dark", "github-light"],
+      themes: ["pierre-dark", "pierre-light"],
       langs: Object.keys(bundledLanguages),
       preferredHighlighter: "shiki-wasm",
     });
-    for (const theme of [
-      "pierre-dark",
-      "pierre-light",
-      "github-dark",
-      "github-light",
-    ]) {
+    for (const theme of ["pierre-dark", "pierre-light"]) {
       const { tokens, fg } = highlighter.codeToTokens(
         'const answer = "hello";',
         {
@@ -255,10 +247,10 @@ async function run() {
     await until(() => !!treeFile() && !collapsed(), "tree and diff ready");
     for (const theme of ["dark", "light"]) {
       document.documentElement.dataset.theme = theme;
-      await settle();
+      await advance();
       for (const mobile of [true, false]) {
         flushSync(() => root.render(<Fixture mobile={mobile} />));
-        await settle();
+        await advance();
         check(
           !!firstSection().querySelector(".diff-file-collapse") === !mobile,
           `${theme}: collapse button did not follow compact mode`,

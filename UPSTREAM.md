@@ -17,6 +17,11 @@ Current synchronization points:
   are now inside the recorded source range.
 - Herdr compatibility: Herdr 0.9.5, terminal protocol 22. Windows SSH hosts
   additionally require a running Herdr 0.9.1+ session and Windows PowerShell.
+- herdr-core: compatible with 0.1.22 (protocol generation 1), also verified
+  against 0.1.21 with the live status suites. The status schema and parser are
+  unchanged between those releases: `blocked` still needs input. Smoke fixtures
+  keep the reporting harness running and use Claude/Codex's `done` report for a
+  completed answer; their `idle` report means ready without a result.
 
 The integration adopts Ranger workspace chat, background and scheduled tasks,
 monitoring alerts, Git commit history and file-preview tabs, tab pinning and
@@ -124,9 +129,11 @@ World never offers, keeping both existing diff appearances. The owner-authorized
 20 November repair adopts Roamgate's `@pierre/diffs` `^1.6.1` range (locked 1.6.1),
 with Shiki 4.6.0 and the corresponding Pierre theming 1.0.2 patch. Diffs 1.6's
 main-thread `shiki/langs` resolver uses World's curated lazy registry, and its
-worker build removes unreachable grammar/theme loaders. Remaining lazy backend
-and theme assets require a bounded increase to 290 files / 16.5 MiB to retain
-headroom on current main; startup budgets stay unchanged.
+worker build removes unreachable grammar/theme loaders. The 29 November 2026 main refresh retains main's later theme pruning, lazy
+grammar grouping and startup chunk ownership, with the 1.6 worker/registry
+adaptations and unchanged current main asset limits. The frozen Roamgate source
+and deliberate exclusions remain unchanged. Ranger sends and task creation share
+a plain-HTTP-safe request ID helper while preserving retry deduplication.
 
 World's top app bar, Town entry, memory-only drafts, bounded History window,
 connection-qualified image/RPC access, React diagnostic patch, packaging and release

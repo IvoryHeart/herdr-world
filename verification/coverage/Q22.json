@@ -14,6 +14,9 @@
     "web/src/tabStripScroll.test.ts",
     "web/src/world/board/boardPaneMove.test.ts",
     "web/src/world/BoardView.test.ts",
+    "web/src/world/BoardView.groups.test.ts",
+    "web/src/world/BoardView.lifecycle.test.ts",
+    "web/src/world/BoardView.followups.test.ts",
     "server/src/connections/tab-auto-rename.test.ts",
     "server/src/connections/agent-tab-title.test.ts"
   ],

@@ -72,16 +72,19 @@ if (process.argv[2] === "service") {
 process.exit(2);
 `,
         );
-        const build = Bun.spawnSync([
-          process.execPath,
-          "build",
-          "--compile",
-          "--no-compile-autoload-dotenv",
-          "--no-compile-autoload-bunfig",
-          entry,
-          "--outfile",
-          canonical,
-        ]);
+        const build = Bun.spawnSync(
+          [
+            process.execPath,
+            "build",
+            "--compile",
+            "--no-compile-autoload-dotenv",
+            "--no-compile-autoload-bunfig",
+            entry,
+            "--outfile",
+            canonical,
+          ],
+          { cwd: root },
+        );
         expect(build.exitCode, build.stderr.toString()).toBe(0);
         copyFileSync(canonical, launcher);
         const invoke = (binary: string, args: string[]) =>

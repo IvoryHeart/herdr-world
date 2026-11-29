@@ -11,6 +11,7 @@
 
 **Code:**
 
+- `web/src/features/desk/mount.tsx` (lazy memoized view, route/navigation contribution and reveal/bin/greeting options)
 - `web/src/world/useReviewedWork.ts`
 - `web/src/world/useReviewedWork.test.ts`
 - `web/src/world/DeskView.tsx`
@@ -18,11 +19,15 @@
 - `web/src/world/MadeSummary.tsx` (what the agent made, on its card; opens the Library)
 - `web/src/world/handoffs.ts`
 - `server/src/world/desk-watches.ts`
-- `server/src/rpc/desk.ts`
+- `server/src/features/desk/register.ts` (RPCs and lifecycle)
+- `server/src/features/desk/service.ts` (early construction shared with mark recovery)
+- `server/src/features/desk/verbs.ts`
+- `server/src/features/desk/rpc.ts`
 - `server/src/storage/terminal-marks.ts`
 
 **Tests:**
 
+- `web/src/features/FeatureHosts.test.ts` (view discovery, navigation order and exact callback forwarding)
 - `web/src/world/DeskView.test.ts`
 - `web/src/world/DeskView.browser.test.ts`
 - `server/src/world/desk-watches.test.ts`

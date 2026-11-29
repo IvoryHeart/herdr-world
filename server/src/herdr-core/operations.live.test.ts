@@ -81,7 +81,12 @@ setTimeout(() => {}, 60000);
       chmodSync(executable, 0o755);
       await core.start();
       const w = await connected(core.stateDir);
-      const room = await createCoreRoom(w.lease(), w.topology, "Review");
+      const room = await createCoreRoom(
+        w.lease(),
+        w.topology,
+        "Review",
+        core.root,
+      );
       const prompt =
         "Review 'quoted' and \"nested\" text.\n$(exit 92); `exit 93`";
       const runtime = { kind: "node" as const, path: "/usr/bin/node" };
@@ -143,7 +148,17 @@ setTimeout(() => {}, 60000);
       scratch.push(scratchCore);
       await scratchCore.start();
       const w = await connected(scratchCore.stateDir);
-      const room = await createCoreRoom(w.lease(), w.topology, "Review");
+      // Folder rooms are derived from cwd; only Herdr's app can create a
+      // named space. A folder-less room must remain refused.
+      await expect(
+        createCoreRoom(w.lease(), w.topology, "Review"),
+      ).rejects.toThrow("choose the folder");
+      const room = await createCoreRoom(
+        w.lease(),
+        w.topology,
+        "Review",
+        scratchCore.root,
+      );
       const outcome = await launchCore(
         w.lease(),
         {
@@ -170,6 +185,7 @@ setTimeout(() => {}, 60000);
         state: "live",
         name: "reviewer",
         keep: true,
+        cwd: scratchCore.root,
         argv: [
           "/bin/sh",
           "-c",
@@ -180,13 +196,8 @@ setTimeout(() => {}, 60000);
         ],
       });
       expect(record.parent ?? null).toBeNull();
-      expect(record.labels).toMatchObject({
-        "herdr.seen": "0",
-        where: "Review / Reviewer",
-      });
-      expect(record.labels?.["herdr.space"]).toMatch(/^world-r[0-9a-f]{12}$/);
-      expect(record.labels?.["herdr.tab"]).toMatch(/^world-b[0-9a-f]{12}$/);
-      // The read model puts it in World's room, as a working Claude agent.
+      expect(record.labels).toEqual({ "herdr.seen": "0" });
+      // Its folder places it in every view; no app-space adoption hints.
       const { panes } = await w.lease().runtime.operations.listTerminals();
       expect(panes).toEqual([
         expect.objectContaining({

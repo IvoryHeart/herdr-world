@@ -1,8 +1,13 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
 import { CoreMirror } from "../../../server/src/herdr-core/mirror";
 import {
   CoreFirstSight,
@@ -72,16 +77,35 @@ async function coreSnapshot(
   started: readonly (keyof typeof STARTED)[] = [],
   beta = false,
 ) {
-  const placed = (tab: string, where: string) => ({
-    "herdr.space": "fx-web",
-    "herdr.tab": tab,
-    where,
-  });
+  const TABS: Record<string, string[]> = { "fx-review": ["t1", "t2"] };
+  // Herdr's shared app layout places the agents; labels never do.
+  const layout = parseAppLayout(
+    {
+      spaces: [
+        {
+          id: "fx-web",
+          name: "web",
+          tabs: Object.entries(TABS).map(([id, terminals]) => ({
+            id,
+            name: id.replace(/^fx-/, ""),
+            root: {
+              type: "row",
+              children: terminals.map((terminal) => ({
+                type: "block",
+                content: { terminal },
+              })),
+            },
+          })),
+        },
+      ],
+    },
+    1,
+  );
   const terminals = [
     {
       address: "t1",
       name: "reviewer",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["claude"],
       state: "live",
       pid: 11,
@@ -91,7 +115,7 @@ async function coreSnapshot(
     {
       address: "t2",
       name: "builder",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["codex"],
       state: "live",
       pid: 12,
@@ -138,6 +162,10 @@ async function coreSnapshot(
         actionable: true,
         coreName: () => name,
         firstSight: sight,
+        app: () =>
+          coreId === "c0ffee" && layout.kind === "present"
+            ? layout.layout
+            : null,
       }),
     };
   };
@@ -227,12 +255,12 @@ for (const scene of ["launcher", "bin"] as const)
             : new Response("Not found", { status: 404 });
         },
       });
-      let child: ReturnType<typeof Bun.spawn> | undefined;
+      let child: TestBrowser | undefined;
       let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
       try {
         const profile = join(dir, "profile"),
           log = join(dir, "chrome.log");
-        child = Bun.spawn(
+        child = await launchTestBrowser(
           [
             chrome!,
             "--headless=new",
@@ -246,6 +274,7 @@ for (const scene of ["launcher", "bin"] as const)
           ],
           { stdout: "ignore", stderr: Bun.file(log) },
         );
+        await child.start();
         const exited = child.exited.then(async (code) => {
           throw new Error(
             `Chrome exited ${code}: ${await Bun.file(log).text()}`,
@@ -334,7 +363,7 @@ test.skipIf(!chrome).each([1440, 390])(
     const requested = Promise.withResolvers<void>();
     const profile = join(dir, "profile"),
       log = join(dir, "chrome.log");
-    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let child: TestBrowser | undefined;
     let socket: WebSocket | undefined;
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -394,7 +423,7 @@ test.skipIf(!chrome).each([1440, 390])(
       },
     });
     try {
-      child = Bun.spawn(
+      child = await launchTestBrowser(
         [
           chrome!,
           "--headless=new",
@@ -410,6 +439,7 @@ test.skipIf(!chrome).each([1440, 390])(
         ],
         { stdout: "ignore", stderr: Bun.file(log) },
       );
+      await child.start();
       const exited = child.exited.then(async (code) => {
         throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
@@ -445,7 +475,7 @@ test.skipIf(!chrome)(
     const requested = Promise.withResolvers<void>();
     const profile = join(dir, "profile"),
       log = join(dir, "chrome.log");
-    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let child: TestBrowser | undefined;
     let socket: WebSocket | undefined;
     let driver: InputDriver | undefined;
     const KEYS: Record<
@@ -570,7 +600,7 @@ test.skipIf(!chrome)(
       },
     });
     try {
-      child = Bun.spawn(
+      child = await launchTestBrowser(
         [
           chrome!,
           "--headless=new",
@@ -586,6 +616,7 @@ test.skipIf(!chrome)(
         ],
         { stdout: "ignore", stderr: Bun.file(log) },
       );
+      await child.start();
       const exited = child.exited.then(async (code) => {
         throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });

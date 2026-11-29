@@ -3,6 +3,10 @@ name: Behavioral verification
 # Accepted bounded contracts; protected Delivery checks depend on this workflow.
 on:
   workflow_call:
+    inputs:
+      diagnostic-control:
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -17,13 +21,19 @@ concurrency:
 
 jobs:
   shards:
-    name: Behavioral models (${{ matrix.shard }}/3)
+    name: Behavioral models (${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
+      # Retain every model partition within the full run's sixteen-job cap.
+      max-parallel: 4
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Group 1 already owns tooling checks. Keep the required diagnostic on
+      # group 2's shorter tail; it runs after models, within the same runner.
+      HERDR_CI_MODEL_DIAGNOSTIC: ${{ matrix.shard == 2 && (github.event_name == 'workflow_dispatch' || inputs.diagnostic-control) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -41,63 +51,53 @@ jobs:
           distribution: temurin
           java-version: ${{ env.VERIFICATION_JAVA_VERSION }}
           architecture: x64
+      - name: Hash model, adapter, replay, tooling and seed inputs
+        id: content
+        run: bun scripts/ci-model-groups.ts key ${{ matrix.shard }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: .agents/model-cache
+          key: model-group-v1-${{ matrix.shard }}-${{ steps.content.outputs.hash }}
+          restore-keys: model-group-v1-${{ matrix.shard }}-
+      - name: Validate reusable model evidence
+        id: reuse
+        if: github.event_name == 'pull_request'
+        run: bun scripts/ci-model-groups.ts restore ${{ matrix.shard }}
+      # Current-tree tooling checks always run, including complete cache hits.
       - run: bun install --frozen-lockfile
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.shard == 1 || env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
+      - name: Install locked development tooling
+        if: matrix.shard == 1
+        run: npm ci --prefix tools/quint --ignore-scripts --no-audit --no-fund
+      - name: Validate maintained types and tooling notices
+        timeout-minutes: 5
+        if: matrix.shard == 1
+        run: |
+          bun run verification:typecheck
+          bun run verification:notices:check
+      - if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/herdr-world/verification/checker
           key: verification-checker-${{ runner.os }}-${{ hashFiles('tools/quint/checker.json') }}
       - name: Install locked development tooling and verified checker
+        if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
         run: bun run verification:setup
-      - name: Validate maintained types and tooling notices
-        run: |
-          bun run verification:typecheck
-          bun run verification:notices:check
-      - name: Hash model, adapter, replay, tooling and seed inputs
-        id: content
-        run: bun scripts/ci-model-cache.ts key ${{ matrix.shard }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'pull_request'
-        with:
-          path: .agents/model-cache/${{ matrix.shard }}
-          key: model-evidence-v1-${{ matrix.shard }}-${{ steps.content.outputs.hash }}
-      - name: Validate reusable model evidence
-        id: reuse
-        if: github.event_name == 'pull_request'
-        run: bun scripts/ci-model-cache.ts restore ${{ matrix.shard }}
       - name: Run all accepted models within enforced resource limits
-        id: test-0
-        continue-on-error: true
         if: steps.reuse.outputs.reused != 'true'
-        run: bun run verification:resources --system --shard=${{ matrix.shard }}/3
-      - name: Retry failed test once
-        if: (steps.reuse.outputs.reused != 'true') && steps.test-0.outcome == 'failure'
-        run: |
-          # One receipt per shard/attempt is required by the aggregate. Preserve
-          # the failed attempt outside its live inputs before the in-job retry.
-          mkdir -p .agents/verification/retries
-          if [ -d .agents/verification/runs ]; then
-            mv .agents/verification/runs .agents/verification/retries/first-runs
-          fi
-          if [ -d .agents/verification/resources ]; then
-            mv .agents/verification/resources .agents/verification/retries/first-resources
-          fi
-          bun run verification:resources --system --shard=${{ matrix.shard }}/3
+        run: bun scripts/ci-model-groups.ts run ${{ matrix.shard }}
       - name: Exercise a failing candidate and verify retained diagnostics
-        id: test-1
-        continue-on-error: true
-        if: steps.reuse.outputs.reused != 'true'
-        run: bun run verification:diagnostic-control
-      - name: Retry failed test once
-        if: (steps.reuse.outputs.reused != 'true') && steps.test-1.outcome == 'failure'
+        if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true'
         run: bun run verification:diagnostic-control
       - name: Prepare passing model evidence for reuse
         if: steps.reuse.outputs.reused != 'true'
-        run: bun scripts/ci-model-cache.ts save ${{ matrix.shard }}
+        run: bun scripts/ci-model-groups.ts save ${{ matrix.shard }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: success() && steps.reuse.outputs.reused != 'true'
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          path: .agents/model-cache/${{ matrix.shard }}
-          key: model-evidence-v1-${{ matrix.shard }}-${{ steps.content.outputs.hash }}
+          path: .agents/model-cache
+          key: model-group-v1-${{ matrix.shard }}-${{ steps.content.outputs.hash }}
       - name: Retain source-bound evidence manifests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -115,8 +115,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Direct manual runs still publish canonical evidence. PR/CI calls aggregate
+  # in Delivery checks, so their model leaves have no intermediate runner.
   candidate:
     name: Behavioral verification
+    if: github.event_name == 'workflow_dispatch' && github.workflow == 'Behavioral verification'
     needs: shards
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -128,16 +131,6 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.19.0"
-      - name: Install pinned verification Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: ${{ env.VERIFICATION_JAVA_VERSION }}
-          architecture: x64
-      - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: behavioral-shard-*

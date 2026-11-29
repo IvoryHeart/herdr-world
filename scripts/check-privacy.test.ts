@@ -1,9 +1,11 @@
+import { reviewedHistoricalPrivacyFinding } from "./privacy-allowlist";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -15,7 +17,6 @@ import {
   scanPrivacyText,
 } from "./check-privacy";
 import { checkPrBody, checkPrBodyEvent } from "./check-pr-body";
-import { reviewedHistoricalPrivacyFinding } from "./privacy-allowlist";
 
 // Assemble disallowed fixtures so these regressions obey the publication rule.
 const ip = (...parts: number[]) => parts.join(".");
@@ -529,6 +530,34 @@ test("literal Git pathspec characters cannot hide added content", () =>
     );
   }));
 
+test("batched privacy patches retain literal paths, line numbers and deleted leaks", () =>
+  repository(({ root, base, git, commit }) => {
+    const paths = [
+      "with\ttab.md",
+      "with\nnewline.md",
+      'with"quote.md',
+      "unicode-雪.md",
+    ];
+    for (const path of paths)
+      writeFileSync(join(root, path), `Safe\n${login}\n`);
+    writeFileSync(join(root, "binary.dat"), Buffer.from(`\0${email}`));
+    git("add", "--all");
+    git("commit", "-qm", "Add mixed files");
+    const introduced = git("rev-parse", "HEAD");
+    for (const path of paths) rmSync(join(root, path));
+    git("add", "--all");
+    git("commit", "-qm", "Remove files");
+    const head = commit("Safe final tree\n");
+    expect(scanPrivacyRange(root, base, head)).toEqual(
+      [...paths].sort().map((file) => ({
+        file,
+        line: 2,
+        rule: "login-token",
+        commit: introduced,
+      })),
+    );
+  }));
+
 test("push and PR events scan exact commits; new branches and force pushes stay covered", () =>
   repository(({ root, git, base, commit }) => {
     const bad = commit(`${email}\n`);
@@ -609,7 +638,16 @@ test("checkout refspec after a force push need not contain the previous head", (
 
 test("branch pushes and PRs do not reattribute main additions to a merge", () =>
   repository(({ root, git, base, commit }) => {
-    const upstream = commit(`${email}\n`, "upstream.md");
+    commit(`${email}\n`, "upstream.md");
+    git(
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "--amend",
+      "-qm",
+      `Published main message\n\n${email}`,
+    );
+    const upstream = git("rev-parse", "HEAD");
     git("update-ref", "refs/remotes/origin/main", upstream);
     git("checkout", "-q", "-b", "topic", base);
     const prior = commit("Branch change\n", "branch.md");
@@ -629,7 +667,42 @@ test("branch pushes and PRs do not reattribute main additions to a merge", () =>
       writeFileSync(event, JSON.stringify({ before, after: head }));
       expect(cli(root, ["--event", event]).status).toBe(0);
     }
-    commit(`${login}\n`, "branch-secret.md");
+    const pullEvent = (baseSha: string, headSha = head) =>
+      JSON.stringify({
+        pull_request: {
+          base: { sha: baseSha },
+          head: { sha: headSha },
+          title: "Safe title",
+          body: "Safe body",
+        },
+      });
+    // A queued PR event can still name the base from before main was merged.
+    for (const baseSha of [base, upstream]) {
+      writeFileSync(event, pullEvent(baseSha));
+      const result = cli(root, ["--event", event]);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+    }
+    const introduced = commit(`${login}\n`, "branch-secret.md");
+    const removed = commit(
+      "Removed before the final tree\n",
+      "branch-secret.md",
+    );
+    writeFileSync(event, pullEvent(base, removed));
+    const result = cli(root, ["--event", event]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `commit ${introduced} "branch-secret.md":1: privacy/login-token`,
+    );
+    expect(result.stderr).not.toContain(`commit ${upstream}`);
+    expect(result.stderr).not.toContain(secret);
+    // Without the published main ref the original, strict event range remains.
+    git("update-ref", "-d", "refs/remotes/origin/main");
+    writeFileSync(event, pullEvent(base));
+    expect(cli(root, ["--event", event]).stderr).toContain(
+      `commit ${upstream} "commit message":3: privacy/email`,
+    );
+    git("update-ref", "refs/remotes/origin/main", upstream);
     writeFileSync(
       event,
       JSON.stringify({ before: prior, after: git("rev-parse", "HEAD") }),
@@ -666,76 +739,106 @@ test("binary additions and updates do not produce text findings", () =>
     );
   }));
 
-test("new dependency copyright emails pass only in the root generated licence artifact", () =>
-  repository(({ root, commit, base }) => {
-    const attribution = `Copyright Author <${email}>\n`;
-    const licensed = commit(attribution, "DEPENDENCY_LICENSES.md");
-    expect(scanPrivacyRange(root, base, licensed)).toEqual([]);
-    for (const path of [
-      "report.md",
-      "DEPENDENCY_LICENSES.md.test.ts",
-      "dependency_licenses.md",
-      "nested/DEPENDENCY_LICENSES.md",
-      "web/src/fixture.test.ts",
-    ]) {
-      mkdirSync(join(root, path, ".."), { recursive: true });
-      const outside = commit(attribution, path);
-      expect(scanPrivacyRange(root, licensed, outside)).toContainEqual(
-        expect.objectContaining({ file: path, rule: "email" }),
+test("published dependency attribution is reusable only in the root generated licence artifact", () =>
+  repository(({ root, git, commit }) => {
+    const baseline = commit(
+      `- \`package@1.0.0\` — Author <${email}>\n`,
+      "DEPENDENCY_LICENSES.md",
+    );
+    git("update-ref", "refs/remotes/origin/main", baseline);
+    const updated = commit(
+      `- \`package@2.0.0\` — Author <${email}>\n`,
+      "DEPENDENCY_LICENSES.md",
+    );
+    expect(scanPrivacyRange(root, baseline, updated)).toEqual([]);
+    const outside = commit(`${email}\n`, "report.md");
+    expect(scanPrivacyRange(root, updated, outside)).toContainEqual(
+      expect.objectContaining({ file: "report.md", rule: "email" }),
+    );
+    const unknown = ["new-person", "mail-provider.com"].join("@");
+    const bad = commit(
+      `Author <${email}>\nAuthor <${unknown}>\n${login}\n${home}\n`,
+      "DEPENDENCY_LICENSES.md",
+    );
+    const findings = scanPrivacyRange(root, outside, bad);
+    for (const rule of ["email", "login-token", "home-path"])
+      expect(findings).toContainEqual(
+        expect.objectContaining({ file: "DEPENDENCY_LICENSES.md", rule }),
       );
+    const actual = readFileSync(
+      join(import.meta.dir, "../DEPENDENCY_LICENSES.md"),
+      "utf8",
+    );
+    const trusted = commit(actual, "DEPENDENCY_LICENSES.md");
+    git("update-ref", "refs/remotes/origin/main", trusted);
+    const refreshed = commit(
+      actual
+        .split("\n")
+        .map((line) => (line ? ` ${line}` : line))
+        .join("\n"),
+      "DEPENDENCY_LICENSES.md",
+    );
+    expect(scanPrivacyRange(root, trusted, refreshed)).toEqual([]);
+  }));
+
+test("reviewed Knip copyright address is allowed only in the root generated licence artifact", () =>
+  repository(({ base, commit, root }) => {
+    const address = ["hiroki.osame", "gmail.com"].join("@");
+    const copyright = `Copyright (c) Hiroki Osame <${address}>\n`;
+    const licensed = commit(copyright, "DEPENDENCY_LICENSES.md");
+    expect(scanPrivacyRange(root, base, licensed)).toEqual([]);
+    expect(privacyRules(copyright)).toContain("email");
+    mkdirSync(join(root, "nested"));
+    mkdirSync(join(root, "scripts"));
+    let previous = licensed;
+    for (const file of [
+      "report.md",
+      "DEPENDENCY_NOTICES.md",
+      "nested/DEPENDENCY_LICENSES.md",
+      "scripts/privacy-allowlist.ts",
+    ]) {
+      const outside = commit(copyright, file);
+      expect(scanPrivacyRange(root, previous, outside)).toContainEqual(
+        expect.objectContaining({ file, rule: "email" }),
+      );
+      previous = outside;
     }
-  }));
-
-test("generated dependency licences retain every non-email privacy rule", () =>
-  repository(({ root, commit, base }) => {
-    const v6 = ["fd7a", "115c", "a1e0", "", "1234"].join(":");
-    const values = [
-      ...metadataCases.slice(0, 4).map(([, text]) => text),
-      email,
-      ip(10, 1, 2, 3),
-      v6,
-      tailnet,
-      home,
-      login,
-      `HERDR_WORLD_PASSWORD=${"hunter2"}`,
-      `SESSION_SECRET='${secret}'`,
+    const otherAddresses = [
+      ["hiroki.osame", "mail-provider.com"].join("@"),
+      ["another-person", "gmail.com"].join("@"),
+      ["hiroki.osame", "gmail.com.evil.org"].join("@"),
     ];
-    const head = commit(values.join("\n") + "\n", "DEPENDENCY_LICENSES.md");
-    expect(
-      scanPrivacyRange(root, base, head)
-        .map(({ rule }) => rule)
-        .sort(),
-    ).toEqual([
-      "claude-coauthor",
-      "claude-code-footer",
-      "claude-session-link",
-      "claude-session-trailer",
-      "home-path",
-      "login-token",
-      "private-ip",
-      "session-secret",
-      "tailnet-host",
-      "tailnet-ipv6",
-      "world-password",
-    ]);
+    const bad = commit(
+      copyright + otherAddresses.join("\n") + `\n${login}\n${home}\n`,
+      "DEPENDENCY_LICENSES.md",
+    );
+    const findings = scanPrivacyRange(root, previous, bad);
+    expect(findings.filter((finding) => finding.rule === "email")).toHaveLength(
+      3,
+    );
+    for (const rule of ["login-token", "home-path"])
+      expect(findings).toContainEqual(
+        expect.objectContaining({ file: "DEPENDENCY_LICENSES.md", rule }),
+      );
   }));
 
-test("main push permits generated copyright emails while rejecting other rules", () =>
-  repository(({ root, git, commit, base }) => {
+test("main pushes cannot approve newly added attribution addresses", () =>
+  repository(({ root, git, commit }) => {
+    const before = commit(`Author <${email}>\n`, "DEPENDENCY_LICENSES.md");
+    const unknown = ["new-person", "mail-provider.com"].join("@");
     const after = commit(
-      `Author <${email}>\n${login}\n`,
+      `Author <${email}>\nNew author <${unknown}>\n`,
       "DEPENDENCY_LICENSES.md",
     );
     git("update-ref", "refs/remotes/origin/main", after);
     const event = join(root, "event.json");
-    writeFileSync(event, JSON.stringify({ before: base, after }));
+    writeFileSync(event, JSON.stringify({ before, after }));
     const result = cli(root, ["--event", event]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
-      '"DEPENDENCY_LICENSES.md":2: privacy/login-token',
+      '"DEPENDENCY_LICENSES.md":2: privacy/email',
     );
-    expect(result.stderr).not.toContain("privacy/email");
-    expect(result.stderr).not.toContain(email);
+    expect(result.stderr).not.toContain(unknown);
   }));
 
 test("pre-push scans every actual ref and ignores branch deletions", () =>

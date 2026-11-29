@@ -370,6 +370,14 @@ test("only a description failure that chose no scope is passed over", async () =
   expect(await barrier([scopeJob("success", "failure")])).toBe(false);
   // The scope was chosen despite a failed description step.
   expect(await barrier([scopeJob("failure", "success")])).toBe(false);
+  // New CI chooses scope independently: a failed description leaf cannot
+  // conceal a code failure in the same run.
+  expect(
+    await barrier([
+      scopeJob("success", "success", "success"),
+      { ...scopeJob("failure", "skipped"), name: "PR description" },
+    ]),
+  ).toBe(false);
   // Unfinished or cancelled runs, and ambiguous or stale scope jobs.
   expect(await barrier([scopeJob("failure", "skipped")], null)).toBe(false);
   expect(await barrier([scopeJob("failure", "skipped")], "cancelled")).toBe(
@@ -714,7 +722,7 @@ test.each(["scoped", "docs", "tooling"])(
 );
 
 test.each(["full", "scoped"])(
-  "a newer unsuccessful workflow without a Delivery job blocks older %s success",
+  "a newer workflow without jobs blocks older %s success unless entirely skipped",
   async (mode) => {
     const { selectValidation } = await import("./validation-scope");
     const selection = selectValidation(
@@ -775,7 +783,8 @@ test.each(["full", "scoped"])(
         }),
         selection,
       );
-      expect(result).toBe(false);
+      // A skipped run with no jobs tested nothing; every other verdict holds.
+      expect(result).toBe(conclusion === "skipped");
     }
   },
 );
@@ -817,6 +826,12 @@ const treeDeliveryJob = (
     { name: "Verify applicable or reused results", conclusion: applicable },
   ],
 });
+const skippedJobs = (id: number) =>
+  [treeScopeJob(id), treeDeliveryJob(id)].map((job) => ({
+    ...job,
+    conclusion: "skipped",
+    steps: [],
+  }));
 const selection = {
   reason: "synthetic",
   full: false,
@@ -957,6 +972,60 @@ test("a main commit reuses only a passing full run that tested its exact tree", 
   ).toBe(5);
 });
 
+test("an entirely skipped run does not hide passing same-tree evidence", async () => {
+  expect(
+    await sameTree(
+      [finished(6, "skipped"), finished(5)],
+      {
+        6: skippedJobs(6),
+        5: [treeScopeJob(5), treeDeliveryJob(5)],
+      },
+      { 5: tree },
+    ),
+  ).toBe(5);
+});
+
+test("a skipped run with a job step still blocks older tree evidence", async () => {
+  expect(
+    await sameTree(
+      [finished(6, "skipped"), finished(5)],
+      {
+        6: skippedJobs(6).map((job, index) =>
+          index === 1
+            ? {
+                ...job,
+                steps: [{ name: "Checkout", conclusion: "success" }],
+              }
+            : job,
+        ),
+        5: [treeScopeJob(5), treeDeliveryJob(5)],
+      },
+      { 5: tree },
+    ),
+  ).toBeUndefined();
+});
+
+for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+  test(`tree reuse refuses ${conclusion} without scope or execution evidence`, async () => {
+    const green = { 5: [treeScopeJob(5), treeDeliveryJob(5)] };
+    for (const execution of [
+      [],
+      skippedJobs(6),
+      [{ ...treeDeliveryJob(6), conclusion }],
+      [{ ...treeDeliveryJob(6), name: "World browser shard 1", conclusion }],
+      [treeDeliveryJob(6)],
+    ]) {
+      expect(
+        await sameTree(
+          [finished(6, conclusion), finished(5)],
+          { ...green, 6: execution },
+          { 5: tree, 6: tree },
+        ),
+      ).toBeUndefined();
+    }
+  });
+}
+
 test("main may reuse scoped passing evidence of the identical tree without requiring its old PR scope", async () => {
   const jobs = {
     5: [treeScopeJob(5), treeDeliveryJob(5, "skipped", "success")],
@@ -1091,6 +1160,272 @@ const red = (
     async (id) =>
       (jobs[id] ?? []).map((job) => ({ run_id: id, ...job })) as never,
   );
+
+test("entirely skipped metadata runs preserve the older head verdict", async () => {
+  const runs = [run(3, base, "skipped"), run(2)];
+  const jobs = { 3: skippedJobs(3), 2: [job("success")] };
+  expect(await verify(runs, jobs)).toBe(true);
+  expect(await red(runs, jobs)).toBeUndefined();
+  expect(await red([runs[0], run(2, base, "failure")], jobs)).toBe(2);
+
+  // Either a step or a non-skipped job keeps the newer run as a barrier.
+  for (const changedJob of [
+    {
+      ...jobs[3][1],
+      steps: [{ name: "Checkout", conclusion: "success" }],
+    },
+    { ...jobs[3][1], conclusion: "success" },
+  ]) {
+    const ran = { ...jobs, 3: [jobs[3][0], changedJob] };
+    expect(await verify(runs, ran)).toBe(false);
+    expect(await red([runs[0], run(2, base, "failure")], ran)).toBeUndefined();
+  }
+});
+
+const descriptionLeafFailure = () => [
+  {
+    ...treeScopeJob(3),
+    steps: [{ name: "Determine validation scope", conclusion: "success" }],
+  },
+  {
+    ...treeDeliveryJob(3),
+    id: 32,
+    name: "PR description",
+    conclusion: "failure",
+    steps: [{ name: "Check PR description", conclusion: "failure" }],
+  },
+  { ...treeDeliveryJob(3), conclusion: "failure" },
+  { ...treeDeliveryJob(3), id: 33, name: "Static checks" },
+  {
+    ...treeDeliveryJob(3),
+    id: 34,
+    name: "World browser shard 1",
+    conclusion: "skipped",
+  },
+];
+
+test("a packed Delivery description failure permits fresh validation without hiding other failures", async () => {
+  const jobs = descriptionLeafFailure()
+    .filter((job) => job.name !== "PR description")
+    .map((job) =>
+      job.name === "Delivery checks"
+        ? {
+            ...job,
+            steps: [
+              { name: "Check PR description", conclusion: "failure" },
+              {
+                name: "Require complete model evidence",
+                conclusion: "success",
+              },
+              { name: "Run full repository check", conclusion: "skipped" },
+            ],
+          }
+        : job,
+    );
+  const runs = [run(4), run(3, base, "failure")];
+  expect(await red(runs, { 3: jobs })).toBeUndefined();
+  expect(
+    await verify([...runs, run(2)], { 3: jobs, 2: [job("success")] }),
+  ).toBe(false);
+  for (const conclusion of ["failure", "cancelled", "in_progress"])
+    expect(
+      await red(runs, {
+        3: jobs.map((job) =>
+          job.name === "Delivery checks"
+            ? {
+                ...job,
+                steps: [
+                  ...job.steps,
+                  { name: "Aggregate source-bound evidence", conclusion },
+                ],
+              }
+            : job,
+        ),
+      }),
+    ).toBe(3);
+  expect(
+    await red(runs, {
+      3: jobs.map((job) =>
+        job.name === "Static checks" ? { ...job, conclusion: "failure" } : job,
+      ),
+    }),
+  ).toBe(3);
+});
+
+test("a corrected description can validate after only the description leaf failed", async () => {
+  const runs = [run(4), run(3, base, "failure")];
+  const jobs = { 3: descriptionLeafFailure() };
+  expect(await red(runs, jobs)).toBeUndefined();
+  for (const action of ["labeled", "edited"])
+    for (const scoped of [true, false])
+      expect(
+        await selectValidationMode(
+          action,
+          false,
+          () => verify(runs, jobs),
+          false,
+          scoped,
+          false,
+          false,
+          false,
+          undefined,
+          async () => (await red(runs, jobs)) !== undefined,
+        ),
+      ).toBe(scoped ? "scoped" : "full");
+  // Failed Delivery is still no reusable evidence, even with an older pass.
+  expect(
+    await verify([...runs, run(2)], { ...jobs, 2: [job("success")] }),
+  ).toBe(false);
+  expect(
+    await sameTree(
+      [finished(3, "failure"), finished(2)],
+      { ...jobs, 2: [treeScopeJob(2), treeDeliveryJob(2)] },
+      { 3: tree, 2: tree },
+    ),
+  ).toBeUndefined();
+});
+
+test("failed-jobs reruns still permit corrected-description fresh validation", async () => {
+  for (const attempt of [2, 3]) {
+    const runs = [run(4), { ...run(3, base, "failure"), run_attempt: attempt }];
+    const carried = descriptionLeafFailure().map((entry) => ({
+      ...entry,
+      run_attempt:
+        entry.name === "PR description" || entry.name === "Delivery checks"
+          ? attempt
+          : 1,
+    }));
+    const jobs = { 3: carried };
+    expect(await red(runs, jobs)).toBeUndefined();
+    for (const action of ["labeled", "edited"])
+      expect(
+        await selectValidationMode(
+          action,
+          false,
+          () => verify(runs, jobs),
+          false,
+          true,
+          false,
+          false,
+          false,
+          undefined,
+          async () => (await red(runs, jobs)) !== undefined,
+        ),
+      ).toBe("scoped");
+    // Recovery must never convert failed Delivery into reusable evidence.
+    expect(
+      await verify([...runs, run(2)], { ...jobs, 2: [job("success")] }),
+    ).toBe(false);
+    for (const [index, entry] of carried.entries()) {
+      for (const invalid of [
+        0,
+        -1,
+        1.5,
+        attempt + 1,
+        ...(entry.conclusion === "failure" ? [attempt - 1] : []),
+      ])
+        expect(
+          await red(runs, {
+            3: carried.map((job, i) =>
+              i === index ? { ...job, run_attempt: invalid } : job,
+            ),
+          }),
+        ).toBe(3);
+      expect(
+        await red(runs, {
+          3: carried.map((job, i) =>
+            i === index ? { ...job, run_id: 2 } : job,
+          ),
+        }),
+      ).toBe(3);
+    }
+  }
+});
+
+test("a description-only leaf failure does not hide an older red head", async () => {
+  const runs = [run(4), run(3, base, "failure"), run(2, base, "failure")];
+  const jobs = {
+    3: descriptionLeafFailure(),
+    2: [scopeJob("success", "success", "success")],
+  };
+  expect(await red(runs, jobs)).toBe(2);
+  expect(
+    await selectValidationMode(
+      "labeled",
+      false,
+      () => verify(runs, jobs),
+      false,
+      true,
+      false,
+      false,
+      false,
+      undefined,
+      async () => (await red(runs, jobs)) !== undefined,
+    ),
+  ).toBe("hold");
+});
+
+test("description recovery keeps code failures and incomplete job evidence red", async () => {
+  const runs = [run(4), run(3, base, "failure")];
+  const original = descriptionLeafFailure();
+  for (const [index, candidate] of original.entries()) {
+    for (const conclusion of [
+      "failure",
+      "cancelled",
+      "timed_out",
+      "success",
+      "skipped",
+      null,
+    ]) {
+      const allowed =
+        index === 0
+          ? conclusion === "success"
+          : index <= 2
+            ? conclusion === "failure"
+            : conclusion === "success" || conclusion === "skipped";
+      expect(
+        await red(runs, {
+          3: original.map((entry, i) =>
+            i === index ? { ...entry, conclusion } : entry,
+          ),
+        }),
+      ).toBe(allowed ? undefined : 3);
+    }
+    for (const stale of [{ run_id: 2 }, { run_attempt: 2 }])
+      expect(
+        await red(runs, {
+          3: original.map((entry, i) =>
+            i === index ? { ...entry, ...stale } : entry,
+          ),
+        }),
+      ).toBe(3);
+    if (index > 2) continue;
+    expect(await red(runs, { 3: original.filter((_, i) => i !== index) })).toBe(
+      3,
+    );
+    expect(await red(runs, { 3: [...original, candidate] })).toBe(3);
+    if (index === 2) continue;
+    for (const conclusion of ["failure", "skipped", "success", null]) {
+      const expected = index === 0 ? "success" : "failure";
+      expect(
+        await red(runs, {
+          3: original.map((entry, i) =>
+            i === index
+              ? { ...entry, steps: [{ ...entry.steps[0], conclusion }] }
+              : entry,
+          ),
+        }),
+      ).toBe(conclusion === expected ? undefined : 3);
+    }
+    expect(
+      await red(runs, {
+        3: original.map((entry, i) =>
+          i === index ? { ...entry, steps: [] } : entry,
+        ),
+      }),
+    ).toBe(3);
+  }
+});
 
 test("a metadata event on a red head holds that result instead of retesting", async () => {
   // #1373: the push run went red when GitHub cancelled a macOS job that got no

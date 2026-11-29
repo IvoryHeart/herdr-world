@@ -41,16 +41,17 @@ standalone compiled fixture copied away from its source. It records the SQLite
 version actually linked by each platform; a Bun version alone does not establish
 identical SQLite versions or filesystem durability behavior across platforms.
 
-The web build is limited to 212 files and 16.5 MiB total embedded assets,
+The web build is limited to 190 files and 15.3 MiB total embedded assets,
 including lazy features such as Ranger, commit history, the diff worker, the
 Town and Board views and PDF.js with its worker, which load only when a browser
 without a PDF viewer opens a PDF. Startup limits remain 660 KiB
 JavaScript (202 KiB gzip) and 196 KiB CSS. The Code view and Settings' IDE
 rows share one lazy chunk; neither adds to the eager graph.
-The accepted Roamgate diffs 1.6.1 upgrade retains World's curated language
-registry and pre-resolved worker grammars and themes. Small highlighting presets
-share a lazy chunk without pulling in shared highlighter dependencies; additional
-grammars share the lazy syntax group to control file count. `bun run build` enforces these limits, and it
+The accepted Roamgate diffs 1.6.1 upgrade uses World's curated language registry
+and pre-resolved worker grammars and themes, with only Pierre's light/dark pair
+retained by the shared theme filter.
+Small highlighting themes share a
+lazy chunk to control file count. `bun run build` enforces these limits, and it
 fails when a static import elsewhere keeps a lazy import in the eager chunk,
 when PDF.js reaches the initial load, or when the shipped PDF.js compiles code
 at run time.
