@@ -72,7 +72,7 @@ test("a changed statusLine is preserved on uninstall and recaptured on reinstall
     '{ "statusLine" : {"type":"command","command":"echo new"}, "other":1 }\n';
   writeFileSync(file, edited);
   await run("status");
-  expect(cli.output.at(-1)).toContain("outdated");
+  expect(cli.output.at(-3)).toContain("outdated");
   expect(await run("install")).toBe(0);
   await run("uninstall");
   expect(readFileSync(file, "utf8")).toBe(edited);
@@ -289,10 +289,10 @@ test("status detects damaged registration and reinstall repairs it without losin
   ]) {
     damage();
     await run("status");
-    expect(cli.output.at(-1)).toContain("outdated");
+    expect(cli.output.at(-3)).toContain("outdated");
     await run("install");
     await run("status");
-    expect(cli.output.at(-1)).toContain("current");
+    expect(cli.output.at(-3)).toContain("current");
   }
   await run("uninstall");
   expect(readFileSync(file, "utf8")).toBe(before);
@@ -318,7 +318,7 @@ test("reordered registration keys and a shell-sensitive config override preserve
   installed.model = "user edit";
   writeFileSync(file, JSON.stringify(installed));
   await run("status");
-  expect(cli.output.at(-1)).toContain("current");
+  expect(cli.output.at(-3)).toContain("current");
   const child = Bun.spawn(["sh", "-c", line.command], {
     cwd: cli.home,
     env: { PATH: process.env.PATH!, HOME: cli.home, CLAUDE_CONFIG_DIR: config },

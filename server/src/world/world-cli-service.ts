@@ -39,6 +39,7 @@ type Lease = AnswerLease;
 
 export function createWorldCliService(deps: {
   agents?: AgentCommands;
+  townMaster?(): { connection_id: string; terminal_id: string } | null;
   elements?: import("./board-element-service").BoardElementService;
   memory?(): import("../memory/service").MemoryService;
   core?(): CoreAnswerConnections | CoreCallerSource | null;
@@ -231,6 +232,7 @@ export function createWorldCliService(deps: {
     });
   const cli = createWorldCli({
     agents: deps.agents,
+    townMaster: deps.townMaster,
     identifyCore: async (terminal, locate) => {
       const core = deps.core?.();
       return core && "list" in core

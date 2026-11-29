@@ -21,7 +21,11 @@ const ackPolicy = policies({
   cli_unverified: "acknowledge",
 });
 const outputs = {
-  whoami: object({ label: Type.String(), verified: Type.Boolean() }),
+  whoami: object({
+    label: Type.String(),
+    verified: Type.Boolean(),
+    town_master: Type.Boolean(),
+  }),
   ls: Type.Union([
     Type.Array(object()),
     object({ hosts: Type.Array(object()), connections: Type.Array(object()) }),

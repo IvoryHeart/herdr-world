@@ -64,7 +64,8 @@ import type {
   CardColor,
 } from "./board-store";
 import type { CallerLocator } from "./caller-identity";
-import { identifyWorldCaller, type CliHost } from "./world-cli-actor";
+import type { CliHost } from "./world-cli-actor";
+import { identifyWorldCaller, worldCallerIdentity } from "./world-cli-actor";
 export {
   identifyCaller,
   paneActor,
@@ -86,6 +87,8 @@ import {
  * Native Herdr changes need `herdr: true` and cannot be undone here. */
 export type WorldCliDeps = {
   agents?: AgentCommands;
+  /** The existing World terminal-settings owner resolves this seat. */
+  townMaster?(): { connection_id: string; terminal_id: string } | null;
   memory?(
     action: MemoryAction,
     params: Record<string, unknown>,
@@ -668,7 +671,7 @@ export function createWorldCli(deps: WorldCliDeps) {
         }
       }
       case "whoami":
-        return actor;
+        return worldCallerIdentity(actor, deps.townMaster?.());
       case "ls": {
         const snapshot = await deps.snapshot();
         const connections = snapshot.connections.map((connection) => ({

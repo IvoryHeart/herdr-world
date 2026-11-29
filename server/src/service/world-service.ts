@@ -264,6 +264,7 @@ async function compose(
     ledger: () => storage.ledger(),
   });
   const worldCli = createWorldCliService({
+    townMaster: () => terminalSettings().get().town_master,
     agents: composeAgentCommands({
       connections: () => connectionManager,
       core: () => coreRpc,
