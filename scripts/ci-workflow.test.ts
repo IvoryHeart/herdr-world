@@ -379,6 +379,20 @@ test("Delivery evidence conditions reference only declared dependencies", () => 
   }
 });
 
+test("unit archive fixtures have complete merge history before test execution", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const checkout = steps.findIndex((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  expect(checkout).toBeLessThan(steps.findIndex((step) => step.id === "units"));
+  expect(steps[checkout]!.if).toBeUndefined();
+  expect(steps[checkout]!.with).toMatchObject({
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
+});
+
 test("combined runner evidence is retained after every lane and required by Delivery", () => {
   const steps = workflow.jobs["unit-tests"].steps;
   const receipt = steps.findIndex(
@@ -1415,13 +1429,16 @@ test("Static checks retain concurrent command logs even after failure", () => {
   expect(job["continue-on-error"] ?? false).toBe(false);
   expect(
     job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with,
-  ).toMatchObject({ "persist-credentials": false });
-  expect(
-    job.steps.find((step) => step.name === "Fetch history for static ratchets"),
   ).toMatchObject({
-    if: "${{ !cancelled() && matrix.group != '' }}",
-    run: "git fetch --filter=blob:none --unshallow origin",
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
   });
+  expect(
+    job.steps.some(
+      (step) => step.run === "git fetch --filter=blob:none --unshallow origin",
+    ),
+  ).toBe(false);
   expect(
     job.steps.find(
       (step) =>

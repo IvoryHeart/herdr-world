@@ -77,7 +77,9 @@ publishes its own summary and `static-check-logs-<group>` artifact. Documentatio
 changes run `check:docs` and dependency security on one repository runner.
 Validation scope checks merge ancestry and source size before heavy jobs start,
 using its full history checkout with historical blobs filtered. Combined jobs
-also fetch history for their remaining static ratchets after units. PR ratchets use
+use the same checkout policy before units: archive fixtures preserve each completed
+delta's first-parent merge date instead of flattening them into alphabetical order.
+Their later static ratchets reuse that history without a second fetch. PR ratchets use
 the immutable merge checkout's first parent as their integration target: event
 metadata can retain an obsolete stacked base after retargeting. Merge queues
 retain their explicit immutable queue base. Size limits and merge-conflict

@@ -33,6 +33,7 @@ requirements. All tests, assertions, checks and deadlines remain binding.
 
 - `scripts/coverage.ts`
 - `scripts/coverage.test.ts`
+- `scripts/archive-changes.ts`, `scripts/archive-changes.test.ts`, `scripts/ci-workflow.test.ts`, `.github/workflows/ci.yml` (archive regression fixtures retain first-parent merge dates; combined runners fetch blob-filtered commit history before units and reuse it for static ratchets)
 - `quint/models.ts`
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`, `scripts/ci-model-cache-roundtrip.test.ts` (independent model input closures, command-scoped graph reuse and complete main-only evidence round trips)
 - `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
