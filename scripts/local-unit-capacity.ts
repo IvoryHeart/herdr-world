@@ -1,11 +1,4 @@
-import { availableParallelism } from "node:os";
-
-/** Local delivery units leave the shared runner and hosted defaults intact. */
-export function localUnitEnvironment(
-  env: NodeJS.ProcessEnv = process.env,
-): Record<string, string> {
-  if (env.CI === "true" || env.HERDR_TEST_PARALLEL) return {};
-  return {
-    HERDR_TEST_PARALLEL: String(Math.min(availableParallelism(), 10)),
-  };
+/** Keep the runner default until native and complete mixed-delivery acceptance. */
+export function localUnitEnvironment(): Record<string, string> {
+  return { HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1" };
 }

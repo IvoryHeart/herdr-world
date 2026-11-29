@@ -145,10 +145,7 @@ function plan(selection: Affected) {
     busy.push({
       name: "unit",
       queue: "light",
-      env: {
-        ...localUnitEnvironment(),
-        HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
-      },
+      env: localUnitEnvironment(),
       commands: [
         [
           "bun",

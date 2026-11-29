@@ -68,7 +68,7 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 
 #### Scenario: Local browser-free unit capacity
 - **WHEN** the local delivery gate runs its unit lane, explicitly excluding browser suites and has no explicit parallelism override
-- **THEN** it uses at most ten file workers, bounded by available CPUs, while the shared runner, browser or mixed selections and CI retain their eight-worker default
+- **THEN** it retains the shared runner's default of at most eight file workers, bounded by available CPUs, until native-pressure and complete mixed-delivery acceptance justify an increase
 - **AND** explicit CLI or environment parallelism overrides, case concurrency, test inventory and deadlines remain binding
 
 #### Scenario: Queued PR validates its combined commit

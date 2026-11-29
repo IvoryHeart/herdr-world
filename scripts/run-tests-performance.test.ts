@@ -207,7 +207,7 @@ test("unit runner preserves its default capacity and explicit overrides", async 
       ["", "1", ["--parallel=20"], "", false, 20],
       ["", "1", ["--parallel=3"], "", false, 3],
       ["", "1", [], "2", false, 2],
-      ["", "1", [], "", true, Math.min(availableParallelism(), 10)],
+      ["", "1", [], "", true, Math.min(availableParallelism(), 8)],
       ["true", "1", [], "", true, Math.min(availableParallelism(), 8)],
       ["", "1", ["--parallel=3"], "", true, 3],
       ["", "1", [], "2", true, 2],
@@ -226,9 +226,7 @@ test("unit runner preserves its default capacity and explicit overrides", async 
             CI: ci,
             HERDR_TEST_EXCLUDE_WORLD_BROWSER: excludeBrowser,
             HERDR_TEST_PARALLEL: override,
-            ...(delivery
-              ? localUnitEnvironment({ CI: ci, HERDR_TEST_PARALLEL: override })
-              : {}),
+            ...(delivery ? localUnitEnvironment() : {}),
           },
           stdout: "pipe",
           stderr: "pipe",

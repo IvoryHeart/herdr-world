@@ -102,7 +102,7 @@
 - `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
 - `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and retained default/explicit unit capacity)
-- `scripts/local-unit-capacity.ts`, `scripts/check-delivery.ts`, `scripts/run-tests-performance.test.ts` (local delivery unit environment capped at ten available CPUs; shared runner and hosted defaults retained, explicit overrides preserved)
+- `scripts/local-unit-capacity.ts`, `scripts/check-delivery.ts`, `scripts/run-tests-performance.test.ts` (local delivery browser exclusion, shared eight-worker default and explicit overrides retained until complete mixed-delivery capacity acceptance)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
