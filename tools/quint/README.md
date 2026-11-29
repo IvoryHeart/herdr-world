@@ -63,7 +63,8 @@ The canonical command uses `execution.json`'s bounded case pool (up to four work
 capped by available CPUs), with isolated case processes and private checkers. Its
 local outer deadline (`localRunTimeoutMs`) is 60 minutes; each case retains its
 15-minute worker deadline. CI commands keep the separate 15-minute outer
-cancellation timer (`runTimeoutMs`).
+cancellation timer (`runTimeoutMs`). Models whose content key is unchanged reuse
+their last local pass; a tool update changes every key, so the full gate runs.
 The [verification policy](../../verification/README.md#candidate-commands-and-promotion)
 records the full-workload timing rationale. Its aggregate manifest
 requires every maintained case's focused worker result against one current source/tool identity.

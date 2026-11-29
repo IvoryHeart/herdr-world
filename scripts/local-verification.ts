@@ -56,6 +56,9 @@ export async function reusableLocalEvidence(
 
 if (import.meta.main) {
   const root = resolve(import.meta.dir, "..");
+  // The model runner reads the same switch, so --fresh also skips per-model reuse.
+  if (process.argv.includes("--fresh"))
+    process.env.HERDR_VERIFICATION_FRESH = "1";
   const run = async (script: string) => {
     const child = Bun.spawn([process.execPath, "run", script], {
       stdout: "inherit",
@@ -96,10 +99,7 @@ if (import.meta.main) {
   };
   const runs = resolve(root, ".agents/verification/runs");
   let reused: string | undefined;
-  if (
-    !process.argv.includes("--fresh") &&
-    process.env.HERDR_VERIFICATION_FRESH !== "1"
-  ) {
+  if (process.env.HERDR_VERIFICATION_FRESH !== "1") {
     const names = await readdir(runs).catch(() => [] as string[]);
     for (const name of names
       .filter((name) => name.includes("-parallel-"))

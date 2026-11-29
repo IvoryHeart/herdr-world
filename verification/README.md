@@ -163,6 +163,23 @@ has a 512 MiB old-space cap. These per-process limits are not a measurement of
 total peak memory. Model bounds, replay, controls and CI per-model jobs are
 unchanged by the local outer deadline. CI commands keep their separate 15-minute
 outer cancellation timer (`runTimeoutMs`).
+
+The local gate reuses model results the way CI does. Each model's key is CI's
+content key (`scripts/verification-model-key.ts`): the model, its adapter, the
+production code it covers, the pinned tool configuration and this machine's
+Node/Java/Bun identity. Every fresh pass is saved with a copy of its evidence
+in the ignored `.agents/verification/model-cache/<model>/`. On the next run a
+model whose key, closure fingerprints and tools are unchanged, and whose saved
+evidence is complete, is not run again: its last pass is accounted in the
+aggregate, which binds today's revision and complete inventory and records that
+model's `reused` hash, original revision and original time. Any changed byte in
+the closure, a closure that cannot be resolved (an unresolved or still-untracked
+import) or damaged evidence runs that model in full. No case, bound, control or
+deadline is skipped: every model either runs or has a passing result for exactly
+today's inputs, and the diagnostic control always runs.
+`HERDR_VERIFICATION_FRESH=1` (or `--fresh`) runs every model and refreshes the
+cache. The 60-minute deadline is the outer bound for a genuine full run; a full
+four-worker run measured 668 seconds on 2026-11-29.
 No supplemental exploration substitutes for real consumer/platform/browser checks.
 
 CI calls the maintained behavioral workflow as a protected Delivery checks
@@ -190,7 +207,8 @@ group attempt; missing, incomplete, duplicate, foreign or mismatched evidence
 fails. Only that aggregate publishes canonical success; late cancellation
 invalidates publication. The diagnostic control runs once on runner 1 for full
 validation or changed verification tooling; OOM and cancellation controls remain
-mandatory on every group runner. Local canonical commands remain unfiltered.
+mandatory on every group runner. Local canonical commands remain unfiltered;
+their per-model reuse accounts every case, as described under candidate commands.
 
 Each Linux model CI group executes in an isolated cgroup with hard 4 GiB memory,
 zero swap and four CPUs of quota (`tools/quint/model-resources.json`), with four

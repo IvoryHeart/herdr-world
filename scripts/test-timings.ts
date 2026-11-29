@@ -177,14 +177,22 @@ if (import.meta.main) {
         const manifest = JSON.parse(
           readFileSync(join(runs, names[0], "manifest.json"), "utf8"),
         );
+        const all: { model: string; elapsedMs: number; reused?: unknown }[] =
+          manifest.execution?.cases ?? [];
+        const reusedModels = all.filter((item) => item.reused).length;
+        if (reusedModels)
+          details.push(
+            `Verification reused ${reusedModels} of ${all.length} models whose inputs were unchanged; only the others' times are listed.`,
+            "",
+          );
         cases.push(
-          ...(manifest.execution?.cases ?? []).map(
-            (item: { model: string; elapsedMs: number }) => ({
+          ...all
+            .filter((item) => !item.reused)
+            .map((item) => ({
               file: `quint/${item.model}.qnt`,
               name: item.model,
               seconds: item.elapsedMs / 1000,
-            }),
-          ),
+            })),
         );
       }
     }

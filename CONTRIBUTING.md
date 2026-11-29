@@ -86,7 +86,10 @@ changes require twenty paired serial/parallel controls; see [unit evidence](docs
 Tests sit beside their source. `bun scripts/affected.ts origin/main` lists branch impact.
 
 `bun run verification:gate` runs every maintained Quint case unfiltered; the
-explicit `check:delivery` includes the same gate. Its local outer deadline is
+explicit `check:delivery` includes the same gate. Like CI, it reuses a model's
+last passing result while the model's content key (model, adapter, covered code
+and tools) is unchanged, and reruns that model in full when anything in it
+changes; `HERDR_VERIFICATION_FRESH=1` runs every model. Its local outer deadline is
 60 minutes, with up to four isolated workers capped by available CPUs. This
 allows the recorded workload to finish even serially at the measured slower
 runner speed. Each case still has a 15-minute deadline, as does the CI command's

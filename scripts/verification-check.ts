@@ -15,9 +15,12 @@ process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 const timer = setTimeout(stop, execution.localRunTimeoutMs);
 try {
+  // Like CI, reuse each model's last passing result while its content key is
+  // unchanged; HERDR_VERIFICATION_FRESH=1 runs every model (and saves them).
   await runParallelVerification(
     resolve(import.meta.dir, ".."),
     cancellation.signal,
+    { modelCache: { reuse: process.env.HERDR_VERIFICATION_FRESH !== "1" } },
   );
 } finally {
   clearTimeout(timer);
