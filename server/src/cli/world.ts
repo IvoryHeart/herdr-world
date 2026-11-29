@@ -17,6 +17,7 @@ import {
   runtimeDataRoot,
 } from "./service-context";
 import { WORLD_SKILL } from "./world-skill";
+import { lsHuman, type LsResult } from "./world-ls";
 import { GROUP_ACTIONS, groupHuman, parseGroupArgs } from "./world-groups";
 import { MEMORY_ACTIONS } from "../../../shared/memory";
 import { MEMORY_HELP, parseMemoryArgs } from "./memory";
@@ -73,8 +74,8 @@ type Reply = {
   error?: string;
   actor?: { label: string; verified: boolean };
   result?: unknown;
-  /** `ask` only: whether World recorded the question. */
-  recorded?: boolean;
+  /** `ask` only: true/false are confirmed; null means the reply was lost. */
+  recorded?: boolean | null;
   retrying?: boolean;
   /**
    * `ask` only: what Herdr's alert to the owner reported; null when none was
@@ -142,7 +143,11 @@ function alertOwner(
   alert: OwnerAlert,
 ): Reply {
   if (reply.ok || reply.recorded === true) return reply;
-  if (reply.code === "usage" || reply.code === "question_cap")
+  if (
+    reply.code === "usage" ||
+    reply.code === "question_cap" ||
+    reply.code === "refused"
+  )
     return { ...reply, recorded: false, notified: null };
   const who =
     reply.actor?.label ??
@@ -160,7 +165,7 @@ function alertOwner(
   return {
     ...reply,
     code: "unavailable",
-    recorded: false,
+    recorded: reply.recorded === false ? false : null,
     notified,
     error: `World did not confirm recording the question: ${reply.error ?? "failed"}; ${notified.shown ? "the owner was alerted through Herdr" : `Herdr alert also failed: ${notified.reason}`}`,
   };
@@ -222,6 +227,7 @@ export function httpTransport(
         ok: false,
         code: "unavailable",
         error: (error as Error).message,
+        ...(command === "ask" ? { recorded: false } : {}),
       };
     }
     const { url, token, secretPath } = endpoint;
@@ -256,6 +262,7 @@ export function httpTransport(
         ok: false,
         code: "unavailable",
         error: `World service not reachable at ${where}: ${(error as Error).message}`,
+        ...(command === "ask" ? { recorded: null } : {}),
       };
     }
     try {
@@ -269,6 +276,7 @@ export function httpTransport(
         ok: false,
         code: "unavailable",
         error: `World service at ${where} answered ${response.status} without JSON`,
+        ...(command === "ask" ? { recorded: null } : {}),
       };
     }
   };
@@ -656,34 +664,8 @@ function human(command: string, reply: Reply): string {
   if (Array.isArray(result))
     return result.map((entry) => JSON.stringify(entry)).join("\n") || "(none)";
   const entry = (result ?? {}) as Record<string, unknown>;
-  if (command === "ls" && Array.isArray(entry.hosts)) {
-    return entry.hosts
-      .map((host) => {
-        const runtimeLines = host.runtimes.flatMap(
-          (runtime: {
-            kind: string;
-            version: string | null;
-            state: string;
-            workspaces?: { label?: string; workspace_id: string }[];
-          }) => [
-            `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
-            ...(runtime.workspaces ?? []).map(
-              (room) => `    ${room.label ?? room.workspace_id}`,
-            ),
-          ],
-        );
-        return [
-          `${host.label} — ${host.state}`,
-          ...runtimeLines,
-          ...(host.state === "empty"
-            ? [
-                `  No runtime installed. Install ${host.installable_runtimes.map((runtime: { label: string }) => runtime.label).join(" or ")}.`,
-              ]
-            : []),
-        ].join("\n");
-      })
-      .join("\n");
-  }
+  if (command === "ls" && Array.isArray(entry.hosts))
+    return lsHuman(entry as unknown as LsResult);
   if (command.startsWith("ask")) {
     const answer = entry.answer as { text?: string } | undefined;
     if (command === "ask withdraw" || entry.withdrawn)

@@ -114,6 +114,7 @@ test("browserStorage consumers have exactly one home per discovered key family",
     ).toHaveLength(1);
   for (const pattern of locations("browser")) {
     if (pattern === "update-notifications/versions") continue; // IndexedDB, not Storage.
+    if (pattern.startsWith("herdr_world_auth")) continue; // HttpOnly cookie, not Storage.
     expect(
       keys.some((key) => match(pattern, key)),
       `${pattern}: ${catalogRule}`,
@@ -167,6 +168,7 @@ test("declareData is an inert feature declaration seam", () => {
     feature: "fixture",
     name: "fixture",
     kind: "fact" as const,
+    owner: "world" as const,
     validate: (body: unknown) => body,
     limit: null,
     lifetime: "native" as const,
@@ -217,6 +219,17 @@ test("browser discovery follows new imported, helper and scoped keys and flags u
       expect(locations("browser").some((pattern) => match(pattern, key))).toBe(
         false,
       );
+    // A new inventory must observe changed imported keys while retaining
+    // independent lexical scopes and unresolved-builder diagnostics.
+    writeFileSync(constants, 'export const KEY = "synthetic.changed";');
+    const rescannedUnresolved: string[] = [];
+    expect(browserKeys([constants, consumer], rescannedUnresolved)).toEqual([
+      "synthetic.changed",
+      "synthetic.one",
+      "synthetic.scope:*",
+      "synthetic.two",
+    ]);
+    expect(rescannedUnresolved).toEqual(unresolved);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

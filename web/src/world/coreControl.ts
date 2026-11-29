@@ -12,8 +12,6 @@ import type { CoreAlsoEnded } from "../../../shared/coreKill";
  */
 export type CoreTarget = { connectionId: string; generation: number };
 
-export { CORE_APP_SPACE_REASON, isCoreAppSpace } from "./coreRooms";
-
 const fenced = (target: CoreTarget) => ({
   connection_id: target.connectionId,
   connection_generation: target.generation,
@@ -146,18 +144,6 @@ export async function createCoreRoom(
     { ...fenced(target), label, ...(folder ? { folder } : {}) },
     30_000,
   )) as { workspace_id: string; label: string };
-}
-
-export async function renameCoreRoom(
-  target: CoreTarget,
-  workspaceId: string,
-  label: string,
-) {
-  await bridge.call(
-    "world.core.room.rename",
-    { ...fenced(target), workspace_id: workspaceId, label },
-    30_000,
-  );
 }
 
 export async function coreCatalog(target: CoreTarget) {

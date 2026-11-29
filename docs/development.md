@@ -23,7 +23,9 @@ development ports. Tests never use your data folder: the test preload sets
 starts World with its own `HOME` unsets it. To test the service end to end, start
 it in the test's own process with `startTestService`
 ([test services](../server/src/service/testing/services.ts)), which gives it its own
-folder. Spawn `server/src/index.ts` only for what needs a real process: signals and
+folder and registry. Tests that exercise peers pass one explicit scratch
+`HERDR_WORLD_INSTANCE_REGISTRY_DIR` to both services; platform state roots alone
+do not enable sharing. Spawn `server/src/index.ts` only for what needs a real process: signals and
 exit codes, the lock between processes, a home folder of its own, or fakes on
 `PATH`. A test that saves source settings should switch the GitHub source off
 first, because `gh` keeps its own state in the process's home folder.
@@ -104,6 +106,106 @@ seconds without renewal, and stale reports have no open link. See the
 [Shipyard API guide](shipyard-api.md#local-instance-registry) for bounds and CLI
 try commands. No discovery probes or additional servers are started by Shipyard.
 
+## Native performance checks
+
+`bun run test:performance` runs the existing Town frame/raster budget suite three
+times with the pinned Chrome and SwiftShader, serially. CI measures on Ubuntu
+24.04 with the pinned Bun and Chrome versions. Each run requires a quiet
+CPU admission check; a busy machine fails setup instead of producing a budget
+verdict. All three runs must pass, with no retry or averaging away a failure.
+Ordinary `bun run test` discovery excludes native budgets even with flags,
+directories or explicit file selectors; use `bun run test:performance` to run them.
+Quiet admission measures the Linux CPU affinity inherited by the workload, so
+idle CPUs outside that set cannot mask a busy runner. Missing or changing
+affinity and invalid or non-advancing counters refuse measurement. CPU controller
+availability distinguishes genuine unlimited roots and uncontrolled descendants
+from missing or hidden quota telemetry; every ancestor is still checked. Admission also
+requires a fully visible cgroup v2 hierarchy with unlimited CPU bandwidth at
+every ancestor. Finite shared quotas can throttle a browser while CPUs appear
+idle; those quotas and unverifiable hierarchies refuse measurement. The admitted
+performance selection crosses both test wrappers without ordinary exclusions.
+Functional production-context and concurrent-context fixtures send a finite sequence of 16 native key
+pairs per phase, gated by actual delivery. The latency workflow retains the
+original independent 75 ms producer and requires quiet admission before it runs;
+a slow functional phase no longer creates a growing backlog of timed input.
+The World latency workflow runs this lane alongside its existing measurements,
+without adding a runner job. Ordinary World case shards retain behaviour and
+bounded-work checks. No budget value, assertion or case is removed.
+
+## Waiting in tests
+
+Bun's file deadline markers belong to each loader start, including concurrent
+aliases of one resolved file. The preload carries that start token into cleanup;
+one alias completing cannot remove another alias's still-active watchdog.
+
+Tests react instead of pausing. Await the event, promise, message, DOM change or
+counted read the case checks; when code gives no signal, add one to the code
+under test (as `afterAskPeerReads` does) rather than polling. To prove that
+something does not happen, count the cycles that would have done it. Production
+time reads and scheduling go through injected ports: server `Clock`/`Scheduler`,
+web `web/src/clock.ts` (including animation frames). Drive a fake clock or await
+the real event. A rejecting deadline bounds a wait; it never makes a passing test
+advance. `bun run check:test-waits` checks every test and imported test helper.
+Browser fixed pauses and polling sleeps are forbidden, including short sleeps.
+Legacy unit pauses remain counted with reasons in
+`scripts/test-waits-allowlist.json`; legacy short unit polling ticks are counted in
+`scripts/test-short-polls-allowlist.json`. Both allowances only shrink.
+CDP evaluate literals are checked too; inert JSON/data remains data. Legacy
+production clock readers and schedulers are counted by operation and file in
+`scripts/clock-ports-allowlist.json`; callback defaults, qualified globals, timer
+imports and current-time Date constructors are covered too. First adoption is
+checked against the immutable base; new native time outside the ports fails.
+After converting a path, `bun scripts/check-test-waits.ts --update` lowers the
+allowlists to their current counts.
+
+`bun run test` owns one Chrome for the selected browser files. Every case gets
+an isolated incognito context; closing it cannot close a sibling's targets.
+Local runners admit at most eight contexts, bounded by available cores. CPU
+canvas rendering preserves the former web fixtures' rendering mode while
+Town keeps WebGL; a saturated shared canvas GPU queue must not block input. The managed
+runner launches one Chrome even with `HERDR_WORLD_TEST_GPU=1`: it checks that
+browser's hardware renderer directly. Unavailable hardware fails the opt-in;
+the default remains calibrated software. Standalone capture/probe commands keep
+their existing hardware probe and fallback.
+The launch pipe, page messages, DOM events and frames provide readiness signals.
+Driven layout fixtures start at noon on the measurement date; transport fixtures
+hold daytime lighting. Lighting contracts select their explicit sky modes.
+Immutable fixture bundles are built once per job and reused across cases;
+`HERDR_WORLD_TEST_ASSETS` is prepared locally as well as in CI. Linux x64 uses the
+same downloaded Chrome pin as CI when `CHROME_BIN` is unset, preserving the
+sandbox through the host's installed Chrome AppArmor profile when needed.
+
+Manual-clock Town fixtures step the real scene and camera on injected frames.
+Their raster port submits the latest state once per native frame and acknowledges
+only the actual draw; scene budgets and gap diagnostics still run every step.
+Production submits every requested raster immediately. Behaviour fixtures explicitly
+install `testing/installLightTownRenderer.ts`: the real scene, layout, camera,
+actors, semantic controls and World actions run behind `TownRendererHandle`, with
+no Pixi textures/effects or ambient ticker. The light renderer never certifies
+screenshot readiness. Town idle, raster, animation and native transport/frame
+performance cases keep Pixi. Only the composer work-count phase drives the clock;
+its two-second sample and 100 ms key cadence retain every original assertion.
+Capture readiness waits for camera/topology/roof settling as well as materialization;
+ambient animation continues and stale receipts still fail without saving an image.
+Layout, scrolling and media-query checks explicitly await native frames after
+stepping test time. Browser-wide traces and native-input acceptance have exclusive admission.
+The latter retains its five-second RPC deadline: parallel SwiftShader work under
+CPU contention can starve replies past it. Ordinary behaviour cases share up to
+eight contexts locally, bounded by available cores; the separate latency-trend
+workflow measures delays on a quiet runner. Pointer
+fixtures use native per-page touch emulation, retaining actual CSS media queries.
+
+Run `bun run test:timings` for isolated sequential static, unit, World browser,
+web browser and verification measurements. It acquires the machine check slot
+before `/usr/bin/time`, so queue delay is reported separately from lane work.
+`.agents/delivery/timings.md` records uptime/load, wall time, peak memory,
+slowest ten files/cases and browser launch/context/load/frame/wait/assertion
+phases. Repeat measurements whose load exceeds 8. `--fresh-models` forces a cold
+four-worker model run; ordinary local verification only reuses a complete passing
+receipt when the tracked source inventory, every source byte and tools match.
+Setup, type/notices checks and the diagnostic control still run. CI retains its
+finer per-model input keys and trusted-main admission rules.
+
 ## Development tools
 
 To inspect the Claude limits ownership repair without a live account, open
@@ -143,7 +245,7 @@ bun run test:install-linux
 # Reuse an already packaged candidate instead of rebuilding it:
 bun run test:install-linux --reuse --version 0.0.0-rc.1
 # Pin the real core release; the default is latest:
-bun run test:install-linux --core-version 0.1.21
+bun run test:install-linux --core-version 0.1.22
 # Diagnose one scenario:
 bun run test:install-linux --reuse --version 0.0.0-rc.1 --case stopped
 ```
@@ -269,7 +371,7 @@ bun run test <path>           # focused Bun test
 bun run test:quick            # non-Chromium suite
 CHROME_BIN=/path/to/chromium bun run test:browser
 bun run test:world            # all World browser acceptance suites
-bun run test:world --shard=1/6 # reproduce one CI shard, one browser at a time
+bun run test:world --shard=1/6 --parallel=2 # case shard with two isolated Chrome processes
 bun run test --web-browser    # Chrome-driven suites outside World, as CI's web job runs them
 bun run build:site            # landing page/tutorial
 bun run check                 # repository checks and tests
@@ -277,6 +379,31 @@ bun run check:delivery        # full local gate, including behavioral verificati
 ```
 
 Use `bun run test <path>` for every ordinary test, including focused cases.
+
+World's six browser shards balance individual case durations from
+`scripts/world-browser-timings.json` across three process-isolated workers each.
+CI admits two Chrome processes per runner, each with one active case; three
+logical timing queues do not override that limit. `--parallel=1` remains available
+for isolated diagnosis. Verification starts after the local browser lanes, so
+CPU contention from Chrome cannot consume the model gate's deadline.
+Each selected file has exactly one fallback selector for new or renamed cases;
+missing timings never exclude tests. Exact-name tasks allow zero matches when
+recorded names have been renamed or deleted; the fallback still fails if it
+matches no tests, and assertion failures still fail the shard. To refresh the
+committed weights from a complete CI run (keep its artifacts outside tracked paths):
+
+```bash
+gh run download RUN_ID --pattern 'world-browser-*-attempt-*' --dir .agents/browser-timings
+bun scripts/refresh-world-browser-timings.ts .agents/browser-timings https://github.com/IvoryHeart/herdr-world/actions/runs/RUN_ID
+```
+
+Refresh after browser journey splits and changes from #1419. The table records
+JUnit case seconds; runner setup is additional. Split-case estimates are labelled
+until CI supplies their first observations. Keep all assertions when splitting;
+each case must create its own browser profile and fixture state. World handoff
+cases select shell, windows, admission, resources, resume, authority or shared
+Inspector checks; the shared-creation cases select Chat, creation or retention.
+
 Feature discovery uses committed `server/src/features/index.gen.ts` and
 `web/src/features/index.gen.ts` indexes. After adding or removing a feature's
 `register.ts` or `mount.tsx` under those roots, run `bun run features:generate`.
@@ -292,6 +419,11 @@ and `Host`. `web/src/features/FeatureHosts.tsx` names the slots and the props ea
 passes (`dialogs`: the world and a launched-terminal opener, mounted in the
 control plane's AgentDialogs), renders a slot's hosts by order then id, refuses a
 duplicate id, and fails typecheck when a discovered `Host` does not fit its slot.
+The `editors` slot keeps profile editing between sounds and the launcher. The
+`view` slot receives World's existing reading-pane callbacks and mounts only the
+selected feature; its ID, `label` and `Icon` supply routing and navigation. View
+mounts also own their reveal, bin-origin and greeting options. Feature settings
+register from their mount module through the same generated index.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.
@@ -485,8 +617,10 @@ those paths are unaffected, including shards with one file worker.
 PR CI and Release run the remaining repository checks with one file worker and up
 to two concurrent cases, preserving the upstream test configuration. Both call the
 [shared World browser workflow](../.github/workflows/world-browser.yml), which runs
-six separate runners, each with one file worker and one active case, and
-**Web browser tests**. Browser jobs install the Chrome for Testing build pinned in
+six separate runners, each with two isolated Chrome processes and one active
+case per process. PR CI packs the two web browser partitions after units on
+existing runners. Browser jobs install the
+Chrome for Testing build pinned in
 [`tools/chrome/test-chrome.json`](../tools/chrome/test-chrome.json) (checksum
 verified, cached) and print its version and the runner's CPU, so a browser
 update is a reviewed change rather than a runner-image roll-out. Ubuntu 24.04
@@ -494,8 +628,16 @@ and later deny unprivileged user namespaces to programs without an AppArmor
 profile, which aborts Chrome's sandbox outside the packaged path; on CI the
 installer loads a profile like the Chrome package's for the pinned binary, and
 then starts it headless once, so a browser that cannot start fails installation
-rather than every test. Locally it prints the two commands instead. No job retries a
-failed test. The [shard inventory](../scripts/world-browser-suites.ts) splits all
+rather than every test. Local `test:world` and `check:delivery` use the same
+checksum-verified Linux x64 pin unless `CHROME_BIN` explicitly selects another
+browser. On restricted Ubuntu hosts with the packaged `chrome` AppArmor profile,
+they launch through `aa-exec -p chrome`, keeping the sandbox enabled without
+changing host policy. Without that existing profile, the installer prints the
+two setup commands. Other platforms retain their explicit/system browser.
+The concurrent-context work budget was calibrated on the pin: Chrome 157 mounts
+1,312 desktop cards where pinned Chrome 156 mounts 1,248 (budget 1,280). Pinning
+preserves every work assertion and the fixture's viewport. Failed unit files and
+exact browser cases retry once in their existing jobs; persistent failures stay red. The [shard inventory](../scripts/world-browser-suites.ts) splits all
 World browser suites between the six shards, discovering `*.test.ts` and
 `*.test.tsx` files recursively under `web/src/world/` with the
 `// @world-browser-suite` marker or Chrome launch code. Measured weights in
@@ -503,13 +645,14 @@ World browser suites between the six shards, discovering `*.test.ts` and
 until measured, and stale weights add no suites. Shared bundle entries are
 discovered from `web/src/world/*.browser.tsx`. Inventory checks reject missing
 or duplicate assignments. The required Delivery checks status succeeds only when
-repository validation, every World shard and the web browser job pass.
+every applicable static, dependency, unit, World/web browser and model leaf,
+along with PR description policy, passes.
 Markdown-only and exact-head reuse keep their existing shorter paths.
 PR CI supplies Linux source/browser evidence; main reports the same immutable
 PR result without heavy checks. Release tags build/test installed channel bytes
 before sealing. Release-please updates version/changelog metadata and dispatches
-ordinary PR CI automatically. **Web browser tests** runs the Chrome-driven suites outside
-World (`webBrowserSuites`) one file at a time.
+ordinary PR CI automatically. The web browser lane runs the Chrome-driven suites
+outside World (`webBrowserSuites`) one file at a time.
 
 Each World run writes JUnit results and per-file timings under `.agents/delivery/`.
 CI uploads them as `world-browser-N-attempt-M` artifacts, and the web job's JUnit results as `web-browser-attempt-M`, including on test failure. Compare
@@ -604,8 +747,8 @@ production frontend/server builds and OpenSpec contracts. Generated output belon
 ignored directories and must not be committed.
 
 Its static checks come from the same lane as `check:delivery` and `check:changed`.
-That lane checks source types without invoking server's asset-building
-`pretypecheck`, then builds and validates production assets once. `check:commit`
+Its independent commands concurrently check source types without invoking server's
+asset-building `pretypecheck`, and build and validate production assets once. `check:commit`
 is the read-only format/lint guard used by the Git hook; `check:source` adds the
 asset-building type check and tests for release preparation and tag validation.
 `precommit` remains a compatibility alias for `check:source`. See the
@@ -967,3 +1110,18 @@ agent session and has no TTL or renewal job. It disappears from the Inspector wh
 the session changes, the pane closes, or Herdr restarts. Do not use real paths or
 repository links in shared harness output. `--clear` and `--ttl-ms` are rejected
 before any metadata request because delayed cleanup could erase a newer report.
+
+### Deterministic fixture execution
+
+Use the injected web clock/frame scheduler for timer and render behaviour, and
+await native input, DOM or protocol completion for real I/O. A generic `settle()`
+helper hides which boundary is required: name the actual frame, reply or store
+operation instead. The maintained `check:test-waits` scanner also catches a fixed
+dwell hidden before a presentation callback. Keep negative real-runtime absence
+checks in the shrinking allowance with their specific missing signal documented.
+
+`bun run test:timings` measures static, unit, World, web and complete model lanes
+separately and writes `.agents/delivery/timings.md`. Build process-test assets
+before selecting only the unit lane. A per-file parent watchdog covers stopped
+fake clocks in both sequential and parallel Bun workers; see
+[CI execution](ci-pipelines.md#test-file-deadlines-and-fixture-time).

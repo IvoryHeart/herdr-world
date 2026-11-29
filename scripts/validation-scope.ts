@@ -1,4 +1,12 @@
-import { affected, buildGraph, gitChanges, TEST, type Graph } from "./affected";
+import {
+  affected,
+  buildGraph,
+  fullChangeReason,
+  checkAssetOwner,
+  gitChanges,
+  TEST,
+  type Graph,
+} from "./affected";
 import { readFileSync } from "node:fs";
 import { readCoverageScope } from "./coverage-scope";
 import { isCoveragePath } from "./coverage";
@@ -53,6 +61,7 @@ export type ValidationSelection = {
   worldShards: number[];
   web: string[];
   verification: boolean;
+  diagnosticControl?: boolean;
   packaging: boolean;
 };
 
@@ -182,8 +191,12 @@ export function selectValidation(
     paths.includes("scripts/balance-shards.ts");
   const world = new Set(worldBrowserSuites);
   const web = new Set(webBrowserSuites);
+  const sourcePaths = paths.filter((path) => {
+    const owner = checkAssetOwner(path, graph.files);
+    return !owner || graph.gone.has(owner);
+  });
   const runtime =
-    !tooling && !full && paths.some((path) => WORLD_RUNTIME.test(path));
+    !tooling && !full && sourcePaths.some((path) => WORLD_RUNTIME.test(path));
   const affectedWorld =
     full || shardTable
       ? worldBrowserSuites
@@ -199,9 +212,17 @@ export function selectValidation(
   // Keep the real-entry journey selected even across that build-tool seam.
   const boot = "web/src/productionBoot.browser.test.ts";
   const bootChanged =
-    paths.some((path) => path.startsWith("web/src/")) && graph.files.has(boot);
+    sourcePaths.some((path) => path.startsWith("web/src/")) &&
+    graph.files.has(boot);
   return {
     full,
+    diagnosticControl:
+      full ||
+      paths.some((path) =>
+        /^(?:verification\/|tools\/quint\/|scripts\/(?:verification|ci-verification|ci-model))/.test(
+          path,
+        ),
+      ),
     tooling,
     documentation: false,
     reason: full
@@ -252,8 +273,18 @@ export function repositorySelection(
   const complete = gitChanges(root, base, head);
   const tests = testBase === base ? complete : gitChanges(root, testBase, head);
   const coverage = readCoverageScope(root, base);
+  const deleted = [...complete.deleted, ...tests.deleted];
+  // A gate/configuration change already requires every test. Reading every
+  // source's imports here wastes the scope job's critical-path budget.
+  const graph: Graph = fullChangeReason([...complete.changed, ...tests.changed])
+    ? {
+        files: new Set([...complete.tracked, ...deleted]),
+        gone: new Set(deleted),
+        deps: new Map(),
+      }
+    : buildGraph(root, complete.tracked, deleted);
   return selectValidation(
-    buildGraph(root, complete.tracked, [...complete.deleted, ...tests.deleted]),
+    graph,
     complete.changed,
     coverage.owns,
     tests.changed,
@@ -263,7 +294,14 @@ export function repositorySelection(
 
 export function fullValidationSelection(root: string): ValidationSelection {
   const files = gitChanges(root, "HEAD");
-  return selectValidation(buildGraph(root, files.tracked, files.deleted), []);
+  return selectValidation(
+    {
+      files: new Set([...files.tracked, ...files.deleted]),
+      gone: new Set(files.deleted),
+      deps: new Map(),
+    },
+    [],
+  );
 }
 
 if (import.meta.main) {

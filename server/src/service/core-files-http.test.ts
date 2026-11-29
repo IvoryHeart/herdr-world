@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { defaultGuiSettings } from "../config/gui-settings";
 import { createCoreHostRuntime } from "../herdr-core/host-runtime";
 import { coreWorld } from "../herdr-core/testing/core-world";
+import { coreFolderWorkspaceId } from "../herdr-core/topology";
 import { parseConnectionHttpRoute } from "../connections/http-routing";
 import type { CoreRpcServices } from "../rpc/core";
 import { handleCoreFileHttpRequest } from "./core-files-http";
@@ -22,7 +23,7 @@ test("core HTTP downloads, uploads and deletes stay on the original generation",
     cwd: folder,
     foreground: { pid: 42000, name: "sh", cwd: folder },
   });
-  await w.settle();
+  await w.synchronize();
   const lease = w.lease();
   const core = {
     manager: w.core.manager,
@@ -40,7 +41,7 @@ test("core HTTP downloads, uploads and deletes stay on the original generation",
     generation = lease.generation,
   ) => {
     const url = new URL(
-      `http://world.example.invalid/api/connections/box/${endpoint.replace("-", "/")}?workspace_id=hc%3Aunplaced&path=${encodeURIComponent(path)}&connection_generation=${generation}`,
+      `http://world.example.invalid/api/connections/box/${endpoint.replace("-", "/")}?workspace_id=${encodeURIComponent(coreFolderWorkspaceId(folder))}&path=${encodeURIComponent(path)}&connection_generation=${generation}`,
     );
     if (endpoint === "file-upload") {
       url.searchParams.set("filename", "upload.txt");

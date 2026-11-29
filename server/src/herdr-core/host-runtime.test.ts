@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { defaultGuiSettings } from "../config/gui-settings";
 import { coreHostRuntimes, createCoreHostRuntime } from "./host-runtime";
 import { coreWorld, until } from "./testing/core-world";
+import { coreFolderWorkspaceId } from "./topology";
 
 /**
  * A core connection's host consumers (P4) over World's real provider and an
@@ -45,7 +46,7 @@ describe("core host runtime (P4)", () => {
   test("a terminal read is the screen only: lines 0, no caller, whatever was asked", async () => {
     const w = await world();
     const address = w.fake.create({ name: "agent" });
-    await w.settle();
+    await w.synchronize();
     const read = await host(w).operations.readTerminal({
       pane_id: address,
       lines: 500,
@@ -54,7 +55,8 @@ describe("core host runtime (P4)", () => {
     expect(read).toEqual({
       read: {
         pane_id: address,
-        workspace_id: "hc:unplaced",
+        // Its folder's room (the fake core's synthetic folder).
+        workspace_id: coreFolderWorkspaceId("/tmp/example"),
         source: "screen",
         text: "$",
         truncated: false,
@@ -72,7 +74,7 @@ describe("core host runtime (P4)", () => {
       const w = await world();
       for (let n = 1; n < ordinal; n++) w.fake.create();
       const address = w.fake.create({ name: "agent" });
-      await w.settle();
+      await w.synchronize();
       const runtime = host(w);
       const release = w.fake.holdReads();
       const pending = runtime.operations
@@ -132,7 +134,7 @@ describe("core host runtime (P4)", () => {
         cwd: repo,
         foreground: { pid: 4242, name: "claude", argv: [], cwd: repo },
       });
-      await w.settle();
+      await w.synchronize();
       const runtime = host(w);
       const subject = {
         connectionId: "box",
@@ -152,12 +154,12 @@ describe("core host runtime (P4)", () => {
         candidateId: read.selectedCandidateId,
       };
       const listed = (await runtime.files.listWorkspaceFiles({
-        workspace_id: "hc:unplaced",
+        workspace_id: coreFolderWorkspaceId(repo),
         agent_worktree: target,
       })) as { entries?: Array<{ name: string }> };
       expect(listed.entries?.map((e) => e.name)).toContain("agent-folder.txt");
       await runtime.files.runWorkspaceGitFileAction({
-        workspace_id: "hc:unplaced",
+        workspace_id: coreFolderWorkspaceId(repo),
         agent_worktree: target,
         action: "stage",
         path: "agent-folder.txt",
@@ -176,10 +178,10 @@ describe("core host runtime (P4)", () => {
         argv: [],
         cwd: repo,
       });
-      await w.settle();
+      await w.synchronize();
       await expect(
         runtime.files.listWorkspaceFiles({
-          workspace_id: "hc:unplaced",
+          workspace_id: coreFolderWorkspaceId(repo),
           agent_worktree: target,
         }),
       ).rejects.toThrow("binding changed");

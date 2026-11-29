@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -1240,7 +1240,7 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       for (const pending of [
-        () => owned.renameWorkspace("same-workspace", "Synthetic name"),
+        () => owned.renameTab("same-tab", "Synthetic name"),
         () => owned.closeWorkspace("same-workspace"),
       ]) {
         expect(await pending()).toBeUndefined();
@@ -1308,14 +1308,12 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       await owned.openWorktree("same-workspace", "/synthetic/checkout");
-      await owned.renameWorkspace("same-workspace", "Synthetic renamed");
+      await owned.renameTab("same-tab", "Synthetic renamed");
       await owned.closeTab("same-tab");
       expect(
         calls
           .filter((call) =>
-            ["worktree.open", "workspace.rename", "tab.close"].includes(
-              call.method,
-            ),
+            ["worktree.open", "tab.rename", "tab.close"].includes(call.method),
           )
           .map((call) => call.host),
       ).toEqual(["beta", "beta", "beta"]);
@@ -1332,7 +1330,7 @@ describe("independent qualified operational sessions", () => {
         owned.openWorktree("same-workspace", "/synthetic/checkout"),
       ).rejects.toThrow();
       await expect(
-        owned.renameWorkspace("same-workspace", "Replacement must stay intact"),
+        owned.renameTab("same-tab", "Replacement must stay intact"),
       ).resolves.toBeUndefined();
       await expect(owned.closeTab("same-tab")).resolves.toBeUndefined();
       expect(calls.length).toBe(count);
@@ -2792,11 +2790,6 @@ describe("connection-partitioned store state", () => {
         run: () => store.createQualifiedWorkspace(target, "New room"),
       },
       {
-        method: "workspace.rename",
-        run: () =>
-          store.renameQualifiedWorkspace(target, "same-workspace", "Renamed"),
-      },
-      {
         method: "workspace.close",
         run: () => store.closeQualifiedWorkspace(target, "same-workspace"),
       },
@@ -3928,6 +3921,7 @@ describe("basic Herdr 0.9 compatibility", () => {
 
   for (const event of ["layout_updated", "session.resync_required"]) {
     test(`${event} uses generic refresh and queues reconciliation during an in-flight snapshot`, async () => {
+      jest.useFakeTimers();
       const previousState = store.get();
       const originalConnection = bridge.connection;
       const snapshot = partitionState();
@@ -3982,7 +3976,7 @@ describe("basic Herdr 0.9 compatibility", () => {
           connection_generation: 1,
           data: {},
         });
-        await Bun.sleep(100); // The production 80ms event debounce fires while busy.
+        jest.advanceTimersByTime(100); // The production 80ms event debounce fires while busy.
         expect(lists).toBe(1);
         release();
         await refreshing;
@@ -3990,6 +3984,7 @@ describe("basic Herdr 0.9 compatibility", () => {
         expect(lists).toBe(2); // No five-second metadata poll needed.
       } finally {
         clearTimeout(publicationTimer);
+        jest.useRealTimers();
         unsubscribe();
         release();
         bridge.connection = originalConnection;

@@ -127,8 +127,11 @@ for (const [consumer, dimension] of cases)
     expect(await store.bindings.list()).toEqual(captures);
   });
 
-test("a complete unambiguous listing still reclaims appearance and interest", async () => {
+test("a complete unambiguous listing hides appearance with its witness and reclaims interest", async () => {
   const store = await open();
+  const appearance = (await store.bindings.list()).find(
+    (binding) => binding.policy === "appearance",
+  )!;
   const host = {
     call: async () => ({
       panes: [{ pane_id: "pane-b", terminal_id: "terminal-b" }],
@@ -140,11 +143,16 @@ test("a complete unambiguous listing still reclaims appearance and interest", as
   await pruneGoneInterest(store.board(), "studio", host);
   expect(store.board().get().appearance).toEqual({});
   expect(store.board().get().layout.interest).toEqual({});
-  expect(await store.bindings.list()).toEqual([]);
+  expect(await store.bindings.list()).toEqual([
+    { ...appearance, state: "ended", revision: appearance.revision + 1 },
+  ]);
 });
 
 test("explicit unknown sessions do not turn distinct terminals into an ambiguous identity", async () => {
   const store = await open();
+  const appearance = (await store.bindings.list()).find(
+    (binding) => binding.policy === "appearance",
+  )!;
   const host = {
     call: async () => ({
       panes: [
@@ -165,5 +173,7 @@ test("explicit unknown sessions do not turn distinct terminals into an ambiguous
   };
   await pruneGoneAppearance(store.board(), "studio", host);
   await pruneGoneInterest(store.board(), "studio", host);
-  expect(await store.bindings.list()).toEqual([]);
+  expect(await store.bindings.list()).toEqual([
+    { ...appearance, state: "ended", revision: appearance.revision + 1 },
+  ]);
 });

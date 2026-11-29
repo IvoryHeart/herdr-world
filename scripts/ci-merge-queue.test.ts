@@ -37,10 +37,10 @@ test("merge queue runs the protected Linux delivery graph on the queue commit", 
   expect(ci.jobs.delivery.name).toBe("Delivery checks");
   expect(ci.jobs.delivery.needs).toEqual([
     "validation-scope",
-    "validation",
+    "static",
+    "unit-tests",
     "world-browser",
     "behavioral",
-    "dependency-security",
   ]);
   expect(ci.jobs["validation-scope"].if).toStartWith(
     "github.event_name != 'pull_request' ||",
@@ -67,9 +67,17 @@ test("merge queue runs the protected Linux delivery graph on the queue commit", 
       );
     } else visit(job);
   }
-  expect(ci.jobs.static.env?.HERDR_WORLD_RATCHET_TARGET).toBe(
-    "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}",
-  );
+  // PR metadata can retain the former stacked base after retargeting. Bind
+  // both static paths to the immutable checkout's actual integration parent.
+  for (const env of [
+    ci.jobs.static.env,
+    ci.jobs["unit-tests"].steps?.find((step) =>
+      step.run?.startsWith("bun run check:static"),
+    )?.env,
+  ])
+    expect(env?.HERDR_WORLD_RATCHET_TARGET).toBe(
+      "${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha }}",
+    );
 });
 
 test("only CI receives merge groups; side workflows keep their existing events", () => {

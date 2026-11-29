@@ -3,6 +3,10 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadTrace, type Model, type ReplayDomain } from "./traces";
 import { sha256 } from "../scripts/verification-setup";
+import {
+  spaceAdmissionOrders,
+  spaceAdmissionPart,
+} from "./space-admission-parts";
 
 type Request = {
   model: Model;
@@ -36,6 +40,7 @@ type Harness = {
     witnesses: readonly string[];
     mismatches: readonly string[];
   }[];
+  part?: string;
 };
 
 export async function runSensitivity(h: Harness) {
@@ -192,16 +197,11 @@ export async function runSensitivity(h: Harness) {
     resolve(h.root, "quint/space-admission.qnt"),
     "utf8",
   );
-  const orders = [
-    [0, 1, 2, 5, 3, 4],
-    [3, 4, 0, 1, 2, 5],
-    [3, 4, 5, 0, 1, 2],
-    [5, 0, 1, 2, 3, 4],
-    [5, 3, 4, 0, 1, 2],
-  ];
   const item = h.cases.find((item) => item.name === "space-admission")!;
   assert.equal(source.split("ORDER = List(0, 1, 2, 3, 4, 5)").length, 2);
-  for (const [index, order] of orders.entries()) {
+  const selected = spaceAdmissionPart(h.part ?? "full").orders;
+  for (const [index, order] of spaceAdmissionOrders.entries()) {
+    if (!selected.includes(index)) continue;
     const label = `sensitivity-space-order${index}`;
     const transformed = source.replace(
       "ORDER = List(0, 1, 2, 3, 4, 5)",

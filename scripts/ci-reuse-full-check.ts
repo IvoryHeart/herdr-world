@@ -1,8 +1,12 @@
 import { appendFileSync, readFileSync } from "node:fs";
+import { cachedCiHistory, ciCandidateEvidence } from "./ci-run-history";
 import {
   validationProofFromLog,
+  writeValidationOutputs,
+  reportReuse,
   sameValidationSelection,
   type ValidationProof,
+  type ValidationOrigin,
 } from "./ci-validation-proof";
 import {
   repositorySelection,
@@ -43,7 +47,8 @@ type Run = {
 };
 
 /**
- * The ci.yml job and steps that check the description before choosing the scope.
+ * Scope identity and legacy description-step identity used when reading older runs.
+ * Current CI checks descriptions in Delivery and chooses scope independently.
  * @internal
  */
 export const SCOPE_JOB = "Validation scope";
@@ -59,7 +64,7 @@ export const SCOPE_STEP = "Determine validation scope";
 export const HOLD_STEP = "Hold the head's red result";
 
 /**
- * The run failed only because `check:pr-body` rejected the description: the
+ * A legacy run failed only because `check:pr-body` rejected the description: the
  * scope job failed at the description step and never chose a scope, so every
  * code job was skipped and only the report jobs failed after it.
  */
@@ -103,12 +108,72 @@ function testedNothing(run: Run, jobs: Job[]): boolean {
 }
 
 /**
+ * A failed description leaf must be checked with the corrected event payload,
+ * not held for a rerun of the old payload. All code leaves must have succeeded
+ * or been skipped, possibly carried over from an earlier failed-jobs attempt.
+ * The failed description and Delivery must belong to the current attempt.
+ * This permits fresh validation only: failed Delivery evidence
+ * remains a barrier to reuse, including failures while aggregating manifests.
+ */
+function descriptionLeafOnlyFailure(run: Run, jobs: Job[]): boolean {
+  if (
+    run.conclusion !== "failure" ||
+    jobs.some(
+      (job) =>
+        job.run_id !== run.id ||
+        !Number.isSafeInteger(job.run_attempt) ||
+        job.run_attempt < 1 ||
+        job.run_attempt > run.run_attempt,
+    )
+  )
+    return false;
+  const matches = (name: string, conclusion: string, step?: string) => {
+    const matching = jobs.filter((job) => job.name === name);
+    return (
+      matching.length === 1 &&
+      matching[0].conclusion === conclusion &&
+      (conclusion !== "failure" ||
+        matching[0].run_attempt === run.run_attempt) &&
+      (!step ||
+        matching[0].steps.find((entry) => entry.name === step)?.conclusion ===
+          conclusion)
+    );
+  };
+  const delivery = jobs.find((job) => job.name === "Delivery checks");
+  // Packed CI checks the description in Delivery, after code/evidence work.
+  // A body repair may request fresh validation only when no other step failed.
+  const deliveryDescriptionOnly =
+    matches("Delivery checks", "failure", DESCRIPTION_STEP) &&
+    delivery!.steps.every(
+      (step) =>
+        step.name === DESCRIPTION_STEP ||
+        step.conclusion === "success" ||
+        step.conclusion === "skipped",
+    );
+  return (
+    matches(SCOPE_JOB, "success", SCOPE_STEP) &&
+    (matches("PR description", "failure", DESCRIPTION_STEP) ||
+      deliveryDescriptionOnly) &&
+    matches("Delivery checks", "failure") &&
+    jobs.every(
+      ({ name, conclusion }) =>
+        name === "PR description" ||
+        name === "Delivery checks" ||
+        conclusion === "success" ||
+        conclusion === "skipped",
+    )
+  );
+}
+
+/**
  * The head's latest result on this PR is red. A title, description or label
  * change retests nothing, so it holds that red result instead of running the
  * code jobs again (#1373: an edit after an infrastructure failure doubled the
  * PR's macOS demand). Returns the red run's ID. The newest finished run that
  * tested code decides, on any base; a pass, a cancelled run or an unfinished
  * one is no red result to hold, and the event validates as before.
+ * A description-leaf-only failure also permits fresh validation with the new
+ * body; it remains failed evidence for reuse.
  *
  * @internal
  */
@@ -129,7 +194,9 @@ export async function redHeadResult(
     )
       continue;
     if (run.conclusion === "failure" || run.conclusion === "timed_out") {
-      if (testedNothing(run, await jobsForRun(run.id))) continue;
+      const jobs = await jobsForRun(run.id);
+      if (testedNothing(run, jobs) || descriptionLeafOnlyFailure(run, jobs))
+        continue;
       return run.id;
     }
     return undefined;
@@ -155,6 +222,7 @@ export async function canReuseFullCheck(
   testedSourceForJob: (jobId: number) => Promise<TestedSource | undefined>,
   selection?: ValidationSelection,
   earlierBase?: (sha: string) => Promise<boolean>,
+  onEvidence?: (origin: ValidationOrigin) => void,
 ): Promise<boolean> {
   for (const run of [...runs].sort((left, right) => right.id - left.id)) {
     if (
@@ -206,7 +274,10 @@ export async function canReuseFullCheck(
     const movedBase = source.parents[0] !== baseSha;
     if (movedBase && !(earlierBase && (await earlierBase(source.parents[0]))))
       return false;
-    if (fullStep.conclusion === "success") return true;
+    if (fullStep.conclusion === "success") {
+      onEvidence?.({ runId: run.id, attempt: run.run_attempt });
+      return true;
+    }
     if (reuseStep?.conclusion !== "success") return false;
     const applicable = job.steps.find(
       ({ name }) => name === "Verify applicable or reused results",
@@ -218,13 +289,15 @@ export async function canReuseFullCheck(
     if (
       source.validation &&
       ["scoped", "docs", "tooling"].includes(source.validation.mode)
-    )
-      return (
+    ) {
+      const accepted =
         applicable?.conclusion === "success" &&
         (movedBase ||
           (selection !== undefined &&
-            sameValidationSelection(source.validation.selection, selection)))
-      );
+            sameValidationSelection(source.validation.selection, selection)));
+      if (accepted) onEvidence?.({ runId: run.id, attempt: run.run_attempt });
+      return accepted;
+    }
     // Reused successes are not fresh evidence. Older jobs without a proof
     // record cannot establish scoped success, but may lead to a full run.
     if (!source.validation || source.validation.mode === "reuse") continue;
@@ -241,8 +314,9 @@ export async function canReuseFullCheck(
  *
  * The newest finished run that tested this tree decides: a pass with fresh
  * evidence returns its ID, while a red or cancelled verdict returns nothing so
- * the tree validates afresh. A reused result is not evidence of its own tree,
- * and `requireFull` refuses scoped evidence (main always runs the full check).
+ * the tree validates afresh. A reused result must resolve to a passing origin
+ * on this tree; a legacy alias searches older discovered runs. `requireFull`
+ * refuses scoped origins.
  * Returns the reused run's ID, or undefined to validate afresh.
  *
  * @internal
@@ -259,6 +333,12 @@ export async function treeEvidence(
     requireFull: boolean;
     selection?: ValidationSelection;
     acceptScoped?: boolean;
+    runForId?: (runId: number) => Promise<Run>;
+    runsBetween?: (
+      originId: number,
+      aliasId: number,
+    ) => Promise<Run[] | undefined>;
+    onEvidence?: (origin: ValidationOrigin) => void;
   },
 ): Promise<number | undefined> {
   if (!/^[0-9a-f]{40}$/.test(tree)) return undefined;
@@ -275,9 +355,10 @@ export async function treeEvidence(
         ? await testedSourceForJob(scope[0].id)
         : undefined;
     if (!tested?.tree) {
-      // A run that chose no scope tested nothing; a red run whose tree is
-      // unknown may have tested this one, so it stops the search.
-      if (run.conclusion === "success" || scope.length === 0) continue;
+      // Missing scope is not proof that no code ran. An unsuccessful run
+      // with an unknown tree may have tested this one, even when its scope
+      // or execution jobs are absent. Only testedNothing proves otherwise.
+      if (run.conclusion === "success") continue;
       return undefined;
     }
     if (tested.tree !== tree) continue;
@@ -297,23 +378,91 @@ export async function treeEvidence(
       source.tree !== tree
     )
       return undefined;
-    if (source.validation.mode === "reuse") continue;
+    if (source.validation.mode === "reuse") {
+      const origin = source.validation.origin;
+      // Legacy aliases can only lead to a fresh same-tree run in discovery.
+      if (!origin) continue;
+      if (
+        stepResult(job, "Verify applicable or reused results") !== "success" ||
+        origin.runId >= run.id
+      )
+        return undefined;
+      const prior =
+        runs.find(({ id }) => id === origin.runId) ??
+        (await options.runForId?.(origin.runId));
+      if (
+        !prior ||
+        prior.run_attempt !== origin.attempt ||
+        prior.conclusion !== "success"
+      )
+        return undefined;
+      // A direct origin lookup proves identity, not the absence of intervening
+      // failures. Production reads the unfiltered interval through both
+      // endpoints; an off-page origin without that history must stay held.
+      const interval = options.runsBetween
+        ? await options.runsBetween(prior.id, run.id)
+        : runs.some(({ id }) => id === prior.id)
+          ? runs.filter(({ id }) => id > prior.id && id < run.id)
+          : undefined;
+      if (!interval) return undefined;
+      // Validate the named origin itself before considering intervening runs;
+      // a different-tree or missing origin cannot expose an unrelated success.
+      if (
+        !(await treeEvidence(
+          [prior],
+          currentRunId,
+          tree,
+          jobName,
+          fullStepName,
+          jobsForRun,
+          testedSourceForJob,
+          { ...options, onEvidence: undefined },
+        ))
+      )
+        return undefined;
+      // Keep all intervening verdicts: a newer failed tree must never expose
+      // the origin's older success. IDs decrease strictly, bounding the chain.
+      const earlier = new Map(
+        runs.filter(({ id }) => id < run.id).map((run) => [run.id, run]),
+      );
+      for (const candidate of interval) earlier.set(candidate.id, candidate);
+      earlier.set(prior.id, prior);
+      return treeEvidence(
+        [...earlier.values()],
+        currentRunId,
+        tree,
+        jobName,
+        fullStepName,
+        jobsForRun,
+        testedSourceForJob,
+        options,
+      );
+    }
     const step = (name: string) =>
       job.steps.find((step) => step.name === name)?.conclusion;
-    if (source.validation.mode === "full")
-      return step(fullStepName) === "success" ? run.id : undefined;
+    if (source.validation.mode === "full") {
+      if (step(fullStepName) !== "success") return undefined;
+      options.onEvidence?.({ runId: run.id, attempt: run.run_attempt });
+      return run.id;
+    }
     if (options.requireFull) return undefined;
-    return step("Verify applicable or reused results") === "success" &&
+    const accepted =
+      step("Verify applicable or reused results") === "success" &&
       (options.acceptScoped ||
         (options.selection !== undefined &&
           sameValidationSelection(
             source.validation.selection,
             options.selection,
-          )))
-      ? run.id
-      : undefined;
+          )));
+    if (accepted)
+      options.onEvidence?.({ runId: run.id, attempt: run.run_attempt });
+    return accepted ? run.id : undefined;
   }
   return undefined;
+}
+
+function stepResult(job: Job, name: string) {
+  return job.steps.find((step) => step.name === name)?.conclusion;
 }
 
 /** Read only the checkout action's full commit output; ambiguous logs fail closed. */
@@ -465,24 +614,8 @@ export async function selectValidationMode(
   return scoped ? "scoped" : "full";
 }
 
-/** Write only the lanes that this run must execute; release sealing is independent. */
-export function writeValidationOutputs(
-  output: string,
-  mode: string,
-  selection: ValidationSelection,
-) {
-  const active = mode !== "reuse" && mode !== "hold";
-  appendFileSync(
-    output,
-    [
-      `mode=${mode}`,
-      `selection=${JSON.stringify(selection)}`,
-      `world=${active && !!(selection.world.length + selection.web.length)}`,
-      `verification=${active && selection.verification}`,
-      `packaging=${active && selection.packaging}`,
-    ].join("\n") + "\n",
-  );
-}
+// Keep the selector's public seam while proof serialization owns its output.
+export { writeValidationOutputs } from "./ci-validation-proof";
 
 function treeOf(sha: string): string {
   return execFileSync("git", ["rev-parse", `${sha}^{tree}`], {
@@ -491,47 +624,85 @@ function treeOf(sha: string): string {
 }
 
 function jobsReader(repo: string, token: string) {
-  return async (runId: number) =>
-    (
-      await githubJson<{ jobs: Job[] }>(
-        `/repos/${repo}/actions/runs/${runId}/jobs?per_page=100`,
-        token,
-      )
-    ).jobs;
+  const cache = new Map<number, Promise<Job[]>>();
+  return (runId: number) => {
+    if (!cache.has(runId))
+      cache.set(
+        runId,
+        (async () =>
+          (
+            await githubJson<{ jobs: Job[] }>(
+              `/repos/${repo}/actions/runs/${runId}/jobs?per_page=100`,
+              token,
+            )
+          ).jobs)(),
+      );
+    return cache.get(runId)!;
+  };
 }
 
 function testedSourceReader(repo: string, token: string) {
-  return async (jobId: number): Promise<TestedSource | undefined> => {
-    const log = await (
-      await githubResponse(`/repos/${repo}/actions/jobs/${jobId}/logs`, token)
-    ).text();
-    const commit = checkoutCommitFromLog(log);
-    if (!commit) return undefined;
-    const data = await githubJson<{
-      sha: string;
-      tree: { sha: string };
-      parents: Array<{ sha: string }>;
-    }>(`/repos/${repo}/git/commits/${commit}`, token);
-    return {
-      checkoutSha: commit,
-      commitSha: data.sha,
-      parents: data.parents.map(({ sha }) => sha),
-      tree: data.tree?.sha,
-      validation: validationProofFromLog(log),
-    };
+  const cache = new Map<number, Promise<TestedSource | undefined>>();
+  return (jobId: number): Promise<TestedSource | undefined> => {
+    if (!cache.has(jobId))
+      cache.set(
+        jobId,
+        (async () => {
+          const log = await (
+            await githubResponse(
+              `/repos/${repo}/actions/jobs/${jobId}/logs`,
+              token,
+            )
+          ).text();
+          const commit = checkoutCommitFromLog(log);
+          if (!commit) return undefined;
+          const data = await githubJson<{
+            sha: string;
+            tree: { sha: string };
+            parents: Array<{ sha: string }>;
+          }>(`/repos/${repo}/git/commits/${commit}`, token);
+          return {
+            checkoutSha: commit,
+            commitSha: data.sha,
+            parents: data.parents.map(({ sha }) => sha),
+            tree: data.tree?.sha,
+            validation: validationProofFromLog(log),
+          };
+        })(),
+      );
+    return cache.get(jobId)!;
   };
+}
+
+async function ciRun(repo: string, token: string, id: number): Promise<Run> {
+  const run = await githubJson<Run & { path: string }>(
+    `/repos/${repo}/actions/runs/${id}`,
+    token,
+  );
+  if (run.id !== id || run.path !== ".github/workflows/ci.yml")
+    throw new Error("Reuse origin is not this repository's CI workflow");
+  return run;
+}
+
+function ciHistoryReader(repo: string, token: string) {
+  return cachedCiHistory((page) =>
+    githubJson<{ workflow_runs: Run[] }>(
+      `/repos/${repo}/actions/workflows/ci.yml/runs?per_page=100&page=${page}`,
+      token,
+    ).then(({ workflow_runs }) => workflow_runs),
+  );
 }
 
 /** Recent CI runs of one PR branch, newest first. */
 async function branchRuns(
   repo: string,
   token: string,
-  branch: string,
+  branch: string | undefined,
   event = "pull_request",
 ) {
   const query = new URLSearchParams({
     event,
-    branch,
+    ...(branch ? { branch } : {}),
     per_page: "30",
   });
   return (
@@ -542,17 +713,46 @@ async function branchRuns(
   ).workflow_runs;
 }
 
-function reportReuse(repo: string, runId: number, tree: string) {
-  const url = `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${runId}`;
-  const line = `Reused from run ${runId}, which tested the same tree ${tree.slice(0, 12)}: ${url}`;
-  console.log(line);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+/** Branch/event filters discover candidates, never the latest tree verdict. */
+async function candidateTreeEvidence(
+  repo: string,
+  token: string,
+  candidates: Run[],
+  currentRunId: number,
+  tree: string,
+  jobName: string,
+  fullStepName: string,
+  options: {
+    selection?: ValidationSelection;
+    acceptScoped?: boolean;
+    onEvidence: (origin: ValidationOrigin) => void;
+  },
+): Promise<number | undefined> {
+  const history = ciHistoryReader(repo, token);
+  const jobs = jobsReader(repo, token);
+  const source = testedSourceReader(repo, token);
+  return ciCandidateEvidence(candidates, currentRunId, history, (runs) =>
+    treeEvidence(
+      runs,
+      currentRunId,
+      tree,
+      jobName,
+      fullStepName,
+      jobs,
+      source,
+      {
+        requireFull: false,
+        ...options,
+        runForId: (id) => ciRun(repo, token, id),
+        runsBetween: history.between,
+      },
+    ),
+  );
 }
 
 /**
- * A main commit reuses the full PR run that tested its exact tree: the squash
- * merge of a PR whose last full run was on the base it merged onto.
+ * A main commit consumes exact-tree PR proof (including a verified alias), or
+ * an explicit full main dispatch that supplied recovery evidence.
  */
 async function mainPushEvidence(
   repo: string,
@@ -561,37 +761,49 @@ async function mainPushEvidence(
   currentRunId: number,
   jobName: string,
   fullStepName: string,
+  onEvidence: (origin: ValidationOrigin) => void,
 ): Promise<number | undefined> {
-  const pulls = (
-    await githubJson<
+  const [associated, recovery] = await Promise.all([
+    githubJson<
       Array<{
         merged_at: string | null;
         merge_commit_sha: string | null;
         base: { ref: string };
         head: { ref: string };
       }>
-    >(`/repos/${repo}/commits/${sha}/pulls`, token)
-  ).filter(
+    >(`/repos/${repo}/commits/${sha}/pulls`, token).catch(() => []),
+    branchRuns(repo, token, "main", "workflow_dispatch"),
+  ]);
+  const pulls = associated.filter(
     (pull) =>
       pull.merged_at &&
       pull.merge_commit_sha === sha &&
       pull.base.ref === "main",
   );
-  if (pulls.length !== 1) return undefined;
-  return treeEvidence(
-    (
-      await Promise.all([
-        branchRuns(repo, token, pulls[0].head.ref),
-        branchRuns(repo, token, pulls[0].head.ref, "workflow_dispatch"),
-      ])
-    ).flat(),
+  // A full main dispatch is an explicit recovery, including when PR association
+  // metadata is absent or its retained logs have expired. It must test this tree.
+  const candidates = (
+    await Promise.all([
+      ...(pulls.length === 1
+        ? [
+            branchRuns(repo, token, pulls[0].head.ref),
+            branchRuns(repo, token, pulls[0].head.ref, "workflow_dispatch"),
+          ]
+        : // PR associations are mutable and can lag the push. Discovery may
+          // broaden, but every candidate still needs identical immutable trees.
+          [branchRuns(repo, token, undefined)]),
+      Promise.resolve(recovery),
+    ])
+  ).flat();
+  return candidateTreeEvidence(
+    repo,
+    token,
+    candidates,
     currentRunId,
     treeOf(sha),
     jobName,
     fullStepName,
-    jobsReader(repo, token),
-    testedSourceReader(repo, token),
-    { requireFull: false, acceptScoped: true },
+    { acceptScoped: true, onEvidence },
   );
 }
 
@@ -608,6 +820,7 @@ if (import.meta.main) {
     const sha = process.env.GITHUB_SHA ?? "";
     const runId = Number(process.env.GITHUB_RUN_ID);
     let mode = process.env.GITHUB_EVENT_NAME === "push" ? "hold" : "full";
+    let origin: ValidationOrigin | undefined;
     // Only main pushes reuse; merge groups and dispatches always validate fully.
     if (
       process.env.GITHUB_EVENT_NAME === "push" &&
@@ -627,6 +840,9 @@ if (import.meta.main) {
           runId,
           jobName,
           fullStepName,
+          (evidence) => {
+            origin = evidence;
+          },
         );
         if (reused) {
           mode = "reuse";
@@ -638,10 +854,15 @@ if (import.meta.main) {
         );
       }
     }
-    writeValidationOutputs(output, mode, {
-      ...fullValidationSelection(process.cwd()),
-      packaging: false,
-    });
+    writeValidationOutputs(
+      output,
+      mode,
+      {
+        ...fullValidationSelection(process.cwd()),
+        packaging: false,
+      },
+      origin,
+    );
     console.log(`${jobName ?? "Validation"}: ${mode} validation`);
     process.exit(0);
   }
@@ -663,6 +884,7 @@ if (import.meta.main) {
 
   let mode = "full";
   let heldRun: number | undefined;
+  let origin: ValidationOrigin | undefined;
   const common = execFileSync("git", ["merge-base", baseSha, headSha], {
     encoding: "utf8",
   }).trim();
@@ -708,6 +930,9 @@ if (import.meta.main) {
           testedSourceReader(repo, token),
           selection,
           async (sha) => isEarlierBase(sha, baseSha),
+          (evidence) => {
+            origin = evidence;
+          },
         );
       },
       selection.tooling,
@@ -717,15 +942,20 @@ if (import.meta.main) {
       stabilityLabelAdded(event),
       async () => {
         const tree = treeOf(process.env.GITHUB_SHA ?? "HEAD");
-        const reused = await treeEvidence(
+        const reused = await candidateTreeEvidence(
+          repo,
+          token,
           await branchRuns(repo, token, process.env.PR_HEAD_REF ?? ""),
           currentRunId,
           tree,
           jobName,
           fullStepName,
-          jobsReader(repo, token),
-          testedSourceReader(repo, token),
-          { requireFull: false, selection },
+          {
+            selection,
+            onEvidence: (evidence) => {
+              origin = evidence;
+            },
+          },
         );
         if (reused) reportReuse(repo, reused, tree);
         return reused !== undefined;
@@ -750,7 +980,12 @@ if (import.meta.main) {
       packaging: changedSelection.packaging,
     };
   }
-  writeValidationOutputs(output, mode, selection);
+  writeValidationOutputs(
+    output,
+    mode,
+    selection,
+    mode === "reuse" ? origin : undefined,
+  );
   if (mode === "hold" && heldRun) {
     const url = `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${heldRun}`;
     const line = `This head's latest result, run ${heldRun}, is red, and a title, description or label change retests nothing: ${url}. Re-run that run's failed jobs, then this run's failed jobs, or push a commit.`;

@@ -3,7 +3,8 @@ import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
-import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
+import { composeWorldPublication } from "./world-commands";
+import { createAgentRecords } from "../world/agent-records";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
@@ -56,7 +57,8 @@ import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
 import { composeShipyard } from "../shipyard/composition";
 import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
-import { withIntegrations } from "../integrations/http";
+import { integrationsKey } from "../features/integrations/register";
+import { createIntegrations } from "../features/integrations/service";
 import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
 import { afterHerdrClose } from "../world/board-closing";
@@ -464,6 +466,18 @@ async function compose(
     send: (socket, control) =>
       safeSend(socket, JSON.stringify({ control }), "world-focused-changed"),
   });
+  // World's agent records, resolved from each complete listing of either
+  // runtime and published beside topology (world-agent-identity).
+  const agentRecords = createAgentRecords({
+    port: () => storage.agents,
+    adapter: (id) => (connectionManager.has(id) ? "herdr" : "herdr-core"),
+    isCurrent: (id, generation) => {
+      const lease = observedConnections.readyRuntimeLease(id);
+      return !!lease && lease.generation === generation && lease.isCurrent();
+    },
+    publish: () => publication.publishWorld(),
+    log: (message) => logger.warn(message),
+  });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
     () => clock.now(),
@@ -482,6 +496,7 @@ async function compose(
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
       bin.registry.observeComplete(...args);
+      agentRecords.observeComplete(args[0], args[1], args[2]);
       features!
         .get(apartmentsKey)
         .complete(
@@ -491,7 +506,21 @@ async function compose(
         )(...args);
     },
     serviceIncarnation,
+    deps.scheduler,
   );
+  const publication = composeWorldPublication({
+    agents: agentRecords,
+    settings,
+    broadcast,
+    now: () => clock.now(),
+    connectionManager,
+    core: () => coreRpc,
+    snapshots: worldSnapshots,
+    ledger: () => storage.ledger(),
+    invalidate: (id, generation) => publishWorldInvalidation(id, generation),
+    log: (message) => logger.warn(message),
+    profiles: () => connectionProfiles,
+  });
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -701,12 +730,6 @@ async function compose(
     },
     now: () => clock.now(),
   });
-  const handleWorldSources = withIntegrations(worldSources, {
-    profiles: connectionProfiles,
-    metrics: officeObservability,
-    vaultPath: paths.sourceSecrets,
-    now: () => clock.now(),
-  });
   // Shipyard's lanes are the projects open in the runtimes (#1226).
   const shipyardProjects = new ShipyardProjects({
     run: runSourceProcess,
@@ -768,11 +791,7 @@ async function compose(
     snapshotAdmission,
     townMoveQueues,
     moveSettle,
-    uiSettings: createUiSettingsRpcHandler({
-      readSettings: () => settings.read(),
-      updateSettings: (update, shouldCommit) =>
-        settings.update(update, shouldCommit),
-    }),
+    ...publication,
     ...terminalMarks,
     bin,
     focus,
@@ -793,8 +812,10 @@ async function compose(
       desk,
       createProfileServices,
       createArtefactShelf,
+      createIntegrations,
     ),
   );
+  const handleWorldSources = features.get(integrationsKey).http;
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
@@ -825,6 +846,11 @@ async function compose(
     paths,
     storage,
     failed: storage.failed,
+    /**
+     * @internal Settles after `count` more reads of sibling Worlds'
+     * questions: tests count reads instead of pausing (#1419).
+     */
+    afterAskPeerReads: askPeers.afterReads,
     /** The listener's port once started. */
     get port(): number | undefined {
       return server?.port;

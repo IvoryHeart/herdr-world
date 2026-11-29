@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { deriveHostGrouping } from "../../../../shared/hostGrouping";
 import { bridge } from "../../api";
 import { sharedBoardStore, type BoardOp } from "../board/boardDocument";
 import { NO_TRACE } from "../devtools/flag";
@@ -64,6 +65,13 @@ function setup(mode: "machine" | "runtime") {
         tab_count: 0,
         active_tab_id: "",
         agent_status: "idle",
+        // The service says why a shared-layout space can't change from World.
+        ...(runtime === "herdr-core"
+          ? {
+              rename_refusal: "This room is a space in Herdr's shared layout.",
+              close_refusal: "This room is a space in Herdr's shared layout.",
+            }
+          : {}),
       })),
       tabs: [],
       panes: [],
@@ -73,14 +81,18 @@ function setup(mode: "machine" | "runtime") {
   const world = buildWorldObject(connections, "tui");
   const office = createTownBuildings()(
     projectWorldOffice(world, 0),
-    connections.map((connection) => ({
-      id: connection.connectionId,
-      runtime: connection.runtime ?? "herdr",
-      machine: "local",
-      endpoint: connection.connectionId,
-      writable: true,
-    })),
-    mode,
+    deriveHostGrouping(
+      connections.map((connection) => ({
+        id: connection.connectionId,
+        label: connection.connectionId,
+        runtime: connection.runtime ?? "herdr",
+        machine: "local",
+        endpoint: connection.connectionId,
+        writable: true,
+      })),
+      mode,
+      () => false,
+    ),
   );
   const model = townModelFromProjection(office);
   const rooms = [...model.rooms.values()];
