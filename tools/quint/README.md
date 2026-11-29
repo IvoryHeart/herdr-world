@@ -51,16 +51,23 @@ observation; malformed traces, adapter errors and cleanup errors abort. Witnesse
 are counted from successfully executed production replay, not only simulation.
 Raw output is kept in bounded local logs and summarized in console output.
 
-The maintained command executes all 16 runtime, observation, allocation, protocol,
-creation and Ranger models, their controls and larger-bound/host-order sensitivity.
+The command executes every maintained model, its controls and
+larger-bound/host-order sensitivity.
 The verified JAR is launched directly. These bounded implementations and consumer mappings are independently accepted in review 5516249164. The complete Quint 0.33.1 local run on 2026-11-19 passed all 16 cases in
 425 seconds with two workers. Scheduling weights in `scripts/verification-timings.json`
-come from that run and record its tool identities; these are local observations,
-not hosted CI timings or a total peak-memory measurement. Final gate/resource approval remains a separate review checkpoint in `verification/`.
+mostly come from hosted CI; the file records the source run, tool identities and
+cases that retain local measurements. Total peak memory requires separate
+measurement. Final gate/resource approval remains a separate review checkpoint in `verification/`.
 
-The canonical command uses `execution.json`'s bounded case pool (two workers by
-default), with isolated case processes and private checkers. Its aggregate manifest
-requires all 16 focused worker results against one current source/tool identity.
+The canonical command uses `execution.json`'s bounded case pool (up to four workers,
+capped by available CPUs), with isolated case processes and private checkers. Its
+local outer deadline (`localRunTimeoutMs`) is 60 minutes; each case retains its
+15-minute worker deadline. CI commands keep the separate 15-minute outer
+cancellation timer (`runTimeoutMs`). Models whose content key is unchanged reuse
+their last local pass; a tool update changes every key, so the full gate runs.
+The [verification policy](../../verification/README.md#candidate-commands-and-promotion)
+records the full-workload timing rationale. Its aggregate manifest
+requires every maintained case's focused worker result against one current source/tool identity.
 Failure/cancellation stops queue admission and drains peers; focused results do
 not substitute for this aggregate. Worker count is CPU-capped and recorded with
 case timings/resource observations. Retain conservative concurrency for the

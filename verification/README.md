@@ -148,13 +148,38 @@ use that exact distribution and build locally when reproducing CI. Aggregation
 continues to require identical full tool identities, including Java patch
 versions, across all model evidence.
 
-The canonical run has a 15-minute outer deadline; checker commands have a
-240-second deadline. Real SQLite effect replay has a separate 480-second command
-deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node has a 512 MiB old-space cap.
-These per-process limits are not a measurement of total peak memory. Local complete
-execution passed in approximately four minutes after the Ranger additions; Fresh Ubuntu candidate CI passed in 7m11s, with installation taking 6 seconds
-and complete model/replay/sensitivity execution 6m46s. These are observed wall
-times, not peak-memory or all-platform measurements.
+The local canonical run has a 60-minute outer deadline (`localRunTimeoutMs`) in
+[`execution.json`](../tools/quint/execution.json), with up to four isolated case
+workers capped by available CPUs. The recorded workload in
+[`verification-timings.json`](../scripts/verification-timings.json) totals about
+1,830 seconds: already more than two workers can execute in 15 minutes. The
+60-minute budget also accommodates serial execution on a one-CPU host at the
+recorded 1.55× slower speed (about 47 minutes), with headroom for orchestration
+and drain. It is a finite cancellation deadline, not an expected duration.
+Each case retains its 15-minute worker deadline; checker commands retain
+240 seconds. Real SQLite effect replay has a separate 480-second command
+deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node
+has a 512 MiB old-space cap. These per-process limits are not a measurement of
+total peak memory. Model bounds, replay, controls and CI per-model jobs are
+unchanged by the local outer deadline. CI commands keep their separate 15-minute
+outer cancellation timer (`runTimeoutMs`).
+
+The local gate reuses model results the way CI does. Each model's key is CI's
+content key (`scripts/verification-model-key.ts`): the model, its adapter, the
+production code it covers, the pinned tool configuration and this machine's
+Node/Java/Bun identity. Every fresh pass is saved with a copy of its evidence
+in the ignored `.agents/verification/model-cache/<model>/`. On the next run a
+model whose key, closure fingerprints and tools are unchanged, and whose saved
+evidence is complete, is not run again: its last pass is accounted in the
+aggregate, which binds today's revision and complete inventory and records that
+model's `reused` hash, original revision and original time. Any changed byte in
+the closure, a closure that cannot be resolved (an unresolved or still-untracked
+import) or damaged evidence runs that model in full. No case, bound, control or
+deadline is skipped: every model either runs or has a passing result for exactly
+today's inputs, and the diagnostic control always runs.
+`HERDR_VERIFICATION_FRESH=1` (or `--fresh`) runs every model and refreshes the
+cache. The 60-minute deadline is the outer bound for a genuine full run; a full
+four-worker run measured 668 seconds on 2026-11-29.
 No supplemental exploration substitutes for real consumer/platform/browser checks.
 
 CI calls the maintained behavioral workflow as a protected Delivery checks
@@ -182,7 +207,8 @@ group attempt; missing, incomplete, duplicate, foreign or mismatched evidence
 fails. Only that aggregate publishes canonical success; late cancellation
 invalidates publication. The diagnostic control runs once on runner 1 for full
 validation or changed verification tooling; OOM and cancellation controls remain
-mandatory on every group runner. Local canonical commands remain unfiltered.
+mandatory on every group runner. Local canonical commands remain unfiltered;
+their per-model reuse accounts every case, as described under candidate commands.
 
 Each Linux model CI group executes in an isolated cgroup with hard 4 GiB memory,
 zero swap and four CPUs of quota (`tools/quint/model-resources.json`), with four
@@ -294,9 +320,9 @@ owned-process cleanup. Model bounds, sampled replay and required controls are un
 
 ## Bounded parallel execution
 
-The canonical gate schedules the 11 independent cases in a bounded process pool,
+The canonical gate schedules every maintained case in a bounded process pool,
 starting longer allocation/preparation cases first. `tools/quint/execution.json`
-defaults to two workers, capped by available CPUs. This follows the repository's
+defaults to four workers, capped by available CPUs. This follows the repository's
 parallel test-file approach while accounting for JVM-backed checker work. Each
 case owns a fresh process, private checker endpoint, generated models, replay
 workers and artifact directory; shared fixture/module state stays within a case.
@@ -304,9 +330,10 @@ Each case's sensitivity/host-order checks and negative controls remain required.
 
 A case failure stops further admission, cancels active peers, waits for their
 owned process cleanup, and leaves an incomplete aggregate with case progress and
-diagnostics. The 15-minute overall deadline and 10-second case termination grace
-remain bounded. Canonical arguments still reject filtering. Changing the tracked
-worker/deadline configuration is an execution-policy change requiring full checks.
+diagnostics. The 60-minute local overall deadline, 15-minute CI command deadline
+and 10-second case termination grace remain bounded. Canonical arguments still
+reject filtering. Changing the tracked worker/deadline configuration is an
+execution-policy change requiring full checks.
 
 Focused worker manifests are explicitly scoped. The complete aggregate requires
 exactly one successful result for every canonical model, identical source/tool

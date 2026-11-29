@@ -3,10 +3,13 @@ import { appendFileSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { readVerificationResources } from "./verification-resources";
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { prepareModelInputs } from "./ci-model-inputs";
-import { fingerprintInputs } from "./verification-evidence";
+import {
+  modelContentKey,
+  modelToolIdentity,
+  type ModelToolIdentity,
+} from "./verification-model-key";
 import {
   verificationJobs,
   verificationJob,
@@ -20,13 +23,6 @@ import type {
 import limits from "../tools/quint/model-resources.json";
 import checker from "../tools/quint/checker.json";
 import tooling from "../tools/quint/package.json";
-
-type ModelToolIdentity = {
-  runtime: { node: string; java: string; bun: string };
-  java: string;
-  platform: string;
-  arch: string;
-};
 
 export type ModelBundle = {
   schema: 1;
@@ -149,23 +145,7 @@ export async function modelCacheKey(root: string, index: number) {
 /** Explicit command lifetime: never cache mutable checkout or tool state globally. */
 export function prepareModelCacheKeys(root: string) {
   // These actual identities are checked after pinned setup and enter every key.
-  const node = Bun.spawnSync(["node", "--version"]);
-  const java = Bun.spawnSync(["java", "-version"]);
-  assert(
-    node.exitCode === 0 && java.exitCode === 0,
-    "Cannot identify model tools",
-  );
-  const runtime = {
-    bun: Bun.version,
-    node: node.stdout.toString().trim(),
-    java: java.stderr.toString().trim().split("\n")[0]!,
-  };
-  const toolIdentity = {
-    runtime,
-    java: java.stderr.toString().trim(),
-    platform: process.platform,
-    arch: process.arch,
-  };
+  const toolIdentity = modelToolIdentity();
   const inputs = prepareInputs(root);
   return (index: number) =>
     keyForToolIdentity(root, index, toolIdentity, inputs);
@@ -201,25 +181,14 @@ async function keyForToolIdentity(
       toolIdentity.arch === process.arch,
     "Missing or invalid model tool identity",
   );
-  const tools = [
-    JSON.stringify(toolIdentity.runtime),
-    toolIdentity.java,
-    toolIdentity.platform,
-    toolIdentity.arch,
-  ].join("\n");
   const job = verificationJob(index);
-  const inputs = await fingerprintInputs(root, selectInputs(job.model));
-  const hash = createHash("sha256")
-    .update(
-      JSON.stringify({
-        schema: 2,
-        model: job.model,
-        part: job.part,
-        tools,
-        inputs,
-      }),
-    )
-    .digest("hex");
+  const { hash, inputs } = await modelContentKey(
+    root,
+    selectInputs,
+    job.model,
+    job.part,
+    toolIdentity,
+  );
   return {
     hash,
     inputs,

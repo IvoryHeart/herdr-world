@@ -201,10 +201,12 @@ before `/usr/bin/time`, so queue delay is reported separately from lane work.
 `.agents/delivery/timings.md` records uptime/load, wall time, peak memory,
 slowest ten files/cases and browser launch/context/load/frame/wait/assertion
 phases. Repeat measurements whose load exceeds 8. `--fresh-models` forces a cold
-four-worker model run; ordinary local verification only reuses a complete passing
-receipt when the tracked source inventory, every source byte and tools match.
-Setup, type/notices checks and the diagnostic control still run. CI retains its
-finer per-model input keys and trusted-main admission rules.
+four-worker model run. Ordinary local verification reuses a complete passing
+receipt when the tracked source inventory, every source byte and tools match, and
+otherwise reuses each model whose CI content key is unchanged, running only the
+others. Setup, type/notices checks and the diagnostic control still run. The
+timings report lists only the models that ran. CI retains its trusted-main
+admission rules.
 
 ## Development tools
 
