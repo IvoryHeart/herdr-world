@@ -66,6 +66,11 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **WHEN** a release candidate is built, checked or published
 - **THEN** Only the tag run and advisory nightly SHALL build native candidates. The standard immutable Actions artifact SHALL seal every tested publication file within that source run, and only after every contract job (packages, walks, fresh installs, npm and Homebrew checks, audit) succeeded; a cancelled or skipped contract job is not success. The seal SHALL record each contract job's result, and publication from retained bytes SHALL accept only a seal from the same run that records every contract job as succeeded. Required PR checks SHALL run on Linux only and retry a failed test step once inside its job.
 
+#### Scenario: Local browser-free unit capacity
+- **WHEN** the local delivery gate runs its unit lane, explicitly excluding browser suites and has no explicit parallelism override
+- **THEN** it uses at most ten file workers, bounded by available CPUs, while the shared runner, browser or mixed selections and CI retain their eight-worker default
+- **AND** explicit CLI or environment parallelism overrides, case concurrency, test inventory and deadlines remain binding
+
 #### Scenario: Queued PR validates its combined commit
 - **WHEN** an owner-approved PR joins main's merge queue and GitHub requests merge-group checks
 - **THEN** CI runs fresh Linux static, dependency, unit, browser and behavioral checks on the queue's combined commit with current main

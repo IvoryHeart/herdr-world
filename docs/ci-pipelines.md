@@ -30,6 +30,14 @@ on queued side workflows or repeated PR events on the same head.
 
 ## Check commands
 
+The local delivery gate runs its browser-free unit lane with at most ten file
+workers, bounded by available CPUs. It supplies the existing parallelism
+environment override only when none was provided. The shared test runner,
+CI and browser/mixed selections retain their eight-worker default; explicit
+CLI and environment overrides take precedence. The complete gate overlaps
+units with its eight-scene World pool, so the local increase stays bounded.
+Model resource limits and all test deadlines remain unchanged.
+
 `bun run typecheck:quick` checks all three TypeScript projects. Use focused
 `bun run test <path>` while iterating. `check:static` retains notices,
 size, formatting/lint, types, build, site and OpenSpec checks; CI runs that lane

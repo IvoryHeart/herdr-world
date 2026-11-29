@@ -41,4 +41,7 @@
 - [x] Refuse unsuccessful unknown-tree runs even without scope/execution jobs; share complete unfiltered candidate-suffix verification between PR and main reuse, with fresh full/scoped cross-branch failure and missing-history regressions.
 - [x] Refill free World scene slots from shared pending invocations without changing selectors, receipt identities or limits; enumerate completion priorities and retain failure/crash regressions. Place the required model diagnostic after group two, with cache-hit setup and owner-selection regressions.
 - [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
+- [x] Supply a ten-CPU bound only to the local delivery unit lane through its existing environment override; retain the shared runner and hosted scheduling, with real-runner capacity regression.
+- [x] Drive cold metadata startup through the existing supervisor clock/process ports; retain native failure/cancellation controls and verify the unchanged thirty-second deadline.
+- [ ] Verify twenty local serial/ten-worker boundary pairs and complete mixed delivery for that capacity.
 - [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.

@@ -111,6 +111,14 @@ when no model misses. Group one retains maintained types/notices. This removes
 serial diagnostic work from its observed critical tail without overlapping
 model processes or changing resource limits. Exact hosted and local timing
 acceptance remains separate from scheduling projections.
+The local delivery gate supplies a default of up to ten available CPUs to its
+browser-free unit lane through the existing environment override. The shared
+runner and hosted scheduling stay unchanged; browser/mixed and CI defaults
+remain eight. Explicit overrides and case concurrency remain authoritative.
+The increase stays bounded during units/World overlap and changes neither
+model resources nor deadlines. Native compilation, twenty local serial/parallel
+boundary comparisons and complete mixed delivery remain required safety evidence.
+A standalone timing is insufficient.
 The five disjoint uiScale browser groups share the two existing web runners,
 including table-only selections; every other file keeps its original partition. Space admission overlaps independent exhaustive
 verification and sampling. Partial scopes never substitute for canonical evidence;
@@ -148,3 +156,8 @@ crossed native fixture failure boundaries, and mixed20-unit/eight-browser work
 overbooked the available20CPUs. Preserve the existing default unit limit and all
 explicit overrides until native pressure and complete-delivery evidence justify
 an increase. Every deadline and negative check remains unchanged.
+
+Metadata identity probes accept the existing supervisor clock/process ports.
+The cold-start control advances injected time past five seconds and verifies
+the unchanged thirty-second deadline, output identity and group cleanup.
+Native unsuccessful-exit and cancellation checks remain in the ordinary lane.

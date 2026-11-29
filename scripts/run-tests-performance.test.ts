@@ -10,6 +10,7 @@ import {
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldEnv } from "./check-lock";
+import { localUnitEnvironment } from "./local-unit-capacity";
 import {
   worldBrowserSuites,
   worldPerformanceSuites,
@@ -199,12 +200,17 @@ test("unit runner preserves its default capacity and explicit overrides", async 
       fixture,
       'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
     );
-    for (const [ci, args, override, count] of [
-      ["", [], "", Math.min(availableParallelism(), 8)],
-      ["true", [], "", Math.min(availableParallelism(), 8)],
-      ["", ["--parallel=20"], "", 20],
-      ["", ["--parallel=3"], "", 3],
-      ["", [], "2", 2],
+    for (const [ci, excludeBrowser, args, override, delivery, count] of [
+      ["", "1", [], "", false, Math.min(availableParallelism(), 8)],
+      ["true", "1", [], "", false, Math.min(availableParallelism(), 8)],
+      ["", "0", [], "", false, Math.min(availableParallelism(), 8)],
+      ["", "1", ["--parallel=20"], "", false, 20],
+      ["", "1", ["--parallel=3"], "", false, 3],
+      ["", "1", [], "2", false, 2],
+      ["", "1", [], "", true, Math.min(availableParallelism(), 10)],
+      ["true", "1", [], "", true, Math.min(availableParallelism(), 8)],
+      ["", "1", ["--parallel=3"], "", true, 3],
+      ["", "1", [], "2", true, 2],
     ] as const) {
       const result = Bun.spawnSync(
         [
@@ -218,8 +224,11 @@ test("unit runner preserves its default capacity and explicit overrides", async 
           env: {
             ...process.env,
             CI: ci,
-            HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+            HERDR_TEST_EXCLUDE_WORLD_BROWSER: excludeBrowser,
             HERDR_TEST_PARALLEL: override,
+            ...(delivery
+              ? localUnitEnvironment({ CI: ci, HERDR_TEST_PARALLEL: override })
+              : {}),
           },
           stdout: "pipe",
           stderr: "pipe",

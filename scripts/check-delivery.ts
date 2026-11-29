@@ -6,6 +6,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { localTestChrome } from "./test-chrome";
+import { localUnitEnvironment } from "./local-unit-capacity";
 import { TEST, type Affected } from "./affected";
 import { acquireCheckSlot, type CheckClass, heldEnv } from "./check-lock";
 import { repositorySelection } from "./validation-scope";
@@ -144,7 +145,10 @@ function plan(selection: Affected) {
     busy.push({
       name: "unit",
       queue: "light",
-      env: { HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1" },
+      env: {
+        ...localUnitEnvironment(),
+        HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+      },
       commands: [
         [
           "bun",

@@ -102,6 +102,7 @@
 - `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
 - `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and retained default/explicit unit capacity)
+- `scripts/local-unit-capacity.ts`, `scripts/check-delivery.ts`, `scripts/run-tests-performance.test.ts` (local delivery unit environment capped at ten available CPUs; shared runner and hosted defaults retained, explicit overrides preserved)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
@@ -119,7 +120,7 @@
 - `.githooks/`
 - `site/`
 
-- `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision and two native port sanity checks)
+- `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-metadata.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision, cold-metadata/deadline clock controls, native metadata failure/cancellation and two native port sanity checks)
 - `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
