@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { bridge } from "../api";
 import { FeatureHosts } from "../features/FeatureHosts";
+import { Suspense } from "react";
+import { openProfileEditor } from "./agentProfiles";
 import { openApartments } from "./apartments/apartmentsStore";
 import { setApartmentsClient } from "./apartments/useApartments";
 import { fixtureHost, fixtureWorld } from "./board/boardFixture";
@@ -13,9 +15,9 @@ import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
 
-// The "dialogs" feature slot as AgentDialogs mounts it, real CSS in real
-// Chrome: Apartments and the Memory Library still open from their events and
-// close again. Synthetic residents, starter profiles and the memory fixture.
+// The feature slots as AgentDialogs mounts them, real CSS in real Chrome:
+// Apartments, Memory Library and profiles retain their events and handoffs.
+// Synthetic residents, starter profiles and the memory fixture.
 
 const failures: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -59,8 +61,18 @@ async function run() {
   const world = fixtureWorld([
     fixtureHost("local", [{ label: "alpha", tabs: [] }]),
   ]);
+  let launched: string | undefined;
   createRoot(host).render(
-    <FeatureHosts slot="dialogs" world={world} onOpen={() => undefined} />,
+    <Suspense fallback={null}>
+      <FeatureHosts slot="dialogs" world={world} onOpen={() => undefined} />
+      <FeatureHosts
+        slot="editors"
+        world={world}
+        onLaunch={(id) => {
+          launched = id;
+        }}
+      />
+    </Suspense>,
   );
   await fixtureTime.advance(100);
   check(!$(".apartments-dialog") && !$(".memory-library"), "opened unasked");
@@ -80,6 +92,26 @@ async function run() {
   await until(() => $(".memory-library"), "the Memory Library to open");
   closeButton("Close library");
   await until(() => !$(".memory-library"), "the Memory Library to close");
+
+  openProfileEditor(STARTER_PROFILES[1]!.id);
+  await until(() => $(".profile-form"), "agent profiles to open");
+  check(
+    $(".profile-roster-item[aria-pressed=true] b")?.textContent?.startsWith(
+      STARTER_PROFILES[1]!.name,
+    ),
+    "profile selection was lost",
+  );
+  $(".profile-primary")?.click();
+  check(
+    launched === STARTER_PROFILES[1]!.id,
+    "profile launch did not reach the shell",
+  );
+  closeButton("Close agent profiles");
+  await until(() => !$(".profile-editor"), "agent profiles to close");
+  openProfileEditor();
+  await until(() => $(".profile-editor"), "agent profiles to reopen");
+  closeButton("Close agent profiles");
+  await until(() => !$(".profile-editor"), "reopened profiles to close");
 }
 
 run()

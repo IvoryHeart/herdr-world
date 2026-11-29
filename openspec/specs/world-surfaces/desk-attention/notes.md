@@ -11,6 +11,7 @@
 
 **Code:**
 
+- `web/src/features/desk/mount.tsx` (lazy memoized view and navigation contribution)
 - `web/src/world/useReviewedWork.ts`
 - `web/src/world/useReviewedWork.test.ts`
 - `web/src/world/DeskView.tsx`
@@ -26,6 +27,7 @@
 
 **Tests:**
 
+- `web/src/features/FeatureHosts.test.ts` (view discovery, navigation order and exact callback forwarding)
 - `web/src/world/DeskView.test.ts`
 - `web/src/world/DeskView.browser.test.ts`
 - `server/src/world/desk-watches.test.ts`

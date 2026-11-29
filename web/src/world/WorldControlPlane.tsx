@@ -4,7 +4,7 @@ import { useChimeHost, WORLD_SOUNDS_EVENT } from "../chimes/chimeHost";
 import { FocusDialogHost } from "./FocusControls";
 import { CreateWorkspaceDialog } from "../components/CreateWorkspaceDialog";
 import { ConfirmDialog } from "../components/ModalDialogs";
-import { FeatureHosts } from "../features/FeatureHosts";
+import { FeatureHosts, featuresIn } from "../features/FeatureHosts";
 import { lazyWithReload } from "../lazyWithReload";
 import { connectionSnapshot, store } from "../store";
 import { WORKSPACE_INSPECTOR_CLOSE_EVENT } from "../workspaceResource";
@@ -12,11 +12,10 @@ import {
   type LaunchTarget,
   useAgentProfiles,
   WORLD_AGENT_LAUNCH_EVENT,
-  WORLD_AGENT_PROFILES_EVENT,
+  openProfileEditor,
 } from "./agentProfiles";
 import type { AgentStartFrom } from "./agentStarts";
 import { useDeskReveal } from "./deskReveal";
-import { LazyDeskView } from "./LazyDeskView";
 import { useStableCallback } from "./useStableCallback";
 import { KeptCodeView } from "./code/KeptCodeView";
 import { GroupsWindow } from "./groups/GroupsWindow";
@@ -80,7 +79,6 @@ const TownView = memo(lazyWithReload("world-town", () => import("./TownView")));
 const BoardView = memo(
   lazyWithReload("world-board", () => import("./BoardView")),
 );
-const MemoDeskView = memo(LazyDeskView);
 
 const AgentLauncherDialog = lazyWithReload("world-agent-launcher", () =>
   import("./AgentLauncherDialog").then((module) => ({
@@ -90,11 +88,6 @@ const AgentLauncherDialog = lazyWithReload("world-agent-launcher", () =>
 const SoundsDialog = lazyWithReload("world-sounds", () =>
   import("./SoundsDialog").then((module) => ({
     default: module.SoundsDialog,
-  })),
-);
-const ProfileEditor = lazyWithReload("world-profile-editor", () =>
-  import("./ProfileEditor").then((module) => ({
-    default: module.ProfileEditor,
   })),
 );
 
@@ -115,7 +108,6 @@ function AgentDialogs({
     | (Partial<LaunchTarget> & { profileId?: string; from?: AgentStartFrom })
     | null
   >(null);
-  const [editing, setEditing] = useState<{ profileId?: string } | null>(null);
   const [sounds, setSounds] = useState(false);
   // Chimes need the profiles document (Town master, profile chimes) and
   // unlocked audio whichever view is open.
@@ -142,15 +134,11 @@ function AgentDialogs({
   useEffect(() => {
     const onLaunch = (event: Event) =>
       setLaunch({ ...(event as CustomEvent<LaunchTarget>).detail });
-    const onProfiles = (event: Event) =>
-      setEditing({ profileId: (event as CustomEvent<string>).detail });
     const onSounds = () => setSounds(true);
     window.addEventListener(WORLD_AGENT_LAUNCH_EVENT, onLaunch);
-    window.addEventListener(WORLD_AGENT_PROFILES_EVENT, onProfiles);
     window.addEventListener(WORLD_SOUNDS_EVENT, onSounds);
     return () => {
       window.removeEventListener(WORLD_AGENT_LAUNCH_EVENT, onLaunch);
-      window.removeEventListener(WORLD_AGENT_PROFILES_EVENT, onProfiles);
       window.removeEventListener(WORLD_SOUNDS_EVENT, onSounds);
     };
   }, []);
@@ -166,23 +154,20 @@ function AgentDialogs({
           onClose={() => setSounds(false)}
         />
       ) : null}
-      {editing ? (
-        <ProfileEditor
-          world={world}
-          initialId={editing.profileId}
-          onLaunch={(profileId) =>
-            setLaunch((current) => ({ ...current, profileId }))
-          }
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
+      <FeatureHosts
+        slot="editors"
+        world={world}
+        onLaunch={(profileId) =>
+          setLaunch((current) => ({ ...current, profileId }))
+        }
+      />
       {launch ? (
         <AgentLauncherDialog
           key={launch.profileId ?? ""}
           world={world}
           initial={launch}
           onOpen={setPendingOpen}
-          onEditProfiles={() => setEditing({})}
+          onEditProfiles={() => openProfileEditor()}
           onClose={() => setLaunch(null)}
         />
       ) : null}
@@ -545,8 +530,10 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
               fallback={<div className="world-view-loading">Loading view…</div>}
             >
               <WorldViewErrorBoundary key={view}>
-                {view === "desk" ? (
-                  <MemoDeskView
+                {featuresIn("view").some(({ id }) => id === view) ? (
+                  <FeatureHosts
+                    slot="view"
+                    feature={view}
                     world={world}
                     aggregate={aggregateWorld}
                     onOpen={stableOpenNodeById}

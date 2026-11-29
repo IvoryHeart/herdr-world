@@ -1,5 +1,8 @@
 import type { ComponentType } from "react";
-import type { WorldObject } from "../world/worldObject";
+import type { LucideIcon } from "lucide-react";
+import type { WorldLeafObject, WorldObject } from "../world/worldObject";
+import type { WorldView } from "../world/worldViewRouting";
+import type { DeskRevealResult } from "../world/deskReveal";
 import * as discovered from "./index.gen";
 
 /**
@@ -8,6 +11,18 @@ import * as discovered from "./index.gen";
  * `bun run features:generate` lists it in index.gen.ts.
  */
 export type FeatureSlotProps = {
+  /** Inside the shell's existing view loading and failure boundaries. */
+  view: {
+    world: WorldObject;
+    aggregate: WorldObject;
+    onOpen(id: string): Promise<void>;
+    onReveal(leaf: WorldLeafObject): Promise<DeskRevealResult>;
+    reading: string | null;
+    onPreview: ((id: string) => Promise<void>) | null;
+    onCloseReading(): void;
+  };
+  /** After sounds and before the launcher, whichever view is open. */
+  editors: { world: WorldObject; onLaunch(profileId: string): void };
   /** Beside the launcher in AgentDialogs, whichever view is open. */
   dialogs: {
     world: WorldObject;
@@ -23,11 +38,11 @@ export type FeatureSlot = keyof FeatureSlotProps;
 
 export type WebFeature = {
   [S in FeatureSlot]: {
-    id: string;
+    id: S extends "view" ? WorldView : string;
     slot: S;
     order: number;
     Host: ComponentType<FeatureSlotProps[S]>;
-  };
+  } & (S extends "view" ? { label: string; Icon: LucideIcon } : object);
 }[FeatureSlot];
 
 // Compile-time: every discovered module that declares a Host is a WebFeature.
@@ -65,10 +80,15 @@ export function featuresIn<S extends FeatureSlot>(
 /** Renders every feature Host declared for `slot`. */
 export function FeatureHosts<S extends FeatureSlot>({
   slot,
+  feature,
   ...props
-}: { slot: S } & FeatureSlotProps[S]) {
-  return featuresIn(slot).map(({ id, Host }) => {
-    const SlotHost = Host as ComponentType<FeatureSlotProps[S]>;
-    return <SlotHost key={id} {...(props as FeatureSlotProps[S])} />;
-  });
+}: { slot: S; feature?: string } & FeatureSlotProps[S]) {
+  return featuresIn(slot)
+    .filter(({ id }) => !feature || id === feature)
+    .map(({ id, Host }) => {
+      const SlotHost = Host as ComponentType<FeatureSlotProps[S]>;
+      return (
+        <SlotHost key={id} {...(props as unknown as FeatureSlotProps[S])} />
+      );
+    });
 }
