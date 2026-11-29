@@ -295,6 +295,45 @@ globalThis.fetch = async input => {
         conclusion: index === 9 ? "success" : null,
       }));
     api[history + "2"] = { workflow_runs: completeSecondPage() };
+    // Discovery is branch-filtered: a dispatch on another branch must still
+    // override the alias when it tests this tree after the alias was green.
+    installRun(25, updatedMerge, "", "full");
+    const cleanFirstPage = () =>
+      Array.from({ length: 100 }, (_, index) => ({
+        ...run(119 - index),
+        conclusion: index === 99 ? "success" : (null as string | null),
+      }));
+    for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+      api[history + "1"] = {
+        workflow_runs: cleanFirstPage().map((entry) =>
+          entry.id === 25 ? { ...entry, conclusion } : entry,
+        ),
+      };
+      expect(select("push", squash).mode).toBe("hold");
+    }
+    api[history + "1"] = { workflow_runs: cleanFirstPage() };
+    // A fresh unrelated-tree failure does not override this tree's verdict.
+    installRun(25, baseUpdate, "", "full");
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 25 ? { ...entry, conclusion: "failure" } : entry,
+      ),
+    };
+    expect(select("push", squash).mode).toBe("reuse");
+    api[history + "1"] = { workflow_runs: cleanFirstPage() };
+    // A lagged newest page predating this main run cannot prove its suffix.
+    api[history + "1"] = {
+      workflow_runs: Array.from({ length: 89 }, (_, index) => ({
+        ...run(98 - index),
+        conclusion: [20, 10].includes(98 - index) ? "success" : null,
+      })),
+    };
+    expect(select("push", squash).mode).toBe("hold");
+    api[history + "1"] = { workflow_runs: cleanFirstPage() };
+    // Do not require reaching an old unrelated recovery after valid recent proof.
+    api[recoveryPath] = { workflow_runs: [run(1)] };
+    expect(select("push", squash).mode).toBe("reuse");
+    api[recoveryPath] = { workflow_runs: [] };
     const main = select("push", squash);
     expect(main.mode).toBe("reuse");
     expect(JSON.parse(main.origin)).toEqual({ runId: 10, attempt: 1 });
@@ -363,7 +402,13 @@ globalThis.fetch = async input => {
       workflow_runs: [{ ...run(30), conclusion: "failure" }, run(20)],
     };
     installRun(30, updatedMerge, "", "full");
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 30 ? { ...entry, conclusion: "failure" } : entry,
+      ),
+    };
     expect(select("push", squash).mode).toBe("hold");
+    api[history + "1"] = { workflow_runs: cleanFirstPage() };
     // Mutable PR associations may lag the main push. The same immutable
     // alias/origin proof is sufficient when discovered across recent CI runs.
     const recent =
@@ -381,7 +426,26 @@ globalThis.fetch = async input => {
     expect(fresh.verification).toBe("true");
     installRun(40, squash, produce(fresh, "workflow_dispatch"), "full");
     api[recoveryPath] = { workflow_runs: [run(40)] };
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 40 ? run(40) : entry,
+      ),
+    };
     expect(select("push", squash).mode).toBe("reuse");
+    // Recovery may be newer than the held run being rerun (its ID stays 99).
+    installRun(110, squash, produce(fresh, "workflow_dispatch"), "full");
+    api[recoveryPath] = { workflow_runs: [run(110)] };
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 110 ? run(110) : entry,
+      ),
+    };
+    expect(select("push", squash).mode).toBe("reuse");
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 40 ? { ...run(40), conclusion: "failure" } : entry,
+      ),
+    };
     api[recoveryPath] = {
       workflow_runs: [{ ...run(40), conclusion: "failure" }],
     };
@@ -441,9 +505,35 @@ globalThis.fetch = async input => {
     expect(select("push", changedSquash).mode).toBe("hold");
     installRun(60, changedMerge, produce(scoped, "pull_request"), scoped.mode);
     api[recent] = { workflow_runs: [run(60), run(20), run(10)] };
+    api[history + "1"] = {
+      workflow_runs: cleanFirstPage().map((entry) =>
+        entry.id === 60 ? run(60) : entry,
+      ),
+    };
     const changedMain = select("push", changedSquash);
     expect(changedMain.mode).toBe("reuse");
     expect(JSON.parse(changedMain.origin)).toEqual({ runId: 60, attempt: 1 });
+    // Fresh scoped proof needs the same suffix protection as an alias.
+    installRun(80, changedMerge, "", "full");
+    const scopedHistory = api[history + "1"] as {
+      workflow_runs: ReturnType<typeof run>[];
+    };
+    for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+      api[history + "1"] = {
+        workflow_runs: scopedHistory.workflow_runs.map((entry) =>
+          entry.id === 80 ? { ...entry, conclusion } : entry,
+        ),
+      };
+      expect(select("push", changedSquash).mode).toBe("hold");
+    }
+    api[history + "1"] = {
+      workflow_runs: scopedHistory.workflow_runs.filter(({ id }) => id !== 80),
+    };
+    expect(select("push", changedSquash).mode).toBe("hold");
+    delete api[history + "1"];
+    expect(select("push", changedSquash).mode).toBe("hold");
+    api[history + "1"] = scopedHistory;
+    expect(select("push", changedSquash).mode).toBe("reuse");
     expect(workflow.jobs["validation-scope"].outputs?.origin).toBe(
       "${{ steps.scope.outputs.origin }}",
     );

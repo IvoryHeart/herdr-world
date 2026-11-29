@@ -39,7 +39,7 @@
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
 - `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, exact-tree unfiltered dispatch recovery and refused evidence)
-- `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (bounded unfiltered interval traversal; off-page failed verdicts, missing endpoints, gaps in immutable workflow run numbers and shifting history refuse older proof)
+- `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (bounded unfiltered newest-to-candidate and alias-to-origin traversal; later cross-branch and off-page failed verdicts, missing endpoints, gaps in immutable workflow run numbers and shifting history refuse older proof)
 - `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
 - `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
 - `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts`, `scripts/ci-verification.test.ts` (complete split-model evidence, all-attempt receipt uniqueness and canonical aggregation)
@@ -97,7 +97,7 @@
 - `scripts/ci-workflow.test.ts` (daily/manual triggers, default-branch authority and informational reporting independent of Delivery)
 - `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
-- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts` (retry opt-in and shared browser assets)
+- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and affinity-sized local delivery units via scripts/local-unit-concurrency.ts and scripts/check-delivery.ts, with unchanged unit executor and CI limits)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`

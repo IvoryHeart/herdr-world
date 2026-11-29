@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import type { ValidationSelection } from "./validation-scope";
 import { worldBrowserShards } from "./world-browser-suites";
 import { createHash } from "node:crypto";
@@ -132,4 +133,34 @@ export function sameValidationSelection(
     JSON.stringify(left, Object.keys(left).sort()) ===
     JSON.stringify(right, Object.keys(right).sort())
   );
+}
+
+/** Write only the lanes that this run must execute; release sealing is independent. */
+export function writeValidationOutputs(
+  output: string,
+  mode: string,
+  selection: ValidationSelection,
+  origin?: ValidationOrigin,
+) {
+  const active = mode !== "reuse" && mode !== "hold";
+  appendFileSync(
+    output,
+    [
+      `mode=${mode}`,
+      `origin=${origin ? JSON.stringify(origin) : ""}`,
+      `selection=${JSON.stringify(selection)}`,
+      `world=${active && !!(selection.world.length + selection.web.length)}`,
+      `verification=${active && selection.verification}`,
+      `packaging=${active && selection.packaging}`,
+    ].join("\n") + "\n",
+  );
+}
+
+/** Report the immutable origin without changing the proof. */
+export function reportReuse(repo: string, runId: number, tree: string) {
+  const url = `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${runId}`;
+  const line = `Reused from run ${runId}, which tested the same tree ${tree.slice(0, 12)}: ${url}`;
+  console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
 }

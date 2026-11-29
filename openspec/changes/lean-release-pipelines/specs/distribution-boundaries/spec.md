@@ -77,6 +77,7 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **THEN** the reused proof retains the origin run and attempt, and main validates the origin's successful Delivery proof and identical immutable checkout tree even when the origin is outside recent-run discovery
 - **AND** missing, malformed, failed, cancelled, wrong-workflow, changed-attempt or different-tree origins cannot authorize reuse, nor can an older success hide a newer failed verdict on that tree
 - **AND** resolving a named origin verifies the complete intervening CI history across discovery pages and event/branch filters; missing, unavailable or incomplete intervals keep main held, including gaps in the immutable per-workflow run-number sequence
+- **AND** main verifies the complete unfiltered workflow suffix from the newest available run through its candidate, including verdicts after an alias or fresh scoped/full run on any branch; unavailable or incomplete history keeps main held
 - **AND** machine proof records remain bounded and complete regardless of the number of selected tests
 
 #### Scenario: A base update changes the tested tree

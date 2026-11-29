@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ciRunsBetween } from "./ci-run-history";
+import { ciRunsBetween, ciRunsSince, cachedCiHistory } from "./ci-run-history";
 
 const run = (id: number, run_number = id) => ({ id, run_number });
 const first = Array.from({ length: 100 }, (_, index) => run(119 - index));
@@ -124,4 +124,41 @@ test("CI history requires immutable workflow sequence numbers and accepts noncon
       run(10, 1),
     ]),
   ).toEqual([run(15, 2)]);
+});
+
+test("main history includes all newer cross-branch verdicts and the candidate endpoint", async () => {
+  const calls: number[] = [];
+  const second = Array.from({ length: 10 }, (_, index) => run(19 - index));
+  expect(
+    await ciRunsSince(10, async (page) => {
+      calls.push(page);
+      return page === 1 ? first : second;
+    }),
+  ).toEqual([...first, ...second]);
+  expect(calls).toEqual([1, 2]);
+  expect(await ciRunsSince(20, async () => [run(20)])).toEqual([run(20)]);
+  for (const rows of [[], [run(25), run(20)], [run(19)], [{ id: 20 }]])
+    expect(await ciRunsSince(20, async () => rows)).toBeUndefined();
+  expect(
+    await ciRunsSince(0, async () => {
+      throw new Error("must not read");
+    }),
+  ).toBeUndefined();
+  await expect(
+    ciRunsSince(20, async () => {
+      throw new Error("unavailable");
+    }),
+  ).rejects.toThrow("unavailable");
+});
+
+test("candidate and named-origin checks share the same workflow page snapshot", async () => {
+  let reads = 0;
+  const history = cachedCiHistory(async () => {
+    reads++;
+    return [run(20, 3), run(15, 2), run(10, 1)];
+  });
+  expect(await history.since(15)).toEqual([run(20, 3), run(15, 2)]);
+  expect(await history.between(10, 20)).toEqual([run(15, 2)]);
+  expect(await history.since(10)).toHaveLength(3);
+  expect(reads).toBe(1);
 });

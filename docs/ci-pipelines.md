@@ -59,9 +59,9 @@ workflows and matrix expansions for default full PR, merge-queue and manual runs
 more than sixteen fails. Optional release previews and browser diagnostics are
 outside that default graph. Browser repartitioning must satisfy the same total
 job budget; a `max-parallel` limit alone does not reduce the count.
-Model groups retain 29 immutable parts on four runners, with three disjoint
+Model groups retain 30 immutable parts on four runners, with three disjoint
 core-control partitions and every fault retained. Space admission keeps its base
-checks on part 10 and appends parts 28/29 for host orders 0–2 and 3–4. Aggregation
+checks on part 10 and appends parts 29/30 for host orders 0–2 and 3–4. Aggregation
 requires all five original orders, each with 5,103 configurations, replay and
 mutation detection; local canonical acceptance runs the complete original model.
 Key, restore, save and execution commands each construct one dependency graph and
@@ -109,7 +109,13 @@ does. Report that preparation separately; a clean checkout without these assets
 correctly fails HTTP fixture checks rather than supplying production files.
 High-load measurements retain failures and do not establish quiet timing acceptance.
 
-Named reuse origins require the complete unfiltered CI interval between alias
+Main first verifies the complete unfiltered suffix from the newest available CI
+run through each candidate, including fresh full/scoped proof. A later failed
+same-tree dispatch on any branch keeps main held. Candidates are considered
+newest first so an old unrelated recovery does not exhaust the history budget
+before recent valid proof. A recovery newer than the held main run remains
+usable when that old report is rerun.
+Named reuse origins then require the complete unfiltered CI interval between alias
 and origin. The selector reads up to ten 100-run pages and caches those pages
 within its command; event or branch filters cannot hide an intervening failed
 verdict. The immutable per-workflow `run_number` must decrease by exactly one
@@ -150,6 +156,12 @@ the existing unit schedule; changing unit environment, setup, runner, matrix or
 commands still requires twenty serial/parallel pairs of the selected deterministic
 boundaries. Policy-only edits to the
 selector preserve the exact comparison executor, assertions and pair count.
+
+Local delivery non-browser runs default to one worker per CPU reported by Node's
+`availableParallelism()`, respecting CPU affinity. An explicit `--parallel` or
+`HERDR_TEST_PARALLEL` still wins. CI's explicit unit-shard concurrency and the
+browser/default mixed-selection cap of eight are unchanged. This removes the
+local eight-worker ceiling; timings must still disclose load and queue admission.
 
 The build consumers listed in `scripts/ci-unit-shards.ts` stay on the first shard.
 Only a shard selecting those files runs `bun run build`; ordinary scoped units
@@ -273,13 +285,13 @@ rerun the held main report's failed jobs to consume its identical-tree proof.
 Failed/incomplete recovery or a different main tree keeps the report red.
 IDE lifecycle retains replay plus three check groups; core runtime retains replay
 plus three control groups, so their longest controls can overlap other parts.
-The 29 immutable model/part identities are packed longest-first by recorded
+The 30 immutable model/part identities are packed longest-first by recorded
 resource-step times from main run 46077711273 into four balanced groups
 (`scripts/ci-model-plan.ts`). Whole-part timing estimates now use run 46155401222;
 the padded memory peaks retain the earlier isolated measurements.
 Each group admits at most four concurrent parts inside one existing
 400% CPU / 4 GiB cgroup. Every part keeps its scope, controls, cache validation and
-resource receipt; the complete aggregate still requires all 29 parts. A group
+resource receipt; the complete aggregate still requires all 30 parts. A group
 cache restores the latest bundle set, and each part independently validates its
 current content/tool key before dependency/checker installation. Invalid or
 missing parts run fresh. Only main saves successful bundles. Group 1 always

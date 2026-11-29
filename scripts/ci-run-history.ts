@@ -16,16 +16,40 @@ export async function ciRunsBetween<
   aliasId: number,
   readPage: (page: number) => Promise<T[]>,
 ): Promise<T[] | undefined> {
+  return readInterval(originId, aliasId, readPage);
+}
+
+/**
+ * Include every verdict from the newest workflow row through the candidate.
+ * Main's branch-filtered candidate discovery cannot establish the absence of
+ * later failures on other branches, even when the candidate is a fresh run.
+ * Starting at the latest row also covers recovery runs newer than a held main
+ * run whose old ID is retained on a failed-jobs rerun. @internal
+ */
+export async function ciRunsSince<
+  T extends { id: number; run_number?: number },
+>(
+  originId: number,
+  readPage: (page: number) => Promise<T[]>,
+): Promise<T[] | undefined> {
+  return readInterval(originId, undefined, readPage);
+}
+
+async function readInterval<T extends { id: number; run_number?: number }>(
+  originId: number,
+  aliasId: number | undefined,
+  readPage: (page: number) => Promise<T[]>,
+): Promise<T[] | undefined> {
   if (
     !Number.isSafeInteger(originId) ||
     originId < 1 ||
-    !Number.isSafeInteger(aliasId) ||
-    aliasId <= originId
+    (aliasId !== undefined &&
+      (!Number.isSafeInteger(aliasId) || aliasId <= originId))
   )
     return undefined;
   const interval: T[] = [];
   let previous = Infinity;
-  let aliasSeen = false;
+  let aliasSeen = aliasId === undefined;
   let previousNumber: number | undefined;
   for (let page = 1; page <= 10; page++) {
     const runs = await readPage(page);
@@ -42,11 +66,31 @@ export async function ciRunsBetween<
       previous = run.id;
       if (run.id === aliasId) aliasSeen = true;
       if (aliasSeen) previousNumber = run.run_number;
-      if (run.id === originId) return aliasSeen ? interval : undefined;
+      if (run.id === originId) {
+        if (!aliasSeen) return undefined;
+        if (aliasId === undefined) interval.push(run);
+        return interval;
+      }
       if (run.id < originId) return undefined;
-      if (run.id < aliasId) interval.push(run);
+      if (aliasId === undefined || run.id < aliasId) interval.push(run);
     }
     if (runs.length < 100) return undefined;
   }
   return undefined;
+}
+
+/** Share one bounded workflow snapshot across candidate and origin checks. @internal */
+export function cachedCiHistory<T extends { id: number; run_number?: number }>(
+  readPage: (page: number) => Promise<T[]>,
+) {
+  const pages = new Map<number, Promise<T[]>>();
+  const read = (page: number) => {
+    if (!pages.has(page)) pages.set(page, readPage(page));
+    return pages.get(page)!;
+  };
+  return {
+    between: (originId: number, aliasId: number) =>
+      ciRunsBetween(originId, aliasId, read),
+    since: (originId: number) => ciRunsSince(originId, read),
+  };
 }

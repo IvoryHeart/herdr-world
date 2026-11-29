@@ -1,7 +1,9 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import { ciRunsBetween } from "./ci-run-history";
+import { cachedCiHistory } from "./ci-run-history";
 import {
   validationProofFromLog,
+  writeValidationOutputs,
+  reportReuse,
   sameValidationSelection,
   type ValidationProof,
   type ValidationOrigin,
@@ -611,26 +613,8 @@ export async function selectValidationMode(
   return scoped ? "scoped" : "full";
 }
 
-/** Write only the lanes that this run must execute; release sealing is independent. */
-export function writeValidationOutputs(
-  output: string,
-  mode: string,
-  selection: ValidationSelection,
-  origin?: ValidationOrigin,
-) {
-  const active = mode !== "reuse" && mode !== "hold";
-  appendFileSync(
-    output,
-    [
-      `mode=${mode}`,
-      `origin=${origin ? JSON.stringify(origin) : ""}`,
-      `selection=${JSON.stringify(selection)}`,
-      `world=${active && !!(selection.world.length + selection.web.length)}`,
-      `verification=${active && selection.verification}`,
-      `packaging=${active && selection.packaging}`,
-    ].join("\n") + "\n",
-  );
-}
+// Keep the selector's public seam while proof serialization owns its output.
+export { writeValidationOutputs } from "./ci-validation-proof";
 
 function treeOf(sha: string): string {
   return execFileSync("git", ["rev-parse", `${sha}^{tree}`], {
@@ -700,19 +684,12 @@ async function ciRun(repo: string, token: string, id: number): Promise<Run> {
 }
 
 function ciHistoryReader(repo: string, token: string) {
-  const pages = new Map<number, Promise<Run[]>>();
-  return (originId: number, aliasId: number) =>
-    ciRunsBetween(originId, aliasId, (page) => {
-      if (!pages.has(page))
-        pages.set(
-          page,
-          githubJson<{ workflow_runs: Run[] }>(
-            `/repos/${repo}/actions/workflows/ci.yml/runs?per_page=100&page=${page}`,
-            token,
-          ).then(({ workflow_runs }) => workflow_runs),
-        );
-      return pages.get(page)!;
-    });
+  return cachedCiHistory((page) =>
+    githubJson<{ workflow_runs: Run[] }>(
+      `/repos/${repo}/actions/workflows/ci.yml/runs?per_page=100&page=${page}`,
+      token,
+    ).then(({ workflow_runs }) => workflow_runs),
+  );
 }
 
 /** Recent CI runs of one PR branch, newest first. */
@@ -733,14 +710,6 @@ async function branchRuns(
       token,
     )
   ).workflow_runs;
-}
-
-function reportReuse(repo: string, runId: number, tree: string) {
-  const url = `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${runId}`;
-  const line = `Reused from run ${runId}, which tested the same tree ${tree.slice(0, 12)}: ${url}`;
-  console.log(line);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
 }
 
 /**
@@ -775,34 +744,54 @@ async function mainPushEvidence(
   );
   // A full main dispatch is an explicit recovery, including when PR association
   // metadata is absent or its retained logs have expired. It must test this tree.
-  return treeEvidence(
-    (
-      await Promise.all([
-        ...(pulls.length === 1
-          ? [
-              branchRuns(repo, token, pulls[0].head.ref),
-              branchRuns(repo, token, pulls[0].head.ref, "workflow_dispatch"),
-            ]
-          : // PR associations are mutable and can lag the push. Discovery may
-            // broaden, but every candidate still needs identical immutable trees.
-            [branchRuns(repo, token, undefined)]),
-        Promise.resolve(recovery),
-      ])
-    ).flat(),
-    currentRunId,
-    treeOf(sha),
-    jobName,
-    fullStepName,
-    jobsReader(repo, token),
-    testedSourceReader(repo, token),
-    {
-      requireFull: false,
-      acceptScoped: true,
-      onEvidence,
-      runForId: (id) => ciRun(repo, token, id),
-      runsBetween: ciHistoryReader(repo, token),
-    },
-  );
+  const candidates = (
+    await Promise.all([
+      ...(pulls.length === 1
+        ? [
+            branchRuns(repo, token, pulls[0].head.ref),
+            branchRuns(repo, token, pulls[0].head.ref, "workflow_dispatch"),
+          ]
+        : // PR associations are mutable and can lag the push. Discovery may
+          // broaden, but every candidate still needs identical immutable trees.
+          [branchRuns(repo, token, undefined)]),
+      Promise.resolve(recovery),
+    ])
+  ).flat();
+  if (!candidates.length) return undefined;
+  const history = ciHistoryReader(repo, token);
+  const jobs = jobsReader(repo, token);
+  const source = testedSourceReader(repo, token);
+  const tree = treeOf(sha);
+  // Branch/event filters discover likely proof, never the latest verdict.
+  // Read the complete unfiltered suffix, including fresh/scoped candidates:
+  // a later failed dispatch on another branch must keep this tree red.
+  // Expand only as far as needed. An old unrelated recovery candidate must not
+  // exhaust history before a recent valid PR proof can be considered. Each
+  // expansion retains the whole newer suffix, so no failure can be skipped.
+  for (const id of [...new Set(candidates.map(({ id }) => id))].sort(
+    (a, b) => b - a,
+  )) {
+    const runs = await history.since(id);
+    if (!runs || runs[0]!.id < currentRunId) return undefined;
+    const evidence = await treeEvidence(
+      runs,
+      currentRunId,
+      tree,
+      jobName,
+      fullStepName,
+      jobs,
+      source,
+      {
+        requireFull: false,
+        acceptScoped: true,
+        onEvidence,
+        runForId: (id) => ciRun(repo, token, id),
+        runsBetween: history.between,
+      },
+    );
+    if (evidence) return evidence;
+  }
+  return undefined;
 }
 
 if (import.meta.main) {
@@ -955,7 +944,7 @@ if (import.meta.main) {
               origin = evidence;
             },
             runForId: (id) => ciRun(repo, token, id),
-            runsBetween: ciHistoryReader(repo, token),
+            runsBetween: ciHistoryReader(repo, token).between,
           },
         );
         if (reused) reportReuse(repo, reused, tree);

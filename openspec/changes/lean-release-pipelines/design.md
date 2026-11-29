@@ -50,12 +50,16 @@ parts. Reuse carries the original run and attempt through scope outputs to Deliv
 Main validates that named CI origin, its current successful attempt, checkout tree
 and applicable/full proof even outside recent-run discovery; aliases alone never
 authorize a tree. Origin IDs strictly decrease and newer failed tree verdicts remain
-barriers. Resolving an alias reads the unfiltered CI workflow history through
+barriers. Main extends branch/event-filtered candidate discovery through the
+complete unfiltered suffix from the newest workflow run to the candidate,
+including fresh full/scoped runs. A later failed dispatch on any branch refuses
+reuse. Recovery may be newer than a held main run being rerun with its old ID.
+Resolving an alias then reads the unfiltered CI workflow history through
 both alias and origin, including intervening pages, before accepting the older
 proof. At most ten 100-run pages are read, shared within the selection command;
 missing endpoints, unreadable pages, repeated/out-of-order IDs or exhausting
 that budget refuse reuse. Require consecutive immutable workflow run numbers
-from alias through origin: deleting a row can otherwise shift the next offset
+through both newest-to-candidate and alias-to-origin intervals: deleting a row can otherwise shift the next offset
 page past a failed verdict while all visible IDs remain ordered. Missing or
 malformed sequence metadata also refuses reuse; reruns retain their run number. A direct origin lookup alone cannot establish the
 absence of a newer failed verdict. Legacy proofs still require a discoverable
@@ -110,3 +114,10 @@ lease after concurrent rendering crossed the unchanged fixture deadline. The
 merged flaky-test recovery now separates independent scenarios into short cases
 through the shared Board fixture and managed Chrome launcher. Retain its scenario,
 viewport, assertion and deadline coverage rather than restoring the long case.
+
+
+Local non-browser execution uses one file worker per affinity-visible CPU unless
+an explicit CLI/environment limit selects fewer. CI keeps its explicit shard
+limits, and mixed/browser runs retain the previous eight-worker cap. This
+scheduling change retains every case and failure deadline; local paired
+serial/parallel evidence and standalone timings determine acceptance.

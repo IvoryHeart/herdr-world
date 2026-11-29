@@ -7,8 +7,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
+import { localUnitConcurrency } from "./local-unit-concurrency";
 import { heldEnv } from "./check-lock";
 import {
   worldBrowserSuites,
@@ -190,3 +191,49 @@ mock.module(${JSON.stringify(join(import.meta.dir, "../web/src/world/testing/bro
     }
   },
 );
+
+test("local delivery uses available CPUs while explicit overrides and CI keep the runner limits", async () => {
+  const root = mkdtempSync(join(tmpdir(), "local-unit-capacity-"));
+  try {
+    const fixture = join(root, "capacity.test.ts");
+    writeFileSync(
+      fixture,
+      'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
+    );
+    for (const [ci, args, override, count] of [
+      ["", [], "", availableParallelism()],
+      ["true", [], "", Math.min(availableParallelism(), 8)],
+      ["", ["--parallel=3"], "", 3],
+      ["", [], "2", 2],
+    ] as const) {
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "run-tests.ts"),
+          fixture,
+          ...(args.length
+            ? args
+            : localUnitConcurrency({ CI: ci, HERDR_TEST_PARALLEL: override })),
+        ],
+        {
+          cwd: join(import.meta.dir, ".."),
+          env: {
+            ...process.env,
+            CI: ci,
+            HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+            HERDR_TEST_PARALLEL: override,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const log = result.stdout.toString() + result.stderr.toString();
+      expect(result.exitCode, log).toBe(0);
+      expect(log).toContain(`--parallel=${count} `);
+      expect(log).toContain("1 pass");
+      expect(log).toContain("1 expect() calls");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
