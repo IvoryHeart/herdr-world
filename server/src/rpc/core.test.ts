@@ -2,6 +2,11 @@ import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { afterEach, describe, expect, test } from "bun:test";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import type { CoreHost } from "../herdr-core/host";
+import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { CORE_MOVE_REFUSAL } from "../herdr-core/town-move";
+import { tabCardKey } from "../../../shared/terminalColor";
+import { BoardStore, emptyBoardDocument } from "../world/board-store";
+import { createMoveSettle } from "../world/move-settle";
 import { handleCoreRpc } from "./core";
 import type { BridgeRpcContext } from "./context";
 
@@ -31,7 +36,11 @@ async function call(
   w: World,
   method: string,
   params: Record<string, unknown>,
-  options: { host?: CoreHost; profiles?: unknown } = {},
+  options: {
+    host?: CoreHost;
+    profiles?: unknown;
+    services?: Record<string, unknown>;
+  } = {},
 ) {
   const replies: Record<string, unknown>[] = [];
   const errors: string[] = [];
@@ -57,6 +66,7 @@ async function call(
       publishWorldInvalidation: (_id: string, generation: number) => {
         invalidations.push(generation);
       },
+      ...options.services,
     },
   } as unknown as BridgeRpcContext);
   return { reply: replies[0], error: errors[0], invalidations };
@@ -134,7 +144,7 @@ describe("world.core.* answers only the core connection it names", () => {
   });
 
   test("a saved generic core profile delivers its role and brief through native send", async () => {
-    const w = await world({ runStatus: "idle" });
+    const w = await world({ runStatus: "idle", runForeground: "pi" });
     const result = await call(
       w,
       "world.core.launch",
@@ -165,6 +175,7 @@ describe("world.core.* answers only the core connection it names", () => {
       expect.objectContaining({
         input:
           "Review carefully\n\nUse these skills when they apply: code-review.\n\nCheck the tests",
+        foreground: "pi",
       }),
     ]);
   });
@@ -290,7 +301,7 @@ describe("world.core.* answers only the core connection it names", () => {
       for (let n = 1; n < ordinal; n++) w.fake.create();
       const lead = w.fake.create({ name: "lead" });
       w.fake.create({ parent: lead, die_with_parent: true, name: "helper" });
-      await w.settle();
+      await w.synchronize();
       const result = await call(w, "world.core.kill_plan", {
         connection_id: "box",
         connection_generation: w.lease().generation,
@@ -302,4 +313,59 @@ describe("world.core.* answers only the core connection it names", () => {
       });
     },
   );
+});
+
+test("world.core.move is refused with why, sends nothing to core and keeps the desk's Board colour and pin", async () => {
+  const w = await world();
+  const a = await createCoreRoom(w.lease(), w.topology, "a", "/srv/example/a");
+  const b = await createCoreRoom(w.lease(), w.topology, "b", "/srv/example/b");
+  await launchCore(
+    w.lease(),
+    { workspaceId: a.workspace_id, kind: "claude", label: "Ada", text: "" },
+    {
+      topology: w.topology,
+      resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+    },
+  );
+  await w.synchronize();
+  const lease = w.lease();
+  const [{ workspaces = [] }, { panes = [] }] = await Promise.all([
+    lease.runtime.operations.listWorkspaces(),
+    lease.runtime.operations.listTerminals(),
+  ]);
+  const tab = String(panes.find((row) => row.terminal_id === "t1")!.tab_id);
+  const key = tabCardKey(
+    "box",
+    tab,
+    new Set(workspaces.map((row) => String(row.workspace_id))),
+  );
+  const initial = emptyBoardDocument();
+  initial.layout.colors[key] = "teal";
+  initial.layout.desk_pins[key] = { cell: null };
+  const board = new BoardStore({ read: () => initial, commit: () => {} });
+  const services = {
+    board: () => board,
+    publishBoardChanged: () => {},
+    moveSettle: createMoveSettle(),
+  };
+  const before = w.fake.calls.length;
+  const moved = await call(
+    w,
+    "world.core.move",
+    {
+      connection_id: "box",
+      connection_generation: lease.generation,
+      kind: "desk",
+      tab_id: tab,
+      workspace_id: b.workspace_id,
+    },
+    { services },
+  );
+  expect(moved.reply?.result).toMatchObject({
+    status: "refused",
+    message: CORE_MOVE_REFUSAL,
+  });
+  expect(w.fake.calls.slice(before)).toEqual([]);
+  expect(board.get().layout.colors).toEqual({ [key]: "teal" });
+  expect(Object.keys(board.get().layout.desk_pins)).toEqual([key]);
 });

@@ -1,16 +1,19 @@
-import { composeAgentCommands } from "./agent-commands";
+import { composeAgentWorldCli } from "./agent-commands";
 import { composeBoardData } from "./board-element-sources";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
-import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
+import { composeWorldPublication } from "./world-commands";
+import { createAgentRecords } from "../world/agent-records";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
-import { createProfileServices } from "../agent/profile-service";
+import { appearanceKey } from "../features/appearance/register";
+import { createProfileServices } from "../features/appearance/service";
+import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
 import { HerdrClient } from "../bridge/herdr-client";
 import { createServiceForwards } from "./forward-service";
@@ -55,7 +58,8 @@ import type { ObservedSnapshots, RpcServices } from "../rpc/context";
 import { composeSources, runSourceProcess } from "../sources/composition";
 import { composeShipyard } from "../shipyard/composition";
 import { profileCheckoutHost, ShipyardProjects } from "../shipyard/projects";
-import { withIntegrations } from "../integrations/http";
+import { integrationsKey } from "../features/integrations/register";
+import { createIntegrations } from "../features/integrations/service";
 import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
 import { afterHerdrClose } from "../world/board-closing";
@@ -65,6 +69,7 @@ import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
 import { inFlightWork } from "./in-flight";
 import type { createMoveQueue } from "../world/desk-move";
+import { createMoveSettle } from "../world/move-settle";
 import { reconcileReadyInterest } from "../world/interest-prune";
 import { serializeWorldInvalidation } from "../world/invalidation";
 import { usageKey } from "../features/usage/register";
@@ -74,7 +79,6 @@ import { createRevisionPublisher } from "../world/revision-publisher";
 import { startSettingsFocus } from "../world/focus";
 import { profileRuntimeConfig } from "./profile-runtime-config";
 import { WorldSnapshotService } from "../world/snapshot";
-import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
@@ -82,8 +86,6 @@ import { memoryKey } from "../features/memory/register";
 import { FocusedAcquisition } from "../world/focused-acquisition";
 import { readFocusedLists } from "../world/focused-lists";
 import { AgentActivityCache } from "../world/agent-activity-cache";
-import { DeskWatches } from "../world/desk-watches";
-import { readDeskWatch } from "../world/desk-watch-read";
 import { createBrowserClients, summarizeHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
@@ -138,6 +140,7 @@ async function compose(
   const snapshotAdmission = new WorldSnapshotAdmission();
   /** Town moves run one at a time per connection (see world/desk-move). */
   const townMoveQueues = new Map<string, ReturnType<typeof createMoveQueue>>();
+  const moveSettle = createMoveSettle();
   let publishFocusChanged: (revision: number) => void = () => {};
   const focus = await startSettingsFocus({
     clock,
@@ -179,7 +182,11 @@ async function compose(
     logger,
     clock,
     forEachRuntime: (visit) => connectionManager.forEachCurrentRuntime(visit),
-    sockets: () => [focusedAcquisition, deskWatches, core.pages],
+    sockets: () => [
+      focusedAcquisition,
+      ...(features?.acquisitions ?? []),
+      core.pages,
+    ],
     countChanged: publishConnectionsChanged,
   });
   const { clients, safeSend, broadcast, clientLabel, markRpcError } = browsers;
@@ -227,19 +234,7 @@ async function compose(
   const board = () => storage.board();
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
-  // Profiles stay World's; per-terminal settings live in Herdr pane metadata.
-  const {
-    profiles,
-    terminalSettings,
-    publishProfilesChanged,
-    observeTerminalSettings,
-  } = createProfileServices(
-    revisionPublisher,
-    () => connectionManager,
-    () => storage.profiles(),
-    () => clock.now(),
-  );
-
+  const appearance = () => features!.get(appearanceKey);
   const publishBoardChanged = revisionPublisher(
     "world_board_changed",
     "world-board",
@@ -263,13 +258,8 @@ async function compose(
     alertConnectionId: () => ownerAlert(),
     ledger: () => storage.ledger(),
   });
-  const worldCli = createWorldCliService({
-    townMaster: () => terminalSettings().get().town_master,
-    agents: composeAgentCommands({
-      connections: () => connectionManager,
-      core: () => coreRpc,
-      snapshots: () => worldSnapshots,
-    }),
+  const worldCli = composeAgentWorldCli(() => coreRpc, {
+    townMaster: () => appearance().terminalSettings().get().town_master,
     elements: boardElements,
     peers: askPeers.peers,
     homeName: askPeers.homeName,
@@ -335,6 +325,13 @@ async function compose(
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);
   void bin.start();
+  // Shared mark recovery needs Desk before connection profiles emit status.
+  const desk = createDesk({
+    scheduler,
+    clients,
+    send: safeSend,
+    connections: () => connectionManager,
+  });
   const {
     observe: observeHost,
     retire: retireTerminalMarks,
@@ -345,7 +342,7 @@ async function compose(
     storage: storage.terminalMarks,
     incarnation: serviceIncarnation,
     publisher: revisionPublisher,
-    broadcast: (line) => broadcast(line, "world-desk"),
+    desk: desk.service,
     lease: (connectionId) => connectionManager.readyRuntimeLease(connectionId),
     now: () => clock.now(),
     invalidate: publishWorldInvalidation,
@@ -379,7 +376,8 @@ async function compose(
     (status) => {
       features?.connectionStatus(status);
       focusedAcquisition.reconcile();
-      deskWatches.reconcile();
+      for (const acquisition of features?.acquisitions ?? [])
+        acquisition.reconcile();
       publishConnectionsChanged();
       retireTerminalMarks(
         status.id,
@@ -468,24 +466,17 @@ async function compose(
     send: (socket, control) =>
       safeSend(socket, JSON.stringify({ control }), "world-focused-changed"),
   });
-  const deskWatches = new DeskWatches<ServerWebSocket<unknown>>({
-    scheduler,
-    lease(target) {
-      const lease = connectionManager.readyRuntimeLease(target.connection_id);
-      if (
-        !lease ||
-        lease.generation !== target.connection_generation ||
-        !lease.isCurrent()
-      )
-        return null;
-      return {
-        isCurrent: lease.isCurrent,
-        read: (kind, target) =>
-          readDeskWatch(lease.runtime, kind, target, lease.isCurrent),
-      };
+  // World's agent records, resolved from each complete listing of either
+  // runtime and published beside topology (world-agent-identity).
+  const agentRecords = createAgentRecords({
+    port: () => storage.agents,
+    adapter: (id) => (connectionManager.has(id) ? "herdr" : "herdr-core"),
+    isCurrent: (id, generation) => {
+      const lease = observedConnections.readyRuntimeLease(id);
+      return !!lease && lease.generation === generation && lease.isCurrent();
     },
-    send: (socket, control) =>
-      safeSend(socket, JSON.stringify({ control }), "world-desk-reads"),
+    publish: () => publication.publishWorld(),
+    log: (message) => logger.warn(message),
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -505,12 +496,31 @@ async function compose(
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
       bin.registry.observeComplete(...args);
+      agentRecords.observeComplete(args[0], args[1], args[2]);
       features!
         .get(apartmentsKey)
-        .complete(ownedBy(connectionManager, observeTerminalSettings))(...args);
+        .complete(
+          ownedBy(connectionManager, (id, generation, panes) =>
+            appearance().observeTerminalSettings(id, generation, panes),
+          ),
+        )(...args);
     },
     serviceIncarnation,
+    deps.scheduler,
   );
+  const publication = composeWorldPublication({
+    agents: agentRecords,
+    settings,
+    broadcast,
+    now: () => clock.now(),
+    connectionManager,
+    core: () => coreRpc,
+    snapshots: worldSnapshots,
+    ledger: () => storage.ledger(),
+    invalidate: (id, generation) => publishWorldInvalidation(id, generation),
+    log: (message) => logger.warn(message),
+    profiles: () => connectionProfiles,
+  });
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -720,12 +730,6 @@ async function compose(
     },
     now: () => clock.now(),
   });
-  const handleWorldSources = withIntegrations(worldSources, {
-    profiles: connectionProfiles,
-    metrics: officeObservability,
-    vaultPath: paths.sourceSecrets,
-    now: () => clock.now(),
-  });
   // Shipyard's lanes are the projects open in the runtimes (#1226).
   const shipyardProjects = new ShipyardProjects({
     run: runSourceProcess,
@@ -772,24 +776,22 @@ async function compose(
     }),
     focusedAcquisition,
     agentActivity,
-    deskWatches,
+    deskWatches: desk.watches,
     conversationWatchers: browsers.conversationWatchers,
     getAssistantService: assistant.get,
     logger,
     markRpcError,
-    profiles,
-    terminalSettings,
+    profiles: () => appearance().profiles(),
+    terminalSettings: () => appearance().terminalSettings(),
     publishBoardChanged,
-    publishProfilesChanged,
+    publishProfilesChanged: (revision) =>
+      appearance().publishProfilesChanged(revision),
     publishWorldInvalidation,
     safeSend,
     snapshotAdmission,
     townMoveQueues,
-    uiSettings: createUiSettingsRpcHandler({
-      readSettings: () => settings.read(),
-      updateSettings: (update, shouldCommit) =>
-        settings.update(update, shouldCommit),
-    }),
+    moveSettle,
+    ...publication,
     ...terminalMarks,
     bin,
     focus,
@@ -807,9 +809,13 @@ async function compose(
       { observedConnections, worldSnapshots, officeObservability },
       composeWorldUsage,
       createApartmentsService,
+      desk,
+      createProfileServices,
       createArtefactShelf,
+      createIntegrations,
     ),
   );
+  const handleWorldSources = features.get(integrationsKey).http;
   worldUsage = features.get(usageKey);
   rpcServices.apartments = features.get(apartmentsKey);
   rpcServices.featureRpc = features.rpc;
@@ -840,6 +846,11 @@ async function compose(
     paths,
     storage,
     failed: storage.failed,
+    /**
+     * @internal Settles after `count` more reads of sibling Worlds'
+     * questions: tests count reads instead of pausing (#1419).
+     */
+    afterAskPeerReads: askPeers.afterReads,
     /** The listener's port once started. */
     get port(): number | undefined {
       return server?.port;
@@ -960,7 +971,7 @@ async function compose(
     askPeers.stop();
     const featuresStopped = features!.stop("quiesce");
     focusedAcquisition.stop();
-    deskWatches.stop();
+    for (const acquisition of features!.acquisitions) acquisition.stop();
     connectionProfiles.stopSupervision();
     webPush.stop();
     focus.stop();

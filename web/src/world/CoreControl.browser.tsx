@@ -1,3 +1,5 @@
+import { withTestClock } from "./testing/testClock";
+import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
@@ -21,8 +23,8 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const settle = async (frames = 6) => {
+const frame = () => fixtureTime.frame();
+const advance = async (frames = 6) => {
   for (let i = 0; i < frames; i++) await frame();
 };
 window.addEventListener("error", (event) => failures.push(String(event.error)));
@@ -203,7 +205,7 @@ async function startScene() {
       },
     ],
   });
-  await worldRuntimeStore.refresh();
+  await withTestClock(fixtureTime, worldRuntimeStore.refresh());
   // Hosts shows the fixture core first; beta is hidden until the last start.
   writeHostsFilter(["core-fixture"]);
   const root = document.createElement("div");
@@ -212,7 +214,7 @@ async function startScene() {
   const until = async (condition: () => unknown, label: string) => {
     for (let attempt = 0; attempt < 300; attempt++) {
       if (condition()) return;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await fixtureTime.advance(50);
     }
     throw new Error(`timed out: ${label}`);
   };
@@ -292,6 +294,160 @@ async function startScene() {
   );
 }
 
+/**
+ * Cmd+K finds a herdr-core agent and opens its terminal in the view it was
+ * opened in, never changing the view (#1356), with real input from the test
+ * (Chrome's own mouse and keys, so focus moves as it does for a person): in
+ * Town, Board and Desk by Shift+Enter and the row's Open terminal button, in
+ * Code by choosing it (Code cannot show it), and in Spaces by choosing it.
+ */
+async function findScene() {
+  const width = Number(await (await fetch("/viewport-ready")).text());
+  check(window.innerWidth === width, `viewport ${window.innerWidth}/${width}`);
+  observed.snapshot = await (await fetch("/snapshot")).json();
+  const [
+    { __storeTesting, emptyServerSessionState, store },
+    { worldRuntimeStore },
+    { initializeLayoutPreferences },
+    { initializeShortcutPreferences },
+    { quietGreetingForTest },
+    { default: WorldFoundationApp },
+  ] = await Promise.all([
+    import("../store"),
+    import("./runtimeStore"),
+    import("../layoutPreferences"),
+    import("../shortcutPreferences"),
+    import("./townMasterGreeting"),
+    import("./WorldFoundationApp"),
+  ]);
+  quietGreetingForTest();
+  history.replaceState(null, "", "/");
+  initializeLayoutPreferences();
+  initializeShortcutPreferences();
+  store.init = () => {};
+  const id = "core-fixture";
+  __storeTesting.replaceState({
+    ...store.get(),
+    ...emptyServerSessionState(1),
+    status: "connected",
+    catalogueReady: true,
+    activeConnectionId: id,
+    defaultConnectionId: id,
+    connections: [
+      {
+        id,
+        label: "Fixture core",
+        source: "local-profile",
+        state: "ready",
+        generation: 1,
+        is_default: true,
+      },
+    ],
+  });
+  await withTestClock(fixtureTime, worldRuntimeStore.refresh());
+  const root = document.createElement("div");
+  document.body.append(root);
+  createRoot(root).render(<WorldFoundationApp />);
+  const until = async (condition: () => unknown, label: string) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (condition()) return;
+      await fixtureTime.advance(50);
+    }
+    throw new Error(`timed out: ${label}`);
+  };
+  const input = (body: Record<string, unknown>) =>
+    fetch("/input", { method: "POST", body: JSON.stringify(body) });
+  const clickAt = async (element: Element) => {
+    const box = element.getBoundingClientRect();
+    await input({
+      click: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+    });
+  };
+  const row = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>("[cmdk-item]")].find(
+      (item) =>
+        item.dataset.value?.includes("world-find-") &&
+        item
+          .querySelector(".command-item-title")
+          ?.textContent?.startsWith(`${name} ·`) === true,
+    );
+  const spacesShows = (address: string) =>
+    document.querySelector(".spaces-core-name") !== null &&
+    store.get().notice === null &&
+    document.querySelector(`.spaces-core [data-core-watch="${address}"]`) !==
+      null;
+  const view = () =>
+    document.querySelector<HTMLSelectElement>('select[aria-label="World view"]')
+      ?.value;
+  const setView = async (next: string) => {
+    const select = document.querySelector<HTMLSelectElement>(
+      'select[aria-label="World view"]',
+    )!;
+    select.value = next;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => view() === next, `the ${next} view`);
+  };
+  const find = async (name: string) => {
+    await input({ key: "k" });
+    await until(
+      () => document.querySelector(".command-popover input"),
+      "the command box opens",
+    );
+    await input({ text: name });
+    await until(
+      () => row(name),
+      `the box finds ${name}: ${JSON.stringify([...document.querySelectorAll("[cmdk-item]")].map((item) => item.textContent))} input=${document.querySelector<HTMLInputElement>(".command-popover input")?.value}`,
+    );
+    await advance();
+  };
+  await until(
+    () => document.querySelector(".town-new-seat"),
+    "Town shows the core",
+  );
+  await advance(10);
+  const windowShows = (address: string) =>
+    document.querySelector(
+      `[data-window-id] [data-core-watch="${address}"]`,
+    ) !== null && store.get().notice === null;
+  const closeWindows = async () => {
+    for (const close of document.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label="Close Inspector window"]',
+    ))
+      close.click();
+    await until(
+      () => !document.querySelector("[data-window-id] [data-core-watch]"),
+      "the windows close",
+    );
+  };
+  for (const [where, how, name, address] of [
+    ["town", "shift-enter", "builder", "t2"],
+    ["town", "button", "reviewer", "t1"],
+    ["board", "shift-enter", "reviewer", "t1"],
+    ["desk", "button", "builder", "t2"],
+    ["code", "enter", "reviewer", "t1"],
+    ["spaces", "enter", "builder", "t2"],
+  ] as const) {
+    store.clearNotice();
+    await setView(where);
+    await advance(10);
+    if (where !== "spaces") await closeWindows();
+    await find(name);
+    if (how === "button")
+      await clickAt(
+        row(name)!.querySelector<HTMLElement>(".command-item-secondary")!,
+      );
+    else await input({ key: how === "enter" ? "Enter" : "Shift+Enter" });
+    await advance(20);
+    const shown = where === "spaces" ? spacesShows : windowShows;
+    check(
+      view() === where && shown(address),
+      `${where}: ${how} on ${name} did not open its terminal in ${where} (view ${view()}, window ${document.querySelector("[data-window-id] [data-core-watch]")?.getAttribute("data-core-watch") ?? "none"}, Spaces shows ${document.querySelector(".spaces-core-name")?.textContent ?? "no core terminal"}, notice ${JSON.stringify(store.get().notice)})`,
+    );
+    if (document.querySelector(".command-popover"))
+      await input({ key: "Escape" });
+    await advance();
+  }
+}
 async function run() {
   const viewport = document.createElement("meta");
   viewport.name = "viewport";
@@ -307,12 +463,13 @@ async function run() {
     },
     async () => {},
   );
-  await store.refresh();
+  await withTestClock(fixtureTime, store.refresh());
   const world = buildWorldObject(store.get().connections);
   const root = document.createElement("div");
   document.body.append(root);
   const scene = new URLSearchParams(location.search).get("scene");
   if (scene === "start") return startScene();
+  if (scene === "find") return findScene();
   if (scene === "launcher") {
     let closed = 0;
     flushSync(() =>
@@ -328,7 +485,7 @@ async function run() {
         />,
       ),
     );
-    await settle(10);
+    await advance(10);
     const select = document.querySelector<HTMLSelectElement>(
       ".agent-launcher select",
     );
@@ -371,7 +528,7 @@ async function run() {
     check(builder?.coreControl === true, "the builder is under core control");
     // Confirmed once: the bin gets exactly the confirmed set.
     const held = putInBin(builder, "town", false);
-    await settle();
+    await advance();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     check(
       dialog?.textContent?.includes("tests (in web)") === true &&
@@ -396,7 +553,7 @@ async function run() {
     );
     // Open again for the captures.
     void putInBin(builder, "town", false);
-    await settle();
+    await advance();
     return;
   }
   failures.push(`unknown scene ${scene}`);
@@ -405,5 +562,8 @@ async function run() {
 void run()
   .catch((error) => failures.push(String(error)))
   .finally(() =>
-    fetch("/result", { method: "POST", body: JSON.stringify(failures) }),
+    fetch("/result", {
+      method: "POST",
+      body: JSON.stringify(failures),
+    }),
   );

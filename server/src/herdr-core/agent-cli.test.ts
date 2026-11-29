@@ -19,7 +19,7 @@ test("World agent reads use core's real typed ports and screen-only framed read"
         cwd: "/tmp/example",
       },
     });
-    await world.settle();
+    await world.synchronize();
     const snapshots = new WorldSnapshotService({
       list: () =>
         world.core.manager

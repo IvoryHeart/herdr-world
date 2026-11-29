@@ -14,11 +14,24 @@ export type VerificationManifest = {
     kind: "focused" | "full-sequential" | "full-parallel";
     models: string[];
     workers?: number;
+    /** Partial CI evidence cannot substitute for a complete canonical model. */
+    part?: string;
   };
   execution?: {
     workers: number;
     elapsedMs: number;
-    cases: { model: string; elapsedMs: number; maxRSSBytes?: number }[];
+    cases: {
+      model: string;
+      elapsedMs: number;
+      maxRSSBytes?: number;
+      /** A local pass reused because the model's content key is unchanged. */
+      reused?: {
+        hash: string;
+        elapsedMs: number;
+        savedAt: string;
+        sourceRevision: string;
+      };
+    }[];
     resources: {
       availableCPUs: number;
       totalMemoryBytes: number;

@@ -115,7 +115,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       );
     });
   }
-  const settle = () => act(async () => shipyardStore.read());
+  const flushTasks = () => act(async () => shipyardStore.read());
 
   const town = (narrow: boolean) =>
     layoutTown(
@@ -146,7 +146,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
         ),
       ),
     );
-    await settle();
+    await flushTasks();
     const lanes = () => [
       ...host.querySelectorAll<HTMLElement>(
         ".town-harbour-lane:not([data-more])",
@@ -249,11 +249,11 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     await act(async () => harbour.sign()!.click());
     expect(harbour.opened).toEqual(["releases"]);
     await act(async () => harbour.board(repos[1]).click());
-    await settle();
+    await flushTasks();
     expect(harbour.opened).toEqual(["releases", "releases"]);
     expect(shipyardStore.state().repo).toBe(repos[1]!);
     await act(async () => harbour.hull()!.click());
-    await settle();
+    await flushTasks();
     expect(harbour.opened).toEqual(["releases", "releases", "releases"]);
     expect(shipyardStore.state().repo).toBe(FIXTURE_REPO);
 
@@ -304,7 +304,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
         repos.slice(shown),
       );
       await act(async () => rows[0]!.click());
-      await settle();
+      await flushTasks();
       expect(harbour.opened).toEqual(["releases"]);
       expect(shipyardStore.state().repo).toBe(repos[shown]!);
     }
@@ -345,7 +345,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
               },
             },
           };
-    await settle();
+    await flushTasks();
     const ships = harbour.ships();
     expect(ships[0]!.textContent).toBe("v1.5.0");
     expect(ships[0]!.dataset.arriving).toBe("true");
@@ -378,7 +378,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     const other = shipyardFixtureCatalog("ready", Date.now()).repositories[1]!;
     expect(harbour.lane(other).dataset.stale).toBeUndefined();
     broken.add(other);
-    await settle();
+    await flushTasks();
     expect(harbour.lane(other).dataset.stale).toBe("true");
     expect(harbour.lamp(other).dataset.tone).toBe("unknown");
     // Its last ships stay, as old.
@@ -430,7 +430,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
               },
             },
           };
-    await settle();
+    await flushTasks();
     expect(harbour.lanes().length).toBe(repos.length + 1);
     expect(harbour.ships(FIXTURE_UNRELEASED).map((s) => s.textContent)).toEqual(
       ["v0.1.0"],
@@ -472,7 +472,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     await harbour.close();
   });
 
-  test("a phone's town has the harbour too, and a signpost that flies there", async () => {
+  test("a phone's town has the harbour as a building, reached by panning", async () => {
     serve("ready");
     // A phone's camera, at home on the first building.
     const camera = new TownCamera();
@@ -507,22 +507,15 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     // Off-screen at home: the coast lies right of what the phone shows.
     const coast = camera.toScreen(lot.coast * T, 0).x;
     expect(coast).toBeGreaterThan(viewport.width);
-    const fold =
-      harbour.host.querySelector<HTMLButtonElement>(".town-harbour-fold")!;
-    expect(fold.textContent).toContain(`${repos.length}`);
-    expect(fold.querySelectorAll(".town-harbour-fold-lanes i").length).toBe(
-      repos.length,
-    );
-    expect(fold.getAttribute("aria-label")).toBe(
-      `Shipyard: ${repos.length} projects. Go to the harbour`,
-    );
-    // The signpost flies to the sea: the promenade and a whole pier across
-    // the phone, the harbour's sign at the top.
-    await act(async () => fold.click());
-    expect(harbour.opened).toEqual([]);
-    expect(invalidated).toEqual(["harbour"]);
+    // The harbour is the building, reached by panning (#1351): no signpost
+    // stands on the town center in its place.
+    expect(harbour.host.querySelector(".town-harbour-fold")).toBeNull();
+    // At home zoom, panned to the shore, the promenade and a whole pier fit
+    // across the phone, the harbour's sign at the top.
     const placed = townHarbourPlaced(lot, repos.length);
     const pier = townLanePierAt(placed, 0);
+    const home = camera.limits!.home;
+    camera.jumpTo((lot.streetEnd * T + pier.x + pier.w) / 2, camera.y, home);
     const from = camera.toScreen(
       lot.streetEnd * T,
       townHarbourSignRow(placed) * T,
@@ -530,19 +523,14 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     const to = camera.toScreen(pier.x + pier.w, pier.y);
     expect(from.x).toBeGreaterThanOrEqual(viewport.inset.left - 1);
     expect(to.x).toBeLessThanOrEqual(viewport.width - viewport.inset.right + 1);
-    expect(from.y).toBeGreaterThanOrEqual(viewport.inset.top - 1);
-    expect(to.y).toBeLessThan(viewport.height);
+    expect(invalidated).toEqual([]);
     await harbour.close();
   });
 
-  test("a town drawn alone: the signpost opens the releases", async () => {
+  test("a town drawn alone: the harbour's sign opens the releases on a phone too", async () => {
     serve("ready");
     const harbour = await mount(true);
-    await act(async () =>
-      harbour.host
-        .querySelector<HTMLButtonElement>(".town-harbour-fold")!
-        .click(),
-    );
+    await act(async () => harbour.sign()!.click());
     expect(harbour.opened).toEqual(["releases"]);
     await harbour.close();
   });
@@ -562,7 +550,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
         }),
       ),
     );
-    await settle();
+    await flushTasks();
     const lens = document.querySelector<HTMLElement>(
       '[data-place-window="work"] .work-lens',
     )!;
@@ -615,7 +603,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
         .querySelector<HTMLButtonElement>('[aria-label="Read GitHub again"]')!
         .click(),
     );
-    await settle();
+    await flushTasks();
     expect(calls.filter((call) => call.method === "POST")).toEqual([
       {
         path: "/api/world/shipyard/refresh?repo=example-org%2Fwidgets",
@@ -642,7 +630,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       "0 running, 3 stopped reporting",
     );
     down = false;
-    await settle();
+    await flushTasks();
     expect(stage("Main branch").textContent).toContain("main passing");
 
     // Another repository is read and kept on this browser.
@@ -653,7 +641,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       select.value = "example-org/gadgets";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await settle();
+    await flushTasks();
     // The chosen repository is read first, after the catalog.
     const catalogRead = calls
       .map((call) => call.path)

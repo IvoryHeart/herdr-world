@@ -32,6 +32,8 @@ import { sharedDeskStore, type WorldDeskStore } from "../deskStateStore";
 import { useSystemBack } from "../../systemBack";
 import { markReviewed, useReviewedWork } from "../useReviewedWork";
 import { townPaneIdentity } from "../town/townChat";
+import { endpointAnchors } from "../../../../shared/hostGrouping";
+import { worldRuntimeStore } from "../runtimeStore";
 import type { WorldLeafObject } from "../worldObject";
 import type { BoardDocumentStore } from "./boardDocument";
 import {
@@ -42,6 +44,12 @@ import {
   type BoardWorkspace,
 } from "./boardModel";
 import { BoardPeek } from "./BoardPeek";
+import {
+  cardAgentAddress,
+  otherRuntimeRooms,
+  requestAgentHandoff,
+  workspaceRoom,
+} from "../town/townRuntimeMove";
 
 type Notify = (kind: "ok" | "error", text: string) => void;
 
@@ -387,12 +395,26 @@ export function useBoardHerdrActions({
             <button type="button" onClick={() => openDialog("rename", space)}>
               Rename…
             </button>
+          ) : can.manageReason ? (
+            // Why not, as Town's plaque says it: never a silent gap.
+            <button type="button" disabled title={can.manageReason}>
+              Rename…
+            </button>
           ) : null}
           {can.close ? (
             <button
               type="button"
               className="board-danger"
               onClick={() => openDialog("close", space)}
+            >
+              Close…
+            </button>
+          ) : can.manageReason ? (
+            <button
+              type="button"
+              className="board-danger"
+              disabled
+              title={can.manageReason}
             >
               Close…
             </button>
@@ -469,6 +491,40 @@ export function useBoardHerdrActions({
       }}
     />
   );
+  // Move to…: a single-agent card goes to a room on another runtime.
+  const peekedFrom =
+    peeked && model.workspaceByKey.get(peeked.tab.workspaceKey);
+  const handoff = peekedFrom && cardAgentAddress(peeked.tab, peekedFrom);
+  // Views of one endpoint share its anchor, as World publishes it.
+  const anchors =
+    handoff && endpointAnchors(worldRuntimeStore.get().hostGrouping);
+  const moveTo = anchors
+    ? otherRuntimeRooms(
+        model.workspaces,
+        handoff,
+        (id) => anchors.get(id) ?? id,
+      ).map((room) => ({
+        key: room.key,
+        label: `${room.label} · ${model.hostByKey.get(room.hostKey)?.label ?? ""}`,
+        onChoose() {
+          const name = boardAgentName(peeked!.pane);
+          setPeek(null);
+          notify("ok", `Moving ${name} to ${room.label}…`);
+          void requestAgentHandoff(handoff, workspaceRoom(room)).then(
+            (outcome) =>
+              outcome.status !== "moved"
+                ? notify("error", outcome.message)
+                : outcome.message
+                  ? notify(
+                      "error",
+                      `${name} moved to ${room.label}. ${outcome.message}`,
+                    )
+                  : notify("ok", `${name} moved to ${room.label}`),
+            (cause: unknown) => notify("error", String(cause)),
+          );
+        },
+      }))
+    : [];
   const overlay =
     peek && peeked ? (
       <BoardPeek
@@ -496,6 +552,7 @@ export function useBoardHerdrActions({
               }
             : undefined
         }
+        moveTo={moveTo}
         onClose={() => setPeek(null)}
         onHold={(held) => {
           hover.current.held = held;

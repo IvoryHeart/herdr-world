@@ -5,15 +5,20 @@
 World SHALL offer one integration per harness that Herdr integrates, under
 Herdr's harness names, through `herdr-world integration install <harness>`,
 `herdr-world integration uninstall <harness>` and `herdr-world integration
-status [<harness>]`. Each integration SHALL consist only of World-named files in
-the harness's own user extension folders, plus, where stated, one World-owned
-configuration entry. Each World file SHALL carry the marker lines `installed by
-herdr-world`, `HERDR_WORLD_INTEGRATION_ID=<id>` and
-`HERDR_WORLD_INTEGRATION_VERSION=<n>`. World SHALL resolve each harness's
-folders from the same variables Herdr uses, and SHALL NOT create a harness's
-configuration folder. Installation SHALL follow an explicit install command, local Settings action
-or the local discovery flow specified below; observation and normal service
-startup SHALL NOT install integrations.
+status [<harness>]`.
+
+#### Scenario: Integration files and installation authority
+
+- **WHEN** World installs, removes or inspects a harness integration
+- **THEN** Each integration SHALL consist only of World-named files in
+  the harness's own user extension folders, plus, where stated, one World-owned
+  configuration entry. Each World file SHALL carry the marker lines `installed by
+  herdr-world`, `HERDR_WORLD_INTEGRATION_ID=<id>` and
+  `HERDR_WORLD_INTEGRATION_VERSION=<n>`. World SHALL resolve each harness's
+  folders from the same variables Herdr uses, and SHALL NOT create a harness's
+  configuration folder. Installation SHALL follow an explicit install command, local Settings action
+  or the local discovery flow specified below; observation and normal service
+  startup SHALL NOT install integrations.
 
 #### Scenario: Status lists every harness
 - **WHEN** the operator runs `herdr-world integration status`
@@ -39,15 +44,25 @@ Every integration SHALL install `herdr-world/SKILL.md` and a sibling
 body SHALL be the release's `herdr-world --skill` text, covering `ask`, `result`,
 `task-summary` and `stamp`. The Town master guide SHALL cover the operating
 routines specified below. Both SHALL carry Agent Skills frontmatter, the same
-World management markers and independently versioned release content. Status SHALL report each skill independently; the integration
+World management markers and independently versioned release content.
+
+#### Scenario: Bundle state and lifecycle
+
+- **WHEN** World reports, installs, updates or removes a harness integration
+- **THEN** Status SHALL report each skill independently; the integration
 SHALL be current only when both are current, not installed only when both are
 absent, and outdated otherwise. Install and update SHALL refresh both guides;
 uninstall SHALL remove both managed files, preserving unrelated content and
-refusing unmanaged files before modifying either guide. A harness without a
-documented user skill folder SHALL report `unsupported` with the reason, and
-install SHALL write nothing for it. Harnesses that share a user skill folder
-SHALL share both skill files, and uninstalling for one of them SHALL name the others
-that lose both.
+refusing unmanaged files before modifying either guide.
+
+#### Scenario: Skill folder support and shared ownership
+
+- **WHEN** World installs or uninstalls a harness skill
+- **THEN** A harness without a
+  documented user skill folder SHALL report `unsupported` with the reason, and
+  install SHALL write nothing for it. Harnesses that share a user skill folder
+  SHALL share both skill files, and uninstalling for one of them SHALL name the others
+  that lose both.
 
 #### Scenario: Install the skill for Codex
 - **WHEN** the operator runs `herdr-world integration install codex`
@@ -99,7 +114,12 @@ SHALL NOT mutate an SSH host or choose another connection as fallback.
 
 ### Requirement: Town master operating guide and verified seat check
 
-The `town-master` description SHALL trigger when the caller holds the Town master
+World SHALL provide a single-file Town master operating guide and a verified `herdr-world whoami` role read. The guide SHALL use shipped runtime-neutral commands, and the read SHALL report the existing seat without adding authority.
+
+#### Scenario: Load the Town master operating guide
+
+- **WHEN** a harness loads the installed Town master skill
+- **THEN** The `town-master` description SHALL trigger when the caller holds the Town master
 role or the owner asks it to oversee, coordinate or run the Town. Its single
 `SKILL.md` SHALL teach census, inspection, steering, delegation, event waits and
 reporting using shipped runtime-neutral World commands. `runtime ls` SHALL be
@@ -107,7 +127,10 @@ its live capability source; it SHALL install no scripts or generated capability
 list. The guide SHALL explain that the seat grants no authority and only the
 owner assigns it.
 
-`herdr-world whoami` SHALL report `town_master: true|false` in human output and
+#### Scenario: Read the existing seat without authority
+
+- **WHEN** a caller runs `herdr-world whoami`
+- **THEN** `herdr-world whoami` SHALL report `town_master: true|false` in human output and
 its JSON result. True SHALL require a verified caller whose connection and
 terminal match World's current resolved Town master. Unverified, absent and
 foreign seats SHALL report false. This read SHALL NOT assign the role or grant

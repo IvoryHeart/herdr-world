@@ -1,3 +1,4 @@
+import { sharedBrowserBuild } from "../world/testing/sharedBrowserBuild";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -39,7 +40,7 @@ for (const backend of ["chrome", "webkit"] as const) {
       });
       let view: Bun.WebView | undefined;
       try {
-        const build = await Bun.build({
+        const build = await sharedBrowserBuild(import.meta.path, {
           entrypoints: [join(import.meta.dir, "HerdrSetupCard.browser.tsx")],
           outdir: dir,
           target: "browser",

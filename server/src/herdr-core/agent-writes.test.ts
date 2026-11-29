@@ -1,3 +1,4 @@
+import { ManualClock } from "../../../scripts/testing/manual-clock";
 import { afterEach, expect, test } from "bun:test";
 import { coreWorld } from "./testing/core-world";
 import { createCoreRoom } from "./operations";
@@ -24,7 +25,7 @@ async function fixture() {
       cwd: "/tmp/example",
     },
   });
-  await world.settle();
+  await world.synchronize();
   const lease = world.lease();
   const host = createCoreHostRuntime({
     lease,
@@ -32,13 +33,18 @@ async function fixture() {
     readSettings: async () => defaultGuiSettings(),
   });
   cleanup.push(async () => host.retire());
-  const writes = coreAgentWrites(lease, {
-    topology: world.topology,
-    resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
-  });
+  const clock = new ManualClock();
+  const writes = coreAgentWrites(
+    lease,
+    {
+      topology: world.topology,
+      resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+    },
+    clock,
+  );
   const row = (await host.operations.listAgents()).agents![0]!;
   const recipient = String(row.core_recipient);
-  return { world, lease, host, writes, address, recipient };
+  return { world, lease, host, writes, address, recipient, clock };
 }
 
 test("core agent sends use one fenced native send, never routing or forced input", async () => {
@@ -68,7 +74,7 @@ test("core agent sends use one fenced native send, never routing or forced input
 test("core blocks permission prompts and changed recipients without input", async () => {
   const f = await fixture();
   f.world.fake.status(f.address, "blocked");
-  await f.world.settle();
+  await f.world.synchronize();
   // Refresh the recipient: the first status report can change its program token.
   const row = (await f.host.operations.listAgents()).agents![0]!;
   expect(
@@ -82,7 +88,7 @@ test("core blocks permission prompts and changed recipients without input", asyn
     message: expect.stringContaining("read the target and ask the owner"),
   });
   f.world.fake.replaceWithShell(f.address, { reusePid: true });
-  await f.world.settle();
+  await f.world.synchronize();
   expect(
     await f.writes.sendAgent({
       target: f.address,
@@ -128,7 +134,7 @@ test("core rechecks caller authority immediately before native submission", asyn
 test("core wait observes native status events with no repeated reads and releases on timeout or retirement", async () => {
   const f = await fixture();
   f.world.fake.status(f.address, "working");
-  await f.world.settle();
+  await f.world.synchronize();
   const before = f.world.fake.calls.length;
   const done = f.writes.waitAgent({
     target: f.address,
@@ -137,16 +143,19 @@ test("core wait observes native status events with no repeated reads and release
   });
   f.world.fake.status(f.address, "done");
   expect(await done).toEqual({ status: "done" });
+  expect(f.clock.pending).toBe(0);
   expect(f.world.fake.calls.slice(before)).toEqual([]);
   f.world.fake.status(f.address, "working");
-  await f.world.settle();
-  expect(
-    await f.writes.waitAgent({
-      target: f.address,
-      until: "idle",
-      timeout_ms: 10,
-    }),
-  ).toMatchObject({ timed_out: true });
+  await f.world.synchronize();
+  const timed = f.writes.waitAgent({
+    target: f.address,
+    until: "idle",
+    timeout_ms: 10,
+  });
+  expect(f.clock.pending).toBe(1);
+  f.clock.advance(10);
+  expect(await timed).toMatchObject({ timed_out: true });
+  expect(f.clock.pending).toBe(0);
   const pending = f.writes.waitAgent({
     target: f.address,
     until: "done",
@@ -155,6 +164,7 @@ test("core wait observes native status events with no repeated reads and release
   pending.catch(() => {});
   await f.world.service.disconnect("box");
   await expect(pending).rejects.toThrow();
+  expect(f.clock.pending).toBe(0);
 });
 
 test("core output wait calls only typed native terminal.wait with timeout in seconds", async () => {
@@ -189,8 +199,9 @@ test("core output wait calls only typed native terminal.wait with timeout in sec
 
 test("core start passes the task at launch, keeps it interactive and places it through World", async () => {
   const f = await fixture();
-  const room = (await createCoreRoom(f.lease, f.world.topology, "Review"))
-    .workspace_id;
+  const room = (
+    await createCoreRoom(f.lease, f.world.topology, "Review", "/tmp/example")
+  ).workspace_id;
   const result = await f.writes.startAgent({
     workspace_id: room,
     harness: "codex",
@@ -207,7 +218,7 @@ test("core start passes the task at launch, keeps it interactive and places it t
     cwd: "/tmp/example",
   });
   f.world.fake.status(result.pane_id!, "working");
-  await f.world.settle();
+  await f.world.synchronize();
   const calls = f.world.fake.calls.filter(
     (row) => row.method === "terminal.run",
   );

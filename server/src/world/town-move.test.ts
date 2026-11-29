@@ -14,7 +14,7 @@ import {
   type AppearanceFields,
 } from "../../../shared/appearance";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { handleAppearanceRpc } from "../rpc/appearance";
+import { handleAppearanceRpc } from "../features/appearance/rpc";
 import type { BridgeRpcContext } from "../rpc/context";
 
 const directories: string[] = [];
@@ -243,6 +243,7 @@ test.each(destinationEdits)(
           publishBoardChanged: () => {},
           publishWorldInvalidation: () => {},
           connectionManager: {
+            has: (id: string) => id === connection_id,
             readyRuntimeLease: () => ({
               connectionId: connection_id,
               generation: state.context.generation,

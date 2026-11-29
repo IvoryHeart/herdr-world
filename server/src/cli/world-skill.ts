@@ -19,6 +19,7 @@ this recent attribution is not a complete audit and has no CLI undo.
 - Ask when you need a decision: herdr-world ask "Which option?" --owner-only
   --options a,b --wait. The owner answers at reception in World. Keep the
   returned ask ID; herdr-world ask get ID retrieves a saved answer later.
+  herdr-world ask ls lists your retained questions, newest first.
 - Report a finished or blocked task: herdr-world result --task TASK-42
   "What changed and what was verified" --status done --pr 12. Use blocked
   or failed honestly. Results are durable reports; result ls lists them.
@@ -59,6 +60,7 @@ write pane metadata through Herdr; they do not require the World service.
     herdr-world ask "Ship the fix now?" --options yes,no --wait
     herdr-world ask "Which host?" --owner-only --wait --timeout 600
     herdr-world ask "Task 7 is stuck. What next?" --key task:7:stuck --owner-only
+    herdr-world ask ls --json
     herdr-world ask withdraw q-example
     herdr-world ask withdraw --key task:7:stuck
     herdr-world result --task FM-42 "Fixed the login race" --pr 12 --status done
@@ -147,11 +149,18 @@ Targets are on your own host; add --connection ID for another one.
          changes Herdr's tab order, so it needs --herdr; World cannot undo it
   ask "QUESTION" [--key CAUSE] [--options a,b,c] [--owner-only] [--wait [--timeout S]]
   ask get ID [--wait] | ask answer ID "ANSWER" | ask withdraw ID|--key CAUSE
-         New asks from a verified local Linux caller with a supported bound
+         New asks from a verified local Linux or macOS caller with a supported bound
          Chat session can receive the saved answer there without --wait.
-         Offline delivery waits for that original session; a changed session
-         is skipped. Older, unverified and unsupported asks stay retrieval-only.
-         Always keep the ask ID: ask get reads the saved answer after restart.
+         Right before typing, World checks only the runtime-reported foreground
+         group leader's executable basename, ignoring arguments and children.
+         Shells, REPL interpreters, editors/pagers, ssh, sudo/su, database clients,
+         tmux/screen/zellij and docker receive nothing. Reception says Not sent;
+         Copy answer and herdr-world ask get ID keep the saved answer available.
+         Other executable names are allowed without original-session matching.
+         MCP helpers and all children are ignored; a shell inside a live harness
+         is a known limit. With no runtime foreground information (macOS, remote
+         cores, TUI without process info), this check preserves prior behavior.
+         Older, unverified and unsupported asks keep answers for ask get.
          An owner answer may end with "Attached files:" and one absolute path
          per line: files the owner attached, stored temporarily; open them.
          Possible pane sends are never retried automatically. The owner can
@@ -171,7 +180,8 @@ Targets are on your own host; add --connection ID for another one.
          closed, like an answered one, until you withdraw it.
          The service commits a question and its owner-alert intent to
          world.sqlite, then sends through the captured Herdr connection.
-         JSON "recorded" says whether World kept it; "notified" carries
+         JSON "recorded" is true when kept, false when rejected, and null
+         when a lost reply leaves recording unknown. "notified" carries
          Herdr's reply (null when a repeated cause sent no new alert).
          Exit 6 (not_delivered) keeps the ID: no alert is confirmed yet.
          "retrying": true means World scheduled a temporary-failure retry
@@ -179,13 +189,24 @@ Targets are on your own host; add --connection ID for another one.
          At the open-question cap (20 per verified terminal, shared for
          unverified callers; 500 overall), question_cap exits 3 without an
          owner alert. Wait until a question closes; do not retry in a loop.
-         For other recording failures, the CLI still alerts via
+         Refused asks preserve their reason, exit 3 and send no fallback alert.
+         Unsupported platforms say caller verification is unavailable on this platform.
+         For service or transport failures, the CLI still alerts via
          your Herdr, names the failure, and exits 1. A lost service reply
          can therefore produce a harmless duplicate owner alert.
          ask get ID --json exposes delivery evidence, including uncertain
          interrupted alerts. Retrieve answers with ask get or --wait.
          Automatic pane delivery without --wait is a planned follow-up;
          uncertain pane sends must never auto-replay.
+  ask ls [--json]
+         lists your verified terminal's retained questions, newest first,
+         including answered and withdrawn ones (owner dismissals say dismissed).
+         Each entry has id, state, age_ms and the question's first line.
+         Like result ls, text output is one JSON object per line, or (none);
+         --json (also the default when piped) keeps the normal reply envelope.
+         Use ask ls to list questions; ask list creates nothing and gives a hint.
+         Single command words (ls, list, get, answer, withdraw, acknowledge,
+         help), ignoring case and surrounding spaces, cannot be whole questions.
   result --task ID "SUMMARY" [--pr N] [--status done|blocked|failed]
   result ls [--task ID]
   task-summary "TEXT" [--pane ID] [--ttl-ms MS] [--session NAME]

@@ -22,6 +22,7 @@
 - `web/src/world/town/townQuietWork.ts`
 - `web/src/world/town/townLensStore.ts`
 - `web/src/settings/`
+- `web/src/features/appearance/appearance.settings.tsx` (discovered through the feature index)
 - `web/src/help/`
 - `web/src/settings/registry.ts`
 - `web/src/settings/search.ts`

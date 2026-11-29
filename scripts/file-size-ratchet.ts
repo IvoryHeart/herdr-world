@@ -177,9 +177,11 @@ if (import.meta.main) {
   try {
     const root = resolve(import.meta.dir, "..");
     process.chdir(root);
-    // Compare the proposed integration tree with this PR's immutable base,
-    // including stacked PRs: inherited changes belong to the parent PR.
-    // origin/main may advance (and shrink) while a CI run is queued.
+    // Compare the proposed integration tree, not stale files on a branch
+    // behind its target. CI uses the event's immutable base for both the
+    // baseline and target, including stacked PRs: origin/main may advance
+    // (and shrink) independently. Explicit arguments can still compare a
+    // stack's integration tree against main's stricter baseline.
     const baseRef =
       process.argv[2] ??
       (process.env.HERDR_WORLD_RATCHET_TARGET || undefined) ??
@@ -216,12 +218,28 @@ if (import.meta.main) {
     const base = baseText
       ? parseExceptions(baseText, `${EXCEPTIONS} at ${baseRef.slice(0, 8)}`)
       : undefined;
+    // A stacked child can inherit published growth from main by merging it.
+    // Only its actual main ancestor contributes, never a later origin/main
+    // tip or an older ancestor already governed by the parent branch's limits.
+    // Exception policy still compares solely with the immutable PR base.
+    const mainAncestor = git(["merge-base", "HEAD", "origin/main"])?.trim();
+    const inheritedMain =
+      mainAncestor &&
+      git(["merge-base", "--is-ancestor", mainAncestor, baseRef]) ===
+        undefined &&
+      git(["merge-base", "--is-ancestor", baseRef, "origin/main"]) === undefined
+        ? mainAncestor
+        : undefined;
     // Base sizes, only for the files over their limit.
     const baseLines: Record<string, number> = {};
     for (const [path, count] of Object.entries(lines))
       if (count > (current.limits[path] ?? LIMIT)) {
-        const text = git(["show", `${baseRef}:${path}`]);
-        if (text !== undefined) baseLines[path] = countLines(text);
+        for (const ref of [baseRef, inheritedMain]) {
+          if (!ref) continue;
+          const text = git(["show", `${ref}:${path}`]);
+          if (text !== undefined)
+            baseLines[path] = Math.max(baseLines[path] ?? 0, countLines(text));
+        }
       }
     const problems = checkSizes(lines, current, base, baseLines);
     for (const note of slack(lines, current)) console.info(`[size] ${note}`);

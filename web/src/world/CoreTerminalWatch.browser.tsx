@@ -1,14 +1,18 @@
+import { clock as fixtureTime } from "./testing/installLightTownRenderer";
+import { presentTestFrame } from "./testing/testClock";
+import { observeCondition } from "./testing/browserEvents";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
 import { type CoreTerminalPush, MIN_WATCH_SCALE } from "../coreWatch";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { CoreTerminalWatch } from "./CoreTerminalWatch";
 import {
-  CoreTerminalWatch,
+  CoreWatchLoading,
   type CoreWatchTarget,
   coreInspectorTerminal,
   useCoreTerminalDrafts,
-} from "./CoreTerminalWatch";
+} from "./coreInspectorTerminal";
 import type { WorldObjectNode } from "./worldObject";
 import {
   activateTerminalComposerDraftScope,
@@ -30,11 +34,11 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const frame = () => fixtureTime.frame();
 const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await frame();
 };
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const pause = (ms: number) => fixtureTime.advance(ms);
 window.addEventListener("error", (event) => failures.push(String(event.error)));
 const capture = new URL(location.href).searchParams.get("capture");
 const until = async (condition: () => boolean, ms = 2000) => {
@@ -80,9 +84,11 @@ const screenText = () =>
 const viewport = async (width: number, height: number) => {
   await fetch(`/viewport?width=${width}&height=${height}`);
   await frames(4);
+  await presentTestFrame(fixtureTime);
 };
 /** A real key press (CDP), into whatever has focus. */
-const press = (key: string) => fetch(`/key?key=${encodeURIComponent(key)}`);
+const press = (key: string, ctrl = false) =>
+  fetch(`/key?key=${encodeURIComponent(key)}${ctrl ? "&ctrl" : ""}`);
 /** Real text input (CDP), as a phone keyboard inserts it. */
 const insert = (text: string) =>
   fetch(`/insert?text=${encodeURIComponent(text)}`);
@@ -262,6 +268,55 @@ async function run() {
         Math.abs(scale - MIN_WATCH_SCALE) < 0.001,
       `${width}x${height}: the drawing fits or scrolls at the minimum scale`,
     );
+    // #1392: a drawing larger than the visible area says so (never "fits"),
+    // keeps a real scrollbar (headless Chrome draws none, so its style is
+    // checked), and its last column scrolls into view.
+    const pad = getComputedStyle(view);
+    const wider =
+      drawn.offsetWidth >
+      view.clientWidth -
+        parseFloat(pad.paddingLeft) -
+        parseFloat(pad.paddingRight) +
+        1;
+    const taller =
+      drawn.offsetHeight >
+      view.clientHeight -
+        parseFloat(pad.paddingTop) -
+        parseFloat(pad.paddingBottom) +
+        1;
+    const expected =
+      wider && taller
+        ? "larger"
+        : wider
+          ? "wider"
+          : taller
+            ? "taller"
+            : undefined;
+    check(
+      section().dataset.overflow === expected,
+      `${width}x${height}: the view knows how it overflows: ${section().dataset.overflow} (expected ${expected})`,
+    );
+    check(
+      getComputedStyle(view).scrollbarWidth === "thin",
+      `${width}x${height}: the view keeps a visible scrollbar: ${getComputedStyle(view).scrollbarWidth}`,
+    );
+    if (expected) {
+      check(
+        gridLine().includes(
+          `${expected} than this window, so scroll to see the rest`,
+        ) && !gridLine().includes("fits this window"),
+        `${width}x${height}: the grid line says to scroll: ${gridLine()}`,
+      );
+    }
+    if (wider) {
+      view.scrollLeft = view.scrollWidth;
+      const right = drawn.getBoundingClientRect().right;
+      check(
+        right <= view.getBoundingClientRect().right + 1,
+        `${width}x${height}: the last column scrolls into view: ${right}`,
+      );
+      view.scrollLeft = 0;
+    }
   }
   check(
     new Set(scales).size > 1,
@@ -286,6 +341,10 @@ async function run() {
   check(
     gridLine().includes("fits this window; it goes back when you close it"),
     `the grid line says World holds the size: ${gridLine()}`,
+  );
+  check(
+    section().dataset.overflow === undefined,
+    `World's held size fits the visible area: ${section().dataset.overflow}`,
   );
   check(
     section().dataset.held === `${held.cols}x${held.rows}`,
@@ -343,8 +402,103 @@ async function run() {
   await twoInspectors();
   await reconnects();
   await earlyKeys();
+  await loadingKeys();
   await minimized();
 }
+
+/**
+ * Keys typed in the Terminal tab while the watch's code (and xterm) is still
+ * downloading, Ctrl+C included: the tab's stand-in keeps them as the terminal
+ * would send them, and they go once, before later keys, when the watch has
+ * loaded and opened.
+ */
+async function loadingKeys() {
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const SlowWatch = lazy(() =>
+    loaded.then(() => ({ default: CoreTerminalWatch })),
+  );
+  const typed: string[] = [];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = createRoot(root);
+  const from = calls.length;
+  (document.activeElement as HTMLElement | null)?.blur();
+  flushSync(() =>
+    app.render(
+      <div
+        className="workspace-inspector"
+        style={{ position: "fixed", inset: 0 }}
+      >
+        <Suspense
+          fallback={<CoreWatchLoading title="loading" active typed={typed} />}
+        >
+          <SlowWatch
+            target={{
+              connectionId: "core-fixture",
+              generation: 1,
+              address: "t8",
+            }}
+            title="loading"
+            typedEarly={typed}
+          />
+        </Suspense>
+      </div>,
+    ),
+  );
+  await frames(2);
+  check(
+    document.activeElement === root.querySelector("[data-core-watch-loading]"),
+    "the loading tab takes focus as its terminal would",
+  );
+  await press("a");
+  await press("c", true);
+  await until(() => typed.length >= 2);
+  check(
+    typed.join("") === "a\x03" && !root.querySelector(".core-watch-host"),
+    `keys typed while the watch loads are kept, Ctrl+C too: ${JSON.stringify(typed)}`,
+  );
+  release();
+  const watch = () =>
+    calls
+      .slice(from)
+      .find(
+        (c) => c.method === "world.core.watch" && c.params.address === "t8",
+      );
+  await until(() => watch() !== undefined);
+  const key = String(watch()?.params.stream);
+  const typedOn = () =>
+    calls
+      .slice(from)
+      .filter(
+        (c) =>
+          c.method === "world.core.input" &&
+          c.params.stream === key &&
+          !c.params.automatic,
+      )
+      .map((c) => atob(String(c.params.data)))
+      .join("");
+  await until(() => typedOn().length > 0);
+  check(
+    document.activeElement === xtermInputIn(root),
+    "the loaded terminal takes focus",
+  );
+  await press("b");
+  await until(() => typedOn().length > 2);
+  // A replayed duplicate would follow within a few frames of the drain.
+  await frames(6);
+  check(
+    typedOn() === "a\x03b",
+    `the kept key goes once, before later keys: ${JSON.stringify(typedOn())}`,
+  );
+  flushSync(() => app.unmount());
+  root.remove();
+}
+
+const xtermInputIn = (root: HTMLElement) =>
+  root.querySelector<HTMLTextAreaElement>(".core-watch-host textarea");
 
 /**
  * A key typed before the watch answers (over a slow SSH host, say) waits
@@ -589,9 +743,15 @@ async function typing() {
       cancelable: true,
     }),
   );
-  const uploaded = await until(() =>
-    composer.value.includes("herdr-world-uploads-"),
+  // Upload completion crosses native fetch and React work. Advancing 2s of
+  // fixture time cannot acknowledge either; observe the rendered draft within
+  // the same 2s failure boundary before driving the next send's test time.
+  await observeCondition(
+    () => composer.value.includes("herdr-world-uploads-"),
+    "the uploaded image's host path reaches the draft",
+    2000,
   );
+  const uploaded = composer.value.includes("herdr-world-uploads-");
   check(uploaded, `the image's host path is in the draft: ${composer.value}`);
   const uploads: Array<{ path: string; generation: string | null }> = await (
     await fetch("/uploads")
@@ -782,7 +942,8 @@ async function reconnects() {
   const latest = () => watches()[watches().length - 1]?.params.generation;
   const before = watches().length;
   flushSync(() => createRoot(root).render(<Harness />));
-  await frames(2);
+  // The Terminal tab loads the watch (and xterm) lazily.
+  await until(() => watches().length > before);
   check(
     watches().length === before + 1 && latest() === 1,
     "the tab watches the current generation",

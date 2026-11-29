@@ -1,20 +1,17 @@
-export type WorldView = "desk" | "spaces" | "town" | "board" | "code";
+import { featuresIn } from "../features/FeatureHosts";
 
-export const WORLD_VIEWS: readonly WorldView[] = [
+export const WORLD_VIEWS = [
   "town",
   "board",
-  "desk",
+  ...featuresIn("view").map(({ id }) => id),
   "code",
   "spaces",
-];
+] as const;
+export type WorldView = (typeof WORLD_VIEWS)[number];
 
-export const WORLD_VIEW_PATHS: Record<WorldView, string> = {
-  desk: "/desk",
-  spaces: "/spaces",
-  town: "/town",
-  board: "/board",
-  code: "/code",
-};
+export const WORLD_VIEW_PATHS = Object.fromEntries(
+  WORLD_VIEWS.map((view) => [view, `/${view}`]),
+) as Record<WorldView, string>;
 
 /**
  * Retired views and where they now open: Office's successor is Town, and

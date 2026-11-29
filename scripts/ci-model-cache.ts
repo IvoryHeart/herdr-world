@@ -3,13 +3,24 @@ import { appendFileSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { readVerificationResources } from "./verification-resources";
-import { contentKey } from "./ci-content-key";
+import { execFileSync } from "node:child_process";
+import { prepareModelInputs } from "./ci-model-inputs";
+import {
+  modelContentKey,
+  modelToolIdentity,
+  type ModelToolIdentity,
+} from "./verification-model-key";
+import {
+  verificationJobs,
+  verificationJob,
+  modelPartScope,
+} from "./ci-model-plan";
 import { verificationShard, type Shard } from "./ci-verification";
 import type {
   InputFingerprint,
   VerificationManifest,
 } from "./verification-evidence";
-import limits from "../tools/quint/resources.json";
+import limits from "../tools/quint/model-resources.json";
 import checker from "../tools/quint/checker.json";
 import tooling from "../tools/quint/package.json";
 
@@ -17,6 +28,7 @@ export type ModelBundle = {
   schema: 1;
   hash: string;
   inputs: InputFingerprint[];
+  toolIdentity: ModelToolIdentity;
   shard: Shard;
   resource: Record<string, unknown>;
   cases: { path: string; manifest: VerificationManifest }[];
@@ -25,7 +37,8 @@ export type ModelBundle = {
 type ModelKey = {
   hash: string;
   inputs: InputFingerprint[];
-  runtime?: { node: string; java: string; bun: string };
+  runtime: ModelToolIdentity["runtime"];
+  toolIdentity: ModelToolIdentity;
 };
 export function validateModelBundle(
   bundle: ModelBundle,
@@ -35,10 +48,15 @@ export function validateModelBundle(
   assert.equal(bundle.schema, 1, "Unknown cache schema");
   assert.equal(bundle.hash, key.hash, "Model cache key changed");
   assert.deepEqual(bundle.inputs, key.inputs, "Model cache inputs changed");
+  assert.deepEqual(
+    bundle.toolIdentity,
+    key.toolIdentity,
+    "Model cache tools changed",
+  );
   assert(
     bundle.shard.complete &&
       bundle.shard.index === index &&
-      bundle.shard.total === 3 &&
+      bundle.shard.total === verificationJobs.length &&
       !bundle.shard.reuse,
     "Incomplete or recursively reused group",
   );
@@ -85,7 +103,7 @@ export function validateModelBundle(
     );
     assert.deepEqual(
       manifest.scope,
-      { kind: "focused", models: [record.model] },
+      modelPartScope(index),
       "Wrong cached case scope",
     );
     assert.deepEqual(
@@ -101,18 +119,16 @@ export function validateModelBundle(
       manifest.sourceInputs.length,
       "Duplicate cached inputs",
     );
-    if (key.runtime) {
-      assert.deepEqual(
-        manifest.tools,
-        {
-          ...key.runtime,
-          quint: tooling.dependencies["@informalsystems/quint"],
-          checker: checker.version,
-          jarSha256: checker.jarSha256,
-        },
-        "Cached tools differ from current tools",
-      );
-    }
+    assert.deepEqual(
+      manifest.tools,
+      {
+        ...key.runtime,
+        quint: tooling.dependencies["@informalsystems/quint"],
+        checker: checker.version,
+        jarSha256: checker.jarSha256,
+      },
+      "Cached tools differ from admitted tools",
+    );
     for (const input of key.inputs)
       assert.deepEqual(
         manifest.sourceInputs.find((item) => item.path === input.path),
@@ -123,46 +139,87 @@ export function validateModelBundle(
 }
 
 export async function modelCacheKey(root: string, index: number) {
+  return prepareModelCacheKeys(root)(index);
+}
+
+/** Explicit command lifetime: never cache mutable checkout or tool state globally. */
+export function prepareModelCacheKeys(root: string) {
   // These actual identities are checked after pinned setup and enter every key.
-  const node = Bun.spawnSync(["node", "--version"]);
-  const java = Bun.spawnSync(["java", "-version"]);
+  const toolIdentity = modelToolIdentity();
+  const inputs = prepareInputs(root);
+  return (index: number) =>
+    keyForToolIdentity(root, index, toolIdentity, inputs);
+}
+
+function prepareInputs(root: string) {
+  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
+    .toString()
+    .split("\0")
+    .filter(Boolean);
+  return prepareModelInputs(root, files);
+}
+
+async function keyForToolIdentity(
+  root: string,
+  index: number,
+  toolIdentity: ModelToolIdentity,
+  selectInputs = prepareInputs(root),
+) {
   assert(
-    node.exitCode === 0 && java.exitCode === 0,
-    "Cannot identify model tools",
+    toolIdentity &&
+      toolIdentity.runtime &&
+      Object.values(toolIdentity.runtime).length === 3 &&
+      (["node", "java", "bun"] as const).every(
+        (name) =>
+          typeof toolIdentity.runtime[name] === "string" &&
+          toolIdentity.runtime[name].length > 0,
+      ) &&
+      toolIdentity.runtime.bun === Bun.version &&
+      typeof toolIdentity.java === "string" &&
+      toolIdentity.java.split("\n")[0] === toolIdentity.runtime.java &&
+      toolIdentity.platform === process.platform &&
+      toolIdentity.arch === process.arch,
+    "Missing or invalid model tool identity",
   );
-  const runtime = {
-    bun: Bun.version,
-    node: node.stdout.toString().trim(),
-    java: java.stderr.toString().trim().split("\n")[0]!,
-  };
-  const tools = [
-    JSON.stringify(runtime),
-    java.stderr.toString().trim(),
-    process.platform,
-    process.arch,
-  ].join("\n");
+  const job = verificationJob(index);
+  const { hash, inputs } = await modelContentKey(
+    root,
+    selectInputs,
+    job.model,
+    job.part,
+    toolIdentity,
+  );
   return {
-    ...(await contentKey(
-      root,
-      "models",
-      JSON.stringify(verificationShard(index)),
-      tools,
-    )),
-    runtime,
+    hash,
+    inputs,
+    runtime: toolIdentity.runtime,
+    toolIdentity,
   };
 }
 
-export async function readReusedBundle(root: string, shard: Shard) {
+export async function readReusedBundle(
+  root: string,
+  shard: Shard,
+  selectInputs?: ReturnType<typeof prepareModelInputs>,
+) {
   assert(shard.reuse, "Missing reuse receipt");
   assert.equal(
     shard.reuse.origin,
     `.agents/verification/runs/ci-shard-${shard.index}-reused/origin.json`,
     "Invalid reuse origin path",
   );
-  const key = await modelCacheKey(root, shard.index);
   const bundle = JSON.parse(
     await readFile(resolve(root, shard.reuse.origin), "utf8"),
   ) as ModelBundle;
+  // Restore already admitted these tools against the pinned shard runtime.
+  // Delivery validates that same complete identity and today's input closure;
+  // it must not substitute its own unpinned (or absent) Node/Java.
+  const key = await keyForToolIdentity(
+    root,
+    shard.index,
+    bundle.toolIdentity,
+    selectInputs,
+  );
   validateModelBundle(bundle, shard.index, key);
   assert.equal(shard.reuse.hash, key.hash, "Reused group key differs");
   assert.deepEqual(
@@ -173,8 +230,13 @@ export async function readReusedBundle(root: string, shard: Shard) {
   return bundle;
 }
 
-export async function modelCache(root: string, action: string, index: number) {
-  const key = await modelCacheKey(root, index);
+export async function modelCache(
+  root: string,
+  action: string,
+  index: number,
+  preparedKey?: ModelKey,
+) {
+  const key = preparedKey ?? (await modelCacheKey(root, index));
   const cachePath = resolve(root, `.agents/model-cache/${index}/bundle.json`);
   if (action === "key") {
     assert(process.env.GITHUB_OUTPUT, "Missing GITHUB_OUTPUT");

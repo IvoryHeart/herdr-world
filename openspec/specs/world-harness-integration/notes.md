@@ -12,6 +12,7 @@
 - `server/src/cli/town-master-skill.ts`
 - `server/src/cli/world.ts`
 - `server/src/cli/world-agents.ts`
+- `server/src/features/integrations/`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-paths.ts`
 - `server/src/cli/integration.test.ts`
@@ -22,7 +23,6 @@
 - `server/src/service/world-service.ts`
 - `server/src/agent/terminal-settings.ts`
 - `server/src/verbs/cli.ts`
-- `server/src/rpc/integration.ts`
 - `server/src/storage/catalog.ts`
 - `web/src/worldIntegrations.ts`
 - `web/src/components/WorldIntegrationRow.tsx`
@@ -34,7 +34,7 @@
 
 ## Usage reference
 
-World skill v8 includes runtime-neutral `runtime ls`, `agent ls` and verified
+World skill v13 includes runtime-neutral `runtime ls`, `agent ls` and verified
 `agent read`, `send`, `wait` and `start`, qualified targets and explicit refusal reasons. Reinstall or sync
 an outdated integration to refresh its guide. Native runtime manuals remain
 optional documentation pointers; World agent reads use typed service ports.

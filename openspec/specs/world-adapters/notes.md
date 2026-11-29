@@ -15,7 +15,7 @@
 - `server/src/world/agent-command-writes.test.ts`
 - `server/src/adapters/herdr-agent-writes.ts`
 - `server/src/adapters/herdr-agent-writes.test.ts`
-- `server/src/herdr-core/agent-writes.ts`
+- `server/src/herdr-core/agent-writes.ts` (native writes/subscriptions and injected wait deadlines)
 - `server/src/herdr-core/agent-writes.test.ts`
 - `server/src/world/world-cli.ts` (existing ledger and Board spawn records)
 - `server/src/storage/catalog.ts`
@@ -23,7 +23,7 @@
 - `server/src/cli/world-agents.test.ts`
 - `server/src/world/world-cli-service.ts`
 - `server/src/service/world-service.ts`
-- `server/src/service/agent-commands.ts`
+- `server/src/service/agent-commands.ts` (runtime agent ports and CLI composition)
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/agent-cli.test.ts`
 - `server/src/adapters/runtime-ports.ts`

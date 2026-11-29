@@ -153,6 +153,22 @@ failure records; they cannot complete a manifest. CLI memory is capped at 512 MB
 in addition to checker JVM bounds. Interrupted top-level checks always fail and
 force retirement after ten seconds if ordinary cancellation cannot finish.
 
+The [agent move case](../verification/contracts/agent-move-audit.md) checks every
+bounded runtime move with TLC and replays three sampled seeds through the real
+`moveAgentAcross`; four model faults and two production mutants are rejected.
+
+The [World write path case](../verification/contracts/world-write-path.md)
+samples three seeds of the room-rename write path (exhaustive TLC does not finish
+in ten minutes), runs its nine named scenarios with `--backend typescript`, and
+replays seven of them through the real snapshot service, command path and two
+browser replicas; two model flags and three production mutants are rejected.
+
+The [agent identity case](../verification/contracts/agent-identity.md) samples
+three seeds of three agents in three terminals (exhaustive TLC does not finish
+in ten minutes), checks its broken model with TLC, runs its seven
+named scenarios, and replays them through the real World writer, agent store and
+agent records; one model control and three production mutants are rejected.
+
 The [Claude tap ownership case](../verification/contracts/claude-tap-lock.md)
 checks all eight bounded live/dead suspension schedules, replays their real
 filesystem commit histories and retains unsafe live-owner stealing as a rejected

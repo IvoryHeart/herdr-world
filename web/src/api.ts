@@ -5,7 +5,6 @@ import { isBridgeHello } from "./bridgeHello";
 import type { BridgeControlMsg } from "./bridgeControl";
 export type { BridgeControlMsg } from "./bridgeControl";
 import { UncertainRequestError } from "./uncertainRequest";
-import { createUiSettingPushes, type UiSettingPush } from "./uiSettingPush";
 import type { ConnectionClient } from "./connectionClient";
 import { isValidPopupPayload } from "./popupPayload";
 import {
@@ -124,7 +123,6 @@ type Pending = {
 
 export { UncertainRequestError } from "./uncertainRequest";
 export type { ConnectionClient } from "./connectionClient";
-export type { UiSettingPush } from "./uiSettingPush";
 
 const STARTUP_DEFAULT_CONNECTION_ID = "startup-default";
 const RPC_TIMEOUT_MS = 30000;
@@ -211,7 +209,6 @@ export class Bridge {
     string,
     (push: CoreTerminalPush) => void
   >();
-  private uiSettingPushes = createUiSettingPushes();
   private statusHandlers = new Set<(s: ConnectionStatus) => void>();
   private controlHandlers = new Set<(c: BridgeControlMsg) => void>();
   private helloHandlers = new Set<(hello: BridgeHello) => void>();
@@ -219,6 +216,8 @@ export class Bridge {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private heartbeatInFlight = false;
+  /** When the current socket last delivered anything (Date.now). */
+  private lastInboundAt = 0;
   private reconnectEnabled = true;
   private _status: ConnectionStatus = "disconnected";
   private _activeConnectionId = STARTUP_DEFAULT_CONNECTION_ID;
@@ -239,6 +238,7 @@ export class Bridge {
     private readonly connectTimeoutMs = CONNECT_TIMEOUT_MS,
     private readonly reconnectDelayMs = 1500,
     private readonly decodeSnapshot = decodeWorldSnapshot,
+    private readonly heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
   ) {}
 
   get status() {
@@ -457,6 +457,7 @@ export class Bridge {
     };
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return;
+      this.lastInboundAt = Date.now();
       this.onMessage(ev.data);
     };
     ws.onerror = () => {
@@ -511,12 +512,18 @@ export class Bridge {
   private runHeartbeatProbe() {
     if (this.heartbeatInFlight) return;
     this.heartbeatInFlight = true;
-    this.call("bridge.ping", {}, HEARTBEAT_TIMEOUT_MS).then(
+    const sentAt = Date.now();
+    this.call("bridge.ping", {}, this.heartbeatTimeoutMs).then(
       () => {
         this.heartbeatInFlight = false;
       },
       () => {
         this.heartbeatInFlight = false;
+        // A slow link that still delivers is alive: the ping's reply waits
+        // behind what the service sent before it (snapshots and frames
+        // during an agent move). Closing it then drops the replies still on
+        // their way, so only a socket silent for the whole wait is dead.
+        if (this.lastInboundAt > sentAt) return;
         // A rejected ping can also arrive because the socket was already
         // torn down (rejectPending during handleDisconnect). Only a live
         // connection may be force-reconnected; otherwise the extra
@@ -634,7 +641,6 @@ export class Bridge {
     const hasClipboard = owns("terminal_clipboard");
     const hasTerminalClosed = owns("terminal_closed");
     const hasPopup = owns("popup");
-    const hasUiSettings = owns("ui_settings");
     const hasControl = owns("control");
     const hasAssistant = owns("assistant");
     const hasAssistantNotification = owns("assistant_notification");
@@ -648,7 +654,6 @@ export class Bridge {
       hasClipboard,
       hasTerminalClosed,
       hasPopup,
-      hasUiSettings,
       hasControl,
       hasAssistant,
       hasAssistantNotification,
@@ -991,11 +996,6 @@ export class Bridge {
       return;
     }
 
-    if (hasUiSettings) {
-      this.uiSettingPushes.deliver(msg.ui_settings);
-      return;
-    }
-
     if (
       msg.control &&
       typeof msg.control === "object" &&
@@ -1296,10 +1296,6 @@ export class Bridge {
     const handler = this.scopedHandler(cb, client);
     this.popupHandlers.add(handler);
     return () => this.popupHandlers.delete(handler);
-  }
-
-  onUiSetting(cb: (push: UiSettingPush) => void): () => void {
-    return this.uiSettingPushes.subscribe(cb);
   }
 
   onTerminalClosed(

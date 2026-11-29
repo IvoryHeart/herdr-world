@@ -1,4 +1,7 @@
+// @web-browser-suite
+import { launchTestBrowser, type TestBrowser } from "./testing/browser-session";
 import { expect, test } from "bun:test";
+import { sharedBrowserBuild } from "../web/src/world/testing/sharedBrowserBuild";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,24 +47,33 @@ frame.onload = async () => {
 };
 </script></body>`;
 
+// Town's art, built once for both runs.
+let townArt: Promise<{ success: boolean; text: string }> | undefined;
+const buildTownArt = () =>
+  (townArt ??= sharedBrowserBuild(import.meta.path, {
+    entrypoints: [join(film, "town-art.ts")],
+    format: "iife",
+    target: "browser",
+  }).then(async (build) => ({
+    success: build.success,
+    text: build.success ? await build.outputs[0]!.text() : "",
+  })));
+
+// Each case has its own server and isolated context in the shared browser.
 for (const [query, motion] of [
   ["render", "full motion"],
   ["embed&live", "reduced motion"],
 ] as const) {
-  test.skipIf(!chrome)(
+  test.concurrent.skipIf(!chrome)(
     `the website film renders every frame with Town's art (?${query}, ${motion})`,
     async () => {
       const dir = await mkdtemp(join(tmpdir(), "pages-film-test-"));
       const { promise, resolve } = Promise.withResolvers<unknown>();
-      let child: ReturnType<typeof Bun.spawn> | undefined;
+      let child: TestBrowser | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const build = await Bun.build({
-        entrypoints: [join(film, "town-art.ts")],
-        format: "iife",
-        target: "browser",
-      });
-      expect(build.success).toBe(true);
-      const townArt = await build.outputs[0]!.text();
+      const built = await buildTownArt();
+      expect(built.success).toBe(true);
+      const art = built.text;
       const server = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
@@ -76,7 +88,7 @@ for (const [query, motion] of [
               headers: { "Content-Type": "text/html" },
             });
           if (path === "/film/town-art.js")
-            return new Response(townArt, {
+            return new Response(art, {
               headers: { "Content-Type": "text/javascript" },
             });
           if (path === "/film/")
@@ -88,7 +100,7 @@ for (const [query, motion] of [
       });
       try {
         const errorOutput = join(dir, "browser.log");
-        child = Bun.spawn(
+        child = await launchTestBrowser(
           [
             chrome!,
             "--headless",
@@ -104,6 +116,7 @@ for (const [query, motion] of [
           ],
           { stdout: "ignore", stderr: Bun.file(errorOutput) },
         );
+        await child.start();
         const failures = await Promise.race([
           promise,
           child.exited.then(async (code) => {

@@ -31,7 +31,7 @@ import { TOWN_MASTER_SKILL } from "./town-master-skill";
 import { changeClaudeTap, claudeTapCurrent } from "./integration-claude";
 import { setIntegrationDisabled } from "./integration-preferences";
 
-export const WORLD_SKILL_VERSION = 8;
+export const WORLD_SKILL_VERSION = 13;
 /** @internal Version/content regression seam. */
 export const TOWN_MASTER_SKILL_VERSION = 1;
 
