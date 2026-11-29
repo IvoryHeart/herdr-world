@@ -1,26 +1,29 @@
 import { expect, test } from "bun:test";
 import { ciRunsBetween } from "./ci-run-history";
 
-const run = (id: number) => ({ id });
+const run = (id: number, run_number = id) => ({ id, run_number });
 const first = Array.from({ length: 100 }, (_, index) => run(119 - index));
 
 test("CI history crosses page boundaries and retains every intervening verdict", async () => {
   const calls: number[] = [];
-  const failure = { id: 15, conclusion: "failure" };
-  expect(
-    await ciRunsBetween<{ id: number; conclusion?: string }>(
-      10,
-      20,
-      async (page) => {
-        calls.push(page);
-        return page === 1 ? first : [failure, run(10), run(9)];
-      },
-    ),
-  ).toEqual([failure]);
-  expect(calls).toEqual([1, 2]);
-  expect(await ciRunsBetween(10, 20, async () => [run(20), run(10)])).toEqual(
-    [],
+  const failure = { ...run(15), conclusion: "failure" };
+  const second = Array.from({ length: 10 }, (_, index) =>
+    index === 4 ? failure : run(19 - index),
   );
+  expect(
+    await ciRunsBetween<{
+      id: number;
+      run_number: number;
+      conclusion?: string;
+    }>(10, 20, async (page) => {
+      calls.push(page);
+      return page === 1 ? first : second;
+    }),
+  ).toEqual(second.slice(0, -1));
+  expect(calls).toEqual([1, 2]);
+  expect(
+    await ciRunsBetween(10, 20, async () => [run(20, 2), run(10, 1)]),
+  ).toEqual([]);
 });
 
 test("CI history refuses missing endpoints, malformed pages and shifting boundaries", async () => {
@@ -73,4 +76,52 @@ test("CI history stops at its API budget instead of accepting an unverified inte
     }),
   ).toBeUndefined();
   expect(calls).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});
+
+test("CI history refuses a skipped failed row even when IDs stay ordered and both endpoints exist", async () => {
+  // A deletion before the next offset page skips run 19 without a duplicate.
+  // Its missing verdict cannot be inferred from the two visible endpoints.
+  const second = Array.from({ length: 9 }, (_, index) => run(18 - index));
+  expect(
+    await ciRunsBetween(10, 20, async (page) => (page === 1 ? first : second)),
+  ).toBeUndefined();
+  // The same omission can occur within a single page (deleted or filtered data).
+  expect(
+    await ciRunsBetween(10, 20, async () => [run(20), run(10)]),
+  ).toBeUndefined();
+});
+
+test("CI history requires immutable workflow sequence numbers and accepts nonconsecutive global IDs", async () => {
+  for (const missing of [
+    undefined,
+    NaN,
+    Infinity,
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    expect(
+      await ciRunsBetween(10, 20, async () => [
+        run(20, 2),
+        { id: 10, run_number: missing },
+      ]),
+    ).toBeUndefined();
+  }
+  for (const middle of [1, 3, 4]) {
+    expect(
+      await ciRunsBetween(10, 20, async () => [
+        run(20, 3),
+        run(15, middle),
+        run(10, 1),
+      ]),
+    ).toBeUndefined();
+  }
+  expect(
+    await ciRunsBetween(10, 20, async () => [
+      run(20, 3),
+      run(15, 2),
+      run(10, 1),
+    ]),
+  ).toEqual([run(15, 2)]);
 });

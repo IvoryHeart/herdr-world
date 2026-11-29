@@ -37,6 +37,7 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
   const run = (id: number, attempt = 1) => ({
     id,
     run_attempt: attempt,
+    run_number: id,
     head_sha: "b".repeat(40),
     conclusion: "success",
     pull_requests: [],
@@ -288,7 +289,12 @@ globalThis.fetch = async input => {
         run(119 - index),
       ),
     };
-    api[history + "2"] = { workflow_runs: [run(10)] };
+    const completeSecondPage = () =>
+      Array.from({ length: 10 }, (_, index) => ({
+        ...run(19 - index),
+        conclusion: index === 9 ? "success" : null,
+      }));
+    api[history + "2"] = { workflow_runs: completeSecondPage() };
     const main = select("push", squash);
     expect(main.mode).toBe("reuse");
     expect(JSON.parse(main.origin)).toEqual({ runId: 10, attempt: 1 });
@@ -302,7 +308,9 @@ globalThis.fetch = async input => {
     installRun(15, updatedMerge, "", "full");
     for (const conclusion of ["failure", "cancelled", "timed_out"]) {
       api[history + "2"] = {
-        workflow_runs: [{ ...run(15), conclusion }, run(10)],
+        workflow_runs: completeSecondPage().map((entry) =>
+          entry.id === 15 ? { ...entry, conclusion } : entry,
+        ),
       };
       expect(select("push", squash).mode).toBe("hold");
     }
@@ -310,15 +318,25 @@ globalThis.fetch = async input => {
     expect(select("push", squash).mode).toBe("hold");
     api[history + "2"] = { workflow_runs: [] };
     expect(select("push", squash).mode).toBe("hold");
-    api[history + "2"] = { workflow_runs: [run(10)] };
+    api[history + "2"] = { workflow_runs: completeSecondPage() };
     expect(select("push", squash).mode).toBe("reuse");
+    // Offset-page deletion can skip the failure while keeping IDs strictly
+    // decreasing. A complete workflow sequence is required; endpoints alone
+    // cannot prove that this apparently green interval is safe to reuse.
+    api[history + "2"] = {
+      workflow_runs: completeSecondPage().filter((entry) => entry.id !== 15),
+    };
+    expect(select("push", squash).mode).toBe("hold");
+    api[history + "2"] = { workflow_runs: completeSecondPage() };
     // A failed unrelated tree is not a verdict on this one.
     installRun(15, baseUpdate, "", "full");
     api[history + "2"] = {
-      workflow_runs: [{ ...run(15), conclusion: "failure" }, run(10)],
+      workflow_runs: completeSecondPage().map((entry) =>
+        entry.id === 15 ? { ...entry, conclusion: "failure" } : entry,
+      ),
     };
     expect(select("push", squash).mode).toBe("reuse");
-    api[history + "2"] = { workflow_runs: [run(10)] };
+    api[history + "2"] = { workflow_runs: completeSecondPage() };
     // Every origin failure is a hold, never an old-success fallback.
     const originPath = "/repos/example/world/actions/runs/10";
     for (const altered of [

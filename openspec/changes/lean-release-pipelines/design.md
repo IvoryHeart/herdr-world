@@ -54,7 +54,10 @@ barriers. Resolving an alias reads the unfiltered CI workflow history through
 both alias and origin, including intervening pages, before accepting the older
 proof. At most ten 100-run pages are read, shared within the selection command;
 missing endpoints, unreadable pages, repeated/out-of-order IDs or exhausting
-that budget refuse reuse. A direct origin lookup alone cannot establish the
+that budget refuse reuse. Require consecutive immutable workflow run numbers
+from alias through origin: deleting a row can otherwise shift the next offset
+page past a failed verdict while all visible IDs remain ordered. Missing or
+malformed sequence metadata also refuses reuse; reruns retain their run number. A direct origin lookup alone cannot establish the
 absence of a newer failed verdict. Legacy proofs still require a discoverable
 fresh same-tree origin.
 When commit-to-PR association metadata lags the push, discover recent CI runs

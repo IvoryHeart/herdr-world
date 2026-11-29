@@ -39,7 +39,7 @@
 - `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
 - `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, exact-tree unfiltered dispatch recovery and refused evidence)
-- `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (bounded unfiltered interval traversal; off-page failed verdicts, missing endpoints and shifting history refuse older proof)
+- `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (bounded unfiltered interval traversal; off-page failed verdicts, missing endpoints, gaps in immutable workflow run numbers and shifting history refuse older proof)
 - `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
 - `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
 - `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts`, `scripts/ci-verification.test.ts` (complete split-model evidence, all-attempt receipt uniqueness and canonical aggregation)

@@ -34,5 +34,6 @@
 - [x] Carry bounded Delivery proof records and immutable origin run/attempt references through base-update reuse and squash-main; regress failed/missing/foreign origins and explicit unfiltered main recovery with real producers and selectors.
 - [x] Verify complete unfiltered history between reuse aliases and their origins, retaining off-page failed verdicts or holding unreadable/incomplete intervals; regress changed-tree base updates requiring fresh scoped validation.
 - [x] Fence native annotation layout before advancing the injected resize debounce and emitting the matching terminal frame; retain every journey and deadline.
+- [x] Require a complete immutable workflow run-number interval; regress offset-page deletion with ordered visible IDs through the real selector and direct history reader.
 - [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
 - [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.

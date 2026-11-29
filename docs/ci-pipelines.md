@@ -87,10 +87,10 @@ and starts verification after both browser lanes to avoid CPU contention.
 Browser launch and bundle-build phases are recorded once, while each case records
 queue admission, context creation, page load, first document frame, real-event waits and synchronous
 assertion work. Job summaries and local `test:timings` retain those measurements.
-The complete Board journeys use the same exclusive Chrome lease as native tracing;
-short targeted Board controls retain ordinary context admission. Their original
-case names, scenarios, assertions and deadlines remain unchanged. Browser queue
-admission remains separate from execution in timing receipts.
+Board journeys use the common managed Chrome launcher. The merged flaky-test
+recovery separates independent scenarios into short cases in the shared Board
+fixture, retaining viewport, scenario, assertion and deadline coverage. Browser
+queue admission remains separate from execution in timing receipts.
 The IDE security fixture uses a generated job-only certificate trusted by its
 public-key pin and an isolated CONNECT proxy for its synthetic webview origin;
 HTTPS, cookies, CORS and service-worker checks still execute in Chrome.
@@ -112,8 +112,11 @@ High-load measurements retain failures and do not establish quiet timing accepta
 Named reuse origins require the complete unfiltered CI interval between alias
 and origin. The selector reads up to ten 100-run pages and caches those pages
 within its command; event or branch filters cannot hide an intervening failed
-verdict. Missing endpoints, unreadable/incomplete pages, or shifting page order
-refuse reuse. Main stays held; a PR validates afresh. A changed-tree base update
+verdict. The immutable per-workflow `run_number` must decrease by exactly one
+from alias through origin. A deleted row can shift the next offset page past a
+failed verdict without breaking ID order; the resulting sequence gap refuses
+reuse. Missing/malformed run numbers, missing endpoints, unreadable/incomplete
+pages, or shifting page order also refuse reuse. Main stays held; a PR validates afresh. A changed-tree base update
 also requires fresh applicable validation before squash-main can reuse its proof.
 
 Each combined runner records separate unit, static, security and web outcomes in
