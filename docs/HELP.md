@@ -47,7 +47,7 @@ Where: Town, the buttons on the right edge. Since 0.2.5.
 
 ![Time of day](../web/public/help/town.daylight.desktop.light.webp)
 
-Town follows your clock: rooms with work are lit, idle rooms go dark, and a reception waiting on you glows amber.
+Town follows your clock: rooms with work are lit, a room lights when you open an agent sitting there, idle rooms go dark, and a reception waiting on you glows amber.
 
 1. Press the sky button under ALL to open the Sky panel.
 2. Under Time of day, choose Your clock, Day, Dusk or Night.

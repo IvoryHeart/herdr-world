@@ -24,7 +24,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     id: "town.daylight",
     title: "Time of day",
     summary:
-      "Town follows your clock: rooms with work are lit, idle rooms go dark, and a reception waiting on you glows amber.",
+      "Town follows your clock: rooms with work are lit, a room lights when you open an agent sitting there, idle rooms go dark, and a reception waiting on you glows amber.",
     steps: [
       "Press the sky button under ALL to open the Sky panel.",
       "Under Time of day, choose Your clock, Day, Dusk or Night.",

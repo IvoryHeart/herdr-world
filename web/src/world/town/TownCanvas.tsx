@@ -297,6 +297,17 @@ export function TownCanvas({
       welcoming.size ? new Set([...summonedKeys, ...welcoming]) : summonedKeys,
     [summonedKeys, welcoming],
   );
+  // World's open terminal and agent windows, by node ID: a seated agent you
+  // have open lights its desk and room (townLighting.ts). Kept while the
+  // same windows stay open, so a new projection does not relight.
+  const openWindows = conversationTargets
+    .map(({ id }) => id)
+    .sort()
+    .join("\n");
+  const openKeys = useMemo(
+    () => (openWindows ? new Set(openWindows.split("\n")) : NO_KEYS),
+    [openWindows],
+  );
   const fallbackSummary = useMemo(
     () =>
       givenSummary
@@ -348,6 +359,7 @@ export function TownCanvas({
     completionSeenKeys,
     summonedKeys: deskKeys,
     askingKeys,
+    openKeys,
     quietKeys: quiet.keys,
     awayKeys,
     arrivingKeys,
@@ -511,6 +523,7 @@ export function TownCanvas({
     completionSeenKeys: latest.current.completionSeenKeys,
     summonedKeys: latest.current.summonedKeys,
     askingKeys: latest.current.askingKeys,
+    openKeys: latest.current.openKeys,
     quietKeys: latest.current.quietKeys,
     awayKeys: latest.current.awayKeys,
     arrivingKeys: latest.current.arrivingKeys,
@@ -625,6 +638,7 @@ export function TownCanvas({
     completionSeenKeys,
     deskKeys,
     askingKeys,
+    openKeys,
     quiet.keys,
     awayKeys,
     arrivingKeys,
