@@ -27,8 +27,7 @@
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townMoveActions.tsx`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
 - Room drag admission/preview: `web/src/world/town/townDrag.ts`, `web/src/world/town/scene/townInteraction.ts`.
 - Saved room spots: existing `room_pins` in `web/src/world/board/boardDocument.ts`; TUI order: `web/src/world/town/townMoves.ts`.
-- `web/src/world/officePreferences.ts`, `web/src/browserStorage.ts`
-- `web/src/world/town/town.settings.tsx`
+- `web/src/world/officePreferences.ts`, `web/src/browserStorage.ts`, `web/src/world/town/town.settings.tsx`
 - `web/src/world/town/townQuietWork.ts`, `web/src/world/town/useTownQuiet.ts`
 - Status light: `web/src/world/town/townLighting.ts` (`townLightPlan`, `townRelighter`, per-room light values); open windows reach it as `openKeys` (`TownCanvas.tsx` from World's open terminal and agent windows, `scene/townSceneDiff.ts`); `roomLights` in `web/src/world/town/townDiagnostics.ts`; tests `townLighting.test.ts` and the TownCanvas `extended-controls` case (`TownCanvas.browser.tsx`).
 - `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
