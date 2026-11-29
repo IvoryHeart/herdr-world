@@ -20,7 +20,7 @@ import type { HistoryDecorator } from "./historyDecoration";
 type MessageImage = Extract<MessagePiece, { image: string }>;
 
 /** A message of the user's, with the images it sent shown, not their paths. */
-export function UserText({
+function UserText({
   text,
   imageUrl,
   images,
@@ -200,7 +200,7 @@ export type BubbleProps = {
 };
 // A history refresh hands over new entry objects even for messages that did
 // not change: a bubble re-renders only when what it shows changed.
-export function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
+function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
   const x = a.entry;
   const y = b.entry;
   return (
