@@ -153,6 +153,11 @@ const CHOOSES_SESSION =
 export type CoreLaunchRequest = {
   /** The read-model room (`workspace_id`) to start it in. */
   workspaceId: string;
+  /** Agent CLI starts must carry their task at launch, with no later input. */
+  taskAtLaunch?: boolean;
+  cwd?: string;
+  agentName?: string;
+  beforeSend?: () => void;
   /** A harness kind, or null for the host's plain shell. */
   kind: string | null;
   label: string;
@@ -254,6 +259,12 @@ export async function launchCore(
 ): Promise<CoreLaunchOutcome> {
   const runtime = "herdr-core" as const;
   const kind = request.kind;
+  if (request.taskAtLaunch && (!kind || !PROMPT_ARGUMENT[kind]))
+    return {
+      status: "failed",
+      runtime,
+      message: "This harness cannot receive a task at launch.",
+    };
   if (kind !== null && !AGENT_KIND.test(kind))
     return { status: "failed", runtime, message: "Unknown agent kind." };
   let fence: CoreOperationFence<CoreConnectionRuntime>;
@@ -319,7 +330,7 @@ export async function launchCore(
       };
     }
   }
-  const cwd = folderOf(lease, doc, request.workspaceId);
+  const cwd = request.cwd ?? folderOf(lease, doc, request.workspaceId);
   const taken = new Set(
     lease.runtime.core.mirror
       .terminals()
@@ -327,14 +338,21 @@ export async function launchCore(
       .map((t) => (typeof t.name === "string" ? t.name : ""))
       .filter(Boolean),
   );
-  let name = kind ? agentNameFor(label || kind, taken) : undefined;
+  let name =
+    request.agentName ??
+    (kind ? agentNameFor(label || kind, taken) : undefined);
   let record: CoreTerminalRecord | null = null;
-  for (let attempt = 0; attempt < 8 && !record; attempt += 1) {
+  for (
+    let attempt = 0;
+    attempt < (request.taskAtLaunch ? 1 : 8) && !record;
+    attempt += 1
+  ) {
     const args =
       typeof request.args === "function"
         ? request.args(name ?? "")
         : (request.args ?? []);
     try {
+      request.beforeSend?.();
       record = await lease.runtime.run(fence, {
         argv: executable
           ? coreShellArgv([
@@ -373,7 +391,8 @@ export async function launchCore(
       if (
         error instanceof CoreRpcError &&
         name &&
-        error.kind === "name_taken"
+        error.kind === "name_taken" &&
+        !request.taskAtLaunch
       ) {
         taken.add(name);
         name = agentNameFor(label || kind || "agent", taken);

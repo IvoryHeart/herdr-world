@@ -1,3 +1,4 @@
+import { herdrAgentWrites } from "./herdr-agent-writes";
 import type {
   HostResources,
   OperationOptions,
@@ -55,6 +56,7 @@ export function createHerdrControlPorts(client: TuiControlClient) {
     return client.call(method, query);
   };
   const operations: RuntimeOperations = {
+    ...herdrAgentWrites(client),
     listWorkspaces: (query, options) =>
       invoke("workspace.list", query, options),
     getWorkspace: (target, options) => invoke("workspace.get", target, options),

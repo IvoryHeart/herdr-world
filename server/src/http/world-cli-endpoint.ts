@@ -13,8 +13,8 @@ import { readJsonBody } from "./json-body";
  */
 
 export const WORLD_CLI_PATH = "/api/world/cli";
-/** Longer than the longest held `ask get` (world-cli.ts ASK_WAIT_MAX_MS). */
-export const WORLD_CLI_IDLE_TIMEOUT_SECONDS = 40;
+/** Runtime-owned waits have their own bounded deadlines; Bun must not cut them. */
+export const WORLD_CLI_IDLE_TIMEOUT_SECONDS = 0;
 // A 256 KiB memory edit can expand sixfold under JSON string escaping.
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -24,6 +24,8 @@ const STATUS: Record<CliErrorCode, number> = {
   question_cap: 429,
   not_found: 404,
   unavailable: 503,
+  uncertain: 503,
+  timeout: 408,
 };
 
 export async function handleWorldCliEndpoint(

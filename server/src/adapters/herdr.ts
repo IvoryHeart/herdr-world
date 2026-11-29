@@ -83,7 +83,10 @@ export const herdrAdapter: AdapterDefinition<
   descriptor: {
     kind: "herdr",
     version: 1,
-    agentCommands: { verbs: ["ls", "read"], manual: "herdr --skill" },
+    agentCommands: {
+      verbs: ["ls", "read", "send", "wait", "start"],
+      manual: "herdr --skill",
+    },
     capabilities: {
       completeListings: true,
       events: true,

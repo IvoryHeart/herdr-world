@@ -75,7 +75,7 @@ explicit --json SHALL return the World envelope.
 ### Requirement: Agent command authority and integration guide
 
 `cli:runtime ls` and `cli:agent ls` SHALL have the same actor policy as `cli:ls`.
-`cli:agent read` SHALL allow any verified agent and deny unverified callers.
+`cli:agent read`, `cli:agent send`, `cli:agent wait` and `cli:agent start` SHALL allow any verified local agent and deny unverified callers.
 The versioned World skill SHALL document these commands and targeting/refusal rules.
 No command SHALL forward arbitrary native RPCs or execute a runtime's CLI.
 
@@ -83,36 +83,98 @@ No command SHALL forward arbitrary native RPCs or execute a runtime's CLI.
 - **WHEN** a verified agent requests an actionable target on another World connection
 - **THEN** screen-read policy permits it without Town-master authority
 
-### Requirement: Verified direct sends (follow-up, not delivered by issue 1386)
+### Requirement: Verified direct sends
 
-World SHALL expose typed `agent send TARGET TEXT` with the same targeting and refusal
-rules, available to any verified agent. It SHALL send only through the selected runtime
-port and original generation, refuse unsupported sends, and never automatically replay
-an uncertain native send. It SHALL NOT require Town-master ownership or create a durable
-message log or inbox.
+World SHALL expose typed `herdr-world agent send TARGET "TEXT"` to any verified
+agent. It SHALL attempt exactly one native delivery on the captured connection ID
+and generation, never automatic replay after uncertainty. Before dispatch it SHALL
+record the attempt with the caller as actor in existing World history, finishing
+that entry with the observed outcome when available. No message log, inbox or receipt
+store SHALL be introduced. The text SHALL include a visible JSON-escaped World agent
+marker naming its sender and qualified target as display data, never provenance or authority.
+Text SHALL remain plain input rather than a native command or arbitrary RPC forwarding.
+
+World SHALL refuse its caller's own pane as `own pane`, a runtime-reported permission
+or person wait as `blocked` with advice to read it and ask the owner, with no override
+flag, and stale/non-actionable or unsupported targets using the shared refusal vocabulary.
+A lost reply, retirement after possible dispatch or missing delivery confirmation
+SHALL be reported `uncertain`, exit 1, advising the caller to read before sending again.
 
 #### Scenario: Verified non-master sends
-- **WHEN** a verified agent sends to a current qualified target
-- **THEN** authority permits the send regardless of Town-master ownership
+- **WHEN** a verified agent sends to an idle qualified target on either runtime
+- **THEN** one delivery shows the sending agent and history records that caller
 
-### Requirement: Runtime-owned waiting (follow-up, not delivered by issue 1386)
+#### Scenario: Permission prompt or own pane
+- **WHEN** the target is blocked on a person or is the caller's own pane
+- **THEN** no input is delivered; the refusal names blocked or own pane, and blocked advises reading and asking the owner
 
-World SHALL expose typed `agent wait TARGET` to any verified agent, refusing
-unverified callers, with bounded timeout and runtime-owned status evidence. It SHALL preserve qualified ownership while waiting and report timeout,
-unsupported waiting or a retired target explicitly, never follow a replacement generation.
-Screen-bearing replies SHALL require verified-agent authority.
+#### Scenario: Uncertain delivery
+- **WHEN** a native write may have succeeded but its acknowledgement is lost
+- **THEN** World reports uncertainty and never repeats the send, including after restart
+
+### Requirement: Runtime-owned waiting
+
+World SHALL expose typed `herdr-world agent wait TARGET [--until idle|done|output TEXT]
+[--timeout S]` to verified agents. Waiting SHALL use the runtime's own wait or ordered
+subscription, never polling. The default idle condition SHALL mean settled: TUI
+idle/done/blocked and core idle/done/blocked/error. Done SHALL match only native done.
+A blocked result SHALL NOT authorize an automatic answer. Output SHALL match literal
+text; core SHALL match new output and MAY terminate early for blocked/error/exit with
+an explicit reason instead of claiming an output match. The default timeout SHALL be
+180 seconds, accepting positive fractional seconds through 86400. Timeout SHALL return
+`timed_out: true` and exit 5 like ask --wait. Runtime subscriptions SHALL be released
+on completion, timeout or retirement. Unsupported waits SHALL be explicit.
 
 #### Scenario: Target reconnects while waiting
 - **WHEN** a wait's original generation retires
-- **THEN** the wait refuses as not actionable instead of following the replacement
+- **THEN** the wait refuses as not actionable, releases its subscription and never follows the replacement
 
-### Requirement: Verified agent starts (follow-up, not delivered by issue 1386)
+#### Scenario: Settled state and timeout
+- **WHEN** a working desk reports done before its wait deadline
+- **THEN** the original wait returns that runtime-owned state without repeated reads
+- **AND** a wait whose condition remains unmet returns timeout with exit 5
 
-World SHALL expose typed `agent start` on an explicitly selected connection for any
-verified agent, without Town-master ownership. It SHALL use the runtime's declared start
-port and original generation and refuse unsupported, stale or non-actionable targets.
-It SHALL NOT forward arbitrary runtime CLI arguments or automatically replay uncertain starts.
+### Requirement: Verified interactive agent starts
 
-#### Scenario: Unverified start
-- **WHEN** an unverified caller requests agent start
-- **THEN** World refuses before creating a runtime agent
+World SHALL expose typed `herdr-world agent start --room ROOM [--name NAME] [--cwd DIR]
+HARNESS "TASK"` to verified agents. ROOM SHALL accept percent-encoded CONNECTION/ROOM_ID,
+or an unambiguous room ID/name across actionable connections, resolved through runtime
+ports. Start SHALL capture that connection ID and generation, run an interactive agent
+in the background without focus and deliver TASK as launch arguments, never print mode
+or a send to a booting terminal. Claude and Codex SHALL be supported; a harness without
+a supported launch-time task argument SHALL be refused before creating a desk. Names
+SHALL match `[a-z][a-z0-9_-]{0,31}` and cwd SHALL be absolute when given.
+
+World SHALL automatically record the verified caller's terminal as the child's parent
+in its existing shared spawn store, including across connections, so Town and Board
+share the relation. This SHALL grant no native parent, provenance or kill authority.
+Start SHALL print the child's qualified target even when piped (explicit --json keeps
+the envelope) and record its caller and outcome in World history. Each invocation SHALL
+attempt at most one agent launch. Uncertainty or interrupted bookkeeping SHALL exit 1,
+advise listing the room and never automatically relaunch.
+
+#### Scenario: Cross-runtime child
+- **WHEN** a verified agent starts Codex or Claude in a room on another connection
+- **THEN** the task is its first message at launch, focus stays put, and Town and Board derive the same caller-parent relation
+
+#### Scenario: Unverified or unsupported start
+- **WHEN** an unverified caller requests a start, or the harness cannot accept a task at launch
+- **THEN** World refuses before creating an agent
+
+#### Scenario: Lost launch reply
+- **WHEN** a launch may have succeeded but its reply is lost
+- **THEN** the caller sees uncertainty and must list the room before deciding whether to start again
+
+### Requirement: Typed direct-runtime boundaries and recovery
+
+Agent send and start SHALL be non-queueable opaque verbs (not repeatable); wait SHALL
+be a non-queueable read. Herdr TUI operations SHALL pass through typed runtime ports,
+which MAY translate to native agent.prompt, agent.wait, pane.wait_for_output, tab.create
+and agent.start without exposing tui.call to the command service. Direct herdr-core
+operations SHALL use typed terminal.send, terminal.run and terminal.wait or its event
+subscription. They SHALL reject on/via, slash-qualified native addresses, machine.*,
+file.*, server.* and terminal.put rather than forwarding arbitrary parameters or verbs.
+
+#### Scenario: Forbidden native forwarding
+- **WHEN** an agent command includes on, via, raw native verbs or extra forwarding parameters
+- **THEN** typed admission refuses before native mutation and never falls back to another connection

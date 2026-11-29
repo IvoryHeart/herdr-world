@@ -445,8 +445,8 @@ export function listen(deps: ListenerDeps) {
       // Sibling World instances on this machine: their own per-run token.
       return worldCli.peerHttp(req, server.requestIP(req)?.address);
     if (url.pathname === WORLD_CLI_PATH) {
-      // `ask --wait` holds a call for up to 20 s; Bun's default idle
-      // timeout (10 s) would cut it.
+      // Agent waits use runtime-owned deadlines, potentially longer than Bun's
+      // idle timeout. Each command owner bounds its own held operation.
       server.timeout(req, WORLD_CLI_IDLE_TIMEOUT_SECONDS);
       return worldCli.http(
         req,

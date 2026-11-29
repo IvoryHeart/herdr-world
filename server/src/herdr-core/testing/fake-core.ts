@@ -447,6 +447,11 @@ export class FakeCore {
 
   /** What `terminal.read` answers for a terminal; `$` when unset. */
   readonly readScreens = new Map<string, string>();
+  /** A native wait reply, supplied by tests of the typed read port. */
+  waitResult: { reason: string; status?: string | null } = {
+    reason: "timeout",
+    status: "working",
+  };
 
   /** Holds `terminal.read` replies until the returned release sends them. */
   holdReads(): () => void {
@@ -963,6 +968,7 @@ export class FakeCore {
         "terminal.get",
         "terminal.kill",
         "terminal.read",
+        "terminal.wait",
         "terminal.attach",
         "terminal.label",
         "events.subscribe",
@@ -1081,6 +1087,14 @@ export class FakeCore {
       }
       case "terminal.attach":
         return this.attach(connection, request.params ?? {}, reply, error);
+      case "terminal.wait":
+        return reply({
+          terminal: String(request.params?.terminal),
+          ended: false,
+          turn: 0,
+          children: [],
+          ...this.waitResult,
+        });
       case "terminal.read": {
         const record = this.terminals.get(String(request.params?.terminal));
         if (!record) return error(-32000, "no terminal", "not_found");

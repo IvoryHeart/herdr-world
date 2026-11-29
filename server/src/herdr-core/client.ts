@@ -38,7 +38,6 @@ import {
   CORE_PROTOCOL_GENERATION,
   type CoreHello,
   isRecord,
-  type ObservationMethod,
   parseHello,
 } from "./hello";
 export {
@@ -57,22 +56,12 @@ export {
  * (delivery.ts). Never `machine.*`, `file.*`, `server.stop`/`restart` or
  * `terminal.put`.
  */
-export type CoreWriteMethod =
-  | "terminal.run"
-  | "terminal.kill"
-  | "terminal.label"
-  | "terminal.send"
-  | "terminal.keys";
-/** Optional for float shells: a core without them refuses only that. */
-const FLOAT_SHELL_METHODS = [
-  "terminal.run",
-  "terminal.attach",
-  "terminal.kill",
-] as const;
-type CoreMethod =
-  | ObservationMethod
-  | CoreWriteMethod
-  | (typeof FLOAT_SHELL_METHODS)[number];
+export type { CoreWriteMethod } from "./method-types";
+import {
+  FLOAT_SHELL_METHODS,
+  type CoreMethod,
+  type CoreWriteMethod,
+} from "./method-types";
 /** Watching a terminal: `terminal.attach` as an observer, nothing else. */
 const WATCH_METHOD = "terminal.attach";
 const WATCH_FEATURES = ["attach", "resize_notifications"] as const;
@@ -421,6 +410,17 @@ export class CoreClient {
       { terminal: localAddress(address), lines: 0 },
       timeoutMs,
     ) as Promise<Record<string, unknown>>;
+  }
+
+  /** Read-only native output wait; no caller, routing, parent or retry parameters. */
+  waitOutput(address: string, output: string, timeoutMs: number) {
+    if (!this.hello.methods.includes("terminal.wait"))
+      throw new CoreUnsupportedError(this.hello.version, "terminal.wait");
+    return this.call(
+      "terminal.wait",
+      { terminal: localAddress(address), output, timeout: timeoutMs / 1000 },
+      timeoutMs + 5000,
+    ) as Promise<{ reason: string; status?: string | null }>;
   }
 
   /** Whether the connected core offers `method` (negotiated, never pinned). */

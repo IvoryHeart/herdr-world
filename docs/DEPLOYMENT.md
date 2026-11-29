@@ -461,12 +461,15 @@ on that host, then reconnect. The
 | `herdr-world runtime ls [--json]` | List each host's runtime connections, kinds, versions, state, actionability, agent verbs and native manual pointers. |
 | `herdr-world agent ls [--connection ID] [--json]` | List current agents with qualified targets and observed status through World. |
 | `herdr-world agent read TARGET [--lines N] [--json]` | Any verified local caller can read the target's screen through its exact runtime port. |
+| `herdr-world agent send TARGET "TEXT" [--json]` | Verified agents send once with a visible sender; blocked, own-pane and stale targets are refused. Uncertain writes are never retried. |
+| `herdr-world agent wait TARGET [--until idle\|done\|output TEXT] [--timeout S] [--json]` | Runtime wait/subscription; 180-second default, timeout exits 5. |
+| `herdr-world agent start --room ROOM [--name NAME] [--cwd DIR] HARNESS "TASK" [--json]` | Start interactive Claude/Codex unfocused with the task at launch, stamp the caller as parent and print the qualified child target. |
 | `herdr-world herdr status` | Show the Herdr TUI installation and running server. |
 | `herdr-world herdr setup` | Register login startup and start if down; keep a running server. With no TUI, use/install core. |
 | `herdr-world herdr upgrade` | Upgrade the TUI to World's verified release and refresh its integrations/plugin. |
 | `herdr-world herdr upgrade --install` | Also install core if neither runtime exists. |
 
-Agent read targets use the percent-encoded `CONNECTION/ADDRESS` returned by agent ls,
+Agent read, send and wait targets use the percent-encoded `CONNECTION/ADDRESS` returned by agent ls,
 for example `core-a/t2` or `tui-a/w1%3Ap2`. A bare address must be unique across all
 actionable connections; ambiguity lists candidates. Stale/non-actionable connections,
 unknown targets and unsupported verbs are refused explicitly, without another
@@ -476,6 +479,27 @@ never native scrollback. Runtime manuals (`herdr --skill`, `hc --skill`) are poi
 not forwarding commands. These reads use the local authenticated World service,
 including its SSH connections; the native runtime CLIs need not be installed locally.
 `herdr status|setup|upgrade` continue to manage installation on the default local runtime.
+
+
+Agent control uses the same verified-local-caller policy for both runtimes; no Town-master
+role is required. On a blocked/permission prompt, read the target and ask the owner;
+there is no override flag. Sender markers are display data, never authority. Send/start
+history records the caller and outcome, without storing message text or adding an inbox.
+After uncertainty, read the agent or list its room before deciding whether to repeat.
+
+For start, use the room's `workspace_id` from `herdr-world ls --json`, qualified as
+percent-encoded `CONNECTION/ROOM_ID`; a unique room ID or label also works. `--cwd`
+must be absolute and `--name` must match `[a-z][a-z0-9_-]{0,31}`. Claude and Codex
+support launch-time tasks; other harnesses are refused before creating a desk.
+Parent stamps live in World's existing shared spawn store, including across runtimes.
+
+Wait defaults to `idle`, meaning settled: TUI `idle`, `done` or `blocked`; core `idle`,
+`done`, `blocked` or `error`. `done` matches only the runtime's `done` word. Blocked
+results still require the owner. `output TEXT` uses literal matching (core matches new
+output and can end early for blocked/error/exit with an explicit reason). Positive
+fractional timeouts up to 86400 seconds are accepted. A retired connection refuses the
+original wait; it never follows a replacement. See the [agent command notes](../openspec/specs/world-adapters/notes.md#runtime-neutral-agent-commands).
+
 
 Core setup uses its official HTTPS releases and checks the archive's SHA-256
 before running it. macOS also verifies the signed app executable. It installs:

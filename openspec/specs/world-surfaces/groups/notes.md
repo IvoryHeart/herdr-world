@@ -13,6 +13,9 @@
 
 - `web/src/world/groups/`
 - `shared/groups.ts`
+- `shared/relations.ts`
+- `server/src/world/agent-cli-context.ts` (verified agent-start parent captures)
+- `server/src/world/agent-command-writes.test.ts` (cross-connection shared relation consumer)
 - `server/src/world/board-groups.ts`
 - `server/src/world/world-cli-groups.ts`
 - `server/src/cli/world-groups.ts`
@@ -68,6 +71,13 @@ strung to one pane. Town draws teams as walls and connectors; Board strings
 related cards and groups a tab dropped on another tab, or chosen with
 **Group…** and a tap; **Ungroup** undoes it. Existing saved magnetic groups
 migrate automatically to kind Team; these controls continue to act on Teams.
+
+`herdr-world agent start --room CONNECTION/ROOM_ID codex "TASK"` automatically
+records its verified caller as parent in World, also when the child starts on another
+runtime connection. Town and Board consume that same display relation; it does not
+create a native parent or allow cross-connection Team edits. Native `stamp` metadata
+keeps its same-connection semantics. The [active agent CLI delta](../../../changes/world-agent-cli/specs/world-surfaces/groups/spec.md)
+defines this narrow exception; existing manual Teams still stay on one connection.
 
 ### Groups
 

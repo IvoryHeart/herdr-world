@@ -1,3 +1,4 @@
+import { coreRecipientToken } from "./recipient";
 import type {
   HostResources,
   ListQuery,
@@ -43,7 +44,7 @@ type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
 
 /** The typed host ports below implement these runtime-neutral agent reads. */
 export const CORE_AGENT_CAPABILITIES: RuntimeAgentCapabilities = {
-  verbs: ["ls", "read"],
+  verbs: ["ls", "read", "send", "wait", "start"],
   manual: "hc --skill",
 };
 
@@ -236,10 +237,21 @@ export function createCoreHostRuntime(args: {
       const rows = (await reader.listAgents()).agents ?? [];
       current();
       return {
-        agents: withinQuery(
-          rows as Array<{ workspace_id?: string; tab_id?: string }>,
-          query,
-        ),
+        agents: withinQuery(rows, query).map((row) => {
+          const address = String(row.pane_id ?? "");
+          const record = lease.runtime.core.terminal(address);
+          const epoch = lease.runtime.core.epoch;
+          return record && epoch
+            ? {
+                ...row,
+                core_recipient: coreRecipientToken(
+                  epoch.coreId,
+                  record,
+                  lease.runtime.core.occupancy(address),
+                ),
+              }
+            : row;
+        }),
       };
     },
     // Screen only (`lines: 0`): core's history read of a full-screen app

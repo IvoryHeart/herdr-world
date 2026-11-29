@@ -1,6 +1,6 @@
 /** Agent verbs offered by typed ports; native manuals are documentation only. */
 export type RuntimeAgentCapabilities = {
-  verbs: readonly ("ls" | "read")[];
+  verbs: readonly ("ls" | "read" | "send" | "wait" | "start")[];
   manual?: string;
 };
 
@@ -12,6 +12,40 @@ export type OperationOptions = {
 };
 
 export type RuntimeRow = Record<string, unknown>;
+export type AgentWriteOutcome = {
+  status: "sent" | "started" | "refused" | "uncertain";
+  message?: string;
+  pane_id?: string;
+  terminal_id?: string;
+};
+export type AgentWaitRequest = {
+  target: string;
+  until: "idle" | "done" | "output";
+  output?: string;
+  timeout_ms: number;
+};
+export type AgentStartRequest = {
+  workspace_id: string;
+  harness: string;
+  task: string;
+  name?: string;
+  cwd?: string;
+};
+export type AgentWaitOutcome = { status: string; timed_out?: boolean };
+export type RuntimeAgentWrites = {
+  sendAgent(
+    target: { target: string; text: string; recipient?: string },
+    options?: OperationOptions,
+  ): Promise<AgentWriteOutcome>;
+  waitAgent(
+    target: AgentWaitRequest,
+    options?: OperationOptions,
+  ): Promise<AgentWaitOutcome>;
+  startAgent(
+    target: AgentStartRequest,
+    options?: OperationOptions,
+  ): Promise<AgentWriteOutcome>;
+};
 export type WorkspaceRow = RuntimeRow & {
   workspace_id?: string;
   focused?: boolean;
@@ -39,7 +73,7 @@ export type TerminalRow = RuntimeRow & {
 export type ListQuery = { workspace_id?: string; tab_id?: string };
 
 /** Replies retain World topology fields; consumers still validate source evidence. */
-export type RuntimeOperations = {
+export type RuntimeOperations = Partial<RuntimeAgentWrites> & {
   listWorkspaces(
     query?: ListQuery,
     options?: OperationOptions,

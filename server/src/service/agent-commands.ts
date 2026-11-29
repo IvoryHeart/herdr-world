@@ -1,3 +1,5 @@
+import { coreAgentWrites } from "../herdr-core/agent-writes";
+import { resolveCoreExecutable } from "../herdr-core/host";
 import { productionAdapterDescriptors } from "../adapters/registry";
 import type { ConnectionManager } from "../connections/manager";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
@@ -37,7 +39,17 @@ export function composeAgentCommands(deps: {
           lease && {
             ...lease,
             get operations() {
-              return core.hostRuntime(lease).operations;
+              return {
+                ...core.hostRuntime(lease).operations,
+                ...coreAgentWrites(lease, {
+                  topology: core.topology,
+                  resolveExecutable: (kind) => {
+                    const host = core.host(id);
+                    if (!host) throw new Error("World cannot reach that host");
+                    return resolveCoreExecutable(host, kind);
+                  },
+                }),
+              };
             },
             version: lease.runtime.core.version,
           }

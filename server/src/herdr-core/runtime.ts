@@ -137,6 +137,11 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   readScreen(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<Record<string, unknown>>;
+  waitOutput(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    output: string,
+    timeoutMs: number,
+  ): Promise<{ reason: string; status?: string | null }>;
   /** World's layout of this core (M1), or null before a core is known. */
   layout(): CoreTopologyDocument | null;
   /** World's layout of this core changed: re-read the read model. */
@@ -740,6 +745,10 @@ export function createCoreConnectionRuntime(
       roomNames,
     }),
     readScreen,
+    waitOutput: (fence, output, timeoutMs) =>
+      write(fence, true, (current) =>
+        current.waitOutput(fence.occupant!.address, output, timeoutMs),
+      ),
     layout,
     layoutChanged: () => readModelChanged(),
     offers: (method) => client?.offers(method) ?? false,

@@ -64,6 +64,8 @@ const CODE_EXIT: Record<string, number> = {
   question_cap: WORLD_EXIT.refused,
   not_found: WORLD_EXIT.not_found,
   unavailable: WORLD_EXIT.failure,
+  timeout: WORLD_EXIT.timeout,
+  uncertain: WORLD_EXIT.failure,
   not_delivered: WORLD_EXIT.not_delivered,
 };
 
@@ -249,13 +251,22 @@ export function httpTransport(
         }),
         // The service is on this machine; its certificate is often self-signed.
         tls: { rejectUnauthorized: false },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(
+          command === "agent wait"
+            ? Number(params.timeout_ms ?? 180_000) + 15_000
+            : command === "agent start"
+              ? 90_000
+              : 60_000,
+        ),
       });
     } catch (error) {
       return {
         ok: false,
-        code: "unavailable",
-        error: `World service not reachable at ${where}: ${(error as Error).message}`,
+        code:
+          command === "agent send" || command === "agent start"
+            ? "uncertain"
+            : "unavailable",
+        error: `${command === "agent send" || command === "agent start" ? "Outcome uncertain; read the target or list the room before sending or starting again. " : ""}World service not reachable at ${where}: ${(error as Error).message}`,
       };
     }
     try {
@@ -267,8 +278,11 @@ export function httpTransport(
     } catch {
       return {
         ok: false,
-        code: "unavailable",
-        error: `World service at ${where} answered ${response.status} without JSON`,
+        code:
+          command === "agent send" || command === "agent start"
+            ? "uncertain"
+            : "unavailable",
+        error: `${command === "agent send" || command === "agent start" ? "Outcome uncertain; read before repeating. " : ""}World service at ${where} answered ${response.status} without JSON`,
       };
     }
   };
@@ -728,7 +742,9 @@ export async function runWorldCommand(
     if (String(params.markdown).length > 48_000)
       throw new UsageError("Pod import is limited to 48000 characters");
   }
-  const asJson = json === true || (!isTty && command !== "agent read");
+  const asJson =
+    json === true ||
+    (!isTty && !["agent read", "agent start"].includes(command));
   const wait = params.wait === true;
   const timeoutMs = Math.max(0, Number(params.timeout) || 0) * 1000;
   delete params.wait;
@@ -876,8 +892,8 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   },
   {
     name: "agent",
-    summary: "agents: list and read agents on any World runtime",
-    actions: ["ls", "read"],
+    summary: "agents: list, read, send, wait and start through World",
+    actions: ["ls", "read", "send", "wait", "start"],
   },
   {
     name: "usage",

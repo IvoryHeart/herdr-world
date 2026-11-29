@@ -1,6 +1,9 @@
 {
   "cli:agent ls": "deny allow allow deny deny deny",
   "cli:agent read": "deny allow deny deny deny deny",
+  "cli:agent send": "deny allow deny deny deny deny",
+  "cli:agent start": "deny allow deny deny deny deny",
+  "cli:agent wait": "deny allow deny deny deny deny",
   "cli:ask": "deny allow allow deny deny deny",
   "cli:ask acknowledge": "deny allow allow deny deny deny",
   "cli:ask answer": "deny allow deny deny deny deny",

@@ -10,6 +10,15 @@
 
 - `server/src/world/agent-commands.ts`
 - `server/src/world/agent-commands.test.ts`
+- `server/src/world/agent-command-writes.ts`
+- `server/src/world/agent-cli-context.ts` (history and shared parent capture)
+- `server/src/world/agent-command-writes.test.ts`
+- `server/src/adapters/herdr-agent-writes.ts`
+- `server/src/adapters/herdr-agent-writes.test.ts`
+- `server/src/herdr-core/agent-writes.ts`
+- `server/src/herdr-core/agent-writes.test.ts`
+- `server/src/world/world-cli.ts` (existing ledger and Board spawn records)
+- `server/src/storage/catalog.ts`
 - `server/src/cli/world-agents.ts`
 - `server/src/cli/world-agents.test.ts`
 - `server/src/world/world-cli-service.ts`
@@ -30,7 +39,7 @@
 
 ## Usage reference
 
-### Runtime-neutral agent reads
+### Runtime-neutral agent commands
 
 With the local World service running, `herdr-world runtime ls [--json]` lists
 connections per host with runtime kind, version (unknown when unavailable), state,
@@ -49,7 +58,28 @@ reconnect. World never substitutes another connection or a retired reply.
 Group `agent://` names retain their separate group-target meaning.
 
 The [active contract](../../changes/world-agent-cli/specs/world-agent-cli/spec.md)
-also plans send, wait and start; those write commands are not delivered here.
+includes `agent send TARGET "TEXT"`, `agent wait TARGET [--until idle|done|output TEXT]
+[--timeout S]` and `agent start --room ROOM [--name NAME] [--cwd DIR] HARNESS "TASK"`.
+Any verified local agent may use them; unverified callers are refused. Send refuses
+one's own pane, blocked/permission prompts (read it and ask the owner; no override)
+and stale targets. The recipient sees a JSON-escaped World agent sender marker;
+it is display data, not provenance or authority. Exactly one native send is attempted.
+
+Send/start are opaque and never automatically repeated after uncertainty. World records
+the caller and attempt/outcome in its existing history before dispatch; interruption can
+leave a pending outcome which must be read before repeating. Message text is not logged.
+Start uses an unfocused interactive Claude/Codex with the task in argv at launch; other
+harnesses are refused. Room targets are percent-encoded CONNECTION/ROOM_ID from `ls --json`,
+or a unique room ID/name. `--cwd` is absolute; names match `[a-z][a-z0-9_-]{0,31}`.
+World records the verified parent in its existing spawn store, shared by Town and Board,
+also across connections; this grants no native parent or kill authority.
+
+Wait uses native TUI `agent.wait` / `pane.wait_for_output`, core's ordered status subscription
+or typed `terminal.wait` for output. Default `idle` matches TUI idle/done/blocked and core
+idle/done/blocked/error; `done` matches only native done. Blocked results need the owner.
+Output is literal (core: new output; blocked/error/exit can end early with a reason).
+Timeout defaults to 180 seconds, accepts positive fractions through 86400, exits 5 like
+`ask --wait`. Retirement refuses without following a new connection generation.
 
 ### Session task summaries
 

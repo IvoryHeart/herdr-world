@@ -9,6 +9,9 @@
 **Code:**
 
 - `server/src/herdr-core/host-runtime.ts`
+- `server/src/herdr-core/method-types.ts` (allowed direct native methods)
+- `server/src/herdr-core/agent-writes.ts` (typed agent send/start and subscribed/native waits)
+- `server/src/herdr-core/agent-writes.test.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`
 - `server/src/herdr-core/town-moves.test.ts`

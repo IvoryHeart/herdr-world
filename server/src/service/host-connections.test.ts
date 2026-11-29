@@ -151,7 +151,7 @@ test("a runtime-free CLI add discovers the host, lists rooms, and preserves the 
     kind: "herdr",
     version: "0.9.5",
     actionable: true,
-    agent_verbs: ["ls", "read"],
+    agent_verbs: ["ls", "read", "send", "wait", "start"],
     manual: "herdr --skill",
   });
   const agents = await f.ls("agent ls");

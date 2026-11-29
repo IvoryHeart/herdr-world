@@ -1,3 +1,9 @@
+import {
+  agentCliContext,
+  agentSentEvidence,
+  cliFailureEvidence,
+  recordCliChange,
+} from "./agent-cli-context";
 import { runAgentCommand, type AgentCommands } from "./agent-commands";
 import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
@@ -490,29 +496,7 @@ export function createWorldCli(deps: WorldCliDeps) {
     publishLedger: deps.publishLedger,
   };
 
-  const recordWithDeps = async (
-    deps: Pick<WorldCliDeps, "ledger" | "publishLedger">,
-    actor: CliActor,
-    command: string,
-    summary: string,
-    undo: BoardOp[] | null,
-    extra: Partial<LedgerChange> = {},
-  ) => {
-    const id = await deps.ledger.nextId("c");
-    const change: LedgerChange = {
-      id,
-      at: now(),
-      actor,
-      command,
-      summary,
-      undo,
-      ...extra,
-    };
-    deps.publishLedger(
-      await deps.ledger.update((document) => document.changes.push(change)),
-    );
-    return change;
-  };
+  const recordWithDeps = recordCliChange.bind(null, now);
 
   const patchBoardWithDeps = async (
     deps: WorldCliDeps,
@@ -615,7 +599,21 @@ export function createWorldCli(deps: WorldCliDeps) {
     recheck: () => void,
   ): Promise<unknown> {
     if (command === "runtime ls" || command.startsWith("agent "))
-      return runAgentCommand(deps.agents, command, params, recheck);
+      return runAgentCommand(
+        deps.agents,
+        command,
+        params,
+        recheck,
+        agentCliContext(
+          deps,
+          actor,
+          recheck,
+          (summary) =>
+            recordWithDeps(completion, actor, command, summary, null),
+          completion,
+          now,
+        ),
+      );
     if (command.startsWith("memory "))
       return runMemoryCli(deps.memory, command, params, recheck);
     const record = recordWithDeps.bind(null, completion);
@@ -956,6 +954,8 @@ export function createWorldCli(deps: WorldCliDeps) {
           const receipt = deps.ledgerReceipt?.(recordId);
           if (receipt) evidence.record({ stage: "stored", receipt });
         }
+        const sent = agentSentEvidence(command, result);
+        if (sent) evidence.record(sent);
         return { ok: true, actor, result, command_evidence: evidence.get() };
       } catch (error) {
         if (error instanceof CliError)
@@ -964,9 +964,7 @@ export function createWorldCli(deps: WorldCliDeps) {
             code: error.code,
             error: error.message,
             actor,
-            command_evidence: {
-              stage: error.code === "unavailable" ? "failed" : "refused",
-            },
+            command_evidence: cliFailureEvidence(error),
             ...(error.result !== undefined ? { result: error.result } : {}),
           };
         const message = error instanceof Error ? error.message : String(error);

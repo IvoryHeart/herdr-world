@@ -29,8 +29,8 @@ import {
  * identity. Evidence is current only while both terminals are in a
  * current (not cached, not stale) snapshot of their connection; otherwise it
  * is kept and shown as stale until a complete current snapshot shows the
- * terminals closed (`closedRelations`). A relation never crosses
- * connections. The service and the browser share these rules.
+ * terminals closed (`closedRelations`). Runtime-token claims remain on their connection; World agent starts can
+ * capture a verified parent on another connection in the same spawn store. The service and the browser share these rules.
  */
 
 /** The child pane's token naming its parent pane. */

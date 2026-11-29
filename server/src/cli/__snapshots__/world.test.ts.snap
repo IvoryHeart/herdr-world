@@ -9,7 +9,7 @@ World installs this guide automatically; remove it with
 herdr-world integration uninstall <harness>. It does not start World or Herdr.
 Run service commands inside your runtime terminal: World checks HERDR_PANE_ID
 (Herdr TUI) or HC_TERMINAL_ID (herdr-core) against the calling process.
-Without a terminal World can verify, screen reads are refused and other changes
+Without a terminal World can verify, agent reads, sends, waits and starts are refused and other changes
 retain their unverified policy. Board changes have history and
 conditional undo for card/layout actions. Registry element writes use revisions
 and have no CLI history/undo. Groups keep the latest 128 changes with the sender claim
@@ -45,6 +45,9 @@ write pane metadata through Herdr; they do not require the World service.
     herdr-world runtime ls --json
     herdr-world agent ls --connection core-a
     herdr-world agent read core-a/t2 --lines 40
+    herdr-world agent send core-a/t2 "Review the change"
+    herdr-world agent wait core-a/t2 --until done --timeout 120
+    herdr-world agent start --room core-a/ROOM codex "Review the change"
     herdr-world usage --window 7d --group-by agent --json
     herdr-world spawned-by w1:p3                  # the pane that started you
     herdr-world colour set me teal                # your tab's colour
@@ -97,6 +100,27 @@ Targets are on your own host; add --connection ID for another one.
          Prints screen text even through a pipe. --lines keeps the last 1–10000
          screen lines; no native scrolling or history fetch. --json returns the envelope.
          Native manuals are pointers only; these commands use World's typed ports.
+  agent send TARGET "TEXT" [--json]
+         any verified agent can send once, with a visible World agent sender marker.
+         Own pane, blocked/permission prompts and non-actionable connections are refused.
+         If blocked: read the target and ask the owner. There is no override.
+         An uncertain write exits 1: read before sending again; never retry automatically.
+         Sender names are display data, not provenance or authority. History names the actor.
+  agent wait TARGET [--until idle|done|output TEXT] [--timeout S] [--json]
+         runtime-owned waits/subscriptions, no polling. Default idle means settled:
+         TUI idle/done/blocked; core idle/done/blocked/error. done matches native done only.
+         output waits for literal text (core: new output; blocked/error/exit end it with a reason).
+         A blocked result needs reading and the owner, never an automatic answer.
+         Timeout defaults to 180 seconds, accepts positive fractions up to 86400,
+         and exits 5 like ask --wait. A reconnect refuses the original wait.
+  agent start --room ROOM [--name NAME] [--cwd DIR] HARNESS "TASK" [--json]
+         ROOM is percent-encoded CONNECTION/ROOM_ID from ls --json (or a unique room ID/name).
+         Starts interactive Claude or Codex unfocused, with TASK in its launch arguments,
+         never a post-boot send or print mode. Other harnesses are explicitly unsupported.
+         World stamps your verified terminal as parent, including across connections;
+         Town and Board share that display relation. No native parent/kill authority is granted.
+         Prints the child's qualified target, even when piped. History names the caller.
+         Uncertain starts exit 1: list the room before trying again, never auto-relaunch.
   whoami | ls | history [--actor A] [--limit N] | undo CHANGE
   usage [--window today|7d] [--group-by agent|project|room|day] [--json]
          read numeric usage and observed status time; missing values are unknown.

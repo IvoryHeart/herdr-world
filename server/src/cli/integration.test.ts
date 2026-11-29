@@ -326,6 +326,7 @@ test("skill guide changes require a version bump", () => {
     5: "308875a85fcf4da406ae7242573bbcaad829b7f6b2f04ba56688e0a065687fff",
     6: "0f1b2bd0335beb7719615a7eb402d2c3ef399e48b6988f5925f3d475b2b8aa10",
     7: "2cc0f81d78867efcc4917f82bf5a236d08a30cb81fe6b07fd6277ab0c7f88c80",
+    8: "589baf939446db3d814f8530312881ce83388cde7e1e9470b251301c036eca4d",
   };
   expect(createHash("sha256").update(WORLD_SKILL).digest("hex")).toBe(
     digests[WORLD_SKILL_VERSION]!,
