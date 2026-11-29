@@ -19,4 +19,7 @@ export const verificationModels = [
   "herdr-core-seen",
   "connection-registry",
   "claude-tap-lock",
+  "agent-move",
+  "world-write-path",
+  "agent-identity",
 ] as const;

@@ -1,6 +1,7 @@
 /**
  * Download the newest official core, verify its checksum and run every live
- * suite. No installation, cached fallback, version pin or compatibility gate.
+ * suite. PR CI can request a fixed release; daily/manual smoke stays newest.
+ * No installation, cached fallback or compatibility gate.
  * ScratchCore isolates live processes under scratch HOME/XDG and stops them.
  * Run on Linux: bun scripts/herdr-core-smoke.ts
  */
@@ -31,8 +32,11 @@ function runLiveTests(binary: string, suites: string[]): number {
   );
 }
 
-export async function smokeLatestCore(
+/** @internal Exported for offline release download and suite admission tests. */
+export async function smokeCoreRelease(
   options: {
+    /** PR acceptance pin only; omitted for the newest-release drift signal. */
+    version?: string;
     download?: (url: string) => Promise<Response>;
     runTests?: typeof runLiveTests;
     reportPath?: string;
@@ -40,6 +44,9 @@ export async function smokeLatestCore(
 ): Promise<number> {
   if (process.platform !== "linux" || !["arm64", "x64"].includes(process.arch))
     throw new Error("live core cleanup requires Linux x64 or arm64 (/proc)");
+  const validVersion = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
+  if (options.version !== undefined && !validVersion.test(options.version))
+    throw new Error("invalid core release version");
   const target = process.arch === "arm64" ? "linux-aarch64" : "linux-x86_64";
   const download =
     options.download ??
@@ -51,16 +58,18 @@ export async function smokeLatestCore(
   }
   const root = mkdtempSync(join(tmpdir(), "hcw-smoke-"));
   try {
-    const manifest = (await (await checked(`${BASE}/latest.json`)).json()) as {
+    const manifestUrl = options.version
+      ? `${BASE}/${options.version}/manifest.json`
+      : `${BASE}/latest.json`;
+    const manifest = (await (await checked(manifestUrl)).json()) as {
       version: string;
       targets: Record<string, { url: string; sha256: string }>;
     };
     const { version } = manifest;
-    if (
-      typeof version !== "string" ||
-      !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)
-    )
+    if (typeof version !== "string" || !validVersion.test(version))
       throw new Error("release manifest has no valid version");
+    if (options.version && version !== options.version)
+      throw new Error("release manifest version mismatch");
     const asset = manifest.targets?.[target];
     if (!asset) throw new Error(`release ${version} has no ${target} build`);
     const archive = new Uint8Array(
@@ -112,11 +121,14 @@ export async function smokeLatestCore(
 }
 
 if (import.meta.main) {
-  if (process.argv.length > 2)
+  const args = process.argv.slice(2);
+  const version = args[0]?.match(/^--version=(.+)$/)?.[1];
+  if (args.length > 1 || (args.length === 1 && !version))
     throw new Error(
-      "Usage: bun scripts/herdr-core-smoke.ts (always newest release)",
+      "Usage: bun scripts/herdr-core-smoke.ts [--version=<PR acceptance release>]",
     );
-  process.exitCode = await smokeLatestCore({
+  process.exitCode = await smokeCoreRelease({
+    version,
     reportPath: process.env.HERDR_CORE_SMOKE_REPORT,
   });
 }

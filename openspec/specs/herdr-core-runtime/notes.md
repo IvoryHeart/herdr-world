@@ -8,6 +8,33 @@
 
 **Code:**
 
+- `server/src/herdr-core/topology.ts`, `server/src/herdr-core/room-identity.ts`,
+  `server/src/herdr-core/topology.test.ts`,
+  `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection:
+  app spaces, folder rooms, room IDs and refusals)
+- `server/src/herdr-core/app-layout.ts`, `server/src/herdr-core/app-layout.test.ts`
+  (read-only `herdr-app` observer: doc events, missed cuts, reconnects, fencing)
+- `web/src/world/CoreAppLayout.browser.tsx`,
+  `web/src/world/CoreAppLayout.browser.test.ts` (standalone Town/Board consumer
+  checks and five-viewport captures, without a World server)
+- `server/src/herdr-core/fixture.ts`, `web/src/coreFixture.ts`,
+  `web/src/components/CoreConnections.tsx` (`?coreFixture` shared-layout and
+  `no-layout` scenarios, external rename/move controls)
+- `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
+  `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
+- `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
+  `server/src/herdr-core/client.ts`, `server/src/herdr-core/observation-types.ts`
+  (observation, document events, framed RPC and shared response/event types)
+- `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
+  (launch placement)
+- `server/src/herdr-core/run-params.ts` (shared host-native absolute folder
+  validation for projection and launch; drive and UNC paths)
+- `server/src/herdr-core/layout.ts`, `server/src/storage/core-topology.ts`,
+  `server/src/storage/catalog.ts` (legacy layout and migration metadata)
+- `server/src/herdr-core/delivery.ts`, `server/src/herdr-core/delivery.test.ts`
+- `server/src/herdr-core/native-send.test.ts`
+- `server/src/herdr-core/recipient.ts`
+
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/method-types.ts` (allowed direct native methods)
 - `server/src/herdr-core/agent-writes.ts` (typed agent send/start and subscribed/native waits)
@@ -22,15 +49,36 @@
 - `server/src/herdr-core/headless-chat.test.ts`
 - `server/src/herdr-core/harness.ts`
 - `server/src/herdr-core/history.test.ts`
+- `server/src/world/agent-move.ts`
+- `server/src/world/agent-move.test.ts`
+- `server/src/world/agent-move-views.test.ts` (two connections of one Herdr
+  through the real TUI side)
+- `server/src/world/agent-move-sides.ts`
+- `server/src/world/move-settle.ts`
+- `server/src/world/agent-rehome.ts`
+- `server/src/rpc/agent-move.ts`
+- `shared/agentMove.ts`
+- `web/src/world/town/townRuntimeMove.ts` (handoff request and its toast outcome)
+- `web/src/world/moveBoardRefuses.ts` (`?moveBoardRefuses=1` testing switch)
 - `server/src/herdr-core/shared-state.ts` (`waitsWithoutResult`: started-harness readiness)
 - `server/src/herdr-core/harness-start.test.ts`
 - `server/src/herdr-core/testing/capture-harness-start.ts`
 - `server/src/herdr-core/testing/recorded/core-0.1.21-harness-start.json`
+- `server/src/herdr-core/core.live.test.ts` (native status in the unified read
+  model; places agents through a scratch core's `herdr-app` document)
+- `server/src/herdr-core/testing/scratch-core.ts` (isolated real core; `rpc`
+  and `setDocument` act as another Herdr client)
+- `server/src/herdr-core/harnesses.live.test.ts` (ready, blocked and completed reports)
+- `scripts/herdr-core-smoke.ts` (checksum-verified newest-release live suites)
+- `scripts/release-walk/contract.py`, `scripts/release-walk/assets.py` (pinned
+  release-walk core download and receipt version)
+- `scripts/check-homebrew-runtime.rb` (Homebrew install acceptance fixture)
 - `server/src/herdr-core/`
 
 **Pitfalls:**
 
-- Core desk moves use native placement, not TUI split replay.
+- Core desk moves are refused until World writes Herdr's shared layout; labels
+  never place a terminal.
 
 ## Usage reference
 
@@ -118,13 +166,83 @@ no control for it. Platform and harness limits apply across the table.
   A newer TUI using a supported protocol can connect; it is outside this verified
   version range. Upgrade World for an unsupported protocol. Never downgrade a
   live server to make it connect.
-- **herdr-core:** **0.1.21** is the verified baseline. There is no version pin
-  or read-only certification gate: older and newer releases can connect when
+- **herdr-core:** **0.1.22** is the verified baseline, also checked against
+  **0.1.21**. There is no version pin or read-only certification gate: older
+  and newer releases can connect when
   they provide the required methods and features. A missing feature is refused
   with a reason. Before 0.1.21, attaching an observer can move a terminal to
   core's headless size; World reports the move. The daily and manual
   [release smoke](../../../docs/development.md#herdr-core-release-smoke) checks newer
   releases for drift without changing your installed runtime.
+  Release-walk acceptance pins **0.1.22** for repeatable runtime downloads and
+  receipts; install previews and fake release fixtures use the same baseline.
+
+### Shared Herdr app layout
+
+The [shared-layout design](app-layout-design.md) records the owner's 2026-11-27
+decision: World is a peer of the desktop app, with no World arrangement of
+core rooms. The active
+[placement change](../../changes/core-app-placement-contract/proposal.md)
+tracks three PRs: the design, reading (this stage), then writes/migration.
+
+World reads the machine-local `herdr-app` document with `doc.get` on each core
+connection and generation (`app-layout.ts`). It rereads on a local `doc` event,
+after a missed event cut and on every reconnect; linked machines' events and
+other documents are ignored, and an overtaken reply never replaces a newer one.
+The document's exact schema comes from
+[`mirror::Document`](https://github.com/herdrdev/herdr-app/blob/1180a5cec3b8bd4dfebf4a9b217ab8cb59a96ffa/src/mirror.rs)
+and [`layout::Node`](https://github.com/herdrdev/herdr-app/blob/1180a5cec3b8bd4dfebf4a9b217ab8cb59a96ffa/src/layout.rs):
+spaces hold named tabs in document order, including empty tabs; their block,
+row, column and stack nodes (and their
+floating panes) name terminals. Unknown node types and fields stay in the raw
+JSON and place nothing. A reference with `/` is a linked machine's terminal:
+shown, never acted on. A core without `doc.get`, or a document that fails to
+parse, is **unavailable** (World keeps the last good layout), never absent.
+Known string/list fields default only when omitted: explicit null (for example
+`spaces: null`) is malformed. A document event arriving between read publication
+and promise cleanup still schedules its read on that same generation.
+
+Placement, for every view and the CLI: a terminal in the document sits in its
+space and tab, named as the app names them (an unnamed space takes its
+folder, a tab name or its oldest agent, as remembered names). Otherwise it
+joins the room of its working folder, named after that folder; separate crew
+worktrees are separate rooms. Without a working folder it is in the core's own
+room. `herdr.space`, `herdr.tab`,
+`where`, M1 layout and parentage never place or name a room. Room IDs are
+`hc:space:<id>` for a plain space ID (else a digest) and `hc:folder:<digest>`.
+Folder paths use the core host's syntax: Unix absolute paths, Windows drive
+roots and UNC shares keep their native spelling. World removes trailing
+separators while keeping roots absolute; its own OS never resolves these paths.
+
+Edits that need document writes are explained, not faked: renaming or closing
+an app space, Town and Board moves and adding a named space are refused with a
+reason until the write stage. A new agent launched into an app space starts in
+that space's folder and shows in its folder room until the app adopts it.
+
+Preview: `?coreFixture` → **Manage connections** → **Fixture core** → **Start
+fixture core** shows the **web** space (reviewer, builder, tests, scout), the
+api/docs/infra spaces and crew folders; **Herdr app: rename web space** and
+**Herdr app: move scout** edit the document as another client would, with no
+reconnect. `?coreFixture=no-layout` has no document: crew-1 and crew-2 are
+separate folder rooms despite shared labels.
+`?coreFixture=no-layout-windows` gives crew-1 `C:\Projects\crew-1` and crew-2
+`\\server.example\share\crew-2`; start it the same way and check both folder
+rooms in Town and Board. These are synthetic paths, not real Windows evidence.
+
+Q8 remains open for real desktop/phone rendering and before/after Town, Board
+and phone evidence. Fixture pictures are not phone evidence. The standalone browser check can save
+synthetic before/after Town and Board PNGs plus draw/dimension receipts:
+
+```sh
+CORE_APP_LAYOUT_CAPTURES="$PWD/.agents/captures/core-app-layout" \
+  CHROME_BIN=/path/to/chrome bun run test web/src/world/CoreAppLayout.browser.test.ts
+```
+
+It uses the shared capture helper at all five repository viewports; the phone
+viewport is browser emulation, never an actual phone comparison.
+The standalone check reserves the shared browser exclusively, so competing
+software-rendered Town scenes cannot consume its readiness deadline. Animation,
+real timers and draw/revision checks remain enabled.
 
 ### Runtime limits
 
@@ -134,27 +252,80 @@ no control for it. Platform and harness limits apply across the table.
   World can install core on local Windows x64; Windows SSH setup is manual.
   Windows hosts support terminals and native runtime controls, but not the
   Unix-based file, Git, worktree, transcript-history or usage tools.
-- **Core releases:** unreleased changes after **0.1.21** wait for the next
+- **Core releases:** unreleased changes after **0.1.22** wait for the next
   core release. Released versions retain read-write support; the smoke flags
   drift. The [protocol questions](spec.md#upstream-questions-q1q11)
   record the remaining upstream boundaries.
 - **Views and rooms:** core supplies status. A harness that reports none stays
   **unknown**. Core agents have no quest controls or Town step bubbles; use
-  Chat or Terminal. **Spaces** is a Herdr TUI workspace view. World arranges
-  its core rooms separately from Herdr apps and cannot rename or close an
-  app-created room. Linked-machine core terminals are observations, not
+  Chat or Terminal. **Spaces** is a Herdr TUI workspace view. Core rooms are the
+  Herdr app's shared spaces, then working folders; World cannot yet rename or
+  close them. Linked-machine core terminals are observations, not
   directly controllable desks.
-- **Town moves on core:** dragging a live core agent onto another desk moves
-  it there; dragging its desk to another room moves every terminal at that
-  desk. Moves patch `herdr.space`, `herdr.tab` and `where` without restarting
-  programs, and update World's placement when it owns the desk. App spaces
-  accept moves too. World-owned rooms stay when emptied; moving out of an app
-  space does not close it in Herdr's app. Cross-room team joins can move the
-  desk. A missing `terminal.label` capability, stale host or vanished target
-  has a specific visible reason. A partial or uncertain move is reported and
-  never retried automatically. Core has no native desk-order operation;
-  unpinned reordering explains that limit, while pinned desks retain World's
-  saved ordering among their room's pinned seats.
+- **Town moves on core:** dragging a core agent or desk to another room or
+  desk on the same core is refused with a reason, and nothing is sent: shared
+  placement needs writes to Herdr's app layout, which World does not make yet.
+  Label-only moves would not move anything in the app, so World never reports
+  them as placement. Move agents in the Herdr app; World follows its document.
+- **Move agents between runtimes:** drag a desk into a room of the other
+  runtime (Herdr TUI ↔ herdr-core), or choose **Move to…** on its Town peek,
+  in Town's **M** chooser (rooms marked "another runtime") or on its Board
+  peek; on Board, dropping a single-terminal card on another runtime's tab
+  works too. World starts the agent's harness in that room with its
+  conversation resumed (`claude --resume`, `codex resume`) in the agent's
+  folder. For a core agent World finds the conversation from a session linked
+  in its Chat, Claude's process record, the rollout file Codex holds open
+  (its name carries the session ID), or the launch arguments; a Codex that
+  no longer holds its rollout open needs its session linked in Chat first.
+  With nothing to resume (a plain terminal, or an agent World cannot
+  find a conversation for) World first says the conversation won't continue;
+  once you confirm, it starts a new shell, or the same harness fresh, in the
+  same folder. It waits until the new one is
+  ready, carries the desk's colour, pin, Board place, strings and spawn lines
+  to the new desk, then closes the original. Moves within one runtime still
+  use that runtime's own move and keep the agent running. A pinned desk moves
+  to any room it can go to, on either runtime, and stays pinned there, so a
+  desk moved in from Herdr TUI (pinned) moves on again. Refused, with the
+  reason, and nothing started: a working agent or one waiting for an answer,
+  a plain terminal running a program, a desk with more than one terminal, a
+  core agent whose own
+  spawned agents would end with it, a runtime on another machine, or a stale
+  or reconnected host. If the new agent does not start within a minute, the
+  half-started one is closed and the original keeps running. If the original
+  starts working, splits or starts agents of its own before it closes, the new
+  one is closed and the original stays, desk and all. When a runtime
+  does not confirm that an agent ended, or a reply is lost, World says which
+  one may still be running instead of reporting a move: a lost start keeps the
+  original and names the new one; a lost close that leaves the original
+  unreadable keeps the new one and its desk.
+  Codex keeps one conversation open at a time, so a Codex agent closes first
+  and then resumes in the new room; if it doesn't start there it resumes back
+  in its own room, and if that fails too the message says which `codex
+  resume` command continues it. If the Codex agent starts there but the
+  Board refuses its desk, the original has already closed: the toast says it
+  moved and that its desk details stayed behind (colour, pin and links stay
+  on the old desk). Testing switch: open World with `?moveBoardRefuses=1`
+  (the page drops it at once; it lasts until a reload, `=0` turns it off) and
+  every move to another runtime asks the service to refuse its desk rehome
+  (`web/src/world/moveBoardRefuses.ts`). A Claude copy that reports a new
+  conversation instead of its own is closed and the move goes the same way.
+  Two connections that reach the same Herdr are one runtime: Move to…
+  doesn't offer the other's rooms as another runtime, and a move between them
+  is Herdr's own. A core desk moved to another core room keeps running and
+  keeps its Board colour, pin and links. Each move step is logged by the
+  service under `agent-move` (`move admit`, `move start`, `move recheck`,
+  `move rehome`, `move close`, `move unpin`, `move outcome`), and a refused
+  move's toast shows the reason. A Herdr TUI original counts as closed only
+  once Herdr stops showing it (about five seconds), else the move says it may
+  still be running; a pin kept under the other connection of the same Herdr
+  goes only then. A moved agent can't
+  move again for about 20 seconds ("still settling"). A move outlives the
+  page's socket: each move carries a `move_id`, and a page whose socket
+  closed mid-move asks again with `follow` once it reconnects and gets that
+  move's outcome (`server/src/rpc/agent-move.ts`, kept in memory ten minutes;
+  `move reply lost` and `move follow` in the log). The page's heartbeat keeps
+  a slow socket that still delivers (`web/src/api.ts`), so a remote link
+  doesn't close it mid-move.
 - **Core agent environment (Unix):** New agent finds and starts the harness
   through the core host's `$SHELL` (`/bin/sh` when unset): interactive on Linux,
   login and interactive on macOS. Supported shells are sh, bash, zsh, dash,
@@ -224,6 +395,12 @@ no control for it. Platform and harness limits apply across the table.
   app pane holds it. Typing takes the size by core's rule; using an app pane
   takes it back. Closing or minimizing gives it back. Older cores have the
   observer exception above. Core allows four watches per page and 32 per service.
+- **A grid wider than its window** (an app pane's or core's headless size)
+  draws at no less than `MIN_WATCH_SCALE` and the view scrolls, with a visible
+  scrollbar (`web/src/world/coreWatch.css`). The grid line under the title
+  says "fits this window" only when the scaled drawing fits the visible area
+  (`watchOverflow` and `watchGridText` in `web/src/coreWatch.ts`); otherwise it
+  says the grid is wider (or taller) than the window and to scroll (#1392).
 - **Core input and stopping:** World checks the original program before a send
   or kill. Core can still type queued input into a replacement shell, or end
   a new child created during a kill. World names any extra ended terminals.
@@ -293,3 +470,7 @@ with source creation/merge dates and current session-qualified links for agent
 attribution. Missing sources never imply zero. Reads refuse unqualified pane/room
 filters, unsupported windows and arbitrary paths. `usage --fixture` runs a
 synthetic example offline, including an owner wait and a usage limit.
+
+## Foreground admission
+
+See [Foreground admission](../ask-answer-delivery/notes.md#foreground-admission) for agent input checks, restarts and wrapper scripts.

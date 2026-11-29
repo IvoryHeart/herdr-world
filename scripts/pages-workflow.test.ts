@@ -39,6 +39,7 @@ test("Pages reuses media only when all render inputs match, and always builds th
     "web/src/**",
     "shared/**",
     "scripts/film-render.ts",
+    "tools/chrome/test-chrome.json",
     "bun.lock",
   ])
     expect(cache.with?.key).toContain(input);
@@ -48,6 +49,38 @@ test("Pages reuses media only when all render inputs match, and always builds th
   expect(
     steps.find((step) => step.run === "bun run build:site")?.if,
   ).toBeUndefined();
+});
+
+test("Pages installs the shared reviewed Chrome before browser tests and film rendering", () => {
+  const cacheIndex = steps.findIndex(
+    (step) => step.with?.path === "~/.cache/herdr-test-chrome",
+  );
+  const installIndex = steps.findIndex(
+    (step) =>
+      step.run ===
+      'bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome"',
+  );
+  expect(cacheIndex).toBeGreaterThan(-1);
+  expect(installIndex).toBeGreaterThan(cacheIndex);
+  const cache = steps[cacheIndex]!;
+  expect(cache.uses).toMatch(/^actions\/cache@[0-9a-f]{40}$/);
+  expect(cache.with?.key).toBe(
+    "test-chrome-${{ hashFiles('tools/chrome/test-chrome.json') }}",
+  );
+  expect(cache.with?.["restore-keys"]).toBeUndefined();
+  expect(cache.if).toBeUndefined();
+  expect(steps[installIndex]?.if).toBeUndefined();
+  expect(installIndex).toBeGreaterThan(
+    steps.findIndex((step) => step.run === "bun install --frozen-lockfile"),
+  );
+  for (const command of [
+    "bun run test scripts/pages-content.test.ts scripts/pages-features.test.ts scripts/pages-workflow.test.ts scripts/pages-film.test.ts",
+    "bun run film:render",
+  ]) {
+    expect(steps.findIndex((step) => step.run === command)).toBeGreaterThan(
+      installIndex,
+    );
+  }
 });
 
 afterEach(() => {
@@ -86,6 +119,8 @@ test("Pages deploys on main pushes or manual dispatch and checks installer avail
     branches: ["main"],
     paths: [
       "site/**",
+      "herdr-plugin.toml",
+      "CHANGELOG.md",
       "openspec/specs/**",
       "openspec/changes/**",
       "scripts/pages-features.ts",
@@ -103,6 +138,8 @@ test("Pages deploys on main pushes or manual dispatch and checks installer avail
       "scripts/dependency-security.ts",
       "scripts/build-pages.ts",
       "scripts/film-render.ts",
+      "scripts/test-chrome.ts",
+      "tools/chrome/test-chrome.json",
       "scripts/pages-content.ts",
       "scripts/openspec-notes.ts",
       "scripts/pages-*.test.ts",
@@ -214,9 +251,10 @@ test("only a fully published stable release dispatches Pages from main", async (
   };
   const handoff = release.jobs["deploy-pages"];
   expect(handoff).toBeDefined();
-  expect(handoff.needs).toEqual(["publish", "npm-publish", "homebrew-pr"]);
+  expect(handoff.needs).toEqual(["publish", "npm-publish"]);
+  // Tagged bytes pass channel acceptance; Pages is independent of the tap.
   expect(handoff.if).toBe(
-    "startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')",
+    "${{ !cancelled() && !failure() && !contains(github.ref_name, '-rc.') }}",
   );
   expect(handoff.permissions).toEqual({ actions: "write" });
   expect(handoff.steps).toHaveLength(1);

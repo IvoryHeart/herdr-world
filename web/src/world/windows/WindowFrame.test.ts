@@ -1,3 +1,8 @@
+import { sharedBrowserBuild } from "../testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -41,9 +46,9 @@ test.skipIf(!chrome).each(["fine", "coarse", "none"])(
         );
       },
     });
-    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let child: TestBrowser | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "WindowFrame.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -73,12 +78,13 @@ test.skipIf(!chrome).each(["fine", "coarse", "none"])(
       for (const asset of build.outputs)
         assets.set(`/${basename(asset.path)}`, asset);
       const errorOutput = join(dir, "browser.log");
-      child = Bun.spawn(
+      child = await launchTestBrowser(
         [
           chrome!,
           "--headless",
           "--disable-gpu",
-          "--window-size=1100,700",
+          // Keep the fixture's 600px work area inside the actual CSS viewport.
+          "--window-size=1100,900",
           // Blink's pointer/hover "none" capability uses bit value 1.
           pointer === "coarse"
             ? "--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"
@@ -92,6 +98,7 @@ test.skipIf(!chrome).each(["fine", "coarse", "none"])(
         ],
         { stdout: "ignore", stderr: Bun.file(errorOutput) },
       );
+      await child.start();
       const failures = await waitForBrowserFixture(
         pageRequested.promise,
         promise,

@@ -17,6 +17,7 @@ import {
   useConnectionManager,
 } from "./HostsControl";
 import type { WorldView } from "./worldViewRouting";
+import { useHostGrouping } from "./useHostGroups";
 import { WORLD_VIEW_DESTINATIONS, worldViewLabel } from "./WorldMobileNav";
 import "./WorldViewPicker.css";
 
@@ -121,6 +122,7 @@ function PhoneViewPicker({
   const open = panel !== null;
   const setOpen = (value: boolean) => setPanel(value ? "views" : null);
   const manager = useConnectionManager();
+  const grouping = useHostGrouping();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useLayer(open, () => setPanel(null), {
@@ -239,7 +241,7 @@ function PhoneViewPicker({
               <Server size={18} aria-hidden />
               Hosts
               <span className="world-view-picker-detail">
-                {hostsSelectionLabel(hosts.connections, hosts.ids)}
+                {hostsSelectionLabel(hosts.connections, hosts.ids, grouping)}
               </span>
             </button>
           ) : null}
@@ -248,7 +250,9 @@ function PhoneViewPicker({
             role="menuitem"
             data-help="world.command-box"
             // After the menu hands focus back, so the box keeps it.
-            onClick={() => choose(() => window.setTimeout(openCommandBox))}
+            onClick={() =>
+              choose(() => window.setTimeout(() => openCommandBox()))
+            }
           >
             <Command size={18} aria-hidden />
             Find or act
@@ -302,7 +306,7 @@ function CommandBoxButton() {
       data-help="world.command-box"
       aria-label={title}
       title={title}
-      onClick={openCommandBox}
+      onClick={() => openCommandBox()}
     >
       <Command size={14} aria-hidden />
     </button>

@@ -275,7 +275,7 @@ test.each([false, true])(
         handle: (body, locate) =>
           cli.handle(body as Parameters<typeof cli.handle>[0], locate),
         platform: "linux",
-        callerChain: () => [{ pid: 900, ppid: 800, pgrp: 800 }],
+        processLookup: () => [{ pid: 900, ppid: 800, pgrp: 800 }],
       },
     );
     expect(response.status).toBe(verified ? 200 : 403);

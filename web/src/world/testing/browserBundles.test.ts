@@ -34,6 +34,7 @@ test.each([
   "AnswerDeliveries",
   "SharedViewCreation",
   "town/TownCanvas",
+  "testing/CaptureReadiness",
 ] as const)(
   "shared %s assets survive writing and can be served by another test file",
   async (entry) => {

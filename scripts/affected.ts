@@ -16,6 +16,12 @@ const CODE = /\.(?:m?[jt]sx?)$/;
 export const TEST = /\.test\.(?:m?[jt]sx?)$/;
 /** Files whose references the always-run static lane (the build) exercises. */
 const BUILT = new Set(["web/vite.config.ts"]);
+/** These consumers run outside affected unit/browser suites: static help:check
+ * and the path-filtered, advisory Town golden images workflow. */
+const ASSET_AUTHORITIES = new Set([
+  "scripts/help-check.ts",
+  "scripts/town-golden.browser.test.ts",
+]);
 /** A test that drives Chrome, as World's browser inventory recognises one. */
 export const CHROME = /CHROME_BIN|--headless/;
 const RESOLVE = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.tsx"];
@@ -29,6 +35,7 @@ const FULL = [
   /^bunfig\.toml$/,
   /^\.github\/workflows\//,
   /^scripts\/(?:validation-scope|coverage|coverage-scope|ci-validation-proof|ci-tests|ci-verification|ci-content-key|ci-model-cache|ci-reuse-full-check|ci-delivery-result|check-pr-body|file-size-ratchet)\.ts$/,
+  /^scripts\/ci-unit-(?:(?:shards|timings|comparison)\.ts|timings\.json)$/,
   /(?:^|\/)tsconfig[^/]*\.json$/,
   /^web\/vite\.config\.ts$/,
   /^web\/index\.html$/,
@@ -37,6 +44,12 @@ const FULL = [
   /^\.githooks\//,
   /^scripts\/(?:affected|check-delivery|run-tests|run-world-tests)\.ts$/,
 ];
+
+/** @internal Unconditional full checks need only the tracked inventory. */
+export function fullChangeReason(paths: readonly string[]): string | undefined {
+  const path = paths.find((path) => FULL.some((rule) => rule.test(path)));
+  return path === undefined ? undefined : `${path} affects every check`;
+}
 
 /** Inputs of behavioral verification besides the adapters' imports. */
 const VERIFICATION = [
@@ -73,6 +86,26 @@ export type Graph = {
   /** files the change deleted: still resolvable, so their consumers are found */
   gone: Set<string>;
 };
+
+/** Runtime-loaded test assets have ownership even without a literal import. */
+export function checkAssetOwner(path: string, files: ReadonlySet<string>) {
+  let owner: string | undefined;
+  const snapshot = path.match(/^(.*\/)?__snapshots__\/([^/]+)\.snap$/);
+  if (snapshot) {
+    const test = `${snapshot[1] ?? ""}${snapshot[2]}`;
+    if (TEST.test(test)) owner = test;
+  } else if (
+    /^web\/src\/world\/testing\/town-golden\/images\/[^/]+\.png$/.test(path)
+  ) {
+    owner = "scripts/town-golden.browser.test.ts";
+  } else if (
+    /^web\/public\/help\/[^/]+\.webp$/.test(path) ||
+    path === "web/src/help/pictures.json"
+  ) {
+    owner = "scripts/help-check.ts";
+  }
+  return owner && files.has(owner) ? owner : undefined;
+}
 
 /** Every relative import, bundled fixture or named data file a file refers to. */
 export function references(
@@ -152,6 +185,14 @@ export function buildGraph(
       ),
     );
   }
+  for (const path of files) {
+    const owner = checkAssetOwner(path, files);
+    if (owner && !gone.has(owner)) {
+      const inputs = deps.get(owner) ?? new Set<string>();
+      inputs.add(path);
+      deps.set(owner, inputs);
+    }
+  }
   return { deps, files, gone };
 }
 
@@ -200,10 +241,10 @@ export function affected(
   owns: (path: string) => boolean = () => false,
   models: (path: string) => boolean = owns,
 ): Affected {
+  const full = fullChangeReason(changed);
+  if (full) return { full: true, reason: full };
   let verification = false;
   for (const path of changed) {
-    if (FULL.some((rule) => rule.test(path)))
-      return { full: true, reason: `${path} affects every check` };
     if (
       (!isCoveragePath(path) && VERIFICATION.some((rule) => rule.test(path))) ||
       models(path)
@@ -219,10 +260,11 @@ export function affected(
       return { full: true, reason: `${path} is not a tracked file` };
     const reach = distances(reverse, path);
     let nearest = Infinity;
-    let tested = false;
+    let tested = [...reach.keys()].some((file) => ASSET_AUTHORITIES.has(file));
     for (const [file, distance] of reach) {
       if (!TEST.test(file) || graph.gone.has(file)) continue;
       tested = true;
+      if (ASSET_AUTHORITIES.has(file)) continue;
       if (!suites.has(file)) unit.add(file);
       else nearest = Math.min(nearest, distance);
     }

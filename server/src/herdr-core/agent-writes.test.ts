@@ -24,7 +24,7 @@ async function fixture() {
       cwd: "/tmp/example",
     },
   });
-  await world.settle();
+  await world.synchronize();
   const lease = world.lease();
   const host = createCoreHostRuntime({
     lease,
@@ -68,7 +68,7 @@ test("core agent sends use one fenced native send, never routing or forced input
 test("core blocks permission prompts and changed recipients without input", async () => {
   const f = await fixture();
   f.world.fake.status(f.address, "blocked");
-  await f.world.settle();
+  await f.world.synchronize();
   // Refresh the recipient: the first status report can change its program token.
   const row = (await f.host.operations.listAgents()).agents![0]!;
   expect(
@@ -82,7 +82,7 @@ test("core blocks permission prompts and changed recipients without input", asyn
     message: expect.stringContaining("read the target and ask the owner"),
   });
   f.world.fake.replaceWithShell(f.address, { reusePid: true });
-  await f.world.settle();
+  await f.world.synchronize();
   expect(
     await f.writes.sendAgent({
       target: f.address,
@@ -128,7 +128,7 @@ test("core rechecks caller authority immediately before native submission", asyn
 test("core wait observes native status events with no repeated reads and releases on timeout or retirement", async () => {
   const f = await fixture();
   f.world.fake.status(f.address, "working");
-  await f.world.settle();
+  await f.world.synchronize();
   const before = f.world.fake.calls.length;
   const done = f.writes.waitAgent({
     target: f.address,
@@ -139,7 +139,7 @@ test("core wait observes native status events with no repeated reads and release
   expect(await done).toEqual({ status: "done" });
   expect(f.world.fake.calls.slice(before)).toEqual([]);
   f.world.fake.status(f.address, "working");
-  await f.world.settle();
+  await f.world.synchronize();
   expect(
     await f.writes.waitAgent({
       target: f.address,
@@ -189,8 +189,9 @@ test("core output wait calls only typed native terminal.wait with timeout in sec
 
 test("core start passes the task at launch, keeps it interactive and places it through World", async () => {
   const f = await fixture();
-  const room = (await createCoreRoom(f.lease, f.world.topology, "Review"))
-    .workspace_id;
+  const room = (
+    await createCoreRoom(f.lease, f.world.topology, "Review", "/tmp/example")
+  ).workspace_id;
   const result = await f.writes.startAgent({
     workspace_id: room,
     harness: "codex",
@@ -207,7 +208,7 @@ test("core start passes the task at launch, keeps it interactive and places it t
     cwd: "/tmp/example",
   });
   f.world.fake.status(result.pane_id!, "working");
-  await f.world.settle();
+  await f.world.synchronize();
   const calls = f.world.fake.calls.filter(
     (row) => row.method === "terminal.run",
   );

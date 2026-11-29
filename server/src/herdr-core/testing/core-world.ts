@@ -1,3 +1,4 @@
+import type { ForegroundGroupReader } from "../process-group";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +26,8 @@ import type {
 import { createCoreConnections } from "../connections";
 import { localCoreTransport } from "../transport";
 import { FakeCore, type FakeCoreOptions } from "./fake-core";
+import { until, notifyCoreFixtureChange } from "./events";
+export { until } from "./events";
 
 /**
  * One World service's core side against an in-process core: the real
@@ -32,7 +35,10 @@ import { FakeCore, type FakeCoreOptions } from "./fake-core";
  * World's layout in memory. Call `dispose` after each test.
  */
 export async function coreWorld(
-  options: FakeCoreOptions & { topology?: CoreTopologyPort } = {},
+  options: FakeCoreOptions & {
+    topology?: CoreTopologyPort;
+    foregroundGroups?: ForegroundGroupReader;
+  } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "hcw-op-"));
   const fake = new FakeCore({ heartbeatMs: 60_000, ...options });
@@ -43,11 +49,15 @@ export async function coreWorld(
   /** When each read-model change was announced. */
   const changedAt: number[] = [];
   const core = createCoreConnections({
+    foregroundGroups: options.foregroundGroups ?? (() => []),
     logger: silentLogger,
-    changed: () => {},
+    changed: () => {
+      notifyCoreFixtureChange();
+    },
     observed: (id) => {
       changes.push(id);
       changedAt.push(Date.now());
+      notifyCoreFixtureChange();
     },
     profiles: () => service,
     transportFor: (profile) => localCoreTransport(profile.core_state_dir),
@@ -100,9 +110,16 @@ export async function coreWorld(
     });
     await until(() => core.manager.status(id).state === "ready");
   };
+  const watched = new WeakSet<object>();
+  const stopWatching: (() => void)[] = [];
   const lease = (id = "box") => {
     const value = core.manager.readyRuntimeLease(id);
     if (!value) throw new Error("no ready lease");
+    if (!watched.has(value.runtime)) {
+      watched.add(value.runtime);
+      // The ordered mirror signals immediately; World publication is coalesced.
+      stopWatching.push(value.runtime.watch(notifyCoreFixtureChange));
+    }
     return value;
   };
   /** The read model's rows, as World's snapshot reads them. */
@@ -133,23 +150,13 @@ export async function coreWorld(
     lease,
     rows,
     /** Waits until the mirror has applied everything core has sent. */
-    settle: () =>
+    synchronize: () =>
       until(() => lease().runtime.core.mirror.cursor === fake.currentSeq),
     async dispose() {
+      for (const stop of stopWatching) stop();
       await core.stop();
       fake.kill(socket);
       rmSync(root, { recursive: true, force: true });
     },
   };
-}
-
-export async function until(
-  predicate: () => boolean | Promise<boolean>,
-  ms = 3_000,
-) {
-  const deadline = Date.now() + ms;
-  while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error("condition not reached");
-    await Bun.sleep(2);
-  }
 }

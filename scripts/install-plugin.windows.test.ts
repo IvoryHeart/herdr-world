@@ -27,7 +27,13 @@ test.skipIf(process.platform !== "win32")(
         join(import.meta.dir, "install-plugin.ps1"),
         join(root, "scripts/install-plugin.ps1"),
       );
-      writeFileSync(join(root, "herdr-plugin.toml"), 'version = "9.8.7"\n');
+      writeFileSync(
+        join(root, "herdr-plugin.toml"),
+        readFileSync("herdr-plugin.toml", "utf8").replace(
+          /^version = "[^"]+"/m,
+          'version = "9.8.7"',
+        ),
+      );
       const powershell = join(
         process.env.SystemRoot!,
         "System32/WindowsPowerShell/v1.0/powershell.exe",
@@ -59,16 +65,19 @@ test.skipIf(process.platform !== "win32")(
         ].join("\n"),
       );
       expect(
-        Bun.spawnSync([
-          process.execPath,
-          "build",
-          "--compile",
-          "--no-compile-autoload-dotenv",
-          "--no-compile-autoload-bunfig",
-          fixture,
-          "--outfile",
-          join(packagePath, "herdr-world.exe"),
-        ]).exitCode,
+        Bun.spawnSync(
+          [
+            process.execPath,
+            "build",
+            "--compile",
+            "--no-compile-autoload-dotenv",
+            "--no-compile-autoload-bunfig",
+            fixture,
+            "--outfile",
+            join(packagePath, "herdr-world.exe"),
+          ],
+          { cwd: root },
+        ).exitCode,
       ).toBe(0);
       const archiveName = `herdr-world-v9.8.7-${platform}.tar.xz`;
       const archive = join(root, "assets", archiveName);

@@ -19,4 +19,5 @@ export type CoreMethod =
   | ObservationMethod
   | CoreWriteMethod
   | "terminal.wait"
+  | "doc.get"
   | (typeof FLOAT_SHELL_METHODS)[number];

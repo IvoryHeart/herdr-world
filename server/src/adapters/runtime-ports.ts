@@ -55,6 +55,12 @@ export type WorkspaceRow = RuntimeRow & {
    * from this evidence (herdr-core's unnamed app spaces); never written back.
    */
   label_derived_from?: "folder" | "tab" | "agent";
+  /**
+   * Why the room can't be renamed or closed from World now (herdr-core's
+   * shared app layout and folder rooms); absent when it can.
+   */
+  rename_refusal?: string;
+  close_refusal?: string;
   worktree?: RuntimeRow & {
     repo_name?: string;
     checkout_path?: string;

@@ -61,6 +61,25 @@ test("legacy colour adoption requires complete current evidence and never rebind
     appearanceFor(doc.appearance, { ...target, witness: ["replacement"] }),
   ).toBeNull();
 });
+test("a desk pin alone captures its tab witness only from complete current evidence", () => {
+  const doc = emptyBoardDocument();
+  doc.layout.desk_pins[target.color_key] = { cell: null, rank: 1 };
+  expect(legacyAppearanceOps(doc, snapshot(), () => true)).toEqual([
+    { op: "appearance.set", target, fields: {} },
+  ]);
+  expect(
+    legacyAppearanceOps(doc, snapshot({ stale: true }), () => true),
+  ).toEqual([]);
+  expect(legacyAppearanceOps(doc, snapshot(), () => false)).toEqual([]);
+  const partial = snapshot();
+  partial.connections[0]!.snapshot!.coverage.panes++;
+  expect(legacyAppearanceOps(doc, partial, () => true)).toEqual([]);
+  applyAppearance(doc, target, {});
+  expect(legacyAppearanceOps(doc, snapshot(), () => true)).toEqual([]);
+  const replaced = snapshot();
+  replaced.connections[0]!.snapshot!.panes[0]!.terminal_id = "replacement";
+  expect(legacyAppearanceOps(doc, replaced, () => true)).toEqual([]);
+});
 test("confirmed moves carry tab status and independent pane avatar bindings", () => {
   const doc = emptyBoardDocument();
   applyAppearance(doc, target, { status: "Reviewing", color: "pink" });
