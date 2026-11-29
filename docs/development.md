@@ -339,8 +339,13 @@ herdr-core release**. Its summary and 14-day artifact identify the resolved
 release, target, SHA-256, live suites and exit status; the log includes failures
 and measured latency/throughput. A red run flags drift or download failure; it
 never pins core, changes runtime permissions or certifies a release. This job is
-separate from ordinary unit/model checks, which need no live core. Installation
-CI also runs the [real container cases](#linux-installation-acceptance) under
+separate from ordinary unit/model checks, which need no live core. PRs changing
+`server/src/herdr-core/` (adapters, live suites or their fixtures) also run every
+live suite against checksum-verified core **0.1.22** under required **Delivery
+checks**. This runs after units on shard 1, keeping the full gate at 16 runner
+jobs; unrelated PRs run no live core. The `herdr-core-live-*` artifact retains
+the pinned release identity and log. Installation CI also runs the
+[real container cases](#linux-installation-acceptance) under
 required **Delivery checks**.
 
 GitHub enables manual dispatch and the schedule once the workflow exists on the
@@ -353,9 +358,11 @@ bun scripts/herdr-core-smoke.ts
 HERDR_WORLD_PWSH="$(command -v pwsh)" bun scripts/herdr-core-smoke.ts
 ```
 
-The runner always downloads `https://releases.herdr.dev/core/latest.json`, verifies
+By default the runner downloads `https://releases.herdr.dev/core/latest.json`, verifies
 the archive against its SHA-256, and runs every `server/src/herdr-core/*.live.test.ts`
-suite. It installs nothing. Live cores use isolated scratch HOME/XDG directories;
+suite. PR CI uses `--version=0.1.22` to fetch that release's `manifest.json`
+instead and refuses a mismatched release without falling back. It installs
+nothing. Live cores use isolated scratch HOME/XDG directories;
 the harness stops their processes and the runner removes the download. Without
 `HERDR_CORE_BIN`, ordinary test runs skip live-core cases. PowerShell-on-Linux
 checks exercise framing and pipe relay behavior; real Windows ACLs, local core
