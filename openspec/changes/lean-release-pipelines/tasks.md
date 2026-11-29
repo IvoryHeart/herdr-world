@@ -26,7 +26,7 @@
 - [ ] Verify local gates and hosted fresh/reused timings; record two PR run durations against main baselines.
 
 
-## 5. Six-minute CI follow-up (#1496)
+## 5. CI and local verification follow-up (#1496)
 - [x] Split long space-admission sensitivity into complete disjoint parts, preserve existing part indices and resource bounds, and reuse dependency/tool setup within each command.
 - [x] Share cached-part aggregation setup and distribute the long web table across the two existing runners, retaining ordinary-file ownership and table-only admission.
 - [x] Regress exact host-order aggregation and partial-rerun rejection, including duplicate older receipts following newer evidence.
@@ -40,9 +40,10 @@
 - [x] Install the shared checksum-verified Chrome in Pages before tests/rendering; regress unconditional setup, exact pin caches and pin-change rebuilds while preserving mismatch refusal.
 - [x] Refuse unsuccessful unknown-tree runs even without scope/execution jobs; share complete unfiltered candidate-suffix verification between PR and main reuse, with fresh full/scoped cross-branch failure and missing-history regressions.
 - [x] Refill free World scene slots from shared pending invocations without changing selectors, receipt identities or limits; enumerate completion priorities and retain failure/crash regressions. Place the required model diagnostic after group two, with cache-hit setup and owner-selection regressions.
-- [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
+- [ ] Record exact-head green hosted wall <420s (owner clarification, 2026-11-29), work starts <=60s and <=16 active jobs; independent review remains required.
 - [x] Retain the existing eight-worker unit default and explicit overrides until native-pressure and complete mixed-delivery acceptance justify an increase; regress the real local delivery environment and shared runner.
 - [x] Drive cold metadata startup through the existing supervisor clock/process ports; retain native failure/cancellation controls and verify the unchanged thirty-second deadline.
 - [x] Verify twenty local serial/ten-worker boundary pairs; retain their receipts as prototype evidence only.
 - [ ] Verify native pressure and complete mixed delivery before accepting a higher automatic unit capacity.
-- [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.
+- [ ] Record green local units <=60s and web <=90s, plus a complete green World run with elapsed/load/queue evidence (World's 120s target is waived by the owner, 2026-11-29); consume #1494/#1495 rather than duplicating their work and retain missing evidence by change class.
+- [ ] Record complete green mixed delivery within the unchanged 300s target and guard; keep acceptance open pending evidence and the owner's target decision.

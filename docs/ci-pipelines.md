@@ -37,6 +37,15 @@ but complete mixed delivery exceeded its unchanged 300-second guard. That
 increase remains unaccepted and is not applied automatically. Model resource
 limits and all test deadlines remain unchanged.
 
+For the #1496 follow-up, the owner's 2026-11-29 clarification accepts hosted CI
+below seven minutes, with work starting within 60 seconds and at most 16 active
+jobs. Local unit and web targets remain 60 and 90 seconds. World may exceed
+120 seconds; retain a complete green run and report elapsed time, actual load
+and queue admission separately. Complete mixed delivery still needs green
+evidence within its unchanged 300-second target and guard, pending the owner's
+decision on that target. No test, assertion, check or deadline is relaxed, and
+unfinished mixed-delivery acceptance remains open.
+
 `bun run typecheck:quick` checks all three TypeScript projects. Use focused
 `bun run test <path>` while iterating. `check:static` retains notices,
 size, formatting/lint, types, build, site and OpenSpec checks; CI runs that lane
@@ -58,7 +67,7 @@ retain coverage. The scene cap, assertion failures and crash handling remain
 binding. Model group two runs the required diagnostic after its models, including
 complete cache hits; group one keeps maintained type and tooling-notice checks.
 The diagnostic owner installs locked tooling and the verified checker regardless
-of cache hits. Scheduling projections do not establish the six-minute target;
+of cache hits. Scheduling projections do not establish the hosted timing target;
 use actual exact-head hosted timing and separately admitted local lane evidence.
 Evidence uploads remain unconditional. Each static group
 publishes its own summary and `static-check-logs-<group>` artifact. Documentation

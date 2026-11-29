@@ -111,6 +111,14 @@ when no model misses. Group one retains maintained types/notices. This removes
 serial diagnostic work from its observed critical tail without overlapping
 model processes or changing resource limits. Exact hosted and local timing
 acceptance remains separate from scheduling projections.
+The owner's 2026-11-29 clarification accepts hosted CI below seven minutes
+(wall <420 seconds), with work starting within 60 seconds and at most 16 active
+jobs. The local World 120-second target is waived; retain its complete green
+run, actual elapsed time, load and queue evidence. Unit <=60-second and web
+<=90-second targets remain. Complete local delivery still requires a green run
+within the unchanged 300-second target and guard, pending the owner's decision
+on that target. Neither the waiver nor the pending decision accepts unfinished
+mixed delivery or changes any test, assertion, check or deadline.
 The local delivery gate retains the shared runner's default of up to eight
 available CPUs for its browser-free unit lane. Explicit overrides and case
 concurrency remain authoritative. The ten-worker prototype passed twenty local
