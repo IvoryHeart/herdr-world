@@ -1,3 +1,5 @@
+import { senderProps } from "./historySenderProps";
+import { ChatBubble, OutboxBubble } from "./HistoryChatBubbles";
 import {
   Fragment,
   memo,
@@ -14,24 +16,17 @@ import {
 import {
   ArrowDown,
   Check,
-  CheckCheck,
   ChevronRight,
   CircleSlash,
-  Copy,
-  Square,
-  Volume2,
+  ExternalLink,
   Wrench,
   X,
 } from "lucide-react";
 import { useChatSpeech } from "../useChatSpeech";
-import { copyTextWithFeedback } from "../copyText";
 import { formatUiDateTime } from "../uiLocale";
 import { HISTORY_PREVIEW_CHARS } from "./AgentHistoryCard";
-import {
-  historyEntryLabel,
-  isToolContentPending,
-  type HistoryEntry,
-} from "./agentHistory";
+import type { OutboxMessage } from "./chatOutbox";
+import { isToolContentPending, type HistoryEntry } from "./agentHistory";
 import {
   pairToolSteps,
   previewToolArgumentFields,
@@ -44,16 +39,14 @@ import {
   type ToolStep,
 } from "./agentHistoryView";
 import { formatBytes } from "./agentSession";
-import { MarkdownPreview } from "./markdown";
-import { unwrapPastedContent } from "./pastedContent";
 import {
   historyDecorationKey,
   type HistoryDecorator,
   type HistoryDecoration,
 } from "./historyDecoration";
 import { useHistoryCatchUp } from "./useHistoryCatchUp";
-import { RECEIPT_MEMORY_NOTE } from "./chat/pendingSends";
-import { chatRows, type ChatRow } from "./chat/chatSenders";
+import { chatRows } from "./chat/chatSenders";
+
 import "./AgentHistoryChat.css";
 
 // Treat the list as pinned while the reader is within this distance of the
@@ -64,211 +57,7 @@ const OLDER_THRESHOLD_PX = 240;
 
 const EMPTY_LOADING: ReadonlySet<string> = new Set();
 const noop = () => {};
-
-const ChatBubble = memo(function ChatBubble({
-  entry,
-  sequence,
-  highlighted,
-  matched = null,
-  decorate,
-  decorationToken,
-  speech,
-  onOpen,
-  from = null,
-  fromKind = "agent",
-  continued = false,
-}: {
-  entry: HistoryEntry;
-  sequence: number;
-  /** The transcript's sender name; null outside the wide transcript. */
-  from?: string | null;
-  fromKind?: ChatRow["sender"]["kind"];
-  /** Continues the previous message's sender, so its name is not repeated. */
-  continued?: boolean;
-  highlighted: boolean;
-  /** Has the same words as a message Chat sent: matched, not proven. */
-  matched?: "words" | "order" | null;
-  decorate?: HistoryDecorator;
-  decorationToken?: unknown;
-  speech: ReturnType<typeof useChatSpeech>;
-  onOpen: (entry: HistoryEntry) => void;
-}) {
-  // A compaction summary is long and written by Claude Code, not the user:
-  // one line, with the summary a tap away.
-  if (entry.compact_summary)
-    return (
-      <div className="agent-history-chat-compacted" data-sequence={sequence}>
-        <span>Conversation compacted</span>
-        <button type="button" onClick={() => onOpen(entry)}>
-          Show the summary
-        </button>
-      </div>
-    );
-  // A user's paste shows as the words they pasted, marked as a paste.
-  const shown =
-    entry.role === "user"
-      ? unwrapPastedContent(entry.text)
-      : { text: entry.text, pasted: false };
-  const preview = shown.text.slice(0, HISTORY_PREVIEW_CHARS);
-  const truncated = preview.length < shown.text.length;
-  const label = historyEntryLabel(entry);
-  const tone = entry.kind === "error" ? "is-error" : `is-${entry.role}`;
-  const decoration = decorate?.({ type: "message", entry }, decorationToken);
-  if (decoration?.message)
-    return (
-      <article
-        className={`agent-history-chat-message is-command ${highlighted ? "is-minimap-target" : ""}`}
-        data-sequence={sequence}
-        data-delivery={matched ? "matched" : undefined}
-      >
-        {decoration.message}
-        {truncated ? (
-          <button
-            type="button"
-            className="agent-history-chat-more"
-            onClick={() => onOpen(entry)}
-          >
-            View full message
-          </button>
-        ) : null}
-      </article>
-    );
-  const playback = speech.state?.messageId === entry.id ? speech.state : null;
-  const speaking = playback?.status === "speaking";
-  const status =
-    playback?.status === "failed"
-      ? playback.error
-      : playback?.status === "completed"
-        ? "Speech completed"
-        : playback?.status === "stopped"
-          ? "Speech stopped"
-          : speaking
-            ? "Speaking"
-            : "";
-  return (
-    <article
-      className={[
-        "agent-history-chat-message",
-        tone,
-        entry.queued && "is-queued",
-        fromKind === "relayed" && "is-relayed",
-        continued && "is-continued",
-        highlighted && "is-minimap-target",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      data-sequence={sequence}
-      data-delivery={matched ? "matched" : undefined}
-    >
-      {from !== null ? (
-        <header className="agent-history-chat-from">
-          <span className="agent-history-chat-avatar" aria-hidden="true">
-            {fromKind === "user" ? "you" : from.slice(0, 2)}
-          </span>
-          <span className="agent-history-chat-name">
-            {from}
-            {fromKind === "relayed" ? (
-              <span
-                className="agent-history-chat-relayed"
-                title={`Typed into this terminal starting “${from}:”, the name of a live agent. World shows it as that agent's message; it cannot prove who typed it.`}
-              >
-                relayed
-              </span>
-            ) : null}
-          </span>
-        </header>
-      ) : null}
-      <div className="agent-history-chat-bubble">
-        {entry.role === "user" ? (
-          <p>{preview}</p>
-        ) : (
-          <MarkdownPreview
-            text={preview}
-            className="agent-history-chat-markdown"
-            breaks
-          />
-        )}
-        {truncated ? (
-          <button
-            type="button"
-            className="agent-history-chat-more"
-            onClick={() => onOpen(entry)}
-          >
-            View full message
-          </button>
-        ) : null}
-      </div>
-      <div className="agent-history-chat-meta">
-        {entry.queued ? (
-          <span
-            className="agent-history-chat-queued"
-            title="Waiting in the agent's queue: it reads it when it can"
-          >
-            Queued
-          </span>
-        ) : null}
-        <time dateTime={entry.sent_at} title={entry.sent_at}>
-          {formatUiDateTime(entry.sent_at)}
-        </time>
-        {shown.pasted ? (
-          <span className="agent-history-chat-pasted">Pasted</span>
-        ) : null}
-        {matched ? (
-          <span
-            className="agent-history-chat-read"
-            title={
-              matched === "words"
-                ? `Chat sent the same words just before this appeared; it cannot prove this is that message. ${RECEIPT_MEMORY_NOTE}`
-                : `Inferred: the first message here after Chat sent one, in a form its harness rewrites (a paste or image placeholder, or added words). ${RECEIPT_MEMORY_NOTE}`
-            }
-          >
-            <CheckCheck size={13} aria-hidden="true" />
-            {matched === "words"
-              ? "Sent from Chat; matched by its words"
-              : "Sent from Chat; matched by order"}
-          </span>
-        ) : null}
-        <button
-          type="button"
-          className="agent-history-copy"
-          onClick={() => void copyTextWithFeedback(shown.text)}
-          aria-label={`Copy ${label.toLowerCase()} message`}
-          title="Copy"
-        >
-          <Copy size={12} />
-        </button>
-        {entry.role === "assistant" ? (
-          <button
-            type="button"
-            className={`agent-history-copy agent-history-speak${speaking ? " is-speaking" : ""}`}
-            data-help="chat.speak"
-            disabled={!speech.supported || !entry.text.trim()}
-            aria-label={
-              speaking ? "Stop speaking message" : "Speak assistant message"
-            }
-            aria-pressed={speaking}
-            title={
-              !speech.supported
-                ? "Speech is not supported by this browser"
-                : speaking
-                  ? "Stop"
-                  : "Speak"
-            }
-            onClick={() => speech.toggle(entry.id, entry.text)}
-          >
-            {speaking ? <Square size={12} /> : <Volume2 size={12} />}
-          </button>
-        ) : null}
-        {status ? (
-          <span className="agent-history-speech-status" role="status">
-            {status}
-          </span>
-        ) : null}
-      </div>
-      {decoration?.after}
-    </article>
-  );
-});
+const NO_OUTBOX: readonly OutboxMessage[] = [];
 
 // Opening a block fetches small arguments so each row can show a headline;
 // larger payloads (e.g. whole-file writes) wait until their step is opened.
@@ -556,6 +345,14 @@ const ToolBlock = memo(function ToolBlock({
   onToggle,
   onOpen,
 }: ToolBlockProps) {
+  // The pages these calls published, the latest version of each.
+  const artifacts = [
+    ...new Map(
+      entries.flatMap((entry) =>
+        entry.artifact ? [[entry.artifact.url, entry.artifact] as const] : [],
+      ),
+    ).values(),
+  ];
   const [open, setOpen] = useState(false);
   const [expandedStep, setExpandedStep] = useState<string | null>(null);
   const toggleStep = useCallback(
@@ -648,6 +445,26 @@ const ToolBlock = memo(function ToolBlock({
           ) : null}
         </span>
       </button>
+      {artifacts.length ? (
+        <div className="agent-history-chat-artifacts">
+          {artifacts.map((artifact) => (
+            <a
+              key={artifact.url}
+              className="agent-history-chat-artifact"
+              href={artifact.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={artifact.url}
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+              <span>{artifact.title}</span>
+              <span className="agent-history-chat-artifact-version">
+                {artifact.version ? `v${artifact.version}` : "New"}
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : null}
       {open ? (
         <ul id={listId} className="agent-history-chat-tools-list">
           {steps.map((step) => (
@@ -672,7 +489,11 @@ const ToolBlock = memo(function ToolBlock({
 
 // The drawer owns the scroll and content refs so its minimap can track and
 // jump to bubbles through their data-sequence, as it does for timeline cards.
-export function AgentHistoryChat({
+// Memoized: the pane around it re-renders on every pane update (status,
+// activity), several times a second while the agent works, and a long
+// conversation is too costly to render each time; its props only change
+// with the history.
+export const AgentHistoryChat = memo(function AgentHistoryChat({
   items,
   listRef,
   contentRef,
@@ -694,6 +515,11 @@ export function AgentHistoryChat({
   placed,
   countNewAgentMessages = false,
   transcript,
+  outbox = NO_OUTBOX,
+  onRetrySend,
+  onDiscardSend,
+  imageUrl,
+  attachedImages,
 }: {
   countNewAgentMessages?: boolean;
   /**
@@ -732,6 +558,14 @@ export function AgentHistoryChat({
   speechActive?: boolean;
   speechScopeKey?: string;
   onOpen: (entry: HistoryEntry) => void;
+  /** Messages sent that the transcript does not show yet, oldest first. */
+  outbox?: readonly OutboxMessage[];
+  onRetrySend?: (message: OutboxMessage) => void;
+  onDiscardSend?: (message: OutboxMessage) => void;
+  /** Where an image the user uploaded loads from; none shows the path. */
+  imageUrl?: (path: string) => string;
+  /** The images messages carried, loaded, by entry id. */
+  attachedImages?: ReadonlyMap<string, readonly string[]>;
 }) {
   const speech = useChatSpeech(speechActive, speechScopeKey);
   const followRef = useRef(true);
@@ -842,6 +676,15 @@ export function AgentHistoryChat({
       onLoadOlder();
   };
 
+  // A message just sent is shown where the conversation goes on.
+  const lastOutboxId = outbox[outbox.length - 1]?.id;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !lastOutboxId) return;
+    followRef.current = true;
+    list.scrollTop = list.scrollHeight;
+  }, [lastOutboxId, listRef]);
+
   // Re-pin after layout changes the list did not cause itself: the inspector
   // revealing a hidden view, a resized pane, or lazy markdown (diagrams,
   // images) growing a bubble after its first paint.
@@ -943,6 +786,8 @@ export function AgentHistoryChat({
               speech={speech}
               onOpen={onOpen}
               {...senderProps(rows?.get(item.entry.id), transcript?.agent)}
+              imageUrl={imageUrl}
+              images={attachedImages?.get(item.entry.id)}
             />
           ) : (
             <ToolBlock
@@ -958,22 +803,15 @@ export function AgentHistoryChat({
         ])}
         {placedRest()}
         {after}
+        {outbox.map((message) => (
+          <OutboxBubble
+            key={message.id}
+            message={message}
+            onRetry={onRetrySend}
+            onDiscard={onDiscardSend}
+          />
+        ))}
       </div>
     </div>
   );
-}
-
-function senderProps(row: ChatRow | undefined, agent: string | undefined) {
-  if (!row || agent === undefined) return {};
-  const { sender } = row;
-  return {
-    from:
-      sender.kind === "relayed"
-        ? sender.name
-        : sender.kind === "user"
-          ? "You"
-          : agent,
-    fromKind: sender.kind,
-    continued: row.continued,
-  };
-}
+});
