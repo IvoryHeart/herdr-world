@@ -83,8 +83,19 @@ export async function connectedLive(stateDir: string) {
     auto_connect: true,
   });
   await until(() => core.manager.status("core").state === "ready");
-  const lease = () => core.manager.readyRuntimeLease("core")!;
-  const record = (address: string) =>
-    lease().runtime.core.mirror.terminal(address);
+  const lease = () => {
+    const current = core.manager.readyRuntimeLease("core");
+    if (!current)
+      throw new Error(
+        `Scratch core is not ready: ${JSON.stringify(core.manager.status("core"))}`,
+      );
+    return current;
+  };
+  const record = (address: string) => {
+    const current = lease().runtime.core.mirror.terminal(address);
+    // Bun's subset matcher can replace nested array items with asymmetric
+    // matchers. Assertions must not put those into the ordered live mirror.
+    return current ? structuredClone(current) : undefined;
+  };
   return { root, core, topology, lease, record, stop: () => core.stop() };
 }
