@@ -1,4 +1,3 @@
-import { CORE_APP_SPACE_REASON, isCoreAppSpace } from "./coreRooms";
 import type { OfficeRoom } from "./herdrOfficeProjection";
 import type { WorldObject, WorldSpaceObject } from "./worldObject";
 
@@ -88,20 +87,23 @@ export function spaceRoomActionCapabilities(
   space: WorldSpaceObject | null,
   stale = false,
 ): OfficeRoomActionCapabilities {
-  // A live herdr-core room takes agents and shells. World's own rooms are
-  // renamed and closed in World; a Herdr app space is the app's.
+  // A live herdr-core room takes agents and shells. Whether it can be
+  // renamed or closed, and why not, is the service's (World's room row):
+  // a space of Herdr's shared layout is the app's to change for now.
   if (space?.coreControl && !space.stale && !stale) {
-    const own = !isCoreAppSpace(space.nativeId);
+    const { rename_refusal: renameRefusal, close_refusal: closeRefusal } =
+      space.workspace;
+    const reason = renameRefusal ?? closeRefusal;
     return {
       createSeat: true,
-      rename: own,
-      close: own,
+      rename: !renameRefusal,
+      close: !closeRefusal,
       core: true,
       worktrees: true,
-      ...(own && space.workspace.worktree?.is_linked_worktree === true
+      ...(space.workspace.worktree?.is_linked_worktree === true
         ? { linkedWorktree: true as const }
         : {}),
-      ...(own ? {} : { manageReason: CORE_APP_SPACE_REASON }),
+      ...(reason ? { manageReason: reason } : {}),
     };
   }
   const operational = Boolean(

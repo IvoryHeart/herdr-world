@@ -91,3 +91,45 @@ test("unknown modes, held results and missing scoped plans cannot pass", () => {
   for (const mode of [undefined, "unknown", "hold", "scoped"])
     expect(() => assertDeliveryResults(mode, results)).toThrow();
 });
+
+test("the reported CI parents remain active while completed child failures stay fatal", () => {
+  const complete: DeliveryResults = {
+    scope: "success",
+    description: "success",
+    security: "success",
+    static: "success",
+    unit: "success",
+    combined: "success",
+    world: "success",
+    web: "success",
+    behavioral: "success",
+  };
+  // Minimal result snapshots from 46188732937 and 46194093547. Parent status
+  // belongs to timing only; it is necessarily still active during this verdict.
+  expect(() =>
+    assertDeliveryResults(
+      "scoped",
+      {
+        ...complete,
+        static: "failure",
+        combined: "failure",
+      },
+      selection(true, true, true),
+    ),
+  ).toThrow(
+    "static=failure, expected=success; combined=failure, expected=success",
+  );
+  expect(() =>
+    assertDeliveryResults(
+      "scoped",
+      {
+        ...complete,
+        world: "failure",
+      },
+      selection(true, true, true),
+    ),
+  ).toThrow("world=failure, expected=success");
+  expect(
+    assertDeliveryResults("scoped", complete, selection(true, true, true)),
+  ).toBeUndefined();
+});

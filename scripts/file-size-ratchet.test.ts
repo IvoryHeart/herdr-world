@@ -311,6 +311,54 @@ test("a stale stacked base is checked against main, including CI's actual merge 
   });
 });
 
+test("a retargeted PR uses its actual merge parent despite stale stacked metadata", () => {
+  withRatchetRepo(({ root, git, policy, run }) => {
+    git("checkout", "-qb", "stack");
+    policy(1080);
+    git("commit", "-qam", "former stacked base");
+    const stale = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    policy(1070);
+    git("commit", "-qam", "published squash");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-qb", "topic");
+    policy(1060);
+    git("commit", "-qam", "candidate lowers ceiling");
+    const topic = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    git("merge", "-q", "--no-ff", "--no-edit", topic);
+    const merge = git("rev-parse", "HEAD");
+    const ci = (target: string) =>
+      spawnSync(process.execPath, ["scripts/file-size-ratchet.ts"], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_BASE_REF: "main",
+          HERDR_WORLD_RATCHET_TARGET: target,
+        },
+      });
+    const wrong = ci(stale);
+    expect(wrong.status).toBe(1);
+    expect(wrong.stderr).toContain("resolve merge conflicts");
+    expect(ci(`${merge}^1`).status).toBe(0);
+    // The base remains pinned even if origin/main advances after checkout.
+    policy(1050);
+    git("commit", "-qam", "later main lowers ceiling");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "--detach", merge);
+    expect(ci(`${merge}^1`).status).toBe(0);
+    expect(run().status).toBe(0);
+    // Selecting the right parent still rejects growth introduced by this PR.
+    writeFileSync(join(root, "app.ts"), "// growth\n".repeat(1061));
+    const growth = ci(`${merge}^1`);
+    expect(growth.status).toBe(1);
+    expect(growth.stderr).toContain("app.ts has 1061 lines");
+    expect(git("rev-parse", "HEAD")).toBe(merge);
+    expect(git("diff", "--cached", "--name-only")).toBe("");
+  });
+});
+
 test("tracked working edits and staged new sources are checked without changing HEAD or the index", () => {
   withRatchetRepo(({ root, git, run }) => {
     git("update-ref", "refs/remotes/origin/main", "HEAD");

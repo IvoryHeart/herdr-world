@@ -47,3 +47,26 @@ export function prepareModelVerification(
     },
   };
 }
+
+/** Preserve strict positive exits and invariant-bearing negative controls. */
+export function assertModelCommand(
+  label: string,
+  args: string[],
+  expectedViolation: boolean,
+  code: number,
+  log: string,
+  logFile: string,
+) {
+  if (expectedViolation) {
+    assert.notEqual(code, 0, `${label}: faulty model unexpectedly passed`);
+    assert.match(
+      log,
+      args[0] === "verify"
+        ? /Invariant violated|invariant.*violat|\[violation\] Found an issue/i
+        : /Invariant violated|invariant.*violat/i,
+      `${label}: failed without invariant counterexample`,
+    );
+  } else {
+    assert.equal(code, 0, `${label} failed; see ${logFile}`);
+  }
+}

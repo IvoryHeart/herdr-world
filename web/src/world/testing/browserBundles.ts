@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { assetUrlImports, rawSvgImports } from "./assetUrlImports";
 import { sharedBrowserBuild } from "./sharedBrowserBuild";
 
 // Entry names are checked against the source files at runtime.
@@ -47,7 +46,6 @@ export async function buildWorldBrowserBundle(
     entrypoints: [join(source, `${entry}.browser.tsx`)],
     outdir: directory,
     target: "browser",
-    plugins: [assetUrlImports, rawSvgImports],
   });
   if (!build.success) throw new Error(build.logs.join("\n"));
   const assets = new Map<string, Blob>();

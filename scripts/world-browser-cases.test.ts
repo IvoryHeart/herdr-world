@@ -332,6 +332,124 @@ test("a rejected case releases an isolated slot before reporting the error", asy
   expect(seen).toEqual(["a", "b", "c"]);
 });
 
+test("an idle scene takes pending work from a held logical queue without changing receipt identities", async () => {
+  const held = Promise.withResolvers<void>();
+  const nextStarted = Promise.withResolvers<void>();
+  const queues = [["held", "next"], ["short"]].map((files) =>
+    files.map((file) => ({ file, names: [], remaining: true, seconds: 1 })),
+  );
+  const seen: string[] = [];
+  const pending = executeWorldBrowserCases(
+    queues,
+    ["held", "next", "short"],
+    async (task, worker, index) => {
+      seen.push(`${worker}/${index}:${task.file}`);
+      if (task.file === "held") await held.promise;
+      if (task.file === "next") nextStarted.resolve();
+      return task.file === "next" ? 1 : 0;
+    },
+    2,
+  );
+  try {
+    // Completion of short must admit next while held is still unresolved.
+    await nextStarted.promise;
+    expect(seen).toEqual(["0/0:held", "1/0:short", "0/1:next"]);
+  } finally {
+    held.resolve();
+    await pending;
+  }
+  expect(await pending).toBe(1);
+});
+
+test.each(["signal", "rejection"])(
+  "shared dispatch retires a crashed logical queue and drains the others (%s)",
+  async (failure) => {
+    const queues = [
+      ["failed", "never"],
+      ["other", "later"],
+    ].map((files) =>
+      files.map((file) => ({ file, names: [], remaining: true, seconds: 1 })),
+    );
+    const seen: string[] = [];
+    const pending = executeWorldBrowserCases(
+      queues,
+      ["failed", "never", "other", "later"],
+      async (task) => {
+        seen.push(task.file);
+        if (task.file === "failed") {
+          if (failure === "rejection") throw new Error("synthetic crash");
+          return 143;
+        }
+        return task.file === "other" ? 1 : 0;
+      },
+      1,
+    );
+    if (failure === "rejection")
+      await expect(pending).rejects.toThrow("synthetic crash");
+    else expect(await pending).toBe(143);
+    expect(seen).toEqual(["failed", "other", "later"]);
+  },
+);
+
+test("shared dispatch conserves cases and failures across every four-task completion priority", async () => {
+  const permutations = (items: string[]): string[][] =>
+    items.length
+      ? items.flatMap((item) =>
+          permutations(items.filter((other) => other !== item)).map((rest) => [
+            item,
+            ...rest,
+          ]),
+        )
+      : [[]];
+  let checked = 0;
+  for (const concurrency of [1, 2])
+    for (const priority of permutations(["a", "b", "c", "d"])) {
+      const queues = [
+        ["a", "b"],
+        ["c", "d"],
+      ].map((files) =>
+        files.map((file) => ({ file, names: [], remaining: true, seconds: 1 })),
+      );
+      const started = priority.map(() => Promise.withResolvers<void>());
+      const gates = new Map(
+        priority.map((file) => [file, Promise.withResolvers<void>()]),
+      );
+      const finished = new Map(
+        priority.map((file) => [file, Promise.withResolvers<void>()]),
+      );
+      const active = new Set<string>();
+      const seen: string[] = [];
+      const pending = executeWorldBrowserCases(
+        queues,
+        priority,
+        async (task) => {
+          active.add(task.file);
+          seen.push(task.file);
+          expect(active.size).toBeLessThanOrEqual(concurrency);
+          started[seen.length - 1]!.resolve();
+          await gates.get(task.file)!.promise;
+          active.delete(task.file);
+          finished.get(task.file)!.resolve();
+          return task.file === "b" ? 1 : 0;
+        },
+        concurrency,
+      );
+      await started[concurrency - 1]!.promise;
+      let admitted = concurrency;
+      for (let completed = 0; completed < priority.length; completed++) {
+        const next = priority.find((file) => active.has(file))!;
+        gates.get(next)!.resolve();
+        await finished.get(next)!.promise;
+        if (admitted < priority.length) await started[admitted++]!.promise;
+      }
+      expect(await pending).toBe(1);
+      expect(seen.sort()).toEqual(["a", "b", "c", "d"]);
+      expect(active.size).toBe(0);
+      checked++;
+    }
+  expect(checked).toBe(48);
+});
+
 test("World case concurrency honors both Bun argument forms and the worker cap", () => {
   expect(worldCaseConcurrency([])).toBe(3);
   expect(worldCaseConcurrency(["--parallel=1"])).toBe(1);

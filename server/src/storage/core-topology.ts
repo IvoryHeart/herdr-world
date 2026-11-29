@@ -13,7 +13,6 @@ export {
   type CoreTopologyDocument,
   type CoreTopologyPort,
   type CoreTopologyRoom,
-  type CoreTopologyTab,
 } from "../herdr-core/layout";
 
 export class CoreTopologyConflict extends Error {

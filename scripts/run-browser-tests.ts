@@ -9,10 +9,12 @@ import { acquireCheckSlot, heldEnv } from "./check-lock";
 import {
   webBrowserSuites,
   worldBrowserSuites,
+  worldPerformanceSuites,
   reportBrowserSuites,
   includesBrowserSuites,
 } from "./world-browser-suites";
 import { selectedCITests } from "./ci-tests";
+import { webShardBatches } from "./ci-web-tests";
 import type { ValidationSelection } from "./validation-scope";
 
 // Keep the proven unit runner byte-for-byte unchanged. Browser ownership and
@@ -30,13 +32,20 @@ const selection = ciWeb
     ) as ValidationSelection)
   : undefined;
 if (ciWeb) assert(selection, "Missing web CI selection");
-const files = ciWeb ? selectedCITests(selection!, "web", ciWeb) : args;
+// Either web runner can own a batch of the same large table. Admission must
+// inspect the complete selection, including a table selected on its own.
+const files = ciWeb
+  ? webShardBatches(selectedCITests(selection!, "web"), ciWeb).flatMap(
+      (batch) => batch.files,
+    )
+  : args;
 const needsChrome =
   process.env.HERDR_TEST_EXCLUDE_WORLD_BROWSER !== "1" &&
   (!ciWeb || files.length > 0) &&
   includesBrowserSuites(files) &&
   browserSelectionNeedsChrome(files, [
     ...worldBrowserSuites,
+    ...worldPerformanceSuites,
     ...webBrowserSuites,
     ...reportBrowserSuites,
   ]);

@@ -84,6 +84,11 @@ test("every model owns a job; heavy models retain all disjoint parts", () => {
       .map((job) => job.part),
   ).toEqual(["replay", "controls-1", "controls-2", "controls-3"]);
   expect(
+    verificationJobs
+      .filter((job) => job.model === "space-admission")
+      .map((job) => job.part),
+  ).toEqual(["replay", "orders-1", "orders-2"]);
+  expect(
     verificationJobs.filter((job) => job.model === "observation-base"),
   ).toHaveLength(1);
   expect(new Set(verificationJobs.map((job) => job.id)).size).toBe(

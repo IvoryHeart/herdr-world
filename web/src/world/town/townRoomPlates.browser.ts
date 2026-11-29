@@ -269,6 +269,60 @@ export async function checkTownRoomPlates(
       "focusing a table's nameplate must show the table's summary under it",
     );
     title.blur();
+    // #1392: a table at the stage's left edge (panned there, or under the
+    // navigator) keeps its card, centred on the plate by CSS, on screen.
+    const edge = Math.max(0, host.getBoundingClientRect().left);
+    const from = tag.getBoundingClientRect().left;
+    title.style.translate = `${edge + 4 - from}px 0px`;
+    const moved = tag.getBoundingClientRect().left - from;
+    if (moved && Math.abs(moved - (edge + 4 - from)) > 0.5)
+      title.style.translate = `${(edge + 4 - from) ** 2 / moved}px 0px`;
+    title.focus();
+    await waitFor(
+      () => getComputedStyle(deskCard).visibility === "visible",
+      "the edge table's card never showed",
+    );
+    check(
+      deskCard.getBoundingClientRect().left >= edge + 0.5 &&
+        deskCard.getBoundingClientRect().top >=
+          tag.getBoundingClientRect().bottom - CARD_OVERLAP,
+      `a table's card at the left edge must stay on screen, under its plate: card ${deskCard.getBoundingClientRect().left}, edge ${edge}`,
+    );
+    title.blur();
+    title.style.translate = "";
+    // Keep an already open card clear when shell chrome appears over Town.
+    // The fixture's wait advances the injected clock through layout events.
+    title.focus();
+    const navigator = document.createElement("aside");
+    navigator.className = "sidebar";
+    navigator.style.cssText = `position:fixed;left:0;top:0;width:${edge + 160}px;height:100vh;z-index:110`;
+    document.body.append(navigator);
+    await waitFor(
+      () =>
+        deskCard.getBoundingClientRect().left >=
+        navigator.getBoundingClientRect().right,
+      "an open table card must move clear of a revealed navigator",
+    );
+    const topbar = document.createElement("header");
+    topbar.className = "topbar";
+    topbar.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${deskCard.getBoundingClientRect().top + 20}px;z-index:120`;
+    document.body.append(topbar);
+    await waitFor(
+      () =>
+        deskCard.getBoundingClientRect().top >=
+        topbar.getBoundingClientRect().bottom,
+      "an open table card must move below a revealed top bar",
+    );
+    check(
+      deskCard.getBoundingClientRect().bottom <=
+        Math.min(window.innerHeight, host.getBoundingClientRect().bottom) + 1 &&
+        deskCard.getBoundingClientRect().right <=
+          Math.min(window.innerWidth, host.getBoundingClientRect().right) + 1,
+      "a card below chrome must keep its bottom and right edges on screen too",
+    );
+    navigator.remove();
+    topbar.remove();
+    title.blur();
     // The table itself, drawn on the canvas: a mouse over its centre, away
     // from the plate, opens the same card, which leaves the table uncovered.
     const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
@@ -556,6 +610,7 @@ export async function checkOverviewRoomHover(
     condition: () => boolean,
     message: string | (() => string),
   ) => Promise<void>,
+  checkOverflow = false,
 ) {
   const canvas = host.querySelector<HTMLElement>(".town-canvas-host")!;
   const hover = (clientX: number, clientY: number) =>
@@ -650,5 +705,99 @@ export async function checkOverviewRoomHover(
       !wrap.classList.contains("is-open") &&
       getComputedStyle(card).visibility === "hidden",
     "a zoomed-out room's summary stayed open after the mouse left the town",
+  );
+  if (!checkOverflow) return;
+
+  // A short visible area forces real summary rows below the card's fold.
+  // Use the same shell reveal/layout events as Zen, without a timed sleep.
+  const topbar = document.createElement("header");
+  topbar.className = "topbar";
+  topbar.style.cssText = `position:fixed;inset:0 0 auto;height:${window.innerHeight - 96}px;z-index:120`;
+  document.body.append(topbar);
+  const mouse = async (params: Record<string, unknown>) => {
+    const response = await fetch("/mouse", {
+      method: "POST",
+      body: JSON.stringify(params),
+    });
+    if (!response.ok) throw new Error("Native summary input failed");
+  };
+  try {
+    hover(clientX, clientY);
+    await waitFor(
+      () =>
+        summaryShown(wrap) &&
+        card.scrollHeight > card.clientHeight &&
+        card.getBoundingClientRect().top >=
+          topbar.getBoundingClientRect().bottom,
+      () =>
+        `the overview summary never constrained its rows below revealed chrome (shown ${summaryShown(wrap)}, rows ${card.scrollHeight}/${card.clientHeight}, top ${card.getBoundingClientRect().top}/${topbar.getBoundingClientRect().bottom})`,
+    );
+    const box = card.getBoundingClientRect();
+    const at = { x: box.left + 4, y: box.top + box.height / 2 };
+    const hit = document.elementFromPoint(at.x, at.y);
+    const receivesPointer = card.contains(hit);
+    check(
+      receivesPointer && getComputedStyle(card).scrollbarWidth !== "none",
+      "an overflowing overview summary must receive pointer input and expose its scrollbar",
+    );
+    if (!receivesPointer) return;
+    await mouse({ type: "mouseMoved", ...at });
+    // Leaving the canvas clears its hover state; the card's own hover must
+    // keep it visible while reading or dragging its scrollbar.
+    canvas.dispatchEvent(
+      new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+    );
+    await waitFor(
+      () => !wrap.classList.contains("is-open"),
+      "leaving the canvas did not clear the room's canvas hover",
+    );
+    check(
+      getComputedStyle(card).visibility === "visible",
+      "an overflowing summary must stay visible while the pointer is over it",
+    );
+    const zoom = window.__HERDR_TOWN_RENDERER__!.zoom;
+    await mouse({
+      type: "mouseWheel",
+      ...at,
+      deltaX: 0,
+      deltaY: card.scrollHeight,
+    });
+    await waitFor(
+      () => card.scrollTop + card.clientHeight >= card.scrollHeight - 1,
+      "native wheel input never reached the overview summary's lower rows",
+    );
+    check(
+      window.__HERDR_TOWN_RENDERER__!.zoom === zoom &&
+        card.getBoundingClientRect().bottom <= window.innerHeight,
+      "scrolling an overview summary must keep Town still and the card on screen",
+    );
+    await mouse({ type: "mouseMoved", x: 0, y: 0 });
+    await waitFor(
+      () => getComputedStyle(card).visibility === "hidden",
+      "the overview summary stayed visible after leaving both room and card",
+    );
+  } finally {
+    topbar.remove();
+    canvas.dispatchEvent(
+      new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+    );
+  }
+  // Expanding the visible area must restore pointer-through, including for
+  // a summary that was previously scrollable.
+  hover(clientX, clientY);
+  await waitFor(
+    () =>
+      summaryShown(wrap) &&
+      card.scrollHeight <= card.clientHeight &&
+      card.scrollWidth <= card.clientWidth &&
+      getComputedStyle(card).pointerEvents === "none",
+    "a summary that fits again did not restore pointer-through to Town",
+  );
+  canvas.dispatchEvent(
+    new PointerEvent("pointerleave", { pointerId: 72, pointerType: "mouse" }),
+  );
+  await waitFor(
+    () => getComputedStyle(card).visibility === "hidden",
+    "the fitting overview summary stayed open after leaving Town",
   );
 }

@@ -12,6 +12,7 @@ import {
 import { dirname, resolve } from "node:path";
 import checker from "../tools/quint/checker.json";
 import tooling from "../tools/quint/package.json";
+import { prepareModelInputs } from "./ci-model-inputs";
 import type {
   InputFingerprint,
   VerificationManifest,
@@ -80,11 +81,13 @@ export async function localModelKeys(
   toolIdentity: ModelToolIdentity,
 ) {
   const keys = new Map<string, LocalModelKey>();
+  // One immutable input graph for this command, as CI's key preparation does.
+  const selectInputs = prepareModelInputs(root, files);
   for (const model of models) {
     try {
       const key = await modelContentKey(
         root,
-        files,
+        selectInputs,
         model,
         "full",
         toolIdentity,

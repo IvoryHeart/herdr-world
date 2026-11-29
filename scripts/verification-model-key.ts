@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { modelInputs } from "./ci-model-inputs";
+import type { prepareModelInputs } from "./ci-model-inputs";
 import { fingerprintInputs } from "./verification-evidence";
 
 export type ModelToolIdentity = {
@@ -32,13 +32,14 @@ export function modelToolIdentity(): ModelToolIdentity {
 
 /**
  * One model's content key, shared by CI's model cache and the local gate: the
- * model, its adapter and the production code it covers (`modelInputs`), plus
- * the pinned tool configuration and the actual tool identity. Any changed byte
- * in that closure changes the key, so the model runs again in full.
+ * model, its adapter and the production code it covers (selected from one
+ * command's prepared input graph, `prepareModelInputs`), plus the pinned tool
+ * configuration and the actual tool identity. Any changed byte in that closure
+ * changes the key, so the model runs again in full.
  */
 export async function modelContentKey(
   root: string,
-  files: string[],
+  selectInputs: ReturnType<typeof prepareModelInputs>,
   model: string,
   part: string,
   toolIdentity: ModelToolIdentity,
@@ -49,7 +50,7 @@ export async function modelContentKey(
     toolIdentity.platform,
     toolIdentity.arch,
   ].join("\n");
-  const inputs = await fingerprintInputs(root, modelInputs(root, files, model));
+  const inputs = await fingerprintInputs(root, selectInputs(model));
   const hash = createHash("sha256")
     .update(JSON.stringify({ schema: 2, model, part, tools, inputs }))
     .digest("hex");

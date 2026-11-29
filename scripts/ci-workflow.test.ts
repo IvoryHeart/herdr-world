@@ -379,6 +379,20 @@ test("Delivery evidence conditions reference only declared dependencies", () => 
   }
 });
 
+test("unit archive fixtures have complete merge history before test execution", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const checkout = steps.findIndex((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  expect(checkout).toBeLessThan(steps.findIndex((step) => step.id === "units"));
+  expect(steps[checkout]!.if).toBeUndefined();
+  expect(steps[checkout]!.with).toMatchObject({
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
+});
+
 test("combined runner evidence is retained after every lane and required by Delivery", () => {
   const steps = workflow.jobs["unit-tests"].steps;
   const receipt = steps.findIndex(
@@ -713,7 +727,7 @@ test("unit shards run four files at a time, build only for their consumers and r
   const job = workflow.jobs["unit-tests"];
   expect(job.name).toBe("Non-browser tests (${{ matrix.shard }}/4)");
   expect(job["timeout-minutes"]).toBe(
-    "${{ needs.validation-scope.outputs.unit_comparison == 'true' && 120 || 20 }}",
+    "${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}",
   );
   expect(
     (job as WorkflowJob & { env: Record<string, string> }).env,
@@ -736,15 +750,13 @@ test("unit shards run four files at a time, build only for their consumers and r
       (step) =>
         step.run === "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4",
     )?.if,
-  ).toBe("needs.validation-scope.outputs.unit_comparison != 'true'");
+  ).toBeUndefined();
   expect(
     job.steps.find(
-      (step) =>
-        step.run ===
-        "bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4",
+      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
     ),
   ).toMatchObject({
-    if: "needs.validation-scope.outputs.unit_comparison == 'true'",
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
   });
   expect(
     job.steps.find(
@@ -778,6 +790,7 @@ test("Delivery reports timings after every verdict without making timing a gate"
   expect(steps.at(-1)).toEqual({
     name: "Report run timings",
     if: "always()",
+    "continue-on-error": true,
     env: { GH_TOKEN: "${{ github.token }}" },
     run: "bun scripts/ci-run-timing.ts",
   });
@@ -849,6 +862,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   });
   expect(trend.on.schedule).toEqual([{ cron: "53 3 * * *" }]);
   const measure = trend.jobs.measure!;
+  expect(measure["runs-on"]).toBe("ubuntu-24.04");
   expect(
     (measure.strategy?.matrix?.suites ?? [])
       .flatMap((pair) => pair.split(" "))
@@ -860,7 +874,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   const measured = runs.find((run) =>
     run.includes("for suite in $WORLD_LATENCY_SUITES"),
   )!;
-  expect(measured).toContain("bun scripts/wait-for-quiet.ts");
+  expect(measured).toContain("bun scripts/wait-for-quiet.ts --required");
   expect(measured.indexOf("bun scripts/wait-for-quiet.ts")).toBeLessThan(
     measured.indexOf("bun scripts/run-world-tests.ts"),
   );
@@ -1060,7 +1074,9 @@ test("maintained tooling checks run once on the first group even with complete c
   }
   expect(
     steps.find((step) => step.run === "bun install --frozen-lockfile")?.if,
-  ).toBe("matrix.shard == 1 || steps.reuse.outputs.reused != 'true'");
+  ).toBe(
+    "matrix.shard == 1 || env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
+  );
   expect(
     steps.find(
       (step) => step.name === "Validate maintained types and tooling notices",
@@ -1161,7 +1177,9 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
   );
   expect(keyStep).toBeLessThan(restoreStep);
   expect(restoreStep).toBeLessThan(setupStep);
-  expect(job.steps[setupStep].if).toBe("steps.reuse.outputs.reused != 'true'");
+  expect(job.steps[setupStep].if).toBe(
+    "env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
+  );
   const save = job.steps.find((step) =>
     step.uses?.startsWith("actions/cache/save@"),
   )!;
@@ -1411,13 +1429,16 @@ test("Static checks retain concurrent command logs even after failure", () => {
   expect(job["continue-on-error"] ?? false).toBe(false);
   expect(
     job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with,
-  ).toMatchObject({ "persist-credentials": false });
-  expect(
-    job.steps.find((step) => step.name === "Fetch history for static ratchets"),
   ).toMatchObject({
-    if: "${{ !cancelled() && matrix.group != '' }}",
-    run: "git fetch --filter=blob:none --unshallow origin",
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
   });
+  expect(
+    job.steps.some(
+      (step) => step.run === "git fetch --filter=blob:none --unshallow origin",
+    ),
+  ).toBe(false);
   expect(
     job.steps.find(
       (step) =>

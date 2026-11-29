@@ -180,6 +180,7 @@ export async function collectHeadTiming(
   repository: string,
   sha: string,
   api: (path: string) => Promise<any>,
+  currentRunId?: string,
 ) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^[a-f0-9]{40}$/.test(sha))
     throw new Error("Invalid head identity");
@@ -212,13 +213,14 @@ export async function collectHeadTiming(
     ).length;
     total += count;
     rows.push(
-      `| ${label(run.name)} | [${run.id}](${run.html_url}) | ${run.run_attempt} | ${count} | ${label(run.status)} |`,
+      `| ${label(run.name)} | [${run.id}](${run.html_url}) | ${run.run_attempt} | ${count} | ${label(run.status)}${String(run.id) === currentRunId ? " (this parent includes Delivery)" : ""} |`,
     );
   }
   return [
     "### All PR workflows for this pushed head",
     "",
     "Single snapshot, including side workflows and repeated PR events on this SHA. Queued workflows may not have emitted every job yet; this is an observed lower bound, not a final acceptance receipt.",
+    "Required results come from the current run's completed dependencies, bound to its immutable event commit. Parent workflow status is not a verdict: this CI parent remains active while Delivery runs. Advisory and repeated-event workflows do not gate Delivery.",
     "",
     "| Workflow | Run | Attempt | Observed jobs | Status |",
     "| --- | --- | ---: | ---: | --- |",
@@ -264,6 +266,7 @@ if (import.meta.main) {
           process.env.GITHUB_REPOSITORY!,
           run.head_sha,
           api,
+          process.env.GITHUB_RUN_ID,
         );
       } catch {
         report +=

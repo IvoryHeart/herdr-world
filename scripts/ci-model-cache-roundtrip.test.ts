@@ -1,4 +1,8 @@
 import { verificationJobs, modelPartScope } from "./ci-model-plan";
+import {
+  spaceAdmissionOrders,
+  spaceAdmissionPart,
+} from "../quint/space-admission-parts";
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
@@ -104,7 +108,21 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
               log: "synthetic.log",
             },
           ],
-          results: [{ name: model, controls: [] }],
+          results: [
+            {
+              name: model,
+              controls: [],
+              sensitivity:
+                model === "space-admission"
+                  ? spaceAdmissionPart(
+                      verificationJobs[index - 1]!.part,
+                    ).orders.map((order) => ({
+                      order: spaceAdmissionOrders[order],
+                      configurations: 5103,
+                    }))
+                  : [],
+            },
+          ],
           complete: true,
         };
         await write(casePath, manifest);
@@ -167,6 +185,13 @@ test("cached groups survive unrelated revisions and aggregate with origin receip
       async (_path, data) => {
         const aggregate = JSON.parse(data);
         expect(aggregate.sourceRevision).toBe(git("rev-parse", "HEAD"));
+        expect(
+          aggregate.results
+            .find(
+              (result: { name: string }) => result.name === "space-admission",
+            )
+            .sensitivity.map((result: { order: number[] }) => result.order),
+        ).toEqual(spaceAdmissionOrders);
         expect(
           aggregate.ciShards.map((group: { mode: string }) => group.mode),
         ).toEqual(verificationJobs.map(() => "reused"));

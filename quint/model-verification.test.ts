@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { prepareModelVerification } from "./model-verification";
+import {
+  prepareModelVerification,
+  assertModelCommand,
+} from "./model-verification";
 
 test("space exhaustive checking starts before sampling and must finish successfully", async () => {
   let finish!: (log: string) => void;
@@ -55,4 +58,70 @@ test("other models wait for their sequential phase and keep the positive verdict
     "verification did not report success",
   );
   expect(started).toBe(true);
+});
+
+test("native command verdicts require positive exits or an actual invariant counterexample", () => {
+  expect(() =>
+    assertModelCommand("positive", ["run"], false, 0, "ok", "result.log"),
+  ).not.toThrow();
+  expect(() =>
+    assertModelCommand(
+      "positive",
+      ["run"],
+      false,
+      1,
+      "Invariant violated",
+      "result.log",
+    ),
+  ).toThrow("positive failed; see result.log");
+  expect(() =>
+    assertModelCommand(
+      "negative",
+      ["verify"],
+      true,
+      0,
+      "Invariant violated",
+      "result.log",
+    ),
+  ).toThrow("faulty model unexpectedly passed");
+  expect(() =>
+    assertModelCommand(
+      "negative",
+      ["verify"],
+      true,
+      1,
+      "tool crashed",
+      "result.log",
+    ),
+  ).toThrow("failed without invariant counterexample");
+  expect(() =>
+    assertModelCommand(
+      "negative",
+      ["verify"],
+      true,
+      1,
+      "[violation] Found an issue",
+      "result.log",
+    ),
+  ).not.toThrow();
+  expect(() =>
+    assertModelCommand(
+      "negative",
+      ["run"],
+      true,
+      1,
+      "Invariant violated",
+      "result.log",
+    ),
+  ).not.toThrow();
+  expect(() =>
+    assertModelCommand(
+      "negative",
+      ["run"],
+      true,
+      1,
+      "[violation] Found an issue",
+      "result.log",
+    ),
+  ).toThrow("failed without invariant counterexample");
 });

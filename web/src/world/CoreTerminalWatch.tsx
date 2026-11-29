@@ -10,7 +10,9 @@ import {
   type CoreWatchReply,
   CoreWatchScreen,
   watchEndedText,
+  type WatchOverflow,
   watchGridText,
+  watchOverflow,
   watchScale,
 } from "../coreWatch";
 import type { ResolvedTheme } from "../appearance";
@@ -33,6 +35,21 @@ import "./coreWatch.css";
 
 const pageTheme = (): ResolvedTheme =>
   document.documentElement.dataset.theme === "light" ? "light" : "dark";
+
+/** The view's visible area for the drawing: inside its padding. */
+function innerSize(view: HTMLElement) {
+  const pad = getComputedStyle(view);
+  return {
+    width:
+      view.clientWidth -
+      parseFloat(pad.paddingLeft || "0") -
+      parseFloat(pad.paddingRight || "0"),
+    height:
+      view.clientHeight -
+      parseFloat(pad.paddingTop || "0") -
+      parseFloat(pad.paddingBottom || "0"),
+  };
+}
 
 function streamKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -98,6 +115,7 @@ export function CoreTerminalWatch({
   const [moved, setMoved] = useState<CoreGridMove | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
+  const [overflow, setOverflow] = useState<WatchOverflow | null>(null);
   const [drawn, setDrawn] = useState({ width: 0, height: 0 });
   const [attempt, setAttempt] = useState(0);
   const [canType, setCanType] = useState(true);
@@ -187,15 +205,7 @@ export function CoreTerminalWatch({
         hostRef.current?.querySelector<HTMLElement>(".xterm-screen");
       const view = viewRef.current;
       if (!view || !drawing) return null;
-      const pad = getComputedStyle(view);
-      const width =
-        view.clientWidth -
-        parseFloat(pad.paddingLeft || "0") -
-        parseFloat(pad.paddingRight || "0");
-      const height =
-        view.clientHeight -
-        parseFloat(pad.paddingTop || "0") -
-        parseFloat(pad.paddingBottom || "0");
+      const { width, height } = innerSize(view);
       if (
         width <= 0 ||
         height <= 0 ||
@@ -305,17 +315,25 @@ export function CoreTerminalWatch({
   }, [grid]);
 
   // Scale to the view: a rotation or a phone keyboard changes the view only.
+  // The grid line says whether the scaled drawing fits what is visible, so
+  // it never says "fits" while columns sit beyond the window's edge.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const fit = () => {
       // A hidden view keeps its scale and the size World holds.
       if (view.clientWidth <= 0 || view.clientHeight <= 0) return;
-      setScale(
-        watchScale(drawn, {
-          width: view.clientWidth,
-          height: view.clientHeight,
-        }),
+      const inner = innerSize(view);
+      const next = watchScale(drawn, {
+        width: view.clientWidth,
+        height: view.clientHeight,
+      });
+      setScale(next);
+      setOverflow(
+        watchOverflow(
+          { width: drawn.width * next, height: drawn.height * next },
+          inner,
+        ),
       );
       holdRef.current?.();
     };
@@ -376,11 +394,12 @@ export function CoreTerminalWatch({
       aria-label={`${title}'s terminal`}
       data-core-watch={target.address}
       data-held={held ? `${held.cols}x${held.rows}` : undefined}
+      data-overflow={overflow ?? undefined}
       onPointerDownCapture={() => claimPageKeys(sectionRef.current)}
     >
       <header className="core-watch-head">
         <small className="core-watch-grid" data-core-watch-grid>
-          {watchGridText(grid, moved, held)}
+          {watchGridText(grid, moved, held, overflow)}
         </small>
         {canType ? null : (
           <span

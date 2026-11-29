@@ -1,5 +1,5 @@
 import type { ValidationSelection } from "./validation-scope";
-import { VALIDATION_PROOF_PREFIX } from "./ci-validation-proof";
+import { validationProofLog } from "./ci-validation-proof";
 /** @internal */
 export type DeliveryResults = Record<
   | "scope"
@@ -77,10 +77,12 @@ if (import.meta.main) {
   console.info("Delivery checks passed");
   if (Bun.env.HERDR_CI_SELECTION)
     console.info(
-      VALIDATION_PROOF_PREFIX +
-        JSON.stringify({
-          mode: Bun.env.VALIDATION_MODE,
-          selection: JSON.parse(Bun.env.HERDR_CI_SELECTION),
-        }),
+      validationProofLog({
+        mode: Bun.env.VALIDATION_MODE!,
+        selection: JSON.parse(Bun.env.HERDR_CI_SELECTION),
+        ...(Bun.env.HERDR_CI_ORIGIN
+          ? { origin: JSON.parse(Bun.env.HERDR_CI_ORIGIN) }
+          : {}),
+      }),
     );
 }

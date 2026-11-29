@@ -22,6 +22,7 @@ import {
   type LocalModelKey,
 } from "./verification-model-reuse";
 import { modelContentKey } from "./verification-model-key";
+import { prepareModelInputs } from "./ci-model-inputs";
 import { verificationJobs } from "./ci-model-plan";
 import { runParallelVerification } from "./verification-parallel";
 
@@ -188,7 +189,7 @@ test("a local model key is CI's content key for that model's job", async () => {
   const local = await localModelKeys(root, files, [job.model], toolIdentity);
   const ci = await modelContentKey(
     root,
-    files,
+    prepareModelInputs(root, files),
     job.model,
     job.part,
     toolIdentity,
