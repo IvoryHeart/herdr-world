@@ -127,3 +127,61 @@ test("first adoption cannot bless a newly introduced native scheduler", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a stack imports main's clock adoption without blessing child growth", () => {
+  const root = mkdtempSync(join(tmpdir(), "clock-stack-adoption-"));
+  const path = "web/src/legacy.ts";
+  const adopted = "export const read = Date.now(); setTimeout(work, 10);";
+  try {
+    mkdirSync(join(root, "web/src"), { recursive: true });
+    mkdirSync(join(root, "scripts"));
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", ...args], { cwd: root });
+      expect(result.exitCode).toBe(0);
+      return result.stdout.toString().trim();
+    };
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "Example");
+    git("config", "user.email", "example@example.invalid");
+    writeFileSync(join(root, path), "export const read = Date.now();");
+    git("add", ".");
+    git("commit", "-qm", "before adoption");
+    const base = git("rev-parse", "HEAD");
+    git("branch", "stack");
+    writeFileSync(join(root, path), adopted);
+    const files = new Map([[path, adopted]]);
+    writeFileSync(
+      join(root, "scripts/clock-ports-allowlist.json"),
+      JSON.stringify({ version: 1, files: clockEntries(files) }),
+    );
+    git("add", ".");
+    git("commit", "-qm", "reviewed clock adoption");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "stack");
+    git("merge", "-q", "--no-ff", "--no-edit", "main");
+    expect(checkClockPorts(root, files, false, base)).toEqual([]);
+    const grown = new Map([[path, adopted + " setTimeout(work, 20);"]]);
+    writeFileSync(
+      join(root, "scripts/clock-ports-allowlist.json"),
+      JSON.stringify({ version: 1, files: clockEntries(grown) }),
+    );
+    expect(checkClockPorts(root, grown, false, base).join(" ")).toContain(
+      "only shrink",
+    );
+    // A newer adoption snapshot on unmerged main grants no extra allowance.
+    git("checkout", "-q", "main");
+    writeFileSync(join(root, path), grown.get(path)!);
+    git("commit", "-qam", "later main clock growth");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "stack");
+    writeFileSync(
+      join(root, "scripts/clock-ports-allowlist.json"),
+      JSON.stringify({ version: 1, files: clockEntries(grown) }),
+    );
+    expect(checkClockPorts(root, grown, false, base).join(" ")).toContain(
+      "only shrink",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

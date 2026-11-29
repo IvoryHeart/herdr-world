@@ -1,3 +1,4 @@
+import type { Scheduler } from "./clock";
 import { createWorldCliService } from "../world/world-cli-service";
 import { coreAgentWrites } from "../herdr-core/agent-writes";
 import { resolveCoreExecutable } from "../herdr-core/host";
@@ -16,6 +17,7 @@ function composeAgentCommands(deps: {
     "has" | "readyRuntimeLease"
   >;
   core(): CoreRpcServices;
+  scheduler?: Scheduler;
   snapshots(): {
     snapshot(params: Record<string, never>): Promise<WorldSnapshotResult>;
   } | null;
@@ -42,14 +44,19 @@ function composeAgentCommands(deps: {
             get operations() {
               return {
                 ...core.hostRuntime(lease).operations,
-                ...coreAgentWrites(lease, {
-                  topology: core.topology,
-                  resolveExecutable: (kind) => {
-                    const host = core.host(id);
-                    if (!host) throw new Error("World cannot reach that host");
-                    return resolveCoreExecutable(host, kind);
+                ...coreAgentWrites(
+                  lease,
+                  {
+                    topology: core.topology,
+                    resolveExecutable: (kind) => {
+                      const host = core.host(id);
+                      if (!host)
+                        throw new Error("World cannot reach that host");
+                      return resolveCoreExecutable(host, kind);
+                    },
                   },
-                }),
+                  deps.scheduler,
+                ),
               };
             },
             version: lease.runtime.core.version,
@@ -79,6 +86,7 @@ export function composeAgentWorldCli(
     agents: composeAgentCommands({
       connections: deps.connections,
       core,
+      scheduler: deps.scheduler,
       snapshots: deps.snapshots,
     }),
   });

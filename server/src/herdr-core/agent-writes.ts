@@ -1,3 +1,4 @@
+import { systemScheduler, type Scheduler } from "../service/clock";
 import type { RuntimeAgentWrites } from "../adapters/runtime-ports";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "./runtime";
@@ -9,6 +10,7 @@ import { launchCore, type CoreLaunchDeps } from "./operations";
 export function coreAgentWrites(
   lease: ReadyRuntimeLease<CoreConnectionRuntime>,
   launch: CoreLaunchDeps,
+  scheduler: Scheduler = systemScheduler,
 ): RuntimeAgentWrites {
   return {
     async sendAgent({ target, text, recipient }, options) {
@@ -96,7 +98,7 @@ export function coreAgentWrites(
           if (finished) return;
           finished = true;
           stop();
-          clearTimeout(timer);
+          timer.cancel();
           signal.removeEventListener("abort", check);
           options?.signal?.removeEventListener("abort", check);
           const record = lease.runtime.core.terminal(request.target);
@@ -126,7 +128,7 @@ export function coreAgentWrites(
             finish(error);
           }
         };
-        const timer = setTimeout(() => {
+        const timer = scheduler.schedule(() => {
           try {
             fence.check("publication", "program");
             finish(undefined, true);

@@ -1,3 +1,4 @@
+import { ManualClock } from "../../../scripts/testing/manual-clock";
 import { afterEach, expect, test } from "bun:test";
 import { coreWorld } from "./testing/core-world";
 import { createCoreRoom } from "./operations";
@@ -32,13 +33,18 @@ async function fixture() {
     readSettings: async () => defaultGuiSettings(),
   });
   cleanup.push(async () => host.retire());
-  const writes = coreAgentWrites(lease, {
-    topology: world.topology,
-    resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
-  });
+  const clock = new ManualClock();
+  const writes = coreAgentWrites(
+    lease,
+    {
+      topology: world.topology,
+      resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+    },
+    clock,
+  );
   const row = (await host.operations.listAgents()).agents![0]!;
   const recipient = String(row.core_recipient);
-  return { world, lease, host, writes, address, recipient };
+  return { world, lease, host, writes, address, recipient, clock };
 }
 
 test("core agent sends use one fenced native send, never routing or forced input", async () => {
@@ -137,16 +143,19 @@ test("core wait observes native status events with no repeated reads and release
   });
   f.world.fake.status(f.address, "done");
   expect(await done).toEqual({ status: "done" });
+  expect(f.clock.pending).toBe(0);
   expect(f.world.fake.calls.slice(before)).toEqual([]);
   f.world.fake.status(f.address, "working");
   await f.world.synchronize();
-  expect(
-    await f.writes.waitAgent({
-      target: f.address,
-      until: "idle",
-      timeout_ms: 10,
-    }),
-  ).toMatchObject({ timed_out: true });
+  const timed = f.writes.waitAgent({
+    target: f.address,
+    until: "idle",
+    timeout_ms: 10,
+  });
+  expect(f.clock.pending).toBe(1);
+  f.clock.advance(10);
+  expect(await timed).toMatchObject({ timed_out: true });
+  expect(f.clock.pending).toBe(0);
   const pending = f.writes.waitAgent({
     target: f.address,
     until: "done",
@@ -155,6 +164,7 @@ test("core wait observes native status events with no repeated reads and release
   pending.catch(() => {});
   await f.world.service.disconnect("box");
   await expect(pending).rejects.toThrow();
+  expect(f.clock.pending).toBe(0);
 });
 
 test("core output wait calls only typed native terminal.wait with timeout in seconds", async () => {

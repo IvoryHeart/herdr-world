@@ -66,6 +66,8 @@ no live runtime or World server is needed for these focused checks.
   done is exact native done. TUI uses native state/output waits; core status uses its
   ordered event subscription, output uses typed terminal.wait. Timeouts default to 180s,
   accept positive fractions through 86400s and return exit 5. Every subscription cleans up.
+  Core status wait deadlines use World's injected scheduler; fixture time drives timeout
+  and cleanup without sleeping.
 
 ## Write verification assessment
 

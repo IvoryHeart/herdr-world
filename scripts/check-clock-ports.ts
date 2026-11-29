@@ -203,9 +203,21 @@ export function checkClockPorts(
     .files as Entries;
   let base: Entries | undefined;
   if (baseRef) {
-    const old = Bun.spawnSync(["git", "show", `${baseRef}:${ALLOWLIST}`], {
+    let old = Bun.spawnSync(["git", "show", `${baseRef}:${ALLOWLIST}`], {
       cwd: root,
     });
+    if (old.exitCode !== 0) {
+      // A stack predating adoption may have imported the reviewed snapshot
+      // from main. Pin it to the main ancestor actually merged into HEAD.
+      const main = Bun.spawnSync(["git", "merge-base", "HEAD", "origin/main"], {
+        cwd: root,
+      });
+      if (main.exitCode === 0)
+        old = Bun.spawnSync(
+          ["git", "show", `${main.stdout.toString().trim()}:${ALLOWLIST}`],
+          { cwd: root },
+        );
+    }
     if (old.exitCode === 0) base = JSON.parse(old.stdout.toString()).files;
     else {
       // First adoption may list only uses already present at the immutable base.
