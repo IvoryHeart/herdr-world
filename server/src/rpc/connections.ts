@@ -110,7 +110,11 @@ async function dispatchConnectionsRpc(
                           ? fixture.turn()
                           : action === "unread" || action === "pin"
                             ? fixture.otherApp(action)
-                            : fixture.status();
+                            : action === "rename-space"
+                              ? fixture.editLayout("rename")
+                              : action === "move-scout"
+                                ? fixture.editLayout("move")
+                                : fixture.status();
       } else {
         throw new Error(`unknown bridge-global method: ${method}`);
       }

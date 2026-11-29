@@ -160,6 +160,7 @@ export function listen(deps: ListenerDeps) {
     handlePinLogin,
     handleLogout,
     loginPage,
+    sessionCookieRefresh,
     bearerAuth,
   } = deps.auth;
   const { handleUpdateCheck, handleUpdateInstall } = deps.update;
@@ -386,7 +387,7 @@ export function listen(deps: ListenerDeps) {
       return handleLogin(req, clientIp);
     }
     if (url.pathname === "/login") {
-      return loginPage();
+      return loginPage(req);
     }
     // The login page's logo and favicon must also work before login.
     if (url.pathname === "/herdr-world-icon-192.png") {
@@ -445,8 +446,8 @@ export function listen(deps: ListenerDeps) {
       // Sibling World instances on this machine: their own per-run token.
       return worldCli.peerHttp(req, server.requestIP(req)?.address);
     if (url.pathname === WORLD_CLI_PATH) {
-      // `ask --wait` holds a call for up to 20 s; Bun's default idle
-      // timeout (10 s) would cut it.
+      // Agent waits use runtime-owned deadlines, potentially longer than Bun's
+      // idle timeout. Each command owner bounds its own held operation.
       server.timeout(req, WORLD_CLI_IDLE_TIMEOUT_SECONDS);
       return worldCli.http(
         req,
@@ -460,7 +461,7 @@ export function listen(deps: ListenerDeps) {
     if (!isAuthed(req)) {
       const accept = req.headers.get("accept") ?? "";
       if (req.method === "GET" && accept.includes("text/html")) {
-        return unauthenticatedLoginRedirect();
+        return unauthenticatedLoginRedirect(req);
       }
       return new Response("unauthorized", { status: 401 });
     }
@@ -548,11 +549,16 @@ export function listen(deps: ListenerDeps) {
       return handleConnectionHttpRequest(connectionRoute, url, req);
     }
     // Everything else: serve the built frontend (embedded or on-disk).
-    return serveStatic(
+    const page = await serveStatic(
       req,
       config.publicDir,
       (await settings.read()).title_suffix,
     );
+    // A page load keeps this World's session cookie current (#1250).
+    if (req.headers.get("accept")?.includes("text/html"))
+      for (const [name, value] of sessionCookieRefresh(req))
+        page.headers.append(name, value);
+    return page;
   }
 
   return Bun.serve<ListenerSocketData>({

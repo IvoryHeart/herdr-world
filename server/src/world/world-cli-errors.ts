@@ -1,4 +1,6 @@
 export type CliErrorCode =
+  | "uncertain"
+  | "timeout"
   | "usage"
   | "refused"
   | "question_cap"

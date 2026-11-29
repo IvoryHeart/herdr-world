@@ -66,6 +66,12 @@ export interface Workspace {
    * evidence (herdr-core's unnamed app spaces). Never written back.
    */
   label_derived_from?: "folder" | "tab" | "agent";
+  /**
+   * Why the room can't be renamed or closed from World now (herdr-core's
+   * shared app layout and folder rooms); absent when it can.
+   */
+  rename_refusal?: string;
+  close_refusal?: string;
 }
 
 export interface Tab {
@@ -108,6 +114,11 @@ export interface Pane {
   /** Runtime-provided labels for known semantic agent states. */
   state_labels?: Record<string, string>;
   agent_status: string;
+  /**
+   * The terminal's own name from its runtime (a herdr-core terminal's name),
+   * labelling a plain terminal in every view. Herdr TUI panes give none.
+   */
+  label?: string;
   /** Present only on herdr-core terminals (watched and typed into through world.core.*). */
   runtime?: "herdr-core";
   /** Opaque binding to the addressed core program and foreground. */

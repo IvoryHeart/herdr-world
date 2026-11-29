@@ -80,6 +80,18 @@ Inspector, gestures and runtime effects retain their existing tests. The isolate
 canvas does not publish Library hosts, so it shows no Library sign; supported-host
 signs and unsupported-host absence are covered by the Library tests.
 
+The phone, portrait and linux-half viewports and the seven phone weather scenes
+render a narrow Town. Since
+[#1351](https://github.com/IvoryHeart/herdr-world/issues/1351) a narrow Town
+stands the Library, Observatory, Post Office, Shipyard and Warehouse as buildings
+with their full signs, instead of folding them into small signs on the Town
+center's wings and a one-line Post Office sign. Their references were redrawn for
+that change: in CI run
+[45367851102](https://github.com/IvoryHeart/herdr-world/actions/runs/45367851102)
+16,085 phone, 53,222 portrait, 46,470 linux-half and 15,885–27,543 pixels per
+phone weather scene differed from the folded references. The wide references
+(linux-wide, mac-laptop and the laptop weather scenes) are unchanged.
+
 The fixture fixes its random seed, wall clock, 16 ms frame clock, dark theme,
 100% interface scale and DPR 1. Motion stays enabled. Fonts load before layout;
 WebGL initializes before mounting, then the production scene runs for 6,000 ms of
@@ -117,10 +129,19 @@ The fixture now holds the overlay unpainted (`visibility: hidden !important`)
 while the scene settles; it still mounts, lays out and runs every production
 step. At the checkpoint the fixture removes the hold and waits two real
 animation frames, so Chrome creates the overlay's layers once, at the final
-transform (`web/src/world/testing/town-golden/overlayHold.ts`). Stored goldens
-are unchanged: they already show the overlay at its final transform. A local
-batch of four concurrent runners on four cores with a CPU competitor matched all
-380 captures exactly, and the production visual negative control passed.
+transform (`web/src/world/testing/town-golden/overlayHold.ts`). The cold-pan fix
+in `townWorldTransform.ts` retains that layer with a 3D translation from the
+first paint, preventing missing overlay tiles when a gesture starts. This also
+changes Chrome's rasterization of the Shipyard signs at the laptop and wide
+viewports and the Post Office sign at phone and linux-half sizes, including the
+seven phone weather scenes. All eighteen affected references include that
+intentional change; the portrait reference is unchanged. The first refresh
+missed the nine Post Office references, producing sign-only mismatches in
+[CI run 45912538489](https://github.com/IvoryHeart/herdr-world/actions/runs/45912538489).
+Restoring the 2D translation matches those old Post Office references, confirming
+the cause; the production 3D translation matches the updated references. Keep
+the production transform in the fixture so the report continues to detect
+changes to those signs.
 
 Install the pinned browser using the existing [development guidance](development.md#verification),
 then run through the browser queue:

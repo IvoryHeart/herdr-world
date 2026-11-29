@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtime";
+import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
 import { CoreMirror } from "../../../server/src/herdr-core/mirror";
 import {
+  CORE_ROOM_REFUSALS,
   CoreFirstSight,
   coreRuntimeReader,
 } from "../../../server/src/herdr-core/topology";
@@ -29,7 +31,6 @@ import {
   worldIntentViews,
   worldNodeOpenView,
 } from "./worldInspectorSelection";
-import { CORE_APP_SPACE_REASON } from "./coreRooms";
 import { worldSwitchTargets } from "./worldSwitchTargets";
 import {
   chatOpeningPane,
@@ -42,11 +43,34 @@ import {
  * runtimes, the browser's runtime store, then World objects.
  */
 
-const placed = {
-  "herdr.space": "s1",
-  "herdr.tab": "c1",
-  where: "web / review",
-};
+// Placement is Herdr's shared app layout (`herdr-app`), never labels: one
+// space "web" whose tab "review" splits four terminals, as the app saves it.
+const appLayout = parseAppLayout(
+  {
+    spaces: [
+      {
+        id: "s1",
+        name: "web",
+        folder: "/srv/example/web",
+        tabs: [
+          {
+            id: "c1",
+            name: "review",
+            root: {
+              type: "row",
+              children: ["t1", "t2", "t3", "t4"].map((terminal) => ({
+                type: "block",
+                content: { terminal },
+              })),
+            },
+          },
+        ],
+      },
+    ],
+  },
+  1,
+);
+const placed = {};
 const coreTerminals = [
   {
     address: "t1",
@@ -179,6 +203,7 @@ async function connectionsOf(coreStale = false, records = coreTerminals) {
       actionable: true,
       coreName: () => "example-host",
       firstSight: sight,
+      app: () => (appLayout.kind === "present" ? appLayout.layout : null),
     }),
   };
   const registry = worldRuntimeRegistry(
@@ -344,20 +369,30 @@ describe("core agents in World's views", () => {
       close: false,
       core: true,
       worktrees: true,
-      manageReason: CORE_APP_SPACE_REASON,
+      manageReason: CORE_ROOM_REFUSALS.space,
     });
+    expect(space.label).toBe("web");
     expect(
       officeCreationActionState(actions.createSeat, null, actions.viewOnly),
     ).toEqual({ visible: true, enabled: true, reason: null });
-    // World's own rooms of a core, and its main room, are World's to manage.
-    for (const nativeId of ["hc:room:r0123456789ab", "hc:unplaced"])
-      expect(spaceRoomActionCapabilities({ ...space, nativeId })).toEqual({
-        createSeat: true,
-        rename: true,
-        close: true,
-        core: true,
-        worktrees: true,
-      });
+    // A folder's room closes in World; its name is its folder's.
+    expect(
+      spaceRoomActionCapabilities({
+        ...space,
+        workspace: {
+          ...space.workspace,
+          rename_refusal: CORE_ROOM_REFUSALS.folder,
+          close_refusal: undefined,
+        },
+      }),
+    ).toEqual({
+      createSeat: true,
+      rename: false,
+      close: true,
+      core: true,
+      worktrees: true,
+      manageReason: CORE_ROOM_REFUSALS.folder,
+    });
     // A stale core room is history: nothing starts or ends there.
     expect(spaceRoomActionCapabilities(space, true)).toEqual({
       createSeat: false,

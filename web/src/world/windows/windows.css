@@ -8,9 +8,15 @@
   overflow: hidden;
   pointer-events: none;
 }
-.world-window-layer {
+.world-window-bounds {
   position: absolute;
   inset: 8px;
+  pointer-events: none;
+  z-index: 30;
+}
+.world-window-layer {
+  position: absolute;
+  inset: 0;
   overflow: auto;
   isolation: isolate;
   pointer-events: none;
@@ -496,12 +502,7 @@
 .is-town-skin .workspace-inspector-location {
   font-size: 12px;
 }
-.is-town-skin
-  :is(
-    .world-window-back,
-    .world-window-controls > button,
-    .workspace-inspector-tabs-more
-  ) {
+.is-town-skin :is(.world-window-back, .world-window-controls > button) {
   min-width: 40px;
   min-height: 40px;
   border: 2px solid var(--town-edge);
@@ -640,7 +641,7 @@
   border-radius: inherit;
 }
 :where(html[data-layout="mobile"]) {
-  .world-window-layer {
+  .world-window-bounds {
     inset: 0;
   }
   .world-managed-window {

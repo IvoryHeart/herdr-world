@@ -28,11 +28,14 @@
     "server/src/world/agent-commands.test.ts",
     "server/src/cli/world-agents.test.ts",
     "server/src/herdr-core/agent-cli.test.ts",
-    "server/src/service/host-connections.test.ts"
+    "server/src/service/host-connections.test.ts",
+    "server/src/world/agent-command-writes.test.ts",
+    "server/src/adapters/herdr-agent-writes.test.ts",
+    "server/src/herdr-core/agent-writes.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/549",
   "technique": "direct-exhaustive-policy",
-  "assessment": "Finite verb × actor baseline, all existing CLI commands through both actor paths against pre-registry outcomes, browser call inventory and actual service/dispatcher controls",
+  "assessment": "Finite verb \u00d7 actor baseline, all existing CLI commands through both actor paths against pre-registry outcomes, browser call inventory and actual service/dispatcher controls",
   "status": "alternative-evidence",
   "remaining": "Separate resource and assistant action catalogs retain their current owners. Fresh service-issued browser confirmation challenges and observation-linked command tracking require later browser/effect integration; no grant API, retry queue or new workflow authoring is introduced.",
   "requiredChecks": [
@@ -62,12 +65,15 @@
       "server/src/world/agent-commands.test.ts",
       "server/src/cli/world-agents.test.ts",
       "server/src/herdr-core/agent-cli.test.ts",
-      "server/src/service/host-connections.test.ts"
+      "server/src/service/host-connections.test.ts",
+      "server/src/world/agent-command-writes.test.ts",
+      "server/src/adapters/herdr-agent-writes.test.ts",
+      "server/src/herdr-core/agent-writes.test.ts"
     ],
     "checks": ["bun run test server/src/verbs/"],
     "review": "Merged protocol design is not implementation acceptance. Independent PR review and selected CI remain required."
   },
-  "evidenceDecision": "P4 is finite and directly exhaustive; native runtime and storage ordering retain their existing model/consumer obligations. Mutation controls establish sensitivity of every new test, not full domain-validation or observation-delivery proof. Feature composition exhausts all three-node input orders and directly checks invalid graphs, exact handler/declaration parity and awaited reverse-phase teardown. Production dispatch refuses an unregistered feature handler before routing and retains presence replies and socket authority; the hand-recorded inventory and actor baseline remains unchanged. Memory registration checks all six RPC handlers against the same typed CLI service, independent service instances, unchanged error replies and disconnected-caller fences; the existing routing consumers cover exact TUI/core ownership and acknowledgements. These synchronous graph rules and wiring moves add no independent runtime or storage writer, so direct finite checks suffice without a new Quint model. Runtime-neutral agent reads add the declared runtime/agent list rows and verified-only screen row. The finite actor matrix and original-generation retirement schedules in agent-commands.test.ts cover the new read-only consumer; native core screen fidelity is checked through the real framed fake-core host port. No writer, retry or recovery state is added, so existing lease/core models and direct consumer schedules suffice without a new Quint state machine.",
+  "evidenceDecision": "P4 is finite and directly exhaustive; native runtime and storage ordering retain their existing model/consumer obligations. Mutation controls establish sensitivity of every new test, not full domain-validation or observation-delivery proof. Feature composition exhausts all three-node input orders and directly checks invalid graphs, exact handler/declaration parity and awaited reverse-phase teardown. Production dispatch refuses an unregistered feature handler before routing and retains presence replies and socket authority; the hand-recorded inventory and actor baseline remains unchanged. Memory registration checks all six RPC handlers against the same typed CLI service, independent service instances, unchanged error replies and disconnected-caller fences; the existing routing consumers cover exact TUI/core ownership and acknowledgements. These synchronous graph rules and wiring moves add no independent runtime or storage writer, so direct finite checks suffice without a new Quint model. Runtime-neutral agent reads add the declared runtime/agent list rows and verified-only screen row. The finite actor matrix and original-generation retirement schedules in agent-commands.test.ts cover the new read-only consumer; native core screen fidelity is checked through the real framed fake-core host port. No writer, retry or recovery state is added, so existing lease/core models and direct consumer schedules suffice without a new Quint state machine. Agent CLI steering adds single-attempt opaque send/start and runtime-owned waits. agent-command-writes.test.ts exhausts connection retirement and authority revocation at every orchestration suspension boundary for each write: snapshot, lease capture, list dispatch/reply, history admission, native dispatch/reply and parent stamping. Lost-reply controls prove no replay. Shared World history and cross-connection spawn consumers assert caller attribution and identical Town/Board relation inputs. Framed fake-core and typed TUI-port tests cover native single sends, blocked and changed recipients, timeout/event cleanup, task argv, no-focus and forbidden forwarding. No new retry transition, queue or storage owner is introduced; existing runtime/core models plus these finite exhaustive consumer schedules cover the new ordering. Real installed-harness readiness and unusual TUI shell prompts remain platform evidence limits; the full verification gate is required for changed model-owned runtime/launch paths.",
   "supplementalContracts": [
     {
       "requirement": "openspec/specs/bridge-access/spec.md",
@@ -85,13 +91,20 @@
       "owners": [
         "server/src/world/agent-commands.ts",
         "server/src/cli/world-agents.ts",
-        "server/src/service/agent-commands.ts"
+        "server/src/service/agent-commands.ts",
+        "server/src/world/agent-command-writes.ts",
+        "server/src/world/agent-cli-context.ts",
+        "server/src/adapters/herdr-agent-writes.ts",
+        "server/src/herdr-core/agent-writes.ts"
       ],
       "tests": [
         "server/src/world/agent-commands.test.ts",
         "server/src/cli/world-agents.test.ts",
         "server/src/herdr-core/agent-cli.test.ts",
-        "server/src/service/host-connections.test.ts"
+        "server/src/service/host-connections.test.ts",
+        "server/src/world/agent-command-writes.test.ts",
+        "server/src/adapters/herdr-agent-writes.test.ts",
+        "server/src/herdr-core/agent-writes.test.ts"
       ]
     }
   ],

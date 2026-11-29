@@ -1,3 +1,7 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,11 +19,10 @@ const chrome =
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined);
 
-// FeatureHosts.browser.tsx: the "dialogs" feature slot still opens and
-// closes Apartments and the Memory Library. One desktop viewport: the
-// dialogs' own layouts have their own suites.
+// FeatureHosts.browser.tsx: dialogs and editors retain opening, closing and
+// profile launch handoff. Their own layouts have separate suites.
 test.skipIf(!chrome)(
-  "the dialogs feature slot opens Apartments and the Memory Library",
+  "the feature slots open Apartments, the Memory Library and agent profiles",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "feature-hosts-"));
     const { assets } = await buildWorldBrowserBundle("FeatureHosts", dir);
@@ -42,9 +45,9 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let child: TestBrowser | undefined;
     try {
-      child = Bun.spawn(
+      child = await launchTestBrowser(
         [
           chrome!,
           "--headless=new",
@@ -57,6 +60,7 @@ test.skipIf(!chrome)(
         ],
         { stdout: "ignore", stderr: "ignore" },
       );
+      await child.start();
       expect(
         await withBrowserDeadline(result.promise, "feature hosts", 45_000),
       ).toEqual([]);

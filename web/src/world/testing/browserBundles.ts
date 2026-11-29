@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { assetUrlImports, rawSvgImports } from "./assetUrlImports";
+import { sharedBrowserBuild } from "./sharedBrowserBuild";
 
 // Entry names are checked against the source files at runtime.
 export type WorldBrowserEntry = string;
@@ -40,13 +40,16 @@ export async function buildWorldBrowserBundle(
   entry: WorldBrowserEntry,
   root: string,
   source = join(import.meta.dir, ".."),
+  options: { production?: boolean } = {},
 ): Promise<WorldBrowserBundle> {
   const directory = await entryDirectory(entry, root, source);
-  const build = await Bun.build({
+  const build = await sharedBrowserBuild(import.meta.path, {
     entrypoints: [join(source, `${entry}.browser.tsx`)],
     outdir: directory,
     target: "browser",
-    plugins: [assetUrlImports, rawSvgImports],
+    ...(options.production
+      ? { define: { "process.env.NODE_ENV": '"production"' } }
+      : {}),
   });
   if (!build.success) throw new Error(build.logs.join("\n"));
   const assets = new Map<string, Blob>();

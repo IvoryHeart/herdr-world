@@ -18,6 +18,7 @@ import {
   runtimeDataRoot,
 } from "./service-context";
 import { WORLD_SKILL } from "./world-skill";
+import { lsHuman, type LsResult } from "./world-ls";
 import { GROUP_ACTIONS, groupHuman, parseGroupArgs } from "./world-groups";
 import { MEMORY_ACTIONS } from "../../../shared/memory";
 import { MEMORY_HELP, parseMemoryArgs } from "./memory";
@@ -27,6 +28,7 @@ import { readFileSync } from "node:fs";
 import { parseAnalyticsQuery } from "../usage/analytics";
 import { usageAnalyticsFixture } from "../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../shared/usageAnalytics";
+import { askQuestionHint } from "../../../shared/askCommands";
 
 const USAGE_HELP = `Usage: herdr-world usage [--window today|7d] [--group-by agent|project|room|day|run]
   [--connection ID --generation N] [--pane ID] [--room ID] [--project ID] [--json]
@@ -64,6 +66,8 @@ const CODE_EXIT: Record<string, number> = {
   question_cap: WORLD_EXIT.refused,
   not_found: WORLD_EXIT.not_found,
   unavailable: WORLD_EXIT.failure,
+  timeout: WORLD_EXIT.timeout,
+  uncertain: WORLD_EXIT.failure,
   not_delivered: WORLD_EXIT.not_delivered,
 };
 
@@ -73,8 +77,8 @@ type Reply = {
   error?: string;
   actor?: { label: string; verified: boolean };
   result?: unknown;
-  /** `ask` only: whether World recorded the question. */
-  recorded?: boolean;
+  /** `ask` only: true/false are confirmed; null means the reply was lost. */
+  recorded?: boolean | null;
   retrying?: boolean;
   /**
    * `ask` only: what Herdr's alert to the owner reported; null when none was
@@ -142,7 +146,11 @@ function alertOwner(
   alert: OwnerAlert,
 ): Reply {
   if (reply.ok || reply.recorded === true) return reply;
-  if (reply.code === "usage" || reply.code === "question_cap")
+  if (
+    reply.code === "usage" ||
+    reply.code === "question_cap" ||
+    reply.code === "refused"
+  )
     return { ...reply, recorded: false, notified: null };
   const who =
     reply.actor?.label ??
@@ -160,7 +168,7 @@ function alertOwner(
   return {
     ...reply,
     code: "unavailable",
-    recorded: false,
+    recorded: reply.recorded === false ? false : null,
     notified,
     error: `World did not confirm recording the question: ${reply.error ?? "failed"}; ${notified.shown ? "the owner was alerted through Herdr" : `Herdr alert also failed: ${notified.reason}`}`,
   };
@@ -222,6 +230,7 @@ export function httpTransport(
         ok: false,
         code: "unavailable",
         error: (error as Error).message,
+        ...(command === "ask" ? { recorded: false } : {}),
       };
     }
     const { url, token, secretPath } = endpoint;
@@ -249,13 +258,23 @@ export function httpTransport(
         }),
         // The service is on this machine; its certificate is often self-signed.
         tls: { rejectUnauthorized: false },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(
+          command === "agent wait"
+            ? Number(params.timeout_ms ?? 180_000) + 15_000
+            : command === "agent start"
+              ? 90_000
+              : 60_000,
+        ),
       });
     } catch (error) {
       return {
         ok: false,
-        code: "unavailable",
-        error: `World service not reachable at ${where}: ${(error as Error).message}`,
+        code:
+          command === "agent send" || command === "agent start"
+            ? "uncertain"
+            : "unavailable",
+        error: `${command === "agent send" || command === "agent start" ? "Outcome uncertain; read the target or list the room before sending or starting again. " : ""}World service not reachable at ${where}: ${(error as Error).message}`,
+        ...(command === "ask" ? { recorded: null } : {}),
       };
     }
     try {
@@ -267,8 +286,12 @@ export function httpTransport(
     } catch {
       return {
         ok: false,
-        code: "unavailable",
-        error: `World service at ${where} answered ${response.status} without JSON`,
+        code:
+          command === "agent send" || command === "agent start"
+            ? "uncertain"
+            : "unavailable",
+        error: `${command === "agent send" || command === "agent start" ? "Outcome uncertain; read before repeating. " : ""}World service at ${where} answered ${response.status} without JSON`,
+        ...(command === "ask" ? { recorded: null } : {}),
       };
     }
   };
@@ -518,6 +541,14 @@ export function parseWorldArgs(
       };
     }
     case "ask": {
+      if (sub === "ls") {
+        const { values } = parsed(rest, {}, 0);
+        return { command: "ask ls", params: {}, json: values.json as boolean };
+      }
+      if (args.length === 1) {
+        const hint = askQuestionHint(sub!);
+        if (hint) throw new UsageError(hint);
+      }
       if (sub === "get" || sub === "answer" || sub === "withdraw") {
         const { values, positionals } = parsed(
           rest,
@@ -535,7 +566,12 @@ export function parseWorldArgs(
           params: {
             ...(values.key
               ? { key: values.key }
-              : { id: need(positionals[0], "question ID") }),
+              : {
+                  id: need(
+                    positionals[0],
+                    `question ID; ${askQuestionHint(sub)}`,
+                  ),
+                }),
             ...(sub === "answer"
               ? { answer: need(positionals[1], "answer") }
               : {
@@ -557,10 +593,13 @@ export function parseWorldArgs(
         },
         1,
       );
+      const question = need(positionals[0], "question");
+      const hint = askQuestionHint(question);
+      if (hint) throw new UsageError(hint);
       return {
         command: "ask",
         params: {
-          question: need(positionals[0], "question"),
+          question,
           ...(values.key ? { key: values.key } : {}),
           options: values.options
             ? String(values.options)
@@ -643,34 +682,8 @@ function human(command: string, reply: Reply): string {
   if (Array.isArray(result))
     return result.map((entry) => JSON.stringify(entry)).join("\n") || "(none)";
   const entry = (result ?? {}) as Record<string, unknown>;
-  if (command === "ls" && Array.isArray(entry.hosts)) {
-    return entry.hosts
-      .map((host) => {
-        const runtimeLines = host.runtimes.flatMap(
-          (runtime: {
-            kind: string;
-            version: string | null;
-            state: string;
-            workspaces?: { label?: string; workspace_id: string }[];
-          }) => [
-            `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
-            ...(runtime.workspaces ?? []).map(
-              (room) => `    ${room.label ?? room.workspace_id}`,
-            ),
-          ],
-        );
-        return [
-          `${host.label} — ${host.state}`,
-          ...runtimeLines,
-          ...(host.state === "empty"
-            ? [
-                `  No runtime installed. Install ${host.installable_runtimes.map((runtime: { label: string }) => runtime.label).join(" or ")}.`,
-              ]
-            : []),
-        ].join("\n");
-      })
-      .join("\n");
-  }
+  if (command === "ls" && Array.isArray(entry.hosts))
+    return lsHuman(entry as unknown as LsResult);
   if (command.startsWith("ask")) {
     const answer = entry.answer as { text?: string } | undefined;
     if (command === "ask withdraw" || entry.withdrawn)
@@ -694,7 +707,7 @@ export async function runWorldCommand(
   isTty = Boolean(process.stdout.isTTY),
   alert: OwnerAlert = herdrAlert(context),
 ): Promise<number> {
-  if (wantsHelp(args)) {
+  if (wantsHelp(args) && !(word === "ask" && args[0] === "help")) {
     context.log(
       word === "usage"
         ? USAGE_HELP
@@ -728,7 +741,9 @@ export async function runWorldCommand(
     if (String(params.markdown).length > 48_000)
       throw new UsageError("Pod import is limited to 48000 characters");
   }
-  const asJson = json === true || (!isTty && command !== "agent read");
+  const asJson =
+    json === true ||
+    (!isTty && !["agent read", "agent start"].includes(command));
   const wait = params.wait === true;
   const timeoutMs = Math.max(0, Number(params.timeout) || 0) * 1000;
   delete params.wait;
@@ -876,8 +891,8 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   },
   {
     name: "agent",
-    summary: "agents: list and read agents on any World runtime",
-    actions: ["ls", "read"],
+    summary: "agents: list, read, send, wait and start through World",
+    actions: ["ls", "read", "send", "wait", "start"],
   },
   {
     name: "usage",
@@ -916,8 +931,8 @@ const WORDS: { name: string; summary: string; actions?: string[] }[] = [
   },
   {
     name: "ask",
-    summary: "agents: ask the owner a question in World",
-    actions: ["get", "answer"],
+    summary: "agents: ask the owner or list your questions in World",
+    actions: ["ls", "get", "answer", "withdraw"],
   },
   { name: "result", summary: "agents: report a task result", actions: ["ls"] },
   {

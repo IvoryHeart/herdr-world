@@ -1,3 +1,4 @@
+import { handleAgentMoveRpc } from "./agent-move";
 import { handleBoardElementsRpc } from "./board-elements";
 import { featureMethods } from "../features/catalog";
 import { planBoardPatch } from "../world/board-plan";
@@ -7,14 +8,11 @@ import {
   legacyAppearanceObservations,
   legacyAppearanceObservationOps,
 } from "../world/appearance-observation";
-import { handleAppearanceRpc } from "./appearance";
-import { handleDeskRpc } from "./desk";
 import { handleCoreWatchRpc } from "./core-watch";
 import { handleBinRpc } from "./bin";
 import { handleCoreRpc } from "./core";
 import { handleFloatRpc } from "./float";
 import { handleIdeRpc } from "./ide";
-import { handleWorldIntegrationRpc } from "./integration";
 import { handleCoreSharedRpc } from "./core-shared";
 import { profileWrite } from "../agent/profile-store";
 import { recordSpawnClaims } from "../world/relations";
@@ -22,6 +20,9 @@ import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
 import { sendWorldSnapshotReply } from "../bridge/world-snapshot-reply";
 import { BoardConflictError, clientBoardOps } from "../world/board-store";
 import type { BridgeRpcContext } from "./context";
+import { worldRuntimeLease } from "../world/runtime-lease";
+import { parseWorldCommand } from "../world/commands";
+import { parseSettingCommand } from "../world/setting-commands";
 
 /** Aggregate World methods: snapshot, board document, profiles, watchlist (world.*). */
 export function handleWorldRpc(
@@ -65,6 +66,7 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
     }
     return;
   }
+  if (method === "world.agent.move") return handleAgentMoveRpc(rpc);
   if (method.startsWith("world.focus.")) {
     try {
       const focus = rpc.services.focus;
@@ -87,8 +89,6 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   }
   if (method === "world.core.seen" || method === "world.core.favourite")
     return handleCoreSharedRpc(rpc);
-  if (method.startsWith("world.appearance.")) return handleAppearanceRpc(rpc);
-  if (method.startsWith("world.desk.")) return handleDeskRpc(rpc);
   if (
     method === "world.core.watch" ||
     method === "world.core.unwatch" ||
@@ -99,19 +99,32 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   if (method.startsWith("world.bin.")) return handleBinRpc(rpc);
   if (method.startsWith("world.core.")) return handleCoreRpc(rpc);
   if (method.startsWith("world.float.")) return handleFloatRpc(rpc);
-  if (method.startsWith("world.integration."))
-    return handleWorldIntegrationRpc(rpc);
   if (method.startsWith("world.ide.")) return handleIdeRpc(rpc);
-  if (method === "world.snapshot") {
-    // The snapshot lists herdr-core connections too; only Herdr (TUI)
-    // connections have runtimes these Board observers act through.
-    const tuiLease = (connectionId: string) => {
-      try {
-        return connectionManager.readyRuntimeLease(connectionId);
-      } catch {
-        return null; // not a Herdr connection: no runtime to act through
+  if (method === "world.command") {
+    try {
+      const setting = parseSettingCommand(params);
+      if (setting) {
+        const settings = rpc.services.settingCommands;
+        if (!settings) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await settings.submit(setting) }, method);
+        return;
       }
-    };
+      const commands = rpc.services.worldCommands;
+      if (!commands) throw new Error("World commands are unavailable");
+      sendReply(
+        { id, result: await commands.submit(parseWorldCommand(params)) },
+        method,
+      );
+    } catch (error) {
+      sendError("world-command-error", error);
+    }
+    return;
+  }
+  if (method === "world.snapshot") {
+    const runtimeFor = (connectionId: string, generation: number) =>
+      worldRuntimeLease(rpc.services, connectionId, generation);
+    const isCurrent = (connectionId: string, generation: number) =>
+      Boolean(runtimeFor(connectionId, generation));
     let transfer: ReturnType<WorldSnapshotAdmission["open"]> | undefined;
     try {
       const base = parseObservationBase(params);
@@ -129,12 +142,11 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         beforeAppearanceRead,
         snapshot,
         (connectionId, generation) => {
-          const lease = tuiLease(connectionId);
-          return lease && lease.generation === generation && lease.isCurrent()
+          const resolved = runtimeFor(connectionId, generation);
+          return resolved
             ? {
-                call: (method, params) =>
-                  lease.runtime.tui.call(method, params, 10_000),
-                isCurrent: () => lease.isCurrent(),
+                call: () => resolved.lease.runtime.operations.listTerminals(),
+                isCurrent: resolved.isCurrent,
               }
             : null;
         },
@@ -150,12 +162,7 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         publishBoardChanged,
         logger,
         rpc.services.clock.now(),
-        (id, generation) => {
-          const lease = tuiLease(id);
-          return Boolean(
-            lease && lease.generation === generation && lease.isCurrent(),
-          );
-        },
+        isCurrent,
       );
       try {
         const observations = legacyAppearanceObservations(snapshot);
@@ -165,12 +172,7 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
             const appearanceOps = legacyAppearanceObservationOps(
               current,
               observations,
-              (connectionId, generation) => {
-                const lease = tuiLease(connectionId);
-                return Boolean(
-                  lease && lease.generation === generation && lease.isCurrent(),
-                );
-              },
+              isCurrent,
             );
             changed = appearanceOps.length > 0;
             return changed ? appearanceOps : null;

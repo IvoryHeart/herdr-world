@@ -4,7 +4,11 @@ import { WorkspaceTree } from "../components/WorkspaceTree";
 import { useLayoutPreferences } from "../layoutPreferences";
 import { OperationalContext } from "../store";
 import type { InspectorView } from "../workspaceResource";
-import type { WorldObject, WorldObjectNode } from "./worldObject";
+import {
+  isLiveNode,
+  type WorldObject,
+  type WorldObjectNode,
+} from "./worldObject";
 import { projectWorldTree } from "./treeProjection";
 import { ColorSwatchButton } from "../components/ColorSwatch";
 import {
@@ -29,8 +33,8 @@ export function WorldNavigator({
   // Every shell render reaches here; project only when the World changes.
   const projection = useMemo(() => projectWorldTree(world), [world]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // Hosts as World's "Group runtimes" setting groups them (worldHosts.ts):
-  // a machine's runtimes under one heading, each runtime row naming its
+  // Hosts as World publishes them, machines (worldHosts.ts), whatever
+  // "Group runtimes" says: a machine's runtimes under one heading, each runtime row naming its
   // runtime; a lone runtime keeps its own row.
   const groupOf = useHostGroupOf();
   const groups = useMemo(
@@ -122,12 +126,16 @@ export function WorldNavigator({
             >
               <div
                 className="world-navigator-tree"
+                // A stale host's cached tree stays inert. A live herdr-core
+                // host is never `actionable` (it is view-only for the TUI
+                // paths), yet its rows choose what Spaces shows (#1390).
                 ref={(element) => {
-                  if (element) element.inert = !host.source.actionable;
+                  if (element) element.inert = !isLiveNode(host.source);
                 }}
               >
                 <WorkspaceTree
                   includeTerminals
+                  selectOnly={host.source.coreControl === true}
                   agentsFirst={agentsFirst}
                   focusOnSelect={false}
                   observedTopology={{

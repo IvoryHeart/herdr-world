@@ -1,4 +1,21 @@
+import { verificationGroups } from "./ci-model-plan";
 import { expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  DESCRIPTION_STEP,
+  HOLD_STEP,
+  SCOPE_JOB,
+  SCOPE_STEP,
+  STABILITY_LABEL,
+} from "./ci-reuse-full-check";
 import {
   worldBrowserShards,
   worldLatencyTrendSuites,
@@ -12,7 +29,12 @@ type WorkflowStep = {
   if?: string;
   "continue-on-error"?: boolean;
   env?: Record<string, string>;
-  with?: { "fetch-depth"?: number; ref?: string };
+  with?: {
+    "fetch-depth"?: number;
+    filter?: string;
+    ref?: string;
+    "persist-credentials"?: boolean;
+  };
   "working-directory"?: string;
 };
 
@@ -29,13 +51,14 @@ type WorkflowJob = {
     "fail-fast"?: boolean;
     "max-parallel"?: number;
     matrix?: {
-      include?: Array<{ arch?: string; runner?: string }>;
+      include?: Array<Record<string, string | number>>;
       platform?: string[];
       shard?: number[] | string;
       arch?: string[];
       suite?: string[];
       suites?: string[];
       order?: string[];
+      group?: string | string[];
     };
   };
   steps: WorkflowStep[];
@@ -54,7 +77,7 @@ const workflow = Bun.YAML.parse(
     };
   };
   permissions: { actions: string };
-  concurrency: { group: string; "cancel-in-progress": string };
+  concurrency: { group: string; "cancel-in-progress": boolean | string };
   jobs: Record<string, WorkflowJob>;
 };
 
@@ -68,9 +91,418 @@ const worldWorkflow = Bun.YAML.parse(
   jobs: Record<string, WorkflowJob>;
 };
 
+// Evaluate the default full run (no optional preview/diagnostic labels), then
+// recursively count runner leaves. Reusable callers themselves take no runner.
+function fullModeJobs(event: string) {
+  const selection = JSON.stringify({
+    world: ["all"],
+    web: ["all"],
+    worldShards: worldBrowserShards.map((_, i) => i + 1),
+  });
+  const github = {
+    event_name: event,
+    workflow: "CI",
+    ref: "refs/heads/branch",
+    event: {
+      action: "opened",
+      pull_request: { state: "open", labels: [] },
+      label: { name: "" },
+    },
+  };
+  const needs = {
+    "validation-scope": {
+      result: "success",
+      outputs: {
+        mode: "full",
+        world: "true",
+        verification: "true",
+        selection,
+      },
+    },
+  };
+  const evaluate = (value: string, inputs: Record<string, unknown>) => {
+    const expression = value
+      .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+      .replace(/needs\.([\w-]+)/g, 'needs["$1"]')
+      .replace(
+        "github.event.pull_request.labels.*.name",
+        "github.event.pull_request.labels",
+      );
+    return new Function(
+      "github",
+      "needs",
+      "inputs",
+      "fromJSON",
+      "toJSON",
+      "contains",
+      "always",
+      "cancelled",
+      `return (${expression})`,
+    )(
+      github,
+      needs,
+      inputs,
+      JSON.parse,
+      JSON.stringify,
+      (items: string | string[], item: string) => items.includes(item),
+      () => true,
+      () => false,
+    );
+  };
+  const count = (
+    jobs: Record<string, WorkflowJob>,
+    inputs: Record<string, unknown>,
+  ): number =>
+    Object.values(jobs).reduce((sum, job) => {
+      if (job.if && !evaluate(job.if, inputs)) return sum;
+      const matrix = job.strategy?.matrix;
+      let expansions = 1;
+      if (matrix) {
+        const { include, ...axes } = matrix;
+        const values = Object.values(axes).map((axis) =>
+          typeof axis === "string" ? evaluate(axis, inputs) : axis,
+        );
+        expansions = values.reduce((n, axis) => n * axis.length, 1);
+        // Current include-only matrices add one runner per row.
+        if (include) {
+          expect(values).toHaveLength(0);
+          expansions = include.length;
+        }
+      }
+      if (job.uses) {
+        expect(job.uses).toStartWith("./.github/workflows/");
+        const called = Bun.YAML.parse(
+          readFileSync(job.uses.slice(2), "utf8"),
+        ) as { jobs: Record<string, WorkflowJob> };
+        const calledInputs = Object.fromEntries(
+          Object.entries(job.with ?? {}).map(([key, value]) => [
+            key,
+            value.startsWith("${{") ? evaluate(value, inputs) : value,
+          ]),
+        );
+        return sum + expansions * count(called.jobs, calledInputs);
+      }
+      expect(job["runs-on"]).toBeDefined();
+      return sum + expansions;
+    }, 0);
+  return count(workflow.jobs, { browser_diagnostics: false });
+}
+
+test("the full-mode graph uses at most sixteen jobs, including every reusable matrix expansion", () => {
+  for (const event of ["pull_request", "merge_group", "workflow_dispatch"])
+    expect(fullModeJobs(event)).toBeLessThanOrEqual(16);
+});
+
+test("new PR code and closure cancel obsolete work while metadata retains active proof", async () => {
+  expect(workflow.concurrency.group).toContain(
+    "github.event.pull_request.number",
+  );
+  const cancellationExpression = String(
+    workflow.concurrency["cancel-in-progress"],
+  );
+  const cancels = new Function(
+    "github",
+    "contains",
+    "fromJSON",
+    `return (${cancellationExpression.slice(3, -2)});`,
+  );
+  for (const action of [
+    "opened",
+    "synchronize",
+    "reopened",
+    "closed",
+    "edited",
+    "labeled",
+  ])
+    expect(
+      cancels(
+        { event_name: "pull_request", event: { action } },
+        (list: string[], value: string) => list.includes(value),
+        JSON.parse,
+      ),
+    ).toBe(!["edited", "labeled"].includes(action));
+  expect(workflow.on.pull_request.types).toContain("closed");
+  const cancellation = Bun.YAML.parse(
+    readFileSync(".github/workflows/cancel-closed.yml", "utf8"),
+  ) as {
+    on: { pull_request_target: { types: string[] } };
+    permissions: Record<string, string>;
+    jobs: Record<string, WorkflowJob>;
+  };
+  expect(cancellation.on).toEqual({
+    pull_request_target: { types: ["closed"] },
+  });
+  expect(cancellation.permissions).toEqual({ actions: "write" });
+  const closed = cancellation.jobs["cancel-closed"]!;
+  expect(closed.steps).toHaveLength(1);
+  expect(closed.steps[0]!.uses).toStartWith("actions/github-script@");
+  const script = (closed.steps[0]!.with as unknown as { script: string })
+    .script;
+  const cancelled: number[] = [];
+  const source = { head_repository: { id: 7 }, head_branch: "crew/example" };
+  const github = {
+    paginate: async (_method: unknown, options: unknown) => {
+      expect(options).toEqual({
+        owner: "example",
+        repo: "world",
+        branch: "crew/example",
+        event: "pull_request",
+        per_page: 100,
+      });
+      return [
+        { id: 1, status: "queued", pull_requests: [{ number: 42 }], ...source },
+        { id: 2, status: "in_progress", pull_requests: [], ...source },
+        {
+          id: 3,
+          status: "completed",
+          pull_requests: [{ number: 42 }],
+          ...source,
+        },
+        { id: 4, status: "queued", pull_requests: [{ number: 43 }], ...source },
+        {
+          id: 5,
+          status: "queued",
+          pull_requests: [],
+          ...source,
+          head_repository: { id: 8 },
+        },
+        {
+          id: 6,
+          status: "in_progress",
+          pull_requests: [{ number: 42 }],
+          ...source,
+        },
+      ];
+    },
+    rest: {
+      actions: {
+        listWorkflowRunsForRepo: () => {},
+        cancelWorkflowRun: async ({ run_id }: { run_id: number }) => {
+          cancelled.push(run_id);
+          if (run_id === 2) throw { status: 409 };
+        },
+      },
+    },
+  };
+  await new Function("github", "context", `return (async () => {${script}})()`)(
+    github,
+    {
+      repo: { owner: "example", repo: "world" },
+      runId: 6,
+      payload: {
+        pull_request: {
+          number: 42,
+          head: { ref: "crew/example", repo: { id: 7 } },
+        },
+      },
+    },
+  );
+  expect(cancelled).toEqual([1, 2]);
+});
+
+test("advisory renderer workflows cannot start on an unrelated server or documentation change", () => {
+  for (const name of ["town-golden", "world-latency-trend"]) {
+    const side = Bun.YAML.parse(
+      readFileSync(`.github/workflows/${name}.yml`, "utf8"),
+    ) as {
+      on: { pull_request: { paths: string[] }; push: { paths: string[] } };
+    };
+    const paths = side.on.pull_request.paths;
+    expect(paths).toEqual(side.on.push.paths);
+    for (const path of [
+      "web/src/world/town/TownCanvas.tsx",
+      "web/src/clock.ts",
+      "web/src/api.ts",
+      "web/src/store.ts",
+      "web/src/layoutPreferences.ts",
+    ])
+      expect(paths.some((pattern) => new Bun.Glob(pattern).match(path))).toBe(
+        true,
+      );
+    for (const path of [
+      "docs/development.md",
+      "server/src/cli/main.ts",
+      "web/src/settings.test.ts",
+    ])
+      expect(paths.some((pattern) => new Bun.Glob(pattern).match(path))).toBe(
+        false,
+      );
+  }
+});
+
+test("combined runner workloads survive unit failure but stop on cancellation", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const workloads = steps.filter(
+    (step) =>
+      step.run === "bun run check:static --static-group=${{ matrix.group }}" ||
+      step.run === "bun run security:check" ||
+      step.run?.startsWith("bun scripts/test-chrome.ts") ||
+      step.run?.startsWith("bun scripts/run-browser-tests.ts --ci-web=") ||
+      step.uses?.startsWith("actions/cache@"),
+  );
+  expect(workloads).toHaveLength(5);
+  for (const step of workloads) {
+    const evaluate = new Function(
+      "cancelled",
+      "always",
+      "matrix",
+      "needs",
+      "fromJSON",
+      "toJSON",
+      `return (${step.if!.replace(/^\$\{\{\s*|\s*\}\}$/g, "").replace(/needs\.([\w-]+)/g, 'needs["$1"]')})`,
+    );
+    for (const cancelled of [false, true]) {
+      expect(
+        evaluate(
+          () => cancelled,
+          () => true,
+          { group: "repository", web: 1 },
+          {
+            "validation-scope": {
+              outputs: { world: "true", selection: '{"web":["all"]}' },
+            },
+          },
+          JSON.parse,
+          JSON.stringify,
+        ),
+      ).toBe(!cancelled);
+    }
+    expect(step.if).toContain("cancelled()");
+  }
+});
+
+test("Delivery evidence conditions reference only declared dependencies", () => {
+  const delivery = workflow.jobs.delivery;
+  for (const step of delivery.steps) {
+    for (const match of step.if?.matchAll(/needs\.([\w-]+)\./g) ?? [])
+      expect(delivery.needs).toContain(match[1]!);
+  }
+});
+
+test("unit archive fixtures have complete merge history before test execution", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const checkout = steps.findIndex((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  expect(checkout).toBeLessThan(steps.findIndex((step) => step.id === "units"));
+  expect(steps[checkout]!.if).toBeUndefined();
+  expect(steps[checkout]!.with).toMatchObject({
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
+});
+
+test("combined runner evidence is retained after every lane and required by Delivery", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const receipt = steps.findIndex(
+    (step) => step.name === "Record independent lane results",
+  );
+  const upload = steps.findIndex(
+    (step) =>
+      step.name === "Retain unit JUnit, comparison inventory and timings",
+  );
+  expect(receipt).toBeGreaterThan(steps.findIndex((step) => step.id === "web"));
+  expect(upload).toBeGreaterThan(receipt);
+  expect(steps[receipt]!.if).toBe("always()");
+  expect(steps[upload]!.if).toBe("always()");
+  const aggregate = workflow.jobs.delivery.steps.find(
+    (step) => step.id === "runner-results",
+  )!;
+  expect(aggregate.if).toBe("always() && needs.unit-tests.result != 'skipped'");
+  expect(aggregate["continue-on-error"]).toBeUndefined();
+  const download = workflow.jobs.delivery.steps.find(
+    (step) => step.name === "Download independent runner results",
+  )!;
+  expect((download.with as Record<string, unknown>).pattern).toBe(
+    "unit-evidence-*",
+  );
+  expect(workflow.jobs.delivery.steps[0]!.with).toMatchObject({
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
+});
+
+test("flaky reporting uses only a daily schedule or manual default-branch run", async () => {
+  const tracker = Bun.YAML.parse(
+    await Bun.file(".github/workflows/flaky-tests.yml").text(),
+  ) as {
+    on: Record<string, unknown>;
+    name: string;
+    jobs: Record<string, WorkflowJob>;
+    permissions: Record<string, string>;
+    concurrency: unknown;
+  };
+  expect(Object.keys(tracker.on).sort()).toEqual([
+    "schedule",
+    "workflow_dispatch",
+  ]);
+  expect(tracker.on.schedule).toEqual([{ cron: "17 4 * * *" }]);
+  expect(tracker.name).toBe("Daily flaky tests");
+  expect(Object.keys(tracker.jobs)).toEqual(["report"]);
+  expect(tracker.permissions).toEqual({
+    contents: "read",
+    actions: "read",
+    issues: "write",
+  });
+  expect(tracker.concurrency).toEqual({
+    group: "daily-flaky-tests",
+    "cancel-in-progress": false,
+  });
+  const job = tracker.jobs.report;
+  expect(job.if).toContain("github.event.repository.default_branch");
+  expect(job.steps[0]!.with?.ref).toBe(
+    "${{ github.event.repository.default_branch }}",
+  );
+  expect(job.steps[0]!.with?.["persist-credentials"]).toBe(false);
+  expect(
+    job.steps
+      .filter((step: WorkflowStep) => step.run?.includes("flaky-tests.ts"))
+      .map((step: WorkflowStep) => step.run),
+  ).toEqual(["bun scripts/flaky-tests.ts daily"]);
+  expect(
+    workflow.jobs.delivery.steps.some((step) =>
+      /flaky-tests\.ts (gate|track|pending)/.test(step.run || ""),
+    ),
+  ).toBe(false);
+  const download = workflow.jobs.delivery.steps.find(
+    (step) => step.name === "Download flaky test evidence",
+  );
+  expect(download?.with).toMatchObject({
+    pattern: "flaky-tests-*-${{ github.run_attempt }}",
+  });
+  expect(download?.with).not.toHaveProperty("merge-multiple");
+  for (const step of workflow.jobs.delivery.steps.filter((step) =>
+    /flaky|retry/i.test(step.name || ""),
+  )) {
+    expect(step["continue-on-error"]).toBe(true);
+  }
+});
+
+test("retry summaries and flaky.json artifacts stay inside existing test jobs and cannot fail them", () => {
+  for (const job of [
+    workflow.jobs["unit-tests"],
+    worldWorkflow.jobs["world-browser"],
+  ]) {
+    const summarize = job.steps.find((step) =>
+      step.run?.startsWith("bun scripts/flaky-tests.ts summarize"),
+    );
+    expect(summarize?.if).toBe("always()");
+    expect(summarize?.["continue-on-error"]).toBe(true);
+    expect(summarize?.env?.GH_TOKEN).toBeUndefined();
+    const upload = job.steps.find(
+      (step) => step.name === "Retain flaky test evidence",
+    );
+    expect(upload?.if).toBe("always()");
+    expect(upload?.["continue-on-error"]).toBe(true);
+    expect((upload?.with as Record<string, unknown>)?.path).toBe(
+      ".agents/delivery/flaky/flaky.json",
+    );
+  }
+});
+
 test("World stability label selects fresh full evidence and three consecutive passes", () => {
-  const requested =
-    "${{ contains(github.event.pull_request.labels.*.name, 'world-browser-stability') }}";
+  const requested = `\${{ contains(github.event.pull_request.labels.*.name, '${STABILITY_LABEL}') }}`;
   expect(workflow.jobs["world-browser"].with?.stability).toBe(requested);
   expect(
     workflow.jobs["validation-scope"].steps.find((step) => step.id === "scope")
@@ -82,6 +514,95 @@ test("World stability label selects fresh full evidence and three consecutive pa
     job.steps.find((step) => step.name === "Run World browser shard")?.env
       ?.HERDR_CI_WORLD_RUNS,
   ).toBe("${{ inputs.stability && '3' || '1' }}");
+});
+
+const OPEN_PR =
+  "github.event_name != 'pull_request' || github.event.pull_request.state == 'open'";
+const SCOPE_RAN = "needs.validation-scope.result != 'skipped'";
+
+test("a closed or merged PR's edit or label skips every job before it takes a runner", () => {
+  const scope = workflow.jobs["validation-scope"];
+  expect(scope.if).toContain(OPEN_PR.split(" || ")[0]);
+  expect(scope.if).toContain("github.event.pull_request.state == 'open'");
+  expect(scope.if).toContain("github.event.action != 'labeled'");
+  expect(scope.needs).toBeUndefined();
+  const needs = (name: string): string[] => {
+    const direct = workflow.jobs[name]!.needs ?? [];
+    return typeof direct === "string" ? [direct] : direct;
+  };
+  const reachesScope = (name: string): boolean =>
+    needs(name).some(
+      (need) => need === "validation-scope" || reachesScope(need),
+    );
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    if (name === "validation-scope") continue;
+    if (name === "browser-diagnostics") {
+      // Manual dispatch only; never a PR event.
+      expect(job.if).toStartWith("github.event_name == 'workflow_dispatch'");
+      continue;
+    }
+    // A skipped scope skips every dependent job, except one that runs always().
+    expect(reachesScope(name)).toBe(true);
+    if (job.if?.includes("always()")) {
+      expect(needs(name)).toContain("validation-scope");
+      expect(job.if).toContain(SCOPE_RAN);
+    }
+  }
+});
+
+test("delivery checks the combined lanes, current audit and PR description", () => {
+  expect(workflow.jobs["dependency-security"]).toBeUndefined();
+  expect(
+    workflow.jobs["unit-tests"].steps.find(
+      (step) => step.run === "bun run security:check",
+    ),
+  ).toMatchObject({
+    if: "${{ !cancelled() && matrix.group == 'repository' }}",
+  });
+  expect(
+    workflow.jobs.static.steps.some(
+      (step) => step.run === "bun run security:check",
+    ),
+  ).toBe(true);
+  const resultSteps = workflow.jobs.delivery.steps.filter(
+    (step) => step.run === "bun scripts/ci-delivery-result.ts",
+  );
+  expect(resultSteps).toHaveLength(2);
+  for (const step of resultSteps)
+    expect(step.env).toMatchObject({
+      SCOPE_RESULT: "${{ needs.validation-scope.result }}",
+      DESCRIPTION_RESULT: "${{ steps.description.outcome || 'skipped' }}",
+      SECURITY_RESULT:
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.security || 'skipped' }}",
+      STATIC_RESULT:
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.static || 'skipped' }}",
+      COMBINED_RESULT: "${{ needs.unit-tests.result }}",
+      UNIT_RESULT: "${{ steps.runner-results.outputs.unit || 'skipped' }}",
+      WORLD_RESULT: "${{ needs.world-browser.result }}",
+      WEB_RESULT: "${{ steps.runner-results.outputs.web || 'skipped' }}",
+      BEHAVIORAL_RESULT: "${{ needs.behavioral.result }}",
+    });
+});
+
+test("release-note labels skip closed PRs and description-only edits", async () => {
+  const label = Bun.YAML.parse(
+    await Bun.file(
+      new URL("../.github/workflows/label-pull-requests.yml", import.meta.url),
+    ).text(),
+  ) as {
+    on: { pull_request_target: { types: string[] } };
+    jobs: Record<string, WorkflowJob>;
+  };
+  expect(label.on.pull_request_target.types).toContain("edited");
+  expect(label.jobs.label.if).toBe(
+    "github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)",
+  );
+  // The classifier reads no description, so skipping body edits loses nothing.
+  const classify = label.jobs.label.steps.find(
+    (step) => step.name === "Classify pull request",
+  )!;
+  expect(Object.keys(classify.env ?? {})).not.toContain("PR_BODY");
+  expect(classify.run).not.toContain("body");
 });
 
 test("browser lifecycle comparisons are opt-in and retain both revisions' evidence", () => {
@@ -123,38 +644,39 @@ test("CI exposes the protected delivery gate and runs the complete repository ch
     "opened",
     "synchronize",
     "reopened",
-    "edited",
     "labeled",
+    "edited",
+    "closed",
   ]);
   expect(workflow.permissions.actions).toBe("read");
-  expect(workflow.concurrency["cancel-in-progress"]).toContain(
-    "github.event.action != 'edited'",
+  // Every main commit retains its own run so an owner tag can await it.
+  const cancel = new Function(
+    "github",
+    "contains",
+    "fromJSON",
+    `return (${String(workflow.concurrency["cancel-in-progress"]).slice(3, -2)});`,
   );
-  expect(workflow.concurrency["cancel-in-progress"]).toContain(
-    "github.event.action != 'labeled'",
-  );
-  // Post-merge gate: main pushes share one group that never cancels the
-  // running check, so a batch of merges is tested once at its newest commit.
+  for (const event_name of ["push", "workflow_dispatch", "merge_group"])
+    expect(cancel({ event_name, event: {} }, () => true, JSON.parse)).toBe(
+      false,
+    );
   expect(workflow.on.push).toEqual({ branches: ["main"] });
   expect(workflow.concurrency.group).toContain(
-    "(github.event_name == 'push' && 'main-push')",
-  );
-  expect(workflow.concurrency["cancel-in-progress"]).toContain(
-    "github.event_name == 'pull_request'",
+    "(github.event_name == 'push' && github.sha)",
   );
   const delivery = workflow.jobs.delivery;
 
   expect(delivery?.name).toBe("Delivery checks");
   expect(delivery?.needs).toEqual([
     "validation-scope",
-    "validation",
+    "static",
+    "unit-tests",
     "world-browser",
     "behavioral",
-    "installer-upgrade",
-    "launchd",
-    "dependency-security",
   ]);
-  expect(delivery?.if).toBe("always()");
+  expect(delivery?.if).toBe(
+    "always() && needs.validation-scope.result != 'skipped'",
+  );
   expect(
     delivery?.steps.find((step) => step.name === "Run full repository check"),
   ).toMatchObject({
@@ -163,17 +685,19 @@ test("CI exposes the protected delivery gate and runs the complete repository ch
     env: {
       VALIDATION_MODE: "full",
       SCOPE_RESULT: "${{ needs.validation-scope.result }}",
-      VALIDATION_RESULT: "${{ needs.validation.result }}",
+      STATIC_RESULT:
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.static || 'skipped' }}",
       WORLD_RESULT: "${{ needs.world-browser.result }}",
     },
   });
-  expect(workflow.jobs.validation.needs).toEqual([
-    "validation-scope",
-    "static",
-    "unit-tests",
-  ]);
+  expect(workflow.jobs.validation).toBeUndefined();
+  expect(worldWorkflow.jobs["web-browser"]).toBeUndefined();
   expect(workflow.jobs["world-browser"].needs).toBe("validation-scope");
-  expect(workflow.jobs["unit-tests"].strategy?.matrix?.shard).toEqual([1, 2]);
+  expect(
+    workflow.jobs["unit-tests"].strategy?.matrix?.include?.map(
+      (row) => row.shard,
+    ),
+  ).toEqual([1, 2, 3, 4]);
   expect(workflow.jobs["unit-tests"].strategy?.["fail-fast"]).toBe(false);
   expect(workflow.jobs["unit-tests"].needs).toBe("validation-scope");
   const scope = workflow.jobs["validation-scope"];
@@ -186,34 +710,118 @@ test("CI exposes the protected delivery gate and runs the complete repository ch
       REQUIRED_FULL_STEP: "Run full repository check",
     },
   });
-  expect(
-    scope?.steps.find((step) => step.name === "Check PR description"),
-  ).toMatchObject({
-    if: "github.event_name == 'pull_request'",
-    run: 'bun run check:pr-body --event "$GITHUB_EVENT_PATH"',
+  expect(scope.steps.some((step) => step.name === DESCRIPTION_STEP)).toBe(
+    false,
+  );
+  const checkout = scope.steps.find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  expect(checkout?.with).toMatchObject({
+    "fetch-depth": 0,
+    filter: "blob:none",
   });
-  expect(
-    scope?.steps.find((step) => step.uses?.startsWith("actions/checkout@"))
-      ?.with?.["fetch-depth"],
-  ).toBe(0);
   expect(workflow.jobs.validate).toBeUndefined();
 });
 
-test("no timing gates delivery: browser jobs use the pinned Chrome and never retry", () => {
+test("unit shards run four files at a time, build only for their consumers and require comparison evidence", () => {
+  const job = workflow.jobs["unit-tests"];
+  expect(job.name).toBe("Non-browser tests (${{ matrix.shard }}/4)");
+  expect(job["timeout-minutes"]).toBe(
+    "${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}",
+  );
+  expect(
+    (job as WorkflowJob & { env: Record<string, string> }).env,
+  ).toMatchObject({
+    HERDR_TEST_PARALLEL: "4",
+    HERDR_TEST_MAX_CONCURRENCY: "2",
+    HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+  });
+  expect(job.steps.find((step) => step.id === "unit-plan")?.run).toBe(
+    "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4 --plan",
+  );
+  expect(job.steps.find((step) => step.run === "bun run build")?.if).toBe(
+    "steps.unit-plan.outputs.build == 'true'",
+  );
+  expect(job.steps.filter((step) => step.run === "bun run build")).toHaveLength(
+    1,
+  );
+  expect(
+    job.steps.find(
+      (step) =>
+        step.run === "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4",
+    )?.if,
+  ).toBeUndefined();
+  expect(
+    job.steps.find(
+      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
+    ),
+  ).toMatchObject({
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
+  });
+  expect(
+    job.steps.find(
+      (step) =>
+        step.name === "Retain unit JUnit, comparison inventory and timings",
+    )?.if,
+  ).toBe("always()");
+  expect(
+    job.steps.find((step) => step.name === "Retain flaky test evidence")?.if,
+  ).toBe("always()");
+  expect(
+    job.steps
+      .filter((step) => step["continue-on-error"])
+      .map((step) => step.name),
+  ).toEqual(["Summarize retry evidence", "Retain flaky test evidence"]);
+  expect(
+    workflow.jobs["validation-scope"].steps.find(
+      (step) => step.id === "unit-comparison",
+    ),
+  ).toMatchObject({
+    run: "bun scripts/ci-unit-comparison.ts required",
+    env: {
+      UNIT_COMPARISON_BASE:
+        "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}",
+    },
+  });
+});
+
+test("Delivery reports timings after every verdict without making timing a gate", () => {
+  const steps = workflow.jobs.delivery.steps;
+  expect(steps.at(-1)).toEqual({
+    name: "Report run timings",
+    if: "always()",
+    "continue-on-error": true,
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: "bun scripts/ci-run-timing.ts",
+  });
+  expect(workflow.permissions.actions).toBe("read");
+  expect(
+    steps.findIndex(
+      (step) => step.name === "Verify applicable or reused results",
+    ),
+  ).toBeLessThan(steps.length - 1);
+});
+
+test("no timing gates delivery: browser jobs use the pinned Chrome and delegate scoped recovery", () => {
   expect(worldWorkflow.jobs["latency-shards"]).toBeUndefined();
   expect(worldWorkflow.jobs["world-latency"]).toBeUndefined();
   expect(JSON.stringify(worldWorkflow)).not.toContain("--retry");
   expect(JSON.stringify(worldWorkflow)).not.toContain("latency");
-  for (const name of ["world-browser", "web-shards"]) {
-    const runs = worldWorkflow.jobs[name]!.steps.flatMap((step) =>
-      step.run ? [step.run] : [],
-    );
+  for (const job of [
+    worldWorkflow.jobs["world-browser"]!,
+    workflow.jobs["unit-tests"]!,
+  ]) {
+    const runs = job.steps.flatMap((step) => (step.run ? [step.run] : []));
     const chrome = runs.indexOf(
       'bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome"',
     );
     expect(chrome).toBeGreaterThan(-1);
     expect(chrome).toBeLessThan(
-      runs.findIndex((run) => run.startsWith("bun scripts/ci-tests.ts")),
+      runs.findIndex((run) =>
+        /^bun scripts\/(?:run-browser-tests.ts --ci-web=|ci-world-tests.ts )/.test(
+          run,
+        ),
+      ),
     );
   }
 });
@@ -235,7 +843,26 @@ test("the latency trend measures the trend suites on quiet runners and reports w
     "workflow_dispatch",
   ]);
   expect(trend.permissions).toEqual({ contents: "read", actions: "read" });
+  // PR and main pushes measure browser inputs; nightly runs remain unfiltered.
+  const push = trend.on.push as { branches: string[]; paths: string[] };
+  expect(push.branches).toEqual(["main"]);
+  for (const path of [
+    "web/src/world/**",
+    "shared/**",
+    "bun.lock",
+    "scripts/run-world-tests.ts",
+    "scripts/world-browser-suites.ts",
+    "scripts/latency-trend.ts",
+    ".github/workflows/world-latency-trend.yml",
+  ])
+    expect(push.paths).toContain(path);
+  expect(push.paths.some((path) => path.startsWith("server/"))).toBe(false);
+  expect(trend.on.pull_request).toMatchObject({
+    types: ["labeled", "synchronize"],
+  });
+  expect(trend.on.schedule).toEqual([{ cron: "53 3 * * *" }]);
   const measure = trend.jobs.measure!;
+  expect(measure["runs-on"]).toBe("ubuntu-24.04");
   expect(
     (measure.strategy?.matrix?.suites ?? [])
       .flatMap((pair) => pair.split(" "))
@@ -247,7 +874,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   const measured = runs.find((run) =>
     run.includes("for suite in $WORLD_LATENCY_SUITES"),
   )!;
-  expect(measured).toContain("bun scripts/wait-for-quiet.ts");
+  expect(measured).toContain("bun scripts/wait-for-quiet.ts --required");
   expect(measured.indexOf("bun scripts/wait-for-quiet.ts")).toBeLessThan(
     measured.indexOf("bun scripts/run-world-tests.ts"),
   );
@@ -255,13 +882,13 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   expect(measured).toContain("latency/$suite.jsonl");
   expect(JSON.stringify(trend)).not.toContain("--retry");
   // Nothing required waits on it.
-  expect(JSON.stringify(workflow)).not.toContain("world-latency-trend");
+  expect(workflow.jobs["world-latency-trend"]).toBeUndefined();
 });
 
-test("all World browser shards and the web browser suites run independently and retain failure evidence", () => {
+test("World shards and packed web suites retain their partitions and failure evidence", () => {
   expect(workflow.jobs["world-browser"]).toMatchObject({
     needs: "validation-scope",
-    if: "needs.validation-scope.outputs.world == 'true'",
+    if: "!cancelled() && needs.validation-scope.result == 'success' && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).world) != '[]'",
     uses: "./.github/workflows/world-browser.yml",
   });
   expect(Object.keys(worldWorkflow.on)).toEqual(["workflow_call"]);
@@ -270,18 +897,23 @@ test("all World browser shards and the web browser suites run independently and 
   expect(world?.needs).toBeUndefined();
   expect(world?.if).toBe("toJSON(fromJSON(inputs.selection).world) != '[]'");
   expect(world?.["continue-on-error"] ?? false).toBe(false);
-  for (const step of world?.steps ?? [])
-    expect(step["continue-on-error"] ?? false).toBe(false);
+  expect(
+    world.steps
+      .filter((step) => step["continue-on-error"])
+      .map((step) => step.name),
+  ).toEqual(["Summarize retry evidence", "Retain flaky test evidence"]);
   expect(world?.["runs-on"]).toBe("ubuntu-latest");
   expect(world?.strategy?.matrix?.shard).toBe(
     "${{ fromJSON(inputs.selection).worldShards }}",
   );
   expect(world?.strategy?.["fail-fast"]).toBe(false);
-  expect(world?.strategy?.["max-parallel"]).toBe(worldBrowserShards.length);
+  expect(worldBrowserShards).toHaveLength(6);
+  expect(world?.strategy?.["max-parallel"]).toBe(6);
+  expect(world?.name).toBe("World browser tests (${{ matrix.shard }}/6)");
   expect(
     world?.steps.find(
       (step) =>
-        step.run === "bun scripts/ci-tests.ts world ${{ matrix.shard }}",
+        step.run === "bun scripts/ci-world-tests.ts ${{ matrix.shard }}",
     ),
   ).toMatchObject({
     env: {
@@ -290,8 +922,8 @@ test("all World browser shards and the web browser suites run independently and 
     },
   });
   expect(
-    world?.steps.find((step) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
+    world?.steps.find(
+      (step) => step.name === "Upload World test results and timings",
     ),
   ).toMatchObject({
     if: "always()",
@@ -301,25 +933,45 @@ test("all World browser shards and the web browser suites run independently and 
       ),
     },
   });
-  const web = worldWorkflow.jobs["web-shards"];
-  expect(web?.needs).toBeUndefined();
-  expect(web?.if).toBe("toJSON(fromJSON(inputs.selection).web) != '[]'");
-  expect(web?.strategy?.matrix?.shard).toEqual([1, 2]);
-  expect(worldWorkflow.jobs["web-browser"].needs).toBe("web-shards");
-  for (const step of web?.steps ?? [])
-    expect(step["continue-on-error"] ?? false).toBe(false);
+  expect(Object.keys(worldWorkflow.jobs)).toEqual(["world-browser"]);
+  const packed = workflow.jobs["unit-tests"];
+  const webStep = packed.steps.find(
+    (step) =>
+      step.run ===
+      "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
+  )!;
   expect(
-    web?.steps.find(
+    packed.strategy?.matrix?.include?.map((row) => row.web).filter(Boolean),
+  ).toEqual([1, 2]);
+  expect(webStep.env?.HERDR_TEST_EXCLUDE_WORLD_BROWSER).toBe("0");
+  expect(webStep.if).toContain("!cancelled()");
+  expect(webStep.if).toContain("matrix.web != 0");
+  expect(webStep.if).toContain(".web) != '[]'");
+  expect(packed.steps.indexOf(webStep)).toBeGreaterThan(
+    packed.steps.findIndex(
+      (step) => step.name === "Run affected non-browser tests",
+    ),
+  );
+  expect(
+    packed.steps.filter(
       (step) =>
-        step.run === "bun scripts/ci-tests.ts web ${{ matrix.shard }}/2",
+        step["continue-on-error"] && !/retry|flaky/i.test(step.name || ""),
+    ),
+  ).toHaveLength(0);
+  expect(
+    packed.steps.find(
+      (step) =>
+        step.run ===
+        "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
     ),
   ).toMatchObject({
-    run: "bun scripts/ci-tests.ts web ${{ matrix.shard }}/2",
+    run: "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
     env: { HERDR_TEST_PARALLEL: "2", HERDR_TEST_MAX_CONCURRENCY: "2" },
   });
   expect(
-    web?.steps.find((step) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
+    packed.steps.find(
+      (step) =>
+        step.name === "Retain unit JUnit, comparison inventory and timings",
     ),
   ).toMatchObject({ if: "always()" });
 });
@@ -364,81 +1016,76 @@ test("labeled release PRs offer six downloadable previews without publishing", (
   ).toBe(true);
 });
 
-test("protected launchd reports require native work on the existing installer runners", async () => {
-  const launchd = workflow.jobs.launchd;
-  expect(launchd.name).toBe(
-    "macOS launchd plugin lifecycle (${{ matrix.arch }})",
+test("description policy runs independently without preventing the scope decision", () => {
+  const scope = workflow.jobs["validation-scope"];
+  expect(scope.name).toBe(SCOPE_JOB);
+  expect(scope.steps.some((step) => step.name === DESCRIPTION_STEP)).toBe(
+    false,
   );
-  expect(launchd["runs-on"]).toBe("ubuntu-latest");
-  expect(launchd.needs).toEqual(["validation-scope", "installer-upgrade"]);
-  expect(launchd.if).toBe("always()");
-  expect(launchd.strategy?.matrix?.arch).toEqual(["arm64", "x86_64"]);
-  const report = launchd.steps[0]!;
-  expect(report.run).toContain('test "$SCOPE_RESULT" = success');
-  expect(report.run).toContain(
-    'if [ "$PACKAGING" = true ]; then expected=success; fi',
-  );
-  expect(report.run).toContain('test "$INSTALLER_RESULT" = "$expected"');
-  expect(report.env?.INSTALLER_RESULT).toBe(
-    "${{ needs.installer-upgrade.result }}",
-  );
-  const installer = Bun.YAML.parse(
-    await Bun.file(
-      new URL("../.github/workflows/installer-upgrade.yml", import.meta.url),
-    ).text(),
-  ) as { jobs: Record<string, WorkflowJob> };
-  const upgrade = installer.jobs.upgrade!;
-  expect(installer.jobs.baseline.if).toBe("inputs.baseline_sha == ''");
-  expect(upgrade.if).toBe(
-    "always() && (needs.baseline.result == 'success' || (needs.baseline.result == 'skipped' && inputs.baseline_sha != ''))",
-  );
-  expect(upgrade.needs).toBe("baseline");
-  const freeze = workflow.jobs["validation-scope"].steps.find(
-    (step) => step.name === "Freeze latest stable installer baseline",
+  expect(
+    scope.steps.find((step) => step.name === SCOPE_STEP)!.if,
+  ).toBeUndefined();
+  const description = workflow.jobs.delivery.steps.find(
+    (step) => step.name === DESCRIPTION_STEP,
   )!;
-  expect(freeze.if).toBe("steps.scope.outputs.packaging == 'true'");
-  expect(freeze.run).toBe("bun scripts/installer-upgrade.ts plan");
-  expect(workflow.jobs["installer-upgrade"].with).toEqual({
-    baseline_tag: "${{ needs.validation-scope.outputs.installer_tag }}",
-    baseline_sha: "${{ needs.validation-scope.outputs.installer_sha }}",
-    candidate_version:
-      "${{ needs.validation-scope.outputs.installer_version }}",
-    build_hash: "${{ needs.validation-scope.outputs.installer_hash }}",
+  expect(description["continue-on-error"]).toBeUndefined();
+  const checkout = workflow.jobs.delivery.steps.find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+  expect(checkout?.with?.["fetch-depth"]).toBe(0);
+});
+
+test("a metadata event on a red head fails the scope job by name and starts no code job", () => {
+  const scope = workflow.jobs["validation-scope"];
+  const names = scope.steps.map((step) => step.name);
+  // It follows the scope decision and precedes any installer work.
+  expect(names.indexOf(HOLD_STEP)).toBeGreaterThan(names.indexOf(SCOPE_STEP));
+  const hold = scope.steps.find((step) => step.name === HOLD_STEP)!;
+  expect(hold.if).toBe("steps.scope.outputs.mode == 'hold'");
+  expect(hold["continue-on-error"]).toBeUndefined();
+  const run = Bun.spawnSync(["bash", "-euc", hold.run!], {
+    env: { PATH: process.env.PATH, HELD_RUN: "7", EVENT: "pull_request" },
   });
+  expect(run.exitCode).toBe(1);
+  expect(run.stdout.toString()).toContain("Run 7");
+  // A failed scope job skips every job that does not run always(); of those,
+  // only the protected reports run, and they fail.
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    if (!job.if?.includes("always()")) continue;
+    expect(["pr-description", "delivery", "release-candidate"]).toContain(name);
+  }
+  expect(workflow.jobs.validation).toBeUndefined();
+});
+
+test("maintained tooling checks run once on the first group even with complete cache hits", async () => {
+  const candidate = Bun.YAML.parse(
+    await Bun.file(".github/workflows/behavioral-verification.yml").text(),
+  ) as { jobs: Record<string, WorkflowJob> };
+  expect(candidate.jobs.tooling).toBeUndefined();
+  const steps = candidate.jobs.shards.steps;
+  for (const name of [
+    "Install locked development tooling",
+    "Validate maintained types and tooling notices",
+  ]) {
+    const checks = steps.filter((step) => step.name === name);
+    expect(checks).toHaveLength(1);
+    expect(checks[0].if).toBe("matrix.shard == 1");
+    expect(checks[0]["continue-on-error"]).toBeUndefined();
+  }
   expect(
-    upgrade.strategy?.matrix?.include?.filter((row) =>
-      row.runner?.startsWith("macos-"),
-    ),
-  ).toHaveLength(2);
-  const lifecycle = upgrade.steps.find(
-    (step) =>
-      step.name === "Exercise the real plugin-managed launchd lifecycle",
-  )!;
-  expect(lifecycle.if).toBe("runner.os == 'macOS'");
-  for (const action of ["start", "status", "restart", "uninstall"])
-    expect(lifecycle.run).toContain(
-      `PATH=/usr/bin:/bin "$plugin_launcher" ${action}`,
-    );
-  expect(lifecycle.run).toContain("http://127.0.0.1:8787/healthz");
-  expect(lifecycle.run).toContain("trap cleanup EXIT");
-  expect(
-    upgrade.steps.find(
-      (step) => step.run === "bun scripts/world-plugin.ts compile-launcher",
-    )?.if,
-  ).toBe("runner.os == 'macOS'");
-  const native = upgrade.steps.find(
-    (step) =>
-      step.name ===
-      "Verify Bun-free installation and prepare the native compatibility launcher",
-  )!;
-  expect(native.if).toBe("runner.os == 'macOS'");
-  expect(native.run).toContain(
-    "scripts/install-plugin.test.ts scripts/plugin-native.test.ts server/src/config/plugin-command.test.ts",
+    steps.find((step) => step.run === "bun install --frozen-lockfile")?.if,
+  ).toBe(
+    "matrix.shard == 1 || env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
   );
-  for (const step of workflow.jobs.delivery.steps.filter(
-    (step) => step.run === "bun scripts/ci-delivery-result.ts",
-  ))
-    expect(step.env?.LAUNCHD_RESULT).toBe("${{ needs.launchd.result }}");
+  expect(
+    steps.find(
+      (step) => step.name === "Validate maintained types and tooling notices",
+    )?.run,
+  ).toBe(
+    "bun run verification:typecheck\nbun run verification:notices:check\n",
+  );
+  expect(candidate.jobs.candidate.needs).toBe("shards");
+  expect(workflow.jobs.delivery.needs).toContain("behavioral");
 });
 
 test("accepted behavioral evidence stays unfiltered whenever its protected dependency runs", async () => {
@@ -454,25 +1101,114 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
     permissions: Record<string, string>;
     jobs: Record<string, WorkflowJob & { "timeout-minutes": number }>;
   };
-  expect(candidate.on.workflow_call).toBeNull();
+  expect(workflow.jobs["model-evidence"].if).toBe(
+    "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+  );
+  expect(workflow.jobs["model-evidence"].uses).toBe(
+    "./.github/workflows/behavioral-verification.yml",
+  );
+  expect(workflow.jobs.delivery.needs).not.toContain("model-evidence");
+  expect(candidate.on.workflow_call).toEqual({
+    inputs: { "diagnostic-control": { type: "boolean", default: true } },
+  });
   expect(candidate.permissions).toEqual({ contents: "read" });
   const job = candidate.jobs.shards;
-  expect(job.strategy?.matrix?.shard).toEqual([1, 2, 3]);
+  expect(job.strategy?.matrix?.shard).toEqual(
+    verificationGroups.map((_, index) => index + 1),
+  );
   expect(job.strategy?.["fail-fast"]).toBe(false);
   expect(candidate.jobs.candidate.needs).toBe("shards");
   expect(candidate.jobs.candidate.name).toBe("Behavioral verification");
+  expect(candidate.jobs.candidate.if).toBe(
+    "github.event_name == 'workflow_dispatch' && github.workflow == 'Behavioral verification'",
+  );
+  const aggregate = workflow.jobs.delivery.steps.find(
+    (step) => step.run === "bun scripts/ci-verification.ts aggregate",
+  );
+  expect(aggregate?.if).toBe(
+    "needs.validation-scope.outputs.verification == 'true' && needs.behavioral.result == 'success'",
+  );
+  const download = workflow.jobs.delivery.steps.find(
+    (step) =>
+      step.uses?.startsWith("actions/download-artifact@") &&
+      (step.with as { pattern?: string })?.pattern === "behavioral-shard-*",
+  );
+  expect(download).toMatchObject({
+    if: aggregate!.if,
+    with: {
+      pattern: "behavioral-shard-*",
+      path: ".agents/verification",
+      "merge-multiple": true,
+    },
+  });
+  const upload = workflow.jobs.delivery.steps.find(
+    (step) =>
+      step.uses?.startsWith("actions/upload-artifact@") &&
+      (step.with as { name?: string })?.name?.startsWith(
+        "behavioral-evidence-",
+      ),
+  );
+  expect(upload).toMatchObject({
+    if: "always() && needs.validation-scope.outputs.verification == 'true'",
+    with: {
+      name: "behavioral-evidence-${{ github.run_attempt }}",
+      "if-no-files-found": "error",
+    },
+  });
+  for (const job of [workflow.jobs.delivery, candidate.jobs.candidate]) {
+    expect(
+      job.steps.some((step) =>
+        /actions\/setup-(?:node|java)@/.test(step.uses || ""),
+      ),
+    ).toBe(false);
+    expect(
+      job.steps.some((step) => step.run?.includes("verification:setup")),
+    ).toBe(false);
+  }
   expect(
     candidate.jobs.candidate.steps.some(
       (step) => step.run === "bun scripts/ci-verification.ts aggregate",
     ),
   ).toBe(true);
+  const keyStep = job.steps.findIndex((step) => step.id === "content");
+  const restoreStep = job.steps.findIndex((step) => step.id === "reuse");
+  const setupStep = job.steps.findIndex(
+    (step) => step.run === "bun run verification:setup",
+  );
+  expect(keyStep).toBeLessThan(restoreStep);
+  expect(restoreStep).toBeLessThan(setupStep);
+  expect(job.steps[setupStep].if).toBe(
+    "env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
+  );
+  const save = job.steps.find((step) =>
+    step.uses?.startsWith("actions/cache/save@"),
+  )!;
+  expect(save.if).toBe(
+    "success() && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+  );
+  const restore = job.steps.find((step) =>
+    step.uses?.startsWith("actions/cache/restore@"),
+  )!;
+  expect(restore.if).toBe("github.event_name == 'pull_request'");
+  const localLimits = JSON.parse(
+    await Bun.file("tools/quint/resources.json").text(),
+  );
+  const modelLimits = JSON.parse(
+    await Bun.file("tools/quint/model-resources.json").text(),
+  );
+  expect(localLimits.cpuQuotaPercent).toBe(200);
+  expect(modelLimits).toEqual({ ...localLimits, cpuQuotaPercent: 400 });
+  const localTlc = JSON.parse(await Bun.file("tools/quint/tlc.json").text());
+  expect(JSON.parse(await Bun.file("tools/quint/tlc-ci.json").text())).toEqual({
+    ...localTlc,
+    workers: 4,
+  });
   expect(job.if).toBeUndefined();
   expect(job["continue-on-error"]).toBeUndefined();
   expect(job["timeout-minutes"]).toBe(20);
   const verify = job.steps.find(
     (step) =>
-      step.run ===
-      "bun run verification:resources --system --shard=${{ matrix.shard }}/3",
+      step.run === "bun scripts/ci-model-groups.ts run ${{ matrix.shard }}",
   )!;
   expect(verify).toBeDefined();
   expect(verify.if).toBe("steps.reuse.outputs.reused != 'true'");
@@ -508,7 +1244,7 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
     "./.github/workflows/behavioral-verification.yml",
   );
   expect(workflow.jobs.behavioral.if).toBe(
-    "needs.validation-scope.outputs.verification == 'true'",
+    "!cancelled() && needs.validation-scope.result == 'success' && needs.validation-scope.outputs.verification == 'true'",
   );
   for (const step of workflow.jobs.delivery.steps.filter(
     (step) => step.run === "bun scripts/ci-delivery-result.ts",
@@ -535,69 +1271,232 @@ test("Windows plugin assertions share the native installer runners", async () =>
   );
 });
 
-test("red main runs open one alert and an unmerged revert; green runs resolve it", async () => {
-  const gate = Bun.YAML.parse(
+test("behavioral checks retain each main version commit's evidence", async () => {
+  const behavioral = Bun.YAML.parse(
     await Bun.file(
-      new URL("../.github/workflows/main-gate.yml", import.meta.url),
+      new URL(
+        "../.github/workflows/behavioral-verification.yml",
+        import.meta.url,
+      ),
     ).text(),
-  ) as {
-    on: {
-      workflow_run: {
-        workflows: string[];
-        types: string[];
-        branches: string[];
-      };
-    };
-    jobs: Record<string, WorkflowJob>;
-    permissions?: Record<string, string>;
-  };
-  expect(gate.on.workflow_run).toEqual({
-    workflows: ["CI"],
-    types: ["completed"],
-    branches: ["main"],
-  });
-  const alert = gate.jobs.alert!;
-  // Only push runs on main count; PR runs whose head branch is named main do not.
-  expect(alert.if).toBe(
-    "github.event.workflow_run.event == 'push' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success')",
+  ) as { concurrency: { group: string } };
+  expect(behavioral.concurrency.group).toContain(
+    "(github.event_name == 'push' && github.sha)",
   );
-  const script = alert.steps.at(-1)!;
-  expect(script.run).toContain("bun scripts/main-gate.ts");
-  expect(script.run).not.toContain("gh pr merge");
-  // The gate dispatches CI on the revert it prepares, which needs Actions write.
-  const gateSource = await Bun.file(
-    new URL("./main-gate.ts", import.meta.url),
-  ).text();
-  expect(gateSource).toContain('"workflow", "run", "CI"');
-  expect(gate.permissions?.actions).toBe("write");
-  // Nothing reruns a red run.
-  expect(gateSource).not.toContain('"run", "rerun"');
 });
 
-test("release validation passes the full non-PR plan to the shared browser workflow", async () => {
-  const release = Bun.YAML.parse(
-    await Bun.file(
-      new URL("../.github/workflows/release.yml", import.meta.url),
-    ).text(),
-  ) as {
-    jobs: Record<
-      string,
-      {
-        outputs?: { selection?: string };
-        steps?: WorkflowStep[];
-        with?: { selection?: string };
-      }
-    >;
-  };
-  expect(release.jobs.validate.outputs?.selection).toBe(
-    "${{ steps.scope.outputs.selection }}",
-  );
+test("model and diagnostic checks fail immediately and retain original evidence", async () => {
+  const candidate = Bun.YAML.parse(
+    await Bun.file(".github/workflows/behavioral-verification.yml").text(),
+  ) as { jobs: Record<string, WorkflowJob> };
+  const steps = candidate.jobs.shards.steps;
+  expect(steps.some((step) => step.name?.includes("Retry"))).toBe(false);
+  expect(steps.some((step) => step["continue-on-error"])).toBe(false);
   expect(
-    release.jobs.validate.steps?.some(
-      (step) => step.run === "bun scripts/ci-reuse-full-check.ts",
+    steps.filter((step) => step.run?.includes("ci-model-groups.ts run")),
+  ).toHaveLength(1);
+  expect(
+    steps.filter(
+      (step) => step.run === "bun run verification:diagnostic-control",
     ),
-  ).toBe(true);
-  expect(release.jobs["world-browser"].with?.selection).toBe(
-    "${{ needs.validate.outputs.selection }}",
+  ).toHaveLength(1);
+  const artifact = steps.find(
+    (step) => step.name === "Retain source-bound evidence manifests",
+  )!;
+  expect(artifact.if).toBe("always()");
+  expect((artifact.with as { path: string }).path).toContain(
+    ".agents/verification/runs/",
   );
+});
+
+test("nightly native plugin regressions run each OS's own installer test", async () => {
+  const candidate = Bun.YAML.parse(
+    await Bun.file(
+      new URL("../.github/workflows/release-candidate.yml", import.meta.url),
+    ).text(),
+  ) as { jobs: Record<string, WorkflowJob> };
+  const steps = candidate.jobs.package.steps;
+  const windows = steps.find(
+    (step) => step.name === "Nightly native Windows plugin regressions",
+  )!;
+  const unix = steps.find(
+    (step) => step.name === "Nightly native Unix plugin regressions",
+  )!;
+  expect(windows.if).toBe("inputs.nightly && runner.os == 'Windows'");
+  expect(windows.run).toContain("scripts/install-plugin.windows.test.ts");
+  expect(windows.run).not.toContain("scripts/install-plugin.test.ts");
+  expect(unix.if).toBe("inputs.nightly && runner.os != 'Windows'");
+  expect(unix.run).toContain("scripts/install-plugin.test.ts");
+  for (const step of steps) {
+    if (step.run?.includes("scripts/install-plugin.test.ts")) {
+      expect(step.if).toContain("runner.os != 'Windows'");
+    }
+  }
+});
+
+test("release candidate packages and verifies natively on Windows", async () => {
+  const candidate = Bun.YAML.parse(
+    await Bun.file(
+      new URL("../.github/workflows/release-candidate.yml", import.meta.url),
+    ).text(),
+  ) as { jobs: Record<string, WorkflowJob> };
+  const build = candidate.jobs.package.steps.find(
+    (step) => step.name === "Build release package once",
+  )!;
+  // Bun's shell cannot execute a .sh script on Windows.
+  expect(build.run).toContain("bash scripts/package-release.sh");
+  expect(build.run).not.toContain("bun run package:");
+});
+
+test("release package verification extracts into a temp folder tar would unescape", () => {
+  // Windows RUNNER_TEMP is D:\a\_temp: GNU tar unescapes a -C argument, so
+  // "\a" became a bell character and extraction failed with "Cannot open".
+  const root = mkdtempSync(join(tmpdir(), "verify-release-package-"));
+  try {
+    const version = "0.0.1-test";
+    const platform = "windows-x64";
+    const pkg = join(root, "stage", `herdr-world-${platform}`);
+    mkdirSync(join(pkg, "LICENSES"), { recursive: true });
+    writeFileSync(join(pkg, "VERSION"), `herdr-world ${version} ${platform}\n`);
+    for (const legal of [
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "DEPENDENCY_NOTICES.md",
+      "DEPENDENCY_LICENSES.md",
+      "UPSTREAM.md",
+      "LICENSES/CLAW-EMPIRE-APACHE-2.0.txt",
+    ])
+      writeFileSync(join(pkg, legal), "synthetic\n");
+    // Minimal PE32+ header for x64: DOS stub pointing at a PE signature.
+    const exe = new Uint8Array(0x100);
+    const view = new DataView(exe.buffer);
+    exe.set([0x4d, 0x5a]);
+    view.setUint32(0x3c, 0x80, true);
+    view.setUint32(0x80, 0x50450000);
+    view.setUint16(0x84, 0x8664, true);
+    view.setUint16(0x98, 0x20b, true);
+    writeFileSync(join(pkg, "herdr-world.exe"), exe);
+    const dist = join(root, "dist");
+    mkdirSync(dist);
+    const versioned = `herdr-world-v${version}-${platform}.tar.xz`;
+    const latest = `herdr-world-${platform}.tar.xz`;
+    const run = (cmd: string[], cwd: string) => {
+      const result = Bun.spawnSync(cmd, { cwd, stderr: "pipe" });
+      expect(result.stderr.toString()).not.toContain("Cannot open");
+      expect(result.exitCode).toBe(0);
+      return result.stdout.toString();
+    };
+    run(
+      ["tar", "-cJf", join(dist, versioned), `herdr-world-${platform}`],
+      join(root, "stage"),
+    );
+    run(["cp", versioned, latest], dist);
+    const digest = new Bun.CryptoHasher("sha256")
+      .update(readFileSync(join(dist, latest)))
+      .digest("hex");
+    for (const archive of [versioned, latest])
+      writeFileSync(join(dist, `${archive}.sha256`), `${digest}  ${archive}\n`);
+    writeFileSync(
+      join(dist, `herdr-world-${platform}.update.json`),
+      `${JSON.stringify({ schema: 1, name: "herdr-world", version, platform, archive: latest, sha256: digest })}\n`,
+    );
+    const runnerTemp = join(root, "D:\\a\\_temp");
+    mkdirSync(runnerTemp);
+    const script = new URL("./verify-release-package.sh", import.meta.url)
+      .pathname;
+    const result = Bun.spawnSync(["bash", script, version, platform], {
+      cwd: root,
+      env: { ...process.env, RUNNER_TEMP: runnerTemp },
+      stderr: "pipe",
+    });
+    expect(result.stderr.toString()).not.toContain("Cannot open");
+    expect(result.exitCode).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Static checks retain concurrent command logs even after failure", () => {
+  const job = workflow.jobs["unit-tests"];
+  expect(workflow.jobs.static.if).toBe(
+    "needs.validation-scope.outputs.mode == 'docs'",
+  );
+  expect(job.strategy?.["fail-fast"]).toBe(false);
+  expect(
+    job.strategy?.matrix?.include?.map((row) => row.group).filter(Boolean),
+  ).toEqual(["types", "build", "repository"]);
+  expect(job.needs).toBe("validation-scope");
+  expect(job["continue-on-error"] ?? false).toBe(false);
+  expect(
+    job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with,
+  ).toMatchObject({
+    "persist-credentials": false,
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
+  expect(
+    job.steps.some(
+      (step) => step.run === "git fetch --filter=blob:none --unshallow origin",
+    ),
+  ).toBe(false);
+  expect(
+    job.steps.find(
+      (step) =>
+        step.run === "bun run check:static --static-group=${{ matrix.group }}",
+    ),
+  ).toMatchObject({
+    if: "${{ !cancelled() && matrix.group != '' }}",
+  });
+  expect(
+    job.steps.filter(
+      (step) =>
+        step["continue-on-error"] && !/retry|flaky/i.test(step.name || ""),
+    ),
+  ).toHaveLength(0);
+  expect(
+    job.steps.find((step) => step.name === "Upload static check logs"),
+  ).toMatchObject({
+    if: "always() && matrix.group != ''",
+    uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    with: {
+      name: "static-check-logs-${{ matrix.group }}",
+      path: ".agents/delivery/lanes/static-*.log",
+      "include-hidden-files": true,
+      "if-no-files-found": "error",
+    },
+  });
+});
+
+test("consolidated work retains the original tooling, security and web time limits", () => {
+  const load = (path: string) =>
+    Bun.YAML.parse(readFileSync(path, "utf8")) as {
+      jobs: Record<
+        string,
+        {
+          steps: Array<{
+            name?: string;
+            run?: string;
+            "timeout-minutes"?: number;
+          }>;
+        }
+      >;
+    };
+  const ci = load(".github/workflows/ci.yml");
+  const models = load(".github/workflows/behavioral-verification.yml");
+  const units = ci.jobs["unit-tests"]!.steps;
+  expect(
+    units.find((step) => step.run === "bun run security:check")?.[
+      "timeout-minutes"
+    ],
+  ).toBe(10);
+  expect(
+    units.find((step) =>
+      step.run?.startsWith("bun scripts/run-browser-tests.ts --ci-web="),
+    )?.["timeout-minutes"],
+  ).toBe(15);
+  expect(
+    models.jobs.shards!.steps.find(
+      (step) => step.name === "Validate maintained types and tooling notices",
+    )?.["timeout-minutes"],
+  ).toBe(5);
 });

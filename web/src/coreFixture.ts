@@ -8,10 +8,19 @@
  * `?coreFixture=alphabet` puts the reviewer at terminal 20 (`t1b`).
  * `?coreFixture=first-run` also checks automatic core-only discovery in scratch state.
  * `?coreFixture=headless` gives builder/reviewer real synthetic transcript writers.
+ * `?coreFixture=no-layout` starts it without Herdr's shared app layout, so
+ * World groups its agents by working folder.
+ * `?coreFixture=no-layout-windows` uses drive and UNC paths for the crew folders.
  */
 const PARAM = "coreFixture";
 let enabled: boolean | undefined;
-type Scenario = "default" | "alphabet" | "first-run" | "headless";
+type Scenario =
+  | "default"
+  | "alphabet"
+  | "first-run"
+  | "headless"
+  | "no-layout"
+  | "no-layout-windows";
 let scenario: Scenario = "default";
 
 /** The switch, read once per page load; the parameter is removed. */
@@ -26,7 +35,9 @@ export function coreFixtureEnabled(): boolean {
   scenario =
     selected === "alphabet" ||
     selected === "first-run" ||
-    selected === "headless"
+    selected === "headless" ||
+    selected === "no-layout" ||
+    selected === "no-layout-windows"
       ? selected
       : "default";
   url.searchParams.delete(PARAM);

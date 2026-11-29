@@ -1,3 +1,4 @@
+import { rehomeAgent } from "./agent-rehome";
 import {
   parseBoardElement,
   BOARD_ANCHOR_KINDS,
@@ -40,6 +41,7 @@ import {
   type GroupOp,
 } from "./board-groups";
 import { existsSync, readFileSync, renameSync } from "node:fs";
+import { bindingPolicies } from "./binding-types";
 import { replaceDataFile } from "../config/data-paths";
 import { RECIPIENT_MAX, type ObservedAgent } from "./board-recipient";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
@@ -89,6 +91,17 @@ export type * from "./board-types";
  * carry what the browser showed in the pane (`observed`); it is taken out
  * and returned for this save only, never stored.
  */
+/**
+ * Closing a tab or losing a terminal never deletes its colour, desk pin or
+ * appearance (world-agent-identity task 7.1). The row stays in its own table
+ * under `["closed", <revision>, <key>]`: the Board revision that closed it is
+ * a number, so no card key or appearance key (strings only) can take it, and a
+ * reused tab or pane ID writes a new live row. Closed rows are never read into
+ * the Board document, so views never see them and Board limits never count them.
+ */
+export const closedBoardKey = (revision: number, key: string) =>
+  JSON.stringify(["closed", revision, key]);
+export const isClosedBoardKey = (key: string) => key.startsWith('["closed",');
 export function clientBoardOps(
   ops: unknown,
   document?: BoardDocument,
@@ -100,6 +113,8 @@ export function clientBoardOps(
   const observed = new Map<string, ObservedAgent>();
   const clean = ops.map((op) => {
     if (!isObject(op)) fail("op must be an object");
+    if (typeof op.key === "string" && isClosedBoardKey(op.key))
+      fail("a closed key is not a card key");
     if (
       op.op === "card.color" &&
       Object.values(document?.appearance ?? {}).some(
@@ -108,7 +123,9 @@ export function clientBoardOps(
     )
       fail("tab colours require qualified appearance admission");
     if (
+      op.op === "agent.rehome" ||
       op.op === "appearance.prune" ||
+      op.op === "tab.close" ||
       op.op === "appearance.restore" ||
       op.op === "appearance.relocate" ||
       op.op === "appearance.set" ||
@@ -375,6 +392,14 @@ function spawnClaim(value: unknown): SpawnClaim {
   return {
     child: terminalRef(value.child),
     parent: terminalRef(value.parent),
+    ...(value.moved_from === undefined
+      ? {}
+      : {
+          moved_from:
+            Array.isArray(value.moved_from) && value.moved_from.length <= 64
+              ? value.moved_from.map(terminalRef)
+              : fail("moved spawn parents"),
+        }),
     source: text(value.source, "spawn source", BOARD_LIMITS.key),
     generation: count(value.generation, "spawn generation"),
     observed_at: count(value.observed_at, "spawn time"),
@@ -632,6 +657,9 @@ function applyOp(
   )
     return;
   switch (op.op) {
+    case "agent.rehome":
+      rehomeAgent(next, op.from, op.to);
+      return;
     case "note.put": {
       const existing = next.notes.findIndex(
         (entry) => entry.id === op.note?.id,
@@ -735,6 +763,12 @@ function applyOp(
     }
     case "appearance.prune":
       pruneAppearances(next, op.keys);
+      return;
+    case "tab.close":
+      for (const key of keys(op.keys, "closed tab keys")) {
+        delete next.layout.colors[key];
+        delete next.layout.desk_pins[key];
+      }
       return;
     case "appearance.restore":
       restoreAppearance(next, op.key, op.record);
@@ -963,14 +997,12 @@ export function tabClosedOps(
 ): BoardOp[] {
   const keys = [cardKey(connectionId, `tab:${tabId}`)];
   if (workspaceAbsent) keys.push(cardKey(connectionId, tabId));
-  return keys.flatMap((key): BoardOp[] => [
-    ...(document.layout.colors[key]
-      ? [{ op: "card.color" as const, key, color: null }]
-      : []),
-    ...(document.layout.desk_pins[key]
-      ? [{ op: "desk.unpin" as const, key }]
-      : []),
-  ]);
+  const saved = keys.filter(
+    (key) =>
+      document.layout.colors[key] ||
+      (bindingPolicies["desk-pin"].close && document.layout.desk_pins[key]),
+  );
+  return saved.length ? [{ op: "tab.close", keys: saved }] : [];
 }
 
 // Moved out so this module stays within the size ratchet; importers keep it.

@@ -165,6 +165,8 @@ test("the actual snapshot RPC adopts a legacy tab colour from maintained dense m
           warnings.push({ message, fields }),
       },
       connectionManager: {
+        has: (id: string) =>
+          observed.connections.some((h) => h.connection_id === id),
         readyRuntimeLease: (id: string) => {
           const host = observed.connections.find((h) => h.connection_id === id);
           return host
@@ -270,9 +272,13 @@ test("compact relation plans retain completeness and recheck authority against t
   expect(publish).toHaveLength(1);
 });
 
-test.each(["current", "retired", "partial", "generation"])(
-  "compact appearance plans use committed colours and preserve %s authority",
-  async (mode) => {
+test.each(
+  ["current", "retired", "partial", "generation"].flatMap((mode) =>
+    ["colour", "pin"].map((saved) => [mode, saved] as const),
+  ),
+)(
+  "compact appearance plans preserve %s authority for a committed %s",
+  async (mode, saved) => {
     const store = await open(),
       board = store.board(),
       snapshot = completeHost(),
@@ -287,7 +293,13 @@ test.each(["current", "retired", "partial", "generation"])(
       new Set(host.snapshot!.workspaces.map((w) => String(w.workspace_id))),
     );
     let current = true;
-    const queued = [board.patch([{ op: "card.color", key, color: "pink" }])];
+    const queued = [
+      board.patch([
+        saved === "colour"
+          ? { op: "card.color", key, color: "pink" }
+          : { op: "desk.pin", key, cell: null },
+      ]),
+    ];
     if (mode === "retired")
       queued.push(
         board.patch(
@@ -315,6 +327,13 @@ test.each(["current", "retired", "partial", "generation"])(
         (record) => record.color_key === key,
       ),
     ).toBe(mode === "current");
-    expect(board.get().layout.colors[key]).toBe("pink");
+    if (saved === "colour") expect(board.get().layout.colors[key]).toBe("pink");
+    else {
+      expect(board.get().layout.desk_pins[key]).toEqual({ cell: null });
+      const bindings = await store.bindings.list();
+      expect(bindings.filter((row) => row.policy === "desk-pin")).toHaveLength(
+        mode === "current" ? 1 : 0,
+      );
+    }
   },
 );

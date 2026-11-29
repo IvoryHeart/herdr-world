@@ -1,246 +1,135 @@
 import { expect, test } from "bun:test";
-import { assertDeliveryResults } from "./ci-delivery-result";
+import {
+  assertDeliveryResults,
+  type DeliveryResults,
+} from "./ci-delivery-result";
+import type { ValidationSelection } from "./validation-scope";
 
-const ok = ["success", "success"];
-const skip = ["skipped", "success"];
-
-test("full delivery requires both repository validation and every World shard to succeed", () => {
-  expect(() =>
-    assertDeliveryResults(
-      "full",
-      "success",
-      "success",
-      "success",
-      "success",
-      ok,
-    ),
-  ).not.toThrow();
-  for (const result of ["failure", "cancelled", "skipped", undefined]) {
-    expect(() =>
-      assertDeliveryResults(
-        "full",
-        "success",
-        "success",
-        result,
-        "success",
-        ok,
-      ),
-    ).toThrow();
-    expect(() =>
-      assertDeliveryResults(
-        "full",
-        "success",
-        result,
-        "success",
-        "success",
-        ok,
-      ),
-    ).toThrow();
-    expect(() =>
-      assertDeliveryResults(
-        "full",
-        result,
-        "success",
-        "success",
-        "success",
-        ok,
-      ),
-    ).toThrow();
-  }
+const selection = (
+  world: boolean,
+  web: boolean,
+  verification: boolean,
+  packaging = false,
+): ValidationSelection => ({
+  full: false,
+  tooling: false,
+  documentation: false,
+  reason: "fixture",
+  unit: [],
+  world: world ? ["fixture"] : [],
+  worldShards: [],
+  web: web ? ["fixture"] : [],
+  packaging,
+  verification,
 });
 
-test("docs and reuse require their exact skipped results", () => {
-  for (const mode of ["docs", "reuse"]) {
-    const validation = mode === "docs" ? "success" : "skipped";
-    expect(() =>
-      assertDeliveryResults(
-        mode,
-        "success",
-        validation,
-        "skipped",
-        "skipped",
-        skip,
-      ),
-    ).not.toThrow();
-    for (const result of ["success", "failure", "cancelled", undefined]) {
-      expect(() =>
-        assertDeliveryResults(
-          mode,
-          "success",
-          validation,
-          "skipped",
-          result,
-          skip,
-        ),
-      ).toThrow();
-    }
-  }
-  expect(() =>
-    assertDeliveryResults(
-      undefined,
-      "success",
-      "skipped",
-      "skipped",
-      "skipped",
-      skip,
-    ),
-  ).toThrow();
-});
-
-test("behavioral failure, cancellation and missing evidence block full delivery", () => {
-  for (const result of ["failure", "cancelled", "skipped", undefined]) {
-    expect(() =>
-      assertDeliveryResults(
-        "full",
-        "success",
-        "success",
-        "success",
-        result,
-        ok,
-      ),
-    ).toThrow();
-  }
-});
-
-test("every native result is required, including macOS jobs that skip native steps", () => {
-  for (const result of ["failure", "cancelled", "skipped", undefined]) {
-    for (const index of [0, 1]) {
-      const packaging: Array<string | undefined> = [...ok];
-      packaging[index] = result;
-      expect(() =>
-        assertDeliveryResults(
-          "full",
-          "success",
-          "success",
-          "success",
-          "success",
-          packaging,
-        ),
-      ).toThrow();
-    }
-  }
-  expect(() =>
-    assertDeliveryResults("full", "success", "success", "success", "success", [
-      "success",
-    ]),
-  ).toThrow();
-  for (const result of [
-    "success",
-    "failure",
-    "cancelled",
-    "skipped",
-    undefined,
-  ]) {
-    for (const index of [0, 1]) {
-      if (result === skip[index]) continue;
-      const packaging: Array<string | undefined> = [...skip];
-      packaging[index] = result;
-      expect(() =>
-        assertDeliveryResults(
-          "docs",
-          "success",
-          "success",
-          "skipped",
-          "success",
-          packaging,
-        ),
-      ).toThrow();
-      expect(() =>
-        assertDeliveryResults(
-          "reuse",
-          "success",
-          "skipped",
-          "skipped",
-          "skipped",
-          packaging,
-        ),
-      ).toThrow();
-    }
-  }
-});
-
-test("tooling delivery requires validation and protected macOS reports, with heavy jobs skipped", () => {
-  const results = [
-    "success",
-    "success",
-    "skipped",
-    "skipped",
-    "skipped",
-    "success",
-  ];
-  const check = (r: Array<string | undefined>) =>
-    assertDeliveryResults("tooling", r[0], r[1], r[2], r[3], r.slice(4));
-  expect(() => check(results)).not.toThrow();
-  for (let index = 0; index < results.length; index++) {
-    for (const result of [
-      "failure",
-      "cancelled",
-      undefined,
-      results[index] === "success" ? "skipped" : "success",
-    ]) {
-      const changed = [...results] as Array<string | undefined>;
-      changed[index] = result;
-      expect(() => check(changed)).toThrow();
-    }
-  }
-});
-
-test("scoped delivery accepts only its planned jobs and rejects every absent or failed dependency", () => {
-  for (const verification of [false, true])
-    for (const packaging of [false, true])
-      for (const browser of [false, true]) {
-        const selection = {
-          full: false,
-          tooling: false,
-          documentation: false,
-          reason: "fixture",
-          unit: [],
-          world: browser ? ["web/src/world/fixture.test.ts"] : [],
-          worldShards: [],
-          web: [],
-          latency: [],
-          verification,
-          packaging,
-        };
-        const results = [
-          "success",
-          "success",
-          browser ? "success" : "skipped",
-          verification ? "success" : "skipped",
-          packaging ? "success" : "skipped",
-          "success",
-        ];
-        const check = (r: Array<string | undefined>) =>
-          assertDeliveryResults(
-            "scoped",
-            r[0],
-            r[1],
-            r[2],
-            r[3],
-            r.slice(4),
-            selection,
-          );
-        expect(() => check(results)).not.toThrow();
-        for (let index = 0; index < results.length; index++)
-          for (const result of [
-            "failure",
-            "cancelled",
-            undefined,
-            results[index] === "success" ? "skipped" : "success",
-          ]) {
-            const changed: Array<string | undefined> = [...results];
-            changed[index] = result;
-            expect(() => check(changed)).toThrow();
-          }
+test("delivery requires every leaf: failure, cancellation, skipped and missing evidence block", () => {
+  for (const mode of ["full", "scoped", "tooling", "docs", "reuse"]) {
+    for (const packaging of [false, true]) {
+      if (!["full", "scoped"].includes(mode) && packaging) continue;
+      for (const event of [
+        "pull_request",
+        "push",
+        "merge_group",
+        "workflow_dispatch",
+      ]) {
+        for (const world of mode === "scoped"
+          ? [false, true]
+          : [mode === "full"])
+          for (const web of mode === "scoped"
+            ? [false, true]
+            : [mode === "full"])
+            for (const verification of mode === "scoped"
+              ? [false, true]
+              : [mode === "full"]) {
+              const plan = selection(world, web, verification, packaging);
+              const expected: DeliveryResults = {
+                scope: "success",
+                description: event === "pull_request" ? "success" : "skipped",
+                security: mode === "reuse" ? "skipped" : "success",
+                static: mode === "reuse" ? "skipped" : "success",
+                unit: ["docs", "reuse"].includes(mode) ? "skipped" : "success",
+                combined: ["docs", "reuse"].includes(mode)
+                  ? "skipped"
+                  : "success",
+                world: world ? "success" : "skipped",
+                web: web ? "success" : "skipped",
+                behavioral: verification ? "success" : "skipped",
+              };
+              const check = (results: DeliveryResults) =>
+                assertDeliveryResults(mode, results, plan, event);
+              expect(check(expected)).toBeUndefined();
+              for (const key of Object.keys(expected) as Array<
+                keyof DeliveryResults
+              >)
+                for (const result of [
+                  "failure",
+                  "cancelled",
+                  undefined,
+                  expected[key] === "success" ? "skipped" : "success",
+                ]) {
+                  expect(() => check({ ...expected, [key]: result })).toThrow();
+                }
+            }
       }
+    }
+  }
+});
+
+test("unknown modes, held results and missing scoped plans cannot pass", () => {
+  const results: DeliveryResults = {
+    scope: "success",
+    description: "success",
+    security: "success",
+    static: "success",
+    unit: "success",
+    combined: "success",
+    world: "skipped",
+    web: "skipped",
+    behavioral: "skipped",
+  };
+  for (const mode of [undefined, "unknown", "hold", "scoped"])
+    expect(() => assertDeliveryResults(mode, results)).toThrow();
+});
+
+test("the reported CI parents remain active while completed child failures stay fatal", () => {
+  const complete: DeliveryResults = {
+    scope: "success",
+    description: "success",
+    security: "success",
+    static: "success",
+    unit: "success",
+    combined: "success",
+    world: "success",
+    web: "success",
+    behavioral: "success",
+  };
+  // Minimal result snapshots from 46188732937 and 46194093547. Parent status
+  // belongs to timing only; it is necessarily still active during this verdict.
   expect(() =>
     assertDeliveryResults(
       "scoped",
-      "success",
-      "success",
-      "skipped",
-      "skipped",
-      skip,
+      {
+        ...complete,
+        static: "failure",
+        combined: "failure",
+      },
+      selection(true, true, true),
     ),
-  ).toThrow();
+  ).toThrow(
+    "static=failure, expected=success; combined=failure, expected=success",
+  );
+  expect(() =>
+    assertDeliveryResults(
+      "scoped",
+      {
+        ...complete,
+        world: "failure",
+      },
+      selection(true, true, true),
+    ),
+  ).toThrow("world=failure, expected=success");
+  expect(
+    assertDeliveryResults("scoped", complete, selection(true, true, true)),
+  ).toBeUndefined();
 });

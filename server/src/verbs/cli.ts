@@ -27,6 +27,7 @@ const outputs = {
     object({ hosts: Type.Array(object()), connections: Type.Array(object()) }),
   ]),
   history: Type.Array(object()),
+  "ask ls": Type.Array(object()),
   "result ls": Type.Array(object()),
   "group list": Type.Array(object()),
   result: object({ id: text, task: text, summary: text, status: text }),
@@ -41,7 +42,9 @@ const cli = (
   declare(
     "cli",
     name,
-    object(fields),
+    ["agent send", "agent wait", "agent start"].includes(name)
+      ? Type.Object(fields ?? {}, { additionalProperties: false })
+      : object(fields),
     outputs[name as keyof typeof outputs] ?? result,
     recovery,
     verified
@@ -74,6 +77,40 @@ export const cliVerbs = [
     [],
     true,
   ),
+  cli("agent send", { target: text, text }, "opaque", [], true),
+  cli(
+    "agent wait",
+    {
+      target: text,
+      until: Type.Optional(
+        Type.Union([
+          Type.Literal("idle"),
+          Type.Literal("done"),
+          Type.Literal("output"),
+        ]),
+      ),
+      output: optionalText,
+      timeout_ms: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 86400000 }),
+      ),
+    },
+    "read",
+    [],
+    true,
+  ),
+  cli(
+    "agent start",
+    {
+      room: text,
+      harness: text,
+      task: text,
+      name: optionalText,
+      cwd: optionalText,
+    },
+    "opaque",
+    [],
+    true,
+  ),
   cli("usage", {}, "read"),
   cli("history", {}, "read"),
   cli("undo", { id: text }),
@@ -88,6 +125,7 @@ export const cliVerbs = [
     { field: "herdr", flag: "--herdr" },
   ]),
   cli("ask", { question: text }, "reconcilable"),
+  cli("ask ls", {}, "read", [], true),
   cli("ask get", { id: text }, "read"),
   cli("ask acknowledge", {
     id: text,

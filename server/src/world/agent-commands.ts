@@ -1,3 +1,8 @@
+import {
+  agentText,
+  agentWrite,
+  type AgentCommandContext,
+} from "./agent-command-writes";
 import type {
   RuntimeAgentCapabilities,
   RuntimeOperations,
@@ -10,7 +15,13 @@ export type AgentCommandLease = {
   connectionId: string;
   generation: number;
   isCurrent(): boolean;
-  operations: Pick<RuntimeOperations, "listAgents" | "readTerminal">;
+  operations: Pick<RuntimeOperations, "listAgents" | "readTerminal"> &
+    Partial<
+      Pick<
+        RuntimeOperations,
+        "listWorkspaces" | "sendAgent" | "waitAgent" | "startAgent"
+      >
+    >;
   version?: string | null;
 };
 
@@ -32,6 +43,7 @@ export function createAgentCommands(deps: Deps) {
       command: string,
       params: Record<string, unknown>,
       recheck: () => void,
+      context?: AgentCommandContext,
     ) {
       const snapshot = await deps.snapshot();
       recheck();
@@ -69,7 +81,7 @@ export function createAgentCommands(deps: Deps) {
       };
       const supports = (
         connection: WorldConnectionSnapshot,
-        verb: "ls" | "read",
+        verb: RuntimeAgentCapabilities["verbs"][number],
       ) => {
         const kind = kindOf(connection);
         if (!deps.capabilities(kind)?.verbs.includes(verb))
@@ -181,7 +193,103 @@ export function createAgentCommands(deps: Deps) {
         for (const lease of leases) current(lease);
         return { agents };
       }
-      if (command !== "agent read")
+      if (command === "agent start") {
+        if (
+          !context?.actor.verified ||
+          !context.actor.connection_id ||
+          !context.actor.terminal_id
+        )
+          refused("agent start needs a verified parent terminal");
+        const room = agentText(params.room, "--room");
+        const task = agentText(params.task, "TASK");
+        const harness = agentText(params.harness, "HARNESS");
+        if (!["claude", "codex"].includes(harness))
+          refused(
+            `launch-time task not supported for harness ${harness}; use claude or codex`,
+          );
+        if (
+          params.name !== undefined &&
+          (typeof params.name !== "string" ||
+            !/^[a-z][a-z0-9_-]{0,31}$/.test(params.name))
+        )
+          usage("--name must match [a-z][a-z0-9_-]{0,31}");
+        if (
+          params.cwd !== undefined &&
+          (typeof params.cwd !== "string" ||
+            !/^(?:\/|[A-Za-z]:\\)[^\0]*$/.test(params.cwd))
+        )
+          usage("--cwd must be an absolute directory");
+        const parts = decodeTarget(room);
+        const selected =
+          parts.connection === undefined
+            ? all()
+            : [connectionFor(parts.connection)];
+        const matches: {
+          lease: AgentCommandLease;
+          connection: WorldConnectionSnapshot;
+          id: string;
+        }[] = [];
+        const leases: AgentCommandLease[] = [];
+        for (const connection of selected) {
+          const lease = capture(connection);
+          leases.push(lease);
+          if (!lease.operations.listWorkspaces)
+            refused(
+              `agent start not supported by runtime kind ${kindOf(connection)}`,
+            );
+          const listed = await invoke(lease, () =>
+            lease.operations.listWorkspaces!(
+              {},
+              { beforeSend: () => current(lease), timeoutMs: 5000 },
+            ),
+          );
+          if (!Array.isArray(listed.workspaces))
+            throw new CliError("unavailable", "invalid room listing");
+          for (const row of listed.workspaces)
+            if (
+              (row.workspace_id === parts.address ||
+                row.label === parts.address ||
+                row.name === parts.address) &&
+              typeof row.workspace_id === "string"
+            )
+              matches.push({ connection, lease, id: row.workspace_id });
+        }
+        for (const lease of leases) current(lease);
+        if (!matches.length) notFound(`unknown target: room ${room}`);
+        if (matches.length > 1)
+          refused(
+            `ambiguous room ${room}: ${matches.map((m) => targetOf(m.lease.connectionId, m.id)).join(", ")}`,
+          );
+        const chosen = matches[0]!;
+        supports(chosen.connection, "start");
+        if (!chosen.lease.operations.startAgent)
+          refused(
+            `agent start not supported by runtime kind ${kindOf(chosen.connection)}`,
+          );
+        return agentWrite(
+          command,
+          targetOf(chosen.lease.connectionId, chosen.id),
+          chosen.lease,
+          () => current(chosen.lease),
+          context,
+          (options) =>
+            chosen.lease.operations.startAgent!(
+              {
+                workspace_id: chosen.id,
+                harness,
+                task,
+                ...(params.name !== undefined
+                  ? { name: String(params.name) }
+                  : {}),
+                ...(params.cwd !== undefined
+                  ? { cwd: String(params.cwd) }
+                  : {}),
+              },
+              options,
+            ),
+        );
+      }
+      if (!["agent read", "agent send", "agent wait"].includes(command))
         return usage(`unknown agent command ${command}`);
       if (typeof params.target !== "string" || !params.target)
         usage("agent read needs TARGET");
@@ -216,7 +324,7 @@ export function createAgentCommands(deps: Deps) {
       for (const connection of selected) {
         if (connectionId !== undefined) {
           capture(connection);
-          supports(connection, "read");
+          supports(connection, command.slice(6) as "read" | "send" | "wait");
         }
         const listed = await listing(connection);
         leases.push(listed.lease);
@@ -231,7 +339,97 @@ export function createAgentCommands(deps: Deps) {
           `ambiguous target ${target}: ${candidates.map(({ lease, row }) => targetOf(lease.connectionId, String(row.pane_id))).join(", ")}`,
         );
       const chosen = candidates[0]!;
-      supports(chosen.connection, "read");
+      const verb = command.slice(6) as "read" | "send" | "wait";
+      supports(chosen.connection, verb);
+      if (verb === "send") {
+        const actor = context?.actor;
+        if (!actor?.verified) refused("agent send needs a verified agent");
+        if (
+          actor!.connection_id === chosen.lease.connectionId &&
+          (actor!.pane_id === address ||
+            (actor!.terminal_id &&
+              actor!.terminal_id === chosen.row.terminal_id))
+        )
+          refused("own pane: an agent cannot send to itself");
+        if (chosen.row.agent_status === "blocked")
+          refused(
+            "blocked: read the target and ask the owner; an agent cannot answer a permission prompt",
+          );
+        const message = agentText(params.text, "TEXT");
+        const marker = JSON.stringify({
+          agent: actor!.name ?? actor!.agent ?? actor!.label,
+          target: targetOf(actor!.connection_id ?? "", actor!.pane_id ?? ""),
+        });
+        if (!chosen.lease.operations.sendAgent)
+          refused(
+            `agent send not supported by runtime kind ${kindOf(chosen.connection)}`,
+          );
+        return agentWrite(
+          command,
+          targetOf(chosen.lease.connectionId, address),
+          chosen.lease,
+          () => current(chosen.lease),
+          context,
+          (options) =>
+            chosen.lease.operations.sendAgent!(
+              {
+                target: address,
+                text: `[World agent ${marker}; display only]\n${message}`,
+                ...(typeof chosen.row.core_recipient === "string"
+                  ? { recipient: chosen.row.core_recipient }
+                  : {}),
+              },
+              options,
+            ),
+        );
+      }
+      if (verb === "wait") {
+        const until = params.until ?? "idle";
+        const timeout = params.timeout_ms ?? 180000;
+        if (!["idle", "done", "output"].includes(String(until)))
+          usage("--until must be idle, done or output TEXT");
+        if (
+          !Number.isSafeInteger(timeout) ||
+          Number(timeout) < 1 ||
+          Number(timeout) > 86400000
+        )
+          usage("--timeout must be positive seconds, at most 86400");
+        const output =
+          until === "output"
+            ? agentText(params.output, "output TEXT")
+            : undefined;
+        if (!chosen.lease.operations.waitAgent)
+          refused(
+            `agent wait not supported by runtime kind ${kindOf(chosen.connection)}`,
+          );
+        const result = await invoke(chosen.lease, () =>
+          chosen.lease.operations.waitAgent!(
+            {
+              target: address,
+              until: until as "idle" | "done" | "output",
+              timeout_ms: Number(timeout),
+              ...(output !== undefined ? { output } : {}),
+            },
+            {
+              timeoutMs: Number(timeout) + 5000,
+              beforeSend: () => current(chosen.lease),
+            },
+          ),
+        );
+        const reply = {
+          target: targetOf(chosen.lease.connectionId, address),
+          connection_id: chosen.lease.connectionId,
+          generation: chosen.lease.generation,
+          ...result,
+        };
+        if (result.timed_out)
+          throw new CliError(
+            "timeout",
+            `agent wait timed out: ${reply.target}`,
+            reply,
+          );
+        return reply;
+      }
       const result = await invoke(chosen.lease, () =>
         chosen.lease.operations.readTerminal(
           { pane_id: address, source: "visible", strip_ansi: true },
@@ -266,8 +464,28 @@ export function runAgentCommand(
   command: string,
   params: Record<string, unknown>,
   recheck: () => void,
+  context?: AgentCommandContext,
 ) {
   if (!service)
     throw new CliError("unavailable", "World agent commands are unavailable");
-  return service.call(command, params, recheck);
+  return service.call(command, params, recheck, context);
+}
+
+function decodeTarget(target: string): {
+  connection?: string;
+  address: string;
+} {
+  const parts = target.split("/");
+  if (parts.length > 2 || parts.some((part) => !part))
+    usage("use CONNECTION/ADDRESS or a unique bare address");
+  try {
+    return {
+      ...(parts.length === 2
+        ? { connection: decodeURIComponent(parts[0]!) }
+        : {}),
+      address: decodeURIComponent(parts.at(-1)!),
+    };
+  } catch {
+    return usage("invalid target encoding");
+  }
 }

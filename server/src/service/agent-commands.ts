@@ -1,3 +1,7 @@
+import type { Scheduler } from "./clock";
+import { createWorldCliService } from "../world/world-cli-service";
+import { coreAgentWrites } from "../herdr-core/agent-writes";
+import { resolveCoreExecutable } from "../herdr-core/host";
 import { productionAdapterDescriptors } from "../adapters/registry";
 import type { ConnectionManager } from "../connections/manager";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
@@ -7,12 +11,13 @@ import { createAgentCommands } from "../world/agent-commands";
 import type { WorldSnapshotResult } from "../world/snapshot";
 
 /** Adapt each exact runtime lease once; World owns targeting and publication. */
-export function composeAgentCommands(deps: {
+function composeAgentCommands(deps: {
   connections(): Pick<
     ConnectionManager<LegacyConnectionRuntime>,
     "has" | "readyRuntimeLease"
   >;
   core(): CoreRpcServices;
+  scheduler?: Scheduler;
   snapshots(): {
     snapshot(params: Record<string, never>): Promise<WorldSnapshotResult>;
   } | null;
@@ -37,7 +42,22 @@ export function composeAgentCommands(deps: {
           lease && {
             ...lease,
             get operations() {
-              return core.hostRuntime(lease).operations;
+              return {
+                ...core.hostRuntime(lease).operations,
+                ...coreAgentWrites(
+                  lease,
+                  {
+                    topology: core.topology,
+                    resolveExecutable: (kind) => {
+                      const host = core.host(id);
+                      if (!host)
+                        throw new Error("World cannot reach that host");
+                      return resolveCoreExecutable(host, kind);
+                    },
+                  },
+                  deps.scheduler,
+                ),
+              };
             },
             version: lease.runtime.core.version,
           }
@@ -48,5 +68,26 @@ export function composeAgentCommands(deps: {
       const lease = connections.readyRuntimeLease(id);
       return lease && { ...lease, operations: lease.runtime.operations };
     },
+  });
+}
+
+/** Keep runtime agent composition at the service boundary, beside its adapters. */
+export function composeAgentWorldCli(
+  core: () => CoreRpcServices,
+  deps: Omit<
+    Parameters<typeof createWorldCliService>[0],
+    "agents" | "connections"
+  > & {
+    connections(): ConnectionManager<LegacyConnectionRuntime>;
+  },
+) {
+  return createWorldCliService({
+    ...deps,
+    agents: composeAgentCommands({
+      connections: deps.connections,
+      core,
+      scheduler: deps.scheduler,
+      snapshots: deps.snapshots,
+    }),
   });
 }
