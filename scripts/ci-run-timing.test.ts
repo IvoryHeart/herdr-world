@@ -76,12 +76,22 @@ test("head snapshot includes advisory jobs and excludes skipped jobs without sta
       if (!path.includes("/jobs?")) return run;
       return { jobs: path.includes("/42/") ? jobs : [job("Golden", 0, 0, 10)] };
     },
+    "42",
   );
   expect(report).toContain("across all 2 workflows: **7**");
   expect(report).toContain("| Town golden images |");
   expect(report).toContain("observed lower bound");
   expect(paths).toHaveLength(5);
   expect(new Set(paths).size).toBe(5);
+  expect(report).toContain("in_progress (this parent includes Delivery)");
+  expect(report).toContain(
+    "Required results come from the current run's completed dependencies",
+  );
+  expect(report).toContain("Parent workflow status is not a verdict");
+  expect(report.match(/\(this parent includes Delivery\)/g)).toHaveLength(1);
+  expect(paths[0]).toBe(
+    `/repos/example/world/actions/runs?head_sha=${"a".repeat(40)}&event=pull_request&per_page=100&page=1`,
+  );
 });
 
 test("timings distinguish the critical dependency from the longest execution and exclude skipped jobs", () => {

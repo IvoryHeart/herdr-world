@@ -197,27 +197,60 @@ export function watchEndedText(reason: string): string {
 }
 
 /**
+ * Which way the drawing, at its scale, is larger than the view's visible
+ * area (inside its padding), or null when it fits. Half a pixel of rounding
+ * is not overflow.
+ */
+export type WatchOverflow = "wider" | "taller" | "larger";
+
+export function watchOverflow(
+  frame: { width: number; height: number },
+  view: { width: number; height: number },
+): WatchOverflow | null {
+  if (frame.width <= 0 || frame.height <= 0) return null;
+  if (view.width <= 0 || view.height <= 0) return null;
+  const wider = frame.width > view.width + 0.5;
+  const taller = frame.height > view.height + 0.5;
+  return wider && taller
+    ? "larger"
+    : wider
+      ? "wider"
+      : taller
+        ? "taller"
+        : null;
+}
+
+/**
  * The grid line under the title. A watched grid is the size core holds: the
  * size World holds for this view while no Herdr app leads it, a Herdr app's
  * pane size, or core's headless size. World says which. While core still
  * holds the grid World's own attach moved an unviewed terminal to (core's
  * observer rule), it says that too; once another grid replaces it, the line
- * describes only the current one.
+ * describes only the current one. "Fits this window" is said only when the
+ * drawing really fits the visible area; otherwise the line says the drawing
+ * is wider (or taller) than the window and that the rest is a scroll away.
  */
 export function watchGridText(
   grid: CoreGrid | null,
   moved: CoreGridMove | null,
   /** The grid World holds for this view; null before it asked. */
   held: CoreGrid | null = null,
+  /** The drawing is larger than the visible area; null when it fits. */
+  overflow: WatchOverflow | null = null,
 ): string {
   if (!grid) return "Waiting for its size…";
   const size = `${grid.cols}×${grid.rows}`;
+  const rest = overflow
+    ? `; it's ${overflow} than this window, so scroll to see the rest`
+    : "";
   if (held && sameGrid(held, grid))
-    return `${size}: fits this window; it goes back when you close it`;
+    return overflow
+      ? `${size}: ${overflow} than this window, so scroll to see the rest; it goes back when you close it`
+      : `${size}: fits this window; it goes back when you close it`;
   const headless = sameGrid(grid, CORE_HEADLESS_GRID);
   if (moved && sameGrid(moved.to, grid))
-    return `${size}: herdr-core moved it from ${moved.from.cols}×${moved.from.rows} to its headless size when World started watching, because no Herdr app has it open`;
+    return `${size}: herdr-core moved it from ${moved.from.cols}×${moved.from.rows} to its headless size when World started watching, because no Herdr app has it open${rest}`;
   if (headless)
-    return `${size}: herdr-core's headless size, used while no Herdr app has it open`;
-  return `${size}: the size of the Herdr app or terminal that has it open`;
+    return `${size}: herdr-core's headless size, used while no Herdr app has it open${rest}`;
+  return `${size}: the size of the Herdr app or terminal that has it open${rest}`;
 }

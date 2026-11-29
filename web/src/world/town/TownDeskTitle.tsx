@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useCardInView } from "./townCardInView";
 import {
   TownPlaceCardSummary,
   usePlaceCard,
@@ -32,6 +33,7 @@ export function TownDeskTitle({
   children?: ReactNode;
 }) {
   const { opened, open } = usePlaceCard();
+  const placed = useCardInView<HTMLDivElement>(shown, opened);
   const touched = useRef(false);
   // Once built, the card stays built: the pointer may leave the table for
   // the card itself, which keeps it open by hover.
@@ -44,11 +46,17 @@ export function TownDeskTitle({
       role="group"
       aria-label={`Table ${label}`}
       tabIndex={-1}
-      onFocus={open}
+      onFocus={() => {
+        open();
+        placed.place();
+      }}
     >
       <span
         className="town-desk-tag"
-        onPointerEnter={open}
+        onPointerEnter={() => {
+          open();
+          placed.place();
+        }}
         onPointerDown={(event) => {
           touched.current = event.pointerType === "touch";
           if (touched.current)
@@ -68,7 +76,7 @@ export function TownDeskTitle({
       >
         {children}
       </span>
-      <div className="town-place-card town-desk-card">
+      <div className="town-place-card town-desk-card" ref={placed.ref}>
         {opened || shown ? <TownPlaceCardSummary content={card} /> : null}
       </div>
     </div>

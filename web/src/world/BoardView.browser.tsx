@@ -1,3 +1,5 @@
+// Install before any dependency can capture React's scheduler/timer ports.
+import { clock } from "./testing/installTestClock";
 import "./board/board.settings";
 import { registryEntry, type SettingsHost } from "../settings/registry";
 import {
@@ -8,11 +10,14 @@ import {
 import { bridge } from "../api";
 import { sharedAsksStore, type WorldAsk } from "./worldAsks";
 import { fixturePullRequest as detailedPr } from "./testing/pullRequestFixture";
-// First: the page runs on test time (see testing/testClock.ts).
-import { clock } from "./testing/installTestClock";
+import {
+  boardJourneyParts,
+  scenariosForBoardPart,
+} from "./testing/boardJourneys";
 import { setCapturePaintFrameForTesting } from "./useDrawReadiness";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import BoardView, { __boardDraftsTesting } from "./BoardView";
 import { WorldBin } from "./bin/WorldBin";
 import { worldBinStore } from "./bin/useWorldBin";
@@ -199,16 +204,25 @@ const theme = params.get("theme");
 if (theme === "light" || theme === "dark")
   document.documentElement.dataset.theme = theme;
 const failures: string[] = [];
+const completed: string[] = [];
 /** The scenario running now: failures are reported under its name. */
 let current = "";
+const progress = { scenario: "", step: "", checks: 0 };
+Object.assign(window, { __boardTestProgress: progress });
 const check = (condition: boolean, message: string) => {
+  progress.checks++;
   if (!condition) failures.push(current ? `${current}: ${message}` : message);
 };
 /** Let `ms` of test time pass: timers fire and frames draw. */
-const advance = (ms = 50) => clock.advance(ms);
+const advance = (ms = 50) => {
+  progress.step = `advance ${ms} ms`;
+  return clock.advance(ms);
+};
 /** Advance test time until the condition holds (at most tries × 50 ms). */
-const waitFor = (condition: () => boolean, message: string, tries = 200) =>
-  clock.until(condition, message, tries * 50);
+const waitFor = (condition: () => boolean, message: string, tries = 200) => {
+  progress.step = message;
+  return clock.until(condition, message, tries * 50);
+};
 
 type Status = "working" | "blocked" | "done" | "idle" | "unknown";
 /** "shell" is a plain terminal pane (Herdr reports it as idle). */
@@ -472,106 +486,116 @@ document.body.appendChild(host);
 const root = createRoot(host);
 /** Mount Board; a new key remounts it, as a reload would. */
 function mount(key: number, shown = world, selectedId: string | null = null) {
-  root.render(
-    <StrictMode>
-      <BoardView
-        key={key}
-        world={shown}
-        selectedId={selectedId}
-        onNodeAnchorsChange={(anchors) => {
-          lastAnchors = anchors;
-        }}
-        onSelect={(id) => selected.push(id)}
-        onOpen={(id) => opened.push(id)}
-        store={store}
-        movePane={async (request, allowClose) => {
-          movedPanes.push({
-            paneId: request.pane.leaf.pane.pane_id,
-            tabId: request.target.nativeId,
-            allowClose,
-          });
-          return request.sourceWorkspace.key !== request.targetWorkspace.key &&
-            request.sourceWorkspace.tabKeys.length === 1 &&
-            request.source.panes.length === 1 &&
-            !allowClose
-            ? {
+  flushSync(() =>
+    root.render(
+      <StrictMode>
+        <BoardView
+          key={key}
+          world={shown}
+          selectedId={selectedId}
+          onNodeAnchorsChange={(anchors) => {
+            lastAnchors = anchors;
+          }}
+          onSelect={(id) => selected.push(id)}
+          onOpen={(id) => opened.push(id)}
+          store={store}
+          movePane={async (request, allowClose) => {
+            movedPanes.push({
+              paneId: request.pane.leaf.pane.pane_id,
+              tabId: request.target.nativeId,
+              allowClose,
+            });
+            return request.sourceWorkspace.key !==
+              request.targetWorkspace.key &&
+              request.sourceWorkspace.tabKeys.length === 1 &&
+              request.source.panes.length === 1 &&
+              !allowClose
+              ? {
+                  status: "refused",
+                  reason: "room_would_close",
+                  message: "Moving this pane closes its old room.",
+                }
+              : {
+                  status: "moved",
+                  tab_id: request.target.nativeId,
+                  workspace_id: request.targetWorkspace.nativeId,
+                };
+          }}
+          sendNote={async (target, note, confirm) => {
+            // As the service does: a replacement is sent to only once confirmed.
+            if (replacedBy && confirm !== replacedBy)
+              return {
                 status: "refused",
-                reason: "room_would_close",
-                message: "Moving this pane closes its old room.",
-              }
-            : {
-                status: "moved",
-                tab_id: request.target.nativeId,
-                workspace_id: request.targetWorkspace.nativeId,
+                reason: "replaced",
+                message:
+                  "reviewer is now in that pane, not the agent this note was strung to. Nothing was sent.",
+                recipient: replacedBy,
+                agent: "reviewer",
               };
-        }}
-        sendNote={async (target, note, confirm) => {
-          // As the service does: a replacement is sent to only once confirmed.
-          if (replacedBy && confirm !== replacedBy)
+            sent.push({
+              paneId: target.paneId,
+              terminalId: target.terminalId,
+              text: note.text,
+              stringId: target.stringId,
+              rev: note.rev,
+              ...(confirm ? { confirm } : {}),
+            });
+            return { status: "sent", agent: target.label };
+          }}
+          moveTab={async (tab, space) => {
+            movedTabs.push({ tab: tab.nativeId, to: space.nativeId });
+            const tabId = `${space.nativeId}:t9`;
+            // As the service does for every move: strings to the tab follow it.
+            const ops = saved.strings.flatMap((string) => {
+              const follow = (end: BoardEnd): BoardEnd =>
+                "anchor" in end &&
+                end.anchor.kind === "tab" &&
+                end.anchor.native_id === tab.nativeId
+                  ? { anchor: { ...end.anchor, native_id: tabId } }
+                  : end;
+              const from = follow(string.from),
+                to = follow(string.to);
+              return from !== string.from || to !== string.to
+                ? [
+                    {
+                      op: "string.put" as const,
+                      string: { ...string, from, to },
+                    },
+                  ]
+                : [];
+            });
+            if (ops.length) apply(ops);
+            return { status: "moved", tab_id: tabId, panes: [] };
+          }}
+          createTab={async (space, name) => {
+            createdTabs.push(`${space.nativeId}:${name ?? ""}`);
+            // A name the fake refuses: created, but naming failed.
+            return name === "Refused" ? { namingProblem: "no such tab" } : {};
+          }}
+          startAgent={async (space, kind, name, text) => {
+            started.push({ workspace: space.nativeId, kind, text, name });
+            // The fake new agent lands in an existing pane of that workspace.
+            const leaf = space.space.children[0]!;
             return {
-              status: "refused",
-              reason: "replaced",
-              message:
-                "reviewer is now in that pane, not the agent this note was strung to. Nothing was sent.",
-              recipient: replacedBy,
-              agent: "reviewer",
+              status: "sent",
+              pane_id: leaf.nativeId,
+              terminal_id: leaf.terminalId,
             };
-          sent.push({
-            paneId: target.paneId,
-            terminalId: target.terminalId,
-            text: note.text,
-            stringId: target.stringId,
-            rev: note.rev,
-            ...(confirm ? { confirm } : {}),
-          });
-          return { status: "sent", agent: target.label };
-        }}
-        moveTab={async (tab, space) => {
-          movedTabs.push({ tab: tab.nativeId, to: space.nativeId });
-          const tabId = `${space.nativeId}:t9`;
-          // As the service does for every move: strings to the tab follow it.
-          const ops = saved.strings.flatMap((string) => {
-            const follow = (end: BoardEnd): BoardEnd =>
-              "anchor" in end &&
-              end.anchor.kind === "tab" &&
-              end.anchor.native_id === tab.nativeId
-                ? { anchor: { ...end.anchor, native_id: tabId } }
-                : end;
-            const from = follow(string.from),
-              to = follow(string.to);
-            return from !== string.from || to !== string.to
-              ? [{ op: "string.put" as const, string: { ...string, from, to } }]
-              : [];
-          });
-          if (ops.length) apply(ops);
-          return { status: "moved", tab_id: tabId, panes: [] };
-        }}
-        createTab={async (space, name) => {
-          createdTabs.push(`${space.nativeId}:${name ?? ""}`);
-          // A name the fake refuses: created, but naming failed.
-          return name === "Refused" ? { namingProblem: "no such tab" } : {};
-        }}
-        startAgent={async (space, kind, name, text) => {
-          started.push({ workspace: space.nativeId, kind, text, name });
-          // The fake new agent lands in an existing pane of that workspace.
-          const leaf = space.space.children[0]!;
-          return {
-            status: "sent",
-            pane_id: leaf.nativeId,
-            terminal_id: leaf.terminalId,
-          };
-        }}
-        checkAnchor={async (_host, anchor) =>
-          heldChecks
-            ? new Promise((resolve) =>
-                heldChecks!.push((state) => resolve({ state })),
-              )
-            : {
-                state: closedPanes.has(anchor.native_id) ? "absent" : "present",
-              }
-        }
-      />
-    </StrictMode>,
+          }}
+          checkAnchor={async (_host, anchor) =>
+            heldChecks
+              ? new Promise((resolve) =>
+                  heldChecks!.push((state) => resolve({ state })),
+                )
+              : {
+                  state: closedPanes.has(anchor.native_id)
+                    ? "absent"
+                    : "present",
+                }
+          }
+        />
+      </StrictMode>,
+    ),
   );
 }
 mount(1);
@@ -634,6 +658,7 @@ const centre = (el: Element) => {
  * (slower frames) does not change the result.
  */
 async function rest(limit = 600) {
+  progress.step = "card/camera rest";
   const frame = () => clock.advance(16);
   let before = "";
   let still = 0;
@@ -724,7 +749,11 @@ let mountKey = 10;
 async function fresh() {
   // The previous board first: unmounted, and its pending saves and timers
   // finished, so nothing it does lands in the next scenario's document.
-  root.render(<></>);
+  flushSync(() => root.render(<></>));
+  check(
+    !host.firstChild,
+    "the previous Board unmounted before its fake store resets",
+  );
   await advance(2000);
   // Kept drafts live for the page, beyond any one Board: a scenario that
   // failed after keeping one must not show it to the next.
@@ -4196,6 +4225,16 @@ scenarios.push([
  * failing does not stop the rest, and a name no scenario has is reported.
  */
 async function run() {
+  const assigned = Object.keys(boardJourneyParts)
+    .flatMap((part) =>
+      scenariosForBoardPart(part as keyof typeof boardJourneyParts),
+    )
+    .sort();
+  check(
+    JSON.stringify(assigned) ===
+      JSON.stringify(scenarios.map(([name]) => name).sort()),
+    "every Board scenario belongs to exactly one native journey",
+  );
   const only = params.get("scenario")?.split("|");
   const chosen = scenarios.filter(([name]) => !only || only.includes(name));
   for (const name of only ?? [])
@@ -4205,9 +4244,11 @@ async function run() {
     );
   for (const [name, scenario] of chosen) {
     current = name;
+    progress.scenario = name;
     try {
       await fresh();
       await scenario();
+      completed.push(name);
     } catch (error) {
       failures.push(`${name}: ${String(error)}`);
     }
@@ -4270,6 +4311,6 @@ if (mode === "test")
       }
       return fetch("/result", {
         method: "POST",
-        body: JSON.stringify(failures),
+        body: JSON.stringify({ failures, completed }),
       });
     });
