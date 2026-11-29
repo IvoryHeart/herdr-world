@@ -72,6 +72,7 @@
 - `scripts/release-validation.test.ts` (publisher ordering and tag-only Homebrew release environment; npm keeps OIDC)
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, and side-workflow event audit)
 - `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
+- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
 - `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
 - `scripts/release-publication.test.ts`
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)

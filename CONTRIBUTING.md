@@ -175,8 +175,11 @@ This does not exempt generated dependency licenses: new copyright addresses
 still require their own attribution review.
 A missing or rewritten previous push head falls back to `origin/main`
 (or all history if main is unavailable); an unavailable requested head fails.
-Branch pushes exclude published main history. Merge commits scan lines absent
-from every parent, so syncing main does not reattribute published content.
+Branch pushes and PR events exclude published main history, including when a
+queued PR event names a base from before the candidate synced main. The PR's
+own commits and title/description remain scanned; without `origin/main`, the
+event's exact base remains the boundary. Merge commits scan lines absent from
+every parent, so syncing main does not reattribute published content.
 Renames scan their added content; binary blobs, existing unchanged lines and
 deletions are outside the text scan.
 
