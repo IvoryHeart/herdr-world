@@ -40,10 +40,12 @@ export const verificationJobs = verificationModels
 // Space admission uses run 46166590542 command timings plus per-part startup:
 // replay 108s, orders 0..2 95s, orders 3..4 70s. These are packing estimates.
 // Stable part IDs remain cache owners, independent of runner grouping.
+// The agent-identity part uses its 2026-11-28 local constrained run until
+// hosted evidence replaces it; the same run measured its peak below.
 /** @internal */
 export const modelPartSeconds = [
   52, 123, 148, 138, 132, 44, 150, 70, 85, 108, 69, 107, 32, 64, 37, 33, 41, 23,
-  17, 22, 24, 23, 37, 27, 23, 51, 99, 95, 70,
+  17, 22, 24, 23, 37, 27, 23, 51, 99, 30, 95, 70,
 ];
 
 /**
@@ -55,7 +57,8 @@ export const modelPartSeconds = [
  */
 export const modelPartPeakMiB = [
   568, 2070, 1109, 1109, 1109, 415, 2017, 2025, 1774, 874, 614, 1397, 531, 443,
-  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350, 874, 874,
+  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350, 1320, 874,
+  874,
 ];
 
 export const MODEL_GROUP_WORKERS = 4;

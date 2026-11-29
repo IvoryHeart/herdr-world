@@ -1,9 +1,8 @@
 {
   "limits": {
     "quint/run.ts": 1361,
-    "server/src/agent/session-trajectory.ts": 1223,
-    "server/src/assistant/actions.ts": 1099,
-    "server/src/assistant/context.ts": 1185,
+    "server/src/assistant/actions.ts": 1087,
+    "server/src/assistant/context.ts": 1175,
     "server/src/assistant/pi-driver.ts": 1340,
     "server/src/assistant/service.ts": 3230,
     "server/src/assistant/tasks.ts": 1703,

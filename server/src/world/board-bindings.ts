@@ -2,7 +2,7 @@ import type { BoardDocument } from "./board-store";
 import type { LegacyBindingCapture } from "../storage/legacy-bindings";
 import { interestKeyPrefix } from "../../../shared/interest";
 
-/** Layout, Desk marks, watchlists and seen state deliberately produce no captures. */
+/** Layout geometry, Desk marks, watchlists and seen state produce no captures. */
 export function boardBindingCaptures(
   document: BoardDocument,
 ): LegacyBindingCapture[] {
@@ -28,11 +28,16 @@ export function boardBindingCaptures(
     }
   }
   for (const [key, appearance] of Object.entries(document.appearance ?? {})) {
-    for (const policy of appearance.kind === "tab" &&
-    appearance.color_key &&
-    document.layout.colors[appearance.color_key]
-      ? (["appearance", "tab-colour"] as const)
-      : (["appearance"] as const)) {
+    const policies: ("appearance" | "tab-colour" | "desk-pin")[] = [
+      "appearance",
+    ];
+    if (appearance.kind === "tab" && appearance.color_key) {
+      if (document.layout.colors[appearance.color_key])
+        policies.push("tab-colour");
+      if (document.layout.desk_pins[appearance.color_key])
+        policies.push("desk-pin");
+    }
+    for (const policy of policies) {
       captures.push({
         key: JSON.stringify([policy, key]),
         input: {
