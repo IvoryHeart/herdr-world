@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
 import { CoreMirror } from "../../../server/src/herdr-core/mirror";
 import {
   CoreFirstSight,
@@ -76,16 +77,35 @@ async function coreSnapshot(
   started: readonly (keyof typeof STARTED)[] = [],
   beta = false,
 ) {
-  const placed = (tab: string, where: string) => ({
-    "herdr.space": "fx-web",
-    "herdr.tab": tab,
-    where,
-  });
+  const TABS: Record<string, string[]> = { "fx-review": ["t1", "t2"] };
+  // Herdr's shared app layout places the agents; labels never do.
+  const layout = parseAppLayout(
+    {
+      spaces: [
+        {
+          id: "fx-web",
+          name: "web",
+          tabs: Object.entries(TABS).map(([id, terminals]) => ({
+            id,
+            name: id.replace(/^fx-/, ""),
+            root: {
+              type: "row",
+              children: terminals.map((terminal) => ({
+                type: "block",
+                content: { terminal },
+              })),
+            },
+          })),
+        },
+      ],
+    },
+    1,
+  );
   const terminals = [
     {
       address: "t1",
       name: "reviewer",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["claude"],
       state: "live",
       pid: 11,
@@ -95,7 +115,7 @@ async function coreSnapshot(
     {
       address: "t2",
       name: "builder",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["codex"],
       state: "live",
       pid: 12,
@@ -142,6 +162,10 @@ async function coreSnapshot(
         actionable: true,
         coreName: () => name,
         firstSight: sight,
+        app: () =>
+          coreId === "c0ffee" && layout.kind === "present"
+            ? layout.layout
+            : null,
       }),
     };
   };

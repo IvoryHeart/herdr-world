@@ -454,7 +454,9 @@ export function CoreFixturePanel({
       | "pin"
       | "replace"
       | "lose-reply"
-      | "logout",
+      | "logout"
+      | "rename-space"
+      | "move-scout",
     success: string,
   ) => void;
 }) {
@@ -470,12 +472,16 @@ export function CoreFixturePanel({
                 ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
                 : coreFixtureScenario() === "headless"
                   ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
-                  : ""}
-            A stand-in herdr-core inside this World service with four synthetic
-            agents and a shell. Nothing is installed; the headless scenario runs
-            only disposable transcript holders. Its placed agents have a
-            desktop-app pane at 96×28; the reviewer's pane can be resized or
-            closed below.
+                  : coreFixtureScenario() === "no-layout-windows"
+                    ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
+                    : coreFixtureScenario() === "no-layout"
+                      ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
+                      : ""}
+            A stand-in herdr-core inside this World service with synthetic
+            agents and shells, placed by Herdr's shared app layout. Nothing is
+            installed; the headless scenario runs only disposable transcript
+            holders. Its placed agents have a desktop-app pane at 96×28; the
+            reviewer's pane can be resized or closed below.
           </span>
         </div>
       </div>
@@ -579,6 +585,29 @@ export function CoreFixturePanel({
           onClick={() => run("pin", "Another app pinned or unpinned scout.")}
         >
           Another app: pin or unpin scout
+        </button>
+      </div>
+      <span>
+        Herdr's app edits its shared layout while World stays connected:
+      </span>
+      <div className="connection-profile-actions">
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
+            run("rename-space", "Herdr's app renamed the web space.")
+          }
+        >
+          Herdr app: rename web space
+        </button>
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
+            run("move-scout", "Herdr's app moved scout to another space.")
+          }
+        >
+          Herdr app: move scout
         </button>
       </div>
     </section>

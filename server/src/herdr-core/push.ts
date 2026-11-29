@@ -1,5 +1,6 @@
 import { notificationSender } from "../../../shared/notificationSender";
 import type { TaskEvent } from "../notifications/task-events";
+import type { CoreAppLayout } from "./app-layout";
 import type { CoreMirrorTerminal } from "./mirror";
 import type { CoreAlert } from "./shared-state";
 import { coreTopology } from "./topology";
@@ -14,8 +15,9 @@ export function coreTaskEvents(
   alerts: readonly CoreAlert[],
   terminals: readonly CoreMirrorTerminal[],
   coreName: string,
+  app: CoreAppLayout | null = null,
 ): TaskEvent[] {
-  const rows = coreTopology(terminals, coreName);
+  const rows = coreTopology(terminals, coreName, { app });
   const panes = new Map(rows.panes.map((pane) => [pane.pane_id, pane]));
   const label = (
     rowsOf: readonly Record<string, unknown>[],

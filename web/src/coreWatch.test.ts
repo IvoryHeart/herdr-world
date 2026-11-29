@@ -5,6 +5,7 @@ import {
   type CoreWatchReply,
   MIN_WATCH_SCALE,
   watchGridText,
+  watchOverflow,
   watchScale,
 } from "./coreWatch";
 
@@ -103,6 +104,32 @@ describe("the grid line while World holds the view's size", () => {
     expect(watchGridText(grid(132, 40), null, held)).toBe(
       "132×40: the size of the Herdr app or terminal that has it open",
     );
+  });
+
+  test("never says it fits when the drawing is wider than the window (#1392)", () => {
+    const held = grid(100, 30);
+    expect(watchGridText(grid(100, 30), null, held, "wider")).toBe(
+      "100×30: wider than this window, so scroll to see the rest; it goes back when you close it",
+    );
+    expect(watchGridText(grid(200, 120), null, null, "larger")).toBe(
+      "200×120: herdr-core's headless size, used while no Herdr app has it open; it's larger than this window, so scroll to see the rest",
+    );
+    expect(watchGridText(grid(132, 40), null, held, "wider")).toBe(
+      "132×40: the size of the Herdr app or terminal that has it open; it's wider than this window, so scroll to see the rest",
+    );
+  });
+
+  test("overflow compares the scaled drawing with the visible area", () => {
+    const view = { width: 600, height: 400 };
+    expect(watchOverflow({ width: 600.4, height: 400 }, view)).toBeNull();
+    expect(watchOverflow({ width: 900, height: 300 }, view)).toBe("wider");
+    expect(watchOverflow({ width: 500, height: 450 }, view)).toBe("taller");
+    expect(watchOverflow({ width: 900, height: 450 }, view)).toBe("larger");
+    // Before anything is drawn or while the view is hidden: nothing to say.
+    expect(watchOverflow({ width: 0, height: 0 }, view)).toBeNull();
+    expect(
+      watchOverflow({ width: 900, height: 450 }, { width: 0, height: 0 }),
+    ).toBeNull();
   });
 
   test("a larger grid stays readable: the view scrolls below the floor", () => {

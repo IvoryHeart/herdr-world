@@ -9,6 +9,7 @@ import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { coreHostRuntimes } from "../herdr-core/host-runtime";
 import { coreWorld, until } from "../herdr-core/testing/core-world";
 import { FakeCore } from "../herdr-core/testing/fake-core";
+import { coreFolderWorkspaceId } from "../herdr-core/topology";
 import type { RpcServices } from "../rpc/context";
 import { createRpcDispatcher } from "./rpc-dispatch";
 
@@ -159,10 +160,12 @@ const names = (reply: any): string[] =>
 
 describe("core connection methods reach only the connection they name", () => {
   test("two cores with the same t1 each list their own agent's folder; the TUI keeps its own", async () => {
-    const { call, tuiCalls } = await setup();
-    const box = await call("box", "file.list", { workspace_id: "hc:unplaced" });
+    const { call, tuiCalls, a, b } = await setup();
+    const box = await call("box", "file.list", {
+      workspace_id: coreFolderWorkspaceId(a),
+    });
     const box2 = await call("box2", "file.list", {
-      workspace_id: "hc:unplaced",
+      workspace_id: coreFolderWorkspaceId(b),
     });
     expect(box.connection_id).toBe("box");
     expect(names(box)).toContain("alpha-files.txt");
@@ -196,12 +199,13 @@ describe("core connection methods reach only the connection they name", () => {
   });
 
   test("a stale generation, a retired core and a TUI-only method are refused with nothing sent to core", async () => {
-    const { call, w } = await setup();
+    const { call, w, a } = await setup();
+    const room = coreFolderWorkspaceId(a);
     const generation = w.core.manager.readyRuntimeLease("box")!.generation;
     const stale = await call(
       "box",
       "file.list",
-      { workspace_id: "hc:unplaced" },
+      { workspace_id: room },
       generation + 1,
     );
     expect(stale.error?.message).toContain("reconnected");
@@ -219,7 +223,7 @@ describe("core connection methods reach only the connection they name", () => {
     const gone = await call(
       "box",
       "file.list",
-      { workspace_id: "hc:unplaced" },
+      { workspace_id: room },
       generation,
     );
     expect(gone.error?.message).toMatch(/not connected|reconnected/);
