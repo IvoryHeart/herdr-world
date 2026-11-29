@@ -222,6 +222,62 @@ test("comparison selection uses the immutable event diff and fails closed when t
     }
     expect(run("pull_request", "a".repeat(40)).exitCode).not.toBe(0);
     expect(readFileSync(output, "utf8")).toBe("");
+
+    // A stacked base can predate these tools. Adding a scheduler input must
+    // require comparison rather than failing to read its absent base source.
+    writeFileSync(workflowPath, workflow("[1, 2]", "original"));
+    commit();
+    let schedulerBase = git("rev-parse", "HEAD");
+    for (const name of ["ci-unit-comparison.ts", "run-tests.ts"]) {
+      git("update-ref", "refs/remotes/origin/main", schedulerBase);
+      mkdirSync(join(root, "scripts"), { recursive: true });
+      writeFileSync(
+        join(root, "scripts", name),
+        readFileSync(join(import.meta.dir, name)),
+      );
+      commit();
+      for (const event of [
+        "pull_request",
+        "merge_group",
+        "workflow_dispatch",
+      ]) {
+        const result = run(event, schedulerBase);
+        expect(result.exitCode, result.stderr.toString()).toBe(0);
+        expect(readFileSync(output, "utf8")).toBe("required=true\n");
+      }
+      schedulerBase = git("rev-parse", "HEAD");
+      git("update-ref", "refs/remotes/origin/main", schedulerBase);
+      if (name === "ci-unit-comparison.ts") {
+        const path = join(root, "scripts", name);
+        const source = readFileSync(path, "utf8");
+        writeFileSync(path, `${source}\n// Scope policy adjustment.\n`);
+        commit();
+        expect(run("pull_request", schedulerBase).exitCode).toBe(0);
+        expect(readFileSync(output, "utf8")).toBe("required=false\n");
+        writeFileSync(
+          path,
+          source.replace(
+            "UNIT_COMPARISON_RUNS = 20",
+            "UNIT_COMPARISON_RUNS = 21",
+          ),
+        );
+        commit();
+        expect(run("pull_request", schedulerBase).exitCode).toBe(0);
+        expect(readFileSync(output, "utf8")).toBe("required=true\n");
+      }
+      git("rm", `scripts/${name}`);
+      commit();
+      for (const event of [
+        "pull_request",
+        "merge_group",
+        "workflow_dispatch",
+      ]) {
+        const result = run(event, schedulerBase);
+        expect(result.exitCode, result.stderr.toString()).toBe(0);
+        expect(readFileSync(output, "utf8")).toBe("required=true\n");
+      }
+      schedulerBase = git("rev-parse", "HEAD");
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

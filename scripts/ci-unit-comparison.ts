@@ -248,8 +248,9 @@ if (import.meta.main) {
       // twenty-pair requirement whenever its executor/assertions change.
       const source = (revision: string, path: string) => {
         const result = Bun.spawnSync(["git", "show", `${revision}:${path}`]);
-        assert(result.exitCode === 0, "Cannot read unit comparison source");
-        return result.stdout.toString();
+        // An added/deleted input has no source on one side of a stacked diff.
+        // An unreadable source cannot prove unchanged execution: keep it required.
+        return result.exitCode === 0 ? result.stdout.toString() : undefined;
       };
       if (paths.includes("scripts/ci-unit-comparison.ts")) {
         const execution = (text: string) => {
@@ -261,9 +262,12 @@ if (import.meta.main) {
           );
           return text.slice(start, end);
         };
+        const before = source(base, "scripts/ci-unit-comparison.ts");
+        const after = source("HEAD", "scripts/ci-unit-comparison.ts");
         if (
-          execution(source(base, "scripts/ci-unit-comparison.ts")) ===
-          execution(source("HEAD", "scripts/ci-unit-comparison.ts"))
+          before !== undefined &&
+          after !== undefined &&
+          execution(before) === execution(after)
         )
           paths = paths.filter(
             (path) => path !== "scripts/ci-unit-comparison.ts",
@@ -271,12 +275,16 @@ if (import.meta.main) {
       }
       // The watchdog preserves the exact child command and arguments. Its
       // separate regression suite exercises all file phases with stopped clocks.
-      if (
-        paths.includes("scripts/run-tests.ts") &&
-        unitRunnerSchedule(source(base, "scripts/run-tests.ts")) ===
-          unitRunnerSchedule(source("HEAD", "scripts/run-tests.ts"))
-      )
-        paths = paths.filter((path) => path !== "scripts/run-tests.ts");
+      if (paths.includes("scripts/run-tests.ts")) {
+        const before = source(base, "scripts/run-tests.ts");
+        const after = source("HEAD", "scripts/run-tests.ts");
+        if (
+          before !== undefined &&
+          after !== undefined &&
+          unitRunnerSchedule(before) === unitRunnerSchedule(after)
+        )
+          paths = paths.filter((path) => path !== "scripts/run-tests.ts");
+      }
       const unitJob = (revision: string) => {
         const file = Bun.spawnSync(
           ["git", "show", `${revision}:.github/workflows/ci.yml`],
