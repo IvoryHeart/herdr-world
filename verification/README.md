@@ -148,13 +148,20 @@ use that exact distribution and build locally when reproducing CI. Aggregation
 continues to require identical full tool identities, including Java patch
 versions, across all model evidence.
 
-The canonical run has a 15-minute outer deadline; checker commands have a
-240-second deadline. Real SQLite effect replay has a separate 480-second command
-deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node has a 512 MiB old-space cap.
-These per-process limits are not a measurement of total peak memory. Local complete
-execution passed in approximately four minutes after the Ranger additions; Fresh Ubuntu candidate CI passed in 7m11s, with installation taking 6 seconds
-and complete model/replay/sensitivity execution 6m46s. These are observed wall
-times, not peak-memory or all-platform measurements.
+The local canonical run has a 60-minute outer deadline in
+[`execution.json`](../tools/quint/execution.json), with up to four isolated case
+workers capped by available CPUs. The recorded workload in
+[`verification-timings.json`](../scripts/verification-timings.json) totals about
+1,830 seconds: already more than two workers can execute in 15 minutes. The
+60-minute budget also accommodates serial execution on a one-CPU host at the
+recorded 1.55× slower speed (about 47 minutes), with headroom for orchestration
+and drain. It is a finite cancellation deadline, not an expected duration.
+Each case retains its 15-minute worker deadline; checker commands retain
+240 seconds. Real SQLite effect replay has a separate 480-second command
+deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node
+has a 512 MiB old-space cap. These per-process limits are not a measurement of
+total peak memory. Model bounds, replay, controls and CI per-model jobs are
+unchanged by the local outer deadline.
 No supplemental exploration substitutes for real consumer/platform/browser checks.
 
 CI calls the maintained behavioral workflow as a protected Delivery checks
@@ -288,9 +295,9 @@ regressions preserve the corrected startup and cleanup boundary.
 
 ## Bounded parallel execution
 
-The canonical gate schedules the 11 independent cases in a bounded process pool,
+The canonical gate schedules every maintained case in a bounded process pool,
 starting longer allocation/preparation cases first. `tools/quint/execution.json`
-defaults to two workers, capped by available CPUs. This follows the repository's
+defaults to four workers, capped by available CPUs. This follows the repository's
 parallel test-file approach while accounting for JVM-backed checker work. Each
 case owns a fresh process, private checker endpoint, generated models, replay
 workers and artifact directory; shared fixture/module state stays within a case.

@@ -85,6 +85,15 @@ changes require twenty paired serial/parallel controls; see [unit evidence](docs
 
 Tests sit beside their source. `bun scripts/affected.ts origin/main` lists branch impact.
 
+`bun run verification:gate` runs every maintained Quint case unfiltered; the
+explicit `check:delivery` includes the same gate. Its local outer deadline is
+60 minutes, with up to four isolated workers capped by available CPUs. This
+allows the recorded workload to finish even serially at the measured slower
+runner speed. Each case still has a 15-minute deadline; model bounds, replay,
+controls and CI per-model jobs retain their limits. See the
+[verification policy](verification/README.md#candidate-commands-and-promotion)
+for the timing rationale and evidence requirements.
+
 Tests launched with `bun run test`, the local gates and CI receive a fresh
 HOME, XDG config/cache/data/state/runtime directories and World data directory
 **before Bun starts**, including its cached `os.homedir()`. PATH contains system
@@ -400,9 +409,9 @@ parser, adapter, timeout and cleanup errors must fail the run.
 For modeled changes, run `bun run verification:setup`, then
 `bun run verification:typecheck` and `bun run verification:check`. Focused
 `bun quint/run.ts --case <model>` runs help iteration but do not replace
-the complete required run. The canonical command uses two isolated case workers
-by default, as configured in `tools/quint/execution.json`, and requires complete
-source-consistent aggregate evidence. The Behavioral verification
+the complete required run. The canonical command uses up to four isolated case
+workers, capped by available CPUs as configured in `tools/quint/execution.json`,
+and requires complete source-consistent aggregate evidence. The Behavioral verification
 workflow runs all models without case filtering and is a protected Delivery
 checks dependency whenever the shared scope selects it. Verification inputs,
 contract owners and full changes require all accepted models; the agent-tooling

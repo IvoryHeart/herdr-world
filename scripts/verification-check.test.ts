@@ -1,6 +1,23 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { verificationModels } from "../quint/models";
+import execution from "../tools/quint/execution.json";
+import timings from "./verification-timings.json";
+
+test("local deadline fits every recorded case on a slower single-CPU host", () => {
+  // availableParallelism() can cap the local pool at one worker. The timing
+  // record reports a 1.55x slowdown on slower runners; include drain headroom.
+  const seconds = verificationModels.map((model) => {
+    const duration = timings.seconds[model];
+    expect(Number.isFinite(duration) && duration > 0).toBe(true);
+    return duration;
+  });
+  const serialMs = seconds.reduce((sum, duration) => sum + duration, 0) * 1000;
+  expect(execution.runTimeoutMs).toBeGreaterThan(
+    serialMs * 1.55 + execution.workerGraceMs,
+  );
+});
 
 test("canonical verification rejects filters before starting checkers", () => {
   const result = spawnSync(
