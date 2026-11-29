@@ -11,6 +11,7 @@
 
 **Code:**
 
+- `web/src/features/appearance/mount.tsx`, `web/src/features/appearance/AppearanceHost.tsx`, `web/src/features/appearance/appearance.settings.tsx` (settings and lazy profile editor)
 - `shared/terminalColor.ts`
 - `web/src/world/TerminalAppearanceEditor.tsx`
 - `web/src/world/terminalColor.ts`
@@ -22,6 +23,7 @@
 
 **Tests:**
 
+- `web/src/features/FeatureHosts.test.ts`, `web/src/world/FeatureHosts.browser.test.ts` (discovery, settings and profile editor handoff)
 - `server/src/rpc/appearance.test.ts`
 - `web/src/world/terminalColor.test.ts`
 - `web/src/world/appearance.test.ts` (page convergence and Town/Board colour projections)

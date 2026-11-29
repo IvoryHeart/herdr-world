@@ -19,11 +19,10 @@ const chrome =
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     : undefined);
 
-// FeatureHosts.browser.tsx: the "dialogs" feature slot still opens and
-// closes Apartments and the Memory Library. One desktop viewport: the
-// dialogs' own layouts have their own suites.
+// FeatureHosts.browser.tsx: dialogs and editors retain opening, closing and
+// profile launch handoff. Their own layouts have separate suites.
 test.skipIf(!chrome)(
-  "the dialogs feature slot opens Apartments and the Memory Library",
+  "the feature slots open Apartments, the Memory Library and agent profiles",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "feature-hosts-"));
     const { assets } = await buildWorldBrowserBundle("FeatureHosts", dir);

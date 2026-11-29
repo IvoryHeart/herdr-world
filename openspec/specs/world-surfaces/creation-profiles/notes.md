@@ -19,6 +19,7 @@
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
 - `web/src/world/agentProfiles.ts`
 - `web/src/world/ProfileEditor.tsx`
+- `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
