@@ -50,10 +50,15 @@ parts. Reuse carries the original run and attempt through scope outputs to Deliv
 Main validates that named CI origin, its current successful attempt, checkout tree
 and applicable/full proof even outside recent-run discovery; aliases alone never
 authorize a tree. Origin IDs strictly decrease and newer failed tree verdicts remain
-barriers. Main extends branch/event-filtered candidate discovery through the
+barriers. Main and opened/synchronize/reopened PR events share the selector that
+extends branch/event-filtered candidate discovery through the
 complete unfiltered suffix from the newest workflow run to the candidate,
 including fresh full/scoped runs. A later failed dispatch on any branch refuses
-reuse. Recovery may be newer than a held main run being rerun with its old ID.
+reuse. A failed, cancelled or timed-out run with unknown checkout tree remains a
+barrier even without a scope or execution job: missing jobs do not prove that no
+code ran. Verified description-only rejection and held-result jobs retain their
+no-code exception; a known unrelated tree retains its independent verdict.
+Recovery may be newer than a held main run being rerun with its old ID.
 Resolving an alias then reads the unfiltered CI workflow history through
 both alias and origin, including intervening pages, before accepting the older
 proof. At most ten 100-run pages are read, shared within the selection command;
@@ -71,7 +76,14 @@ association or origin evidence is unavailable. Neither a held report nor failed
 recovery becomes passing evidence. Real Git-tree and producer/selector subprocess
 fixtures cover unchanged-tree reuse and changed-tree fresh scoped validation
 through base update/squash, off-page failure barriers and refused origins; hosted
-Actions availability and actual recovery remain platform acceptance.
+Actions availability and actual recovery remain platform acceptance. Direct
+selector checks enumerate all three unsuccessful conclusions with absent scope
+and absent, successful or unsuccessful execution jobs. Real producer/selector
+checks cover fresh full/scoped PR proof on synchronize/reopen, later cross-branch
+failures, missing/unreadable/stale history and sequence gaps, and an unrelated-tree
+control. These deterministic immutable-history decisions need no additional
+model of externally owned GitHub execution; full verification and hosted review
+remain required acceptance evidence.
 An independent main-only
 job warms per-model evidence caches for PRs. Its model jobs use four TLC workers
 and a 400% CPU quota (owner approval, 2026-11-26); other lanes and the local

@@ -23,7 +23,7 @@ const workflow = Bun.YAML.parse(
   >;
 };
 
-test("real proof producer and selector carry full PR -> base update -> squash main and unfiltered recovery", () => {
+function createEvidenceFixture() {
   const directory = mkdtempSync(join(tmpdir(), "ci-proof-recovery-"));
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -123,7 +123,7 @@ globalThis.fetch = async input => {
     const select = (
       event: string,
       sha: string,
-      context: { base?: string; head?: string } = {},
+      context: { base?: string; head?: string; action?: string } = {},
     ) => {
       writeFileSync(data, JSON.stringify(api));
       writeFileSync(outputs, "");
@@ -154,7 +154,7 @@ globalThis.fetch = async input => {
             PR_BASE_SHA: context.base ?? baseUpdate,
             PR_HEAD_SHA: context.head ?? updatedHead,
             PR_HEAD_REF: "candidate",
-            PR_ACTION: "synchronize",
+            PR_ACTION: context.action ?? "synchronize",
           },
         },
       );
@@ -254,14 +254,67 @@ globalThis.fetch = async input => {
         api[`/repos/example/world/actions/jobs/${jobId}/logs`] = log;
       api[`/repos/example/world/actions/runs/${id}`] = run(id);
     };
+    return {
+      directory,
+      api,
+      logs,
+      run,
+      git,
+      base,
+      baseUpdate,
+      head,
+      tree,
+      merge,
+      updatedMerge,
+      squash,
+      select,
+      produce,
+      installRun,
+      cleanup: () => rmSync(directory, { recursive: true, force: true }),
+    };
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+const branch =
+  "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&branch=candidate&per_page=30";
+const history =
+  "/repos/example/world/actions/workflows/ci.yml/runs?per_page=100&page=";
+
+test("real proof producer and selector carry full PR -> base update -> squash main and unfiltered recovery", () => {
+  const {
+    directory,
+    api,
+    logs,
+    run,
+    git,
+    base,
+    baseUpdate,
+    head,
+    tree,
+    merge,
+    updatedMerge,
+    squash,
+    select,
+    produce,
+    installRun,
+    cleanup,
+  } = createEvidenceFixture();
+  try {
     // Fresh full proof, then the new PR merge reuses the identical tested tree.
     const full = select("workflow_dispatch", merge);
     expect(full.mode).toBe("full");
     expect(JSON.parse(full.selection).full).toBe(true);
     installRun(10, merge, produce(full, "pull_request"), "full");
-    const branch =
-      "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&branch=candidate&per_page=30";
     api[branch] = { workflow_runs: [run(10)] };
+    const prHistory = () =>
+      Array.from({ length: 90 }, (_, index) => ({
+        ...run(99 - index),
+        conclusion: index === 89 ? "success" : (null as string | null),
+      }));
+    api[history + "1"] = { workflow_runs: prHistory() };
     const reused = select("pull_request", updatedMerge);
     expect(reused.mode).toBe("reuse");
     expect(JSON.parse(reused.origin)).toEqual({ runId: 10, attempt: 1 });
@@ -282,8 +335,6 @@ globalThis.fetch = async input => {
     const recoveryPath =
       "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=30";
     api[recoveryPath] = { workflow_runs: [] };
-    const history =
-      "/repos/example/world/actions/workflows/ci.yml/runs?per_page=100&page=";
     api[history + "1"] = {
       workflow_runs: Array.from({ length: 100 }, (_, index) =>
         run(119 - index),
@@ -541,6 +592,113 @@ globalThis.fetch = async input => {
       "${{ needs.validation-scope.outputs.origin }}",
     );
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    cleanup();
+  }
+});
+
+for (const action of ["synchronize", "reopened"]) {
+  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+    test(`PR ${action} refuses newer cross-branch ${conclusion} after fresh full/scoped proof`, () => {
+      const {
+        api,
+        run,
+        merge,
+        updatedMerge,
+        select,
+        produce,
+        installRun,
+        cleanup,
+      } = createEvidenceFixture();
+      try {
+        api[branch] = { workflow_runs: [] };
+        const scoped = select("pull_request", updatedMerge, { action });
+        expect(scoped.mode).toBe("docs");
+        const full = select("workflow_dispatch", merge);
+        const rows = Array.from({ length: 90 }, (_, index) => ({
+          ...run(99 - index),
+          conclusion:
+            index === 89 ? "success" : index === 84 ? conclusion : null,
+        }));
+        api[history + "1"] = { workflow_runs: rows };
+        installRun(15, updatedMerge, "", "full");
+        for (const proof of [full, scoped]) {
+          installRun(10, merge, produce(proof, "pull_request"), proof.mode);
+          api[branch] = { workflow_runs: [run(10)] };
+          const refused = select("pull_request", updatedMerge, { action });
+          expect(refused.mode).toBe("docs");
+          expect(refused.origin).toBe("");
+        }
+        const jobsPath =
+          "/repos/example/world/actions/runs/15/jobs?per_page=100";
+        const execution = (api[jobsPath] as { jobs: object[] }).jobs.slice(1);
+        for (const jobs of [
+          [],
+          execution.map((job) => ({ ...job, conclusion })),
+        ]) {
+          api[jobsPath] = { jobs };
+          expect(select("pull_request", updatedMerge, { action }).mode).toBe(
+            "docs",
+          );
+        }
+      } finally {
+        cleanup();
+      }
+    });
+  }
+}
+
+test("PR fresh proof reuse refuses incomplete, stale or unreadable suffixes and retains unrelated-tree verdicts", () => {
+  const {
+    api,
+    run,
+    baseUpdate,
+    merge,
+    updatedMerge,
+    select,
+    produce,
+    installRun,
+    cleanup,
+  } = createEvidenceFixture();
+  try {
+    const full = select("workflow_dispatch", merge);
+    installRun(10, merge, produce(full, "pull_request"), "full");
+    api[branch] = { workflow_runs: [run(10)] };
+    const rows = Array.from({ length: 90 }, (_, index) => ({
+      ...run(99 - index),
+      conclusion: index === 89 ? "success" : null,
+    }));
+    for (const action of ["synchronize", "reopened"]) {
+      api[history + "1"] = { workflow_runs: rows };
+      expect(select("pull_request", updatedMerge, { action }).mode).toBe(
+        "reuse",
+      );
+      for (const incomplete of [
+        rows.filter(({ id }) => id !== 15),
+        rows.slice(1),
+        rows.slice(0, -1),
+        rows.map((row) => (row.id === 15 ? { ...row, run_number: 0 } : row)),
+        [],
+      ]) {
+        api[history + "1"] = { workflow_runs: incomplete };
+        expect(select("pull_request", updatedMerge, { action }).mode).toBe(
+          "docs",
+        );
+      }
+      delete api[history + "1"];
+      expect(select("pull_request", updatedMerge, { action }).mode).toBe(
+        "docs",
+      );
+      installRun(15, baseUpdate, "", "full");
+      api[history + "1"] = {
+        workflow_runs: rows.map((row) =>
+          row.id === 15 ? { ...row, conclusion: "failure" } : row,
+        ),
+      };
+      expect(select("pull_request", updatedMerge, { action }).mode).toBe(
+        "reuse",
+      );
+    }
+  } finally {
+    cleanup();
   }
 });

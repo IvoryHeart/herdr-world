@@ -1,5 +1,5 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import { cachedCiHistory } from "./ci-run-history";
+import { cachedCiHistory, ciCandidateEvidence } from "./ci-run-history";
 import {
   validationProofFromLog,
   writeValidationOutputs,
@@ -355,9 +355,10 @@ export async function treeEvidence(
         ? await testedSourceForJob(scope[0].id)
         : undefined;
     if (!tested?.tree) {
-      // A run that chose no scope tested nothing; a red run whose tree is
-      // unknown may have tested this one, so it stops the search.
-      if (run.conclusion === "success" || scope.length === 0) continue;
+      // Missing scope is not proof that no code ran. An unsuccessful run
+      // with an unknown tree may have tested this one, even when its scope
+      // or execution jobs are absent. Only testedNothing proves otherwise.
+      if (run.conclusion === "success") continue;
       return undefined;
     }
     if (tested.tree !== tree) continue;
@@ -712,6 +713,43 @@ async function branchRuns(
   ).workflow_runs;
 }
 
+/** Branch/event filters discover candidates, never the latest tree verdict. */
+async function candidateTreeEvidence(
+  repo: string,
+  token: string,
+  candidates: Run[],
+  currentRunId: number,
+  tree: string,
+  jobName: string,
+  fullStepName: string,
+  options: {
+    selection?: ValidationSelection;
+    acceptScoped?: boolean;
+    onEvidence: (origin: ValidationOrigin) => void;
+  },
+): Promise<number | undefined> {
+  const history = ciHistoryReader(repo, token);
+  const jobs = jobsReader(repo, token);
+  const source = testedSourceReader(repo, token);
+  return ciCandidateEvidence(candidates, currentRunId, history, (runs) =>
+    treeEvidence(
+      runs,
+      currentRunId,
+      tree,
+      jobName,
+      fullStepName,
+      jobs,
+      source,
+      {
+        requireFull: false,
+        ...options,
+        runForId: (id) => ciRun(repo, token, id),
+        runsBetween: history.between,
+      },
+    ),
+  );
+}
+
 /**
  * A main commit consumes exact-tree PR proof (including a verified alias), or
  * an explicit full main dispatch that supplied recovery evidence.
@@ -757,41 +795,16 @@ async function mainPushEvidence(
       Promise.resolve(recovery),
     ])
   ).flat();
-  if (!candidates.length) return undefined;
-  const history = ciHistoryReader(repo, token);
-  const jobs = jobsReader(repo, token);
-  const source = testedSourceReader(repo, token);
-  const tree = treeOf(sha);
-  // Branch/event filters discover likely proof, never the latest verdict.
-  // Read the complete unfiltered suffix, including fresh/scoped candidates:
-  // a later failed dispatch on another branch must keep this tree red.
-  // Expand only as far as needed. An old unrelated recovery candidate must not
-  // exhaust history before a recent valid PR proof can be considered. Each
-  // expansion retains the whole newer suffix, so no failure can be skipped.
-  for (const id of [...new Set(candidates.map(({ id }) => id))].sort(
-    (a, b) => b - a,
-  )) {
-    const runs = await history.since(id);
-    if (!runs || runs[0]!.id < currentRunId) return undefined;
-    const evidence = await treeEvidence(
-      runs,
-      currentRunId,
-      tree,
-      jobName,
-      fullStepName,
-      jobs,
-      source,
-      {
-        requireFull: false,
-        acceptScoped: true,
-        onEvidence,
-        runForId: (id) => ciRun(repo, token, id),
-        runsBetween: history.between,
-      },
-    );
-    if (evidence) return evidence;
-  }
-  return undefined;
+  return candidateTreeEvidence(
+    repo,
+    token,
+    candidates,
+    currentRunId,
+    treeOf(sha),
+    jobName,
+    fullStepName,
+    { acceptScoped: true, onEvidence },
+  );
 }
 
 if (import.meta.main) {
@@ -929,22 +942,19 @@ if (import.meta.main) {
       stabilityLabelAdded(event),
       async () => {
         const tree = treeOf(process.env.GITHUB_SHA ?? "HEAD");
-        const reused = await treeEvidence(
+        const reused = await candidateTreeEvidence(
+          repo,
+          token,
           await branchRuns(repo, token, process.env.PR_HEAD_REF ?? ""),
           currentRunId,
           tree,
           jobName,
           fullStepName,
-          jobsReader(repo, token),
-          testedSourceReader(repo, token),
           {
-            requireFull: false,
             selection,
             onEvidence: (evidence) => {
               origin = evidence;
             },
-            runForId: (id) => ciRun(repo, token, id),
-            runsBetween: ciHistoryReader(repo, token).between,
           },
         );
         if (reused) reportReuse(repo, reused, tree);

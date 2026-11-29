@@ -120,9 +120,13 @@ compiles run from their own temporary sandbox: Bun creates its intermediate
 This keeps concurrent fixture builds off the checkout filesystem and makes
 fixture cleanup own those temporary executables.
 
-Main first verifies the complete unfiltered suffix from the newest available CI
-run through each candidate, including fresh full/scoped proof. A later failed
-same-tree dispatch on any branch keeps main held. Candidates are considered
+Main and PR opened/synchronize/reopened reuse first verify the complete unfiltered
+suffix from the newest available CI run through each candidate, including fresh
+full/scoped proof. A later failed same-tree dispatch on any branch refuses reuse.
+An unsuccessful run without a scope job or readable checkout tree also refuses
+reuse: absent scope or execution jobs cannot prove that no code ran. Only a
+verified description-only rejection or held-result job proves that exception.
+Main stays held; a PR runs fresh applicable validation. Candidates are considered
 newest first so an old unrelated recovery does not exhaust the history budget
 before recent valid proof. A recovery newer than the held main run remains
 usable when that old report is rerun.

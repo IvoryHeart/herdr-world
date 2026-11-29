@@ -85,6 +85,12 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **AND** main verifies the complete unfiltered workflow suffix from the newest available run through its candidate, including verdicts after an alias or fresh scoped/full run on any branch; unavailable or incomplete history keeps main held
 - **AND** machine proof records remain bounded and complete regardless of the number of selected tests
 
+#### Scenario: A PR reuses fresh same-tree proof
+- **WHEN** an opened, synchronize or reopened PR event finds fresh full or scoped proof for its merge tree
+- **THEN** it verifies the complete unfiltered newest-to-candidate CI suffix, including later cross-branch runs, rather than trusting branch-filtered discovery
+- **AND** a newer failed, cancelled or timed-out run with missing scope or execution evidence cannot be skipped unless verified evidence proves that it tested no code or a different tree
+- **AND** unavailable, lagged or incomplete history, including missing workflow sequence numbers, refuses reuse and requires fresh applicable PR validation; main remains held under the same missing-evidence conditions
+
 #### Scenario: A base update changes the tested tree
 - **WHEN** updating a PR's base changes its merge tree after a passing full run
 - **THEN** the new PR tree requires fresh applicable validation rather than reusing the different-tree origin
