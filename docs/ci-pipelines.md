@@ -157,10 +157,12 @@ commands still requires twenty serial/parallel pairs of the selected determinist
 boundaries. Policy-only edits to the
 selector preserve the exact comparison executor, assertions and pair count.
 
-Local delivery non-browser runs default to one worker per CPU reported by Node's
+Standalone local delivery unit lanes default to one worker per CPU reported by Node's
 `availableParallelism()`, respecting CPU affinity. An explicit `--parallel` or
 `HERDR_TEST_PARALLEL` still wins. CI's explicit unit-shard concurrency and the
-browser/default mixed-selection cap of eight are unchanged. This removes the
+browser/default mixed-selection cap of eight are unchanged. Complete delivery
+runs units beside World, so its unit lane retains the existing eight-worker cap;
+only a standalone unit lane expands to all available CPUs. This removes the
 local eight-worker ceiling; timings must still disclose load and queue admission.
 
 The build consumers listed in `scripts/ci-unit-shards.ts` stay on the first shard.

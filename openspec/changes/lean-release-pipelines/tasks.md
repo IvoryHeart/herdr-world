@@ -37,5 +37,5 @@
 - [x] Require a complete immutable workflow run-number interval; regress offset-page deletion with ordered visible IDs through the real selector and direct history reader.
 - [x] Extend main candidate discovery through the complete newest-to-candidate unfiltered workflow suffix; regress later cross-branch failed dispatches after reused and fresh scoped proof, missing history and recovery newer than a held main run.
 - [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
-- [x] Remove the local-only non-browser eight-worker ceiling using affinity-visible CPU capacity; preserve explicit overrides, CI shard limits, browser capacity and every failure deadline.
+- [x] Remove the standalone local non-browser eight-worker ceiling using affinity-visible CPU capacity; preserve mixed delivery capacity, explicit overrides, CI shard limits, browser capacity and every failure deadline.
 - [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.

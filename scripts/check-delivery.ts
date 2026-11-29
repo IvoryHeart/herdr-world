@@ -151,7 +151,7 @@ function plan(selection: Affected) {
           "bun",
           "scripts/run-tests.ts",
           ...unit,
-          ...localUnitConcurrency(),
+          ...localUnitConcurrency(full && !onlyLane && !!browser.length),
           "--timings=scripts/ci-unit-timings.json",
           "--reporter=junit",
           "--reporter-outfile=.agents/delivery/timing-unit.xml",

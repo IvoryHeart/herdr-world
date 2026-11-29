@@ -116,8 +116,9 @@ through the shared Board fixture and managed Chrome launcher. Retain its scenari
 viewport, assertion and deadline coverage rather than restoring the long case.
 
 
-Local non-browser execution uses one file worker per affinity-visible CPU unless
+Standalone local non-browser execution uses one file worker per affinity-visible CPU unless
 an explicit CLI/environment limit selects fewer. CI keeps its explicit shard
 limits, and mixed/browser runs retain the previous eight-worker cap. This
-scheduling change retains every case and failure deadline; local paired
+Complete delivery retains the previous unit limit while World runs alongside it.
+This scheduling change retains every case and failure deadline; local paired
 serial/parallel evidence and standalone timings determine acceptance.

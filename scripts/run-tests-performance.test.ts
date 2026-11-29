@@ -200,11 +200,12 @@ test("local delivery uses available CPUs while explicit overrides and CI keep th
       fixture,
       'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
     );
-    for (const [ci, args, override, count] of [
-      ["", [], "", availableParallelism()],
-      ["true", [], "", Math.min(availableParallelism(), 8)],
-      ["", ["--parallel=3"], "", 3],
-      ["", [], "2", 2],
+    for (const [ci, args, override, withBrowser, count] of [
+      ["", [], "", false, availableParallelism()],
+      ["true", [], "", false, Math.min(availableParallelism(), 8)],
+      ["", [], "", true, Math.min(availableParallelism(), 8)],
+      ["", ["--parallel=3"], "", false, 3],
+      ["", [], "2", true, 2],
     ] as const) {
       const result = Bun.spawnSync(
         [
@@ -213,7 +214,10 @@ test("local delivery uses available CPUs while explicit overrides and CI keep th
           fixture,
           ...(args.length
             ? args
-            : localUnitConcurrency({ CI: ci, HERDR_TEST_PARALLEL: override })),
+            : localUnitConcurrency(withBrowser, {
+                CI: ci,
+                HERDR_TEST_PARALLEL: override,
+              })),
         ],
         {
           cwd: join(import.meta.dir, ".."),
