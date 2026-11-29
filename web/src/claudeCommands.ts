@@ -1,3 +1,4 @@
+import { clock } from "./clock";
 import { useEffect, useState } from "react";
 import type { AgentCommand } from "../../server/src/agent/session-commands";
 import type { Pane } from "./types";
@@ -81,12 +82,12 @@ export function useAgentCommands(pane: Pane, enabled: boolean): AgentCommand[] {
       } catch {
         // Not readable now: the built-in commands still show.
       }
-      if (live) timer = window.setTimeout(load, REFRESH_MS);
+      if (live) timer = clock.setTimeout(load, REFRESH_MS);
     };
     void load();
     return () => {
       live = false;
-      window.clearTimeout(timer);
+      clock.clearTimeout(timer);
     };
   }, [
     client,

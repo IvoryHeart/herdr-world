@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, jest } from "bun:test";
+import { ManualClock } from "../../../scripts/testing/manual-clock";
 import {
   createTabAutoRenamer,
   isGenericTerminalTitle,
@@ -270,6 +271,37 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+test("debounce, polling and disposal use the injected scheduler", () => {
+  const scheduler = new ManualClock();
+  let checks = 0;
+  const renamer = createTabAutoRenamer({
+    herdr: { call: async () => ({}) },
+    getAgentTitleForPane: async () => null,
+    isEnabled: async () => {
+      checks++;
+      return false;
+    },
+    scheduler,
+    debounceMs: 50,
+    pollIntervalMs: 100,
+  });
+  renamers.push(renamer);
+  renamer.start();
+  expect(scheduler.pending).toBe(2);
+  renamer.settingsChanged();
+  expect(scheduler.pending).toBe(2);
+  scheduler.advance(49);
+  expect(checks).toBe(0);
+  scheduler.advance(1);
+  expect(checks).toBe(1);
+  scheduler.advance(50);
+  expect(scheduler.pending).toBe(2);
+  renamer.dispose();
+  expect(scheduler.pending).toBe(0);
+  scheduler.advance(200);
+  expect(checks).toBe(1);
+});
 function fixture(label = "Tab 1") {
   const tabs = [{ tab_id: "t", label, number: 1 }];
   const panes = [{ pane_id: "p", tab_id: "t", agent: "claude", focused: true }];

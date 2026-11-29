@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { terminalFontOptions } from "../appearance";
@@ -31,8 +32,8 @@ export function useDelayedFlag(pending: boolean, delayMs: number): boolean {
       setElapsed(false);
       return;
     }
-    const timer = window.setTimeout(() => setElapsed(true), delayMs);
-    return () => window.clearTimeout(timer);
+    const timer = clock.setTimeout(() => setElapsed(true), delayMs);
+    return () => clock.clearTimeout(timer);
   }, [delayMs, pending]);
   return pending && elapsed;
 }
@@ -134,16 +135,16 @@ export function useTerminalChatState(
     let frame: number | null = null;
     const written = termRef.current?.onWriteParsed(() => {
       if (frame === null)
-        frame = requestAnimationFrame(() => {
+        frame = clock.requestAnimationFrame(() => {
           frame = null;
           read();
         });
     });
-    const timer = window.setInterval(read, 1000);
+    const timer = clock.setInterval(read, 1000);
     return () => {
-      window.clearInterval(timer);
+      clock.clearInterval(timer);
       written?.dispose();
-      if (frame !== null) cancelAnimationFrame(frame);
+      if (frame !== null) clock.cancelAnimationFrame(frame);
     };
   }, [agentWaiting, agentWorking, scope, termRef]);
   return { agentPrompt, agentActivity, chatShownRef };

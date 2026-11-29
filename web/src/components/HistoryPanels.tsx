@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { Search, Square, SquareTerminal } from "lucide-react";
 import { AgentArtifactsMenu } from "./AgentArtifactsMenu";
 import type { SessionArtifact } from "../agentArtifacts";
@@ -29,7 +30,7 @@ import { DEFAULT_INSPECTOR_NAVIGATION_RATIO } from "../workspaceResource";
 function formatRelativeTime(timestamp: string) {
   const time = new Date(timestamp);
   if (Number.isNaN(time.getTime())) return "Unknown";
-  const seconds = Math.round((time.getTime() - Date.now()) / 1000);
+  const seconds = Math.round((time.getTime() - clock.now()) / 1000);
   const absoluteSeconds = Math.abs(seconds);
   if (absoluteSeconds < 60) return formatUiRelativeTime(seconds, "second");
   if (absoluteSeconds < 3600)

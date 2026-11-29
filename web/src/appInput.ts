@@ -1,3 +1,4 @@
+import { clock } from "./clock";
 import type React from "react";
 export function isEditableElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -29,5 +30,5 @@ export function blurActiveInput(event: React.PointerEvent<HTMLButtonElement>) {
     document.activeElement.blur();
   }
   const button = event.currentTarget;
-  window.setTimeout(() => button.blur(), 0);
+  clock.setTimeout(() => button.blur(), 0);
 }

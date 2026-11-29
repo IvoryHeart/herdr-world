@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { ConnectionClient } from "../api";
 import {
@@ -53,12 +54,12 @@ export function useTerminalChatFocus(
       );
       // The box may still be loading.
       if (!box) {
-        if ((tries += 1) < 20) window.setTimeout(attempt, 50);
+        if ((tries += 1) < 20) clock.setTimeout(attempt, 50);
         return;
       }
       box.focus();
     };
-    requestAnimationFrame(() => window.setTimeout(attempt, 0));
+    clock.requestAnimationFrame(() => clock.setTimeout(attempt, 0));
   }, [connectionClient, isActivePaneRef, chatShownRef]);
   return { chatLayerRef, paneToolbarRef, focusChatSoon };
 }

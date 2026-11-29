@@ -1,3 +1,4 @@
+import { clock } from "./clock";
 import { useEffect, useState } from "react";
 import type { SessionArtifact } from "../../server/src/agent/session-artifacts";
 import type { Pane } from "./types";
@@ -48,12 +49,12 @@ export function useAgentArtifacts(
       } catch {
         // Not readable now (a reconnect): the next poll tries again.
       }
-      if (live) timer = window.setTimeout(load, POLL_MS);
+      if (live) timer = clock.setTimeout(load, POLL_MS);
     };
     void load();
     return () => {
       live = false;
-      window.clearTimeout(timer);
+      clock.clearTimeout(timer);
     };
   }, [
     client,

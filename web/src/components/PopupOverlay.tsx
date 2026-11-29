@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { TERMINAL_FONT_FAMILY } from "../appearance";
 import { useEffect, useRef, useState } from "react";
 import { Terminal, type ITheme } from "@xterm/xterm";
@@ -84,7 +85,9 @@ export function PopupOverlay({
   // second run already owns the terminal. Detaching then closes the shared
   // stream out from under it and the overlay never receives a frame.
   const liveAttachmentsRef = useRef(0);
-  const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resizeTimerRef = useRef<ReturnType<typeof clock.setTimeout> | null>(
+    null,
+  );
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const closedAttemptsRef = useRef<number[]>([]);
   const [attachRetry, retryAttach] = useState(0);
@@ -193,7 +196,7 @@ export function PopupOverlay({
     const offClosed = bridge.onTerminalClosed((closed) => {
       if (!terminalPushMatches(identity, client, terminalId, closed)) return;
       attachedTerminalIdRef.current = null;
-      const now = Date.now();
+      const now = clock.now();
       closedAttemptsRef.current = closedAttemptsRef.current.filter(
         (at) => now - at < 60_000,
       );
@@ -246,8 +249,8 @@ export function PopupOverlay({
     });
 
     const resizeObserver = new ResizeObserver(() => {
-      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
-      resizeTimerRef.current = setTimeout(() => {
+      if (resizeTimerRef.current) clock.clearTimeout(resizeTimerRef.current);
+      resizeTimerRef.current = clock.setTimeout(() => {
         // Always refit locally: the view has to match the panel whether or not
         // the attach has landed yet. Only the server-side resize waits for it.
         fit.fit();
@@ -273,7 +276,7 @@ export function PopupOverlay({
       onData.dispose();
       container.removeEventListener("wheel", onWheel, { capture: true });
       resizeObserver.disconnect();
-      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
+      if (resizeTimerRef.current) clock.clearTimeout(resizeTimerRef.current);
       if (
         attachedTerminalIdRef.current === terminalId &&
         liveAttachmentsRef.current === 0
@@ -293,7 +296,7 @@ export function PopupOverlay({
         // whatever had them before the popup, once the overlay has left.
         const input = activeTerminalInput(document);
         if (input?.closest(".agent-history-composer"))
-          requestAnimationFrame(() => {
+          clock.requestAnimationFrame(() => {
             if (!store.get().popup) input.focus({ preventScroll: true });
           });
         else if (previous?.isConnected) previous.focus();

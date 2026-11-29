@@ -1,6 +1,7 @@
 import type { HerdrCall } from "../agent/session-types";
 import { isRecord, stringValue } from "../agent/session-utils";
 import { herdrEventName } from "../utils/herdr-events";
+import { systemScheduler, type Scheduler } from "../service/clock";
 
 export function isGenericTerminalTitle(raw: string): boolean {
   return (
@@ -33,6 +34,7 @@ export interface TabAutoRenamerOptions {
   isEnabled?: () => Promise<boolean>;
   debounceMs?: number;
   pollIntervalMs?: number;
+  scheduler?: Scheduler;
   log?: (message: string) => void;
 }
 function agentPane(panes: HerdrPane[], tabId: string) {
@@ -48,6 +50,7 @@ function defaultLabel(tab: HerdrTab) {
   );
 }
 export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
+  const scheduler = options.scheduler ?? systemScheduler;
   const manualRenames = new Set<string>();
   const applied = new Map<string, string>();
   const pending = new Map<string, string>();
@@ -57,8 +60,8 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
   let revision = 0;
   let queued = false;
   let work: Promise<void> | null = null;
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let debounceTimer: ReturnType<Scheduler["schedule"]> | null = null;
+  let pollTimer: ReturnType<Scheduler["schedule"]> | null = null;
   function owns(tab: HerdrTab) {
     if (manualRenames.has(tab.tab_id)) return false;
     const previous = applied.get(tab.tab_id);
@@ -153,8 +156,8 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
   }
   function schedule() {
     if (!started || disposed) return;
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
+    debounceTimer?.cancel();
+    debounceTimer = scheduler.schedule(() => {
       debounceTimer = null;
       void triggerEvaluation();
     }, options.debounceMs ?? 500);
@@ -163,12 +166,17 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
     revision++;
     schedule();
   }
+  function poll() {
+    if (disposed || !options.pollIntervalMs) return;
+    schedule();
+    pollTimer = scheduler.schedule(poll, options.pollIntervalMs);
+  }
   return {
     start() {
       if (started || disposed) return;
       started = true;
       if (options.pollIntervalMs)
-        pollTimer = setInterval(schedule, options.pollIntervalMs);
+        pollTimer = scheduler.schedule(poll, options.pollIntervalMs);
       schedule();
     },
     settingsChanged,
@@ -223,8 +231,8 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
     dispose() {
       disposed = true;
       revision++;
-      if (debounceTimer) clearTimeout(debounceTimer);
-      if (pollTimer) clearInterval(pollTimer);
+      debounceTimer?.cancel();
+      pollTimer?.cancel();
       manualRenames.clear();
       applied.clear();
     },

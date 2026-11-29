@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import {
   useCallback,
   useEffect,
@@ -95,7 +96,7 @@ export function usePaneChat({
     return () => {
       pollScopeRef.current = "";
       if (sentRefreshTimerRef.current !== null)
-        window.clearTimeout(sentRefreshTimerRef.current);
+        clock.clearTimeout(sentRefreshTimerRef.current);
     };
   }, [scope, open]);
   const sendMessage = useCallback(
@@ -130,8 +131,8 @@ export function usePaneChat({
       // flight may predate the prompt, so wait for it and load again.
       const refresh = (delay: number) => {
         if (sentRefreshTimerRef.current !== null)
-          window.clearTimeout(sentRefreshTimerRef.current);
-        sentRefreshTimerRef.current = window.setTimeout(() => {
+          clock.clearTimeout(sentRefreshTimerRef.current);
+        sentRefreshTimerRef.current = clock.setTimeout(() => {
           sentRefreshTimerRef.current = null;
           loadHistory();
         }, delay);
@@ -167,7 +168,7 @@ export function usePaneChat({
   const settlePaneOutbox = useCallback(
     (entries: readonly AgentHistoryEntry[]) =>
       updateOutbox(outboxKey, (current) =>
-        settleOutbox(current, entries, Date.now()),
+        settleOutbox(current, entries, clock.now()),
       ),
     [outboxKey],
   );
@@ -179,11 +180,11 @@ export function usePaneChat({
   useEffect(() => {
     const deadline = nextOutboxDeadline(paneOutbox);
     if (deadline === null) return;
-    const timer = window.setTimeout(
+    const timer = clock.setTimeout(
       () => settlePaneOutbox(historyMessagesRef.current),
-      Math.max(0, deadline - Date.now()) + 50,
+      Math.max(0, deadline - clock.now()) + 50,
     );
-    return () => window.clearTimeout(timer);
+    return () => clock.clearTimeout(timer);
   }, [paneOutbox, settlePaneOutbox]);
   const sendFromBox = useCallback(
     async (text: string, replacing?: string) => {
@@ -203,7 +204,7 @@ export function usePaneChat({
         pane.pane_id,
         text,
         historyMessagesRef.current,
-        Date.now(),
+        clock.now(),
       );
       const update = (patch: Partial<OutboxMessage>) =>
         updateOutbox(key, (current) =>
@@ -217,11 +218,11 @@ export function usePaneChat({
       ]);
       try {
         await sendMessage(text);
-        update({ state: "sent", sentAtMs: Date.now() });
+        update({ state: "sent", sentAtMs: clock.now() });
       } catch (error) {
         if (error instanceof TerminalComposerSubmitKeyError) {
           // The text is in the terminal: kept as sent, never sent again.
-          update({ state: "sent", sentAtMs: Date.now() });
+          update({ state: "sent", sentAtMs: clock.now() });
           throw error;
         }
         // Kept in the chat, marked, rather than put back in the box.
@@ -355,18 +356,18 @@ export function usePaneChat({
       active === document.body ||
       !!active.closest(".agent-history-composer, .agent-chat-prompt");
     if (now === "typing") {
-      if (idle) requestAnimationFrame(focusChatBox);
+      if (idle) clock.requestAnimationFrame(focusChatBox);
     } else if (now === "choice") {
       if (
         idle &&
         (was === "typing" ||
           !readTerminalComposerDraft(composerDraftKey).trim())
       )
-        requestAnimationFrame(() =>
+        clock.requestAnimationFrame(() =>
           promptRef.current?.focus({ preventScroll: true }),
         );
     } else if (!active || active === document.body)
-      requestAnimationFrame(focusChatBox);
+      clock.requestAnimationFrame(focusChatBox);
   }, [promptShown, promptTyping, composerDraftKey, focusChatBox, paneActive]);
   // With nothing focused (the hidden box had the keys, say), they still go
   // to the question.

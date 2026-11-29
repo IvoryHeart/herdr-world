@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { useHistoryMetadata } from "./useHistoryMetadata";
 import {
   HistorySessionDetails,
@@ -208,7 +209,7 @@ export function AgentHistoryDrawer({
     // switched connection or replacement runtime.
     previewSeqRef.current += 1;
     if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
+      clock.clearTimeout(highlightTimerRef.current);
       highlightTimerRef.current = null;
     }
     setHighlightedSequence(null);
@@ -290,11 +291,11 @@ export function AgentHistoryDrawer({
   useEffect(() => {
     if (!open) return;
     if (document.visibilityState === "visible") loadSession();
-    const timer = window.setInterval(() => {
+    const timer = clock.setInterval(() => {
       if (document.visibilityState === "visible") loadSession();
     }, 4000);
     return () => {
-      window.clearInterval(timer);
+      clock.clearInterval(timer);
     };
   }, [loadSession, open, pane.terminal_id]);
 
@@ -357,7 +358,7 @@ export function AgentHistoryDrawer({
   useEffect(
     () => () => {
       if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
+        clock.clearTimeout(highlightTimerRef.current);
       }
     },
     [],
@@ -378,7 +379,7 @@ export function AgentHistoryDrawer({
         : null,
     );
     if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
+      clock.clearTimeout(highlightTimerRef.current);
       highlightTimerRef.current = null;
     }
     setHighlightedSequence(null);
@@ -430,10 +431,10 @@ export function AgentHistoryDrawer({
         block: "start",
       });
       if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
+        clock.clearTimeout(highlightTimerRef.current);
       }
       setHighlightedSequence(sequence);
-      highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = clock.setTimeout(() => {
         highlightTimerRef.current = null;
         setHighlightedSequence(null);
       }, 1200);
@@ -517,16 +518,16 @@ export function AgentHistoryDrawer({
       setUnavailableSince(null);
       return;
     }
-    setUnavailableSince((since) => since ?? Date.now());
-    const timer = window.setTimeout(
+    setUnavailableSince((since) => since ?? clock.now());
+    const timer = clock.setTimeout(
       () => setUnavailableTick((tick) => tick + 1),
       UNAVAILABLE_QUIET_MS + 100,
     );
-    return () => window.clearTimeout(timer);
+    return () => clock.clearTimeout(timer);
   }, [unavailable]);
   const unavailableLasted =
     unavailableSince !== null &&
-    Date.now() - unavailableSince >= UNAVAILABLE_QUIET_MS;
+    clock.now() - unavailableSince >= UNAVAILABLE_QUIET_MS;
   const updatedAt = sessionReady
     ? session.updated_at
     : historyReady

@@ -17,6 +17,8 @@
 - `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
 - `web/src/components/AgentHistoryChat.tsx`
 - `web/src/components/HistoryTerminalComposer.tsx`
+- `web/src/clock.ts` — shared browser time, timers and animation frames, including pane chat and metadata refresh.
+- `server/src/connections/tab-auto-rename.ts` — injected service scheduler owns debounce, periodic refresh and cancellation.
 
 **Tests:**
 
@@ -24,6 +26,9 @@
 - `server/src/herdr/task-summary.test.ts`
 - `server/src/herdr-core/history.test.ts`
 - `web/src/components/AgentHistoryComposer.test.tsx`
+- `web/src/components/AgentHistoryDrawer.paneChat.test.tsx`
+- `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx` — fixture clock advances focus frames; no elapsed-time sleeps.
+- `server/src/connections/tab-auto-rename.test.ts` — scheduler debounce, polling and disposal.
 
 **Pitfalls:**
 

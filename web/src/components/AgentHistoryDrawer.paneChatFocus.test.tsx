@@ -1,6 +1,8 @@
 import { expect, mock, test } from "bun:test";
 import * as React from "react";
 import type { Pane } from "../types";
+import { clock } from "../clock";
+import { installAdvanceableClock } from "../testing/advanceableClock";
 
 if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
   test("pane chat focus in an isolated DOM runtime", async () => {
@@ -21,6 +23,7 @@ if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
   test("a pane's message box keeps the focus when its transcript appears", async () => {
     const { Window } = await import("happy-dom");
     const browser = new Window({ url: "http://localhost/" });
+    const fixtureClock = installAdvanceableClock();
     for (const [key, value] of Object.entries({
       window: browser,
       document: browser.document,
@@ -36,7 +39,8 @@ if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
       HTMLTextAreaElement: browser.HTMLTextAreaElement,
       KeyboardEvent: browser.KeyboardEvent,
       requestAnimationFrame: (callback: FrameRequestCallback) =>
-        setTimeout(() => callback(0), 0),
+        clock.setTimeout(() => callback(clock.monotonic()), 0),
+      cancelAnimationFrame: (id: number) => clock.clearTimeout(id),
       IS_REACT_ACT_ENVIRONMENT: true,
     }))
       Object.defineProperty(globalThis, key, {
@@ -109,7 +113,7 @@ if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
     };
     const settle = () =>
       React.act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        fixtureClock.advance(0);
       });
     try {
       await React.act(async () => {
@@ -194,6 +198,7 @@ if (process.env.ROAMGATE_PANE_CHAT_FOCUS_DOM_TEST !== "1") {
       expect(container.textContent).not.toContain("No conversation yet");
     } finally {
       await React.act(async () => root.unmount());
+      fixtureClock.restore();
       await browser.happyDOM.close();
     }
   });

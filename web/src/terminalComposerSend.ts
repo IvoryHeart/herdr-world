@@ -1,3 +1,4 @@
+import { clock } from "./clock";
 import type { ConnectionClient } from "./api";
 import { TerminalComposerSubmitKeyError } from "./terminalComposer";
 import { prepareTerminalPasteText } from "./terminalPaste";
@@ -78,7 +79,7 @@ export async function sendTerminalComposerText(
   text: string,
   submit: boolean,
   wait: (ms: number) => Promise<void> = (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms)),
+    new Promise((resolve) => clock.setTimeout(resolve, ms)),
 ): Promise<void> {
   const { paneId, agent } =
     typeof target === "string"
