@@ -174,33 +174,10 @@ test
         plugins: [
           assetUrlImports,
           {
-            name: "created-opener-clock-and-completion",
+            name: "created-opener-completion",
             setup(builder) {
-              builder.onLoad(
-                { filter: /createdTerminalAdmission\.ts$/ },
-                async (args) => {
-                  const source = await Bun.file(args.path).text();
-                  if (
-                    !source.includes("const timer = setTimeout(") ||
-                    !source.includes("clearTimeout(timer);")
-                  )
-                    throw new Error("Created-terminal timer port changed");
-                  return {
-                    contents:
-                      'import { admissionTimers } from "./testing/handoffAdmissionClock";\n' +
-                      source
-                        .replace(
-                          "const timer = setTimeout(",
-                          "const timer = admissionTimers.setTimeout(",
-                        )
-                        .replace(
-                          "clearTimeout(timer);",
-                          "admissionTimers.clearTimeout(timer);",
-                        ),
-                    loader: "ts",
-                  };
-                },
-              );
+              // handoffAdmissionClock injects admissionTimerPort directly.
+              // Only opener completion still needs a build-time observation.
               builder.onLoad(
                 { filter: /useWorldCreatedTerminal\.ts$/ },
                 async (args) => {
