@@ -247,7 +247,9 @@ only for a specific question while developing.
 units against a base. It is available during local development, separate from the
 format/privacy push hook. CI owns browser, behavioral and native acceptance.
 For stacked PRs, pass the actual target as the base to `check:pr-body` and
-`check:size`; CI supplies its immutable base SHA. An unrelated file shrinking
+`check:size`; PR CI supplies the immutable merge checkout's first parent, since
+event metadata can retain a former stacked base after retargeting. Merge-queue
+checks use the queue's immutable base SHA. An unrelated file shrinking
 only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
 

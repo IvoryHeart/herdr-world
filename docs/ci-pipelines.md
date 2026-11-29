@@ -38,7 +38,11 @@ Evidence uploads remain unconditional. Each static group
 publishes its own summary and `static-check-logs-<group>` artifact. Documentation
 changes run `check:docs` and dependency security on one repository runner.
 Combined jobs fetch full Git history for static ratchets after units, filtering
-historical file blobs; unit execution inputs remain unchanged.
+historical file blobs; unit execution inputs remain unchanged. PR ratchets use
+the immutable merge checkout's first parent as their integration target: event
+metadata can retain an obsolete stacked base after retargeting. Merge queues
+retain their explicit immutable queue base. Size limits and merge-conflict
+rejection are unchanged.
 `scripts/ci-workflow.test.ts` counts runner leaves recursively through reusable
 workflows and matrix expansions for default full PR, merge-queue and manual runs;
 more than sixteen fails. Optional release previews and browser diagnostics are
