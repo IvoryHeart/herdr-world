@@ -722,7 +722,7 @@ test.each(["scoped", "docs", "tooling"])(
 );
 
 test.each(["full", "scoped"])(
-  "a newer unsuccessful workflow without a Delivery job blocks older %s success",
+  "a newer workflow without jobs blocks older %s success unless entirely skipped",
   async (mode) => {
     const { selectValidation } = await import("./validation-scope");
     const selection = selectValidation(
@@ -783,7 +783,8 @@ test.each(["full", "scoped"])(
         }),
         selection,
       );
-      expect(result).toBe(false);
+      // A skipped run with no jobs tested nothing; every other verdict holds.
+      expect(result).toBe(conclusion === "skipped");
     }
   },
 );
@@ -825,6 +826,12 @@ const treeDeliveryJob = (
     { name: "Verify applicable or reused results", conclusion: applicable },
   ],
 });
+const skippedJobs = (id: number) =>
+  [treeScopeJob(id), treeDeliveryJob(id)].map((job) => ({
+    ...job,
+    conclusion: "skipped",
+    steps: [],
+  }));
 const selection = {
   reason: "synthetic",
   full: false,
@@ -965,11 +972,45 @@ test("a main commit reuses only a passing full run that tested its exact tree", 
   ).toBe(5);
 });
 
+test("an entirely skipped run does not hide passing same-tree evidence", async () => {
+  expect(
+    await sameTree(
+      [finished(6, "skipped"), finished(5)],
+      {
+        6: skippedJobs(6),
+        5: [treeScopeJob(5), treeDeliveryJob(5)],
+      },
+      { 5: tree },
+    ),
+  ).toBe(5);
+});
+
+test("a skipped run with a job step still blocks older tree evidence", async () => {
+  expect(
+    await sameTree(
+      [finished(6, "skipped"), finished(5)],
+      {
+        6: skippedJobs(6).map((job, index) =>
+          index === 1
+            ? {
+                ...job,
+                steps: [{ name: "Checkout", conclusion: "success" }],
+              }
+            : job,
+        ),
+        5: [treeScopeJob(5), treeDeliveryJob(5)],
+      },
+      { 5: tree },
+    ),
+  ).toBeUndefined();
+});
+
 for (const conclusion of ["failure", "cancelled", "timed_out"]) {
   test(`tree reuse refuses ${conclusion} without scope or execution evidence`, async () => {
     const green = { 5: [treeScopeJob(5), treeDeliveryJob(5)] };
     for (const execution of [
       [],
+      skippedJobs(6),
       [{ ...treeDeliveryJob(6), conclusion }],
       [{ ...treeDeliveryJob(6), name: "World browser shard 1", conclusion }],
       [treeDeliveryJob(6)],
@@ -1119,6 +1160,27 @@ const red = (
     async (id) =>
       (jobs[id] ?? []).map((job) => ({ run_id: id, ...job })) as never,
   );
+
+test("entirely skipped metadata runs preserve the older head verdict", async () => {
+  const runs = [run(3, base, "skipped"), run(2)];
+  const jobs = { 3: skippedJobs(3), 2: [job("success")] };
+  expect(await verify(runs, jobs)).toBe(true);
+  expect(await red(runs, jobs)).toBeUndefined();
+  expect(await red([runs[0], run(2, base, "failure")], jobs)).toBe(2);
+
+  // Either a step or a non-skipped job keeps the newer run as a barrier.
+  for (const changedJob of [
+    {
+      ...jobs[3][1],
+      steps: [{ name: "Checkout", conclusion: "success" }],
+    },
+    { ...jobs[3][1], conclusion: "success" },
+  ]) {
+    const ran = { ...jobs, 3: [jobs[3][0], changedJob] };
+    expect(await verify(runs, ran)).toBe(false);
+    expect(await red([runs[0], run(2, base, "failure")], ran)).toBeUndefined();
+  }
+});
 
 const descriptionLeafFailure = () => [
   {

@@ -102,8 +102,12 @@ function heldResult(run: Run, jobs: Job[]): boolean {
   );
 }
 
-/** The run tested no code: its description was refused, or it held a result. */
+/** The run tested no code: entirely skipped, description refused, or held. */
 function testedNothing(run: Run, jobs: Job[]): boolean {
+  if (run.conclusion === "skipped")
+    return jobs.every(
+      ({ conclusion, steps }) => conclusion === "skipped" && steps.length === 0,
+    );
   return descriptionOnlyFailure(run, jobs) || heldResult(run, jobs);
 }
 
@@ -193,13 +197,12 @@ export async function redHeadResult(
       )
     )
       continue;
-    if (run.conclusion === "failure" || run.conclusion === "timed_out") {
-      const jobs = await jobsForRun(run.id);
-      if (testedNothing(run, jobs) || descriptionLeafOnlyFailure(run, jobs))
-        continue;
-      return run.id;
-    }
-    return undefined;
+    if (!["skipped", "failure", "timed_out"].includes(run.conclusion ?? ""))
+      return undefined;
+    const jobs = await jobsForRun(run.id);
+    if (testedNothing(run, jobs) || descriptionLeafOnlyFailure(run, jobs))
+      continue;
+    return run.conclusion === "skipped" ? undefined : run.id;
   }
   return undefined;
 }
@@ -238,9 +241,8 @@ export async function canReuseFullCheck(
       continue;
     const jobs =
       run.conclusion === "success" ? undefined : await jobsForRun(run.id);
-    // A run stopped by its PR description, or one that only held the head's
-    // red result, tested no code, so it does not hide older evidence; a
-    // correction to the description can still reuse it.
+    // Entirely skipped runs, description rejections and held results tested
+    // no code, so they do not hide older evidence.
     if (jobs && testedNothing(run, jobs)) continue;
     // A failed or unfinished candidate may have no aggregate job at all.
     // Its workflow result is still a barrier to older passing evidence.
