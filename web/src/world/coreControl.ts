@@ -12,8 +12,6 @@ import type { CoreAlsoEnded } from "../../../shared/coreKill";
  */
 export type CoreTarget = { connectionId: string; generation: number };
 
-export { CORE_APP_SPACE_REASON, isCoreAppSpace } from "./coreRooms";
-
 const fenced = (target: CoreTarget) => ({
   connection_id: target.connectionId,
   connection_generation: target.generation,

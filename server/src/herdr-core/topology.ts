@@ -1,3 +1,17 @@
+import {
+  CORE_UNPLACED_WORKSPACE,
+  coreFolderPath,
+  coreFolderWorkspaceId,
+  coreSpaceWorkspaceId,
+  legacyFolder,
+} from "./room-identity";
+export {
+  CORE_UNPLACED_WORKSPACE,
+  coreFolderPath,
+  coreFolderWorkspaceId,
+  coreRoomOfWorkspace,
+  type CoreRoomKind,
+} from "./room-identity";
 import type {
   RuntimeReader,
   RuntimeRow,
@@ -13,19 +27,15 @@ import {
 } from "./harness";
 import type { ForegroundGroupReader } from "./process-group";
 import type { CoreMirror, CoreMirrorTerminal } from "./mirror";
-import {
-  CORE_UNNAMED_SPACE_LABEL,
-  coreSpawnedBy,
-  coreSummaryOf,
-} from "./labels";
+import { coreSpawnedBy, coreSummaryOf } from "./labels";
 import { coreRecipientToken } from "./recipient";
 import { coreOccupantFingerprint } from "./occupant";
 import type {
   CoreRoomCheckout,
   CoreTopologyDocument,
   CoreTopologyRoom,
-  CoreTopologyTab,
 } from "./layout";
+import type { CoreAppLayout, CoreAppSpace, CoreAppTab } from "./app-layout";
 import {
   SPAWNED_BY_TERMINAL_TOKEN,
   SPAWNED_BY_TOKEN,
@@ -41,9 +51,11 @@ import {
  * World's read model of one core: the same rows the TUI runtime lists, so
  * Town, Desk, Board and Needs you show core agents with no second code path.
  *
- * - Rooms follow Herdr's desktop app: terminals it placed (`herdr.space`,
- *   `herdr.tab`) share its spaces and tabs, named from its `where` caption;
- *   everything else shares one room. Sub-agents join their parent's room.
+ * - Rooms are Herdr's shared app layout (`herdr-app`, app-layout.ts): its
+ *   spaces and tabs, in its order, hold the terminals it lists. A terminal
+ *   it does not list shares a room with others in the same working folder,
+ *   named after that folder; one with no folder is unplaced. Labels, `where`
+ *   captions and spawn parents never place a terminal.
  * - Only live terminals on this core. Linked machines' terminals (`m/tN`)
  *   are discovery only and never become actionable rows.
  * - Status is core's OSC 7501 word, with Herdr's shared seen rule
@@ -51,17 +63,11 @@ import {
  *   (`coreDeskStatus`): a live headless run works, and a report whose
  *   harness has gone from the terminal is stale.
  */
-export const CORE_UNPLACED_WORKSPACE = "hc:unplaced";
-/** World's main room of a core: where unplaced terminals show. */
-export const CORE_MAIN_ROOM = "main";
-const WORLD_ROOM_PREFIX = "hc:room:";
-const WORLD_TAB_PREFIX = "world-";
 /**
  * World's own float shells carry this label (its value is their room). They
  * are a view's scratch shell, not a desk: they never join the read model.
  */
 export const CORE_FLOAT_LABEL = "world.float";
-const SPACE_PREFIX = "hc:space:";
 const TAB_SUFFIX = ":tab:";
 const DEFAULT_TAB = "main";
 const MAX_LABEL = 120;
@@ -85,10 +91,6 @@ function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
-}
-
-function label(record: CoreMirrorTerminal, key: string): string | null {
-  return text(record.labels?.[key], 512);
 }
 
 /** The program's own 7501 root report, or null when it reports none. */
@@ -382,74 +384,76 @@ export function coreHidesAgent(record: CoreMirrorTerminal): boolean {
 }
 
 type Placement =
-  | { kind: "world"; room: CoreTopologyRoom; tab: CoreTopologyTab }
   | {
       kind: "app";
-      space: string;
-      tab: string | null;
-      where: string;
-      /** `where` is World's placeholder caption (`CORE_UNNAMED_SPACE_LABEL`). */
-      placeholder: boolean;
+      space: CoreAppSpace;
+      tab: CoreAppTab;
+      /** The tab's place in its space (0-based): an unnamed tab's name. */
+      ordinal: number;
     }
+  | { kind: "folder"; path: string }
   | { kind: "unplaced" };
 
+type Membership = ReadonlyMap<
+  string,
+  { space: CoreAppSpace; tab: CoreAppTab; ordinal: number }
+>;
+
+/** Each local terminal's place in Herdr's app layout: its first tab there. */
+function membershipOf(app: CoreAppLayout | null): Membership {
+  const member = new Map<
+    string,
+    { space: CoreAppSpace; tab: CoreAppTab; ordinal: number }
+  >();
+  for (const space of app?.spaces ?? [])
+    space.tabs.forEach((tab, ordinal) => {
+      for (const address of tab.terminals)
+        if (!member.has(address)) member.set(address, { space, tab, ordinal });
+    });
+  return member;
+}
+
 /**
- * Where a terminal shows. World's own layout (M1) first; then the Herdr
- * app's placement labels; a sub-agent joins its nearest placed ancestor;
- * anything else is in the core's main room.
+ * Where a terminal shows: its tab in Herdr's shared app layout, else the
+ * room of its working folder, else the core's unnamed room. Labels, the
+ * `where` caption, World's legacy layout and parentage never place one.
  */
 function placementOf(
   record: CoreMirrorTerminal,
-  byAddress: ReadonlyMap<string, CoreMirrorTerminal>,
-  worldTabs: ReadonlyMap<
-    string,
-    { room: CoreTopologyRoom; tab: CoreTopologyTab }
-  >,
+  membership: Membership,
 ): Placement {
-  let current: CoreMirrorTerminal | undefined = record;
-  for (let depth = 0; current && depth < 32; depth += 1) {
-    const world = worldTabs.get(current.address);
-    if (world) return { kind: "world", ...world };
-    const space = label(current, "herdr.space");
-    if (space)
-      return {
-        kind: "app",
-        space,
-        tab: label(current, "herdr.tab"),
-        where: label(current, "where") ?? "",
-        placeholder: worldPlaceholder(current),
-      };
-    const parent: unknown = current.parent;
-    current = typeof parent === "string" ? byAddress.get(parent) : undefined;
-  }
-  return { kind: "unplaced" };
-}
-
-/** World wrote this terminal's caption for a space with no name. */
-function worldPlaceholder(record: CoreMirrorTerminal): boolean {
-  return record.labels?.[CORE_UNNAMED_SPACE_LABEL] === "1";
-}
-
-/**
- * `where` is the app's "<space> / <tab>" caption; it only names rooms. The
- * placeholder World writes when it starts an agent in an unnamed space
- * (marked `placeholder`) names nothing; the same words from the app are
- * its name.
- */
-function whereParts(
-  where: string,
-  placeholder = false,
-): [string | null, string | null] {
-  const cut = where.lastIndexOf(" / ");
-  const space = text(cut < 0 ? where : where.slice(0, cut));
-  return [
-    placeholder && space === CORE_UNNAMED_SPACE ? null : space,
-    cut < 0 ? null : text(where.slice(cut + 3)),
-  ];
+  const member = membership.get(record.address);
+  if (member) return { kind: "app", ...member };
+  const path = coreFolderPath(record.cwd);
+  return path ? { kind: "folder", path } : { kind: "unplaced" };
 }
 
 function addressOrder(a: string, b: string) {
   return Number(a.slice(1)) - Number(b.slice(1));
+}
+
+/** The workspace and tab a placement shows in. */
+function placeIds(place: Placement): { workspaceId: string; tabId: string } {
+  const workspaceId =
+    place.kind === "app"
+      ? coreSpaceWorkspaceId(place.space.id)
+      : place.kind === "folder"
+        ? coreFolderWorkspaceId(place.path)
+        : CORE_UNPLACED_WORKSPACE;
+  return {
+    workspaceId,
+    tabId: `${workspaceId}${TAB_SUFFIX}${place.kind === "app" ? place.tab.id : DEFAULT_TAB}`,
+  };
+}
+
+/** Local live terminals that are desks (World's float shells are not). */
+function deskTerminals(terminals: readonly CoreMirrorTerminal[]) {
+  return terminals.filter(
+    (record) =>
+      !record.remote &&
+      record.state === "live" &&
+      record.labels?.[CORE_FLOAT_LABEL] === undefined,
+  );
 }
 
 /**
@@ -459,40 +463,21 @@ function addressOrder(a: string, b: string) {
 export function coreRoomOf(
   terminals: readonly CoreMirrorTerminal[],
   address: string,
-  world: CoreTopologyDocument | null = null,
+  app: CoreAppLayout | null = null,
 ): string | null {
-  const local = terminals.filter(
-    (record) =>
-      !record.remote &&
-      record.state === "live" &&
-      record.labels?.[CORE_FLOAT_LABEL] === undefined,
+  const record = deskTerminals(terminals).find(
+    (candidate) => candidate.address === address,
   );
-  const record = local.find((candidate) => candidate.address === address);
   if (!record) return null;
-  const byAddress = new Map(local.map((each) => [each.address, each]));
-  const place = placementOf(record, byAddress, worldTabsOf(world, byAddress));
-  return place.kind === "world"
-    ? coreRoomWorkspaceId(place.room)
-    : place.kind === "app"
-      ? SPACE_PREFIX + place.space
-      : CORE_UNPLACED_WORKSPACE;
+  return placeIds(placementOf(record, membershipOf(app))).workspaceId;
 }
 
-/** The World tab each live terminal sits in, by World's layout (M1). */
-function worldTabsOf(
-  world: CoreTopologyDocument | null,
-  byAddress: ReadonlyMap<string, CoreMirrorTerminal>,
-) {
-  const worldTabs = new Map<
-    string,
-    { room: CoreTopologyRoom; tab: CoreTopologyTab }
-  >();
-  for (const room of world?.rooms ?? [])
-    for (const tab of room.tabs)
-      for (const address of tab.terminals)
-        if (byAddress.has(address) && !worldTabs.has(address))
-          worldTabs.set(address, { room, tab });
-  return worldTabs;
+/** Where a terminal core just started shows, before any document names it. */
+export function corePlaceOfRecord(
+  record: { address: string; cwd?: unknown },
+  app: CoreAppLayout | null,
+): { workspaceId: string; tabId: string } {
+  return placeIds(placementOf(record as CoreMirrorTerminal, membershipOf(app)));
 }
 
 /**
@@ -525,42 +510,24 @@ export type CoreTopology = {
   agents: RuntimeRow[];
 };
 
-/** The workspace ID World's read model gives a room of its own layout. */
-export function coreRoomWorkspaceId(room: {
-  id: string;
-  app_space?: string;
-}): string {
-  if (room.app_space) return SPACE_PREFIX + room.app_space;
-  return room.id === CORE_MAIN_ROOM
-    ? CORE_UNPLACED_WORKSPACE
-    : WORLD_ROOM_PREFIX + room.id;
-}
-
-/** The room of World's layout a read-model workspace ID names, if any. */
-export function coreRoomOfWorkspace(
-  world: CoreTopologyDocument,
-  workspaceId: string,
-):
-  | { kind: "world"; room: CoreTopologyRoom }
-  | { kind: "main" }
-  | { kind: "app"; space: string }
-  | null {
-  if (workspaceId === CORE_UNPLACED_WORKSPACE) return { kind: "main" };
-  if (workspaceId.startsWith(SPACE_PREFIX)) {
-    const space = workspaceId.slice(SPACE_PREFIX.length);
-    return space ? { kind: "app", space } : null;
-  }
-  if (!workspaceId.startsWith(WORLD_ROOM_PREFIX)) return null;
-  const id = workspaceId.slice(WORLD_ROOM_PREFIX.length);
-  const room = world.rooms.find((r) => r.id === id && !r.app_space);
-  return room ? { kind: "world", room } : null;
-}
+/** Why World cannot rename or close a room now (shown on its controls). */
+export const CORE_ROOM_REFUSALS = {
+  space:
+    "This room is a space in Herdr's shared layout. World can't edit that layout yet: rename or close it in the Herdr app, and World follows.",
+  folder:
+    "This room is named after the folder its agents work in. Naming rooms needs edits to Herdr's shared layout, which World can't make yet.",
+  unavailable:
+    "Herdr's shared layout can't be read right now, so this space can't be changed from World.",
+} as const;
 
 export type CoreTopologyOptions = {
-  occupancy?(address: string): number | null;
   firstSight?: Pick<CoreFirstSight, "turn">;
-  /** World's own layout of this core (M1). */
+  /** World's legacy layout of this core (M1): worktree checkouts only. */
   world?: CoreTopologyDocument | null;
+  /** Herdr's shared app layout (`herdr-app`) as last read, or null. */
+  app?: CoreAppLayout | null;
+  /** The layout can't be read now: what is shown is the last one read. */
+  appUnavailable?: boolean;
   coreId?: string;
   occupancy?(address: string): number | null;
   now?: number;
@@ -577,11 +544,13 @@ export function coreTopology(
   name: string,
   options: CoreTopologyOptions | Pick<CoreFirstSight, "turn"> = {},
 ): CoreTopology {
-  // The main room is named after its core: never an empty name.
+  // The empty start room is named after its core: never an empty name.
   const coreName = name.trim() || "herdr-core";
   const {
     firstSight = { turn: () => null },
     world = null,
+    app = null,
+    appUnavailable = false,
     coreId = world?.core_id ?? "",
     now = Date.now(),
     occupancy,
@@ -591,100 +560,102 @@ export function coreTopology(
   }: CoreTopologyOptions = "turn" in options
     ? { firstSight: options }
     : options;
-  const local = terminals
-    .filter(
-      (record) =>
-        !record.remote &&
-        record.state === "live" &&
-        record.labels?.[CORE_FLOAT_LABEL] === undefined,
-    )
-    .sort((a, b) => addressOrder(a.address, b.address));
+  const local = deskTerminals(terminals).sort((a, b) =>
+    addressOrder(a.address, b.address),
+  );
   const byAddress = new Map(local.map((record) => [record.address, record]));
   desks?.retain(new Set(byAddress.keys()));
-  const worldTabs = worldTabsOf(world, byAddress);
+  const membership = membershipOf(app);
   const workspaces = new Map<string, WorkspaceRow>();
   const tabs = new Map<string, RuntimeRow>();
-  // World's rooms come first, in its order, even when empty. An app space
-  // World keeps terminals in, and has not named itself, is named by the
-  // app's caption once a terminal gives one.
-  const appNamed = new Set<string>();
-  // App spaces with no name yet, and what their terminals show, oldest first.
+  // Rooms with no name of their own, and the evidence World names them by.
   const unnamed = new Set<string>();
   const evidence = new Map<string, SpaceEvidence>();
-  for (const room of world?.rooms ?? []) {
-    const id = coreRoomWorkspaceId(room);
+  const spaceRefusal = appUnavailable
+    ? CORE_ROOM_REFUSALS.unavailable
+    : CORE_ROOM_REFUSALS.space;
+  // Herdr's spaces lead, in the app's order, even when empty.
+  for (const space of app?.spaces ?? []) {
+    const id = coreSpaceWorkspaceId(space.id);
+    const explicit = text(space.name);
     workspaces.set(id, {
       workspace_id: id,
-      label:
-        room.label ||
-        (room.app_space
-          ? CORE_UNNAMED_SPACE
-          : room.id === CORE_MAIN_ROOM
-            ? coreName
-            : "Room"),
+      label: explicit ?? CORE_UNNAMED_SPACE,
       focused: false,
-      ...(room.checkout
-        ? coreCheckoutFields(room.checkout)
-        : room.folder
-          ? { cwd: room.folder }
-          : {}),
+      ...(coreFolderPath(space.folder) ? { cwd: space.folder } : {}),
+      rename_refusal: spaceRefusal,
+      close_refusal: spaceRefusal,
     });
-    if (room.app_space && !room.label) unnamed.add(id);
+    // Seed tabs in document order before counting live local panes. Empty
+    // and linked-only tabs remain visible without gaining terminal authority.
+    for (const [ordinal, tab] of space.tabs.entries()) {
+      const tabId = `${id}${TAB_SUFFIX}${tab.id}`;
+      tabs.set(tabId, {
+        tab_id: tabId,
+        workspace_id: id,
+        label: text(tab.name) ?? String(ordinal + 1),
+        focused: false,
+        pane_count: 0,
+      });
+    }
+    if (explicit) continue;
+    unnamed.add(id);
+    // Its first terminal's folder, else its own, else a tab's name.
+    const first = space.tabs
+      .flatMap((tab) => tab.terminals)
+      .map((address) => byAddress.get(address))
+      .find(Boolean);
+    const facts: SpaceEvidence = {
+      folder:
+        folderName(text(first?.cwd, 4096)) ??
+        folderName(text(space.folder, 4096)),
+      tab: space.tabs.map((tab) => text(tab.name)).find(Boolean) ?? null,
+      agent: null,
+    };
+    if (facts.folder || facts.tab) evidence.set(id, facts);
+  }
+  // A folder room is named by its folder: World's legacy worktree rooms
+  // keep their checkout's facts there, even while empty.
+  const folderRoom = (path: string, room?: CoreTopologyRoom) => {
+    const id = coreFolderWorkspaceId(path);
+    const known = workspaces.get(id);
+    if (known) {
+      if (room?.checkout && !known.worktree)
+        Object.assign(known, coreCheckoutFields(room.checkout));
+      return;
+    }
+    workspaces.set(id, {
+      workspace_id: id,
+      label: folderName(path) ?? path,
+      focused: false,
+      cwd: path,
+      ...(room?.checkout ? coreCheckoutFields(room.checkout) : {}),
+      rename_refusal: CORE_ROOM_REFUSALS.folder,
+    });
+    const folder = folderName(path);
+    if (folder) {
+      unnamed.add(id);
+      evidence.set(id, { folder, tab: null, agent: null });
+    }
+  };
+  for (const room of world?.rooms ?? []) {
+    const path = legacyFolder(room);
+    if (path) folderRoom(path, room);
   }
   const panes: TerminalRow[] = [];
   const agents: RuntimeRow[] = [];
   for (const record of local) {
-    const place = placementOf(record, byAddress, worldTabs);
-    let workspaceId: string;
-    let tabId: string;
-    let workspaceLabel: string;
-    let tabLabel: string;
-    if (place.kind === "world") {
-      workspaceId = coreRoomWorkspaceId(place.room);
-      tabId = `${workspaceId}${TAB_SUFFIX}${WORLD_TAB_PREFIX}${place.tab.id}`;
-      workspaceLabel = place.room.label || coreName;
-      tabLabel = place.tab.label || workspaceLabel;
-    } else if (place.kind === "app") {
-      const [spaceName, tabName] = whereParts(place.where, place.placeholder);
-      workspaceId = SPACE_PREFIX + place.space;
-      tabId = `${workspaceId}${TAB_SUFFIX}${place.tab ?? DEFAULT_TAB}`;
-      workspaceLabel = spaceName ?? CORE_UNNAMED_SPACE;
-      tabLabel = tabName ?? spaceName ?? "Tab";
-    } else {
-      workspaceId = CORE_UNPLACED_WORKSPACE;
-      tabId = `${workspaceId}${TAB_SUFFIX}${DEFAULT_TAB}`;
-      workspaceLabel = coreName;
-      tabLabel = coreName;
-    }
-    const caption =
-      place.kind === "app"
-        ? place.where
-        : place.kind === "world" && place.room.app_space && !place.room.label
-          ? (label(record, "where") ?? "")
-          : null;
-    const known = workspaces.get(workspaceId);
-    if (!known) {
+    const place = placementOf(record, membership);
+    const { workspaceId, tabId } = placeIds(place);
+    if (place.kind === "folder") folderRoom(place.path);
+    else if (place.kind === "unplaced" && !workspaces.has(workspaceId))
       workspaces.set(workspaceId, {
         workspace_id: workspaceId,
-        label: workspaceLabel,
+        // No folder to name it by: the core's own room, as when empty.
+        label: coreName,
         focused: false,
+        rename_refusal: CORE_ROOM_REFUSALS.folder,
       });
-      if (
-        place.kind === "app" &&
-        !whereParts(place.where, place.placeholder)[0]
-      )
-        unnamed.add(workspaceId);
-    } else if (caption !== null && !appNamed.has(workspaceId)) {
-      const [spaceName] = whereParts(
-        caption,
-        place.kind === "app" ? place.placeholder : worldPlaceholder(record),
-      );
-      if (spaceName) {
-        known.label = spaceName;
-        unnamed.delete(workspaceId);
-      }
-    }
-    if (caption !== null) appNamed.add(workspaceId);
     // Herdr's tab rows count their panes; Town hands over only a lone one.
     const tab = tabs.get(tabId);
     if (tab) tab.pane_count = Number(tab.pane_count) + 1;
@@ -692,7 +663,12 @@ export function coreTopology(
       tabs.set(tabId, {
         tab_id: tabId,
         workspace_id: workspaceId,
-        label: tabLabel,
+        // An app tab's name, else its place in its space, as the app shows
+        // it; a folder room's desk takes the room's name (below).
+        label:
+          place.kind === "app"
+            ? (text(place.tab.name) ?? String(place.ordinal + 1))
+            : "",
         focused: false,
         pane_count: 1,
       });
@@ -714,22 +690,13 @@ export function coreTopology(
     const harness = coreHarness(record, group, seen);
     const cwd = text(record.cwd, 4096);
     const foregroundCwd = text(foreground?.cwd, 4096);
-    // The space's oldest terminal that shows anything speaks for it alone:
-    // a newer terminal never outranks it (`CoreRoomNames`).
-    if (unnamed.has(workspaceId) && !evidence.has(workspaceId)) {
-      const facts: SpaceEvidence = {
-        folder: folderName(cwd),
-        tab:
-          place.kind === "world"
-            ? text(place.tab.label)
-            : place.kind === "app"
-              ? whereParts(place.where, place.placeholder)[1]
-              : null,
-        agent: harness ? (text(record.name, 64) ?? harness) : null,
-      };
-      if (facts.folder || facts.tab || facts.agent)
-        evidence.set(workspaceId, facts);
-    }
+    // An unnamed space with no folder evidence yet: its oldest agent.
+    if (unnamed.has(workspaceId) && !evidence.has(workspaceId) && harness)
+      evidence.set(workspaceId, {
+        folder: null,
+        tab: null,
+        agent: text(record.name, 64) ?? harness,
+      });
     // Spawn stamps (M7): core's own parent for a child it started, else
     // World's display stamp. Both are display relations.
     const parent =
@@ -813,8 +780,12 @@ export function coreTopology(
     unnamed,
     evidence,
   );
-  // A core always offers a room to start in: with nothing else, its main
-  // room, empty, so a new agent can start in core on first sight.
+  // A folder room's one desk reads as its room.
+  for (const tab of tabs.values())
+    if (tab.label === "")
+      tab.label = String(workspaces.get(String(tab.workspace_id))?.label ?? "");
+  // A core always offers a room to start in: with nothing else, an empty
+  // one named after the core, so a new agent can start in core on first sight.
   if (workspaces.size === 0)
     workspaces.set(CORE_UNPLACED_WORKSPACE, {
       workspace_id: CORE_UNPLACED_WORKSPACE,
@@ -849,13 +820,14 @@ function folderName(path: string | null): string | null {
 type DerivedFrom = "folder" | "tab" | "agent";
 
 /**
- * World's display names for the app spaces core gives no name (#1103), kept
- * for one core while each space lasts, so a name holds as agents come and
- * go, in its room or another.
+ * World's display names for the app spaces core gives no name (#1103) and
+ * for folder rooms, kept for one core while each room lasts, so a name holds
+ * as agents come and go, in its room or another.
  *
- * - A space is named once, from its oldest terminal that shows anything:
- *   that terminal's folder, else its tab's name, else its agent. With no
- *   evidence yet it stays `Herdr space` and is named when evidence comes.
+ * - A room is named once: an app space from its first terminal's folder,
+ *   else its own folder, else a tab's name, else its oldest agent; a folder
+ *   room from its folder. With no evidence yet it stays `Herdr space` and is
+ *   named when evidence comes.
  * - A name already taken in this core gets a number (`api`, `api 2`), in
  *   room order, so plates stay distinct. A space keeps its number when
  *   another room leaves; it is named again only when a room's own name
@@ -942,6 +914,9 @@ export type CoreReadModelSource = {
   firstSight?: Pick<CoreFirstSight, "turn">;
   /** World's own layout of this core and the core's ID, when known. */
   world?(): CoreTopologyDocument | null;
+  /** Herdr's shared app layout to show, and whether it is unreadable now. */
+  app?(): CoreAppLayout | null;
+  appUnavailable?(): boolean;
   coreId?(): string | null;
   now?(): number;
   foregroundGroup?: ForegroundGroupReader;
@@ -960,6 +935,8 @@ export function coreReadModel(source: CoreReadModelSource): CoreTopology {
   return coreTopology(source.mirror.terminals(), source.coreName(), {
     firstSight: source.firstSight,
     world: source.world?.() ?? null,
+    app: source.app?.() ?? null,
+    appUnavailable: source.appUnavailable?.() ?? false,
     coreId: source.coreId?.() ?? undefined,
     now: source.now?.(),
     occupancy: (address) => source.mirror.occupancy(address),

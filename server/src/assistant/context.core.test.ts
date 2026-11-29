@@ -12,7 +12,7 @@ import {
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { createCoreHostRuntime } from "../herdr-core/host-runtime";
 import { coreWorld, until } from "../herdr-core/testing/core-world";
-import { CORE_UNPLACED_WORKSPACE } from "../herdr-core/topology";
+import { coreFolderWorkspaceId } from "../herdr-core/topology";
 import { createCoreWorktree } from "../herdr-core/worktrees";
 import { CORE_HISTORY_UNAVAILABLE, createAssistantContext } from "./context";
 
@@ -64,6 +64,8 @@ async function setup(
   options: { settings?: (connectionId: string) => GuiSettings } = {},
 ) {
   const { root, repo } = repository();
+  // The agent's room: its working folder's (no shared layout lists it).
+  const workspaceId = coreFolderWorkspaceId(repo);
   const w = await coreWorld();
   worlds.push(w);
   // An agent working in the repository, and a plain shell.
@@ -98,15 +100,13 @@ async function setup(
       const pane = {
         pane_id: agent,
         terminal_id: agent,
-        workspace_id: CORE_UNPLACED_WORKSPACE,
+        workspace_id: workspaceId,
         tab_id: "tab",
         agent: "codex",
       };
       if (method === "workspace.list")
         return {
-          workspaces: [
-            { workspace_id: CORE_UNPLACED_WORKSPACE, label: "TUI room" },
-          ],
+          workspaces: [{ workspace_id: workspaceId, label: "TUI room" }],
         };
       if (method === "workspace.get")
         return {
@@ -138,7 +138,7 @@ async function setup(
   });
   const coreRef: AssistantWorkspaceRef = {
     connection_id: "box",
-    workspace_id: CORE_UNPLACED_WORKSPACE,
+    workspace_id: workspaceId,
   };
   return { w, root, repo, agent, context, coreRef, tuiCall };
 }
@@ -157,13 +157,13 @@ const writes = (w: World) =>
 
 describe("Ranger over herdr-core workspaces", () => {
   test("the catalog lists core rooms under the core's generation", async () => {
-    const { w, context } = await setup();
+    const { w, context, coreRef } = await setup();
     const catalog = await context.catalog();
     const generation = w.lease().generation;
     expect(catalog.workspaces).toContainEqual(
       expect.objectContaining({
         connection_id: "box",
-        workspace_id: CORE_UNPLACED_WORKSPACE,
+        workspace_id: coreRef.workspace_id,
         connection_label: "Core box",
         runtime_generation: generation,
       }),

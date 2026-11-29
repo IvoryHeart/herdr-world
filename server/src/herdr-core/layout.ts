@@ -1,19 +1,13 @@
-// World's own layout of a core (M1): the document shape and its limits.
-// Storage keeps it (storage/core-topology.ts); the read model and the
-// operations only need these types, so they never depend on storage.
+// Legacy M1 data and checkout metadata (storage/core-topology.ts). Shared
+// placement now comes from herdr-app (app-layout.ts), then working folders.
 
 /**
- * World's own layout of one herdr-core (M1): rooms, their order, and the
- * tabs World started terminals in. World owns it; core and Herdr's apps
- * never see it, and World never reads or writes the app's layout document.
- * A terminal is named by its address, which core never reuses, under the
- * durable `core.id`; a different core is a different document.
- *
- * A room with `app_space` stands for a Herdr app space World saw by its
- * labels: terminals World starts there are kept with it, but its name and
- * existence stay the app's.
+ * Retained legacy membership for the later migration stage. The read path
+ * ignores these tabs, labels and app-space hints; only folder/checkout
+ * resource metadata still contributes to folder rooms. Nothing is trimmed
+ * or adopted into herdr-app by the read stage.
  */
-export type CoreTopologyTab = {
+type CoreTopologyTab = {
   id: string;
   /** The name it was started with (the launch's label). */
   label: string;

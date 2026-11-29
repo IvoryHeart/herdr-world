@@ -1,4 +1,5 @@
 import { captureClock } from "./installCaptureClock";
+import { injectClock } from "../../clock";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { BoardDocumentStore } from "../board/boardDocument";
@@ -175,8 +176,8 @@ function retainHiddenTown() {
     ),
   );
 }
-const nativeNow = performance.now.bind(performance);
 let budgetElapsed = 0;
+let restoreBudgetClock: (() => void) | undefined;
 const fixture = {
   serviceCalls: () => [...serviceCalls],
   async retireAfter(ms: number) {
@@ -203,9 +204,12 @@ const fixture = {
     }
   },
   exhaustMaterializationBudget(enabled: boolean) {
-    performance.now = enabled
-      ? () => nativeNow() + (budgetElapsed += 6)
-      : nativeNow;
+    restoreBudgetClock?.();
+    restoreBudgetClock = enabled
+      ? injectClock({
+          monotonic: () => captureClock.now() + (budgetElapsed += 6),
+        })
+      : undefined;
   },
   retainHiddenTown,
   removeAssets() {

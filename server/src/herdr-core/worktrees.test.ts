@@ -6,6 +6,7 @@ import type { CoreKillConfirmation } from "./kill-plan";
 import { createCoreHostRuntime } from "./host-runtime";
 import { CoreOperationRefused, launchCore, planCoreKill } from "./operations";
 import { coreWorld, until } from "./testing/core-world";
+import { coreFolderWorkspaceId } from "./topology";
 import {
   createCoreWorktree,
   listCoreWorktrees,
@@ -133,7 +134,7 @@ describe("core worktrees (P4)", () => {
       createCoreWorktree(
         original.lease(),
         { topology: original.topology, host },
-        { workspaceId: "hc:unplaced", branch: "wrong-core" },
+        { workspaceId: coreFolderWorkspaceId(repo), branch: "wrong-core" },
       ),
     ).rejects.toBeInstanceOf(CoreOperationRefused);
     expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(
@@ -150,7 +151,7 @@ describe("core worktrees (P4)", () => {
     const created = await createCoreWorktree(
       w.lease(),
       { topology: w.topology, host },
-      { workspaceId: "hc:unplaced", branch: "feature-x" },
+      { workspaceId: coreFolderWorkspaceId(repo), branch: "feature-x" },
     );
     const checkout = join(w.root, "worktrees", "feature-x");
     expect(created).toMatchObject({
@@ -227,7 +228,7 @@ describe("core worktrees (P4)", () => {
     const host = hostOf(w, repo);
     const deps = { topology: w.topology, host };
     const first = await openCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       path: other,
     });
     expect(first).toMatchObject({
@@ -237,7 +238,7 @@ describe("core worktrees (P4)", () => {
     });
     expect(first).not.toHaveProperty("already_open");
     const again = await openCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       path: other,
     });
     expect(again).toMatchObject({
@@ -249,7 +250,7 @@ describe("core worktrees (P4)", () => {
     // Only what Git lists for the repository opens.
     await expect(
       openCoreWorktree(w.lease(), deps, {
-        workspaceId: "hc:unplaced",
+        workspaceId: coreFolderWorkspaceId(repo),
         path: join(w.root, "not-a-worktree"),
       }),
     ).rejects.toThrow("Git does not list that worktree");
@@ -262,7 +263,7 @@ describe("core worktrees (P4)", () => {
     const host = hostOf(w, repo);
     const deps = { topology: w.topology, host };
     const created = await createCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       branch: "feature-z",
     });
     await launchCore(
@@ -347,7 +348,7 @@ describe("core worktrees (P4)", () => {
     const host = hostOf(w, repo),
       deps = { topology: w.topology, host };
     const created = await createCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       branch: "late-cascade",
     });
     const shell = await launchCore(
@@ -391,7 +392,7 @@ describe("core worktrees (P4)", () => {
     const created = await createCoreWorktree(
       w.lease(),
       { topology: w.topology, host },
-      { workspaceId: "hc:unplaced", branch: "race" },
+      { workspaceId: coreFolderWorkspaceId(repo), branch: "race" },
     );
     const deps = {
       topology: w.topology,
@@ -443,7 +444,7 @@ describe("core worktrees (P4)", () => {
     await agentIn(w, repo);
     const deps = { topology: w.topology, host: hostOf(w, repo) };
     const created = await createCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       branch: "keep-me",
     });
     const result = await removeCoreWorktree(w.lease(), deps, {
@@ -470,7 +471,7 @@ describe("core worktrees (P4)", () => {
     await agentIn(w, repo);
     const deps = { topology: w.topology, host: hostOf(w, repo) };
     const main = await openCoreWorktree(w.lease(), deps, {
-      workspaceId: "hc:unplaced",
+      workspaceId: coreFolderWorkspaceId(repo),
       path: repo,
     });
     await expect(
@@ -502,7 +503,7 @@ describe("core worktrees (P4)", () => {
       createCoreWorktree(
         lease,
         { topology: w.topology, host },
-        { workspaceId: "hc:unplaced", branch: "late" },
+        { workspaceId: coreFolderWorkspaceId(repo), branch: "late" },
       ),
     ).rejects.toThrow("reconnected");
     expect(git(repo, "branch", "--list", "late")).toBe("");
@@ -517,7 +518,7 @@ describe("core worktrees (P4)", () => {
     const deps = { topology: w.topology, host: hostOf(w, repo) };
     await expect(
       createCoreWorktree(w.lease(), deps, {
-        workspaceId: "hc:unplaced",
+        workspaceId: coreFolderWorkspaceId(repo),
         branch: "x; rm -rf ~",
       }),
     ).rejects.toThrow("shell syntax");
