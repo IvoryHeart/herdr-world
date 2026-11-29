@@ -116,9 +116,8 @@ through the shared Board fixture and managed Chrome launcher. Retain its scenari
 viewport, assertion and deadline coverage rather than restoring the long case.
 
 
-Standalone local non-browser execution uses one file worker per affinity-visible CPU unless
-an explicit CLI/environment limit selects fewer. CI keeps its explicit shard
-limits, and mixed/browser runs retain the previous eight-worker cap. This
-Complete delivery retains the previous unit limit while World runs alongside it.
-This scheduling change retains every case and failure deadline; local paired
-serial/parallel evidence and standalone timings determine acceptance.
+The local unit-capacity prototype is not accepted. Standalone20-worker runs
+crossed native fixture failure boundaries, and mixed20-unit/eight-browser work
+overbooked the available20CPUs. Preserve the existing default unit limit and all
+explicit overrides until native pressure and complete-delivery evidence justify
+an increase. Every deadline and negative check remains unchanged.

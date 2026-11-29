@@ -6,7 +6,6 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { localTestChrome } from "./test-chrome";
-import { localUnitConcurrency } from "./local-unit-concurrency";
 import { TEST, type Affected } from "./affected";
 import { acquireCheckSlot, type CheckClass, heldEnv } from "./check-lock";
 import { repositorySelection } from "./validation-scope";
@@ -151,7 +150,6 @@ function plan(selection: Affected) {
           "bun",
           "scripts/run-tests.ts",
           ...unit,
-          ...localUnitConcurrency(full && !onlyLane && !!browser.length),
           "--timings=scripts/ci-unit-timings.json",
           "--reporter=junit",
           "--reporter-outfile=.agents/delivery/timing-unit.xml",

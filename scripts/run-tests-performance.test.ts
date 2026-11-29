@@ -9,7 +9,6 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
-import { localUnitConcurrency } from "./local-unit-concurrency";
 import { heldEnv } from "./check-lock";
 import {
   worldBrowserSuites,
@@ -192,7 +191,7 @@ mock.module(${JSON.stringify(join(import.meta.dir, "../web/src/world/testing/bro
   },
 );
 
-test("local delivery uses available CPUs while explicit overrides and CI keep the runner limits", async () => {
+test("unit runner preserves its default capacity and explicit overrides", async () => {
   const root = mkdtempSync(join(tmpdir(), "local-unit-capacity-"));
   try {
     const fixture = join(root, "capacity.test.ts");
@@ -200,24 +199,19 @@ test("local delivery uses available CPUs while explicit overrides and CI keep th
       fixture,
       'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
     );
-    for (const [ci, args, override, withBrowser, count] of [
-      ["", [], "", false, availableParallelism()],
-      ["true", [], "", false, Math.min(availableParallelism(), 8)],
-      ["", [], "", true, Math.min(availableParallelism(), 8)],
-      ["", ["--parallel=3"], "", false, 3],
-      ["", [], "2", true, 2],
+    for (const [ci, args, override, count] of [
+      ["", [], "", Math.min(availableParallelism(), 8)],
+      ["true", [], "", Math.min(availableParallelism(), 8)],
+      ["", ["--parallel=20"], "", 20],
+      ["", ["--parallel=3"], "", 3],
+      ["", [], "2", 2],
     ] as const) {
       const result = Bun.spawnSync(
         [
           process.execPath,
           join(import.meta.dir, "run-tests.ts"),
           fixture,
-          ...(args.length
-            ? args
-            : localUnitConcurrency(withBrowser, {
-                CI: ci,
-                HERDR_TEST_PARALLEL: override,
-              })),
+          ...args,
         ],
         {
           cwd: join(import.meta.dir, ".."),

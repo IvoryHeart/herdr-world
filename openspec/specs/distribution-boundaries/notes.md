@@ -97,7 +97,7 @@
 - `scripts/ci-workflow.test.ts` (daily/manual triggers, default-branch authority and informational reporting independent of Delivery)
 - `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
-- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and affinity-sized standalone local delivery units, preserving mixed delivery capacity, via scripts/local-unit-concurrency.ts and scripts/check-delivery.ts, with unchanged unit executor and CI limits)
+- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and retained default/explicit unit capacity)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
