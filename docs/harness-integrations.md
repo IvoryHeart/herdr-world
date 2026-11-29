@@ -16,9 +16,14 @@ you want to skip. `update --check` remains read-only. Pinned older World release
 without automatic integration support print that limitation.
 
 `herdr-world integration install <harness>` manually installs the release's
-`herdr-world --skill` guide as `herdr-world/SKILL.md` in that harness's user
-skill folder. It teaches `ask`, `result`, `task-summary` and `stamp` to an agent
-that has never used World. Start a new harness session after installing.
+`herdr-world --skill` guide as `herdr-world/SKILL.md` and a sibling
+`town-master/SKILL.md` in that harness's user skill folder. The first teaches
+World commands to every agent; the second teaches census, inspection, steering,
+delegation, waits and reporting when an agent holds the Town master role or the
+owner asks it to run the Town. `runtime ls` supplies live runtime capabilities.
+`whoami` confirms the seat with `town_master: true|false` (`result.town_master`
+in JSON); only a verified caller matching the assigned connection and terminal
+reports true. The seat grants no extra permissions. Start a new harness session after installing.
 Installation needs no running World or Herdr service. Nothing installs at startup.
 `herdr-world integration sync` reruns the automatic discovery and refresh step.
 
@@ -32,21 +37,25 @@ herdr-world integration uninstall claude
 Uninstall records a persistent removal preference. Later installers, updates and
 `integration sync` leave that integration removed; explicit `integration install`
 (or **Install** in Settings) reenables it. Codex, Pi and Kimi share both their
-skill and this preference: uninstalling any one keeps the group removed, and
+skills and this preference: uninstalling any one keeps the group removed, and
 explicitly installing any one reenables the group. Preferences live in
 `~/.config/herdr-world/integrations/<skill-id>.disabled` (on Windows,
 `%APPDATA%/herdr-world/integrations/`). Use the install command to reenable;
 there is no need to edit these files. Uninstalling an already absent integration
 also records the preference.
 
-Status prints `<harness>: <state> (<path or reason>)`: `current (v2)`,
-`outdated (v1)`, `not installed` or `unsupported`. A missing or invalid marker
+Status prints a harness summary followed by each skill's name, state, version
+and path: `current (vN)`, `outdated (vN)`, `not installed` or `unsupported`.
+Both guides have independent release versions. The harness is current only
+when both are current (plus Claude's tap); a partial installation is outdated.
+Install or Update repairs a missing or outdated sibling. A missing or invalid marker
 is `outdated` without a version. A valid marker at or above this release's
 version is current. Install and uninstall refuse an existing skill without a
-valid World marker for that skill's ID, preserving user-owned files; discovery
+valid World marker for that integration ID, preserving user-owned files. Both
+paths are checked before either guide or the Claude tap changes; discovery
 reports the conflict and continues with other harnesses. Reinstall replaces a
 managed World file atomically; uninstall
-removes it and its empty `herdr-world/` directory, preserving other files and
+removes both guides and their empty `herdr-world/` and `town-master/` directories, preserving other files and
 the parent `skills/` directory. Claude also registers the limits tap below.
 An unreadable file fails with an error rather than pretending it is absent.
 
@@ -54,9 +63,9 @@ The harness's configuration folder must already exist. Run the harness first
 if it is missing. World may create `skills/` inside an existing configuration
 folder. Shared skills use an existing Codex, Pi or Kimi configuration folder
 as the prerequisite, and create `~/.agents/skills/` if necessary.
-Codex, Pi and Kimi share one file whose marker ID is `shared`: status for all
-three agrees even if only one harness is configured. Uninstalling any one
-names the other two that also lose the file.
+Codex, Pi and Kimi share both files, each with marker ID `shared`: status for
+all three agrees even if only one harness is configured. Uninstalling any one
+names the other two that also lose both skills.
 
 ## IDE integrations
 
@@ -105,7 +114,7 @@ integrations in place.
 
 ## Paths
 
-Every path below ends in `/herdr-world/SKILL.md`. Roots follow
+Each root below contains both `/herdr-world/SKILL.md` and `/town-master/SKILL.md`. Roots follow
 [Herdr's environment resolution](https://github.com/herdrdev/herdr/blob/master/src/integration/env.rs).
 An override replaces the indicated config root; `~` expands to HOME.
 Empty overrides use the default. Skill roots follow the harnesses' own
@@ -156,7 +165,7 @@ Project-specific status lines can override the user setting; World's launcher
 still supplies its existing per-session tap and respects those project commands.
 
 Reinstall updates the script without wrapping it twice. Claude status is current
-only when the skill, script, backup and settings entry agree. If you change
+only when both skills, script, backup and settings entry agree. If you change
 `statusLine`, status becomes outdated; reinstall saves and chains the new value.
 Uninstall restores unchanged settings byte for byte, deleting `settings.json` if
 it did not exist. After unrelated edits it restores only the previous raw

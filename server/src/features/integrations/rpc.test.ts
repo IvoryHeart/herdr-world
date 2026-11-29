@@ -1,4 +1,7 @@
-import { WORLD_SKILL_VERSION } from "../../cli/integration";
+import {
+  TOWN_MASTER_SKILL_VERSION,
+  WORLD_SKILL_VERSION,
+} from "../../cli/integration";
 import { afterEach, expect, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { existsSync, mkdirSync } from "node:fs";
@@ -59,7 +62,7 @@ function harness() {
   const cliStatus = async (name: string) => {
     cli.output.length = 0;
     expect(await runCli(["integration", "status", name], cli.context)).toBe(0);
-    return cli.output[0];
+    return cli.output.join("\n");
   };
   return { call, cliStatus, services, ws, dispatch, replies };
 }
@@ -72,6 +75,7 @@ test("Settings list, install and uninstall run the CLI's installer and match its
   ]);
   expect(integrations.find((row: any) => row.harness === "omp")).toEqual({
     harness: "omp",
+    skills: [],
     state: "unsupported",
     reason: "no documented skill folder",
     available_version: WORLD_SKILL_VERSION,
@@ -79,13 +83,27 @@ test("Settings list, install and uninstall run the CLI's installer and match its
   });
   expect(integrations.find((row: any) => row.harness === "codex")).toEqual({
     harness: "codex",
+    skills: [
+      {
+        name: "herdr-world",
+        state: "not_installed",
+        path: "~/.agents/skills/herdr-world/SKILL.md",
+        available_version: WORLD_SKILL_VERSION,
+      },
+      {
+        name: "town-master",
+        state: "not_installed",
+        path: "~/.agents/skills/town-master/SKILL.md",
+        available_version: TOWN_MASTER_SKILL_VERSION,
+      },
+    ],
     state: "not_installed",
     path: "~/.agents/skills/herdr-world/SKILL.md",
     available_version: WORLD_SKILL_VERSION,
     shared_with: ["pi", "kimi"],
   });
   expect(await cliStatus("codex")).toBe(
-    "codex: not installed (~/.agents/skills/herdr-world/SKILL.md)",
+    "codex: not installed (~/.agents/skills/herdr-world/SKILL.md)\n  herdr-world: not installed (~/.agents/skills/herdr-world/SKILL.md)\n  town-master: not installed (~/.agents/skills/town-master/SKILL.md)",
   );
 
   await expect(
@@ -101,9 +119,9 @@ test("Settings list, install and uninstall run the CLI's installer and match its
     version: WORLD_SKILL_VERSION,
   });
   expect(await cliStatus("codex")).toBe(
-    `codex: current (v${WORLD_SKILL_VERSION}) (~/.agents/skills/herdr-world/SKILL.md)`,
+    `codex: current (v${WORLD_SKILL_VERSION}) (~/.agents/skills/herdr-world/SKILL.md)\n  herdr-world: current (v${WORLD_SKILL_VERSION}) (~/.agents/skills/herdr-world/SKILL.md)\n  town-master: current (v${TOWN_MASTER_SKILL_VERSION}) (~/.agents/skills/town-master/SKILL.md)`,
   );
-  // The shared file serves Pi and Kimi too.
+  // The shared files serve Pi and Kimi too.
   expect(
     (await call("world.integration.list")).integrations.find(
       (row: any) => row.harness === "kimi",
@@ -114,9 +132,14 @@ test("Settings list, install and uninstall run the CLI's installer and match its
     harness: "codex",
   });
   expect(removed.integration.state).toBe("not_installed");
+  expect(removed.integration.skills.map((skill: any) => skill.state)).toEqual([
+    "not_installed",
+    "not_installed",
+  ]);
+  expect(existsSync(join(cli.home, ".agents/skills/town-master"))).toBe(false);
   expect(existsSync(join(cli.home, ".agents/skills/herdr-world"))).toBe(false);
   expect(await cliStatus("codex")).toBe(
-    "codex: not installed (~/.agents/skills/herdr-world/SKILL.md)",
+    "codex: not installed (~/.agents/skills/herdr-world/SKILL.md)\n  herdr-world: not installed (~/.agents/skills/herdr-world/SKILL.md)\n  town-master: not installed (~/.agents/skills/town-master/SKILL.md)",
   );
 
   // Settings removal carries the same durable preference as CLI removal.

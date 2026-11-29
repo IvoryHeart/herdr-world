@@ -678,7 +678,8 @@ function human(command: string, reply: Reply): string {
   const who = reply.actor
     ? `${reply.actor.label}${reply.actor.verified ? "" : " (unverified)"}`
     : "";
-  if (command === "whoami") return who;
+  if (command === "whoami")
+    return `${who}\ntown_master: ${(result as { town_master?: boolean } | null)?.town_master === true}`;
   if (Array.isArray(result))
     return result.map((entry) => JSON.stringify(entry)).join("\n") || "(none)";
   const entry = (result ?? {}) as Record<string, unknown>;

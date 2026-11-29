@@ -99,6 +99,7 @@ const skill = (
   harness: "claude",
   state: "not_installed",
   available_version: 2,
+  skills: [],
   path: "~/.claude/skills/herdr-world/SKILL.md",
   shared_with: [],
   ...patch,
@@ -284,7 +285,7 @@ describe("harness rows", () => {
     expect(
       harnessEntry({ skill: skill({ state: "outdated" }), detected: true })
         ?.detail,
-    ).toContain("out of date");
+    ).toContain("need updating");
   });
 
   test("a shared skill file alone does not list a harness", () => {

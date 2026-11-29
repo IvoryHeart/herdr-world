@@ -11,7 +11,11 @@ export const SHARED_HARNESSES: readonly WorldHarness[] = [
 ];
 
 /** Config roots follow Herdr's src/integration/env.rs; skills follow each harness. */
-export function integrationPaths(harness: WorldHarness, runtime: CliRuntime) {
+export function integrationPaths(
+  harness: WorldHarness,
+  runtime: CliRuntime,
+  skill: "herdr-world" | "town-master" = "herdr-world",
+) {
   const env = runtime.env;
   const home = env.HOME || runtime.homeDir;
   const expand = (value: string) =>
@@ -66,8 +70,8 @@ export function integrationPaths(harness: WorldHarness, runtime: CliRuntime) {
   return {
     config,
     skills,
-    folder: join(skills, "herdr-world"),
-    file: join(skills, "herdr-world/SKILL.md"),
+    folder: join(skills, skill),
+    file: join(skills, skill, "SKILL.md"),
     id: shared ? "shared" : harness,
   };
 }

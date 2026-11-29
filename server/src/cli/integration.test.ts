@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { runCli } from "./index";
 import { integrationPaths } from "./integration-paths";
 import { createTestCli, type TestCli } from "./test-context";
-import { WORLD_SKILL_VERSION } from "./integration";
+import { TOWN_MASTER_SKILL_VERSION, WORLD_SKILL_VERSION } from "./integration";
 import { WORLD_SKILL } from "./world-skill";
 
 let cli: TestCli;
@@ -44,9 +44,14 @@ test("status lists exactly Herdr's harnesses and writes nothing", async () => {
   cli = createTestCli();
   expect(await runCli(["integration", "status"], cli.context)).toBe(0);
   expect(cli.output).toEqual(
-    Object.entries(paths).map(
-      ([name, path]) =>
-        `${name}: ${path ? `not installed (~/${path}/herdr-world/SKILL.md)` : "unsupported (no documented skill folder)"}`,
+    Object.entries(paths).flatMap(([name, path]) =>
+      path
+        ? [
+            `${name}: not installed (~/${path}/herdr-world/SKILL.md)`,
+            `  herdr-world: not installed (~/${path}/herdr-world/SKILL.md)`,
+            `  town-master: not installed (~/${path}/town-master/SKILL.md)`,
+          ]
+        : [`${name}: unsupported (no documented skill folder)`],
     ),
   );
   expect(readdirSync(cli.home)).toEqual([]);
@@ -84,8 +89,13 @@ test("every supported harness round trips preserving Herdr and restoring setting
       `HERDR_WORLD_INTEGRATION_ID=${["pi", "codex", "kimi"].includes(name) ? "shared" : name}\n`,
     );
     expect(text).toEndWith(WORLD_SKILL);
+    const master = readFileSync(join(skills, "town-master/SKILL.md"), "utf8");
+    expect(master).toStartWith("---\nname: town-master\n");
+    expect(master).toContain(
+      `HERDR_WORLD_INTEGRATION_VERSION=${TOWN_MASTER_SKILL_VERSION}`,
+    );
     expect(await runCli(["integration", "status", name], cli.context)).toBe(0);
-    expect(cli.output.at(-1)).toContain(`: current (v${WORLD_SKILL_VERSION})`);
+    expect(cli.output.at(-2)).toContain(`: current (v${WORLD_SKILL_VERSION})`);
     writeFileSync(
       file,
       text.replace(
@@ -94,7 +104,7 @@ test("every supported harness round trips preserving Herdr and restoring setting
       ),
     );
     await runCli(["integration", "status", name], cli.context);
-    expect(cli.output.at(-1)).toContain(": outdated (v0)");
+    expect(cli.output.at(-2)).toContain(": outdated (v0)");
     expect(await runCli(["integration", "install", name], cli.context)).toBe(0);
     expect(readFileSync(file, "utf8")).toBe(text);
     expect(await runCli(["integration", "uninstall", name], cli.context)).toBe(
@@ -117,8 +127,8 @@ test("missing config refuses without creating a harness home; shared status and 
   await runCli(["integration", "install", "codex"], cli.context);
   for (const name of ["codex", "pi", "kimi"]) {
     await runCli(["integration", "status", name], cli.context);
-    expect(cli.output.at(-1)).toBe(
-      `${name}: current (v${WORLD_SKILL_VERSION}) (~/.agents/skills/herdr-world/SKILL.md)`,
+    expect(cli.output.at(-2)).toBe(
+      `  herdr-world: current (v${WORLD_SKILL_VERSION}) (~/.agents/skills/herdr-world/SKILL.md)`,
     );
   }
   await runCli(["integration", "uninstall", "codex"], cli.context);
@@ -189,7 +199,7 @@ test("malformed, wrong-ID and future markers; preserve unrelated files on remova
   ]) {
     writeFileSync(file, marker);
     await runCli(["integration", "status", "claude"], cli.context);
-    expect(cli.output.at(-1)).toContain(": outdated");
+    expect(cli.output.at(-2)).toContain(": outdated");
     for (const action of ["install", "uninstall"]) {
       expect(await runCli(["integration", action, "claude"], cli.context)).toBe(
         1,
@@ -207,7 +217,7 @@ test("malformed, wrong-ID and future markers; preserve unrelated files on remova
     ),
   );
   await runCli(["integration", "status", "claude"], cli.context);
-  expect(cli.output.at(-1)).toContain("current (v99)");
+  expect(cli.output.at(-2)).toContain("current (v99)");
   writeFileSync(join(folder, "keep.txt"), "user content");
   await runCli(["integration", "uninstall", "claude"], cli.context);
   expect(readdirSync(folder)).toEqual(["keep.txt"]);

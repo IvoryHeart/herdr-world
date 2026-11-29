@@ -235,7 +235,6 @@ async function compose(
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
   const appearance = () => features!.get(appearanceKey);
-
   const publishBoardChanged = revisionPublisher(
     "world_board_changed",
     "world-board",
@@ -260,6 +259,7 @@ async function compose(
     ledger: () => storage.ledger(),
   });
   const worldCli = composeAgentWorldCli(() => coreRpc, {
+    townMaster: () => appearance().terminalSettings().get().town_master,
     elements: boardElements,
     peers: askPeers.peers,
     homeName: askPeers.homeName,

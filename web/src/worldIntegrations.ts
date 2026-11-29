@@ -1,12 +1,21 @@
-/** World's own skill per harness on the service's host (`world.integration.list`). */
+type WorldSkill = {
+  name: "herdr-world" | "town-master";
+  state: "current" | "outdated" | "not_installed" | "unsupported";
+  version?: number;
+  available_version: number;
+  path: string;
+};
+
+/** World's own skills per harness on the service's host (`world.integration.list`). */
 export type WorldIntegration = {
   harness: string;
+  skills: WorldSkill[];
   state: "current" | "outdated" | "not_installed" | "unsupported";
   version?: number;
   available_version: number;
   path?: string;
   reason?: string;
-  /** Other harnesses that read, and lose on removal, the same file. */
+  /** Other harnesses that read, and lose on removal, the same skills. */
   shared_with: string[];
 };
 
@@ -24,6 +33,17 @@ export function parseWorldIntegrations(result: unknown): WorldIntegration[] {
         typeof item.harness === "string" &&
         item.harness &&
         STATES.includes(item.state) &&
+        Array.isArray(item.skills) &&
+        item.skills.every(
+          (skill: WorldSkill) =>
+            skill &&
+            ["herdr-world", "town-master"].includes(skill.name) &&
+            STATES.includes(skill.state) &&
+            (skill.version === undefined || version(skill.version)) &&
+            version(skill.available_version) &&
+            typeof skill.path === "string" &&
+            skill.path,
+        ) &&
         (item.version === undefined || version(item.version)) &&
         version(item.available_version) &&
         (item.state === "unsupported"
@@ -41,7 +61,12 @@ export function parseWorldIntegrations(result: unknown): WorldIntegration[] {
 export const worldHarnessFor = (herdrTarget: string) =>
   herdrTarget.replace(/_/g, "-");
 
-export function worldStateLabel(item: WorldIntegration) {
+export function worldStateLabel(
+  item: Pick<
+    WorldIntegration,
+    "state" | "version" | "available_version" | "reason"
+  >,
+) {
   const installed = item.version === undefined ? "" : ` (v${item.version})`;
   switch (item.state) {
     case "current":
@@ -57,7 +82,7 @@ export function worldStateLabel(item: WorldIntegration) {
   }
 }
 
-/** The confirmation text, naming every harness that shares the file. */
+/** The confirmation text, naming every harness that shares the skills. */
 export function worldChangePrompt(
   item: WorldIntegration,
   action: "install" | "uninstall",
@@ -66,20 +91,20 @@ export function worldChangePrompt(
   const name = label(item.harness);
   const others = item.shared_with.map(label);
   const shared = others.length
-    ? ` ${name}, ${others.join(" and ")} share this file`
+    ? ` ${name}, ${others.join(" and ")} share these skills`
     : "";
   if (action === "uninstall")
     return (
-      `Uninstall World's skill for ${name}?\n\nThis deletes ${item.path}.` +
+      `Uninstall World's skills for ${name}?\n\nThis deletes ${item.skills.map((skill) => skill.path).join(" and ")}.` +
       (others.length
-        ? `${shared}, so ${others.join(" and ")} lose it too.`
+        ? `${shared}, so ${others.join(" and ")} lose them too.`
         : "") +
       " Herdr's own integration is not changed."
     );
   return (
-    `${item.state === "outdated" ? "Update" : "Install"} World's skill for ${name}?\n\n` +
-    `This writes ${item.path} on World's own host.` +
+    `${item.state === "outdated" ? "Update" : "Install"} World's skills for ${name}?\n\n` +
+    `This writes ${item.skills.map((skill) => skill.path).join(" and ")} on World's own host.` +
     (others.length ? `${shared}, so it applies to them too.` : "") +
-    " Start a new agent session to load it."
+    " Start a new agent session to load them."
   );
 }

@@ -76,7 +76,7 @@ export const INTEGRATION_PROVISION_LABELS: Record<
   tickets: "tickets",
   usage: "usage and cost",
   weather: "weather",
-  agent_skill: "World's skill",
+  agent_skill: "World's skills",
   editor: "editing",
 };
 

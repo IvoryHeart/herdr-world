@@ -163,21 +163,24 @@ export function harnessEntry(input: HarnessInput): IntegrationEntry | null {
     (skill.state === "current" || skill.state === "outdated") &&
     skill.shared_with.length === 0;
   if (!detected && !installed) return null;
-  const settings: IntegrationSetting[] = skill.path
-    ? [{ key: "skill_path", label: "World's skill", value: skill.path }]
-    : [];
+  const settings: IntegrationSetting[] = skill.skills.map((guide) => ({
+    key: `skill_path:${guide.name}`,
+    label: guide.name,
+    value: guide.path,
+  }));
   let state: IntegrationEntry["state"];
   let detail: string;
   let control: IntegrationEntry["control"] = "skill";
   if (skill.state === "current") {
     state = "connected";
-    detail = "World's skill is installed.";
+    detail = "World's herdr-world and town-master skills are installed.";
   } else if (skill.state === "outdated") {
     state = "available";
-    detail = "World's skill is out of date. Connect updates it.";
+    detail = "World's skills need updating. Connect refreshes both guides.";
   } else if (skill.state === "not_installed") {
     state = "available";
-    detail = "Found. Connect installs World's skill.";
+    detail =
+      "Found. Connect installs World's herdr-world and town-master skills.";
   } else {
     state = "available";
     detail = "Found. World has no skill for it yet.";

@@ -117,6 +117,7 @@ function setup(
     hosts?: CliHost[];
     ids?: string[];
     observe?: () => void;
+    townMaster?: () => { connection_id: string; terminal_id: string } | null;
   } = {},
 ) {
   const board = new BoardStore(join(root, "board.json"));
@@ -128,6 +129,7 @@ function setup(
   const cli = createWorldCli({
     board,
     ledger,
+    townMaster: options.townMaster,
     hosts: () => options.hosts ?? [host()],
     defaultConnectionId: () => "studio",
     snapshot: async () => {
@@ -184,6 +186,38 @@ describe("caller identity", () => {
         terminal_id: "term_a",
       },
     });
+  });
+
+  test("whoami exhausts seat matching and verification without granting authority", async () => {
+    for (const connection_id of ["studio", "other"])
+      for (const terminal_id of ["term_a", "term_b"])
+        for (const verified of [false, true]) {
+          let seat: { connection_id: string; terminal_id: string } | null = {
+            connection_id,
+            terminal_id,
+          };
+          const { run } = setup({ townMaster: () => seat });
+          const reply = await run(
+            "whoami",
+            {},
+            "w1:p1",
+            verified ? inPane(100) : null,
+          );
+          expect(reply).toMatchObject({
+            ok: true,
+            result: {
+              town_master:
+                verified &&
+                connection_id === "studio" &&
+                terminal_id === "term_a",
+            },
+          });
+          seat = null;
+          expect(await run("whoami")).toMatchObject({
+            ok: true,
+            result: { town_master: false },
+          });
+        }
   });
 
   test("a spoofed HERDR_PANE_ID from another pane is unverified", async () => {

@@ -196,6 +196,29 @@ unrecognised remainder cannot make a resolved fraction confirm readiness.
 PR actions remain in the browser's confirmation flow, outside the World CLI,
 skills and MCP.
 
+### Coordinate the Town with the managed Town master skill
+
+World's harness integration installs two sibling guides: `herdr-world` for
+normal agent communication and `town-master` for an agent holding the seat or
+asked by the owner to oversee, coordinate or run the Town. Install or update both
+with `herdr-world integration install <harness>` or Settings → Integrations →
+Agents. Start a new harness session to discover them. `integration status`
+reports each guide's version, state and path; removal affects both, including
+all Codex/Pi/Kimi readers of the shared directory. The [integration guide](harness-integrations.md)
+explains configuration roots, opt-outs and unmanaged-file refusal.
+
+Confirm the role with `herdr-world whoami`: `town_master: true` requires your
+verified process to match the seat's connection and terminal. In JSON the field
+is `result.town_master`. Only the owner assigns the seat in World; it grants no
+extra verbs. Read `runtime ls` for current capabilities and manuals, census with
+`agent ls`, inspect with `agent read`, steer once with `agent send`, delegate
+using `agent start --room CONNECTION/WORKSPACE claude|codex "TASK"`, and wait
+using `agent wait`. Obtain current workspace IDs from `ls --json`; save qualified
+agent targets returned by World. Honor uncertain sends and stale-generation
+refusals. Report current work with `task-summary` and completed work with `result`.
+The managed skill includes the full operating and ownership rules, without
+scripts or a cached runtime capability list.
+
 <a id="reach-the-owner-with-an-ask"></a>
 
 ### Reach the user with an ask

@@ -309,6 +309,24 @@ describe("running", () => {
     ]);
   });
 
+  test.each([false, true])(
+    "whoami prints town_master=%s in human and JSON output",
+    async (town_master) => {
+      const { context: ctx, out } = context();
+      const transport: WorldCliTransport = async () => ({
+        ok: true,
+        actor: { label: "codex in w1:p1", verified: true },
+        result: { label: "codex in w1:p1", verified: true, town_master },
+      });
+      expect(await runWorldCommand("whoami", [], ctx, transport, true)).toBe(0);
+      expect(out[0]).toBe(`codex in w1:p1\ntown_master: ${town_master}`);
+      expect(
+        await runWorldCommand("whoami", ["--json"], ctx, transport, true),
+      ).toBe(0);
+      expect(JSON.parse(out[1]!).result.town_master).toBe(town_master);
+    },
+  );
+
   test("JSON out when piped, and exit codes from the service's answer", async () => {
     const { context: ctx, out } = context();
     const sent: unknown[] = [];

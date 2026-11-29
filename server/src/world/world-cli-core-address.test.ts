@@ -22,6 +22,7 @@ function fixture(core?: CoreCallerSource) {
     board: new BoardStore(join(root, "board.json")),
     hosts: () => [],
     core: () => core ?? null,
+    townMaster: () => ({ connection_id: "core-a", terminal_id: "t1b" }),
     defaultConnectionId: () => null,
     snapshot: async () => ({ revision: 1, observed_at: 1, connections: [] }),
     publishBoard() {},
@@ -87,6 +88,10 @@ test("a t1b caller is verified only under its live core program", async () => {
     ],
   };
   const { run } = fixture(core);
+  expect(await run("t1b")).toMatchObject({
+    ok: true,
+    result: { town_master: true },
+  });
   expect(await run("t1b", "ask")).toMatchObject({
     ok: true,
     actor: { verified: true, connection_id: "core-a", terminal_id: "t1b" },
@@ -94,11 +99,13 @@ test("a t1b caller is verified only under its live core program", async () => {
   expect(await run("t1c")).toMatchObject({
     ok: true,
     actor: { verified: false },
+    result: { town_master: false },
   });
   current = false;
   expect(await run("t1b")).toMatchObject({
     ok: true,
     actor: { verified: false },
+    result: { town_master: false },
   });
 });
 

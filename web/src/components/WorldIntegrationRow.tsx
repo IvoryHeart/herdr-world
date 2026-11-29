@@ -8,7 +8,7 @@ import {
 } from "../worldIntegrations";
 
 /**
- * World's skill rows (world.integration.*): the same installer as
+ * World's skill bundles (world.integration.*): the same installer as
  * `herdr-world integration`, on the World service's own host.
  */
 export function useWorldIntegrations(
@@ -73,12 +73,12 @@ export function useWorldIntegrations(
       });
       if (mounted.current)
         setMessage(
-          `${verb} of World's skill for ${label(item.harness)} completed.`,
+          `${verb} of World's skills for ${label(item.harness)} completed.`,
         );
     } catch (e) {
       if (mounted.current)
         setChangeError(
-          `${verb} of World's skill for ${label(item.harness)} failed: ${(e as Error).message}`,
+          `${verb} of World's skills for ${label(item.harness)} failed: ${(e as Error).message}`,
         );
     } finally {
       await load();
@@ -114,13 +114,22 @@ export function WorldIntegrationRow({
   return (
     <div className="agent-integrations-world" data-state={item.state}>
       <div className="agent-integrations-world-copy">
-        <span className="agent-integrations-world-name">World skill</span>
+        <span className="agent-integrations-world-name">World skills</span>
         <span className="agent-integrations-badge" data-state={item.state}>
-          {worldStateLabel(item)}
+          {item.state === "current"
+            ? "Current"
+            : item.state === "outdated"
+              ? `Outdated${item.reason ? `: ${item.reason}` : ""}`
+              : worldStateLabel(item)}
         </span>
-        {item.path ? (
-          <code className="agent-integrations-world-path">{item.path}</code>
-        ) : null}
+        {item.skills.map((skill) => (
+          <div key={skill.name}>
+            <span>
+              {skill.name}: {worldStateLabel(skill)}
+            </span>
+            <code className="agent-integrations-world-path">{skill.path}</code>
+          </div>
+        ))}
         {item.shared_with.length > 0 ? (
           <span className="agent-integrations-world-shared">
             Shared with {item.shared_with.map(label).join(" and ")}
@@ -135,7 +144,7 @@ export function WorldIntegrationRow({
               className={
                 item.state === "outdated" ? "agent-integrations-update" : ""
               }
-              aria-label={`${item.state === "outdated" ? "Update" : "Install"} World skill for ${name}`}
+              aria-label={`${item.state === "outdated" ? "Update" : "Install"} World skills for ${name}`}
               aria-disabled={disabled}
               onClick={() => {
                 if (!disabled) onChange(item, "install");
@@ -147,7 +156,7 @@ export function WorldIntegrationRow({
           {removable ? (
             <button
               type="button"
-              aria-label={`Uninstall World skill for ${name}`}
+              aria-label={`Uninstall World skills for ${name}`}
               aria-disabled={disabled}
               onClick={() => {
                 if (!disabled) onChange(item, "uninstall");

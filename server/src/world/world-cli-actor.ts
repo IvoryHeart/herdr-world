@@ -9,6 +9,22 @@ import {
 } from "./caller-identity";
 import type { CliActor } from "./world-ledger";
 
+/** Report the resolved seat without adding it to the actor's authority or history. */
+export function worldCallerIdentity(
+  actor: CliActor,
+  seat: { connection_id: string; terminal_id: string } | null | undefined,
+) {
+  return {
+    ...actor,
+    town_master: Boolean(
+      actor.verified &&
+        seat &&
+        actor.connection_id === seat.connection_id &&
+        actor.terminal_id === seat.terminal_id,
+    ),
+  };
+}
+
 /** A ready, current Herdr runtime the service can call. */
 export type CliHost = {
   connection_id: string;
