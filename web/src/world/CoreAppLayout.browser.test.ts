@@ -184,6 +184,9 @@ test.skipIf(!chrome)(
           `${server.url}town`,
         ],
         { stdout: "ignore", stderr: Bun.file(log) },
+        // Capture deadlines measure this scene's readiness. Competing Town
+        // scenes share SwiftShader and can starve its draw/paint window in CI.
+        { exclusive: true },
       );
       await child.start();
       connection = await connectCapture(

@@ -126,6 +126,9 @@ export function registerCaptureReadinessTests() {
             server.url.href,
           ],
           { stdout: "ignore", stderr: Bun.file(log) },
+          // Keep other software-rendered Town scenes outside the bounded
+          // readiness/screenshot window; admission waits on the shared queue.
+          { exclusive: true },
         );
         await child.start();
         const port = await waitForChromePort(child, profile, log);

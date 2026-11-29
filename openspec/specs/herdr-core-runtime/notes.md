@@ -237,6 +237,9 @@ CORE_APP_LAYOUT_CAPTURES="$PWD/.agents/captures/core-app-layout" \
 
 It uses the shared capture helper at all five repository viewports; the phone
 viewport is browser emulation, never an actual phone comparison.
+The standalone check reserves the shared browser exclusively, so competing
+software-rendered Town scenes cannot consume its readiness deadline. Animation,
+real timers and draw/revision checks remain enabled.
 
 ### Runtime limits
 
