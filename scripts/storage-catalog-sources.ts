@@ -114,7 +114,14 @@ export function browserKeys(
         calls.push(node);
     });
   }
-  function lookup(node: Node): Node | undefined {
+  // Helper parameters revisit the same call sites. Bindings are complete here,
+  // so resolve each identifier (including misses) once for this inventory.
+  const resolutions = new Map<Node, Node | undefined>();
+  const lookup = (node: Node): Node | undefined => {
+    if (!resolutions.has(node)) resolutions.set(node, resolve(node));
+    return resolutions.get(node);
+  };
+  function resolve(node: Node): Node | undefined {
     let at: Node | undefined = node;
     while (at) {
       const value = bindings.get(at)?.get(node.name as string);

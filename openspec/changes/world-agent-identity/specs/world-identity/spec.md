@@ -2,7 +2,11 @@
 
 ### Requirement: World agent identity
 
-World SHALL give each Claude Code or Codex occupant it observes one agent record with a store-issued `a-` World ID.
+World SHALL give each occupant of any supported harness it observes one agent record with a store-issued `a-` World ID. The store, resolver and snapshot SHALL apply the same identity rules to every harness, including Claude Code, Codex, Kimi, Grok, Pi, oh-my-pi, Muse and Antigravity; adding a supported harness SHALL NOT require new agent identity rules.
+
+#### Scenario: Supported harness without a stable session ID
+- **WHEN** World observes a supported harness but its runtime reports no readable session ID or transcript path
+- **THEN** the occupant gets an agent record with an unknown conversation, keeps its ID while the witnessed seat is held, has no conversation-based resume or same-agent offer, and ends if its terminal closes with nothing known to resume
 
 #### Scenario: Agent identity continuity and end
 
