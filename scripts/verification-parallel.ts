@@ -153,7 +153,10 @@ export async function runParallelVerification(
       execution.workerTimeoutMs > 0 &&
       execution.workerTimeoutMs <= execution.runTimeoutMs &&
       Number.isSafeInteger(execution.runTimeoutMs) &&
-      execution.runTimeoutMs <= 60 * 60_000 &&
+      execution.runTimeoutMs <= 15 * 60_000 &&
+      execution.runTimeoutMs <= execution.localRunTimeoutMs &&
+      Number.isSafeInteger(execution.localRunTimeoutMs) &&
+      execution.localRunTimeoutMs <= 60 * 60_000 &&
       execution.workerGraceMs >= 10_000,
     "Invalid verification execution deadlines",
   );

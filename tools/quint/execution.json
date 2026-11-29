@@ -1,6 +1,7 @@
 {
   "workers": 4,
   "workerTimeoutMs": 900000,
-  "runTimeoutMs": 3600000,
+  "runTimeoutMs": 900000,
+  "localRunTimeoutMs": 3600000,
   "workerGraceMs": 10000
 }

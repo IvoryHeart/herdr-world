@@ -89,8 +89,9 @@ Tests sit beside their source. `bun scripts/affected.ts origin/main` lists branc
 explicit `check:delivery` includes the same gate. Its local outer deadline is
 60 minutes, with up to four isolated workers capped by available CPUs. This
 allows the recorded workload to finish even serially at the measured slower
-runner speed. Each case still has a 15-minute deadline; model bounds, replay,
-controls and CI per-model jobs retain their limits. See the
+runner speed. Each case still has a 15-minute deadline, as does the CI command's
+separate outer cancellation timer. Model bounds, replay and controls retain their
+limits. See the
 [verification policy](verification/README.md#candidate-commands-and-promotion)
 for the timing rationale and evidence requirements.
 

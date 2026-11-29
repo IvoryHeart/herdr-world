@@ -13,7 +13,7 @@ const stop = () =>
   cancellation.abort(new Error("Complete verification cancelled"));
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
-const timer = setTimeout(stop, execution.runTimeoutMs);
+const timer = setTimeout(stop, execution.localRunTimeoutMs);
 try {
   await runParallelVerification(
     resolve(import.meta.dir, ".."),

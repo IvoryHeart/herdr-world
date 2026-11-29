@@ -148,7 +148,7 @@ use that exact distribution and build locally when reproducing CI. Aggregation
 continues to require identical full tool identities, including Java patch
 versions, across all model evidence.
 
-The local canonical run has a 60-minute outer deadline in
+The local canonical run has a 60-minute outer deadline (`localRunTimeoutMs`) in
 [`execution.json`](../tools/quint/execution.json), with up to four isolated case
 workers capped by available CPUs. The recorded workload in
 [`verification-timings.json`](../scripts/verification-timings.json) totals about
@@ -161,7 +161,8 @@ Each case retains its 15-minute worker deadline; checker commands retain
 deadline; other replay workers retain 30 seconds. Java has a 1 GiB heap and Node
 has a 512 MiB old-space cap. These per-process limits are not a measurement of
 total peak memory. Model bounds, replay, controls and CI per-model jobs are
-unchanged by the local outer deadline.
+unchanged by the local outer deadline. CI commands keep their separate 15-minute
+outer cancellation timer (`runTimeoutMs`).
 No supplemental exploration substitutes for real consumer/platform/browser checks.
 
 CI calls the maintained behavioral workflow as a protected Delivery checks
@@ -305,9 +306,10 @@ Each case's sensitivity/host-order checks and negative controls remain required.
 
 A case failure stops further admission, cancels active peers, waits for their
 owned process cleanup, and leaves an incomplete aggregate with case progress and
-diagnostics. The 15-minute overall deadline and 10-second case termination grace
-remain bounded. Canonical arguments still reject filtering. Changing the tracked
-worker/deadline configuration is an execution-policy change requiring full checks.
+diagnostics. The 60-minute local overall deadline, 15-minute CI command deadline
+and 10-second case termination grace remain bounded. Canonical arguments still
+reject filtering. Changing the tracked worker/deadline configuration is an
+execution-policy change requiring full checks.
 
 Focused worker manifests are explicitly scoped. The complete aggregate requires
 exactly one successful result for every canonical model, identical source/tool
