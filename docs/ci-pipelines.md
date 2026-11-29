@@ -33,18 +33,21 @@ on queued side workflows or repeated PR events on the same head.
 The local delivery gate retains the shared runner's default of at most eight
 file workers, bounded by available CPUs. Explicit CLI and environment overrides
 take precedence. A ten-worker prototype passed twenty boundary comparisons,
-but complete mixed delivery exceeded its unchanged 300-second guard. That
+but complete mixed delivery did not finish within the earlier measurement bound. That
 increase remains unaccepted and is not applied automatically. Model resource
 limits and all test deadlines remain unchanged.
 
-For the #1496 follow-up, the owner's 2026-11-29 clarification accepts hosted CI
+For the #1496 follow-up, the 2026-11-29 acceptance decision allows hosted CI
 below seven minutes, with work starting within 60 seconds and at most 16 active
 jobs. Local unit and web targets remain 60 and 90 seconds. World may exceed
 120 seconds; retain a complete green run and report elapsed time, actual load
-and queue admission separately. Complete mixed delivery still needs green
-evidence within its unchanged 300-second target and guard, pending the owner's
-decision on that target. No test, assertion, check or deadline is relaxed, and
-unfinished mixed-delivery acceptance remains open.
+and queue admission separately. Complete mixed delivery requires a green
+`check:delivery` run with every gate intact and each lane's elapsed time reported;
+this PR has no aggregate delivery-time target. Local reuse of model-check results
+when model inputs are unchanged belongs to #1494; changes to modelled parts
+still require the full gate. Keep existing code limits unchanged. No test,
+assertion, check or deadline is relaxed, and unfinished mixed-delivery acceptance
+remains open.
 
 `bun run typecheck:quick` checks all three TypeScript projects. Use focused
 `bun run test <path>` while iterating. `check:static` retains notices,

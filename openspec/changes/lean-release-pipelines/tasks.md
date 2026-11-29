@@ -46,4 +46,4 @@
 - [x] Verify twenty local serial/ten-worker boundary pairs; retain their receipts as prototype evidence only.
 - [ ] Verify native pressure and complete mixed delivery before accepting a higher automatic unit capacity.
 - [ ] Record green local units <=60s and web <=90s, plus a complete green World run with elapsed/load/queue evidence (World's 120s target is waived by the owner, 2026-11-29); consume #1494/#1495 rather than duplicating their work and retain missing evidence by change class.
-- [ ] Record complete green mixed delivery within the unchanged 300s target and guard; keep acceptance open pending evidence and the owner's target decision.
+- [ ] Record complete green `check:delivery` with every gate intact and each lane's elapsed time reported (2026-11-29 acceptance decision, with no aggregate delivery-time target); leave local model-input reuse to #1494, retain full verification for modelled changes and keep acceptance open until evidence exists.

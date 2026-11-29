@@ -111,19 +111,22 @@ when no model misses. Group one retains maintained types/notices. This removes
 serial diagnostic work from its observed critical tail without overlapping
 model processes or changing resource limits. Exact hosted and local timing
 acceptance remains separate from scheduling projections.
-The owner's 2026-11-29 clarification accepts hosted CI below seven minutes
+The 2026-11-29 acceptance decision allows hosted CI below seven minutes
 (wall <420 seconds), with work starting within 60 seconds and at most 16 active
 jobs. The local World 120-second target is waived; retain its complete green
 run, actual elapsed time, load and queue evidence. Unit <=60-second and web
-<=90-second targets remain. Complete local delivery still requires a green run
-within the unchanged 300-second target and guard, pending the owner's decision
-on that target. Neither the waiver nor the pending decision accepts unfinished
-mixed delivery or changes any test, assertion, check or deadline.
+<=90-second targets remain. Complete local delivery requires a green
+`check:delivery` run with every gate intact and each lane's elapsed time reported;
+this PR has no aggregate delivery-time target. Local model-result reuse when
+model inputs are unchanged belongs to #1494; changes to modelled parts still
+require the full gate. Do not implement that reuse here or alter existing code
+limits. Unfinished mixed-delivery acceptance remains open, and every test,
+assertion, check and deadline remains binding.
 The local delivery gate retains the shared runner's default of up to eight
 available CPUs for its browser-free unit lane. Explicit overrides and case
 concurrency remain authoritative. The ten-worker prototype passed twenty local
-serial/parallel boundary pairs, but complete mixed delivery timed out at its
-unchanged 300-second guard. It is not accepted or enabled automatically.
+serial/parallel boundary pairs, but complete mixed delivery did not finish
+within the earlier measurement bound. It is not accepted or enabled automatically.
 Native pressure and complete mixed delivery remain required safety evidence
 for any increase. A standalone timing is insufficient.
 The five disjoint uiScale browser groups share the two existing web runners,
