@@ -263,6 +263,94 @@ async function checkNarrowTownHeaders() {
   root.unmount();
   host.remove();
 }
+
+async function checkChromeBounds() {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;inset:0";
+  document.body.append(host);
+  const root = createRoot(host);
+  const size = { width: 640, height: 400 };
+  function CoveredWindow() {
+    const manager = useWindowManager(
+      [
+        {
+          id: "covered",
+          label: "Covered",
+          initialGeometry: { left: -80, top: -40, width: 700, height: 500 },
+        },
+      ],
+      size,
+    );
+    return (
+      <WindowSurface
+        {...manager}
+        stage={size}
+        compact={false}
+        bounds={size}
+        onLayer={() => {}}
+      >
+        {({ geometry, stage, workArea, zIndex }) => (
+          <WindowFrame
+            id="covered"
+            label="Covered"
+            geometry={geometry}
+            stage={stage}
+            workArea={workArea}
+            zIndex={zIndex}
+            active
+            compact={false}
+            onRaise={() => {}}
+            onPlace={() => {}}
+            onSnap={() => {}}
+            onMaximize={() => {}}
+          >
+            <header className="world-window-header">Covered</header>
+          </WindowFrame>
+        )}
+      </WindowSurface>
+    );
+  }
+  // Advance the injected clock and wait for native browser layout events.
+  const layout = () => presentTestFrame(fixtureTime);
+  const navigator = document.createElement("aside");
+  navigator.className = "sidebar";
+  navigator.style.cssText =
+    "position:fixed;left:0;top:0;width:160px;height:100vh";
+  const topbar = document.createElement("header");
+  topbar.className = "topbar";
+  topbar.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:56px";
+  try {
+    flushSync(() => root.render(<CoveredWindow />));
+    await layout();
+    const initial = frame("covered").getBoundingClientRect();
+    document.body.append(navigator, topbar);
+    await layout();
+    const moved = frame("covered").getBoundingClientRect();
+    check(
+      moved.left >= navigator.getBoundingClientRect().right &&
+        moved.top >= topbar.getBoundingClientRect().bottom,
+      "shared windows must move clear of the revealed navigator and top bar",
+    );
+    check(
+      moved.right <= initial.right + 1 && moved.bottom <= initial.bottom + 1,
+      "clamping a window below shell chrome must also keep its right and bottom in view",
+    );
+    navigator.style.left = "-160px";
+    topbar.style.display = "none";
+    await layout();
+    const restored = frame("covered").getBoundingClientRect();
+    check(
+      Math.abs(restored.left - initial.left) < 1 &&
+        Math.abs(restored.top - initial.top) < 1,
+      "hiding shell chrome must restore the shared window work area",
+    );
+  } finally {
+    root.unmount();
+    host.remove();
+    navigator.remove();
+    topbar.remove();
+  }
+}
 window.addEventListener("error", (event) => failures.push(event.message));
 async function run() {
   const root = createRoot(document.getElementById("root")!);
@@ -606,6 +694,7 @@ async function run() {
     }
   }
   root.unmount();
+  await checkChromeBounds();
   await checkNarrowTownHeaders();
 }
 void run()

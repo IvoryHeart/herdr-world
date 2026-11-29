@@ -51,6 +51,23 @@
   overflow: auto;
   background: var(--terminal-bg);
   padding: 8px;
+  /* World hides scrollbars elsewhere; a grid wider than its window (a Herdr
+     app's pane, core's headless size) keeps a visible bar here, so the
+     columns past the window's edge are plainly a scroll away (#1392). */
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) var(--terminal-bg);
+}
+.core-watch-view::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.core-watch-view::-webkit-scrollbar-thumb {
+  background: var(--accent);
+  border: 2px solid var(--terminal-bg);
+  border-radius: 6px;
+}
+.core-watch-view::-webkit-scrollbar-track {
+  background: var(--terminal-bg);
 }
 
 .core-watch-frame {

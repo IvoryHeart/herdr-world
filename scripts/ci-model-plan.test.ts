@@ -44,7 +44,9 @@ test("every cache subset fits the shared memory envelope, including the hosted O
     ),
   ).toBe(4);
   expect(() => modelGroupWaves([1, 1])).toThrow("Duplicate model part");
-  expect(() => modelGroupWaves([28])).toThrow("Invalid verification shard");
+  expect(() => modelGroupWaves([verificationJobs.length + 1])).toThrow(
+    "Invalid verification shard",
+  );
 });
 
 test("four memory-packed runners balance wave wall time and execute every immutable model part exactly once", () => {

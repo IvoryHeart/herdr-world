@@ -1,5 +1,11 @@
 import { expect, jest, test } from "bun:test";
-import { readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +24,55 @@ function publishMarker(marker: string, file: string, token: string) {
   utimesSync(marker, seconds, seconds);
 }
 
+test.each([0, 1])(
+  "overlapping alias loads keep independent markers when alias %s completes",
+  async (completed) => {
+    const directory = await mkdtemp(join(tmpdir(), "deadline-alias-"));
+    const previousDirectory = process.env[FILE_DEADLINES_ENV];
+    process.env[FILE_DEADLINES_ENV] = directory;
+    let close = () => {};
+    try {
+      const first = fileDeadline("shared.test.ts");
+      const second = fileDeadline("shared.test.ts");
+      const names = await readdir(directory);
+      expect(names.length).toBe(2);
+      expect(first).not.toBe(second);
+      const expired: string[] = [];
+      let changed!: (filename: string | null) => void;
+      jest.useFakeTimers();
+      jest.setSystemTime(
+        Math.max(
+          ...names.map((name) => statSync(join(directory, name)).mtimeMs),
+        ),
+      );
+      close = watchTestFiles(
+        directory,
+        (file) => expired.push(file),
+        (notify) => {
+          changed = notify;
+          return () => {};
+        },
+      );
+      for (const name of names) changed(name);
+      clearFileDeadline("shared.test.ts", [first, second][completed]!);
+      expect((await readdir(directory)).length).toBe(1);
+      // Lose the removal notification: the parent must still expire the other
+      // generation, rather than treating one alias's completion as both done.
+      jest.advanceTimersByTime(FILE_TIMEOUT_MS);
+      expect(expired).toEqual(["shared.test.ts"]);
+      clearFileDeadline("shared.test.ts", [first, second][1 - completed]!);
+      expect(await readdir(directory)).toEqual([]);
+    } finally {
+      close();
+      jest.useRealTimers();
+      if (previousDirectory === undefined)
+        delete process.env[FILE_DEADLINES_ENV];
+      else process.env[FILE_DEADLINES_ENV] = previousDirectory;
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
 test("a stopped fixture Date cannot change a loader marker's real start time", async () => {
   const directory = await mkdtemp(join(tmpdir(), "deadline-native-start-"));
   const previousDirectory = process.env[FILE_DEADLINES_ENV];
@@ -27,7 +82,7 @@ test("a stopped fixture Date cannot change a loader marker's real start time", a
   jest.setSystemTime(0);
   let close = () => {};
   try {
-    fileDeadline("fixture.test.ts");
+    const token = fileDeadline("fixture.test.ts");
     const [name] = await readdir(directory);
     // Model the parent, which keeps real time while the fixture's clock is stopped.
     jest.setSystemTime(before);
@@ -46,7 +101,7 @@ test("a stopped fixture Date cannot change a loader marker's real start time", a
     expect(expired).toEqual([]);
     jest.advanceTimersByTime(FILE_TIMEOUT_MS);
     expect(expired).toEqual(["fixture.test.ts"]);
-    clearFileDeadline("fixture.test.ts");
+    clearFileDeadline("fixture.test.ts", token);
     expect(await readdir(directory)).toEqual([]);
   } finally {
     close();
