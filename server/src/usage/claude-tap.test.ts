@@ -575,7 +575,7 @@ test("a compiled World executable runs the tap as Bun", async () => {
   fs.writeFileSync(entry, "console.log('WORLD STARTED');\n");
   const build = Bun.spawn(
     [process.execPath, "build", "--compile", entry, "--outfile", binary],
-    { stdout: "pipe", stderr: "pipe" },
+    { cwd: home, stdout: "pipe", stderr: "pipe" },
   );
   expect(await build.exited).toBe(0);
   settings(join(home, ".claude", "settings.json"), {

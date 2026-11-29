@@ -21,7 +21,7 @@ beforeAll(async () => {
       "--outfile",
       binary,
     ],
-    { stdout: "ignore", stderr: "pipe" },
+    { cwd: root, stdout: "ignore", stderr: "pipe" },
   );
   const [code, errors] = await Promise.all([
     build.exited,

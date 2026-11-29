@@ -30,6 +30,25 @@ on queued side workflows or repeated PR events on the same head.
 
 ## Check commands
 
+The local delivery gate retains the shared runner's default of at most eight
+file workers, bounded by available CPUs. Explicit CLI and environment overrides
+take precedence. A ten-worker prototype passed twenty boundary comparisons,
+but complete mixed delivery did not finish within the earlier measurement bound. That
+increase remains unaccepted and is not applied automatically. Model resource
+limits and all test deadlines remain unchanged.
+
+For the #1496 follow-up, the 2026-11-29 acceptance decision allows hosted CI
+below seven minutes, with work starting within 60 seconds and at most 16 active
+jobs. Local unit and web targets remain 60 and 90 seconds. World may exceed
+120 seconds; retain a complete green run and report elapsed time, actual load
+and queue admission separately. Complete mixed delivery requires a green
+`check:delivery` run with every gate intact and each lane's elapsed time reported;
+this PR has no aggregate delivery-time target. Local reuse of model-check results
+when model inputs are unchanged belongs to #1494; changes to modelled parts
+still require the full gate. Keep existing code limits unchanged. No test,
+assertion, check or deadline is relaxed, and unfinished mixed-delivery acceptance
+remains open.
+
 `bun run typecheck:quick` checks all three TypeScript projects. Use focused
 `bun run test <path>` while iterating. `check:static` retains notices,
 size, formatting/lint, types, build, site and OpenSpec checks; CI runs that lane
@@ -44,12 +63,23 @@ unit shard 3, and `repository` plus shipped dependency security follows unit sha
 4. Web browser partitions 1 and 2 follow unit shards 1 and 2. These steps run
 sequentially on each runner, preserving the unit and Chrome concurrency limits;
 static and browser checks still run after a unit failure but stop on cancellation.
+World's scene slots take pending case invocations from all logical queues, so a
+slow case cannot reserve an idle slot for its remaining queue. Original worker
+and invocation indices still name receipts, and exact-name/complement selectors
+retain coverage. The scene cap, assertion failures and crash handling remain
+binding. Model group two runs the required diagnostic after its models, including
+complete cache hits; group one keeps maintained type and tooling-notice checks.
+The diagnostic owner installs locked tooling and the verified checker regardless
+of cache hits. Scheduling projections do not establish the hosted timing target;
+use actual exact-head hosted timing and separately admitted local lane evidence.
 Evidence uploads remain unconditional. Each static group
 publishes its own summary and `static-check-logs-<group>` artifact. Documentation
 changes run `check:docs` and dependency security on one repository runner.
 Validation scope checks merge ancestry and source size before heavy jobs start,
 using its full history checkout with historical blobs filtered. Combined jobs
-also fetch history for their remaining static ratchets after units. PR ratchets use
+use the same checkout policy before units: archive fixtures preserve each completed
+delta's first-parent merge date instead of flattening them into alphabetical order.
+Their later static ratchets reuse that history without a second fetch. PR ratchets use
 the immutable merge checkout's first parent as their integration target: event
 metadata can retain an obsolete stacked base after retargeting. Merge queues
 retain their explicit immutable queue base. Size limits and merge-conflict
@@ -59,18 +89,26 @@ workflows and matrix expansions for default full PR, merge-queue and manual runs
 more than sixteen fails. Optional release previews and browser diagnostics are
 outside that default graph. Browser repartitioning must satisfy the same total
 job budget; a `max-parallel` limit alone does not reduce the count.
-Model groups retain all 27 immutable parts on four runners, with three disjoint
-core-control partitions and every fault retained. Packing uses peak memory ×
+Model groups retain 30 immutable parts on four runners, with three disjoint
+core-control partitions and every fault retained. Space admission keeps its base
+checks on part 10 and appends parts 29/30 for host orders 0–2 and 3–4. Aggregation
+requires all five original orders, each with 5,103 configurations, replay and
+mutation detection; local canonical acceptance runs the complete original model.
+Key, restore, save and execution commands each construct one dependency graph and
+observe Node/Java once; cached-part aggregation also shares one graph while
+retaining each origin's admitted tool identity. Model selection copies dispatcher edges instead of
+mutating that graph, and each new command observes the checkout afresh. Packing uses peak memory ×
 recorded time and simulates each runner's longest-first queue. Parts refill free
 workers only when their padded reservations fit: each reservation rounds 125% of
 the recorded peak up to 64 MiB, with 256 MiB reserved for group overhead. Cache
 misses use the same admission rule. Failure or cancellation stops admission and
 drains started work. The hard 4 GiB, zero-swap cgroup and four-CPU quota remain
 authoritative; estimates cannot establish hosted fit. Packing uses complete part
-durations from hosted run 46147624726, including replay and evidence publication,
+durations from hosted run 46155401222, including replay and evidence publication,
+with space-admission subparts estimated from run 46166590542's command receipts,
 and includes group 1's diagnostic overhead during initial placement and refinement.
 World's six runners balance individual case times across three logical queues,
-admitting at most two isolated browser contexts in one Chrome per runner. Cases over 50 seconds
+admitting at most three isolated browser contexts in one Chrome per runner. Cases over 50 seconds
 are split into independent fixtures with their assertions retained.
 A fallback selector owns all new/renamed cases, so stale timing names cannot drop
 coverage. `scripts/ci-world-tests.ts` owns this browser scheduling separately from
@@ -79,6 +117,10 @@ and starts verification after both browser lanes to avoid CPU contention.
 Browser launch and bundle-build phases are recorded once, while each case records
 queue admission, context creation, page load, first document frame, real-event waits and synchronous
 assertion work. Job summaries and local `test:timings` retain those measurements.
+Board journeys use the common managed Chrome launcher. The merged flaky-test
+recovery separates independent scenarios into short cases in the shared Board
+fixture, retaining viewport, scenario, assertion and deadline coverage. Browser
+queue admission remains separate from execution in timing receipts.
 The IDE security fixture uses a generated job-only certificate trusted by its
 public-key pin and an isolated CONNECT proxy for its synthetic webview origin;
 HTTPS, cookies, CORS and service-worker checks still execute in Chrome.
@@ -89,13 +131,57 @@ Static checks never retry. `check:changed` remains an explicit local affected
 check and `check:delivery` an explicit complete local gate. Neither is a push hook.
 `check:source` is a local compatibility command, not a release gate.
 
+Pages installs the same checksum-verified Chrome pin before its browser tests
+and film render. The shared installer exports `CHROME_BIN` and admits the pinned
+binary's sandbox on CI; the runner image's preinstalled Chrome is not a test
+input. A pin change triggers Pages and invalidates the exact film-media cache.
+The Chrome cache has no fallback key, and an explicit mismatched browser remains
+an error. Pages deployment stays independent of Delivery checks.
+
+`test:timings` records the exact source revision and whether the working tree was
+modified, plus queue admission seconds separately from each lane's execution and
+load readings. For isolated unit measurements, prepare current process-test web
+assets with `bun run build` first, as the complete delivery gate's static lane
+does. Report that preparation separately; a clean checkout without these assets
+correctly fails HTTP fixture checks rather than supplying production files.
+High-load measurements retain failures and do not establish quiet timing acceptance. Native fixture
+compiles run from their own temporary sandbox: Bun creates its intermediate
+`.bun-build` file in the working directory even when `--outfile` is elsewhere.
+This keeps concurrent fixture builds off the checkout filesystem and makes
+fixture cleanup own those temporary executables.
+
+Main and PR opened/synchronize/reopened reuse first verify the complete unfiltered
+suffix from the newest available CI run through each candidate, including fresh
+full/scoped proof. A later failed same-tree dispatch on any branch refuses reuse.
+An unsuccessful run without a scope job or readable checkout tree also refuses
+reuse: absent scope or execution jobs cannot prove that no code ran. Only a
+verified description-only rejection or held-result job proves that exception.
+Main stays held; a PR runs fresh applicable validation. Candidates are considered
+newest first so an old unrelated recovery does not exhaust the history budget
+before recent valid proof. A recovery newer than the held main run remains
+usable when that old report is rerun.
+Named reuse origins then require the complete unfiltered CI interval between alias
+and origin. The selector reads up to ten 100-run pages and caches those pages
+within its command; event or branch filters cannot hide an intervening failed
+verdict. The immutable per-workflow `run_number` must decrease by exactly one
+from alias through origin. A deleted row can shift the next offset page past a
+failed verdict without breaking ID order; the resulting sequence gap refuses
+reuse. Missing/malformed run numbers, missing endpoints, unreadable/incomplete
+pages, or shifting page order also refuse reuse. Main stays held; a PR validates afresh. A changed-tree base update
+also requires fresh applicable validation before squash-main can reuse its proof.
+
 Each combined runner records separate unit, static, security and web outcomes in
 its summary and `unit-evidence-*` artifact, even after another lane fails. Delivery
 requires all four receipts, checks the actual lane verdicts and also requires the
 combined runners themselves to succeed. Setup or artifact failures cannot pass.
+A partial model rerun retains earlier successful parts, selects the newest whole
+receipt for each part and rejects incomplete newer evidence and duplicate receipts
+from any attempt. Combined-runner verdicts also remain mandatory when a setup
+failure prevents writing a fresh receipt.
 The large `uiScale` browser table runs in five disjoint groups under the unchanged
-120-second file deadline, each retaining its JUnit/retry report. The last group
-also owns future case names. This browser-only schedule leaves units unchanged.
+120-second file deadline, each retaining its JUnit/retry report. Three groups run
+on web partition 1 and two on partition 2, including table-only scoped changes;
+other files retain their original partition. The last group also owns future case names. This browser-only schedule leaves units unchanged.
 `check:pr-body <file> <base-ref>` validates the exact committed PR description in
 CI and before handoff. `check:dead` is read-only unless given `--prune`.
 `check:privacy --range <base-ref> <head-ref>` scans committed additions; the hook
@@ -115,6 +201,12 @@ the existing unit schedule; changing unit environment, setup, runner, matrix or
 commands still requires twenty serial/parallel pairs of the selected deterministic
 boundaries. Policy-only edits to the
 selector preserve the exact comparison executor, assertions and pair count.
+
+Local checks retain the unit runner's default cap of eight workers (or the
+available CPU count when smaller). Explicit `--parallel` and `HERDR_TEST_PARALLEL`
+overrides remain available. Higher automatic local concurrency needs both native
+fixture pressure evidence and mixed-delivery acceptance: units and World run
+concurrently, so standalone timings alone cannot establish that allocation.
 
 The build consumers listed in `scripts/ci-unit-shards.ts` stay on the first shard.
 Only a shard selecting those files runs `bun run build`; ordinary scoped units
@@ -222,15 +314,29 @@ proof establishes an identical tree. A newer red/cancelled verdict is never
 skipped; absent proof or API errors keep a red metadata result without starting
 another suite in that aggregate. An independent **Main model evidence** job runs
 the model lane fresh and saves successful per-model evidence in main's cache scope.
+Delivery emits ordered, digest-bound proof chunks so the complete selection never
+depends on one large log line. Reused results carry an origin run and attempt from
+Validation scope to Delivery. Main reads that named CI run even outside recent
+branch discovery, verifies its successful current attempt and identical checkout
+tree, and retains every newer failed-tree barrier. A metadata-only result restored
+from a different base tree cannot authorize a squash tree it never validated.
+If commit-to-PR association metadata is unavailable, main searches recent CI runs
+and applies those same immutable proof checks; an association never substitutes
+for a tested tree.
+When immutable PR proof is unavailable, run **Actions → CI → Run workflow → main**
+with browser diagnostics disabled. This is a full unfiltered validation, separate
+from the lightweight main report. Retain its actual verdict; after it succeeds,
+rerun the held main report's failed jobs to consume its identical-tree proof.
+Failed/incomplete recovery or a different main tree keeps the report red.
 IDE lifecycle retains replay plus three check groups; core runtime retains replay
 plus three control groups, so their longest controls can overlap other parts.
-The 27 immutable model/part identities are packed longest-first by recorded
+The 30 immutable model/part identities are packed longest-first by recorded
 resource-step times from main run 46077711273 into four balanced groups
 (`scripts/ci-model-plan.ts`). Whole-part timing estimates now use run 46155401222;
 the padded memory peaks retain the earlier isolated measurements.
 Each group admits at most four concurrent parts inside one existing
 400% CPU / 4 GiB cgroup. Every part keeps its scope, controls, cache validation and
-resource receipt; the complete aggregate still requires all 27 parts. A group
+resource receipt; the complete aggregate still requires all 30 parts. A group
 cache restores the latest bundle set, and each part independently validates its
 current content/tool key before dependency/checker installation. Invalid or
 missing parts run fresh. Only main saves successful bundles. Group 1 always

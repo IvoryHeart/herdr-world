@@ -44,13 +44,20 @@ if (import.meta.main) {
     )
   )
     throw new Error("Unknown timing lane");
+  const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"])
+    .stdout.toString()
+    .trim();
+  const dirty =
+    Bun.spawnSync(["git", "status", "--porcelain"]).stdout.byteLength > 0;
   const report: string[] = [
     "# Local lane timings",
     "",
     `Measured ${new Date().toISOString()}. Each lane runs alone. Loads above 8 require a repeat.`,
     "",
-    "| Lane | Wall seconds | Peak KiB | Exit | Load before / after |",
-    "| --- | ---: | ---: | ---: | --- |",
+    `Source: ${revision}${dirty ? " (working tree modified)" : " (clean)"}.`,
+    "",
+    "| Lane | Queue seconds | Wall seconds | Peak KiB | Exit | Load before / after |",
+    "| --- | ---: | ---: | ---: | ---: | --- |",
   ];
   const details: string[] = [];
   let failed = false;
@@ -67,9 +74,11 @@ if (import.meta.main) {
     )[lane];
     // Queue time is not lane execution. Admit before starting /usr/bin/time,
     // then pass ownership through the normal nested-runner marker.
+    const queuedAt = performance.now();
     const release = queue
       ? await acquireCheckSlot(queue, { lane: `timings ${lane}` })
       : () => {};
+    const queueSeconds = (performance.now() - queuedAt) / 1000;
     const before = load();
     const startedAt = Date.now();
     const phasesPath = join(directory, "browser-phases.jsonl");
@@ -131,7 +140,7 @@ if (import.meta.main) {
       .at(-1)!
       .split(" ");
     report.push(
-      `| ${lane} | ${wall} | ${peak} | ${code} | ${before} / ${after} |`,
+      `| ${lane} | ${queueSeconds.toFixed(3)} | ${wall} | ${peak} | ${code} | ${before} / ${after} |`,
     );
     const reports = readdirSync(directory)
       .filter(

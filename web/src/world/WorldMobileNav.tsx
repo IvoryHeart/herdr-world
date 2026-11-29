@@ -1,12 +1,12 @@
 import {
   Castle,
   Code2,
-  LayoutDashboard,
   type LucideIcon,
   PanelsTopLeft,
   StickyNote,
 } from "lucide-react";
 import type { WorldView } from "./worldViewRouting";
+import { featuresIn } from "../features/FeatureHosts";
 import "./WorldMobileNav.css";
 
 export const WORLD_VIEW_DESTINATIONS: readonly {
@@ -16,7 +16,11 @@ export const WORLD_VIEW_DESTINATIONS: readonly {
 }[] = [
   { view: "town", label: "Town", Icon: Castle },
   { view: "board", label: "Board", Icon: StickyNote },
-  { view: "desk", label: "Desk", Icon: LayoutDashboard },
+  ...featuresIn("view").map(({ id: view, label, Icon }) => ({
+    view,
+    label,
+    Icon,
+  })),
   { view: "code", label: "Code", Icon: Code2 },
   { view: "spaces", label: "Spaces", Icon: PanelsTopLeft },
 ];

@@ -1,4 +1,5 @@
 import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { presentTestFrame } from "./world/testing/testClock";
 import { TERMINAL_LONG_PRESS_MS } from "./terminalTouchSelection";
 import { StrictMode } from "react";
 import { flushSync } from "react-dom";
@@ -362,6 +363,10 @@ export async function checkAnnotationUX(
     );
   let touchSelectionCount = 0;
   const select = async () => {
+    // ResizeObserver runs on native presentation. Deliver that layout before
+    // advancing the resize debounce and painting its matching terminal frame;
+    // a later resize would otherwise clear the selection just made below.
+    await presentTestFrame(fixtureTime);
     // Let the layout's resize RPC advance before emitting its matching frame.
     await fixtureTime.advance(250);
     paint();

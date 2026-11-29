@@ -65,16 +65,19 @@ test.skipIf(process.platform !== "win32")(
         ].join("\n"),
       );
       expect(
-        Bun.spawnSync([
-          process.execPath,
-          "build",
-          "--compile",
-          "--no-compile-autoload-dotenv",
-          "--no-compile-autoload-bunfig",
-          fixture,
-          "--outfile",
-          join(packagePath, "herdr-world.exe"),
-        ]).exitCode,
+        Bun.spawnSync(
+          [
+            process.execPath,
+            "build",
+            "--compile",
+            "--no-compile-autoload-dotenv",
+            "--no-compile-autoload-bunfig",
+            fixture,
+            "--outfile",
+            join(packagePath, "herdr-world.exe"),
+          ],
+          { cwd: root },
+        ).exitCode,
       ).toBe(0);
       const archiveName = `herdr-world-v9.8.7-${platform}.tar.xz`;
       const archive = join(root, "assets", archiveName);

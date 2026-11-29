@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { modelInputs } from "./ci-model-inputs";
+import { modelInputs, prepareModelInputs } from "./ci-model-inputs";
 import { fingerprintInputs } from "./verification-evidence";
 
 test("model keys follow only the selected model, its imported modules and real replay inputs", async () => {
@@ -46,7 +46,19 @@ test("model keys follow only the selected model, its imported modules and real r
       );
       await write(path, text);
     }
+    const select = prepareModelInputs(root, Object.keys(files));
+    const observation = select("observation-base");
+    const ide = select("ide-lifecycle");
+    expect(observation).toContain("server/observation.ts");
+    expect(observation).not.toContain("server/ide.ts");
+    expect(ide).toContain("server/ide.ts");
+    expect(ide).not.toContain("server/observation.ts");
+    expect(select("observation-base")).toEqual(observation);
     await write("server/observation.ts", 'import "./missing";');
+    expect(select("observation-base")).toEqual(observation);
+    expect(() =>
+      prepareModelInputs(root, Object.keys(files))("observation-base"),
+    ).toThrow("Unresolved cache dependency");
     expect(() =>
       modelInputs(root, Object.keys(files), "observation-base"),
     ).toThrow("Unresolved cache dependency");

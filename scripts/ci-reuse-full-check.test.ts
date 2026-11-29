@@ -965,6 +965,26 @@ test("a main commit reuses only a passing full run that tested its exact tree", 
   ).toBe(5);
 });
 
+for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+  test(`tree reuse refuses ${conclusion} without scope or execution evidence`, async () => {
+    const green = { 5: [treeScopeJob(5), treeDeliveryJob(5)] };
+    for (const execution of [
+      [],
+      [{ ...treeDeliveryJob(6), conclusion }],
+      [{ ...treeDeliveryJob(6), name: "World browser shard 1", conclusion }],
+      [treeDeliveryJob(6)],
+    ]) {
+      expect(
+        await sameTree(
+          [finished(6, conclusion), finished(5)],
+          { ...green, 6: execution },
+          { 5: tree, 6: tree },
+        ),
+      ).toBeUndefined();
+    }
+  });
+}
+
 test("main may reuse scoped passing evidence of the identical tree without requiring its old PR scope", async () => {
   const jobs = {
     5: [treeScopeJob(5), treeDeliveryJob(5, "skipped", "success")],
