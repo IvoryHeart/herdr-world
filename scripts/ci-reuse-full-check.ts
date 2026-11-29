@@ -104,14 +104,11 @@ function heldResult(run: Run, jobs: Job[]): boolean {
 
 /** The run tested no code: entirely skipped, description refused, or held. */
 function testedNothing(run: Run, jobs: Job[]): boolean {
-  return (
-    (run.conclusion === "skipped" &&
-      jobs.every(
-        (job) => job.conclusion === "skipped" && job.steps.length === 0,
-      )) ||
-    descriptionOnlyFailure(run, jobs) ||
-    heldResult(run, jobs)
-  );
+  if (run.conclusion === "skipped")
+    return jobs.every(
+      ({ conclusion, steps }) => conclusion === "skipped" && steps.length === 0,
+    );
+  return descriptionOnlyFailure(run, jobs) || heldResult(run, jobs);
 }
 
 /**
@@ -200,18 +197,12 @@ export async function redHeadResult(
       )
     )
       continue;
-    if (
-      run.conclusion === "skipped" &&
-      testedNothing(run, await jobsForRun(run.id))
-    )
+    if (!["skipped", "failure", "timed_out"].includes(run.conclusion ?? ""))
+      return undefined;
+    const jobs = await jobsForRun(run.id);
+    if (testedNothing(run, jobs) || descriptionLeafOnlyFailure(run, jobs))
       continue;
-    if (run.conclusion === "failure" || run.conclusion === "timed_out") {
-      const jobs = await jobsForRun(run.id);
-      if (testedNothing(run, jobs) || descriptionLeafOnlyFailure(run, jobs))
-        continue;
-      return run.id;
-    }
-    return undefined;
+    return run.conclusion === "skipped" ? undefined : run.id;
   }
   return undefined;
 }
