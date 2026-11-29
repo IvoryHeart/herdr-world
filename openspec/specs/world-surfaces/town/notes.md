@@ -43,8 +43,7 @@
 - `web/src/world/town/townReceptionFilter.test.ts`
 - `web/src/world/town/townQuietWork.test.ts`; plaques and top-row taps: `web/src/world/town/townRoomPlates.browser.ts` (TownCanvas `plates` cases; a table at the left edge keeps its card on screen; overview summaries in short visible areas accept native wheel input through their last row and retain hover without zooming Town); card placement maths: `web/src/world/town/townCardInView.test.ts`
 - Room moves: `web/src/world/town/townRoomMovability.test.ts` (mixed core app space/TUI, both building modes, authority subsets and Undo), `web/src/world/town/townRoomTidy.test.ts`, `web/src/world/town/scene/townInteraction.test.ts`.
-- Frames: `web/src/world/town/townWorldTransform.test.ts`, `web/src/world/worldFrameScheduler.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (budget on the town-scale page)
-- Performance bundle mode: `web/src/world/testing/browserBundles.ts`, `web/src/world/testing/browserBundles.test.ts` (production React for the frame budget; other fixtures keep their default mode).
+- Frames: `web/src/world/town/townWorldTransform.test.ts`, `web/src/world/worldFrameScheduler.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (budget on the town-scale page); bundles: `web/src/world/testing/browserBundles.ts`, `web/src/world/testing/browserBundles.test.ts` (production React for the frame budget; other fixtures keep their default mode).
 
 **Pitfalls:**
 
