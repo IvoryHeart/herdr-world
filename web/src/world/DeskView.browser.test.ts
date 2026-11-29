@@ -1,4 +1,3 @@
-import { assetUrlImports } from "./testing/assetUrlImports";
 import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
 import {
   launchTestBrowser,
@@ -57,7 +56,6 @@ test.skipIf(!chrome)(
         outdir: dir,
         target: "browser",
         plugins: [
-          assetUrlImports,
           {
             name: "raw-agent-icons",
             setup(build) {

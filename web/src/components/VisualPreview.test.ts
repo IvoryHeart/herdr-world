@@ -55,7 +55,7 @@ for (const fixture of [
                 ? '<script>Object.defineProperty(crypto,"randomUUID",{value:undefined});Object.defineProperty(crypto,"subtle",{value:undefined});Object.defineProperty(navigator,"clipboard",{value:undefined});</script>'
                 : "";
             return new Response(
-              `<head><link rel="stylesheet" href="/${name}.browser.css"></head><body>${limitedApis}<script src="/${name}.browser.js"></script></body>`,
+              `<head><link rel="stylesheet" href="/${name}.browser.css"></head><body>${limitedApis}<script type="module" src="/${name}.browser.js"></script></body>`,
               { headers: { "Content-Type": "text/html" } },
             );
           }

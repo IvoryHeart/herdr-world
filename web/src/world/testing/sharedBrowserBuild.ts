@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
+import { assetUrlImports, rawSvgImports } from "./assetUrlImports";
 import { assertionPhases } from "./assertionPhases";
 
 export type SerializedBuild = {
@@ -23,7 +24,7 @@ export async function sharedBrowserBuild(
 ) {
   const { outdir, ...configuration } = options;
   const key = createHash("sha256")
-    .update("assertion-phases-v1")
+    .update("assertion-phases-assets-v2")
     .update(owner)
     .update(
       JSON.stringify(configuration, (_, value) =>
@@ -63,7 +64,13 @@ export async function sharedBrowserBuild(
       try {
         const result = await Bun.build({
           ...options,
-          plugins: [...(options.plugins ?? []), assertionPhases],
+          // Discovered feature hosts bring Vite assets into standalone fixtures.
+          plugins: [
+            ...(options.plugins ?? []),
+            assetUrlImports,
+            rawSvgImports,
+            assertionPhases,
+          ],
         });
         const output = {
           success: result.success,

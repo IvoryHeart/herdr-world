@@ -1,4 +1,3 @@
-import { assetUrlImports, rawSvgImports } from "./assetUrlImports";
 import { sharedBrowserBuild } from "./sharedBrowserBuild";
 import {
   launchTestBrowser,
@@ -159,7 +158,6 @@ export function registerBoardJourney(part: keyof typeof boardJourneyParts) {
           entrypoints: [join(import.meta.dir, "../BoardView.browser.tsx")],
           outdir: dir,
           target: "browser",
-          plugins: [assetUrlImports, rawSvgImports],
         });
         expect(build.success).toBe(true);
         for (const output of build.outputs)
