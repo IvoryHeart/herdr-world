@@ -92,7 +92,7 @@
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
 - `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts` (retry opt-in and shared browser assets)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
-- `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts` (complete unit inventory and twenty required serial/parallel controls for scheduler changes)
+- `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
 - `server/src/config/service-executable.ts`
 - `server/src/cli/update-finish.ts`

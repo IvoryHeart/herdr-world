@@ -31,3 +31,4 @@
 - [x] 5.6 Repair review findings: exclude native budgets from every ordinary selector and require workload-affinity quiet admission; verify wrapper/telemetry regressions and twenty pressure runs without changing any budget.
 
 - [x] 5.7 Repair merged-main Board journey accumulation and nested performance admission; refuse effective shared CPU quotas and retain every scenario/budget/deadline with positive and failing regression controls.
+- [x] 5.8 Bound the required twenty-pair unit comparison to affected deterministic boundaries once, retain ordinary unit coverage, move merge/size checks before heavy fan-out, make exhaustive stress manual-only and report measured wall/runner time before another full run.

@@ -215,3 +215,31 @@ now gets an immutable token used in both the marker identity and its injected
 cleanup. The parent retains the unchanged 120-second deadline for every load.
 Fake-clock/filesystem tests exhaust both alias completion orders, including a
 lost removal event; native wrapper pressure still exercises the actual loader.
+
+## Bounded unit-comparison repair (#1487)
+
+Run 46207779127 spent 70m43s wall and about 266 runner-minutes repeating the
+entire selected unit pool in twenty serial/parallel pairs on every shard, before
+the size ratchet failed. Configuration edits select the full pool, so this gate
+magnified one ordinary pass into forty on all four runners. The owner canceled
+46214237512 and authorized one bounded correction to this gate.
+
+Every shard now runs its ordinary selection once. Shard 1 additionally runs all
+twenty alternating comparison pairs over an explicit intersection of the affected
+selection and the repaired deterministic logic boundaries. The named set covers
+process/time ports, Chrome pinning, deadline markers, quiet/budget admission,
+Chat completion, private registries, usage time, input and Board/capture ownership.
+Native sanity/browser coverage stays in its ordinary lanes and recorded pressure
+campaigns. Full-pool selection cannot expand the repeated set. The comparison
+keeps first-attempt JUnit, multiset/skip/failure checks and retry evidence; the
+ordinary and comparison outcomes both contribute to the unit verdict.
+
+Validation scope uses its existing complete history checkout to resolve merge
+ancestry and run size before heavy jobs fan out. The default graph remains
+sixteen runners with the existing unit/case concurrency and job/test deadlines.
+An explicit manual `unit_stress` dispatch retains exhaustive twenty-pair shard
+comparison and its existing long job allowance, outside blocking PR feedback.
+No PR event or label can select exhaustive stress. Comparison receipts and
+summaries expose local wall and single-runner elapsed time; they do not claim
+hosted feedback or aggregate cost of unrelated CI jobs. Measure before a full
+run and preserve the eight-minute median-feedback target.

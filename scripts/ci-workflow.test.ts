@@ -713,7 +713,7 @@ test("unit shards run four files at a time, build only for their consumers and r
   const job = workflow.jobs["unit-tests"];
   expect(job.name).toBe("Non-browser tests (${{ matrix.shard }}/4)");
   expect(job["timeout-minutes"]).toBe(
-    "${{ needs.validation-scope.outputs.unit_comparison == 'true' && 120 || 20 }}",
+    "${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}",
   );
   expect(
     (job as WorkflowJob & { env: Record<string, string> }).env,
@@ -736,15 +736,13 @@ test("unit shards run four files at a time, build only for their consumers and r
       (step) =>
         step.run === "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4",
     )?.if,
-  ).toBe("needs.validation-scope.outputs.unit_comparison != 'true'");
+  ).toBeUndefined();
   expect(
     job.steps.find(
-      (step) =>
-        step.run ===
-        "bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4",
+      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
     ),
   ).toMatchObject({
-    if: "needs.validation-scope.outputs.unit_comparison == 'true'",
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
   });
   expect(
     job.steps.find(

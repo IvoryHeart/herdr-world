@@ -252,6 +252,10 @@ event metadata can retain a former stacked base after retargeting. Merge-queue
 checks use the queue's immutable base SHA. An unrelated file shrinking
 only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
+Validation scope checks merge history and size before heavy CI fan-out. Unit
+scheduling changes add twenty paired serial/parallel runs once over selected
+deterministic boundaries; every ordinary unit shard still runs once. Full-pool
+stress is an explicit manual CI dispatch, outside blocking PR feedback.
 
 Main reuses a passing full or scoped PR result only for an identical tested tree;
 otherwise it keeps a red metadata result without starting another suite. Native

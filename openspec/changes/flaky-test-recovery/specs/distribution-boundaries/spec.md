@@ -89,6 +89,13 @@ sanity journeys SHALL be short and independent. Each case SHALL own a temporary
 folder and isolated registry and ports. Local Linux x64 and CI browser gates SHALL
 use the reviewed Chrome pin, including explicitly selected executable paths.
 
+#### Scenario: Unit scheduling changes require stability evidence
+- **WHEN** a candidate changes unit scheduling, runner or comparison execution inputs
+- **THEN** every selected ordinary unit SHALL execute in its normal shard
+- **AND** twenty alternating serial/parallel pairs SHALL additionally execute once over the affected repaired deterministic boundary suites, retaining first-attempt case/skip inventories and failure checks
+- **AND** merge-history and source-size checks SHALL finish before expensive fan-out
+- **AND** exhaustive full-pool stress SHALL require explicit manual dispatch outside the blocking PR path; comparison wall and runner time SHALL be reported before another full run
+
 #### Scenario: A checker deadline expires
 - **WHEN** a logic test exercises checker timeout or cancellation
 - **THEN** it SHALL advance an injected scheduler and observe group termination and pipe drain without racing operating-system process startup

@@ -13,7 +13,10 @@ import {
   assertUnitComparison,
   unitComparisonRequired,
   UNIT_COMPARISON_RUNS,
+  unitBoundarySuites,
+  unitComparisonFiles,
 } from "./ci-unit-comparison";
+import type { ValidationSelection } from "./validation-scope";
 
 function junit(cases: Array<{ name: string; status?: "fail" | "skip" }>) {
   return `<testsuites tests="${cases.length}" failures="${cases.filter((item) => item.status === "fail").length}">${cases.map(({ name, status }) => `<testsuite file="scripts/example.test.ts" time="1"><testcase name="${name}" file="scripts/example.test.ts">${status === "fail" ? "<failure/>" : status === "skip" ? "<skipped/>" : ""}</testcase></testsuite>`).join("")}</testsuites>`;
@@ -122,6 +125,27 @@ test("scheduler inputs require twenty comparisons; ordinary test and product cha
   ).toBe(true);
 });
 
+test("blocking comparison selects only affected repaired boundaries, without changing the ordinary unit selection", () => {
+  const unit = ["scripts/unrelated.test.ts", ...unitBoundarySuites].reverse();
+  const selection = { unit } as ValidationSelection;
+  const before = [...unit];
+  expect(new Set(unitBoundarySuites).size).toBe(unitBoundarySuites.length);
+  expect(unitComparisonFiles(selection)).toEqual(
+    [...unitBoundarySuites].reverse(),
+  );
+  expect(selection.unit).toEqual(before);
+  expect(
+    unitComparisonFiles({
+      unit: [unitBoundarySuites[0]!, "scripts/unrelated.test.ts"],
+    } as ValidationSelection),
+  ).toEqual([unitBoundarySuites[0]!]);
+  expect(
+    unitComparisonFiles({
+      unit: ["scripts/unrelated.test.ts"],
+    } as ValidationSelection),
+  ).toEqual([]);
+});
+
 test("comparison selection uses the immutable event diff and fails closed when that diff is unavailable", () => {
   const root = mkdtempSync(join(tmpdir(), "unit-comparison-scope-"));
   const git = (...args: string[]) => {
@@ -203,90 +227,134 @@ test("comparison selection uses the immutable event diff and fails closed when t
   }
 });
 
-test("the real comparison command completes all twenty pairs and retains separate first-pass and retry evidence", async () => {
-  const root = mkdtempSync(join(tmpdir(), "unit-comparison-"));
-  try {
-    mkdirSync(join(root, "scripts"));
-    for (const name of [
-      "ci-tests.ts",
-      "run-tests.ts",
-      "ci-unit-comparison.ts",
-      "ci-unit-timings.json",
-    ])
-      symlinkSync(join(import.meta.dir, name), join(root, "scripts", name));
-    writeFileSync(
-      join(root, "scripts/pages-film.test.ts"),
-      readFileSync(join(import.meta.dir, "pages-film.test.ts")),
-    );
-    for (const name of ["web", "server"])
-      symlinkSync(join(import.meta.dir, "..", name), join(root, name));
-    writeFileSync(
-      join(root, "scripts/example.test.ts"),
-      'import {expect,test} from "bun:test"; test("kept", () => expect(1).toBe(1));',
-    );
-    const child = Bun.spawn(
-      [process.execPath, "scripts/ci-unit-comparison.ts", "run", "1/4"],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          HERDR_CI_SELECTION: JSON.stringify({
-            unit: ["scripts/example.test.ts"],
-          }),
-          HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
-          GITHUB_STEP_SUMMARY: join(root, "summary.md"),
+test.each(["boundaries", "exhaustive"])(
+  "the real %s comparison completes all twenty pairs and retains separate first-pass and retry evidence",
+  async (scope) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-comparison-"));
+    try {
+      mkdirSync(join(root, "scripts"));
+      for (const name of [
+        "ci-tests.ts",
+        "run-tests.ts",
+        "ci-unit-comparison.ts",
+        "ci-unit-timings.json",
+      ])
+        symlinkSync(join(import.meta.dir, name), join(root, "scripts", name));
+      writeFileSync(
+        join(root, "scripts/pages-film.test.ts"),
+        readFileSync(join(import.meta.dir, "pages-film.test.ts")),
+      );
+      for (const name of ["web", "server"])
+        symlinkSync(join(import.meta.dir, "..", name), join(root, name));
+      writeFileSync(
+        join(root, "scripts/verification-process.test.ts"),
+        'import {expect,test} from "bun:test"; test("kept", () => expect(1).toBe(1));',
+      );
+      const unit = ["scripts/verification-process.test.ts"];
+      if (scope === "boundaries")
+        writeFileSync(
+          join(root, "scripts/unrelated.test.ts"),
+          'throw new Error("Unrelated unit escaped bounded selection");',
+        );
+      if (scope === "boundaries") unit.push("scripts/unrelated.test.ts");
+      else
+        for (const name of ["a", "b", "c", "d"]) {
+          const file = `scripts/ordinary-${name}.test.ts`;
+          unit.push(file);
+          writeFileSync(
+            join(root, file),
+            'import {expect,test} from "bun:test"; test("ordinary retained", () => expect(1).toBe(1));',
+          );
+        }
+      // Shard 1 owns two files. Re-sharding its already narrowed selection would
+      // silently discard one, even though serial and parallel inventories agree.
+      const expectedFiles =
+        scope === "boundaries"
+          ? ["scripts/verification-process.test.ts"]
+          : [
+              "scripts/ordinary-a.test.ts",
+              "scripts/verification-process.test.ts",
+            ];
+      const shard = scope === "boundaries" ? "all" : "1-of-4";
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "scripts/ci-unit-comparison.ts",
+          "run",
+          ...(scope === "boundaries"
+            ? ["boundaries"]
+            : ["1/4", "--exhaustive"]),
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            HERDR_CI_SELECTION: JSON.stringify({
+              unit,
+            }),
+            HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+            GITHUB_STEP_SUMMARY: join(root, "summary.md"),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
         },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const [code, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    expect(code, stderr + stdout).toBe(0);
-    const directory = join(root, ".agents/delivery");
-    const result = JSON.parse(
-      readFileSync(join(directory, "unit-comparison/unit-1-of-4.json"), "utf8"),
-    );
-    expect(result.files).toEqual(["scripts/example.test.ts"]);
-    expect(result.results).toHaveLength(20);
-    expect(
-      result.results.every((item: { cases: number }) => item.cases === 1),
-    ).toBe(true);
-    for (const mode of ["serial", "parallel"]) {
-      expect(
+      );
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(code, stderr + stdout).toBe(0);
+      const directory = join(root, ".agents/delivery");
+      const result = JSON.parse(
         readFileSync(
-          join(
-            directory,
-            `unit-comparison/unit-1-of-4-comparison-20-${mode}.log`,
-          ),
+          join(directory, `unit-comparison/unit-${shard}.json`),
           "utf8",
         ),
-      ).toContain(`--parallel=${mode === "serial" ? 1 : 4}`);
+      );
+      expect(result.files).toEqual(expectedFiles);
+      expect(result.wallSeconds).toBeGreaterThan(0);
+      expect(result.runnerSeconds).toBeGreaterThan(0);
+      expect(result.results).toHaveLength(20);
       expect(
-        readFileSync(
-          join(directory, `unit-1-of-4-comparison-20-${mode}.xml`),
-          "utf8",
+        result.results.every(
+          (item: { cases: number }) => item.cases === expectedFiles.length,
         ),
-      ).toContain('name="kept"');
-      expect(
-        JSON.parse(
+      ).toBe(true);
+      for (const mode of ["serial", "parallel"]) {
+        expect(
           readFileSync(
             join(
               directory,
-              `flakes-unit-1-of-4-1-${mode === "serial" ? 1 : 4}-${process.env.GITHUB_RUN_ATTEMPT || "local"}-comparison-20-${mode}.json`,
+              `unit-comparison/unit-${shard}-comparison-20-${mode}.log`,
             ),
             "utf8",
           ),
-        ),
-      ).toEqual({ files: ["scripts/example.test.ts"], flaky: [], retried: [] });
+        ).toContain(`--parallel=${mode === "serial" ? 1 : 4}`);
+        expect(
+          readFileSync(
+            join(directory, `unit-${shard}-comparison-20-${mode}.xml`),
+            "utf8",
+          ),
+        ).toContain('name="kept"');
+        expect(
+          JSON.parse(
+            readFileSync(
+              join(
+                directory,
+                `flakes-unit-${shard}-1-${mode === "serial" ? 1 : 4}-${process.env.GITHUB_RUN_ATTEMPT || "local"}-comparison-20-${mode}.json`,
+              ),
+              "utf8",
+            ),
+          ),
+        ).toEqual({ files: expectedFiles, flaky: [], retried: [] });
+      }
+      expect(readFileSync(join(root, "summary.md"), "utf8")).toContain(
+        "20 paired passes",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-    expect(readFileSync(join(root, "summary.md"), "utf8")).toContain(
-      "20 paired passes",
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}, 30000);
+  },
+  30000,
+);

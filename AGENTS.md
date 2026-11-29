@@ -120,6 +120,7 @@ Use the adapted `world-openspec-*` skills for OpenSpec work; see the
 - Test logic in units and components with fake server, process and Chrome ports. Keep only a few short, independent end-to-end journeys and a couple of native process sanity checks per boundary. Split long journeys at observable acceptance boundaries; a scenario that starts from a fresh fixture is its own test case. Preserve every scenario and negative control, and assert that each selected scenario actually completed.
 - Seal each case: a fresh temporary folder, OS-selected loopback ports, isolated registries, and the same pinned Chrome locally and in CI. An explicit `CHROME_BIN` must match the pin. Test services share discovery only through an explicit scratch `HERDR_WORLD_INSTANCE_REGISTRY_DIR`; environment defaults never opt a case into sharing.
 - For a fixed file, require twenty consecutive local pressure runs without retry and three green hosted runs. Report main/target versus branch files, cases, skips, `expect()` counts, every changed threshold (old → new and reason), and any acceptance evidence still pending.
+- Unit scheduling changes retain one ordinary run of every selected shard and twenty paired serial/parallel runs once over affected deterministic boundaries. Check merge history and size before heavy CI fan-out; keep exhaustive full-pool stress manual-only, outside blocking PR feedback, and report measured wall and runner time before another full run.
 
 ## Output bounds
 
