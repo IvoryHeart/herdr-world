@@ -199,14 +199,13 @@ test("only reserved domains, public/documentation addresses and explicit placeho
   expect(privacyRules(`example ${email}`)).toContain("email");
 });
 
-function repository(
-  run: (fixture: {
-    root: string;
-    git: (...args: string[]) => string;
-    commit: (content: string, path?: string) => string;
-    base: string;
-  }) => void,
-) {
+type RepositoryFixture = {
+  root: string;
+  git: (...args: string[]) => string;
+  commit: (content: string, path?: string) => string;
+  base: string;
+};
+function repository(run: (fixture: RepositoryFixture) => void) {
   const root = mkdtempSync(join(tmpdir(), "privacy-check-"));
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -240,6 +239,171 @@ function cli(root: string, args: string[]) {
     env: process.env,
   });
 }
+
+function integrateRoamgate(
+  { git, commit }: RepositoryFixture,
+  content = "Safe upstream file\n",
+) {
+  const message = [
+    "Upstream fixture",
+    "",
+    ...metadataCases.map(([, value]) => value),
+  ].join("\n");
+  git("checkout", "-q", "-b", "roamgate");
+  git("commit", "--allow-empty", "-qm", message);
+  const ancestor = git("rev-parse", "HEAD");
+  commit(content, "upstream.md");
+  git("commit", "--amend", "-qm", message);
+  const upstream = git("rev-parse", "HEAD");
+  git("checkout", "-q", "main");
+  commit(
+    `# Upstreams\n\n- Roamgate source: main after v0.0.1,\n  \`${upstream}\` following \`${ancestor}\`.\n`,
+    "UPSTREAM.md",
+  );
+  git("merge", "-q", "--no-ff", "--no-edit", upstream);
+  return { message, ancestor, upstream, head: git("rev-parse", "HEAD") };
+}
+
+test("recorded Roamgate ancestry exempts messages while identical World messages fail", () =>
+  repository((fixture) => {
+    const { root, git, base } = fixture;
+    const { message, head } = integrateRoamgate(fixture);
+    const refs = join(root, "refs");
+    const event = join(root, "event.json");
+    const inputs = (after: string) => {
+      writeFileSync(
+        refs,
+        `refs/heads/topic ${after} refs/heads/topic ${base}\n`,
+      );
+      writeFileSync(event, JSON.stringify({ before: base, after }));
+      return [
+        ["--range", base, after],
+        ["--pre-push", refs],
+        ["--event", event],
+      ];
+    };
+    expect(scanPrivacyRange(root, base, head)).toEqual([]);
+    for (const args of inputs(head)) expect(cli(root, args).status).toBe(0);
+
+    git("commit", "--allow-empty", "-qm", message);
+    const world = git("rev-parse", "HEAD");
+    expect(scanPrivacyRange(root, base, world)).toEqual(
+      metadataCases.map(([rule], index) => ({
+        file: "commit message",
+        line: index + 3,
+        rule,
+        commit: world,
+      })),
+    );
+    for (const args of inputs(world)) {
+      const result = cli(root, args);
+      expect(result.status).toBe(1);
+      for (const [rule, value] of metadataCases) {
+        expect(result.stderr).toContain(`privacy/${rule}`);
+        expect(result.stderr).not.toContain(value);
+      }
+    }
+  }));
+
+test("Roamgate file contents remain scanned even when removed before the candidate", () =>
+  repository((fixture) => {
+    const { root, base, commit } = fixture;
+    const { upstream } = integrateRoamgate(
+      fixture,
+      metadataCases.map(([, value]) => value).join("\n"),
+    );
+    const head = commit("Removed upstream fixture values\n", "upstream.md");
+    expect(scanPrivacyRange(root, base, head)).toEqual(
+      metadataCases.map(([rule], index) => ({
+        file: "upstream.md",
+        line: index + 1,
+        rule,
+        commit: upstream,
+      })),
+    );
+  }));
+
+test("Roamgate message approval never exempts identical PR titles or bodies", () =>
+  repository((fixture) => {
+    const { root, base } = fixture;
+    const { message, head } = integrateRoamgate(fixture);
+    const event = join(root, "event.json");
+    for (const field of ["title", "body"]) {
+      writeFileSync(
+        event,
+        JSON.stringify({
+          action: "edited",
+          pull_request: {
+            base: { sha: base },
+            head: { sha: head },
+            title: "Safe title",
+            body: "Safe body",
+            [field]: message,
+          },
+        }),
+      );
+      const result = cli(root, ["--event", event]);
+      expect(result.status).toBe(1);
+      for (const [rule, value] of metadataCases) {
+        expect(result.stderr).toContain(`privacy/${rule}`);
+        expect(result.stderr).not.toContain(value);
+      }
+      expect(result.stderr).not.toContain('"commit message"');
+    }
+  }));
+
+test("only the committed Roamgate record controls the message exemption", () =>
+  repository((fixture) => {
+    const { root, git, base } = fixture;
+    const { message, upstream, head } = integrateRoamgate(fixture);
+    git("commit", "--allow-empty", "-qm", message);
+    const world = git("rev-parse", "HEAD");
+    writeFileSync(
+      join(root, "UPSTREAM.md"),
+      `- Roamgate source: \`${world}\`\n`,
+    );
+    expect(
+      scanPrivacyRange(root, base, world).every((f) => f.commit === world),
+    ).toBe(true);
+    // A checkout of another revision must not control an explicit range either.
+    git("restore", "UPSTREAM.md");
+    git("checkout", "-q", "--detach", base);
+    expect(scanPrivacyRange(root, base, head)).toEqual([]);
+    expect(
+      scanPrivacyRange(root, base, upstream).some(
+        (f) => f.file === "commit message",
+      ),
+    ).toBe(true);
+  }));
+
+test("missing or non-integration Roamgate parents fail closed", () =>
+  repository((fixture) => {
+    const { root, base, commit } = fixture;
+    integrateRoamgate(fixture);
+    for (const source of ["f".repeat(40), base]) {
+      const head = commit(`- Roamgate source: \`${source}\`\n`, "UPSTREAM.md");
+      expect(() => scanPrivacyRange(root, base, head)).toThrow();
+      const result = cli(root, ["--range", base, head]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("could not scan all requested commits");
+    }
+  }));
+
+test("merging later Roamgate history does not advance the frozen message exemption", () =>
+  repository((fixture) => {
+    const { root, git, base } = fixture;
+    const { message } = integrateRoamgate(fixture);
+    git("checkout", "-q", "roamgate");
+    git("commit", "--allow-empty", "-qm", message);
+    const later = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    git("merge", "-q", "--no-ff", "--no-edit", later);
+    const findings = scanPrivacyRange(root, base, "HEAD");
+    expect(findings.map((finding) => finding.rule)).toEqual(
+      metadataCases.map(([rule]) => rule),
+    );
+    expect(findings.every((finding) => finding.commit === later)).toBe(true);
+  }));
 
 const publicGitHubEmails = [
   ["support", "github.com"].join("@"),
@@ -821,6 +985,51 @@ test("reviewed Knip copyright address is allowed only in the root generated lice
         expect.objectContaining({ file: "DEPENDENCY_LICENSES.md", rule }),
       );
   }));
+
+const roamgateCopyrightEmails = [
+  ["eliverlara", "gmail.com"].join("@"),
+  ["development", "svengreb.de"].join("@"),
+];
+for (const [index, address] of roamgateCopyrightEmails.entries()) {
+  test(`reviewed Roamgate package attribution ${index} retains value and file boundaries`, () =>
+    repository(({ root, git, base, commit }) => {
+      const copyright = `Copyright (c) Example package author <${address}>\n`;
+      const licensed = commit(copyright, "DEPENDENCY_LICENSES.md");
+      expect(scanPrivacyRange(root, base, licensed)).toEqual([]);
+      expect(scanPrivacyText(copyright, "PR body").map((f) => f.rule)).toEqual([
+        "email",
+      ]);
+      mkdirSync(join(root, "nested"));
+      let previous = licensed;
+      for (const file of [
+        "report.md",
+        "DEPENDENCY_NOTICES.md",
+        "nested/DEPENDENCY_LICENSES.md",
+      ]) {
+        const outside = commit(copyright, file);
+        expect(scanPrivacyRange(root, previous, outside)).toContainEqual(
+          expect.objectContaining({ file, rule: "email" }),
+        );
+        previous = outside;
+      }
+      const mixed = commit(
+        copyright.trimEnd() + ` ${email}\n${home}\n${login}\n`,
+        "DEPENDENCY_LICENSES.md",
+      );
+      expect(
+        scanPrivacyRange(root, previous, mixed).map((f) => f.rule),
+      ).toEqual(["email", "home-path", "login-token"]);
+      git("commit", "--allow-empty", "-qm", copyright);
+      const world = git("rev-parse", "HEAD");
+      expect(scanPrivacyRange(root, mixed, world)).toContainEqual(
+        expect.objectContaining({
+          file: "commit message",
+          rule: "email",
+          commit: world,
+        }),
+      );
+    }));
+}
 
 test("main pushes cannot approve newly added attribution addresses", () =>
   repository(({ root, git, commit }) => {

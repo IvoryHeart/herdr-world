@@ -460,6 +460,15 @@ privacy step scans that body (or the existing PR's description) and the existing
 PR title; description policy runs in CI, and `check:pr-body` remains the explicit
 check before opening the PR.
 
+Privacy scans every introduced commit's file additions, including Roamgate files
+and values removed later in the branch, and all World commit messages and PR
+metadata. The owner-approved Roamgate message policy derives upstream history
+from the frozen source in the candidate's committed `UPSTREAM.md`, verified as
+an integration merge's second parent. Only messages reachable from that source
+are skipped; identical text in a World commit still fails. Generated dependency
+licences reuse only main's published email values and explicitly reviewed values
+from `scripts/privacy-allowlist.ts`; other values remain findings.
+
 The runner creates HOME and every XDG directory before launching Bun (a preload
 cannot change Bun's cached home), removes inherited runtime/account settings and
 builds a PATH from system tools plus the selected toolchain. Installed Herdr,

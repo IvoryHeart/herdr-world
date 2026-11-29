@@ -261,7 +261,34 @@ function parentAdditions(cwd: string, parent: string, commit: string) {
   );
 }
 
-/** Scan full messages and additions absent from every parent of each introduced commit.
+/** Owner-approved #1017: upstream owns messages reachable from its frozen source.
+ * Read the candidate's committed record, never a moving remote or working file.
+ * Require a real integration second parent before trusting its ancestry. */
+function roamgateHistory(cwd: string, head: string): Set<string> {
+  if (!git(cwd, ["ls-tree", head, "--", "UPSTREAM.md"]).trim())
+    return new Set();
+  const record = git(cwd, ["show", `${head}:UPSTREAM.md`]);
+  const source = record.match(
+    /^- Roamgate source:[^\n]*(?:\n[ \t]+[^\n]*)*/m,
+  )?.[0];
+  if (!source) return new Set();
+  const parent = source.match(/`([0-9a-f]{40})`/)?.[1];
+  if (!parent) throw new Error("Invalid frozen Roamgate source");
+  const upstream = commitId(cwd, parent);
+  const integrated = git(cwd, [
+    "rev-list",
+    "--min-parents=2",
+    "--parents",
+    `${upstream}..${head}`,
+  ])
+    .split("\n")
+    .some((line) => line.split(" ")[2] === upstream);
+  if (!integrated)
+    throw new Error("Roamgate source is not an integration parent");
+  return new Set(git(cwd, ["rev-list", upstream]).trim().split("\n"));
+}
+
+/** Scan World messages and additions absent from every parent of each introduced commit.
  * A net tree diff would miss a leak deleted later in the very same push. */
 export function scanPrivacyRange(
   cwd: string,
@@ -296,13 +323,15 @@ export function scanPrivacyRange(
     ...publishedAttribution(cwd, attributionBase),
     ...reviewedAttributionEmails,
   ]);
+  const upstreamMessages = roamgateHistory(cwd, after);
   for (const commit of commits) {
-    for (const finding of scanPrivacyText(
-      git(cwd, ["show", "--no-patch", "--format=%B", commit]),
-      "commit message",
-      dependabot,
-    ))
-      findings.push({ ...finding, commit });
+    if (!upstreamMessages.has(commit))
+      for (const finding of scanPrivacyText(
+        git(cwd, ["show", "--no-patch", "--format=%B", commit]),
+        "commit message",
+        dependabot,
+      ))
+        findings.push({ ...finding, commit });
     const parents = git(cwd, ["rev-list", "--parents", "-n", "1", commit])
       .trim()
       .split(" ")

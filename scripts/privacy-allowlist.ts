@@ -10,9 +10,12 @@ export const dependabotMetadataEmails = new Set([
   ["49699333+dependabot[bot]", "users.noreply.github.com"].join("@"),
 ]);
 // Owner-approved #1325: preserve get-tsconfig/resolve-pkg-maps' MIT copyright.
-// This exact address is allowed only in publishedAttributionFile, never elsewhere.
+// Owner-confirmed #1017 package copyright addresses use the same value policy.
+// These exact addresses are allowed only in publishedAttributionFile, never elsewhere.
 export const reviewedAttributionEmails = new Set([
   ["hiroki.osame", "gmail.com"].join("@"),
+  ["eliverlara", "gmail.com"].join("@"),
+  ["development", "svengreb.de"].join("@"),
 ]);
 export const reservedEmailDomain =
   /^(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test|localhost)$/i;

@@ -135,6 +135,15 @@ adaptations and unchanged current main asset limits. The frozen Roamgate source
 and deliberate exclusions remain unchanged. Ranger sends and task creation share
 a plain-HTTP-safe request ID helper while preserving retry deduplication.
 
+The owner-approved 29 November 2026 privacy policy leaves Roamgate responsible
+for commit messages in its recorded source ancestry. The guard derives that
+ancestry from this committed source record and verifies the integration's second
+parent; it skips only those messages. World commit messages, all introduced file
+content (including Roamgate files), and PR metadata remain scanned. Generated
+licence attribution retains main's existing value-scoped policy.
+The owner's two confirmed package copyright addresses join its exact reviewed
+values; other addresses and all other privacy rules remain covered.
+
 World's top app bar, Town entry, memory-only drafts, bounded History window,
 connection-qualified image/RPC access, React diagnostic patch, packaging and release
 identity remain. The existing mobile navigation and browser
