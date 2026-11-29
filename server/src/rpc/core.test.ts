@@ -143,7 +143,7 @@ describe("world.core.* answers only the core connection it names", () => {
   });
 
   test("a saved generic core profile delivers its role and brief through native send", async () => {
-    const w = await world({ runStatus: "idle" });
+    const w = await world({ runStatus: "idle", runForeground: "pi" });
     const result = await call(
       w,
       "world.core.launch",
@@ -174,6 +174,7 @@ describe("world.core.* answers only the core connection it names", () => {
       expect.objectContaining({
         input:
           "Review carefully\n\nUse these skills when they apply: code-review.\n\nCheck the tests",
+        foreground: "pi",
       }),
     ]);
   });
@@ -299,7 +300,7 @@ describe("world.core.* answers only the core connection it names", () => {
       for (let n = 1; n < ordinal; n++) w.fake.create();
       const lead = w.fake.create({ name: "lead" });
       w.fake.create({ parent: lead, die_with_parent: true, name: "helper" });
-      await w.settle();
+      await w.synchronize();
       const result = await call(w, "world.core.kill_plan", {
         connection_id: "box",
         connection_generation: w.lease().generation,
@@ -325,7 +326,7 @@ test("world.core.move re-keys the moved desk's Board colour and pin, then lets i
       resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
     },
   );
-  await w.settle();
+  await w.synchronize();
   const lease = w.lease();
   const [{ workspaces = [] }, { panes = [] }] = await Promise.all([
     lease.runtime.operations.listWorkspaces(),

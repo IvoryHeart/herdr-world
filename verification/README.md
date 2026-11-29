@@ -54,6 +54,11 @@ Q57 models runtime moves in both directions against source changes, dropped or
 reconnected hosts and lost replies, and replays them through the real controller;
 the model found two faults, fixed and kept as witnesses
 ([audit](contracts/agent-move-audit.md)).
+The `world-write-path` area models World's one publication and its commands
+(room rename first): one revision for every published value, the per-host epoch
+fence, compare-and-set, settling only on a read after the acknowledgement, and
+browser replicas that hold pending values
+([contract](contracts/world-write-path.md)).
 
 The audit also found a **real counterexample**: Q55's stale tap owner can publish
 after its ownership check was superseded (#1086). The repaired canonical case requires
@@ -165,21 +170,38 @@ pre-push uses the same complete-PR classification for non-browser units only;
 browser suites and behavioral verification run in CI. The explicit local
 `check:delivery` always runs the complete `verification:gate`.
 
-CI partitions all accepted models across three runners by measured work
-(`scripts/verification-timings.json`), retaining the same model inventory and bounds. Every model still runs
+CI preserves every accepted model's immutable part identity (`scripts/ci-model-plan.ts`)
+within four runner jobs. IDE lifecycle has four parts (replay and three exhaustive
+groups); core runtime has three (replay and two fault-control groups). Space admission overlaps
+independent exhaustive verification and simulation. Every model still runs
 its maintained bounds, replay and sensitivity checks. Partial `ci-shard` artifacts
 are not canonical evidence. The final aggregate requires all groups and every
 model exactly once, current source/revision and matching tool identities, plus
 successful enforced accounting for each group. On a rerun it selects each newest
 group attempt; missing, incomplete, duplicate, foreign or mismatched evidence
 fails. Only that aggregate publishes canonical success; late cancellation
-invalidates publication. The diagnostic, OOM and cancellation controls remain
+invalidates publication. The diagnostic control runs once on runner 1 for full
+validation or changed verification tooling; OOM and cancellation controls remain
 mandatory on every group runner. Local canonical commands remain unfiltered.
 
-Each Linux CI group executes in an isolated cgroup with hard 4 GiB memory,
-zero swap and two CPUs of quota. The explicit local `verification:resources`
-command retains one such envelope; ordinary local canonical execution is unchanged.
-The CI aggregate preserves all three per-runner accounting records rather than
+Each Linux model CI group executes in an isolated cgroup with hard 4 GiB memory,
+zero swap and four CPUs of quota (`tools/quint/model-resources.json`), with four
+TLC workers (`tools/quint/tlc-ci.json`). The owner approved this model-only CPU
+change on 2026-11-26. Four model parts cannot all assume that full memory budget
+at once: `scripts/ci-model-plan.ts` packs by peak memory × time, then balances
+predicted pool completion across runners. Reservations retain 25% headroom,
+64 MiB rounding and 256 MiB group overhead. A completed part frees only its own
+reservation; the next part starts while the running sum fits. Failure or
+cancellation stops admission and drains started parts. Runner 1 retains the
+measured diagnostic allowance; recorded serial totals alone do not predict this
+schedule.
+The estimate excludes runner setup and must be confirmed with actual timings.
+Exhaustive cache-subset packing checks and real-pool admission/failure tests guard that
+boundary. Hosted resource receipts are still required: recorded peaks are
+estimates, and a passing unconstrained local canonical gate does not establish CI
+group memory fit. The explicit local `verification:resources` command retains
+its original two-CPU envelope (`resources.json`) and one TLC worker; ordinary local canonical execution is unchanged.
+The CI aggregate preserves every per-runner accounting record rather than
 claiming a single global peak across separate machines. The payload subtree's `memory.peak`, enforced
 limits and OOM events are retained, bound to the canonical manifest. An actual
 64 MiB over-budget control must be OOM-killed and an actual cancellation control
@@ -188,7 +210,7 @@ The service delegates sibling `payload` and `supervisor` cgroups. The hard memor
 limit, zero swap and measured peak cover the payload and all its descendants;
 the supervisor sits outside that memory envelope so payload-wide OOM kills
 cannot destroy its exit notification or accounting. Both siblings share the
-service's two-CPU quota. The live OOM regression checks their separate membership,
+service's CPU quota. The live OOM regression checks their separate membership,
 requires a real OOM kill and retains accounting after the whole payload dies.
 `bun run verification:resources` exercises this through a local systemd user manager;
 CI uses `--system` and its existing passwordless sudo. Missing cgroup accounting or
@@ -206,10 +228,16 @@ be recreated through `verification:setup`; production code does not depend on Qu
 ## Content-matched CI evidence
 
 Applicable PR model groups may reuse a complete passing result with the exact
-model/adapter/production import closure, tool/lock/workflow and seed hash. Main,
+model/adapter/production import closure, tool/lock and seed hash. Unrelated
+models and workflows do not enter that model's key. Main,
 nightly and release executions remain fresh; model inventories, bounds, witnesses,
-mutations and replay are unchanged. The shared runner's adapter imports widen
-the closure conservatively. Cache misses and invalid evidence execute the entire
+mutations and replay are unchanged. Shared runner/helper code stays in every
+applicable closure; runtime dispatch selects only the relevant adapter branches.
+Quint module imports and transitive production dependencies enter the closure;
+unresolved imports refuse reuse. Only passing main-push jobs save reusable
+evidence, under main's cache scope. PRs validate restored evidence before
+installing model tools. IDE/core partial evidence must contain every expected
+part and match source/tools before combination. Cache misses and invalid evidence execute the entire
 group. Original manifests and enforced resource records are retained, and the
 aggregate records each group's `ran` or `reused` mode, hash and origin revision/run
 while binding the current complete source inventory. Reused evidence never claims
@@ -258,9 +286,9 @@ race in which Quint tried to launch a second server on the occupied port. Its
 downloaded logs identified that failure; delayed-readiness and failed-readiness
 regressions preserve the corrected startup and cleanup boundary.
 
-The IDE lifecycle case reuses one worker-owned compiler daemon for its positive
+The IDE lifecycle case reuses a compiler daemon per control worker for its positive
 TLC explorations and eight fault controls, avoiding repeated cold compiler startup
-under CI's two-CPU quota. Each command retains its private temporary directory and
+within each selected model part. Each command retains its private temporary directory and
 240-second deadline; the worker retains its 15-minute deadline, cancellation and
 owned-process cleanup. Model bounds, sampled replay and required controls are unchanged.
 
@@ -357,3 +385,12 @@ whole bounded graph; three seeds replay through the production browser
 violate safety and diverge and four production faults must be rejected by a
 valid trace. Core's missing compare-and-set (upstream Q7) is the declared
 residual. Coverage stays pending independent review and real-device step B.
+
+### Combined CI model admission
+
+The four CI groups retain 27 immutable parts, including three disjoint core
+control partitions. `scripts/ci-model-plan.test.ts` exhausts cache-subset
+admission with the original padded memory reservations. `scripts/verification-pool.test.ts`
+checks weighted admission, failure and cancellation; `scripts/ci-model-groups.test.ts`
+connects it to the production group runner. Part splitting changes no model bound,
+fault or source owner. Any such adapter change still requires the complete gate.

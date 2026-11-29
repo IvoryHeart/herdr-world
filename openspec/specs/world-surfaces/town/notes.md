@@ -31,7 +31,7 @@
 - `web/src/world/town/town.settings.tsx`
 - `web/src/world/town/townQuietWork.ts`
 - `web/src/world/town/useTownQuiet.ts`
-- `web/src/world/town/townRendererActors.ts`
+- `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
 - `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
 - `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`
 - Bin and bus: `web/src/world/town/TownBusLayer.tsx` (the next trip's route report, the bus's speed and distance plate), `web/src/world/town/townBus.ts` (`townTourRouteM`, `townBusSign`, metres per pixel; `townBinStopOf`/`townBinStopAt`, the drop stop as a building corner), `web/src/world/town/townBinDrop.ts` and `TownCanvas.tsx` (the stop a drag was dropped on, kept as the bin entry's `stop` in `shared/bin.ts`), `web/src/world/town/townBusDrive.ts` (`townBusTimeline`, `townBusLeft`), `web/src/world/bin/binStore.ts` (`binBusClock`, the countdown labels); tests `townBus.test.ts`, `townBusCountdown.dom.test.ts`, `web/src/world/bin/binStore.test.ts`
@@ -39,7 +39,7 @@
 
 **Tests:**
 
-- `web/src/world/town/TownCanvas.test.ts`, `web/src/world/town/TownCanvas.fold.test.ts`
+- `web/src/world/town/TownCanvas.test.ts`, `web/src/world/town/TownCanvas.fold.test.ts`; `web/src/world/testing/townRenderSurface.test.ts` (native submission, coalescing and disposal); `web/src/world/testing/testClock.test.ts` (timer/task/frame ordering).; `web/src/world/testing/installLightTownRenderer.ts`, `lightTownRenderer.ts`, `lightTownRenderer.test.ts` and `web/src/world/town/townRendererPort.ts`: behaviour-only renderer port, real camera/actors/DOM authority, no pixels or ambient ticker; native rendering suites retain Pixi.; `web/src/world/testing/captureReadinessBrowser.ts`: capture fences include camera/topology/roof settling; stale receipts are discarded.
 - `web/src/world/town/townLayout.test.ts`; places: `web/src/world/town/townPlaces.test.ts`, `web/src/world/town/townPlaces.browser.ts` (TownCanvas `places` cases); town center ring: `web/src/world/town/townCenterBuildings.dom.test.ts`
 - `web/src/world/town/townReceptionFilter.test.ts`
 - `web/src/world/town/townQuietWork.test.ts`; plaques and top-row taps: `web/src/world/town/townRoomPlates.browser.ts` (TownCanvas `plates` cases)
@@ -60,6 +60,11 @@
 
 ## Usage reference
 
+- Capture readiness stays pending during camera flights/glides, camera changes,
+  topology transitions and roof motion. Ambient actors and weather do not hold
+  readiness. The acknowledged draw owns the fence; a prior scene cannot certify
+  a screenshot taken during a later camera move.
+
 - **Town** is the default view (`/town`); the root URL opens it too.
   Each host is a building, each workspace a room, each tab a team table and each
   pane a seat. Rooms resize as tabs open and close; expanded rooms stay expanded
@@ -78,7 +83,8 @@
     and every desk, agent and action stays on its own runtime's connection.
     **Settings → This World → Group runtimes → One per runtime** gives each
     runtime its own building again (**One per machine** is the default); the
-    same setting groups World's navigator and Desk (`web/src/world/runtimeGrouping.ts`).
+    setting changes only Town's buildings: hosts stay machines in the navigator,
+    Desk, Board and the Hosts control (`shared/hostGrouping.ts`).
     Two Herdr TUI connections to the same socket (the startup default and a
     saved profile) show its rooms once, through the writable one.
   - The Town board counts the whole town, every building, in four one-word
@@ -967,6 +973,12 @@
 
 The overlay's initial 3D translation establishes its compositor layer before
 input moves it. The motion-only raster hint is removed at rest so text can
-rerasterize at the settled zoom. Frame acceptance records explicit gesture
-boundaries and still refuses presented missing content; two-CPU runs expose the
-first-pan promotion race without changing the assertions.
+rerasterize at the settled zoom. The frame budget
+(`web/src/world/town/TownFrameBudget.browser.test.ts`) records explicit gesture
+boundaries and counts each shown frame once, by its presentation time: Chrome
+reports some frames twice, adding a FORKED or STATE_PRESENTED_PARTIAL reporter
+for a main frame shown in them. When raster falls behind on two starved cores,
+the moving layer can show a frame before a tile it uncovered is drawn (#1384),
+so at most 1 in 20 shown frames per pan or zoom may have such a tile.
+Re-rasterizing the overlay while it moves, the pre-#1318 patchy drawing, fails
+the raster budget instead.

@@ -8,6 +8,18 @@
 
 **Code:**
 
+- `server/src/herdr-core/topology.ts`, `server/src/herdr-core/topology.test.ts`,
+  `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection)
+- `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
+  `server/src/herdr-core/client.ts` (observation, document events and framed RPC)
+- `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
+  (launch placement)
+- `server/src/herdr-core/layout.ts`, `server/src/storage/core-topology.ts`,
+  `server/src/storage/catalog.ts` (legacy layout and migration metadata)
+- `server/src/herdr-core/delivery.ts`, `server/src/herdr-core/delivery.test.ts`
+- `server/src/herdr-core/native-send.test.ts`
+- `server/src/herdr-core/recipient.ts`
+
 - `server/src/herdr-core/host-runtime.ts`
 - `server/src/herdr-core/host-runtime.test.ts`
 - `server/src/herdr-core/town-move.ts`
@@ -28,10 +40,18 @@
 - `server/src/world/agent-rehome.ts`
 - `server/src/rpc/agent-move.ts`
 - `shared/agentMove.ts`
+- `web/src/world/town/townRuntimeMove.ts` (handoff request and its toast outcome)
+- `web/src/world/moveBoardRefuses.ts` (`?moveBoardRefuses=1` testing switch)
 - `server/src/herdr-core/shared-state.ts` (`waitsWithoutResult`: started-harness readiness)
 - `server/src/herdr-core/harness-start.test.ts`
 - `server/src/herdr-core/testing/capture-harness-start.ts`
 - `server/src/herdr-core/testing/recorded/core-0.1.21-harness-start.json`
+- `server/src/herdr-core/core.live.test.ts` (native status in the unified read model)
+- `server/src/herdr-core/harnesses.live.test.ts` (ready, blocked and completed reports)
+- `scripts/herdr-core-smoke.ts` (checksum-verified newest-release live suites)
+- `scripts/release-walk/contract.py`, `scripts/release-walk/assets.py` (pinned
+  release-walk core download and receipt version)
+- `scripts/check-homebrew-runtime.rb` (Homebrew install acceptance fixture)
 - `server/src/herdr-core/`
 
 **Pitfalls:**
@@ -124,13 +144,46 @@ no control for it. Platform and harness limits apply across the table.
   A newer TUI using a supported protocol can connect; it is outside this verified
   version range. Upgrade World for an unsupported protocol. Never downgrade a
   live server to make it connect.
-- **herdr-core:** **0.1.21** is the verified baseline. There is no version pin
-  or read-only certification gate: older and newer releases can connect when
+- **herdr-core:** **0.1.22** is the verified baseline, also checked against
+  **0.1.21**. There is no version pin or read-only certification gate: older
+  and newer releases can connect when
   they provide the required methods and features. A missing feature is refused
   with a reason. Before 0.1.21, attaching an observer can move a terminal to
   core's headless size; World reports the move. The daily and manual
   [release smoke](../../../docs/development.md#herdr-core-release-smoke) checks newer
   releases for drift without changing your installed runtime.
+  Release-walk acceptance pins **0.1.22** for repeatable runtime downloads and
+  receipts; install previews and fake release fixtures use the same baseline.
+
+### Shared Herdr app layout: approved design, implementation pending
+
+The [shared-layout design](app-layout-design.md) records the owner's 2026-11-27
+decision: World is a peer of the desktop app. It supersedes M1/M2's independent
+core room arrangement. The active
+[placement change](../../changes/core-app-placement-contract/proposal.md)
+tracks three PRs: this design, then observation, then writes/migration. This PR
+changes no runtime behavior; the room/move descriptions below still describe
+the existing implementation until those follow-on PRs land.
+
+The machine-local `herdr-app` document supplies spaces, names, tabs and pane
+membership. Its exact schema comes from
+[`mirror::Document`](https://github.com/herdrdev/herdr-app/blob/1180a5cec3b8bd4dfebf4a9b217ab8cb59a96ffa/src/mirror.rs)
+and [`layout::Node`](https://github.com/herdrdev/herdr-app/blob/1180a5cec3b8bd4dfebf4a9b217ab8cb59a96ffa/src/layout.rs),
+not labels. `herdr.space`/`herdr.tab` are adoption hints for terminals without a
+pane; the app creates missing IDs. `where` is an output caption only, never a
+room-name input. The installed `herdr-app --skill` was unavailable; its
+[pinned skill source](https://github.com/herdrdev/herdr-app/blob/1180a5cec3b8bd4dfebf4a9b217ab8cb59a96ffa/src/SKILL.md)
+and implementation were checked instead. The design cites adoption, naming,
+versioned document RPC and event sources separately.
+
+Without a document, the owner's Android observation establishes one group per
+working folder, named after that folder, including separate crew worktrees.
+Parentage does not nest those groups. The dispatcher needs no change. The write
+step will publish the requested **Crew** space and adopt its desks with
+`keep:true`; existing document placement always wins over migration candidates.
+Q8 remains open for real desktop/phone rendering and before/after Town, Board
+and phone evidence. Label readback alone cannot close it. No phone screenshots
+or runtime acceptance are claimed by this design-only PR.
 
 ### Runtime limits
 
@@ -140,7 +193,7 @@ no control for it. Platform and harness limits apply across the table.
   World can install core on local Windows x64; Windows SSH setup is manual.
   Windows hosts support terminals and native runtime controls, but not the
   Unix-based file, Git, worktree, transcript-history or usage tools.
-- **Core releases:** unreleased changes after **0.1.21** wait for the next
+- **Core releases:** unreleased changes after **0.1.22** wait for the next
   core release. Released versions retain read-write support; the smoke flags
   drift. The [protocol questions](spec.md#upstream-questions-q1q11)
   record the remaining upstream boundaries.
@@ -195,7 +248,13 @@ no control for it. Platform and harness limits apply across the table.
   Codex keeps one conversation open at a time, so a Codex agent closes first
   and then resumes in the new room; if it doesn't start there it resumes back
   in its own room, and if that fails too the message says which `codex
-  resume` command continues it. A Claude copy that reports a new
+  resume` command continues it. If the Codex agent starts there but the
+  Board refuses its desk, the original has already closed: the toast says it
+  moved and that its desk details stayed behind (colour, pin and links stay
+  on the old desk). Testing switch: open World with `?moveBoardRefuses=1`
+  (the page drops it at once; it lasts until a reload, `=0` turns it off) and
+  every move to another runtime asks the service to refuse its desk rehome
+  (`web/src/world/moveBoardRefuses.ts`). A Claude copy that reports a new
   conversation instead of its own is closed and the move goes the same way.
   Two connections that reach the same Herdr are one runtime: Move to…
   doesn't offer the other's rooms as another runtime, and a move between them
@@ -352,3 +411,7 @@ with source creation/merge dates and current session-qualified links for agent
 attribution. Missing sources never imply zero. Reads refuse unqualified pane/room
 filters, unsupported windows and arbitrary paths. `usage --fixture` runs a
 synthetic example offline, including an owner wait and a usage limit.
+
+## Foreground admission
+
+See [Foreground admission](../ask-answer-delivery/notes.md#foreground-admission) for agent input checks, restarts and wrapper scripts.

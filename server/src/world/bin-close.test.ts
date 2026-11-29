@@ -82,7 +82,8 @@ function fakeHerdr(connectionId: string, panes: Pane[]) {
             if (method === "pane.close" || method === "workspace.close")
               host.beforeClose?.();
             beforeSend?.();
-            if (host.replyDelay) await Bun.sleep(host.replyDelay);
+            if (host.replyDelay)
+              await new Promise((resolve) => setImmediate(resolve));
             if (method === "pane.list") {
               host.lists += 1;
               if (host.lists === host.failReadAt)

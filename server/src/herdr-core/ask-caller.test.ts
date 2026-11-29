@@ -164,7 +164,7 @@ describe("a caller inside a herdr-core terminal (§4.10)", () => {
       argv: ["claude"],
       cwd: "/tmp/example",
     });
-    await w.settle();
+    await w.synchronize();
     expect(
       (
         await identifyCaller(
@@ -475,7 +475,7 @@ describe("a core asker's recipient (M5)", () => {
     ).toBe(false);
   });
 
-  test("a restarted program with identical native fields cannot inherit an ask", async () => {
+  test("a restarted agent can receive its terminal's saved answer", async () => {
     const w = await world();
     const { address, actor, recipients } = await asker(w, 55001);
     const recipient = (await recipients.capture(actor))!;
@@ -494,9 +494,9 @@ describe("a core asker's recipient (M5)", () => {
         }) + "\n",
       ),
     );
-    await w.settle();
+    await w.synchronize();
     expect(await recipients.resolve(recipient)).toMatchObject({
-      state: "unconfirmed",
+      state: "attached",
     });
     const rows = await w.rows();
     expect(
@@ -510,16 +510,16 @@ describe("a core asker's recipient (M5)", () => {
       const { address, actor, recipients } = await asker(w, 46_001);
       const recipient = (await recipients.capture(actor))!;
       w.fake.replaceWithShell(address, { reusePid });
-      await w.settle();
+      await w.synchronize();
       expect(await recipients.resolve(recipient)).toEqual({
         state: "unconfirmed",
-        reason: "The asking program changed; answer not sent, use ask get",
+        reason: expect.stringContaining("it's a shell now"),
       });
       // The replacement cannot speak as the asker either.
       expect(
         await recipients.authorize(
           { kind: "agent", actor: { ...actor, label: "x" } },
-          { recipient, owner_only: false } as never,
+          { actor, recipient, owner_only: false } as never,
         ),
       ).toBe("refused");
       await w.dispose();
@@ -546,7 +546,7 @@ describe("a core asker's recipient (M5)", () => {
       }),
     ).toMatchObject({ state: "unconfirmed" });
     w.fake.finish(address);
-    await w.settle();
+    await w.synchronize();
     expect(await recipients.resolve(recipient)).toEqual({
       state: "ended",
       reason: "The original terminal ended; use ask get",
@@ -589,7 +589,7 @@ describe("a core asker's recipient (M5)", () => {
         },
       )
     ).actor;
-    const ask = { recipient, owner_only: false } as never;
+    const ask = { actor, recipient, owner_only: false } as never;
     expect(
       await recipients.authorize({ kind: "agent", actor: peer }, ask),
     ).toBe("allowed");

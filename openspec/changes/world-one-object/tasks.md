@@ -2,15 +2,8 @@
 
 - [x] 1.1 Proposal, design, [sources](sources.md), [audit](audit.md) and the
   `world-model` spec delta.
-- [x] 1.2 Design-stage Quint model [`write-path.qnt`](write-path.qnt), with the
-  tooling locked by `bun run verification:setup`
-  (`Q=tools/quint/node_modules/@informalsystems/quint/dist/src/cli.js`):
-  - `node $Q test write-path.qnt`: 6 scenarios pass.
-  - `node $Q run write-path.qnt --invariant safety --max-samples 200000 --max-steps 30 --seed 7 --backend=rust`:
-    no violation.
-  - Control: with `FENCED = false` the same run finds a violation and
-    `lateReadIsDiscardedTest` fails; settling a command without naming its
-    revision fails `noFlashBack` and `observedHoldsUntilAdoptedTest`.
+- [x] 1.2 Design-stage Quint model of the write path, now maintained as
+  [`quint/world-write-path.qnt`](../../../quint/world-write-path.qnt) (task 4.3).
 
 Each later step is one PR of about 300 changed lines, excluding tests. Each leaves
 `main` working and moves at least one fact fully onto the World path: derived on the
@@ -21,48 +14,45 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 2. Grouping
 
-- [ ] 2.1 Run the host-group derivation (`worldHostGroups`, `hostGroupOf`,
+- [x] 2.1 Run the host-group derivation (`worldHostGroups`, `hostGroupOf`,
   `runtimeGroupKey` from `web/src/worldHosts.ts`, moved to `shared/`) on the service
   from the `ui.runtimeGrouping` setting. `world.snapshot` carries the groups and each
   host's group under the World revision.
-- [ ] 2.2 Town buildings, the hosts control, Desk, the navigator, Board and CLI `ls`
+- [x] 2.2 Town buildings, the hosts control, Desk, the navigator, Board and CLI `ls`
   read the published groups. Delete Town's own grouping
   (`web/src/world/town/townBuildings.ts`) and the `?townBuildings=` override; the hosts
   control follows the setting. A grouping change gets a history entry. Add the
   cross-view test with grouping as its first fact.
-
-## 3. Colour and look
-
-Needs the agent and place records of `world-agent-identity` (tasks 3, 6, 7.2 and 7.3).
-
-- [ ] 3.1 The shared colour and look resolver (`world-agent-identity` task 8.1) runs on
-  the service. `world.snapshot` carries each agent's, place's and room's resolved
-  colour and look.
-- [ ] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
-  Delete Board's own resolution and colour target building
-  (`web/src/world/BoardView.tsx`), Town's look rule
-  (`web/src/world/town/townAppearance.ts`), `web/src/world/apartments/residentLook.ts`
-  and the copy in `server/src/features/apartments/service.ts`. Pickers write through
-  `agent.set` and the place equivalent (task 8.2 of `world-agent-identity`), with
-  history.
+  Delivered: `shared/hostGrouping.ts` derives `host_grouping` (groups in World's host
+  order, endpoint anchors and the view Town shows) in every `world.snapshot` reply;
+  nothing about it is stored. `townBuildings.ts` keeps only the rendering adapter.
+  An explicit change is a `world.command` on the setting, recorded in
+  `ledger_changes`; regrouping from topology records nothing. The cross-view test is
+  `server/src/world/world-cross-view.test.ts`.
 
 ## 4. Commands, fences and room names
 
-- [ ] 4.1 Command records on the service: command ID, entity, field, expected value,
+- [x] 4.1 Command records on the service: command ID, entity, field, expected value,
   states (`accepted`, `stored`, `sent`, `observed`, `refused`, `failed`, `uncertain`),
   history entries in `ledger_changes` for every actor, and the commands in progress in
   `world.snapshot`.
-- [ ] 4.2 The per-host epoch fence in `server/src/world/snapshot.ts`: an
+- [x] 4.2 The per-host epoch fence in `server/src/world/snapshot.ts`: an
   acknowledgement or source event moves the epoch on; a read is applied only if it
   started after the newest applied read and in the current epoch.
-- [ ] 4.3 Move `write-path.qnt` into `quint/` with an adapter over 4.1 and 4.2, a
-  coverage entry and the full verification gate.
-- [ ] 4.4 The browser replica's pending values, shared by every view in the browser.
-- [ ] 4.5 Room names: one rename command for Herdr and core rooms. Town, Board, the
+- [x] 4.3 Move `write-path.qnt` into `quint/` with an adapter over 4.1 and 4.2, a
+  coverage entry and the full verification gate
+  ([contract](../../../verification/contracts/world-write-path.md)).
+  Commands, settled outcomes and history reuse the World ledger; no table, column
+  or data file is added. Topology, hosts and the settings World derives from are
+  published under one revision, which also moves when only a command settles.
+- [x] 4.4 The browser replica's pending values, shared by every view in the browser.
+- [x] 4.5 Room names: one rename command for Herdr and core rooms. Town, Board, the
   command bar, the context menu and the CLI use it; delete the direct
   `workspace.rename` calls (`web/src/store.ts`, `web/src/store/operations.ts`,
   `web/src/world/roomRenameClose.tsx`). Split 4.1–4.3 and 4.4–4.5 into two PRs if
   they pass 300 lines; the first then moves the grouping setting onto command records.
+  Delivered in one PR; the CLI has no room rename yet, and synthetic preview scenes
+  keep their own scene call.
 
 ## 5. Agent and tab names
 
@@ -137,3 +127,26 @@ Needs the agent and place records of `world-agent-identity` (tasks 3, 6, 7.2 and
   (terminal input and focus stay). A check fails when `web/src/` calls one or keeps a
   World fact in browser storage. Delete what is left of the browser World builder,
   update the capability notes and archive this change.
+
+## 3. Colour and look (last)
+
+Moved to the end on 2026-11-25: "We can even do color at the end, thats not
+important now, one world is the most important bit." The agent record comes first;
+colour and look follow once the other steps are on the World path. The step keeps
+its number so references to it stay valid.
+
+Needs the agent records of `world-agent-identity` (tasks 3 and 6), place identity
+(the `place` binding of its design §4, where a core room is the `herdr-app` space ID
+plus the core's durable ID), and the copies of tasks 7.2 and 7.3 onto agents and
+places.
+
+- [ ] 3.1 The shared colour and look resolver (`world-agent-identity` task 8.1) runs on
+  the service. `world.snapshot` carries each agent's, place's and room's resolved
+  colour and look.
+- [ ] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
+  Delete Board's own resolution and colour target building
+  (`web/src/world/BoardView.tsx`), Town's look rule
+  (`web/src/world/town/townAppearance.ts`), `web/src/world/apartments/residentLook.ts`
+  and the copy in `server/src/features/apartments/service.ts`. Pickers write through
+  `agent.set` and the place equivalent (task 8.2 of `world-agent-identity`), with
+  history.

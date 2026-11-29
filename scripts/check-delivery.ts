@@ -1,19 +1,28 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
-import { CHROME, TEST, type Affected } from "./affected";
+import { localTestChrome } from "./test-chrome";
+import { TEST, type Affected } from "./affected";
 import { acquireCheckSlot, type CheckClass, heldEnv } from "./check-lock";
 import { repositorySelection } from "./validation-scope";
-import { worldBrowserSuites } from "./world-browser-suites";
+import { webBrowserSuites, worldBrowserSuites } from "./world-browser-suites";
 
 /**
  * Local checks in lanes. Static checks run first, outside the heavy queue.
- * The default (`check:changed`, used by pre-push) runs static checks and
+ * The default (`check:changed`) runs static checks and
  * affected non-browser units. A full selection expands only the unit inventory.
  * CI owns browser and behavioral acceptance before merge.
  *
  * `--full` (`check:delivery`) additionally runs every World/web browser test and
  * behavioral model. `--browser` runs the Chrome lanes; `--static` runs static
- * checks only. Heavy lanes share the machine-wide browser/verification slots;
+ * checks only, with independent commands running concurrently into separate logs.
+ * CI uses `--static-group=repository|types|build` on separate matrix runners
+ * to keep builds, type checking and repository analysis from competing for CPUs.
+ * Heavy lanes share the machine-wide browser/verification slots;
  * non-browser units use a light slot. Logs are reset at the start of each run.
  */
 
@@ -25,8 +34,25 @@ type Lane = {
 };
 
 const args = process.argv.slice(2);
+const onlyLane = args.find((arg) => arg.startsWith("--lane="))?.slice(7);
+if (
+  onlyLane &&
+  !["static", "unit", "browser", "quiet", "verification"].includes(onlyLane)
+)
+  throw new Error("Unknown delivery lane");
 const browserOnly = args.includes("--browser");
 const staticOnly = args.includes("--static");
+const staticGroup = args
+  .find((arg) => arg.startsWith("--static-group="))
+  ?.slice("--static-group=".length);
+if (
+  staticGroup !== undefined &&
+  (!staticOnly || !["repository", "types", "build"].includes(staticGroup))
+) {
+  throw new Error(
+    "--static-group requires --static and one of: repository, types, build",
+  );
+}
 const full = args.includes("--full") || browserOnly || staticOnly;
 const base = args.find((arg) => arg.startsWith("--base="))?.slice(7);
 const scopeBase = args
@@ -74,6 +100,7 @@ const STATIC = [
   "notices:check",
   "check:dead",
   "check:size",
+  "check:test-waits",
   "check:commit",
   // `build` below generates and validates production assets. Avoid the extra
   // web build in server's pretypecheck while checking all three TS projects.
@@ -85,6 +112,16 @@ const STATIC = [
   "help:check",
 ].map((script) => ["bun", "run", script]);
 STATIC.push(["bun", "scripts/check-knowledge-map-links.ts"]);
+const staticCommands = STATIC.filter((command) => {
+  const script = command[2];
+  const group =
+    script === "build"
+      ? "build"
+      : script === "typecheck:quick" || script === "typecheck:bun"
+        ? "types"
+        : "repository";
+  return staticGroup === undefined || group === staticGroup;
+});
 
 function trackedTests() {
   const result = Bun.spawnSync(["git", "ls-files"], { cwd: root });
@@ -100,16 +137,24 @@ function plan(selection: Affected) {
   const tests = (selection.full ? trackedTests() : selection.unit).filter(
     (path) => !world.has(path),
   );
-  const chrome = tests.filter((path) =>
-    CHROME.test(readFileSync(join(root, path), "utf8")),
-  );
+  const chrome = tests.filter((path) => webBrowserSuites.includes(path));
   const unit = tests.filter((path) => !chrome.includes(path));
   const busy: Lane[] = [];
   if (unit.length && !browserOnly)
     busy.push({
       name: "unit",
       queue: "light",
-      commands: [["bun", "scripts/run-tests.ts", ...unit]],
+      env: { HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1" },
+      commands: [
+        [
+          "bun",
+          "scripts/run-tests.ts",
+          ...unit,
+          "--timings=scripts/ci-unit-timings.json",
+          "--reporter=junit",
+          "--reporter-outfile=.agents/delivery/timing-unit.xml",
+        ],
+      ],
     });
   if (browser.length && (full || browserOnly))
     busy.push({
@@ -123,7 +168,17 @@ function plan(selection: Affected) {
     quiet.push({
       name: "quiet",
       queue: "browser",
-      commands: [["bun", "scripts/run-tests.ts", ...chrome, "--parallel=2"]],
+      commands: [
+        [
+          "bun",
+          "scripts/run-browser-tests.ts",
+          ...chrome,
+          "--parallel=4",
+          "--max-concurrency=12",
+          "--reporter=junit",
+          "--reporter-outfile=.agents/delivery/timing-quiet.xml",
+        ],
+      ],
     });
   const verification: Lane[] =
     full && !browserOnly
@@ -189,10 +244,19 @@ async function runLaneCommands(lane: Lane, log: string): Promise<Result> {
 }
 
 const selection = scope();
-const { busy, quiet, verification } = plan(selection);
+const planned = plan(selection);
+const busy = planned.busy.filter((lane) => !onlyLane || lane.name === onlyLane);
+const quiet = planned.quiet.filter(
+  (lane) => !onlyLane || lane.name === onlyLane,
+);
+const verification = planned.verification.filter(
+  (lane) => !onlyLane || lane.name === onlyLane,
+);
 const lanes = [...verification, ...busy, ...quiet];
 mkdirSync(logs, { recursive: true });
-for (const name of ["static", "unit", "browser", "quiet", "verification"])
+for (const name of ["unit", "browser", "quiet", "verification"].filter(
+  (name) => !onlyLane || name === onlyLane,
+))
   writeFileSync(join(logs, `${name}.log`), "");
 console.info(
   `[gate] ${staticOnly ? "static" : browserOnly ? "browser" : full ? "full" : tooling ? "tooling" : "changed"}: ${selection.why}; lanes: ${[...(browserOnly ? [] : ["static"]), ...lanes.map((lane) => lane.name)].join(", ")}`,
@@ -202,12 +266,50 @@ if (!selection.full)
     `[gate] unit ${selection.unit.length}, browser 0, verification ${verification.length ? "yes" : "no"}`,
   );
 const results: Result[] = [];
-if (!browserOnly)
-  results.push(
-    await runLane({ name: "static", queue: null, commands: STATIC }),
+let firstStaticFailure: Result | undefined;
+if (!browserOnly && (!onlyLane || onlyLane === "static")) {
+  const checked = await Promise.all(
+    staticCommands.map(async (command) => {
+      const result = await runLane({
+        name: `static-${basename(command.at(-1)!, ".ts").replaceAll(":", "-")}`,
+        queue: null,
+        commands: [command],
+      });
+      if (result.code !== 0) firstStaticFailure ??= result;
+      return result;
+    }),
   );
+  results.push(...checked);
+  const verdict = firstStaticFailure
+    ? `First failure: ${firstStaticFailure.name} (exit ${firstStaticFailure.code})`
+    : `All ${checked.length} static checks passed`;
+  console.info(`[gate] ${verdict}`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      [
+        `## Static checks${staticGroup ? ` (${staticGroup})` : ""}`,
+        "",
+        verdict,
+        "",
+        "| Command | Result | Seconds | Log |",
+        "| --- | --- | ---: | --- |",
+        ...checked.map(
+          (result, index) =>
+            `| \`${staticCommands[index]!.join(" ")}\` | ${result.code === 0 ? "passed" : `failed (exit ${result.code})`} | ${result.seconds.toFixed(1)} | \`${basename(result.log)}\` |`,
+        ),
+        "",
+        "",
+      ].join("\n"),
+    );
+  }
+}
 if (results.every((result) => result.code === 0)) {
   const ok = (list: Result[]) => list.every((result) => result.code === 0);
+  if (full && !staticOnly) {
+    const chrome = await localTestChrome();
+    if (chrome) process.env.CHROME_BIN = chrome;
+  }
   const tests = (async () => {
     const done = await Promise.all(busy.map(runLane));
     // Chrome tests outside World use the same browser slot after the busy
@@ -216,10 +318,10 @@ if (results.every((result) => result.code === 0)) {
       ? [...done, ...(await Promise.all(quiet.map(runLane)))]
       : done;
   })();
-  const [checked, tested] = await Promise.all([
-    Promise.all(verification.map(runLane)),
-    tests,
-  ]);
+  const tested = await tests;
+  // Browser and model lanes compete for the same CPUs. Preserve the model
+  // deadline by starting verification after both browser lanes finish.
+  const checked = await Promise.all(verification.map(runLane));
   results.push(...checked, ...tested);
 }
 
@@ -234,3 +336,7 @@ for (const result of results)
     `[gate] ${result.name}: ${result.code === 0 ? "passed" : `failed (exit ${result.code})`} in ${result.seconds.toFixed(0)}s — ${result.log}`,
   );
 process.exitCode = failed.length ? 1 : 0;
+writeFileSync(
+  join(logs, "results.json"),
+  JSON.stringify(results, null, 2) + "\n",
+);

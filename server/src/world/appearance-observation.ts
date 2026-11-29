@@ -75,7 +75,7 @@ export function legacyAppearanceObservations(
   });
 }
 
-/** Adopt only witness-less legacy colours; offline/incomplete reads never bind. */
+/** Adopt witness-less colours and desk pins; offline/incomplete reads never bind. */
 export function legacyAppearanceOps(
   document: BoardDocument,
   result: WorldSnapshotResult,
@@ -83,6 +83,7 @@ export function legacyAppearanceOps(
 ): BoardOp[] {
   if (
     !Object.keys(document.layout.colors).length &&
+    !Object.keys(document.layout.desk_pins).length &&
     !Object.keys(document.appearance ?? {}).length
   )
     return [];
@@ -102,6 +103,7 @@ export function legacyAppearanceObservationOps(
   const ops: BoardOp[] = [];
   if (
     !Object.keys(document.layout.colors).length &&
+    !Object.keys(document.layout.desk_pins).length &&
     !Object.keys(document.appearance ?? {}).length
   )
     return ops;
@@ -117,7 +119,10 @@ export function legacyAppearanceObservationOps(
       const previous = document.appearance?.[appearanceKey(target)];
       if (
         !previous
-          ? Boolean(document.layout.colors[color_key])
+          ? Boolean(
+              document.layout.colors[color_key] ||
+                document.layout.desk_pins[color_key],
+            )
           : bindingWitnessMatches(
               { terminals: previous.witness },
               { native_id: target.native_id, terminals: target.witness },

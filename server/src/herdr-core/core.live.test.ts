@@ -56,11 +56,11 @@ afterEach(async () => {
     rmSync(root, { recursive: true, force: true });
 });
 
-async function until(predicate: () => boolean, ms = 10_000) {
+async function until(predicate: () => boolean | Promise<boolean>, ms = 10_000) {
   const deadline = Date.now() + ms;
-  while (!predicate()) {
+  while (!(await predicate())) {
     if (Date.now() > deadline) throw new Error("condition not reached");
-    await Bun.sleep(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 
@@ -185,14 +185,27 @@ describe("herdr-core live (real release binary)", () => {
     60_000,
   );
 
-  live(
+  test.skipIf(!bin || !Bun.which("cc"))(
     "core agents reach World's read model with core's status and the app's rooms",
     async () => {
       const core = new ScratchCore(bin!);
       scratch.push(core);
       await core.start();
       const msg = Buffer.from("Which branch?").toString("base64");
-      // OSC 7501 as a harness hook writes it: a blocked Claude Code asking.
+      // A native Claude stand-in keeps the reporter in the foreground. Plain
+      // sleep leaves a departed Claude's report, which World correctly idles.
+      const claude = join(core.root, "claude");
+      const compile = Bun.spawnSync(["cc", "-x", "c", "-", "-o", claude], {
+        stdin: Buffer.from(`#include <stdio.h>
+#include <unistd.h>
+int main(void) {
+  printf("\\033]7501;state=blocked:kind=question:app=claude-code:msg=${msg}\\033\\\\");
+  fflush(stdout);
+  pause();
+  return 0;
+}`),
+      });
+      expect(compile.exitCode).toBe(0);
       await core.hc(
         "run",
         "--bg",
@@ -206,9 +219,7 @@ describe("herdr-core live (real release binary)", () => {
         "--label",
         "where=web / review",
         "--",
-        "sh",
-        "-c",
-        `printf '\\033]7501;state=blocked:kind=question:app=claude-code:msg=${msg}\\033\\\\'; exec sleep 600`,
+        claude,
       );
       // A turn that ends while World watches, then a plain shell.
       await core.hc(
@@ -237,14 +248,12 @@ describe("herdr-core live (real release binary)", () => {
           ?.snapshot;
       };
       let view = await rows();
-      const deadline = Date.now() + 10_000;
-      while (
-        Date.now() < deadline &&
-        view?.panes.find((p) => p.agent === "gemini")?.agent_status !== "done"
-      ) {
-        await Bun.sleep(50);
+      await until(async () => {
         view = await rows();
-      }
+        return (
+          view?.panes.find((p) => p.agent === "gemini")?.agent_status === "done"
+        );
+      });
       const byName = new Map(
         view!.agents.map((agent) => [agent.name, agent.pane_id]),
       );
@@ -258,6 +267,15 @@ describe("herdr-core live (real release binary)", () => {
         workspace_id: "hc:space:s1",
         runtime: "herdr-core",
       });
+      const native = JSON.parse(
+        await core.hc("get", "--json", String(byName.get("reviewer"))),
+      );
+      expect(native.status).toMatchObject({
+        state: "blocked",
+        kind: "question",
+        app: "claude-code",
+        msg: "Which branch?",
+      });
       expect(
         view!.workspaces.find((s) => s.workspace_id === "hc:space:s1")?.label,
       ).toBe("web");
@@ -268,11 +286,10 @@ describe("herdr-core live (real release binary)", () => {
       });
       // Another Herdr client looks at it: idle everywhere.
       await core.hc("label", String(byName.get("scout")), "herdr.seen=1");
-      const seenBy = Date.now() + 5_000;
-      while (Date.now() < seenBy && pane("scout")?.agent_status !== "idle") {
-        await Bun.sleep(50);
+      await until(async () => {
         view = await rows();
-      }
+        return pane("scout")?.agent_status === "idle";
+      }, 5_000);
       expect(pane("scout")?.agent_status).toBe("idle");
       expect(view!.panes).toHaveLength(3);
       expect(view!.panes.filter((p) => !p.agent)).toHaveLength(1);
@@ -407,7 +424,10 @@ describe("herdr-core live (real release binary)", () => {
       const sockets = readdirSync(join(core.root, "run", "herdr-core")).sort();
       const w = worldFor(core.stateDir);
       await w.service.create(w.profile);
-      await Bun.sleep(500);
+      // The attempt on the dead socket failed; nothing started a core.
+      await until(() =>
+        ["reconnecting", "error"].includes(w.core.manager.status("core").state),
+      );
       expect(["reconnecting", "error"]).toContain(
         w.core.manager.status("core").state,
       );
@@ -489,7 +509,8 @@ describe("herdr-core live (real release binary)", () => {
         end: () => {},
       });
       for (let i = 0; i < 5; i++) await client.readScreen("t1");
-      await Bun.sleep(300);
+      // Core has handled everything sent before this reply.
+      await client.status();
       const after = await sizeOf();
       expect([after.cols, after.rows]).toEqual([before.cols, before.rows]);
       expect(after.turn).toBe(before.turn);
@@ -745,7 +766,8 @@ describe("herdr-core live (real release binary)", () => {
       // Leaving changes nothing: t1 stays headless after its watches end.
       watches.close(page, "a");
       watch.detach();
-      await Bun.sleep(200);
+      // Core has handled the CLOSE sent on this connection before this reply.
+      await client.status();
       expect(await grid("t1")).toEqual([200, 120]);
       // Nothing World sent typed, resized or focused: RPC on channel 0,
       // CREDIT for what it read, and CLOSE when it left.
@@ -803,14 +825,8 @@ describe("herdr-core live (real release binary)", () => {
         const t = JSON.parse(await core.hc("get", "t1", "--json"));
         return `${t.cols}x${t.rows}`;
       };
-      const settles = async (want: string) => {
-        const deadline = Date.now() + 10_000;
-        while ((await grid()) !== want) {
-          if (Date.now() > deadline)
-            throw new Error(`grid ${await grid()}, not ${want}`);
-          await Bun.sleep(20);
-        }
-      };
+      const settles = (want: string) =>
+        until(async () => (await grid()) === want);
       const manager = new ConnectionManager<CoreConnectionRuntime>("");
       manager.register({
         identity: { id: "core", label: "core", source: "local-profile" },
@@ -845,6 +861,26 @@ describe("herdr-core live (real release binary)", () => {
         address: "t1",
         stream: "a",
       });
+      /**
+       * Everything World sent core on this connection has been handled: a
+       * watch of a probe terminal opens, on the same ordered connection.
+       */
+      const barrier = async () => {
+        await core.hc("run", "--bg", "--name", "probe", "--", "sh");
+        await until(
+          () =>
+            manager.readyRuntimeLease("core")?.runtime.core.terminal("t2")
+              ?.state === "live",
+        );
+        const probe = {};
+        await watches.open(probe, {
+          connection_id: "core",
+          generation: manager.status("core").generation,
+          address: "t2",
+          stream: "probe",
+        });
+        watches.close(probe, "probe");
+      };
       const announced = () =>
         pushes.flatMap((p) =>
           "grid" in p && !("bytes" in p)
@@ -863,7 +899,8 @@ describe("herdr-core live (real release binary)", () => {
       const before = announced().length;
       watches.hold(page, { stream: "a", cols: 100, rows: 32 });
       await settles("100x32");
-      await Bun.sleep(300);
+      // The new grid reaches the page; a headless step would precede it.
+      await until(() => announced().length > before);
       expect(announced().slice(before)).toEqual(["100x32"]);
 
       // An app pane takes the size; a new fitted size in World never
@@ -873,7 +910,7 @@ describe("herdr-core live (real release binary)", () => {
       await settles("120x40");
       watches.hold(page, { stream: "a", cols: 80, rows: 24 });
       await until(() => watches.typing(page, "a") === "yes");
-      await Bun.sleep(300);
+      await barrier();
       expect(await grid()).toBe("120x40");
 
       // A key typed in World leads by core's rule, arrives once, and the

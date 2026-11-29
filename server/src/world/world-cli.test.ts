@@ -740,6 +740,7 @@ describe("questions and results", () => {
         connection_id: "studio",
         connection_generation: 2,
         pane_id: "w1:p1",
+        tab_id: "w1:t1",
         terminal_id: "term_a",
         workspace_id: "w1",
         agent: "claude",
@@ -757,7 +758,7 @@ describe("questions and results", () => {
     const slow = {
       ...quick,
       call: async (method: string, params: Record<string, unknown>) => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise((resolve) => setImmediate(resolve));
         return quick.call(method, params);
       },
     };

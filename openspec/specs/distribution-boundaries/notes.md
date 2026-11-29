@@ -10,21 +10,53 @@
 
 **Code:**
 
+- `web/src/testing/nativeTouch.ts`, `web/src/testing/nativeTouch.test.ts` (native touch delivery fence before fixture time advances)
+
+
+- `scripts/testing/file-deadline.ts`, `scripts/testing/file-deadline.test.ts`, `scripts/test-temp-preload.ts` (parent-owned hard file deadlines across module, hook and case hangs; loader-only starts, token-checked expiry after missed file events and source-line-preserving cleanup, independent of fixture clocks)
+- `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (exact command/argument/concurrency comparison, excluding only the failure watchdog)
+- `scripts/world-case-phases.ts`, `web/src/world/testing/casePhases.ts` (World case phase records and job-summary tables)
+- `web/src/testing/advanceableClock.ts` (held unit clock on the shared browser clock port)
+
+
 - `scripts/coverage.ts`
 - `scripts/coverage.test.ts`
 - `quint/models.ts`
+- `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts` (independent model input closures and main-only evidence reuse)
+- `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
+- `scripts/ci-world-tests.ts`, `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (six timed case shards with one known case per invocation and an unknown-case owner, one Chrome with three isolated contexts, complete fallback selection)
+- `scripts/testing/browser-tls.ts` (job-only generated TLS pin and bounded per-context origin tunnel for native security fixtures)
+- `scripts/testing/browser-session.ts`, `scripts/run-browser-tests.ts` (one owned Chrome, isolated context routing/lifecycle, event readiness and phase receipts)
+- `scripts/town-golden.ts`, `scripts/town-scale.ts`, `scripts/site-screenshots.ts`, `scripts/help-pictures.ts`, `scripts/film-render.ts`, `scripts/scale/run.ts`, `scripts/scale/browser.ts`, `scripts/chrome-warmup.ts`, `web/src/world/testing/chromeRendering.ts` (managed tool contexts; scale/golden repeats share an owner; smoke, warm-up and probes stay in the helper)
+- `web/src/world/testing/sharedBrowserBuild.ts`, `web/src/world/testing/assertionPhases.ts`, `web/src/world/testing/browserEvents.ts` (immutable prepared bundles, retained assertions and event waits)
+- `web/src/clock.ts`, `web/src/world/testing/testClock.ts`, `web/src/world/testing/installTestClock.ts`, `web/src/world/testing/snapshotClock.ts` (injectable web time and driven test schedulers)
+- `server/src/world/snapshot.ts`, `server/src/world/snapshot-deadline.ts`, `server/src/service/clock.ts`, `server/src/service/world-service.ts` (clock/scheduler ports own snapshot deadlines; the task-turn port admits native I/O independently of fixture time)
+- `scripts/check-test-waits.ts`, `scripts/test-waits-allowlist.ts`, `scripts/check-clock-ports.ts`, `scripts/clock-ports-allowlist.json`, `scripts/test-short-polls-allowlist.json`, `scripts/testing/inline-browser-scripts.ts` (browser wait prohibition and shrinking native production time counts)
+- `scripts/test-timings.ts`, `scripts/local-verification.ts` (queue-excluded lane measurements and conservative complete local model reuse)
+- `scripts/test-chrome.ts`, `scripts/check-delivery.ts` (local/CI Chrome pin and verification after browser lanes)
+- `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
+- `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups, exact coverage and an unknown-case complement)
+- `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
+- `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
+- `scripts/ci-delivery-barrier.test.ts`, `scripts/ci-delivery-result.test.ts` (current-run immutable dependency/artifact barrier, fatal completed child results and non-blocking timing reports)
+- `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts` (complete split-model evidence and canonical aggregation)
+- `tools/quint/model-resources.json`, `tools/quint/tlc-ci.json` (owner-approved four-CPU model-only CI envelope)
 - `scripts/features.ts`
 - `scripts/build-pages.ts`
 - `scripts/pages-features.ts`
 - `scripts/openspec-notes.ts`
+- `scripts/openspec-check.test.ts` (strict requirement lengths and archived-task gate)
 - `scripts/check-knowledge-map.ts`
+- `scripts/check-pr-body.ts` (permits only lossless current-spec length repairs)
 - `web/src/features/FeatureHosts.tsx`
 - `quint/`
 - `docs/design/`
 - `docs/evidence/`
 - `web/*.html`
 - `web/*.test.ts`
-- `web/vite.config.ts`
+- `web/vite.config.ts` (one `world-startup` chunk for app modules that Town's first load shares with lazy views; no public source maps, because they would exceed the asset budget and carry the builder's folders; `bun scripts/web-bundle-report.ts` builds hidden maps locally)
+- `web/src/world/startupImports.test.ts` (Desk, the Groups body, Apartments and worktree dialogs stay out of Town's first load)
+- `web/src/world/groups/GroupsWindow.tsx`, `web/src/world/groups/GroupsBody.tsx`, `web/src/world/apartments/ApartmentsHost.tsx`, `web/src/components/LazyWorktreeLifecycleDialog.tsx`, `web/src/world/LazyDeskView.ts` (load on first open)
 - `web/public/`
 - `server/src/features/`
 - `server/src/features/contract.ts`
@@ -33,11 +65,17 @@
 - `server/src/testing/`
 - `web/src/features/`
 - `web/src/testing/`
-- `release-please-config.json`
+- `release-please-config.json` (patch increments by default; explicit dispatch overrides select minor/major releases)
 - `.release-please-manifest.json`
 - `version.txt`
 - `scripts/release-plan.ts`
-- `scripts/release-validation.test.ts`
+- `scripts/release-pr.test.ts` (actual workflow shell/config and ephemeral CLI version override; automatic same-repository CI dispatch)
+- `scripts/release-validation.test.ts` (publisher ordering and tag-only Homebrew release environment; npm keeps OIDC)
+- `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
+- `scripts/file-size-ratchet.ts`, `scripts/file-size-ratchet.test.ts` (proposed integration sizes, unchanged ceilings, immutable PR merge-parent targets despite stale stacked metadata, working edits and conflict rejection)
+- `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
+- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
+- `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
 - `scripts/release-publication.test.ts`
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)
 - `herdr-plugin.toml`
@@ -47,6 +85,15 @@
 - `scripts/release-walk.ts`
 - `scripts/release-channel-upgrade.py`
 - `scripts/release-npm-smoke.ts`
+- `scripts/test-retry.ts` and `scripts/test-retry.test.ts` (CI-only scoped file/case recovery and JUnit proof)
+- `scripts/flaky-test-policy.ts` and `scripts/flaky-test-policy.test.ts` (retry report validation, file/case identity and safe summaries)
+- `scripts/flaky-tests.ts` and `scripts/flaky-tests.test.ts` (non-blocking job summaries and consolidated flaky.json artifacts; 24-hour snapshot, same-repository source admission, ZIP data decoding and one idempotent tracking issue)
+- `scripts/ci-workflow.test.ts` (daily/manual triggers, default-branch authority and informational reporting independent of Delivery)
+- `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
+- `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
+- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts` (retry opt-in and shared browser assets)
+- `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
+- `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
 - `server/src/config/service-executable.ts`
 - `server/src/cli/update-finish.ts`
@@ -55,9 +102,21 @@
 - `server/src/config/service-discovery.ts`
 - `server/src/config/service-uninstall.test.ts`
 - `scripts/`
+- `.github/workflows/behavioral-verification.yml`, `scripts/ci-workflow.test.ts` (current-tree type/notices checks on group 1, complete model evidence, and the sixteen-job full graph budget)
+- `scripts/ci-model-plan.ts`, `scripts/ci-model-plan.test.ts`, `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (memory-safe pools packed by recorded memory and time, diagnostic allowance on runner 1, complete cache-subset inventory and failure/cancellation admission)
+- `.github/workflows/cancel-closed.yml` (trusted base-only cancellation, no PR checkout or test execution)
 - `.github/workflows/`
 - `.githooks/`
 - `site/`
+
+- `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision and two native port sanity checks)
+- `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
+- `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
+- `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)
+- `server/src/service/testing/services.ts`, `server/src/service/testing/services.test.ts`, `server/src/service/world-ask-peers.test.ts` (private test discovery and explicitly shared scratch registries)
+- `web/src/world/ConcurrentContexts.test.ts`, `web/src/world/browserInput.worker.ts`, `web/src/world/testing/scriptedInput.ts`, `web/src/world/testing/scriptedInput.test.ts`, `web/src/world/testing/productionContextAcceptance.ts` (finite delivery-driven functional input; original timed producer retained for native latency)
+- `server/src/agent/herdr-conversation.ts`, `server/src/agent/conversation-deadlines.ts`, `server/src/agent/conversation-send-race.test.ts`, `server/src/service/clock.ts` (local deadline clocks and observable delivery completion)
+- `server/src/usage/collector.test.ts` (deterministic inventory timestamps and mtimes)
 
 **Tests:**
 
@@ -79,8 +138,35 @@
 - Agent discovery starts with native OpenSpec capability and active-change lists,
   then capability specs, notes and their Code paths. Public feature rendering
   belongs to `build:site`; internal notes parsing also serves source-ownership checks.
+- Verified Dependabot PR events waive only description impact lines; both sender
+  and author must be `dependabot[bot]` with type `Bot`. The usual test selection
+  remains authoritative. Exact bot metadata identities and unchanged license
+  attribution rules are documented in [contributor guidance](../../../CONTRIBUTING.md#privacy-before-publication).
+- OpenSpec 2.1.1 uses project-scoped skills; keep the adapted `world-openspec-*`
+  files unchanged when refreshing ignored stock workflows. `spec:check` validates
+  current/active contracts strictly and checks archived task completion.
 
 ## Usage reference
+
+- **Merge queue.** After owner approval, a PR joins main's queue and CI validates
+  its combined commit with current main under **Delivery checks**, without PR
+  result reuse. GitHub merges after checks and review requirements pass. Only CI
+  subscribes directly to merge groups; see [CI ownership](../../../docs/ci-pipelines.md).
+
+- **Flaky tests.** Open a test job's summary → Flaky tests, or download the
+  `flaky-tests-delivery-<attempt>` artifact for its small `flaky.json`. Reporting
+  never gates delivery; a persistent test failure still fails its job. Actions →
+  Daily flaky tests → Run workflow (default branch) refreshes Issues → Flaky tests
+  with the last 24 hours' retry counts and latest run links. Cancelled/skipped and
+  fork runs are excluded. Only the Delivery checks check run is required by the
+  ruleset; there are no accounting statuses or per-run tracker workflows. See
+  [CI guidance](../../../docs/ci-pipelines.md#flaky-tests) for window, recovery and
+  legacy-status rollout details.
+
+- **Unit scheduling.** Open a PR's Checks → Non-browser tests for the four timed
+  shards. Scheduling changes must complete twenty serial/parallel pairs in each
+  shard; job summaries and `unit-evidence-*` artifacts retain counts, JUnit and
+  timings. See [unit evidence](../../../docs/ci-pipelines.md#non-browser-units).
 
 ## World update notifications
 

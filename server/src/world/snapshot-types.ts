@@ -1,4 +1,5 @@
 import type { ConnectionStatus } from "../connections/types";
+import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
 
 export type WorldAgentStatus =
@@ -69,12 +70,42 @@ export type WorldConnectionSnapshot = {
   snapshot: WorldSnapshot | null;
 };
 
+/**
+ * One World agent (openspec world-agent-identity): its store-issued ID,
+ * derived state, observed labels, conversation and seat. Ended agents stay
+ * in the store and are not published.
+ */
+export type WorldAgentEntry = {
+  agent_id: string;
+  state: "live" | "away" | "unresolved" | "ended";
+  harness: string;
+  folder: string | null;
+  /** The seat's runtime name while live; World stores no name yet. */
+  name: string | null;
+  conversation: {
+    state: "known" | "unknown" | "conflict";
+    /** `<harness>/<conversation ID>`. */
+    item: string | null;
+  };
+  seat: {
+    connection_id: string;
+    terminal_id: string;
+    pane_id?: string;
+    tab_id?: string;
+    workspace_id?: string;
+  } | null;
+};
+
 export type WorldSnapshotResult = {
   revision: number;
   observed_at: number;
   connections: WorldConnectionSnapshot[];
+  /** World's agents under this revision; terminal rows carry `agent_id`. */
+  agents?: WorldAgentEntry[];
   /** Host catalogue; runtime topology remains indexed by immutable connection_id. */
   hosts?: WorldHostSnapshot[];
+  /** How every view groups the runtimes, derived under this revision. */
+  host_grouping?: HostGrouping;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {
@@ -83,4 +114,28 @@ export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {
     stale: boolean;
     actionable: boolean;
   })[];
+};
+
+/** World's own published values beside topology, under the same revision. */
+export type WorldPublished = Record<string, unknown>;
+
+/**
+ * World's own values: read after the revision is taken, so a reply's values
+ * are at least that new. `derive` adds, with no await, what follows from the
+ * values and connections that one reply carries, so they match exactly.
+ */
+export type WorldPublication = {
+  values(): Promise<WorldPublished> | WorldPublished;
+  derive?(
+    published: WorldPublished,
+    connections: readonly WorldConnectionSnapshot[],
+  ): WorldPublished;
+  /**
+   * The reply's connections as published: the same ones, with terminal rows
+   * attributed (`agent_id`). Copies; cached snapshots are never changed.
+   */
+  attribute?(connections: readonly WorldConnectionSnapshot[]): {
+    agents: WorldAgentEntry[];
+    connections: WorldConnectionSnapshot[];
+  };
 };

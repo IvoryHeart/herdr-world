@@ -529,6 +529,34 @@ test("literal Git pathspec characters cannot hide added content", () =>
     );
   }));
 
+test("batched privacy patches retain literal paths, line numbers and deleted leaks", () =>
+  repository(({ root, base, git, commit }) => {
+    const paths = [
+      "with\ttab.md",
+      "with\nnewline.md",
+      'with"quote.md',
+      "unicode-雪.md",
+    ];
+    for (const path of paths)
+      writeFileSync(join(root, path), `Safe\n${login}\n`);
+    writeFileSync(join(root, "binary.dat"), Buffer.from(`\0${email}`));
+    git("add", "--all");
+    git("commit", "-qm", "Add mixed files");
+    const introduced = git("rev-parse", "HEAD");
+    for (const path of paths) rmSync(join(root, path));
+    git("add", "--all");
+    git("commit", "-qm", "Remove files");
+    const head = commit("Safe final tree\n");
+    expect(scanPrivacyRange(root, base, head)).toEqual(
+      [...paths].sort().map((file) => ({
+        file,
+        line: 2,
+        rule: "login-token",
+        commit: introduced,
+      })),
+    );
+  }));
+
 test("push and PR events scan exact commits; new branches and force pushes stay covered", () =>
   repository(({ root, git, base, commit }) => {
     const bad = commit(`${email}\n`);
@@ -609,7 +637,16 @@ test("checkout refspec after a force push need not contain the previous head", (
 
 test("branch pushes and PRs do not reattribute main additions to a merge", () =>
   repository(({ root, git, base, commit }) => {
-    const upstream = commit(`${email}\n`, "upstream.md");
+    commit(`${email}\n`, "upstream.md");
+    git(
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "--amend",
+      "-qm",
+      `Published main message\n\n${email}`,
+    );
+    const upstream = git("rev-parse", "HEAD");
     git("update-ref", "refs/remotes/origin/main", upstream);
     git("checkout", "-q", "-b", "topic", base);
     const prior = commit("Branch change\n", "branch.md");
@@ -629,7 +666,42 @@ test("branch pushes and PRs do not reattribute main additions to a merge", () =>
       writeFileSync(event, JSON.stringify({ before, after: head }));
       expect(cli(root, ["--event", event]).status).toBe(0);
     }
-    commit(`${login}\n`, "branch-secret.md");
+    const pullEvent = (baseSha: string, headSha = head) =>
+      JSON.stringify({
+        pull_request: {
+          base: { sha: baseSha },
+          head: { sha: headSha },
+          title: "Safe title",
+          body: "Safe body",
+        },
+      });
+    // A queued PR event can still name the base from before main was merged.
+    for (const baseSha of [base, upstream]) {
+      writeFileSync(event, pullEvent(baseSha));
+      const result = cli(root, ["--event", event]);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+    }
+    const introduced = commit(`${login}\n`, "branch-secret.md");
+    const removed = commit(
+      "Removed before the final tree\n",
+      "branch-secret.md",
+    );
+    writeFileSync(event, pullEvent(base, removed));
+    const result = cli(root, ["--event", event]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `commit ${introduced} "branch-secret.md":1: privacy/login-token`,
+    );
+    expect(result.stderr).not.toContain(`commit ${upstream}`);
+    expect(result.stderr).not.toContain(secret);
+    // Without the published main ref the original, strict event range remains.
+    git("update-ref", "-d", "refs/remotes/origin/main");
+    writeFileSync(event, pullEvent(base));
+    expect(cli(root, ["--event", event]).stderr).toContain(
+      `commit ${upstream} "commit message":3: privacy/email`,
+    );
+    git("update-ref", "refs/remotes/origin/main", upstream);
     writeFileSync(
       event,
       JSON.stringify({ before: prior, after: git("rev-parse", "HEAD") }),
