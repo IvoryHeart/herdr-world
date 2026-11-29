@@ -1,3 +1,4 @@
+import { captureClock } from "./installCaptureClock";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { BoardDocumentStore } from "../board/boardDocument";
@@ -12,9 +13,46 @@ import {
 } from "../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import { goldenConnections } from "./town-golden/scene";
+import { captureReadiness } from "../useDrawReadiness";
+import { bridge } from "../../api";
+import { EMPTY_WORLD_SOURCES, worldSourcesStore } from "../worldSources";
+import { EMPTY_SHIPYARD, shipyardStore } from "../shipyard/shipyardStore";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../world.css";
+
+// Capture tests own their observations. Live source polls or failed bridge
+// requests can otherwise commit a new revision during an unrelated screenshot.
+// Keep native renderer time/animation and every capture revision fence intact.
+const serviceCalls: string[] = [];
+const deskDocument = { revision: 1, records: [] };
+const unavailableReads = new Set([
+  "world.bin.list",
+  "world.usage.get",
+  "world.usage.analytics",
+  "world.apartments.list",
+  "world.focus.get",
+]);
+bridge.call = (async (method: string) => {
+  serviceCalls.push(method);
+  if (method === "world.asks.get") return { revision: 0, asks: [] };
+  if (method === "world.ask.deliveries.get")
+    return {
+      incarnation: "capture-fixture",
+      revision: 0,
+      deliveries: [],
+      next: null,
+    };
+  if (method === "world.desk.get") return deskDocument;
+  if (unavailableReads.has(method)) return {}; // Stable unavailable service fixtures.
+  throw new Error(`Unplanned capture fixture service call: ${method}`);
+}) as typeof bridge.call;
+bridge.onControl = () => () => {};
+bridge.onStatus = () => () => {};
+worldSourcesStore.snapshot = () => EMPTY_WORLD_SOURCES;
+worldSourcesStore.subscribe = () => () => {};
+shipyardStore.state = () => EMPTY_SHIPYARD;
+shipyardStore.subscribe = () => () => {};
 
 const world = buildWorldObject(goldenConnections(), "host-0");
 const empty = buildWorldObject([], null);
@@ -56,7 +94,7 @@ const board = new BoardDocumentStore({
   onStatus: () => noAction,
 });
 const desk = new WorldDeskStore({
-  call: async () => ({ revision: 1, records: [] }),
+  call: async () => deskDocument,
   onControl: () => noAction,
   onStatus: () => noAction,
 });
@@ -140,6 +178,30 @@ function retainHiddenTown() {
 const nativeNow = performance.now.bind(performance);
 let budgetElapsed = 0;
 const fixture = {
+  serviceCalls: () => [...serviceCalls],
+  async retireAfter(ms: number) {
+    const before = document.documentElement.dataset.worldDrawn;
+    const changed = Promise.withResolvers<void>();
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.dataset.worldDrawn !== before)
+        changed.resolve();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-world-drawn"],
+    });
+    // A source publishes an empty World at the appointed logical time. The
+    // view and capture owner stay the same; its committed topology changes.
+    const cancel = captureClock.after(ms, () => mount("town", true));
+    try {
+      await captureClock.advance(ms);
+      // Time passing does not prove React committed: await the actual fence.
+      await changed.promise;
+    } finally {
+      cancel();
+      observer.disconnect();
+    }
+  },
   exhaustMaterializationBudget(enabled: boolean) {
     performance.now = enabled
       ? () => nativeNow() + (budgetElapsed += 6)
@@ -166,4 +228,22 @@ const fixture = {
 };
 Object.assign(window, { captureFixture: fixture });
 mount("town");
-void fetch("/mounted");
+// React's commit precedes cold native renderer initialization. Report startup
+// only after the real draw receipt, within the host's existing mounted budget;
+// a CDP query must not spend its own deadline waiting for browser startup.
+void captureReadiness
+  .wait({
+    view: "town",
+    width: innerWidth,
+    height: innerHeight,
+    timeoutMs: 30_000,
+  })
+  .then(
+    (receipt) =>
+      fetch("/mounted", { method: "POST", body: JSON.stringify(receipt) }),
+    (error) =>
+      fetch("/mounted", {
+        method: "POST",
+        body: JSON.stringify({ error: String(error) }),
+      }),
+  );

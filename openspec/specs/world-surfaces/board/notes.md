@@ -14,6 +14,7 @@
 - `web/src/world/board/`
 - `web/src/world/board/boardAttention.ts`
 - `web/src/world/BoardView.tsx`
+- `web/src/world/BoardView.browser.tsx`, `web/src/world/testing/BoardView.ts`, `web/src/world/testing/boardJourneys.ts`, `web/src/world/testing/boardJourneys.test.ts` (individual native scenarios in ten bounded file registrations; exact scenario ownership and completion at every original full viewport/motion setting)
 - `web/src/world/board/BoardSketch.tsx`
 - `web/src/world/board/boardModel.ts`
 - `web/src/world/board/boardPlacement.ts`
@@ -22,9 +23,11 @@
 - `server/src/storage/board-port.ts`
 - `server/src/cli/world.ts`
 
+- `web/src/world/testing/CaptureReadiness.browser.tsx`, `web/src/world/testing/captureReadinessBrowser.ts`, `web/src/world/testing/captureCases.ts`, `web/src/world/testing/captureStarted.ts`, `web/src/world/testing/captureStarted.test.ts`, `web/src/world/testing/captureClock.ts`, `web/src/world/testing/captureClock.test.ts`, `web/src/world/testing/installCaptureClock.ts` (startup observes a cold native draw receipt before issuing capture queries; all asset/resize/view and no-artifact controls remain)
+
 **Tests:**
 
-- `web/src/world/BoardView.test.ts`
+- `web/src/world/BoardView.test.ts`, `web/src/world/BoardView.{work,appearance,groups,notes,drawings,lifecycle,arrangement,sharing,followups}.test.ts`, `web/src/world/BoardView.capture-{views,rejection,recovery}.test.ts`
 - `web/src/world/board/boardModel.test.ts`
 - `web/src/world/board/boardZones.test.ts`
 - `web/src/world/board/boardSketchGeometry.test.ts`
