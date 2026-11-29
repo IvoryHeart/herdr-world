@@ -19,15 +19,12 @@ const runnerVariables = new Set([
   "HERDR_WORLD_CHECK_LOCK",
   "HERDR_WORLD_TEST_ASSETS",
   "HERDR_WORLD_TEST_LABEL",
-  "HERDR_CHROME_WARM",
-  // Local opt-in to hardware WebGL (web/src/world/testing/chromeRendering.ts).
-  "HERDR_WORLD_TEST_GPU",
-  // Per-case phase seconds for the World job summary (casePhases.ts).
   "HERDR_WORLD_TEST_PHASES",
-  // The run's one shared test Chrome (web/src/testing/chromeBrowser.ts).
-  "HERDR_TEST_CHROME_WS",
-  // A per-file test limit override (scripts/test-file-timeout.ts).
-  "HERDR_TEST_FILE_TIMEOUT_MS",
+  "HERDR_WORLD_TEST_GPU",
+  "HERDR_CHROME_WARM",
+  "HERDR_TEST_BROWSER",
+  "HERDR_TEST_BROWSER_TOKEN",
+  "HERDR_TEST_BROWSER_RENDERING",
   // The CI diagnostics adapter needs these through nested test runners.
   "HERDR_DIAGNOSTIC_CHROME",
   "HERDR_BROWSER_DIAGNOSTICS_DIR",
@@ -50,7 +47,8 @@ export function isolatedTestEnv(
     if (
       /^(?:SSH_|GIT_|CURL_HOME$|WGETRC$|GH_CONFIG_DIR$|GLAB_CONFIG_DIR$|BASH_ENV$|ENV$|ZDOTDIR$|BUN_OPTIONS$|NODE_OPTIONS$|.*_PROXY$|.*_TOKEN$|.*_API_KEY$)/i.test(
         key,
-      )
+      ) &&
+      key !== "HERDR_TEST_BROWSER_TOKEN"
     )
       continue;
     if (

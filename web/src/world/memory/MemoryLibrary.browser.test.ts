@@ -1,13 +1,22 @@
+import { sharedBrowserBuild } from "../testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import {
-  chromeBinary as chrome,
-  type ChromePage,
-  openChromePage,
-} from "../../testing/sharedChrome";
+import { stopChrome } from "../../browserChrome";
 import { assetUrlImports } from "../testing/assetUrlImports";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 // The Library (#1027) on its synthetic host, as MemoryLibrary.browser.tsx
 // drives it: a laptop shows readers, shelves and the book side by side; a
@@ -41,10 +50,10 @@ test.skipIf(!chrome).each([
         return new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "MemoryLibrary.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -55,11 +64,28 @@ test.skipIf(!chrome).each([
       if (!build.success) throw new Error(build.logs.join("\n"));
       for (const asset of build.outputs)
         assets.set(`/${basename(asset.path)}`, asset);
-      page = await openChromePage({ viewport: { width, height } });
-      void page.navigate(server.url.href).catch(() => {});
+      const errorOutput = join(dir, "browser.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless",
+          "--disable-gpu",
+          `--window-size=${width},${height}`,
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(errorOutput) },
+      );
+      await child.start();
       const failures = await Promise.race([
         promise,
-        page.exited,
+        child.exited.then(async (code) => {
+          throw new Error(
+            `Browser exited (${code}): ${await readFile(errorOutput, "utf8")}`,
+          );
+        }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error("The Library checks timed out")),
@@ -71,7 +97,7 @@ test.skipIf(!chrome).each([
     } finally {
       clearTimeout(timer);
       server.stop(true);
-      await page?.close();
+      await stopChrome(child);
       await rm(dir, { recursive: true, force: true });
     }
   },

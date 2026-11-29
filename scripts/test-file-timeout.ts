@@ -20,7 +20,6 @@ export const BROWSER_FILE_LIMIT_MS = 300_000;
 export const LIVE_FILE_LIMIT_MS = 600_000;
 /** @internal */
 export const FILE_LIMIT_ENV = "HERDR_TEST_FILE_TIMEOUT_MS";
-export const FILE_TIMEOUT_EXIT = 124;
 
 /** @internal */
 export function fileLimitMs(

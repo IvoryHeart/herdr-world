@@ -184,8 +184,8 @@ test("Linux test jobs delegate scoped recovery; models never retry and main runs
   );
   for (const [file, name, needle] of [
     ["ci", "unit-tests", "ci-tests.ts unit"],
-    ["world-browser", "world-browser", "ci-tests.ts world"],
-    ["ci", "unit-tests", "ci-tests.ts web"],
+    ["world-browser", "world-browser", "ci-world-tests.ts"],
+    ["ci", "unit-tests", "run-browser-tests.ts --ci-web="],
     ["behavioral-verification", "shards", "ci-model-groups.ts run"],
   ]) {
     const job = workflow(file).jobs[name];
@@ -203,11 +203,20 @@ test("Linux test jobs delegate scoped recovery; models never retry and main runs
   expect(
     unit.steps.filter((step: any) => step.run?.includes("--plan")),
   ).toHaveLength(1);
-  const comparisons = unit.steps.filter((step: any) =>
-    step.run?.includes("ci-unit-comparison.ts run"),
+  const comparisons = unit.steps.filter(
+    (step: any) =>
+      step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
   );
   expect(comparisons).toHaveLength(1);
   expect(comparisons[0]["continue-on-error"]).toBeUndefined();
+  const stress = unit.steps.filter((step: any) =>
+    step.run?.endsWith("/4 --exhaustive"),
+  );
+  expect(stress).toHaveLength(1);
+  expect(stress[0].if).toBe(
+    "github.event_name == 'workflow_dispatch' && inputs.unit_stress",
+  );
+  expect(stress[0]["continue-on-error"]).toBeUndefined();
 });
 
 test("channel upgrades exercise a running previous release and verify persisted stable path", () => {

@@ -3,13 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, appendFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { modelCache, modelCacheKeys } from "./ci-model-cache";
+import { modelCache, modelCacheKey } from "./ci-model-cache";
 import {
-  DIAGNOSTIC_CONTROL_JOB,
-  MODEL_GROUP_MEMORY_MIB,
   MODEL_GROUP_WORKERS,
-  diagnosticControlGroup,
-  modelPartPeakMiB,
+  modelPartMemoryBytes,
+  MODEL_GROUP_MEMORY_MIB,
   verificationGroup,
 } from "./ci-model-plan";
 import { runVerificationShard } from "./ci-verification";
@@ -33,23 +31,14 @@ function misses(root: string, group: number) {
   );
 }
 
-/** Whether this group must exercise the failing-candidate control. @internal */
-export function runsDiagnosticControl(root: string, group: number) {
-  return (
-    group === diagnosticControlGroup() &&
-    misses(root, group).includes(DIAGNOSTIC_CONTROL_JOB)
-  );
-}
-
 /** @internal */
-export function runModelGroup(
+export async function runModelGroup(
   root: string,
   group: number,
   signal: AbortSignal,
   execute = (index: number, workerSignal: AbortSignal) =>
     runVerificationShard(root, index, workerSignal),
 ) {
-  // Parts start while their recorded peaks fit the group's cgroup memory.
   return runVerificationPool(
     misses(root, group),
     MODEL_GROUP_WORKERS,
@@ -57,7 +46,7 @@ export function runModelGroup(
     execute,
     undefined,
     {
-      weight: (index) => modelPartPeakMiB[index - 1]!,
+      weight: (index) => modelPartMemoryBytes(index) / 2 ** 20,
       budget: MODEL_GROUP_MEMORY_MIB,
     },
   );
@@ -100,7 +89,9 @@ if (import.meta.main) {
   const indices = verificationGroup(group);
   const root = resolve(import.meta.dir, "..");
   if (action === "key") {
-    const keys = await modelCacheKeys(root, indices);
+    const keys = await Promise.all(
+      indices.map((index) => modelCacheKey(root, index)),
+    );
     const hash = createHash("sha256")
       .update(JSON.stringify(keys.map((key) => key.hash)))
       .digest("hex");
@@ -111,29 +102,6 @@ if (import.meta.main) {
       process.env.GITHUB_OUTPUT!,
       `reused=${misses(root, group).length === 0}\n`,
     );
-  } else if (action === "control") {
-    if (!runsDiagnosticControl(root, group)) {
-      console.info(
-        `Diagnostic control: group ${diagnosticControlGroup()} owns it${group === diagnosticControlGroup() ? " and reused its evidence" : ""}.`,
-      );
-    } else {
-      const control = Bun.spawn(
-        [process.execPath, "run", "verification:diagnostic-control"],
-        { cwd: root, stdio: ["inherit", "inherit", "inherit"] },
-      );
-      const forward = (signal: NodeJS.Signals) => () => control.kill(signal);
-      const term = forward("SIGTERM");
-      const int = forward("SIGINT");
-      process.on("SIGTERM", term);
-      process.on("SIGINT", int);
-      try {
-        const code = await control.exited;
-        assert.equal(code, 0, "Diagnostic control failed");
-      } finally {
-        process.off("SIGTERM", term);
-        process.off("SIGINT", int);
-      }
-    }
   } else if (action === "save") {
     for (const index of misses(root, group))
       await modelCache(root, "save", index);

@@ -1,6 +1,10 @@
+import { nativeInputMode, SCRIPTED_INPUT_COUNT } from "./scriptedInput";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../../scripts/testing/browser-session";
 import { sendWorldSnapshotReply } from "../../../../server/src/bridge/world-snapshot-reply";
 import { WorldSnapshotAdmission } from "../../../../server/src/bridge/world-snapshot-admission";
-import { SNAPSHOT_RESPONSE_DEADLINE_MS } from "../../../../server/src/world/snapshot";
 import { serveStatic } from "../../../../server/src/http/static-files";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -12,6 +16,7 @@ import {
   flushCoalescedMessages,
 } from "../../../../server/src/bridge/websocket-send";
 import { createDenseSnapshotFixture } from "../browserAcceptanceFixture";
+import { SnapshotClock } from "./snapshotClock";
 
 import {
   productionContextCases,
@@ -21,17 +26,16 @@ import {
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../../testing/sharedChrome";
 import { worldBrowserBundle } from "./worldBrowserBundle";
 import { casePhases } from "./casePhases";
-import { pageCdpEndpoint } from "./pageCdpEndpoint";
+import { chromeRenderingFlags } from "./chromeRendering";
 import { recordLatency } from "./latencyTrend";
 import { productionWorkCeilings, workViolations } from "./workCeilings";
+
+const chrome =
+  Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
 
 export function registerProductionContextTests(group: ProductionContextGroup) {
   test
@@ -48,12 +52,15 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
       );
       const dir = await mkdtemp(join(tmpdir(), "world-production-contexts-"));
       const bundle = await worldBrowserBundle("ProductionContexts");
+      const snapshotClock = new SnapshotClock();
       const fixture =
         view === "uncertain"
           ? null
           : createDenseSnapshotFixture({
               workingInitially: entry === "animated",
               maximumScale: entry === "maximum-scale",
+              clock: snapshotClock,
+              scheduler: snapshotClock,
             });
       const initialSnapshot = fixture ? await fixture.service.snapshot() : null;
       const payload = initialSnapshot ? JSON.stringify(initialSnapshot) : "";
@@ -76,6 +83,10 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
       let stalledResponseVerified = false;
       let basedRefreshVerified = false;
       const admission = new WorldSnapshotAdmission();
+      // A wall-clock producer adds more work the slower a machine gets. Keep
+      // that native cadence in the quiet latency lane; behaviour has a finite
+      // completion-driven workload through the same native input/RPC boundary.
+      const inputMode = nativeInputMode(Bun.env);
       const diagnostic = Boolean(Bun.env.WORLD_TRACE_PREFIX);
       const traceTimeline = diagnostic && Bun.env.WORLD_TIMINGS_ONLY !== "1";
       const serviceTasks: { stage: string; beginAt: number; endAt: number }[] =
@@ -266,7 +277,6 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
           "terminal-frame",
         );
       const pageRequested = Promise.withResolvers<void>();
-      let stopCdp = () => {};
       const server = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
@@ -280,10 +290,19 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
           }
           if (url.pathname === "/input-ready") {
             const phase = url.searchParams.get("phase")!;
-            const cdp = await pageCdpEndpoint(browser!);
-            stopCdp = cdp.stop;
+            // Chrome chose its own DevTools port (no reserved number another
+            // server could be handed) and wrote it to the profile.
+            const debuggingPort = await waitForChromePort(
+              browser!,
+              dir + "/profile",
+              dir + "/browser.log",
+            );
+            const pages = (await (
+              await fetch("http://127.0.0.1:" + debuggingPort + "/json/list")
+            ).json()) as { type: string; webSocketDebuggerUrl: string }[];
             await command({
               action: "start",
+              inputMode,
               timings: diagnostic,
               profile: Bun.env.WORLD_PROFILE === "1",
               slowdown: Number(Bun.env.WORLD_CPU_RATE ?? 1),
@@ -291,7 +310,8 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
                 ? `${Bun.env.WORLD_TRACE_PREFIX}-${view}${entry ? `-${entry}` : ""}-${width}-${phase}.json`
                 : undefined,
               phase,
-              url: cdp.url,
+              url: pages.find((page) => page.type === "page")!
+                .webSocketDebuggerUrl,
             });
             return new Response("ready");
           }
@@ -397,7 +417,13 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
               if (diagnostic) serviceTasks.push(task);
               const refresh = ++revision === 2;
               if (refresh) fixture!.startStalledAttentionRefresh();
-              const snapshotResult = await fixture!.snapshot(request.params);
+              const began = fixture!.now();
+              const pendingSnapshot = fixture!.snapshot(request.params);
+              if (refresh) {
+                await fixture!.attentionReady();
+                snapshotClock.advance(20_000);
+              }
+              const snapshotResult = await pendingSnapshot;
               task.endAt = Date.now();
               if (refresh) {
                 basedRefreshVerified =
@@ -409,12 +435,8 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
                       host.connection_id === "alpha" ||
                       (host.unchanged === true && !("snapshot" in host)),
                   );
-                // The reply came because the 20 s response deadline expired
-                // (in test time) while the stalled hosts held.
                 stalledResponseVerified =
-                  fixture!.expiredDeadlines.includes(
-                    SNAPSHOT_RESPONSE_DEADLINE_MS,
-                  ) &&
+                  fixture!.now() - began >= 19900 &&
                   fixture!.stalledIds.every((id) =>
                     snapshotResult.connections.some(
                       (connection) =>
@@ -529,35 +551,45 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
           },
         },
       });
-      let browser: ChromePage | undefined;
+      let browser: TestBrowser | undefined;
       try {
         phases.mark("setup");
         void pageRequested.promise.then(() => phases.mark("load"));
-        browser = await openChromePage({
-          // The case budgets were measured on CI's pinned Chrome, where a
-          // headless window `width`x1100 gave a page at least 500 pixels wide
-          // and 900 tall.
-          viewport: { width: Math.max(width, 500), height: 900 },
-          // The case budgets presented frames: Town draws for real.
-          pixels: true,
-        });
-        void browser
-          .navigate(
+        browser = await launchTestBrowser(
+          [
+            chrome!,
+            "--headless=new",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            ...(await chromeRenderingFlags(chrome!)),
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
+            "--remote-debugging-port=0",
+            "--user-data-dir=" + dir + "/profile",
+            "--window-size=" + width + ",1100",
             server.url +
               "?view=" +
               view +
               "&entry=" +
               entry +
               (Bun.env.WORLD_TRACE_PREFIX ? "&trace=1" : ""),
-          )
-          .catch(() => {});
-        // Keep both observation/render phases and the stalled refresh (its 20 s
-        // response deadline expires in test time) in the original fixture
-        // budget. Input latency has separate budgets.
+          ],
+          { stdout: "ignore", stderr: Bun.file(dir + "/browser.log") },
+          // Native input keeps its existing 5s RPC bound. Concurrent
+          // SwiftShader work can starve those replies beyond that bound;
+          // preserve isolation instead of extending the deadline.
+          { exclusive: traceTimeline || view !== "uncertain" },
+        );
+        await browser.start();
+        // Keep both observation/render phases and the deliberate 20-second stall
+        // in the original fixture budget. Input latency has separate budgets.
         const observed = await waitForBrowserFixture(
           pageRequested.promise,
           result.promise,
-          browser.exited,
+          browser.exited.then((code) => {
+            throw new Error(`Browser exited ${code}`);
+          }),
           "Production context acceptance deadline",
           90_000,
         );
@@ -633,6 +665,11 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
             ),
           ).toBe(true);
           expect(observed.acknowledgements).toHaveLength(sent.length);
+          if (inputMode === "scripted")
+            for (const stage of ["initial", "refresh"])
+              expect(
+                sent.filter((input) => input.phase === stage),
+              ).toHaveLength(SCRIPTED_INPUT_COUNT);
           const intents = new Map(
             inputs.map((input, index) => [input.id, sent[index]!]),
           );
@@ -719,8 +756,8 @@ export function registerProductionContextTests(group: ProductionContextGroup) {
         fixture?.release();
         producer.terminate();
         clearInterval(noise);
-        await browser?.close();
-        stopCdp();
+        browser?.kill();
+        if (browser) await browser.exited;
         server.stop(true);
         await rm(dir, { recursive: true, force: true });
         phases.done();

@@ -1,26 +1,76 @@
 import { expect, test } from "bun:test";
 import {
   compare,
+  shortPolls,
   formatAllowlist,
   lowered,
   parseAllowlist,
   scanFiles,
   scanSource,
+  TEST_FILE,
   timingSwitchesOutsideTests,
+  browserLaunchProblems,
 } from "./check-test-waits";
-import {
-  CLOCK_MODULES,
-  compareProductionClock,
-  directClockUses,
-  formatClockAllowlist,
-  loweredClock,
-  parseClockAllowlist,
-  productionClockFile,
-  scanProductionClock,
-} from "./production-clock";
-import { TEST_FILE } from "./source-ast";
 
 const lines = (text: string) => scanSource("a.test.ts", text).pauses;
+
+test("nested test helpers and spec files stay inside the wait guard", () => {
+  for (const path of [
+    "web/src/a.spec.ts",
+    "web/src/world/testing/nested/helper.ts",
+    "server/src/__tests__/nested/helper.ts",
+  ])
+    expect(TEST_FILE.test(path)).toBe(true);
+});
+
+test("only the shared helper launches a real Chrome process", () => {
+  const source = 'Bun.spawn([chrome, "--headless=new", "about:blank"]);';
+  expect(
+    browserLaunchProblems(new Map([["web/src/a.test.ts", source]]))[0],
+  ).toContain("shared browser-session");
+  expect(
+    browserLaunchProblems(
+      new Map([
+        ["web/src/a.test.ts", `test('browser', async () => { ${source} });`],
+      ]),
+    ),
+  ).toHaveLength(1);
+  expect(
+    browserLaunchProblems(
+      new Map([["scripts/testing/browser-session.ts", source]]),
+    ),
+  ).toEqual([]);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        [
+          "scripts/a.test.ts",
+          "const source = 'Bun.spawn([chrome, \"--headless\"])';",
+        ],
+      ]),
+    ),
+  ).toEqual([]);
+});
+
+test("browser suites reject short polling sleeps and explicit timeout waits", () => {
+  const text = `while (!ready()) await Bun.sleep(5); await page.waitForTimeout(10);`;
+  expect(scanSource("a.browser.test.ts", text).pauses).toEqual([1, 1]);
+  const strict = new Set(["web/src/Browser.test.ts"]);
+  const files = new Map([
+    [
+      "web/src/Browser.test.ts",
+      'import { ready } from "./testing/helper"; ready();',
+    ],
+    [
+      "web/src/testing/helper.ts",
+      "export async function ready() { while (!done) await Bun.sleep(2); }",
+    ],
+  ]);
+  expect(scanFiles(files, strict).get("web/src/testing/helper.ts")).toEqual([
+    1,
+  ]);
+  expect(strict.has("web/src/testing/helper.ts")).toBe(true);
+});
 
 test("fixed sleeps count: Bun.sleep, resolving timers and timers/promises", () => {
   expect(
@@ -127,15 +177,12 @@ while (!done()) await sleep(3);`;
   expect(lines(text)).toEqual([1, 2, 7, 8, 9]);
 });
 
-test("a timer that settles through a frame callback is a pause", () => {
+test("a frame callback does not hide the fixed dwell before presentation", () => {
   expect(
-    lines(`const settle = (ms = 0) =>
-  new Promise((resolve) =>
-    setTimeout(() => requestAnimationFrame(() => resolve(undefined)), ms),
-  );
-await settle(700);
-await new Promise((r) => setTimeout(() => reject(new Error("late")), 50));`),
-  ).toEqual([5]);
+    lines(`const present = (ms = 0) => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => resolve()), ms));
+await present(700);
+await present(0);`),
+  ).toEqual([2]);
 });
 
 test("a new sleep inside a helper that already pauses still counts", () => {
@@ -301,81 +348,38 @@ test("only test code may import the test-timing switch", () => {
   ]);
 });
 
-test("production clock: direct reads and timers count outside the clock modules", () => {
-  expect(
-    directClockUses(
-      "web/src/a.ts",
-      `const at = Date.now();
-const started = performance.now();
-setTimeout(run, 10);
-window.setInterval(run, 100);
-globalThis.setTimeout(run);
-clock.setTimeout(run, 10);
-scheduler.schedule(run, 10);
-const later = new Date(at);
-const name = "setTimeout";`,
-    ),
-  ).toEqual([1, 2, 3, 4, 5]);
-  for (const path of CLOCK_MODULES)
-    expect(productionClockFile(path)).toBe(false);
-  for (const path of [
-    "web/src/a.test.ts",
-    "web/src/world/testing/fixture.ts",
-    "web/src/a.browser.tsx",
-    "scripts/tool.ts",
-    "web/src/types.d.ts",
-  ])
-    expect(productionClockFile(path)).toBe(false);
-  expect(productionClockFile("server/src/world/snapshot.ts")).toBe(true);
-  expect([
-    ...scanProductionClock(
-      new Map([
-        ["web/src/clock.ts", "export const now = () => Date.now();"],
-        ["web/src/a.test.ts", "Date.now();"],
-        ["web/src/b.ts", "Date.now(); performance.now();"],
-      ]),
-    ),
-  ]).toEqual([["web/src/b.ts", [1, 1]]]);
+test("new short unit polling waits fail while an existing allowance only shrinks", () => {
+  const files = new Map([
+    ["a.test.ts", "while (!ready) await Bun.sleep(5); await Bun.sleep(50);"],
+  ]);
+  const polls = shortPolls(files, scanFiles(files));
+  expect(polls.get("a.test.ts")).toEqual([1]);
+  expect(compare(polls, {})).toHaveLength(1);
+  const allowed = {
+    "a.test.ts": {
+      pauses: 1,
+      reason: "Legacy subscription fixture; replace with its update event.",
+    },
+  };
+  expect(compare(polls, allowed, allowed)).toEqual([]);
+  expect(compare(polls, allowed, {})).toHaveLength(1);
+  expect(compare(new Map([["a.test.ts", []]]), allowed, allowed)).toHaveLength(
+    1,
+  );
 });
 
-test("production clock allowlist: new uses fail, counts only shrink", () => {
-  const current = new Map([
-    ["web/src/a.ts", [3, 9]],
-    ["web/src/b.ts", [1]],
-  ]);
-  const allowed = { "web/src/a.ts": 2, "web/src/c.ts": 1 };
-  const problems = compareProductionClock(current, allowed, {
-    "web/src/a.ts": 1,
-  });
-  expect(problems.some((p) => p.startsWith("web/src/b.ts: 1 direct"))).toBe(
-    true,
+test("CDP evaluate literals cannot conceal fixed browser waits", async () => {
+  const { inlineBrowserScripts } = await import(
+    "./testing/inline-browser-scripts"
   );
-  expect(problems.some((p) => p.startsWith("web/src/c.ts: no direct"))).toBe(
-    true,
-  );
-  expect(
-    problems.some((p) => p.includes("may only shrink (base 1, now 2)")),
-  ).toBe(true);
-  expect(
-    compareProductionClock(new Map([["web/src/a.ts", [3]]]), {
-      "web/src/a.ts": 2,
-    }),
-  ).toEqual([
-    "web/src/a.ts: 1 direct clock or timer use(s), allowlist 2: lower it (bun scripts/check-test-waits.ts --update).",
-  ]);
-  expect(
-    compareProductionClock(current, { "web/src/a.ts": 2, "web/src/b.ts": 1 }),
-  ).toEqual([]);
-  expect(loweredClock(new Map([["web/src/a.ts", [3]]]), allowed)).toEqual({
-    "web/src/a.ts": 1,
-  });
-  expect(
-    parseClockAllowlist(formatClockAllowlist({ "web/src/a.ts": 2 })),
-  ).toEqual({
-    "web/src/a.ts": 2,
-  });
-  for (const files of [{ "web/src/a.ts": 0 }, { "web/src/a.ts": 1.5 }])
-    expect(() =>
-      parseClockAllowlist(JSON.stringify({ version: 1, files })),
-    ).toThrow();
+  const source = [
+    'await evaluate("new Promise((r) => setTimeout(r, 2000))");',
+    "await page.evaluate(`Bun.sleep(${delay})`);",
+    'await command("Runtime.evaluate", {expression: "new Promise((resolve) => setTimeout(resolve, 100))"});',
+    'const data = "Bun.sleep(1000)";',
+  ].join("\n");
+  const scripts = inlineBrowserScripts("browser.test.ts", source);
+  expect(scripts).toHaveLength(3);
+  for (const script of scripts)
+    expect(scanSource("inline.browser.ts", script).pauses).toHaveLength(1);
 });

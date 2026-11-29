@@ -1,16 +1,24 @@
+import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   waitForBrowserFixture,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  type ChromePage,
-  openChromePage,
-} from "../testing/sharedChrome";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 test.skipIf(!chrome)(
   "a visual presenter failure stays inside its view boundary",
@@ -37,9 +45,9 @@ test.skipIf(!chrome)(
         );
       },
     });
-    let page: ChromePage | undefined;
+    let browser: TestBrowser | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [
           join(import.meta.dir, "WorldViewErrorBoundary.browser.tsx"),
         ],
@@ -50,13 +58,30 @@ test.skipIf(!chrome)(
       for (const output of build.outputs) {
         assets.set(`/${basename(output.path)}`, output);
       }
-      page = await openChromePage({ viewport: { width: 1280, height: 900 } });
-      const opened = page;
-      void opened.navigate(server.url.href).catch(() => {});
+      const browserLog = join(dir, "browser.log");
+      browser = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--window-size=1280,900",
+          "--disable-gpu",
+          "--disable-background-networking",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(browserLog) },
+      );
+      await browser.start();
       const observed = await waitForBrowserFixture(
         pageRequested.promise,
         result.promise,
-        page.exited,
+        browser.exited.then(async (code) => {
+          throw new Error(
+            `Browser exited (${code}): ${await readFile(browserLog, "utf8")}`,
+          );
+        }),
         "View boundary",
         15_000,
       );
@@ -66,7 +91,7 @@ test.skipIf(!chrome)(
         inspector: "Inspector remains mounted",
       });
     } finally {
-      await page?.close();
+      browser?.kill();
       server.stop(true);
     }
   },

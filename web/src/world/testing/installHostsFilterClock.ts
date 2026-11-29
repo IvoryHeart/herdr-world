@@ -1,5 +1,2 @@
-/**
- * The Hosts filter fixture's clock: the running test clock, imported first
- * (see ../../testing/installRunningTestClock.ts).
- */
-export { clock } from "../../testing/installRunningTestClock";
+/** Hosts uses the shared driven fixture clock and CSS motion boundary. */
+export { clock } from "./installLightTownRenderer";

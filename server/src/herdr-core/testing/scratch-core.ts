@@ -67,7 +67,8 @@ export class ScratchCore {
       stderr: "ignore",
     });
     // Ready when core answers a hello on its socket.
-    for (let i = 0; i < 500; i++) {
+    const startupDeadline = Date.now() + 5000;
+    while (Date.now() < startupDeadline) {
       try {
         const client = await CoreClient.open(
           await connectUnixStream(resolveLocalCoreEndpoint(this.stateDir)),
@@ -75,7 +76,7 @@ export class ScratchCore {
         client.close();
         return;
       } catch {
-        await Bun.sleep(10);
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
     throw new Error("scratch core did not start");
@@ -135,7 +136,8 @@ export class ScratchCore {
 
   /** Ends everything this scratch core started and removes its files. */
   async dispose(): Promise<void> {
-    for (let round = 0; round < 500; round++) {
+    const cleanupDeadline = Date.now() + 5000;
+    while (Date.now() < cleanupDeadline) {
       const pids = this.pids();
       if (pids.length === 0) break;
       for (const pid of pids) {
@@ -143,7 +145,7 @@ export class ScratchCore {
           process.kill(pid, "SIGKILL");
         } catch {}
       }
-      await Bun.sleep(10);
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
     this.serve = null;
     rmSync(this.root, { recursive: true, force: true });

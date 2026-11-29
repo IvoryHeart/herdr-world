@@ -1,3 +1,4 @@
+import { worldCaseInvocations } from "./world-browser-cases";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import { worldBrowserCasePlan } from "./world-browser-suites";
 import timings from "./world-browser-timings.json";
 import { expect, test } from "bun:test";
 import {
+  type CaseTimings,
   executeWorldBrowserCases,
   planWorldBrowserCases,
   worldCasePattern,
@@ -26,6 +28,37 @@ test("individual cases from a heavy file occupy different workers", () => {
   expect(plan).toEqual(
     planWorldBrowserCases(["heavy", "light"], timings, 2, 2),
   );
+});
+
+test("local case queues use available capacity without changing CI's default cap", async () => {
+  const files = Array.from({ length: 18 }, (_, index) => `file-${index}`);
+  const workers = files.map((file) => [
+    { file, names: ["case"], remaining: true, seconds: 1 },
+  ]);
+  let active = 0,
+    peak = 0;
+  const seen: string[] = [];
+  expect(
+    await executeWorldBrowserCases(
+      workers,
+      files,
+      async (task) => {
+        active++;
+        peak = Math.max(peak, active);
+        seen.push(task.file);
+        await Promise.resolve();
+        active--;
+        return 0;
+      },
+      4,
+      18,
+    ),
+  ).toBe(0);
+  expect(peak).toBe(4);
+  expect(seen.sort()).toEqual([...files].sort());
+  await expect(
+    executeWorldBrowserCases(workers, files, async () => 0),
+  ).rejects.toThrow("Too many");
 });
 
 test("known, new and renamed cases run exactly once, including colliding names in other files", () => {
@@ -72,16 +105,23 @@ test("invalid timing data and worker counts fail closed", () => {
   expect(() => planWorldBrowserCases(["a", "a"], {})).toThrow();
 });
 
-test("the committed case plan budgets each scene queue below three minutes", () => {
+test("the six-runner case plan budgets two browsers below four minutes", () => {
   expect(worldBrowserCasePlan).toHaveLength(6);
   for (const workers of worldBrowserCasePlan) {
     expect(workers).toHaveLength(3);
-    // A shard runs its queues side by side (ci-tests.ts), so its longest
-    // queue sets its time: keep each below 150 s, leaving 30 s for setup.
-    for (const tasks of workers)
-      expect(tasks.reduce((sum, task) => sum + task.seconds, 0)).toBeLessThan(
-        150,
-      );
+    // List scheduling on two browsers costs at most half the recorded work
+    // plus the longest case. Leave two minutes for setup and contention.
+    const tasks = workers.flat();
+    expect(
+      tasks.reduce((sum, task) => sum + task.seconds, 0) / 2 +
+        Math.max(
+          ...tasks.flatMap((task) =>
+            task.names.map(
+              (name) => (timings.cases as CaseTimings)[task.file]![name]!,
+            ),
+          ),
+        ),
+    ).toBeLessThan(240);
   }
   for (const cases of Object.values(timings.cases))
     for (const seconds of Object.values(cases))
@@ -234,7 +274,7 @@ test("case workers stay bounded and a failed group does not hide later violation
   expect(seen.sort()).toEqual(["a1", "a2", "b1", "b2", "c1", "c2"]);
 });
 
-for (const concurrency of [1, 2])
+for (const concurrency of [1, 2, 3])
   test(`case workers honor scene isolation at concurrency ${concurrency}`, async () => {
     const queues = ["a", "b", "c"].map((prefix) =>
       [1, 2].map((index) => ({
@@ -304,4 +344,33 @@ test("World case concurrency honors both Bun argument forms and the worker cap",
     ["--parallel=1.5"],
   ])
     expect(() => worldCaseConcurrency(args)).toThrow();
+});
+
+test("timed file invocations select one known case and retain exactly one unknown-case owner", () => {
+  const file = "web/src/world/Synthetic.test.ts";
+  const timings = { [file]: { first: 2, second: 3, elsewhere: 1 } };
+  const task = {
+    file,
+    names: ["first", "second"],
+    remaining: true,
+    seconds: 5,
+  };
+  const runs = worldCaseInvocations(task, timings);
+  expect(runs.map((run) => run.names)).toEqual([["first"], ["second"]]);
+  expect(runs.map((run) => run.remaining)).toEqual([false, true]);
+  expect(runs.map((run) => run.seconds)).toEqual([2, 3]);
+  for (const name of ["first", "second", "new case"])
+    expect(
+      runs.filter((run) =>
+        new RegExp(worldCasePattern(run, timings)).test(name),
+      ),
+    ).toHaveLength(1);
+  expect(
+    runs.filter((run) =>
+      new RegExp(worldCasePattern(run, timings)).test("elsewhere"),
+    ),
+  ).toHaveLength(0);
+  expect(worldCaseInvocations({ ...task, names: [] }, timings)).toEqual([
+    { ...task, names: [] },
+  ]);
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { verificationJobs } from "./ci-model-plan";
 import manifest from "../package.json";
 import {
@@ -31,9 +32,16 @@ test("receipts are named by key under the verification cache", () => {
 });
 
 test("a reused gate still runs every cheap step, and together they are the whole gate", () => {
-  const gate = manifest.scripts["verification:gate"]
-    .split("&&")
-    .map((step) => step.trim().replace(/^bun run /, ""));
+  const command = manifest.scripts["verification:gate"];
+  const gate =
+    command === "bun scripts/local-verification.ts"
+      ? [
+          ...readFileSync(
+            new URL("./local-verification.ts", import.meta.url),
+            "utf8",
+          ).matchAll(/await run\("([^"]+)"\)/g),
+        ].map((match) => match[1]!)
+      : command.split("&&").map((step) => step.trim().replace(/^bun run /, ""));
   expect<string[]>([...alwaysRun, ...reusable]).toEqual(gate);
   expect(alwaysRun).toContain("verification:typecheck");
   expect(alwaysRun).toContain("verification:notices:check");

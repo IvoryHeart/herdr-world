@@ -1,15 +1,17 @@
-import { clock } from "../testing/installRunningTestClock";
+import { clock as fixtureTime } from "./testing/installLightTownRenderer";
+import { presentTestFrame } from "./testing/testClock";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
 import { type CoreTerminalPush, MIN_WATCH_SCALE } from "../coreWatch";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { CoreTerminalWatch } from "./CoreTerminalWatch";
 import {
-  CoreTerminalWatch,
+  CoreWatchLoading,
   type CoreWatchTarget,
   coreInspectorTerminal,
   useCoreTerminalDrafts,
-} from "./CoreTerminalWatch";
+} from "./coreInspectorTerminal";
 import type { WorldObjectNode } from "./worldObject";
 import {
   activateTerminalComposerDraftScope,
@@ -31,18 +33,16 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const frame = () => fixtureTime.frame();
 const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await frame();
 };
+const pause = (ms: number) => fixtureTime.advance(ms);
 window.addEventListener("error", (event) => failures.push(String(event.error)));
 const capture = new URL(location.href).searchParams.get("capture");
 const until = async (condition: () => boolean, ms = 2000) => {
-  try {
-    await clock.until(condition, "condition not reached", ms);
-  } catch {
-    // The caller checks the state it waited for.
-  }
+  const end = performance.now() + ms;
+  while (!condition() && performance.now() < end) await frame();
   return condition();
 };
 
@@ -82,16 +82,12 @@ const screenText = () =>
 /** Asks the test to set the viewport, as rotating or a keyboard would. */
 const viewport = async (width: number, height: number) => {
   await fetch(`/viewport?width=${width}&height=${height}`);
-  // Chrome lays the new viewport out and delivers resize observations on
-  // its own frames: two real ones, then the page's frames on test time.
-  const realFrame = () =>
-    new Promise((resolve) => clock.real.requestAnimationFrame!(resolve));
-  await realFrame();
-  await realFrame();
   await frames(4);
+  await presentTestFrame(fixtureTime);
 };
 /** A real key press (CDP), into whatever has focus. */
-const press = (key: string) => fetch(`/key?key=${encodeURIComponent(key)}`);
+const press = (key: string, ctrl = false) =>
+  fetch(`/key?key=${encodeURIComponent(key)}${ctrl ? "&ctrl" : ""}`);
 /** Real text input (CDP), as a phone keyboard inserts it. */
 const insert = (text: string) =>
   fetch(`/insert?text=${encodeURIComponent(text)}`);
@@ -206,7 +202,7 @@ async function run() {
     `the open view holds its size: ${JSON.stringify(holds())}`,
   );
   // Once its header settles, the size held is the one that fits.
-  await clock.advance(300);
+  await pause(300);
   fitsView(lastHold(), "the held grid fits the view");
   const grids = pushes.flatMap((p, i) => ("grid" in p ? [i] : []));
   check(grids.length === 3, `three grids recorded: ${grids.length}`);
@@ -280,7 +276,7 @@ async function run() {
     inputs().length === sent,
     `rotation and keyboard type nothing: ${JSON.stringify(inputs().slice(sent))}`,
   );
-  await clock.advance(300);
+  await pause(300);
   fitsView(lastHold(), "after the rotations World holds the grid that fits");
   check(
     holds().length <= 5,
@@ -352,8 +348,103 @@ async function run() {
   await twoInspectors();
   await reconnects();
   await earlyKeys();
+  await loadingKeys();
   await minimized();
 }
+
+/**
+ * Keys typed in the Terminal tab while the watch's code (and xterm) is still
+ * downloading, Ctrl+C included: the tab's stand-in keeps them as the terminal
+ * would send them, and they go once, before later keys, when the watch has
+ * loaded and opened.
+ */
+async function loadingKeys() {
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const SlowWatch = lazy(() =>
+    loaded.then(() => ({ default: CoreTerminalWatch })),
+  );
+  const typed: string[] = [];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = createRoot(root);
+  const from = calls.length;
+  (document.activeElement as HTMLElement | null)?.blur();
+  flushSync(() =>
+    app.render(
+      <div
+        className="workspace-inspector"
+        style={{ position: "fixed", inset: 0 }}
+      >
+        <Suspense
+          fallback={<CoreWatchLoading title="loading" active typed={typed} />}
+        >
+          <SlowWatch
+            target={{
+              connectionId: "core-fixture",
+              generation: 1,
+              address: "t8",
+            }}
+            title="loading"
+            typedEarly={typed}
+          />
+        </Suspense>
+      </div>,
+    ),
+  );
+  await frames(2);
+  check(
+    document.activeElement === root.querySelector("[data-core-watch-loading]"),
+    "the loading tab takes focus as its terminal would",
+  );
+  await press("a");
+  await press("c", true);
+  await until(() => typed.length >= 2);
+  check(
+    typed.join("") === "a\x03" && !root.querySelector(".core-watch-host"),
+    `keys typed while the watch loads are kept, Ctrl+C too: ${JSON.stringify(typed)}`,
+  );
+  release();
+  const watch = () =>
+    calls
+      .slice(from)
+      .find(
+        (c) => c.method === "world.core.watch" && c.params.address === "t8",
+      );
+  await until(() => watch() !== undefined);
+  const key = String(watch()?.params.stream);
+  const typedOn = () =>
+    calls
+      .slice(from)
+      .filter(
+        (c) =>
+          c.method === "world.core.input" &&
+          c.params.stream === key &&
+          !c.params.automatic,
+      )
+      .map((c) => atob(String(c.params.data)))
+      .join("");
+  await until(() => typedOn().length > 0);
+  check(
+    document.activeElement === xtermInputIn(root),
+    "the loaded terminal takes focus",
+  );
+  await press("b");
+  await until(() => typedOn().length > 2);
+  // A replayed duplicate would follow within a few frames of the drain.
+  await frames(6);
+  check(
+    typedOn() === "a\x03b",
+    `the kept key goes once, before later keys: ${JSON.stringify(typedOn())}`,
+  );
+  flushSync(() => app.unmount());
+  root.remove();
+}
+
+const xtermInputIn = (root: HTMLElement) =>
+  root.querySelector<HTMLTextAreaElement>(".core-watch-host textarea");
 
 /**
  * A key typed before the watch answers (over a slow SSH host, say) waits
@@ -400,7 +491,7 @@ async function earlyKeys() {
       );
   root.querySelector<HTMLTextAreaElement>(".core-watch-host textarea")!.focus();
   await press("a");
-  await clock.advance(200);
+  await pause(200);
   check(
     sentOn().length === 0,
     `a key waits while the watch opens: ${JSON.stringify(sentOn())}`,
@@ -408,7 +499,7 @@ async function earlyKeys() {
   watchGate = null;
   release();
   await until(() => sentOn().length > 0);
-  await clock.advance(200);
+  await pause(200);
   const typed = sentOn()
     .filter((c) => !c.params.automatic)
     .map((c) => atob(String(c.params.data)))
@@ -545,10 +636,10 @@ async function typing() {
   await until(() => inputs().length > beforeEscape);
   check(typedText(before) === "a\x1b", `Escape is typed: ${typedText(before)}`);
   // Focus leaves and the page idles: World keeps its size (no give-back).
-  await clock.advance(300);
+  await pause(300);
   const holding = holds().length;
   xtermInput().blur();
-  await clock.advance(1500);
+  await pause(1500);
   check(
     holds().length === holding &&
       calls.every((c) => c.method !== "world.core.leave"),
@@ -791,7 +882,8 @@ async function reconnects() {
   const latest = () => watches()[watches().length - 1]?.params.generation;
   const before = watches().length;
   flushSync(() => createRoot(root).render(<Harness />));
-  await frames(2);
+  // The Terminal tab loads the watch (and xterm) lazily.
+  await until(() => watches().length > before);
   check(
     watches().length === before + 1 && latest() === 1,
     "the tab watches the current generation",

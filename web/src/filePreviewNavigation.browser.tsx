@@ -1,4 +1,4 @@
-import { clock } from "./testing/installRunningTestClock";
+import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { checkAnnotationUX } from "./annotations.browser";
 import { worldLocalStorage } from "./browserStorage";
 import { flushSync } from "react-dom";
@@ -26,14 +26,10 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const advanceTime = () => clock.advance(40);
+const advance = () => fixtureTime.advance(40);
 async function until(predicate: () => unknown, label: string) {
   void fetch("/event", { method: "POST", body: label });
-  for (let i = 0; i < 150; i++) {
-    if (predicate()) return;
-    await advanceTime();
-  }
-  throw new Error(`Timed out: ${label}`);
+  await fixtureTime.until(() => !!predicate(), `Timed out: ${label}`, 6000);
 }
 const workspaces: Workspace[] = ["one", "two"].map((id, index) => ({
   workspace_id: id,
@@ -189,7 +185,7 @@ async function showA(path = "A.md") {
     `${path}: image incorrectly uses filesystem scope`,
   );
   // A cached render can precede completion of its background read.
-  await advanceTime();
+  await advance();
 }
 function commandMenuEvent() {
   // Match the platform preset: Meta+K on macOS, Ctrl+Alt+K elsewhere.
@@ -410,7 +406,7 @@ async function run() {
   document.body.append(element);
   const root = createRoot(element);
   flushSync(() => root.render(<App />));
-  await advanceTime();
+  await advance();
   await checkModalCopyFeedback();
   flushSync(() =>
     window.dispatchEvent(
@@ -481,7 +477,7 @@ async function run() {
     const c = request("C.md");
     if (olderFirst) {
       b.resolve(response("B.md"));
-      await advanceTime();
+      await advance();
       check(
         selected() === "C.md",
         "older link replaced pending tree selection",
@@ -495,10 +491,10 @@ async function run() {
       c.resolve(response("C.md"));
     } else {
       c.resolve(response("C.md"));
-      await advanceTime();
+      await advance();
       b.resolve(response("B.md"));
     }
-    await advanceTime();
+    await advance();
     check(
       selected() === "C.md",
       `tree selection lost (olderFirst=${olderFirst})`,
@@ -516,9 +512,9 @@ async function run() {
   const oldTree = request("B.md");
   await quickOpen("/repo/A.md");
   request("/repo/A.md").resolve(response("/repo/A.md"));
-  await advanceTime();
+  await advance();
   oldTree.resolve(response("B.md"));
-  await advanceTime();
+  await advance();
   check(
     selected() === "/repo/A.md",
     "tree response replaced quick-open selection",
@@ -549,7 +545,7 @@ async function run() {
       () => document.querySelector(".file-preview-markdown h2"),
       "canonical alias result",
     );
-    await advanceTime();
+    await advance();
     check(
       scrolled.includes("Section"),
       `${label} fragment lost on canonical response`,
@@ -564,7 +560,7 @@ async function run() {
     scrolled.length = 0;
     tree("alias.md");
     request("alias.md").resolve(response("alias.md"));
-    await advanceTime();
+    await advance();
     check(
       scrolled.length === 0,
       "old fragment reused by unrelated tree request",
@@ -628,15 +624,15 @@ async function run() {
     const current = request("C.md");
     if (olderFirst) {
       oldRefresh.resolve(response("A.md"));
-      await advanceTime();
+      await advance();
       check(selected() === "C.md", "refresh replaced a pending tree selection");
       current.resolve(response("C.md"));
     } else {
       current.resolve(response("C.md"));
-      await advanceTime();
+      await advance();
       oldRefresh.resolve(response("A.md"));
     }
-    await advanceTime();
+    await advance();
     check(selected() === "C.md", "late refresh replaced the selected file");
     check(
       document.querySelector(".file-preview-markdown h1")?.textContent ===
@@ -652,7 +648,7 @@ async function run() {
   tree("C.md");
   request("C.md").resolve(response("C.md"));
   staleFailure.reject(new Error("stale failure"));
-  await advanceTime();
+  await advance();
   check(
     !document.body.textContent?.includes("stale failure"),
     "stale link failure surfaced",
@@ -679,9 +675,9 @@ async function run() {
     })),
   });
   flushSync(() => store.clearNotice());
-  await advanceTime();
+  await advance();
   retiredWorkspace.resolve(response("B.md"));
-  await advanceTime();
+  await advance();
   check(
     selected(workspaces[1]) !== "B.md",
     "retired workspace request persisted under new workspace",
@@ -705,19 +701,19 @@ async function run() {
     "hidden Spaces command menu closed",
   );
   flushSync(() => window.dispatchEvent(commandMenuEvent()));
-  await advanceTime();
+  await advance();
   check(
     !document.querySelector(".command-popover"),
     "hidden Spaces opened the command menu",
   );
   flushSync(() => window.dispatchEvent(tabCreateEvent()));
-  await advanceTime();
+  await advance();
   check(
     !calledMethods.includes("tab.create"),
     "hidden Spaces handled the New Tab shortcut",
   );
   flushSync(() => root.render(<App />));
-  await advanceTime();
+  await advance();
   calledMethods.length = 0;
   flushSync(() => window.dispatchEvent(tabCreateEvent()));
   await until(

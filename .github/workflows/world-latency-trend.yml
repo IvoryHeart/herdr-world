@@ -5,19 +5,26 @@ name: World latency trend
 # same CPU model. It reports and never blocks: CI's World shards assert what
 # does not depend on the runner, and no branch rule requires this workflow.
 # Main pushes add to the baseline; a pull request is measured while it carries
-# the latency-trend label. Only Town/render paths and the measured suites
-# start a run; the nightly run covers everything else.
+# the latency-trend label.
 on:
     push:
         branches: [main]
         paths:
-            - web/src/world/town/**
-            - web/src/world/devtools/renderer.ts
-            - web/src/world/ProductionContexts*
-            - web/src/world/ConcurrentContexts*
-            - web/src/world/testing/**
-            - web/src/testing/**
+            - "web/src/world/**"
+            - "web/src/clock.ts"
+            - "web/src/api.ts"
+            - "web/src/store.ts"
+            - "web/src/layoutPreferences.ts"
+            - "web/src/browserStorage.ts"
+            - "web/src/types.ts"
+            - "web/src/styles/**"
+            - "web/src/style*.css"
+            - "web/public/**"
+            - "web/src/components/**"
+            - "web/src/icons/**"
+            - "web/src/*.css"
             - web/package.json
+            - shared/**
             - package.json
             - bun.lock
             - tools/chrome/**
@@ -27,17 +34,26 @@ on:
             - scripts/latency-trend.ts
             - scripts/wait-for-quiet.ts
             - scripts/test-chrome.ts
+            - scripts/run-performance-tests.ts
             - .github/workflows/world-latency-trend.yml
     pull_request:
         types: [labeled, synchronize]
         paths:
-            - web/src/world/town/**
-            - web/src/world/devtools/renderer.ts
-            - web/src/world/ProductionContexts*
-            - web/src/world/ConcurrentContexts*
-            - web/src/world/testing/**
-            - web/src/testing/**
+            - "web/src/world/**"
+            - "web/src/clock.ts"
+            - "web/src/api.ts"
+            - "web/src/store.ts"
+            - "web/src/layoutPreferences.ts"
+            - "web/src/browserStorage.ts"
+            - "web/src/types.ts"
+            - "web/src/styles/**"
+            - "web/src/style*.css"
+            - "web/public/**"
+            - "web/src/components/**"
+            - "web/src/icons/**"
+            - "web/src/*.css"
             - web/package.json
+            - shared/**
             - package.json
             - bun.lock
             - tools/chrome/**
@@ -47,6 +63,7 @@ on:
             - scripts/latency-trend.ts
             - scripts/wait-for-quiet.ts
             - scripts/test-chrome.ts
+            - scripts/run-performance-tests.ts
             - .github/workflows/world-latency-trend.yml
     schedule:
         - cron: "53 3 * * *"
@@ -64,7 +81,7 @@ jobs:
     measure:
         name: Measure ${{ matrix.suites }}
         if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'latency-trend') && (github.event.action != 'labeled' || github.event.label.name == 'latency-trend'))
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         strategy:
             fail-fast: false
@@ -100,10 +117,13 @@ jobs:
                   set -euo pipefail
                   mkdir -p "$RUNNER_TEMP/latency"
                   for suite in $WORLD_LATENCY_SUITES; do
-                    bun scripts/wait-for-quiet.ts
+                    bun scripts/wait-for-quiet.ts --required
                     WORLD_LATENCY_TREND_FILE="$RUNNER_TEMP/latency/$suite.jsonl" \
                       bun scripts/run-world-tests.ts "web/src/world/$suite.test.ts" --parallel=1 --max-concurrency=1
                   done
+            - name: Three quiet native frame-budget runs
+              if: contains(matrix.suites, 'ConcurrentContexts')
+              run: bun run test:performance
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: latency-${{ strategy.job-index }}

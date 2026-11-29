@@ -1,17 +1,29 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  type ChromePage,
-  openChromePage,
-} from "../testing/sharedChrome";
 import { buildWorldBrowserBundle } from "./testing/browserBundles";
+import { connectCapture } from "./testing/connectCapture";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  Bun.which("google-chrome") ||
+  Bun.which("chromium") ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : undefined);
 
 test.skipIf(!chrome)(
   "Needs you expands, opens its asker, badges the phone counter and the tab",
@@ -46,20 +58,53 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
+    let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
-      page = await openChromePage({ viewport: { width: 1000, height: 900 } });
-      void page.navigate(server.url.href).catch(() => {});
+      const profile = join(dir, "profile"),
+        log = join(dir, "chrome.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=1000,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
       expect(
         await waitForBrowserFixture(
           requested.promise,
           result.promise,
-          page.exited,
+          child.exited.then(async (code) => {
+            throw new Error(
+              `Chrome exited ${code}: ${await Bun.file(log).text()}`,
+            );
+          }),
           "Needs you cards",
           15000,
         ),
       ).toEqual([]);
-      const { command, evaluate } = page;
+      connection = await connectCapture(
+        await waitForChromePort(child, profile, log),
+      );
+      const { command } = connection;
+      const evaluate = async (expression: string) => {
+        const r = await command("Runtime.evaluate", {
+          expression,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        if (r.exceptionDetails)
+          throw new Error(JSON.stringify(r.exceptionDetails));
+        return r.result.value;
+      };
       const key = async (key: string, virtualKey: number, shift = false) => {
         const params = {
           key,
@@ -151,7 +196,8 @@ test.skipIf(!chrome)(
         await evaluate(`${card}.querySelector('.needs-you-more-text')`),
       ).toBeNull();
     } finally {
-      await page?.close();
+      connection?.close();
+      await stopChrome(child);
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }
@@ -188,23 +234,54 @@ for (const width of [1280, 390])
             : new Response("Not found", { status: 404 });
         },
       });
-      let page: ChromePage | undefined;
+      let child: TestBrowser | undefined;
+      let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
       try {
-        page = await openChromePage({ viewport: { width, height: 900 } });
-        await page.command("Page.navigate", {
+        const log = join(dir, "chrome.log");
+        const profile = join(dir, "profile");
+        child = await launchTestBrowser(
+          [
+            chrome!,
+            "--headless=new",
+            "--disable-gpu",
+            "--remote-debugging-port=0",
+            `--window-size=${width},900`,
+            "--no-first-run",
+            "--no-default-browser-check",
+            `--user-data-dir=${profile}`,
+            "about:blank",
+          ],
+          { stdout: "ignore", stderr: Bun.file(log) },
+        );
+        await child.start();
+        connection = await connectCapture(
+          await waitForChromePort(child, profile, log),
+        );
+        await connection.command("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await connection.command("Page.navigate", {
           url: `${server.url.href}?width=${width}`,
         });
         expect(
           await waitForBrowserFixture(
             requested.promise,
             result.promise,
-            page.exited,
+            child.exited.then(async (code) => {
+              throw new Error(
+                `Chrome exited ${code}: ${await Bun.file(log).text()}`,
+              );
+            }),
             "Question cards",
             15000,
           ),
         ).toEqual([]);
       } finally {
-        await page?.close();
+        connection?.close();
+        await stopChrome(child);
         server.stop(true);
         await rm(dir, { recursive: true, force: true });
       }

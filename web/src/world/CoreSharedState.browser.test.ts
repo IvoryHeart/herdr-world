@@ -1,4 +1,13 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
+import {
+  until,
+  notifyCoreFixtureChange,
+} from "../../../server/src/herdr-core/testing/events";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,14 +23,21 @@ import { worldRuntimeRegistry } from "../../../server/src/world/runtime-registry
 import { WorldSnapshotService } from "../../../server/src/world/snapshot";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
 import { buildWorldBrowserBundle } from "./testing/browserBundles";
+import { connectCapture } from "./testing/connectCapture";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  Bun.which("google-chrome") ||
+  Bun.which("chromium") ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : undefined);
 
 /** The repository's standard capture viewports. */
 const VIEWPORTS = [
@@ -32,28 +48,6 @@ const VIEWPORTS = [
   { name: "portrait", width: 1440, height: 2560, mobile: false },
 ] as const;
 
-/** Status changes the connection manager publishes, for `until`. */
-let statusChanged: () => void = () => {};
-/** Check again on each published connection status, or fail after `ms`. */
-async function until(predicate: () => boolean, ms = 3_000) {
-  const deadline = Promise.withResolvers<never>();
-  const timer = setTimeout(
-    () => deadline.reject(new Error("condition not reached")),
-    ms,
-  );
-  try {
-    while (!predicate())
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          statusChanged = resolve;
-        }),
-        deadline.promise,
-      ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** A World service's core side: production provider, RPC and read model. */
 async function coreWorld(root: string) {
   const fake = new FakeCore({ heartbeatMs: 60_000, name: "fixture-host" });
@@ -61,8 +55,9 @@ async function coreWorld(root: string) {
   const stateDir = join(root, "core", "state");
   const socket = await fake.listen(stateDir, join(root, "core", "run"));
   let invalidate: (id: string) => void = () => {};
-  const manager = new ConnectionManager<CoreConnectionRuntime>("", () =>
-    statusChanged(),
+  const manager = new ConnectionManager<CoreConnectionRuntime>(
+    "",
+    notifyCoreFixtureChange,
   );
   const none = {
     list: () => [],
@@ -101,7 +96,10 @@ async function coreWorld(root: string) {
         transport: { open: async () => socket, close: async () => {} },
         observations: new CoreObservationStore(() => {}),
         onFailure: () => {},
-        onReadModel: () => invalidate("core-fixture"),
+        onReadModel: () => {
+          invalidate("core-fixture");
+          notifyCoreFixtureChange();
+        },
       }),
   });
   await manager.start("core-fixture");
@@ -183,13 +181,29 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let connection: ChromePage | undefined;
+    let child: TestBrowser | undefined;
+    let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
-      connection = await openChromePage({
-        viewport: { width: 1000, height: 900 },
+      const profile = join(dir, "profile"),
+        log = join(dir, "chrome.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=1000,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
+      const exited = child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
-      const exited = connection.exited;
-      await connection.navigate(server.url.href);
       expect(
         await waitForBrowserFixture(
           requested.promise,
@@ -214,6 +228,9 @@ test.skipIf(!chrome)(
       const captures = Bun.env.HERDR_WORLD_CORE_CAPTURES;
       if (!captures) return;
       await mkdir(captures, { recursive: true });
+      connection = await connectCapture(
+        await waitForChromePort(child, profile, log),
+      );
       for (const theme of ["light", "dark"] as const)
         for (const viewport of VIEWPORTS) {
           await backend.stop();
@@ -226,7 +243,7 @@ test.skipIf(!chrome)(
           });
           result = Promise.withResolvers<string[]>();
           requested = Promise.withResolvers<void>();
-          await connection.navigate(server.url.href);
+          await connection.command("Page.navigate", { url: server.url.href });
           expect(
             await waitForBrowserFixture(
               requested.promise,
@@ -249,7 +266,8 @@ test.skipIf(!chrome)(
           );
         }
     } finally {
-      await connection?.close();
+      connection?.close();
+      await stopChrome(child);
       server.stop(true);
       await backend.stop();
       await rm(dir, { recursive: true, force: true });

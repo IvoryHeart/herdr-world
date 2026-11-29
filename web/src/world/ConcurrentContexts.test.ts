@@ -1,3 +1,13 @@
+import {
+  nativeInputMode,
+  scriptedInput,
+  SCRIPTED_INPUT_COUNT,
+} from "./testing/scriptedInput";
+import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,17 +16,15 @@ import { assetUrlImports } from "./testing/assetUrlImports";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
 import { InputDriver, denseSnapshot } from "./browserAcceptanceFixture";
 import { startIndependentInput } from "./independentInputSchedule";
-import { pageCdpEndpoint } from "./testing/pageCdpEndpoint";
 import { recordLatency } from "./testing/latencyTrend";
 import { concurrentWorkViolations } from "./testing/workCeilings";
+
+const chrome =
+  Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
 
 test.skipIf(!chrome).each([1440, 390])(
   "two mounted runtimes retain terminals and Files across focus and host retirement at %i pixels",
@@ -25,10 +33,10 @@ test.skipIf(!chrome).each([1440, 390])(
     const assets = new Map<string, Blob>();
     const payload = await denseSnapshot();
     let driver: InputDriver | undefined;
-    let stopCdp = () => {};
+    const inputMode = nativeInputMode(Bun.env);
     const inputRuns = new Map<
       string,
-      { stop(): void; pending: Promise<void>[] }
+      { stop(): void; pending: Promise<void>[]; done?: Promise<void> }
     >();
     const sentInputs: { phase: string; sentAt: number; dueAt: number }[] = [];
     const result = Promise.withResolvers<{
@@ -75,9 +83,21 @@ test.skipIf(!chrome).each([1440, 390])(
         if (path === "/input-ready") {
           const phase = new URL(request.url).searchParams.get("phase")!;
           if (!driver) {
-            const cdp = await pageCdpEndpoint(browser!);
-            stopCdp = cdp.stop;
-            const socket = new WebSocket(cdp.url);
+            // The page's readiness request proves Chrome has started. Chrome
+            // chose its own DevTools port (no reserved number another server
+            // could be handed) and wrote it to the profile.
+            const debuggingPort = await waitForChromePort(
+              browser!,
+              join(dir, "profile"),
+              join(dir, "browser.log"),
+            );
+            const targets = (await (
+              await fetch(`http://127.0.0.1:${debuggingPort}/json/list`)
+            ).json()) as { type: string; webSocketDebuggerUrl: string }[];
+            const socket = new WebSocket(
+              targets.find((target) => target.type === "page")!
+                .webSocketDebuggerUrl,
+            );
             await new Promise<void>((resolve, reject) => {
               socket.onopen = () => resolve();
               socket.onerror = () =>
@@ -95,29 +115,37 @@ test.skipIf(!chrome).each([1440, 390])(
             sentAt: number;
           }) => {
             sentInputs.push({ phase, ...input });
-            pending.push(
-              (async () => {
-                await driver!.call("Input.dispatchKeyEvent", {
-                  type: "keyDown",
-                  key: "z",
-                  code: "KeyZ",
-                  text: "z",
-                  windowsVirtualKeyCode: 90,
-                });
-                await driver!.call("Input.dispatchKeyEvent", {
-                  type: "keyUp",
-                  key: "z",
-                  code: "KeyZ",
-                  windowsVirtualKeyCode: 90,
-                });
-              })(),
-            );
+            const delivered = (async () => {
+              await driver!.call("Input.dispatchKeyEvent", {
+                type: "keyDown",
+                key: "z",
+                code: "KeyZ",
+                text: "z",
+                windowsVirtualKeyCode: 90,
+              });
+              await driver!.call("Input.dispatchKeyEvent", {
+                type: "keyUp",
+                key: "z",
+                code: "KeyZ",
+                windowsVirtualKeyCode: 90,
+              });
+            })();
+            pending.push(delivered);
+            return delivered;
           };
-          const stop = startIndependentInput(send);
-          inputRuns.set(phase, {
+          const run = {
             pending,
-            stop,
-          });
+            stop: () => {},
+            done: undefined as Promise<void> | undefined,
+          };
+          if (inputMode === "scripted") {
+            run.done = scriptedInput((sequence) => {
+              const now = Date.now();
+              return send({ sequence, dueAt: now, sentAt: now });
+            });
+            void run.done.catch(() => {});
+          } else run.stop = startIndependentInput(send);
+          inputRuns.set(phase, run);
           return new Response("ready");
         }
         if (path === "/input-complete") {
@@ -125,8 +153,27 @@ test.skipIf(!chrome).each([1440, 390])(
             new URL(request.url).searchParams.get("phase")!,
           )!;
           run.stop();
+          await run.done;
           await Promise.all(run.pending);
           return Response.json({ count: run.pending.length });
+        }
+        if (path === "/input-once") {
+          const { host, key } = await request.json();
+          if (!["alpha", "beta"].includes(host) || !["a", "b"].includes(key))
+            return new Response("Invalid synthetic input", { status: 400 });
+          await driver!.call("Runtime.evaluate", {
+            expression: `document.querySelector('[data-host="${host}"] .xterm-helper-textarea').focus(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+            awaitPromise: true,
+          });
+          for (const type of ["keyDown", "keyUp"])
+            await driver!.call("Input.dispatchKeyEvent", {
+              type,
+              key,
+              code: `Key${key.toUpperCase()}`,
+              text: type === "keyDown" ? key : undefined,
+              windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
+            });
+          return new Response("sent");
         }
         if (path === "/result") {
           result.resolve(await request.json());
@@ -148,9 +195,9 @@ test.skipIf(!chrome).each([1440, 390])(
         },
       },
     });
-    let browser: ChromePage | undefined;
+    let browser: TestBrowser | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "ConcurrentContexts.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -180,17 +227,29 @@ test.skipIf(!chrome).each([1440, 390])(
       expect(build.success).toBe(true);
       for (const output of build.outputs)
         assets.set(`/${basename(output.path)}`, output);
-      browser = await openChromePage({
-        // The work ceilings were measured on CI's pinned Chrome, where a
-        // headless 1440x1000 window gave a 1440x800 page and a 390-pixel one a
-        // 500x800 page: the cards Board mounts follow the page size.
-        viewport: { width: Math.max(width, 500), height: 800 },
-      });
-      void browser.navigate(server.url.href).catch(() => {});
+      browser = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--remote-debugging-port=0",
+          `--window-size=${width},1000`,
+          "--disable-dev-shm-usage",
+          "--disable-background-networking",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(join(dir, "browser.log")) },
+        { exclusive: true },
+      );
+      await browser.start();
       const observed = await waitForBrowserFixture(
         pageRequested.promise,
         result.promise,
-        browser.exited,
+        browser.exited.then((code) => {
+          throw new Error(`Browser exited ${code}`);
+        }),
         "Concurrent context browser acceptance",
         45_000,
       );
@@ -230,6 +289,8 @@ test.skipIf(!chrome).each([1440, 390])(
         const sent = sentInputs.filter((input) => input.phase === phase);
         expect(receipts).toHaveLength(sent.length);
         expect(receipts.length).toBeGreaterThan(0);
+        if (inputMode === "scripted")
+          expect(receipts).toHaveLength(SCRIPTED_INPUT_COUNT);
         expect(
           receipts.every(
             (receipt) =>
@@ -275,8 +336,8 @@ test.skipIf(!chrome).each([1440, 390])(
     } finally {
       for (const run of inputRuns.values()) run.stop();
       driver?.close();
-      stopCdp();
-      await browser?.close();
+      browser?.kill();
+      if (browser) await browser.exited;
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }

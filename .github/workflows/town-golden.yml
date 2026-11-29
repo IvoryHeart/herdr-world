@@ -1,25 +1,33 @@
 name: Town golden images
 
 # Advisory during the scene-model migration. Never a Delivery checks dependency.
-# Runs only for Town renderer paths; the nightly run covers everything else.
 on:
     pull_request:
         types: [opened, synchronize, reopened]
         paths:
-            - "web/src/world/town/**"
-            - "web/src/world/devtools/renderer.ts"
-            - "web/src/world/testing/town-golden/**"
+            - "web/src/world/**"
+            - "web/src/clock.ts"
+            - "web/src/api.ts"
+            - "web/src/store.ts"
+            - "web/src/layoutPreferences.ts"
+            - "web/src/browserStorage.ts"
+            - "web/src/types.ts"
+            - "web/src/styles/**"
+            - "web/src/style*.css"
             - "web/public/**"
-            - "shared/terminalColor.ts"
+            - "web/src/components/**"
+            - "web/src/icons/**"
+            - "web/src/*.css"
+            - "shared/**"
             - "scripts/town-golden*"
             - "scripts/capture-*"
             - "scripts/test-chrome*"
             - "scripts/ci-golden-scope*"
             - "scripts/ci-content-key.ts"
+            - "scripts/affected.ts"
             - "scripts/chrome-*"
             - "tools/chrome/**"
             - "package.json"
-            - "web/package.json"
             - "bun.lock"
             - ".github/workflows/town-golden.yml"
     schedule:
@@ -27,20 +35,29 @@ on:
     push:
         branches: [main]
         paths:
-            - "web/src/world/town/**"
-            - "web/src/world/devtools/renderer.ts"
-            - "web/src/world/testing/town-golden/**"
+            - "web/src/world/**"
+            - "web/src/clock.ts"
+            - "web/src/api.ts"
+            - "web/src/store.ts"
+            - "web/src/layoutPreferences.ts"
+            - "web/src/browserStorage.ts"
+            - "web/src/types.ts"
+            - "web/src/styles/**"
+            - "web/src/style*.css"
             - "web/public/**"
-            - "shared/terminalColor.ts"
+            - "web/src/components/**"
+            - "web/src/icons/**"
+            - "web/src/*.css"
+            - "shared/**"
             - "scripts/town-golden*"
             - "scripts/capture-*"
             - "scripts/test-chrome*"
             - "scripts/ci-golden-scope*"
             - "scripts/ci-content-key.ts"
+            - "scripts/affected.ts"
             - "scripts/chrome-*"
             - "tools/chrome/**"
             - "package.json"
-            - "web/package.json"
             - "bun.lock"
             - ".github/workflows/town-golden.yml"
     workflow_dispatch:

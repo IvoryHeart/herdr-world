@@ -1,4 +1,9 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,14 +16,21 @@ import { worldRuntimeRegistry } from "../../../server/src/world/runtime-registry
 import { WorldSnapshotService } from "../../../server/src/world/snapshot";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
 import { buildWorldBrowserBundle } from "./testing/browserBundles";
+import { connectCapture } from "./testing/connectCapture";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  Bun.which("google-chrome") ||
+  Bun.which("chromium") ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : undefined);
 
 /** The repository's standard capture viewports. */
 const VIEWPORTS = [
@@ -160,13 +172,29 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
+    let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
-      page = await openChromePage({
-        viewport: { width: 1000, height: 900 },
+      const profile = join(dir, "profile"),
+        log = join(dir, "chrome.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=1000,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
+      const exited = child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
-      const exited = page.exited;
-      await page.navigate(server.url.href);
       expect(
         await waitForBrowserFixture(
           requested.promise,
@@ -180,9 +208,12 @@ test.skipIf(!chrome)(
       const captures = Bun.env.HERDR_WORLD_CORE_CAPTURES;
       if (!captures) return;
       await mkdir(captures, { recursive: true });
+      connection = await connectCapture(
+        await waitForChromePort(child, profile, log),
+      );
       for (const theme of ["light", "dark"] as const)
         for (const viewport of VIEWPORTS) {
-          await page.command("Emulation.setDeviceMetricsOverride", {
+          await connection.command("Emulation.setDeviceMetricsOverride", {
             width: viewport.width,
             height: viewport.height,
             deviceScaleFactor: 1,
@@ -190,7 +221,7 @@ test.skipIf(!chrome)(
           });
           result = Promise.withResolvers<string[]>();
           requested = Promise.withResolvers<void>();
-          await page.navigate(server.url.href);
+          await connection.command("Page.navigate", { url: server.url.href });
           expect(
             await waitForBrowserFixture(
               requested.promise,
@@ -200,10 +231,11 @@ test.skipIf(!chrome)(
               BROWSER_STARTUP_TIMEOUT_MS,
             ),
           ).toEqual([]);
-          await page.evaluate(
-            `document.documentElement.dataset.theme = ${JSON.stringify(theme)}; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`,
-          );
-          const shot = await page.command("Page.captureScreenshot", {
+          await connection.command("Runtime.evaluate", {
+            expression: `document.documentElement.dataset.theme = ${JSON.stringify(theme)}; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`,
+            awaitPromise: true,
+          });
+          const shot = await connection.command("Page.captureScreenshot", {
             format: "png",
           });
           await writeFile(
@@ -212,7 +244,8 @@ test.skipIf(!chrome)(
           );
         }
     } finally {
-      await page?.close();
+      connection?.close();
+      await stopChrome(child);
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }

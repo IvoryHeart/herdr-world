@@ -97,7 +97,7 @@ function setup(leaves: WorldLeafObject[]) {
   };
 }
 
-const settle = () => clock.advance(16);
+const flushTasks = () => clock.advance(16);
 
 test("Town reads and watches only the agents it wants, in one call per connection", async () => {
   const { store, calls, watched, answer } = setup([
@@ -109,7 +109,7 @@ test("Town reads and watches only the agents it wants, in one call per connectio
     conversations: pane_ids.map((id) => reply(id, "Edit")),
   }));
   store.want(["a", "b"]);
-  await settle();
+  await flushTasks();
   expect([...watched.keys()]).toEqual(["pane-a", "pane-b"]);
   expect(calls).toEqual([
     {
@@ -131,7 +131,7 @@ test("a change the service reports reads that agent again, and its bubble follow
     conversations: pane_ids.map((id) => reply(id, "Read")),
   }));
   store.want(["a"]);
-  await settle();
+  await flushTasks();
   expect(store.get("a")?.kind).toBe("read");
   answer(({ pane_ids }) => ({
     conversations: pane_ids.map((id) =>
@@ -146,7 +146,7 @@ test("a change the service reports reads that agent again, and its bubble follow
     ),
   }));
   watched.get("pane-a")!();
-  await settle();
+  await flushTasks();
   expect(calls).toHaveLength(2);
   expect(store.get("a")).toEqual({
     kind: "test",
@@ -165,21 +165,21 @@ test("a guessed session, an unknown harness or a failed read shows no new step",
     ),
   }));
   store.want(["a", "g"]);
-  await settle();
+  await flushTasks();
   expect(store.get("a")).toBeUndefined();
   expect(store.get("g")).toBeUndefined();
   answer(({ pane_ids }) => ({
     conversations: pane_ids.map((id) => reply(id, "Edit")),
   }));
   watched.get("pane-a")!();
-  await settle();
+  await flushTasks();
   expect(store.get("a")?.kind).toBe("edit");
   // A failed read keeps the last step.
   answer(() => {
     throw new Error("offline");
   });
   watched.get("pane-a")!();
-  await settle();
+  await flushTasks();
   expect(store.get("a")?.kind).toBe("edit");
 });
 
@@ -254,8 +254,8 @@ test("every working agent on screen is read, in turns of at most TOWN_STEP_BATCH
     conversations: pane_ids.map((id) => reply(id, "Edit")),
   }));
   store.want(leaves.map((entry) => entry.id));
-  await settle();
-  await settle();
+  await flushTasks();
+  await flushTasks();
   expect(calls.map((call) => call.params.pane_ids.length)).toEqual([
     TOWN_STEP_BATCH,
     60 - TOWN_STEP_BATCH,
@@ -275,7 +275,7 @@ test("a herdr-core agent is never read or watched for a Herdr step", async () =>
     conversations: pane_ids.map((id) => reply(id, "Edit")),
   }));
   store.want(["a", "core"]);
-  await settle();
+  await flushTasks();
   expect([...watched.keys()]).toEqual(["pane-a"]);
   expect(calls.map((call) => call.params.pane_ids)).toEqual([["pane-a"]]);
   expect(store.get("core")).toBeUndefined();

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 
-// Six runners (the full run's sixteen-job cap) each run three logical
-// queues, packed longest case first by recorded CI time.
+// Six runners own disjoint case partitions, balanced across three queues each.
 const WORLD_BROWSER_SHARDS = 6;
-export const WORLD_BROWSER_WORKERS = 3;
+const WORLD_BROWSER_WORKERS = 3;
 
 export type CaseTimings = Record<string, Record<string, number>>;
 type WorldCaseTask = {
@@ -78,6 +77,20 @@ export function planWorldBrowserCases(
 
 const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** One timed case per process; the last also owns unknown cases. @internal */
+export function worldCaseInvocations(
+  task: WorldCaseTask,
+  timings: CaseTimings,
+) {
+  if (task.names.length <= 1) return [task];
+  return task.names.map((name, index) => ({
+    ...task,
+    names: [name],
+    remaining: task.remaining && index === task.names.length - 1,
+    seconds: timings[task.file]?.[name] ?? 0,
+  }));
+}
+
 /** Exact names, plus the complement on one worker. Never filter across files. @internal */
 export function worldCasePattern(
   task: WorldCaseTask,
@@ -131,15 +144,17 @@ export async function executeWorldBrowserCases(
   files: readonly string[],
   run: (task: WorldCaseTask, worker: number, index: number) => Promise<number>,
   concurrency = WORLD_BROWSER_WORKERS,
+  capacity = WORLD_BROWSER_WORKERS,
 ): Promise<number> {
   assert(
-    workers.length <= WORLD_BROWSER_WORKERS,
-    "Too many World case workers",
+    Number.isInteger(capacity) &&
+      capacity > 0 &&
+      capacity <= WORLD_BROWSER_SHARDS * WORLD_BROWSER_WORKERS,
+    "Invalid World worker capacity",
   );
+  assert(workers.length <= capacity, "Too many World case workers");
   assert(
-    Number.isInteger(concurrency) &&
-      concurrency > 0 &&
-      concurrency <= WORLD_BROWSER_WORKERS,
+    Number.isInteger(concurrency) && concurrency > 0 && concurrency <= capacity,
     "Invalid World case concurrency",
   );
   let active = 0;

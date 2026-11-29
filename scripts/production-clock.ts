@@ -10,8 +10,7 @@ import { children, isIdentifier, type Node, TEST_FILE } from "./source-ast";
  * production code is counted against `scripts/production-clock-allowlist.json`,
  * which only shrinks.
  */
-export const PRODUCTION_CLOCK_ALLOWLIST =
-  "scripts/production-clock-allowlist.json";
+const PRODUCTION_CLOCK_ALLOWLIST = "scripts/production-clock-allowlist.json";
 /** @internal */
 export const CLOCK_MODULES = new Set([
   "server/src/service/clock.ts",

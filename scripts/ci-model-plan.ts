@@ -23,13 +23,15 @@ export const verificationJobs = verificationModels.flatMap((model) => {
   return parts.map((part) => ({ model, part, id: `${model}-${part}` }));
 });
 
-// Resource-step seconds from clean main run 46077711273 (2026-11-27); the
-// three core control parts split that run's two (188 s and 115 s) evenly.
+// Whole-part seconds from run 46155401222 (2026-11-28), including replay,
+// controls and evidence publication. Checker-only estimates underpacked group 1.
 // Stable part IDs remain cache owners, independent of runner grouping.
+// The final agent-identity part uses its 2026-11-28 local constrained run until
+// hosted evidence replaces it; the same run measured its peak below.
 /** @internal */
 export const modelPartSeconds = [
-  31, 108, 101, 101, 101, 32, 119, 56, 96, 94, 39, 89, 21, 42, 25, 27, 23, 19,
-  12, 15, 15, 11, 28, 19, 15, 31, 60,
+  52, 123, 148, 138, 132, 44, 150, 70, 85, 152, 69, 107, 32, 64, 37, 33, 41, 23,
+  17, 22, 24, 23, 37, 27, 23, 51, 99, 30,
 ];
 
 /**
@@ -40,13 +42,58 @@ export const modelPartSeconds = [
  */
 export const modelPartPeakMiB = [
   568, 2070, 1109, 1109, 1109, 415, 2017, 2025, 1774, 874, 614, 1397, 531, 443,
-  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350,
+  843, 474, 435, 450, 435, 547, 581, 433, 442, 442, 434, 809, 350, 1320,
 ];
 
 export const MODEL_GROUP_WORKERS = 4;
 
 /** What one group's parts may hold at once: its cgroup's memory limit. */
-export const MODEL_GROUP_MEMORY_MIB = limits.memoryMaxBytes / 2 ** 20;
+/** Leave room for the group supervisor and variation outside model processes. @internal */
+export const MODEL_GROUP_RESERVE_BYTES = 256 * 1024 * 1024;
+
+/** Reserve 25% above the recorded peak, rounded up to 64 MiB. @internal */
+export function modelPartMemoryBytes(index: number) {
+  const peak = modelPartPeakMiB[index - 1]! * 2 ** 20;
+  verificationJob(index);
+  assert(Number.isSafeInteger(peak) && peak > 0, "Missing model memory peak");
+  const quantum = 64 * 1024 * 1024;
+  return Math.ceil((peak * 1.25) / quantum) * quantum;
+}
+
+/**
+ * Time-packed runner groups execute memory-bounded waves. Wait for a whole
+ * wave to drain before admitting the next: a newly freed worker slot alone
+ * does not imply that another part's peak fits. Cache misses are repacked.
+ * @internal
+ */
+export function modelGroupWaves(indices: readonly number[]) {
+  assert.equal(new Set(indices).size, indices.length, "Duplicate model part");
+  const waves: number[][] = [];
+  const memory: number[] = [];
+  for (const index of indices) modelPartMemoryBytes(index);
+  for (const index of [...indices].sort(
+    (a, b) => modelPartSeconds[b - 1]! - modelPartSeconds[a - 1]!,
+  )) {
+    const bytes = modelPartMemoryBytes(index);
+    const budget = limits.memoryMaxBytes - MODEL_GROUP_RESERVE_BYTES;
+    assert(bytes <= budget, "Model part exceeds group memory budget");
+    const wave = waves.findIndex(
+      (parts, i) =>
+        parts.length < MODEL_GROUP_WORKERS && memory[i]! + bytes <= budget,
+    );
+    if (wave < 0) {
+      waves.push([index]);
+      memory.push(bytes);
+    } else {
+      waves[wave]!.push(index);
+      memory[wave]! += bytes;
+    }
+  }
+  return waves;
+}
+
+export const MODEL_GROUP_MEMORY_MIB =
+  (limits.memoryMaxBytes - MODEL_GROUP_RESERVE_BYTES) / 2 ** 20;
 
 /**
  * The group's pool: up to four parts at once, in order, and the next part
@@ -55,18 +102,27 @@ export const MODEL_GROUP_MEMORY_MIB = limits.memoryMaxBytes / 2 ** 20;
  * the largest sum of concurrent peaks. @internal
  */
 export function simulateModelGroup(indices: readonly number[]) {
+  for (const index of indices)
+    assert(
+      modelPartMemoryBytes(index) / 2 ** 20 <= MODEL_GROUP_MEMORY_MIB,
+      "Model part exceeds group memory budget",
+    );
   let now = 0;
   let maxMiB = 0;
   const running: Array<{ end: number; index: number }> = [];
   const queue = [...indices];
   const used = () =>
-    running.reduce((sum, part) => sum + modelPartPeakMiB[part.index - 1]!, 0);
+    running.reduce(
+      (sum, part) => sum + modelPartMemoryBytes(part.index) / 2 ** 20,
+      0,
+    );
   while (queue.length || running.length) {
     while (
       queue.length &&
       running.length < MODEL_GROUP_WORKERS &&
       (!running.length ||
-        used() + modelPartPeakMiB[queue[0]! - 1]! <= MODEL_GROUP_MEMORY_MIB)
+        used() + modelPartMemoryBytes(queue[0]!) / 2 ** 20 <=
+          MODEL_GROUP_MEMORY_MIB)
     ) {
       const index = queue.shift()!;
       running.push({ end: now + modelPartSeconds[index - 1]!, index });
@@ -101,12 +157,40 @@ export const verificationGroups = (() => {
     let soonest = Infinity;
     groups.forEach((group, candidate) => {
       const { seconds } = simulateModelGroup(longestFirst([...group, index]));
-      if (seconds < soonest) {
-        soonest = seconds;
+      const total = seconds + (candidate === 0 ? 18 : 0);
+      if (total < soonest) {
+        soonest = total;
         best = candidate;
       }
     });
     groups[best]!.push(index);
+  }
+  const load = (parts: number[], group: number) =>
+    simulateModelGroup(longestFirst(parts)).seconds + (group === 0 ? 18 : 0);
+  const score = (candidate: number[][]) => {
+    const loads = candidate.map(load);
+    return Math.max(...loads) * 1000 + Math.max(...loads) - Math.min(...loads);
+  };
+  for (;;) {
+    let best = score(groups);
+    let chosen: number[][] | undefined;
+    for (let from = 0; from < groups.length; from++)
+      for (const index of groups[from]!)
+        for (let to = from + 1; to < groups.length; to++)
+          for (const other of [undefined, ...groups[to]!]) {
+            const candidate = groups.map((parts) => [...parts]);
+            candidate[from] = candidate[from]!.filter((part) => part !== index);
+            candidate[to] = candidate[to]!.filter((part) => part !== other);
+            candidate[to]!.push(index);
+            if (other !== undefined) candidate[from]!.push(other);
+            const next = score(candidate);
+            if (next < best) {
+              best = next;
+              chosen = candidate;
+            }
+          }
+    if (!chosen) break;
+    groups.splice(0, groups.length, ...chosen);
   }
   return groups.map(longestFirst);
 })();
@@ -134,21 +218,4 @@ export function modelPartScope(index: number) {
     models: [model],
     ...(part === "full" ? {} : { part }),
   };
-}
-
-/**
- * The failing-candidate diagnostic control replays a browser-refresh
- * counterexample, so it runs once per run, in the group that owns that
- * part, and only when that part's evidence (keyed by the verification
- * tooling) is not reused.
- */
-export const DIAGNOSTIC_CONTROL_JOB =
-  verificationJobs.findIndex((job) => job.model === "browser-refresh") + 1;
-
-export function diagnosticControlGroup() {
-  const group = verificationGroups.findIndex((indices) =>
-    indices.includes(DIAGNOSTIC_CONTROL_JOB),
-  );
-  assert(group >= 0, "No group owns the diagnostic control");
-  return group + 1;
 }

@@ -1,4 +1,8 @@
 import {
+  runProbeChrome,
+  PROBE_TIMEOUT_MS,
+} from "../../../../scripts/testing/browser-session";
+import {
   mkdtempSync,
   readFileSync,
   renameSync,
@@ -7,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runProbeChrome } from "../../testing/chromeBrowser";
 
 /**
  * How test Chrome renders WebGL. By default (and always in CI) it uses
@@ -41,8 +44,6 @@ export type GpuProbe = {
   at: number;
 };
 
-export const PROBE_PAGE = `data:text/html,<body></body><script>const c=document.createElement("canvas");const g=c.getContext("webgl2")||c.getContext("webgl");let r="no-webgl";if(g){const e=g.getExtension("WEBGL_debug_renderer_info");r=e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)}document.body.textContent="RENDERER="+r</script>`;
-
 /** A hardware renderer, as opposed to no WebGL or a software one. */
 export function isHardwareRenderer(renderer: string): boolean {
   return (
@@ -57,8 +58,6 @@ export type ProbeRun = {
   exitCode: number | null;
   timedOut: boolean;
 };
-
-export const PROBE_TIMEOUT_MS = 20_000;
 
 /**
  * GPU mode only when Chrome ran to completion and reported a hardware
@@ -87,7 +86,6 @@ export function classifyProbe(run: ProbeRun | Error): GpuProbe {
 
 export async function probeGpu(
   chrome: string,
-  // The one Chrome launcher (testing/chromeBrowser.ts) runs the probe.
   run: (chrome: string, profile: string) => Promise<ProbeRun> = runProbeChrome,
 ): Promise<GpuProbe> {
   const profile = mkdtempSync(join(tmpdir(), "herdr-gpu-probe-"));
@@ -116,6 +114,10 @@ export function chromeRenderingFlags(
   } = {},
 ): Promise<string[]> {
   const env = options.env ?? process.env;
+  if (env.CI !== "true" && env.HERDR_TEST_BROWSER_RENDERING === "gpu")
+    return Promise.resolve([...GPU_FLAGS]);
+  if (env.HERDR_TEST_BROWSER_RENDERING === "swiftshader")
+    return Promise.resolve([...SWIFTSHADER_FLAGS]);
   if (env.CI === "true" || env.HERDR_WORLD_TEST_GPU !== "1")
     return Promise.resolve([...SWIFTSHADER_FLAGS]);
   if (probed && !options.probe) return probed;

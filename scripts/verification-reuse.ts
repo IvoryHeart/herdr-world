@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { modelCacheKeys } from "./ci-model-cache";
+import { modelCacheKey } from "./ci-model-cache";
 import { verificationJobs } from "./ci-model-plan";
 import { verificationCacheDirectory } from "./verification-setup";
 import manifest from "../package.json";
@@ -31,10 +31,10 @@ export const reusable = [
 /** The receipt key of the reusable steps' inputs. @internal */
 export async function verificationGateKey(
   root: string,
-  partKeys: (
-    root: string,
-    indices: number[],
-  ) => Promise<{ hash: string }[]> = modelCacheKeys,
+  partKeys: (root: string, indices: number[]) => Promise<{ hash: string }[]> = (
+    root,
+    indices,
+  ) => Promise.all(indices.map((index) => modelCacheKey(root, index))),
 ) {
   const parts = (
     await partKeys(

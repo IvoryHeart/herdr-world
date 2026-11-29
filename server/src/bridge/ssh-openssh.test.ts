@@ -235,8 +235,9 @@ describe.skipIf(process.platform === "win32")(
       const run = runWithFakeSsh("cap");
       const starts = () =>
         run.log().filter((line) => line.startsWith("start")).length;
-      for (let i = 0; i < 500 && starts() < SSH_SESSION_LIMIT; i++) {
-        await Bun.sleep(10);
+      const startDeadline = Date.now() + 5000;
+      while (Date.now() < startDeadline && starts() < SSH_SESSION_LIMIT) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
       expect(starts()).toBe(SSH_SESSION_LIMIT);
       // A ninth process that started while these were held would overlap
@@ -252,6 +253,7 @@ describe.skipIf(process.platform === "win32")(
         most = Math.max(most, live);
       }
       expect(most).toBe(SSH_SESSION_LIMIT);
+      expect(live).toBe(0);
     });
   },
 );

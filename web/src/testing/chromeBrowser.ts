@@ -1,29 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { availableParallelism, tmpdir } from "node:os";
-import { join } from "node:path";
+import { availableParallelism } from "node:os";
 import { withBrowserDeadline } from "../browserChrome";
 import {
-  chromeRenderingFlags,
-  GPU_FLAGS,
-  PROBE_PAGE,
-  PROBE_TIMEOUT_MS,
-  type ProbeRun,
-} from "../world/testing/chromeRendering";
+  browserSession,
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
+export { runProbeChrome } from "../../../scripts/testing/browser-session";
+import { chromeRenderingFlags } from "../world/testing/chromeRendering";
 
-/**
- * The one place test code starts Chrome (AGENTS.md: one shared browser per
- * job). A runner launches it once (one per four CPUs on a bigger machine,
- * `sharedChromeCount`) and passes its DevTools endpoints to every test
- * process in `HERDR_TEST_CHROME_WS`; a test file run on its own launches
- * one for its process instead (`sharedChrome.ts`). Every case then opens its
- * own browser context (`Target.createBrowserContext`: separate cookies,
- * storage, cache and permissions) with one page, sized by emulation rather
- * than by window flags.
- *
- * Chrome reports its DevTools endpoint on stderr as it starts, so the launch
- * reads that line instead of polling for a port file.
- */
+/** Compatibility for this branch's CDP pages; the shared runner owns Chrome. */
 export const chromeBinary =
   Bun.env.CHROME_BIN ||
   (process.platform === "darwin" &&
@@ -33,10 +19,6 @@ export const chromeBinary =
 
 /** The environment variable a runner's shared Chrome is published in. */
 export const SHARED_CHROME_ENV = "HERDR_TEST_CHROME_WS";
-
-const LAUNCH_TIMEOUT_MS = 30_000;
-/** How much of Chrome's stderr a failure quotes. */
-const LOG_TAIL = 16_000;
 
 /**
  * The CPUs this job really has: the process's CPU affinity, lowered by a
@@ -92,108 +74,45 @@ export async function testChromeFlags(chrome: string): Promise<string[]> {
   ];
 }
 
-/**
- * The local GPU opt-in's probe (chromeRendering.ts): one short Chrome that
- * prints its WebGL renderer and exits.
- */
-export async function runProbeChrome(
-  chrome: string,
-  profile: string,
-): Promise<ProbeRun> {
-  const child = Bun.spawn(
-    [
-      chrome,
-      "--headless=new",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--user-data-dir=${profile}`,
-      ...GPU_FLAGS,
-      "--dump-dom",
-      PROBE_PAGE,
-    ],
-    { stdout: "pipe", stderr: "ignore" },
-  );
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    child.kill("SIGKILL");
-  }, PROBE_TIMEOUT_MS);
-  try {
-    const [output, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      child.exited,
-    ]);
-    return { output, exitCode, timedOut };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export type LaunchedChrome = {
-  /** The browser's DevTools WebSocket endpoint. */
   endpoint: string;
-  child: ReturnType<typeof Bun.spawn>;
-  /** Chrome's stderr so far, for failure reports. */
+  child: TestBrowser;
   log(): string;
   stop(): Promise<void>;
 };
 
-/** Start one test Chrome; `extraFlags` only for launch-level needs. */
+/** Join the current runner; standalone callers own one managed session. */
 export async function launchChrome(
   extraFlags: readonly string[] = [],
   env?: Record<string, string | undefined>,
 ): Promise<LaunchedChrome> {
   const binary = env?.CHROME_BIN || chromeBinary;
   if (!binary) throw new Error("Chrome is not installed");
-  const dir = await mkdtemp(join(env?.TMPDIR || tmpdir(), "test-chrome-"));
-  const child = Bun.spawn(
-    [
-      binary,
-      ...(await testChromeFlags(binary)),
-      ...extraFlags,
-      `--user-data-dir=${join(dir, "profile")}`,
-      "about:blank",
-    ],
-    { stdin: "ignore", stdout: "ignore", stderr: "pipe", env },
-  );
-  let output = "";
-  const found = Promise.withResolvers<string>();
-  // Drain stderr for Chrome's whole life: a full pipe would stall it.
-  void (async () => {
-    const decoder = new TextDecoder();
-    for await (const chunk of child.stderr as ReadableStream<Uint8Array>) {
-      output = (output + decoder.decode(chunk, { stream: true })).slice(
-        -LOG_TAIL,
-      );
-      const endpoint = /DevTools listening on (ws:\/\/\S+)/.exec(output)?.[1];
-      if (endpoint) found.resolve(endpoint);
-    }
-    found.reject(
-      new Error(`Chrome exited during startup (${await child.exited})`),
-    );
-  })().catch((error: Error) => found.reject(error));
-  const stop = async () => {
-    child.kill("SIGTERM");
-    try {
-      await withBrowserDeadline(child.exited, "Chrome exit", 2_000);
-    } catch {
-      child.kill("SIGKILL");
-      await withBrowserDeadline(child.exited, "Chrome forced exit", 10_000);
-    }
-    await rm(dir, { recursive: true, force: true });
-  };
+  const session = await browserSession(binary);
   try {
-    const endpoint = await withBrowserDeadline(
-      found.promise,
-      "Chrome startup",
-      LAUNCH_TIMEOUT_MS,
+    const child = await launchTestBrowser(
+      [binary, ...extraFlags, "about:blank"],
+      undefined,
+      {},
+      session.env,
     );
-    return { endpoint, child, log: () => output, stop };
+    return {
+      endpoint: child.browserEndpoint,
+      child,
+      log: () =>
+        "Managed shared browser; diagnostics are retained by the runner.",
+      async stop() {
+        try {
+          child.kill();
+          await child.exited;
+        } finally {
+          await session.close();
+        }
+      },
+    };
   } catch (error) {
-    await stop().catch(() => {});
-    throw new Error(`${(error as Error).message}\n${output}`, {
-      cause: error,
-    });
+    await session.close();
+    throw error;
   }
 }
 

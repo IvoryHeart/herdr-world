@@ -1,9 +1,16 @@
+import { sharedBrowserBuild } from "../../../web/src/world/testing/sharedBrowserBuild";
+import { waitForPage } from "../../../web/src/world/testing/browserEvents";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
 import {
   runProcessWithInputTimeout,
   runBinaryProcessWithTimeout,
 } from "./process";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -15,12 +22,18 @@ import {
   PreviewSessionDetachedError,
 } from "./html-preview-cdp.fixture";
 import { shQuote } from "../utils/process-utils";
-import { withBrowserDeadline } from "../../../web/src/browserChrome";
 import {
-  chromeBinary as chrome,
-  type ChromePage,
-  openChromePage,
-} from "../../../web/src/testing/sharedChrome";
+  stopChrome,
+  waitForChromePort,
+  withBrowserDeadline,
+} from "../../../web/src/browserChrome";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 const attack = `<script>document.documentElement.dataset.executed='yes';fetch('/canary/script')</script>
 <script src="/canary/external.js"></script><script src="https://cdn.example.invalid/blocked.js"></script>
@@ -133,9 +146,10 @@ test.skipIf(!chrome)(
           : new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
+    let socket: WebSocket | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [
           join(
             import.meta.dir,
@@ -167,45 +181,46 @@ test.skipIf(!chrome)(
       expect(build.success).toBe(true);
       for (const asset of build.outputs)
         assets.set(`/${basename(asset.path)}`, asset);
-      page = await openChromePage({ viewport: { width: 1000, height: 900 } });
-      const preview = page;
-      // The debugger speaks to frames Chrome attaches (the sandboxed preview)
-      // through the page's own session: `Target.sendMessageToTarget` out,
-      // `Target.receivedMessageFromTarget` back in.
-      let dispatch: (message: any) => void = () => {};
-      const contextWaiters: Array<() => void> = [];
-      const contextCreated = () =>
-        new Promise<void>((resolve) => contextWaiters.push(resolve));
-      const eventWaiters: Array<() => void> = [];
-      const browserEvent = () =>
-        new Promise<void>((resolve) => eventWaiters.push(resolve));
-      const { cdp, receive, close } = createPreviewCdp((raw) => {
-        const request = JSON.parse(raw);
-        const { sessionId, ...body } = request;
-        const sent = sessionId
-          ? preview.command("Target.sendMessageToTarget", {
-              sessionId,
-              message: JSON.stringify(body),
-            })
-          : preview.command(request.method, request.params);
-        sent.then(
-          (result) => {
-            if (!sessionId) receive({ id: request.id, result });
-          },
-          (error: Error) =>
-            receive({ id: request.id, error: { message: error.message } }),
-        );
-      });
-      const targets = async () =>
-        (
-          (await preview.command("Target.getTargets")) as {
-            targetInfos: { type: string; browserContextId?: string }[];
-          }
-        ).targetInfos.filter(
-          (target) => target.browserContextId === ownContext,
-        );
-      const ownContext = (await preview.command("Target.getTargetInfo"))
-        .targetInfo.browserContextId as string;
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=1000,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          "about:blank",
+        ],
+        { stdout: "ignore", stderr: Bun.file(join(dir, "browser.log")) },
+      );
+      await child.start();
+      const port = await waitForChromePort(
+        child,
+        join(dir, "profile"),
+        join(dir, "browser.log"),
+      );
+      const targets = () =>
+        fetch(`http://127.0.0.1:${port}/json/list`, {
+          signal: AbortSignal.timeout(10_000),
+        }).then((response) => response.json()) as Promise<
+          { type: string; webSocketDebuggerUrl: string }[]
+        >;
+      socket = new WebSocket(
+        (await targets()).find((target) => target.type === "page")!
+          .webSocketDebuggerUrl,
+      );
+      await withBrowserDeadline(
+        new Promise<void>((resolve, reject) => {
+          socket!.onopen = () => resolve();
+          socket!.onerror = () => reject(new Error("CDP connection failed"));
+        }),
+        "CDP connection",
+      );
+      const { cdp, receive, close } = createPreviewCdp((message) =>
+        socket!.send(message),
+      );
       type FrameContext = { id: number; sessionId?: string };
       const contexts = new Map<string, FrameContext>();
       const cdnRequests: { path: string; referer: unknown }[] = [];
@@ -239,10 +254,25 @@ test.skipIf(!chrome)(
         "/import.css": "h1{letter-spacing:3px}",
         "/inline.css": "h1{word-spacing:5px}",
       };
-      dispatch = (message) => {
+      const contextEvents = new EventTarget();
+      socket.onmessage = (event) => {
+        const message = JSON.parse(String(event.data));
         receive(message);
-        if (message.method)
-          for (const changed of eventWaiters.splice(0)) changed();
+        if (
+          [
+            "Runtime.executionContextCreated",
+            "Runtime.executionContextsCleared",
+            "Page.frameNavigated",
+            "Page.lifecycleEvent",
+            "Page.domContentEventFired",
+            "Page.loadEventFired",
+            "Target.attachedToTarget",
+            "Target.detachedFromTarget",
+          ].includes(message.method)
+        )
+          queueMicrotask(() =>
+            contextEvents.dispatchEvent(new Event("change")),
+          );
         if (message.method === "Target.detachedFromTarget") {
           for (const [frameId, context] of contexts) {
             if (context.sessionId === message.params.sessionId)
@@ -264,6 +294,12 @@ test.skipIf(!chrome)(
             : Promise.resolve();
           const setup = Promise.all([
             cdp("Runtime.enable", {}, message.params.sessionId),
+            cdp("Page.enable", {}, message.params.sessionId),
+            cdp(
+              "Page.setLifecycleEventsEnabled",
+              { enabled: true },
+              message.params.sessionId,
+            ),
             cdp("Fetch.enable", intercept, message.params.sessionId),
           ]).then(async () => {
             if (hold) {
@@ -306,37 +342,13 @@ test.skipIf(!chrome)(
         if (
           message.method === "Runtime.executionContextCreated" &&
           message.params.context.auxData?.isDefault
-        ) {
+        )
           contexts.set(message.params.context.auxData.frameId, {
             id: message.params.context.id,
             sessionId: message.sessionId,
           });
-          for (const created of contextWaiters.splice(0)) created();
-        }
       };
-      preview.on("Target.receivedMessageFromTarget", (event) =>
-        dispatch({ ...JSON.parse(event.message), sessionId: event.sessionId }),
-      );
-      for (const method of [
-        "Target.attachedToTarget",
-        "Target.detachedFromTarget",
-        "Fetch.requestPaused",
-        "Runtime.executionContextCreated",
-      ])
-        preview.on(method, (params) => dispatch({ method, params }));
-      for (const method of [
-        "Page.frameNavigated",
-        "Page.frameAttached",
-        "Page.frameDetached",
-        "Page.domContentEventFired",
-        "Page.loadEventFired",
-        "Page.frameStoppedLoading",
-        "Runtime.executionContextDestroyed",
-      ])
-        preview.on(method, () => {
-          for (const changed of eventWaiters.splice(0)) changed();
-        });
-      preview.exited.catch(close);
+      socket.onclose = socket.onerror = close;
       const screenshot = async (name: string) => {
         const directory = Bun.env.HERDR_WORLD_TEST_SCREENSHOTS;
         if (!directory) return;
@@ -357,64 +369,69 @@ test.skipIf(!chrome)(
             returnByValue: true,
           },
           context?.sessionId,
-        );
+        ).catch((error) => {
+          if (error instanceof Error)
+            error.message += `: ${expression.slice(0, 160)}`;
+          throw error;
+        });
         if (result.exceptionDetails)
           throw new Error(JSON.stringify(result.exceptionDetails));
         return result.result.value;
       };
-      // Fifty turns of the page's task queue: navigations and popups started
-      // by a click have begun by then (the canary server and the target list
-      // prove none did). Rendering can be held by the paused canary frame, so
-      // this does not wait for a frame.
-      const frames = () =>
-        evaluate(
-          "(async () => { for (let turn = 0; turn < 50; turn++) await new Promise((resolve) => { const channel = new MessageChannel(); channel.port1.onmessage = resolve; channel.port2.postMessage(0); }); })()",
-        );
-      // Re-check the expression only when something changed: the top page
-      // reports a DOM or document-state change or a load (a capture listener
-      // also hears the preview frame's load, since the sandboxed frame runs no
-      // script of its own), or the browser sends an event (a navigation,
-      // frame, context or load). While the paused canary frame holds the
-      // page's promise tasks, the browser events still arrive.
-      const pageChange = () =>
-        evaluate(
-          `new Promise((resolve) => {
-            const changed = () => {
-              observer.disconnect();
-              document.removeEventListener("readystatechange", changed);
-              document.removeEventListener("load", changed, true);
-              resolve(true);
-            };
-            const observer = new MutationObserver(changed);
-            observer.observe(document, {
-              subtree: true,
-              childList: true,
-              attributes: true,
-              characterData: true,
-            });
-            document.addEventListener("readystatechange", changed);
-            document.addEventListener("load", changed, true);
-          })`,
-        ).catch(() => {});
-      const wait = async (expression: string, contextId?: FrameContext) => {
-        await withBrowserDeadline(
+      const wait = (
+        expression: string,
+        contextId?: FrameContext,
+        scripts = true,
+      ) => {
+        if (!contextId && scripts) return waitForPage(cdp, expression);
+        // Sandboxed documents block page callbacks. Their actual CDP lifecycle
+        // events drive observations without requiring script permission.
+        return withBrowserDeadline(
           (async () => {
             for (;;) {
-              const change = Promise.race([browserEvent(), pageChange()]);
-              if (await evaluate(expression, contextId)) return;
-              await change;
+              const next = Promise.withResolvers<void>();
+              const changed = () => next.resolve();
+              contextEvents.addEventListener("change", changed);
+              try {
+                if (await evaluate(expression, contextId)) return;
+                await next.promise;
+              } finally {
+                contextEvents.removeEventListener("change", changed);
+              }
             }
           })(),
-          expression,
+          `HTML frame: ${expression}`,
         );
+      };
+      const advanceBrowserTime = async (budget: number) => {
+        const expired = Promise.withResolvers<void>();
+        const onMessage = (event: MessageEvent) => {
+          if (
+            JSON.parse(String(event.data)).method ===
+            "Emulation.virtualTimeBudgetExpired"
+          )
+            expired.resolve();
+        };
+        socket!.addEventListener("message", onMessage);
+        try {
+          await cdp("Emulation.setVirtualTimePolicy", {
+            policy: "pauseIfNetworkFetchesPending",
+            budget,
+          });
+          await withBrowserDeadline(expired.promise, "Virtual browser time");
+          await cdp("Emulation.setVirtualTimePolicy", { policy: "advance" });
+        } finally {
+          socket!.removeEventListener("message", onMessage);
+        }
       };
       await cdp("Runtime.enable");
       await cdp("Page.enable");
+      await cdp("Page.setLifecycleEventsEnabled", { enabled: true });
       await cdp("Fetch.enable", intercept);
       await cdp("Target.setAutoAttach", {
         autoAttach: true,
         waitForDebuggerOnStart: true,
-        flatten: false,
+        flatten: true,
       });
       await cdp("Page.navigate", { url: server.url.href });
       await wait('!!document.querySelector("iframe.file-preview-html")');
@@ -446,21 +463,26 @@ test.skipIf(!chrome)(
         await withBrowserDeadline(
           (async () => {
             while (!context) {
-              const created = contextCreated();
-              for (const candidate of contexts.values()) {
-                const url = await evaluate("location.href", candidate).catch(
-                  () => "",
-                );
-                if (
-                  url.includes("/file/download") ||
-                  url.endsWith("/policy.html")
-                ) {
-                  context = candidate;
-                  break;
+              const next = Promise.withResolvers<void>();
+              const changed = () => next.resolve();
+              contextEvents.addEventListener("change", changed);
+              try {
+                for (const candidate of contexts.values()) {
+                  const url = await evaluate("location.href", candidate).catch(
+                    () => "",
+                  );
+                  if (
+                    url.includes("/file/download") ||
+                    url.endsWith("/policy.html")
+                  ) {
+                    context = candidate;
+                    break;
+                  }
                 }
+                if (!context) await next.promise;
+              } finally {
+                contextEvents.removeEventListener("change", changed);
               }
-              // A frame's document gets a new execution context: wait for it.
-              if (!context) await created;
             }
           })(),
           "HTML frame context",
@@ -677,7 +699,7 @@ test.skipIf(!chrome)(
         });
       }
       // Observe delayed refresh/navigation and popup attempts after trusted clicks.
-      await frames();
+      await advanceBrowserTime(250);
       expect(
         (await targets()).filter((target) => target.type === "page").length,
       ).toBe(pagesBefore);
@@ -692,6 +714,8 @@ test.skipIf(!chrome)(
       await cdp("Page.navigate", { url });
       await wait(
         'document.readyState === "complete" && !!document.querySelector("h1")',
+        undefined,
+        false,
       );
       expect(
         await evaluate('getComputedStyle(document.querySelector("h1")).color'),
@@ -702,10 +726,10 @@ test.skipIf(!chrome)(
       });
       await wait(
         'document.readyState === "complete" && !!document.querySelector("#top")',
+        undefined,
+        false,
       );
-      // The paused canary frame can hold promise tasks; plain round trips
-      // through the page's main thread still turn.
-      for (let turn = 0; turn < 50; turn++) await evaluate("0");
+      await advanceBrowserTime(250);
       expect(await evaluate("location.href")).toBe(
         new URL("/policy.html", server.url).href,
       );
@@ -727,7 +751,8 @@ test.skipIf(!chrome)(
       await Promise.all(interceptions);
       expect(interceptionErrors).toEqual([]);
     } finally {
-      await page?.close();
+      socket?.close();
+      await stopChrome(child);
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }

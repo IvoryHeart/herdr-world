@@ -1,16 +1,25 @@
+import { sharedBrowserBuild } from "./testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
   waitForBrowserFixture,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 test.skipIf(!chrome)(
   "Spaces arrangement keeps terminal windows scoped and hands focus to the right owner",
@@ -46,9 +55,9 @@ test.skipIf(!chrome)(
         return new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [
           join(import.meta.dir, "useSpacesTabWindowArrangement.browser.tsx"),
         ],
@@ -81,12 +90,29 @@ test.skipIf(!chrome)(
       for (const output of build.outputs) {
         assets.set(`/${basename(output.path)}`, output);
       }
-      page = await openChromePage({ viewport: { width: 1200, height: 900 } });
-      await page.command("Page.navigate", { url: server.url.href });
+      const errorOutput = join(dir, "browser.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless",
+          "--disable-gpu",
+          "--window-size=1200,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(errorOutput) },
+      );
+      await child.start();
       const failures = await waitForBrowserFixture(
         pageRequested.promise,
         result.promise,
-        page.exited,
+        child.exited.then(async (code) => {
+          throw new Error(
+            `Browser exited (${code}): ${await readFile(errorOutput, "utf8")}`,
+          );
+        }),
         "Spaces arrangement browser check",
         30_000,
       );
@@ -97,11 +123,15 @@ test.skipIf(!chrome)(
         error.message.startsWith("Spaces arrangement browser check")
       ) {
         error.message += `; latest progress: ${JSON.stringify(progress)}`;
+        const stderr = await readFile(join(dir, "browser.log"), "utf8").catch(
+          (readError) => `Could not read Chrome stderr: ${String(readError)}`,
+        );
+        error.message += `\n${stderr}`;
       }
       throw error;
     } finally {
       server.stop(true);
-      await page?.close();
+      await stopChrome(child);
       await rm(dir, { recursive: true, force: true });
     }
   },

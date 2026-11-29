@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -13,104 +13,80 @@ import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 type Step = {
-  name?: string;
   uses?: string;
   run?: string;
   if?: string;
   "continue-on-error"?: boolean;
   with?: Record<string, unknown>;
 };
-type Job = {
-  if?: string;
-  needs?: unknown;
-  "continue-on-error"?: boolean;
-  steps: Step[];
-};
-type Workflow = {
-  on: { pull_request: { types: string[] }; workflow_dispatch: unknown };
-  jobs: Record<string, Job>;
-};
-
-const SCAN = "Scan introduced commits and PR metadata without exposing matches";
-
-function runScan(run: string, event: string) {
-  const directory = mkdtempSync(join(tmpdir(), "privacy-dispatch-"));
-  try {
-    writeFileSync(join(directory, "bun"), '#!/bin/sh\nprintf "%s" "$*"\n', {
-      mode: 0o755,
-    });
-    const result = spawnSync("bash", ["-e", "-c", run], {
-      env: {
-        ...process.env,
-        PATH: `${directory}:${process.env.PATH}`,
-        GITHUB_EVENT_NAME: event,
-        GITHUB_EVENT_PATH: "event.json",
-      },
-      encoding: "utf8",
-    });
-    expect(result.status).toBe(0);
-    return result.stdout;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-test("privacy scans every PR change once inside CI, with no separate workflow and no metadata bypass", () => {
-  expect(existsSync(join(root, ".github/workflows/privacy.yml"))).toBe(false);
+test("privacy scans every PR change and metadata edit inside the existing scope job", () => {
   const workflow = Bun.YAML.parse(
     readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"),
-  ) as Workflow;
-  for (const type of ["opened", "synchronize", "reopened", "edited"])
-    expect(workflow.on.pull_request.types).toContain(type);
+  ) as {
+    on: { pull_request: { types: string[] }; workflow_dispatch: unknown };
+    permissions: { contents: string };
+    jobs: Record<
+      string,
+      { steps: Step[]; if?: string; "continue-on-error"?: boolean }
+    >;
+  };
+  expect(existsSync(join(root, ".github/workflows/privacy.yml"))).toBe(false);
+  expect(workflow.on.pull_request.types).toEqual(
+    expect.arrayContaining(["opened", "synchronize", "reopened", "edited"]),
+  );
   expect(workflow.on).toHaveProperty("workflow_dispatch");
-
-  // Code events: a step of the required Delivery checks job, which runs
-  // whenever the scope job ran and cannot be stood down by a scope result.
-  const delivery = workflow.jobs.delivery!;
-  expect(delivery.if).toBe(
-    "always() && needs.validation-scope.result != 'skipped'",
+  expect(workflow.permissions.contents).toBe("read");
+  expect(workflow.jobs["validation-scope"]!.if).toContain(
+    "github.event.pull_request.state == 'open'",
   );
-  expect(delivery["continue-on-error"]).toBeUndefined();
-  const scan = delivery.steps.find((step) => step.name === SCAN)!;
-  expect(scan.if).toBe(
-    "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'",
-  );
-  expect(scan["continue-on-error"]).toBeUndefined();
-  expect(runScan(scan.run!, "pull_request")).toBe(
-    "scripts/check-privacy.ts --event event.json",
-  );
-  expect(runScan(scan.run!, "workflow_dispatch")).toBe("run check:privacy");
-  const checkout = delivery.steps.find((step) =>
+  expect(
+    workflow.jobs["validation-scope"]!["continue-on-error"],
+  ).toBeUndefined();
+  const steps = workflow.jobs["validation-scope"]!.steps;
+  const checkout = steps.find((step) =>
     step.uses?.startsWith("actions/checkout@"),
   );
-  expect(checkout?.with?.["fetch-depth"]).toBe(0);
-
-  // Title and description edits start no test job, only this scan.
-  const metadata = workflow.jobs["privacy-metadata"]!;
-  expect(metadata.if).toBe(
-    "github.event_name == 'pull_request' && github.event.action == 'edited' && !github.event.changes.base && github.event.pull_request.state == 'open'",
-  );
-  expect(metadata.needs).toBeUndefined();
-  expect(metadata["continue-on-error"]).toBeUndefined();
-  for (const step of metadata.steps) expect(step.if).toBeUndefined();
-  expect(
-    metadata.steps.find((step) => step.uses?.startsWith("actions/checkout@"))
-      ?.with,
-  ).toEqual({
-    ref: "${{ github.event.pull_request.head.sha }}",
+  expect(checkout?.with).toMatchObject({
     "fetch-depth": 0,
     "persist-credentials": false,
   });
-  expect(
-    runScan(
-      metadata.steps.find((step) => step.name === SCAN)!.run!,
-      "pull_request",
-    ),
-  ).toBe("scripts/check-privacy.ts --event event.json");
-  // A base change re-runs the scope job, and so Delivery's scan.
-  expect(workflow.jobs["validation-scope"]!.if).toContain(
-    "(github.event.action != 'edited' || github.event.changes.base)",
+  const scan = steps.find((step) => step.run?.includes("check-privacy.ts"))!;
+  expect(scan).toBeDefined();
+  expect(scan.if).toBeUndefined();
+  expect(scan["continue-on-error"]).toBeUndefined();
+  expect(steps.indexOf(scan)).toBeLessThan(
+    steps.findIndex((step) => step.run?.includes("ci-reuse-full-check.ts")),
   );
+  for (const event of [
+    "pull_request",
+    "workflow_dispatch",
+    "merge_group",
+    "push",
+  ]) {
+    const directory = mkdtempSync(join(tmpdir(), "privacy-dispatch-"));
+    try {
+      writeFileSync(join(directory, "bun"), '#!/bin/sh\nprintf "%s" "$*"\n', {
+        mode: 0o755,
+      });
+      const result = spawnSync("bash", ["-e", "-c", scan.run!], {
+        env: {
+          ...process.env,
+          PATH: `${directory}:${process.env.PATH}`,
+          GITHUB_EVENT_NAME: event,
+          GITHUB_EVENT_PATH: "event.json",
+        },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(
+        event === "pull_request"
+          ? "scripts/check-privacy.ts --event event.json"
+          : "run check:privacy",
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
 });
 
 test("ignore rules cover nested credentials, databases, runtimes and owner research", () => {

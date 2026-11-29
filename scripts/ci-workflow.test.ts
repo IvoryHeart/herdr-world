@@ -77,7 +77,7 @@ const workflow = Bun.YAML.parse(
     };
   };
   permissions: { actions: string };
-  concurrency: { group: string; "cancel-in-progress": string | boolean };
+  concurrency: { group: string; "cancel-in-progress": boolean | string };
   jobs: Record<string, WorkflowJob>;
 };
 
@@ -136,6 +136,7 @@ function fullModeJobs(event: string) {
       "toJSON",
       "contains",
       "always",
+      "cancelled",
       `return (${expression})`,
     )(
       github,
@@ -145,6 +146,7 @@ function fullModeJobs(event: string) {
       JSON.stringify,
       (items: string | string[], item: string) => items.includes(item),
       () => true,
+      () => false,
     );
   };
   const count = (
@@ -191,6 +193,143 @@ test("the full-mode graph uses at most sixteen jobs, including every reusable ma
     expect(fullModeJobs(event)).toBeLessThanOrEqual(16);
 });
 
+test("new PR code and closure cancel obsolete work while metadata retains active proof", async () => {
+  expect(workflow.concurrency.group).toContain(
+    "github.event.pull_request.number",
+  );
+  const cancellationExpression = String(
+    workflow.concurrency["cancel-in-progress"],
+  );
+  const cancels = new Function(
+    "github",
+    "contains",
+    "fromJSON",
+    `return (${cancellationExpression.slice(3, -2)});`,
+  );
+  for (const action of [
+    "opened",
+    "synchronize",
+    "reopened",
+    "closed",
+    "edited",
+    "labeled",
+  ])
+    expect(
+      cancels(
+        { event_name: "pull_request", event: { action } },
+        (list: string[], value: string) => list.includes(value),
+        JSON.parse,
+      ),
+    ).toBe(!["edited", "labeled"].includes(action));
+  expect(workflow.on.pull_request.types).toContain("closed");
+  const cancellation = Bun.YAML.parse(
+    readFileSync(".github/workflows/cancel-closed.yml", "utf8"),
+  ) as {
+    on: { pull_request_target: { types: string[] } };
+    permissions: Record<string, string>;
+    jobs: Record<string, WorkflowJob>;
+  };
+  expect(cancellation.on).toEqual({
+    pull_request_target: { types: ["closed"] },
+  });
+  expect(cancellation.permissions).toEqual({ actions: "write" });
+  const closed = cancellation.jobs["cancel-closed"]!;
+  expect(closed.steps).toHaveLength(1);
+  expect(closed.steps[0]!.uses).toStartWith("actions/github-script@");
+  const script = (closed.steps[0]!.with as unknown as { script: string })
+    .script;
+  const cancelled: number[] = [];
+  const source = { head_repository: { id: 7 }, head_branch: "crew/example" };
+  const github = {
+    paginate: async (_method: unknown, options: unknown) => {
+      expect(options).toEqual({
+        owner: "example",
+        repo: "world",
+        branch: "crew/example",
+        event: "pull_request",
+        per_page: 100,
+      });
+      return [
+        { id: 1, status: "queued", pull_requests: [{ number: 42 }], ...source },
+        { id: 2, status: "in_progress", pull_requests: [], ...source },
+        {
+          id: 3,
+          status: "completed",
+          pull_requests: [{ number: 42 }],
+          ...source,
+        },
+        { id: 4, status: "queued", pull_requests: [{ number: 43 }], ...source },
+        {
+          id: 5,
+          status: "queued",
+          pull_requests: [],
+          ...source,
+          head_repository: { id: 8 },
+        },
+        {
+          id: 6,
+          status: "in_progress",
+          pull_requests: [{ number: 42 }],
+          ...source,
+        },
+      ];
+    },
+    rest: {
+      actions: {
+        listWorkflowRunsForRepo: () => {},
+        cancelWorkflowRun: async ({ run_id }: { run_id: number }) => {
+          cancelled.push(run_id);
+          if (run_id === 2) throw { status: 409 };
+        },
+      },
+    },
+  };
+  await new Function("github", "context", `return (async () => {${script}})()`)(
+    github,
+    {
+      repo: { owner: "example", repo: "world" },
+      runId: 6,
+      payload: {
+        pull_request: {
+          number: 42,
+          head: { ref: "crew/example", repo: { id: 7 } },
+        },
+      },
+    },
+  );
+  expect(cancelled).toEqual([1, 2]);
+});
+
+test("advisory renderer workflows cannot start on an unrelated server or documentation change", () => {
+  for (const name of ["town-golden", "world-latency-trend"]) {
+    const side = Bun.YAML.parse(
+      readFileSync(`.github/workflows/${name}.yml`, "utf8"),
+    ) as {
+      on: { pull_request: { paths: string[] }; push: { paths: string[] } };
+    };
+    const paths = side.on.pull_request.paths;
+    expect(paths).toEqual(side.on.push.paths);
+    for (const path of [
+      "web/src/world/town/TownCanvas.tsx",
+      "web/src/clock.ts",
+      "web/src/api.ts",
+      "web/src/store.ts",
+      "web/src/layoutPreferences.ts",
+    ])
+      expect(paths.some((pattern) => new Bun.Glob(pattern).match(path))).toBe(
+        true,
+      );
+    for (const path of [
+      "docs/development.md",
+      "server/src/cli/main.ts",
+      "web/src/settings.test.ts",
+    ])
+      expect(paths.some((pattern) => new Bun.Glob(pattern).match(path))).toBe(
+        false,
+      );
+  }
+});
+
 test("combined runner workloads survive unit failure but stop on cancellation", () => {
   const steps = workflow.jobs["unit-tests"].steps;
   const workloads = steps.filter(
@@ -198,7 +337,7 @@ test("combined runner workloads survive unit failure but stop on cancellation", 
       step.run === "bun run check:static --static-group=${{ matrix.group }}" ||
       step.run === "bun run security:check" ||
       step.run?.startsWith("bun scripts/test-chrome.ts") ||
-      step.run?.startsWith("bun scripts/ci-tests.ts web ") ||
+      step.run?.startsWith("bun scripts/run-browser-tests.ts --ci-web=") ||
       step.uses?.startsWith("actions/cache@"),
   );
   expect(workloads).toHaveLength(5);
@@ -238,6 +377,36 @@ test("Delivery evidence conditions reference only declared dependencies", () => 
     for (const match of step.if?.matchAll(/needs\.([\w-]+)\./g) ?? [])
       expect(delivery.needs).toContain(match[1]!);
   }
+});
+
+test("combined runner evidence is retained after every lane and required by Delivery", () => {
+  const steps = workflow.jobs["unit-tests"].steps;
+  const receipt = steps.findIndex(
+    (step) => step.name === "Record independent lane results",
+  );
+  const upload = steps.findIndex(
+    (step) =>
+      step.name === "Retain unit JUnit, comparison inventory and timings",
+  );
+  expect(receipt).toBeGreaterThan(steps.findIndex((step) => step.id === "web"));
+  expect(upload).toBeGreaterThan(receipt);
+  expect(steps[receipt]!.if).toBe("always()");
+  expect(steps[upload]!.if).toBe("always()");
+  const aggregate = workflow.jobs.delivery.steps.find(
+    (step) => step.id === "runner-results",
+  )!;
+  expect(aggregate.if).toBe("always() && needs.unit-tests.result != 'skipped'");
+  expect(aggregate["continue-on-error"]).toBeUndefined();
+  const download = workflow.jobs.delivery.steps.find(
+    (step) => step.name === "Download independent runner results",
+  )!;
+  expect((download.with as Record<string, unknown>).pattern).toBe(
+    "unit-evidence-*",
+  );
+  expect(workflow.jobs.delivery.steps[0]!.with).toMatchObject({
+    "fetch-depth": 0,
+    filter: "blob:none",
+  });
 });
 
 test("flaky reporting uses only a daily schedule or manual default-branch run", async () => {
@@ -353,19 +522,6 @@ test("a closed or merged PR's edit or label skips every job before it takes a ru
     );
   for (const [name, job] of Object.entries(workflow.jobs)) {
     if (name === "validation-scope") continue;
-    if (name === "cancel-closed") {
-      // Only a close event, which is what it cancels runs for.
-      expect(job.if).toBe(
-        "github.event_name == 'pull_request' && github.event.action == 'closed'",
-      );
-      continue;
-    }
-    if (name === "privacy-metadata") {
-      // An open PR's title or description edit only.
-      expect(job.if).toContain("github.event.action == 'edited'");
-      expect(job.if).toContain("github.event.pull_request.state == 'open'");
-      continue;
-    }
     if (name === "browser-diagnostics") {
       // Manual dispatch only; never a PR event.
       expect(job.if).toStartWith("github.event_name == 'workflow_dispatch'");
@@ -378,91 +534,6 @@ test("a closed or merged PR's edit or label skips every job before it takes a ru
       expect(job.if).toContain(SCOPE_RAN);
     }
   }
-});
-
-function evaluateEvent(value: string | boolean, github: object): unknown {
-  if (typeof value === "boolean") return value;
-  const format = (template: string, ...args: unknown[]) =>
-    template.replace(/\{(\d+)\}/g, (_, n) => String(args[Number(n)]));
-  const run = (expression: string) =>
-    new Function(
-      "github",
-      "format",
-      // Expressions read a missing property as null, as Actions does.
-      `return (${expression.replace(/\bgithub((?:\.[\w-]+)+)/g, (path) => path.replaceAll(".", "?."))})`,
-    )(github, format);
-  const whole = /^\$\{\{([^]*)\}\}$/.exec(value);
-  if (whole && !whole[1]!.includes("}}")) return run(whole[1]!);
-  return value.replace(/\$\{\{([^]*?)\}\}/g, (_, expression: string) =>
-    String(run(expression)),
-  );
-}
-
-test("a PR's new commit, reopen or close cancels its older code run; metadata events, main, merge groups and dispatches never cancel", () => {
-  const pr = (action: string, extra: object = {}) => ({
-    event_name: "pull_request",
-    workflow: "CI",
-    ref: "refs/pull/7/merge",
-    sha: "a".repeat(40),
-    event: { action, pull_request: { number: 7 }, ...extra },
-  });
-  const decide = (github: object) => ({
-    group: evaluateEvent(workflow.concurrency.group, github),
-    cancel: !!evaluateEvent(workflow.concurrency["cancel-in-progress"], github),
-  });
-  const code = decide(pr("synchronize"));
-  expect(code).toEqual({ group: "ci-CI-pr-7-code", cancel: true });
-  for (const action of ["opened", "reopened", "closed"])
-    expect(decide(pr(action))).toEqual(code);
-  // A base change re-runs the code checks, so it joins the code group.
-  expect(decide(pr("edited", { changes: { base: { ref: {} } } }))).toEqual(
-    code,
-  );
-  // Labels and description edits never cancel a running code run.
-  for (const action of ["labeled", "edited"])
-    expect(decide(pr(action))).toEqual({
-      group: "ci-CI-pr-7-metadata",
-      cancel: false,
-    });
-  expect(
-    decide({
-      ...pr("synchronize"),
-      event: { action: "synchronize", pull_request: { number: 8 } },
-    }).group,
-  ).toBe("ci-CI-pr-8-code");
-  // Every main commit retains its own run so an owner tag can await it.
-  const main = {
-    event_name: "push",
-    workflow: "CI",
-    ref: "refs/heads/main",
-    sha: "b".repeat(40),
-    event: {},
-  };
-  expect(decide(main)).toEqual({
-    group: `ci-CI-${"b".repeat(40)}`,
-    cancel: false,
-  });
-  for (const event_name of ["merge_group", "workflow_dispatch"])
-    expect(
-      decide({
-        ...main,
-        event_name,
-        ref: "refs/heads/gh-readonly-queue/main/x",
-      }),
-    ).toEqual({
-      group: "ci-CI-refs/heads/gh-readonly-queue/main/x",
-      cancel: false,
-    });
-  // The close event also cancels the PR's other workflows' runs, never its own.
-  const cancel = workflow.jobs["cancel-closed"]!;
-  expect(cancel["runs-on"]).toBe("ubuntu-latest");
-  expect((cancel as { permissions?: unknown }).permissions).toEqual({
-    actions: "write",
-  });
-  const run = cancel.steps[0]!.run!;
-  expect(run).toContain('--branch "$HEAD_REF" --event pull_request');
-  expect(run).toContain('select(.status != "completed")');
-  expect(run).toContain('[ "$id" = "$GITHUB_RUN_ID" ] && continue');
 });
 
 test("delivery checks the combined lanes, current audit and PR description", () => {
@@ -488,13 +559,13 @@ test("delivery checks the combined lanes, current audit and PR description", () 
       SCOPE_RESULT: "${{ needs.validation-scope.result }}",
       DESCRIPTION_RESULT: "${{ steps.description.outcome || 'skipped' }}",
       SECURITY_RESULT:
-        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || needs.unit-tests.result }}",
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.security || 'skipped' }}",
       STATIC_RESULT:
-        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || needs.unit-tests.result }}",
-      UNIT_RESULT: "${{ needs.unit-tests.result }}",
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.static || 'skipped' }}",
+      COMBINED_RESULT: "${{ needs.unit-tests.result }}",
+      UNIT_RESULT: "${{ steps.runner-results.outputs.unit || 'skipped' }}",
       WORLD_RESULT: "${{ needs.world-browser.result }}",
-      WEB_RESULT:
-        "${{ needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).web) != '[]' && needs.unit-tests.result || 'skipped' }}",
+      WEB_RESULT: "${{ steps.runner-results.outputs.web || 'skipped' }}",
       BEHAVIORAL_RESULT: "${{ needs.behavioral.result }}",
     });
 });
@@ -564,7 +635,21 @@ test("CI exposes the protected delivery gate and runs the complete repository ch
     "closed",
   ]);
   expect(workflow.permissions.actions).toBe("read");
+  // Every main commit retains its own run so an owner tag can await it.
+  const cancel = new Function(
+    "github",
+    "contains",
+    "fromJSON",
+    `return (${String(workflow.concurrency["cancel-in-progress"]).slice(3, -2)});`,
+  );
+  for (const event_name of ["push", "workflow_dispatch", "merge_group"])
+    expect(cancel({ event_name, event: {} }, () => true, JSON.parse)).toBe(
+      false,
+    );
   expect(workflow.on.push).toEqual({ branches: ["main"] });
+  expect(workflow.concurrency.group).toContain(
+    "(github.event_name == 'push' && github.sha)",
+  );
   const delivery = workflow.jobs.delivery;
 
   expect(delivery?.name).toBe("Delivery checks");
@@ -587,7 +672,7 @@ test("CI exposes the protected delivery gate and runs the complete repository ch
       VALIDATION_MODE: "full",
       SCOPE_RESULT: "${{ needs.validation-scope.result }}",
       STATIC_RESULT:
-        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || needs.unit-tests.result }}",
+        "${{ needs.validation-scope.outputs.mode == 'docs' && needs.static.result || steps.runner-results.outputs.static || 'skipped' }}",
       WORLD_RESULT: "${{ needs.world-browser.result }}",
     },
   });
@@ -628,7 +713,7 @@ test("unit shards run four files at a time, build only for their consumers and r
   const job = workflow.jobs["unit-tests"];
   expect(job.name).toBe("Non-browser tests (${{ matrix.shard }}/4)");
   expect(job["timeout-minutes"]).toBe(
-    "${{ needs.validation-scope.outputs.unit_comparison == 'true' && 120 || 20 }}",
+    "${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}",
   );
   expect(
     (job as WorkflowJob & { env: Record<string, string> }).env,
@@ -651,15 +736,13 @@ test("unit shards run four files at a time, build only for their consumers and r
       (step) =>
         step.run === "bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4",
     )?.if,
-  ).toBe("needs.validation-scope.outputs.unit_comparison != 'true'");
+  ).toBeUndefined();
   expect(
     job.steps.find(
-      (step) =>
-        step.run ===
-        "bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4",
+      (step) => step.run === "bun scripts/ci-unit-comparison.ts run boundaries",
     ),
   ).toMatchObject({
-    if: "needs.validation-scope.outputs.unit_comparison == 'true'",
+    if: "needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)",
   });
   expect(
     job.steps.find(
@@ -693,6 +776,7 @@ test("Delivery reports timings after every verdict without making timing a gate"
   expect(steps.at(-1)).toEqual({
     name: "Report run timings",
     if: "always()",
+    "continue-on-error": true,
     env: { GH_TOKEN: "${{ github.token }}" },
     run: "bun scripts/ci-run-timing.ts",
   });
@@ -720,7 +804,9 @@ test("no timing gates delivery: browser jobs use the pinned Chrome and delegate 
     expect(chrome).toBeGreaterThan(-1);
     expect(chrome).toBeLessThan(
       runs.findIndex((run) =>
-        /^bun scripts\/ci-tests.ts (world|web) /.test(run),
+        /^bun scripts\/(?:run-browser-tests.ts --ci-web=|ci-world-tests.ts )/.test(
+          run,
+        ),
       ),
     );
   }
@@ -747,7 +833,8 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   const push = trend.on.push as { branches: string[]; paths: string[] };
   expect(push.branches).toEqual(["main"]);
   for (const path of [
-    "web/src/world/town/**",
+    "web/src/world/**",
+    "shared/**",
     "bun.lock",
     "scripts/run-world-tests.ts",
     "scripts/world-browser-suites.ts",
@@ -758,10 +845,10 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   expect(push.paths.some((path) => path.startsWith("server/"))).toBe(false);
   expect(trend.on.pull_request).toMatchObject({
     types: ["labeled", "synchronize"],
-    paths: push.paths,
   });
   expect(trend.on.schedule).toEqual([{ cron: "53 3 * * *" }]);
   const measure = trend.jobs.measure!;
+  expect(measure["runs-on"]).toBe("ubuntu-24.04");
   expect(
     (measure.strategy?.matrix?.suites ?? [])
       .flatMap((pair) => pair.split(" "))
@@ -773,7 +860,7 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   const measured = runs.find((run) =>
     run.includes("for suite in $WORLD_LATENCY_SUITES"),
   )!;
-  expect(measured).toContain("bun scripts/wait-for-quiet.ts");
+  expect(measured).toContain("bun scripts/wait-for-quiet.ts --required");
   expect(measured.indexOf("bun scripts/wait-for-quiet.ts")).toBeLessThan(
     measured.indexOf("bun scripts/run-world-tests.ts"),
   );
@@ -784,105 +871,10 @@ test("the latency trend measures the trend suites on quiet runners and reports w
   expect(workflow.jobs["world-latency-trend"]).toBeUndefined();
 });
 
-/** GitHub's `paths` filter: the last matching pattern decides, `!` excludes. */
-function pathsTrigger(patterns: string[], changed: string[]): boolean {
-  return changed.some((file) =>
-    patterns.reduce(
-      (on, pattern) =>
-        pattern.startsWith("!")
-          ? on && !new Bun.Glob(pattern.slice(1)).match(file)
-          : on || new Bun.Glob(pattern).match(file),
-      false,
-    ),
-  );
-}
-
-test("side workflows start a PR run only when their own inputs change", async () => {
-  const read = async (name: string) =>
-    Bun.YAML.parse(
-      await Bun.file(
-        new URL(`../.github/workflows/${name}`, import.meta.url),
-      ).text(),
-    ) as {
-      on: Record<string, { paths?: string[] } | undefined>;
-    };
-  const cases: Record<string, { runs: string[]; skips: string[] }> = {
-    // Golden images and the latency trend: Town and its renderer.
-    "town-golden.yml": {
-      runs: [
-        "web/src/world/town/townRenderer.ts",
-        "web/src/world/devtools/renderer.ts",
-        "web/src/world/testing/town-golden/scene.ts",
-        "tools/chrome/test-chrome.json",
-        "bun.lock",
-      ],
-      skips: [
-        "web/src/world/board/BoardView.tsx",
-        "web/src/components/AgentChat.browser.tsx",
-        "web/src/store.ts",
-        "server/src/world/snapshot.ts",
-        "scripts/affected.ts",
-      ],
-    },
-    "world-latency-trend.yml": {
-      runs: [
-        "web/src/world/town/townRenderer.ts",
-        "web/src/world/ConcurrentContexts.test.ts",
-        "web/src/world/ProductionContexts.browser.tsx",
-        "scripts/latency-trend.ts",
-      ],
-      skips: [
-        "web/src/components/AgentChat.tsx",
-        "web/src/store.ts",
-        "shared/protocol.ts",
-        "server/src/world/snapshot.ts",
-      ],
-    },
-    // Asset headroom: what the web build reads, never its tests.
-    "web-asset-headroom.yml": {
-      runs: [
-        "web/src/store.ts",
-        "web/src/world/town/townRenderer.ts",
-        "web/index.html",
-        "web/vite.config.ts",
-        "shared/protocol.ts",
-        "scripts/web-asset-headroom.ts",
-        "bun.lock",
-      ],
-      skips: [
-        "web/src/store.test.ts",
-        "web/src/components/AgentChat.browser.tsx",
-        "web/src/world/town/TownCanvas.cases.ts",
-        "web/src/world/testing/TownCanvas.ts",
-        "web/src/testing/sharedChrome.ts",
-        "shared/protocol.test.ts",
-        "server/src/world/snapshot.ts",
-      ],
-    },
-  };
-  for (const [name, { runs, skips }] of Object.entries(cases)) {
-    const on = (await read(name)).on;
-    const paths = on.pull_request!.paths!;
-    expect(on.push?.paths).toEqual(paths);
-    for (const file of runs)
-      expect([name, file, pathsTrigger(paths, [file])]).toEqual([
-        name,
-        file,
-        true,
-      ]);
-    for (const file of skips)
-      expect([name, file, pathsTrigger(paths, [file])]).toEqual([
-        name,
-        file,
-        false,
-      ]);
-  }
-});
-
 test("World shards and packed web suites retain their partitions and failure evidence", () => {
   expect(workflow.jobs["world-browser"]).toMatchObject({
     needs: "validation-scope",
-    if: "needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).world) != '[]'",
+    if: "!cancelled() && needs.validation-scope.result == 'success' && needs.validation-scope.outputs.world == 'true' && toJSON(fromJSON(needs.validation-scope.outputs.selection).world) != '[]'",
     uses: "./.github/workflows/world-browser.yml",
   });
   expect(Object.keys(worldWorkflow.on)).toEqual(["workflow_call"]);
@@ -901,11 +893,13 @@ test("World shards and packed web suites retain their partitions and failure evi
     "${{ fromJSON(inputs.selection).worldShards }}",
   );
   expect(world?.strategy?.["fail-fast"]).toBe(false);
-  expect(world?.strategy?.["max-parallel"]).toBe(worldBrowserShards.length);
+  expect(worldBrowserShards).toHaveLength(6);
+  expect(world?.strategy?.["max-parallel"]).toBe(6);
+  expect(world?.name).toBe("World browser tests (${{ matrix.shard }}/6)");
   expect(
     world?.steps.find(
       (step) =>
-        step.run === "bun scripts/ci-tests.ts world ${{ matrix.shard }}",
+        step.run === "bun scripts/ci-world-tests.ts ${{ matrix.shard }}",
     ),
   ).toMatchObject({
     env: {
@@ -928,7 +922,9 @@ test("World shards and packed web suites retain their partitions and failure evi
   expect(Object.keys(worldWorkflow.jobs)).toEqual(["world-browser"]);
   const packed = workflow.jobs["unit-tests"];
   const webStep = packed.steps.find(
-    (step) => step.run === "bun scripts/ci-tests.ts web ${{ matrix.web }}/2",
+    (step) =>
+      step.run ===
+      "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
   )!;
   expect(
     packed.strategy?.matrix?.include?.map((row) => row.web).filter(Boolean),
@@ -943,21 +939,25 @@ test("World shards and packed web suites retain their partitions and failure evi
     ),
   );
   expect(
-    packed.steps
-      .filter((step) => step["continue-on-error"])
-      .map((step) => step.name),
-  ).toEqual(["Summarize retry evidence", "Retain flaky test evidence"]);
+    packed.steps.filter(
+      (step) =>
+        step["continue-on-error"] && !/retry|flaky/i.test(step.name || ""),
+    ),
+  ).toHaveLength(0);
   expect(
     packed.steps.find(
-      (step) => step.run === "bun scripts/ci-tests.ts web ${{ matrix.web }}/2",
+      (step) =>
+        step.run ===
+        "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
     ),
   ).toMatchObject({
-    run: "bun scripts/ci-tests.ts web ${{ matrix.web }}/2",
+    run: "bun scripts/run-browser-tests.ts --ci-web=${{ matrix.web }}/2",
     env: { HERDR_TEST_PARALLEL: "2", HERDR_TEST_MAX_CONCURRENCY: "2" },
   });
   expect(
-    packed.steps.find((step) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
+    packed.steps.find(
+      (step) =>
+        step.name === "Retain unit JUnit, comparison inventory and timings",
     ),
   ).toMatchObject({ if: "always()" });
 });
@@ -1092,7 +1092,9 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
     "./.github/workflows/behavioral-verification.yml",
   );
   expect(workflow.jobs.delivery.needs).not.toContain("model-evidence");
-  expect(candidate.on.workflow_call).toBeNull();
+  expect(candidate.on.workflow_call).toEqual({
+    inputs: { "diagnostic-control": { type: "boolean", default: true } },
+  });
   expect(candidate.permissions).toEqual({ contents: "read" });
   const job = candidate.jobs.shards;
   expect(job.strategy?.matrix?.shard).toEqual(
@@ -1209,25 +1211,22 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
   expect((artifact.with as { path?: string }).path).toContain(
     ".agents/verification/diagnostics/**",
   );
-  // The failing-candidate control runs once per run, in the group owning
-  // browser-refresh (see ci-model-groups.ts control), never in every group.
-  const control = job.steps.find(
-    (step) =>
-      step.run === "bun scripts/ci-model-groups.ts control ${{ matrix.shard }}",
-  );
-  expect(control?.if).toBe("steps.reuse.outputs.reused != 'true'");
-  expect(control?.["continue-on-error"]).toBeUndefined();
+  expect(
+    job.steps.find(
+      (step) => step.run === "bun run verification:diagnostic-control",
+    )?.["continue-on-error"],
+  ).toBeUndefined();
   expect(
     job.steps.some(
       (step) => step.run === "bun run verification:diagnostic-control",
     ),
-  ).toBe(false);
+  ).toBe(true);
   expect(workflow.jobs.delivery.needs).toContain("behavioral");
   expect(workflow.jobs.behavioral.uses).toBe(
     "./.github/workflows/behavioral-verification.yml",
   );
   expect(workflow.jobs.behavioral.if).toBe(
-    "needs.validation-scope.outputs.verification == 'true'",
+    "!cancelled() && needs.validation-scope.result == 'success' && needs.validation-scope.outputs.verification == 'true'",
   );
   for (const step of workflow.jobs.delivery.steps.filter(
     (step) => step.run === "bun scripts/ci-delivery-result.ts",
@@ -1279,7 +1278,9 @@ test("model and diagnostic checks fail immediately and retain original evidence"
     steps.filter((step) => step.run?.includes("ci-model-groups.ts run")),
   ).toHaveLength(1);
   expect(
-    steps.filter((step) => step.run?.includes("ci-model-groups.ts control")),
+    steps.filter(
+      (step) => step.run === "bun run verification:diagnostic-control",
+    ),
   ).toHaveLength(1);
   const artifact = steps.find(
     (step) => step.name === "Retain source-bound evidence manifests",
@@ -1410,10 +1411,12 @@ test("Static checks retain concurrent command logs even after failure", () => {
   expect(job["continue-on-error"] ?? false).toBe(false);
   expect(
     job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with,
+  ).toMatchObject({ "persist-credentials": false });
+  expect(
+    job.steps.find((step) => step.name === "Fetch history for static ratchets"),
   ).toMatchObject({
-    "fetch-depth": 0,
-    filter: "blob:none",
-    ref: "${{ github.sha }}",
+    if: "${{ !cancelled() && matrix.group != '' }}",
+    run: "git fetch --filter=blob:none --unshallow origin",
   });
   expect(
     job.steps.find(
@@ -1424,10 +1427,11 @@ test("Static checks retain concurrent command logs even after failure", () => {
     if: "${{ !cancelled() && matrix.group != '' }}",
   });
   expect(
-    job.steps
-      .filter((step) => step["continue-on-error"])
-      .map((step) => step.name),
-  ).toEqual(["Summarize retry evidence", "Retain flaky test evidence"]);
+    job.steps.filter(
+      (step) =>
+        step["continue-on-error"] && !/retry|flaky/i.test(step.name || ""),
+    ),
+  ).toHaveLength(0);
   expect(
     job.steps.find((step) => step.name === "Upload static check logs"),
   ).toMatchObject({
@@ -1440,4 +1444,38 @@ test("Static checks retain concurrent command logs even after failure", () => {
       "if-no-files-found": "error",
     },
   });
+});
+
+test("consolidated work retains the original tooling, security and web time limits", () => {
+  const load = (path: string) =>
+    Bun.YAML.parse(readFileSync(path, "utf8")) as {
+      jobs: Record<
+        string,
+        {
+          steps: Array<{
+            name?: string;
+            run?: string;
+            "timeout-minutes"?: number;
+          }>;
+        }
+      >;
+    };
+  const ci = load(".github/workflows/ci.yml");
+  const models = load(".github/workflows/behavioral-verification.yml");
+  const units = ci.jobs["unit-tests"]!.steps;
+  expect(
+    units.find((step) => step.run === "bun run security:check")?.[
+      "timeout-minutes"
+    ],
+  ).toBe(10);
+  expect(
+    units.find((step) =>
+      step.run?.startsWith("bun scripts/run-browser-tests.ts --ci-web="),
+    )?.["timeout-minutes"],
+  ).toBe(15);
+  expect(
+    models.jobs.shards!.steps.find(
+      (step) => step.name === "Validate maintained types and tooling notices",
+    )?.["timeout-minutes"],
+  ).toBe(5);
 });

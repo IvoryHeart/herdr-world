@@ -1,13 +1,12 @@
 import { publishedHostGrouping } from "../../../shared/hostGrouping";
 import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtime";
 import { parseObservationBase } from "../../../server/src/world/observation-v1";
+import { WorldSnapshotService } from "../../../server/src/world/snapshot";
 import {
-  SNAPSHOT_RESPONSE_DEADLINE_MS,
-  WorldSnapshotService,
-} from "../../../server/src/world/snapshot";
-import {
-  type Scheduler,
+  systemClock,
   systemScheduler,
+  type Clock,
+  type Scheduler,
 } from "../../../server/src/service/clock";
 
 export class InputDriver {
@@ -42,6 +41,13 @@ export class InputDriver {
 export function createDenseSnapshotFixture({
   workingInitially = false,
   maximumScale = false,
+  clock = systemClock,
+  scheduler = systemScheduler,
+}: {
+  workingInitially?: boolean;
+  maximumScale?: boolean;
+  clock?: Clock;
+  scheduler?: Scheduler;
 } = {}) {
   const ids = maximumScale
     ? ["alpha", "beta", "synthetic-0"]
@@ -80,41 +86,8 @@ export function createDenseSnapshotFixture({
     ReturnType<typeof Promise.withResolvers<void>>
   >();
   let attention = false;
+  let attentionReady = Promise.withResolvers<void>();
   const stalledIds = maximumScale ? ids.slice(1) : ids.slice(-3);
-  // The stalled refresh's response deadline runs in test time: it expires as
-  // soon as every host but the stalled ones has been observed, instead of
-  // after 20 real seconds. `expiredDeadlines` records each expired delay.
-  let stalling = false;
-  const entered = new Set<string>();
-  const observing = new Set<string>();
-  const heldDeadlines = new Set<() => void>();
-  const expiredDeadlines: number[] = [];
-  const expireWhenOnlyStalledRemain = () => {
-    if (
-      !stalling ||
-      observing.size > 0 ||
-      stalledIds.some((id) => !entered.has(id))
-    )
-      return;
-    // A macrotask later, so the last observed host's reply is gathered first.
-    systemScheduler.schedule(() => {
-      for (const expire of [...heldDeadlines]) expire();
-    }, 0);
-  };
-  const scheduler: Scheduler = {
-    schedule(callback, delayMs) {
-      if (!stalling || delayMs !== SNAPSHOT_RESPONSE_DEADLINE_MS)
-        return systemScheduler.schedule(callback, delayMs);
-      const expire = () => {
-        heldDeadlines.delete(expire);
-        expiredDeadlines.push(delayMs);
-        callback();
-      };
-      heldDeadlines.add(expire);
-      expireWhenOnlyStalledRemain();
-      return { cancel: () => heldDeadlines.delete(expire) };
-    },
-  };
   const service = new WorldSnapshotService(
     {
       list: () =>
@@ -133,13 +106,7 @@ export function createDenseSnapshotFixture({
         runtime: {
           ...herdrRuntimeFixture({
             async call(method: string) {
-              const stall = stalls.get(connectionId);
-              if (stall) {
-                entered.add(connectionId);
-                expireWhenOnlyStalledRemain();
-                await stall.promise;
-              } else if (stalling && method === "workspace.list")
-                observing.add(connectionId);
+              await stalls.get(connectionId)?.promise;
               if (method === "workspace.list") return { workspaces };
               if (method === "tab.list") return { tabs };
               if (method === "pane.list")
@@ -158,13 +125,13 @@ export function createDenseSnapshotFixture({
         },
       }),
     },
+    clock.now,
     undefined,
     undefined,
     undefined,
-    undefined,
-    (connectionId) => {
-      if (!observing.delete(connectionId)) return;
-      expireWhenOnlyStalledRemain();
+    (id) => {
+      if (attention && id === "alpha")
+        setImmediate(() => attentionReady.resolve());
     },
     undefined,
     undefined,
@@ -184,13 +151,15 @@ export function createDenseSnapshotFixture({
   return {
     service,
     hostCount: ids.length,
+    now: clock.now,
+    attentionReady: () => attentionReady.promise,
     async snapshot(params?: unknown) {
       const base = parseObservationBase(params);
       return service.observation.reply(await service.snapshot(params), base);
     },
     startStalledAttentionRefresh() {
+      attentionReady = Promise.withResolvers<void>();
       attention = true;
-      stalling = true;
       service.invalidate("alpha");
       for (const id of stalledIds) {
         stalls.set(id, Promise.withResolvers<void>());
@@ -198,13 +167,9 @@ export function createDenseSnapshotFixture({
       }
     },
     release() {
-      // Released hosts answer, so no deadline is expired for them.
-      stalling = false;
       for (const stall of stalls.values()) stall.resolve();
     },
     stalledIds,
-    /** The response deadlines that expired while the stalled hosts held. */
-    expiredDeadlines,
   };
 }
 

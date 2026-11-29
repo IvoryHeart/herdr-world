@@ -28,7 +28,7 @@ if (process.env.HERDR_WORLD_TOAST_DOM_TEST !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { Toast } = await import("./Toast");
-  const { setClockForTests } = await import("../clock");
+  const { injectClock } = await import("../clock");
   const { updateLayoutPreferences } = await import("../layoutPreferences");
   test("replacement, protected installation notices, cancellation and output scrolling", async () => {
     updateLayoutPreferences({ mode: "mobile" });
@@ -37,7 +37,7 @@ if (process.env.HERDR_WORLD_TOAST_DOM_TEST !== "1") {
     const timers = new Map<number, () => void>();
     let sequence = 0;
     // Drive only Toast's 180ms exit deadline; no wall-clock race in this test.
-    const restoreClock = setClockForTests({
+    const restoreClock = injectClock({
       setTimeout(callback, delay) {
         if (delay !== 180)
           return setTimeout(callback, delay) as unknown as number;

@@ -1,3 +1,4 @@
+import { spawnTestBatch } from "./testing/file-deadline";
 import { retryTests } from "./test-retry";
 import { fileURLToPath } from "node:url";
 import { availableParallelism } from "node:os";
@@ -12,17 +13,12 @@ import {
   assertWebBrowserInventory,
   assertWorldBrowserInventory,
   browserWorkflowIgnorePattern,
-  webBrowserPages,
   webBrowserSuites,
   includesBrowserSuites,
-  includesSharedChromeSuites,
   worldBrowserIgnorePattern,
+  worldPerformanceIgnorePattern,
 } from "./world-browser-suites";
 import { cleanupRunTemp, createRunTemp, sweepStaleRunTemps } from "./test-temp";
-import {
-  SHARED_CHROME_ENV,
-  startSharedChrome,
-} from "../web/src/testing/chromeBrowser";
 
 // Keep browser profiles and Bun WebView files inside one run-owned directory.
 // A failed test can skip its own finally block when the runner exits early.
@@ -57,9 +53,7 @@ const parallelism = configuredParallelism
 const configuredMaxConcurrency = process.env.HERDR_TEST_MAX_CONCURRENCY;
 const maxConcurrency = configuredMaxConcurrency
   ? Number(configuredMaxConcurrency)
-  : webBrowser
-    ? webBrowserPages()
-    : 2;
+  : 2;
 
 if (!Number.isSafeInteger(parallelism) || parallelism < 1) {
   throw new Error("HERDR_TEST_PARALLEL must be a positive integer");
@@ -79,6 +73,10 @@ if (excludeWorld)
   testArgs.push(`--path-ignore-patterns=${browserWorkflowIgnorePattern}`);
 else if (runWorldAfter)
   testArgs.push(`--path-ignore-patterns=${worldBrowserIgnorePattern}`);
+// Flags, directory selectors and explicit files still use ordinary discovery.
+// Native budgets are admitted only by the separate performance runner.
+else if (process.env.HERDR_TEST_PERFORMANCE_ADMITTED !== "1")
+  testArgs.push(`--path-ignore-patterns=${worldPerformanceIgnorePattern}`);
 console.info(
   `[test-runner] ${testArgs.filter((arg) => arg.startsWith("--")).join(" ")}`,
 );
@@ -102,20 +100,6 @@ const warm =
   process.env.CI === "true" &&
   process.env.HERDR_CHROME_WARM !== "1";
 if (warm && chrome) await warmChrome(chrome, { env });
-// One Chrome for the whole run: every browser case opens its own context in
-// it (web/src/testing/chromeBrowser.ts). A nested runner inherits it.
-const sharedChrome =
-  usesBrowser &&
-  chrome &&
-  !env[SHARED_CHROME_ENV] &&
-  includesSharedChromeSuites(args)
-    ? await startSharedChrome(env).catch((error: Error) => {
-        // Each test file then starts its own Chrome.
-        console.warn(`[test-runner] shared Chrome: ${error.message}`);
-        return undefined;
-      })
-    : undefined;
-Object.assign(env, sharedChrome?.env);
 
 try {
   const commands = [
@@ -131,7 +115,7 @@ try {
     commands.push([process.execPath, "scripts/run-world-tests.ts"]);
   for (const command of commands) {
     const run = async (command: string[]) => {
-      const child = Bun.spawn(command, {
+      const child = spawnTestBatch(command, {
         stdin: "inherit",
         stdout: "inherit",
         stderr: "inherit",
@@ -182,7 +166,6 @@ try {
     if (process.exitCode !== 0) break;
   }
 } finally {
-  await sharedChrome?.stop();
   cleanupRunTemp(directory);
   releaseSlot();
 }

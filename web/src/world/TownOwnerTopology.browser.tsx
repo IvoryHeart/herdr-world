@@ -1,4 +1,5 @@
-import { clock } from "../testing/installRunningTestClock";
+import { clock as fixtureTime } from "./testing/installLightTownRenderer";
+import { withTestClock } from "./testing/testClock";
 import { createRoot } from "react-dom/client";
 import { bridge } from "../api";
 import { publishedHostGrouping } from "../../../shared/hostGrouping";
@@ -237,24 +238,21 @@ async function run() {
   });
   observed.snapshot = publish(before);
   observed.started = publish(started);
-  await worldRuntimeStore.refresh();
+  await withTestClock(fixtureTime, worldRuntimeStore.refresh());
   const root = document.createElement("div");
   document.body.append(root);
   createRoot(root).render(<WorldFoundationApp />);
-  await clock
-    .until(
-      () => {
-        const renderer = window.__HERDR_TOWN_RENDERER__;
-        return !!(
-          renderer?.ready &&
-          !renderer.flying &&
-          document.querySelectorAll(".town-room-plaque").length > 0
-        );
-      },
-      "Town never drew the owner topology",
-      20_000,
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const renderer = window.__HERDR_TOWN_RENDERER__;
+    if (
+      renderer?.ready &&
+      !renderer.flying &&
+      document.querySelectorAll(".town-room-plaque").length > 0
     )
-    .catch((error) => failures.push(String(error.message ?? error)));
+      return;
+    await fixtureTime.advance(50);
+  }
+  failures.push("Town never drew the owner topology");
 }
 
 void run()

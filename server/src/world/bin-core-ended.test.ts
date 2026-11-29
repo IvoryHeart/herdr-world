@@ -30,7 +30,7 @@ async function setup() {
     name: "lead",
   });
   const other = w.fake.create({ name: "other" });
-  await w.settle();
+  await w.synchronize();
   const committed: string[] = [];
   // Test time: a read begun in the same millisecond as the hold witnesses
   // nothing, so each read moves it on.
@@ -99,7 +99,7 @@ test("a held core agent stays while core still has its terminal", async () => {
 test("a held core agent that core removed leaves the bin with nothing closed", async () => {
   const { w, bin, id, lead, read, committed } = await setup();
   w.fake.remove(lead);
-  await w.settle();
+  await w.synchronize();
   await read();
   const state = bin.list();
   expect(state.entries).toEqual([]);

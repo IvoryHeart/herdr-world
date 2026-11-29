@@ -42,15 +42,14 @@ import type { ConnectionId } from "../connections/types";
 import type { WorldWatchlist } from "./watchlist";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import type { WorldHost } from "../../../shared/hosts";
-import { type Scheduler, systemScheduler } from "../service/clock";
-
+import * as timing from "../service/clock";
+import { settleSnapshotObservations } from "./snapshot-deadline";
 const MAX_WORKSPACES = 512;
 const MAX_TABS = 2_048;
 const MAX_PANES = 4_096;
 const MAX_AGENTS = 4_096;
 const MAX_CONCURRENT_CONNECTIONS = 4;
-/** @internal How long a snapshot reply waits for slow hosts before it marks them stale. */
-export const SNAPSHOT_RESPONSE_DEADLINE_MS = 20_000;
+const SNAPSHOT_RESPONSE_DEADLINE_MS = 20_000;
 const SNAPSHOT_FRESH_MS = 15_000;
 const MAX_PRESENTED_SPACES = 128;
 const MAX_PRESENTED_TABS_PER_SPACE = 8;
@@ -148,7 +147,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
 
   constructor(
     private readonly registry: Registry<Runtime>,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = timing.systemClock.now,
     private readonly onLateObservation?: (
       connectionId: string,
       generation: number,
@@ -161,7 +160,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     private readonly onFreshObservation?: observation.Fresh,
     private readonly onCompleteObservation?: observation.Complete,
     incarnation?: string,
-    private readonly scheduler: Scheduler = systemScheduler,
+    private readonly scheduler: timing.Scheduler = timing.systemScheduler,
+    private readonly taskTurn: timing.TaskTurn = timing.systemTaskTurn,
   ) {
     this.observation = new WorldObservation(incarnation);
   }
@@ -303,15 +303,14 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         : this.fallback(status);
       if (accepting) completed.set(status.id, connection);
     });
-    let deadline: { cancel(): void } | undefined;
-    await Promise.race([
-      Promise.all(observations),
-      new Promise<void>((resolve) => {
-        deadline = this.scheduler.schedule(resolve, this.responseDeadlineMs);
-      }),
-    ]);
-    accepting = false;
-    deadline?.cancel();
+    await settleSnapshotObservations(
+      observations,
+      this.scheduler,
+      this.responseDeadlineMs,
+      () => {
+        accepting = false;
+      },
+    );
     const gathered = statuses.map((status) => {
       const connection = completed.get(status.id);
       if (connection) return connection;
@@ -332,10 +331,13 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       published = await this.publication.values();
       if (this.revision === revision || attempt >= 3) break;
     }
-    const connections = this.newest(gathered, priorities);
+    const newest = this.newest(gathered, priorities);
+    const attributed = this.publication?.attribute?.(newest);
+    const connections = attributed?.connections ?? newest;
     return {
       ...published,
-      ...this.publication?.derive?.(published, connections),
+      ...this.publication?.derive?.(published, newest),
+      ...(attributed ? { agents: attributed.agents } : {}),
       revision,
       observed_at: this.now(),
       connections,
@@ -572,7 +574,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       // Break that microtask chain before host projection/digest work so native
       // terminal input and socket replies get an ordinary event-loop turn.
       // Revalidate the lease after yielding before publishing any topology.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await this.taskTurn();
       if (!this.current(work)) {
         outcome = { error: "connection changed during snapshot" };
       } else if (!this.admitted(work)) {

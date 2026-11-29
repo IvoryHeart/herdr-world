@@ -1,4 +1,4 @@
-import { setClockForTests } from "../clock";
+import { injectClock } from "../clock";
 
 /**
  * Installs a held clock on `web/src/clock.ts`: `now`/`monotonic` start at the
@@ -16,7 +16,7 @@ export function installAdvanceableClock() {
   // Wall time follows the same reading, so both move by exactly the same
   // amount: integer Date.now() drifts up to 1 ms against performance.now().
   const wallOrigin = Date.now() - origin;
-  const restore = setClockForTests({
+  const restore = injectClock({
     now: () => wallOrigin + monotonic(),
     monotonic,
     setTimeout(callback, delayMs = 0) {

@@ -11,5 +11,25 @@
 
 ## 3. Delivery
 
+- [x] 3.3 Preserve the current-run dependency barrier, distinguish the enclosing active parent from completed child verdicts, keep timing failures advisory, and retain fatal child-result regression controls (#1487 owner review).
 - [x] 3.1 Update CI docs/ruleset notes, capability Code paths and verification mapping; validate OpenSpec and focused checks. Local delivery additionally requires the full unit inventory, quick typecheck and complete verification gate.
 - [ ] 3.2 Independent review and owner acceptance after merge: two real PRs become mergeable when Delivery succeeds without pending Delivery commit statuses or per-run Flaky test tracking runs; the daily report lists retried tests and run links.
+
+## 4. Combined execution (#1484)
+
+- [x] 4.1 Combine the sixteen-job base, shared browser and demand-rendered fixtures with three-way core model controls and memory-bounded packing.
+- [x] 4.2 Migrate fixed fixture waits, explain remaining real-runtime absence checks, and add stopped-clock file watchdog regressions plus phase summaries.
+- [ ] 4.3 Complete local delivery and record timing, assertion/skip inventory, threshold changes and unresolved performance limits in the PR.
+- [ ] 4.4 FirstMate independently verifies green hosted execution, literal job start offsets and the six-minute wall target before merge.
+
+## 5. Root causes (#1487)
+
+- [x] 5.1 Reproduce each in-scope report against the stacked target under CPU pressure; name proven causes and distinguish CI-rework evidence.
+- [x] 5.2 Introduce deterministic checker process/time ports and preserve two native sanity checks; seal service registries and usage fixture time.
+- [x] 5.3 Separate intact native budgets into three quiet pinned performance runs and document testing guidance.
+- [ ] 5.4 Complete twenty pressure runs per fixed file, quality/threshold comparison, required local checks and the stacked PR handoff.
+- [ ] 5.5 Dispatcher verifies three green hosted runs and independent review; repeat main reproduction after #1484 merges.
+- [x] 5.6 Repair review findings: exclude native budgets from every ordinary selector and require workload-affinity quiet admission; verify wrapper/telemetry regressions and twenty pressure runs without changing any budget.
+
+- [x] 5.7 Repair merged-main Board journey accumulation and nested performance admission; refuse effective shared CPU quotas and retain every scenario/budget/deadline with positive and failing regression controls.
+- [x] 5.8 Bound the required twenty-pair unit comparison to affected deterministic boundaries once, retain ordinary unit coverage, move merge/size checks before heavy fan-out, make exhaustive stress manual-only and report measured wall/runner time before another full run.

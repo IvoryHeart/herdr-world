@@ -35,3 +35,46 @@ test("summaries deduplicate and escape both recovered and permanently failed ret
     "No tests needed a retry",
   );
 });
+
+test("all short retry histories deduplicate reporting without frequency gating", () => {
+  for (let history = 0; history < 256; history++) {
+    const reports = Array.from({ length: 4 }, (_, position) => {
+      const index = (history >> (position * 2)) & 3;
+      return {
+        files: [flaky.file],
+        flaky: [{ ...flaky, name: `case-${index}` }],
+      };
+    });
+    const unique = new Set(reports.map((item) => item.flaky[0]!.name));
+    const summary = flakeSummary(reports);
+    expect(summary.split("| scripts/").length - 1).toBe(unique.size);
+    expect(flakeSummary([...reports, ...reports])).toBe(summary);
+    expect(
+      flakeSummary([...reports].reverse())
+        .split("\n")
+        .filter((line) => line.startsWith("| scripts/"))
+        .sort(),
+    ).toEqual(
+      summary
+        .split("\n")
+        .filter((line) => line.startsWith("| scripts/"))
+        .sort(),
+    );
+    expect(summary).toContain("reporting never gates a merge");
+  }
+});
+
+test("report identity cannot confuse files, delimiter-bearing names or unexecuted cases", () => {
+  expect(testKey({ file: "scripts/a.test.ts", name: "b|c" })).not.toBe(
+    testKey({ file: "scripts/a.test.ts", name: "b" }),
+  );
+  expect(testKey({ file: "scripts/a.test.ts", name: "same" })).not.toBe(
+    testKey({ file: "scripts/b.test.ts", name: "same" }),
+  );
+  expect(() =>
+    validateReport({
+      files: [flaky.file],
+      flaky: [{ ...flaky, file: "scripts/other.test.ts" }],
+    }),
+  ).toThrow("outside executed inventory");
+});

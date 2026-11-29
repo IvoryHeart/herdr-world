@@ -93,7 +93,7 @@ test("browser diagnostics preserve Chrome arguments and exit status while record
       for (const file of files)
         if (
           (await readFile(join(directory, "logs", file), "utf8")).includes(
-            '"page-attached"',
+            '"document-state"',
           )
         )
           return true;
@@ -111,10 +111,10 @@ test("browser diagnostics preserve Chrome arguments and exit status while record
           return fakeChrome(
             ready.promise
               .then(async () => {
-                // Exit once the adapter has logged the page it attached to.
+                // Exit once the adapter has logged the document-state reply it has received.
                 const deadline = Date.now() + 5_000;
                 while (!(await loggedPageAttached()) && Date.now() < deadline)
-                  await Bun.sleep(10);
+                  await new Promise<void>((resolve) => setImmediate(resolve));
               })
               .then(() => 7),
             "DevTools listening on " +

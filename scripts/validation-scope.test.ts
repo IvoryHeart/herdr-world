@@ -6,9 +6,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  fullValidationSelection,
   isToolingOnlyChange,
   isToolingPath,
   repositorySelection,
@@ -637,14 +638,11 @@ test("the real shard-table graph does not mistake installer test imports for nat
   ).toBe(true);
 });
 
-test("World CI runs full scenes in isolated case queues side by side and lightweight files two at a time, with every selected suite once", () => {
+test("World CI isolates full scenes while keeping lightweight files parallel, with every selected suite once", () => {
   const selection = selectValidation(graph, ["package.json"]);
   const all = { ...selection, world: worldBrowserSuites };
   const batches = ciTestBatches(all, "world");
-  expect(batches.map(({ parallel, label }) => [parallel, label])).toEqual([
-    [3, "isolated"],
-    [2, "parallel"],
-  ]);
+  expect(batches.map((batch) => batch.parallel)).toEqual([1, 2]);
   expect(batches.flatMap((batch) => batch.files).sort()).toEqual(
     [...worldBrowserSuites].sort(),
   );
@@ -672,13 +670,7 @@ test("World CI runs full scenes in isolated case queues side by side and lightwe
       { ...selection, world: ["web/src/world/NewScene.test.ts"] },
       "world",
     ),
-  ).toEqual([
-    {
-      files: ["web/src/world/NewScene.test.ts"],
-      parallel: 3,
-      label: "isolated",
-    },
-  ]);
+  ).toEqual([{ files: ["web/src/world/NewScene.test.ts"], parallel: 1 }]);
 });
 
 test.each([
@@ -705,7 +697,7 @@ test.each([
         `
 import {appendFileSync} from "node:fs";
 appendFileSync("executions.jsonl", JSON.stringify({args:process.argv.slice(2),label:process.env.HERDR_WORLD_TEST_LABEL})+"\\n");
-if (process.argv.includes("--parallel=${failingBatch === "isolated" ? 3 : 2}") && ${failingPass > 0} && (${runs} === 1 || process.env.HERDR_WORLD_TEST_LABEL?.includes("-pass-${failingPass}-"))) process.exit(7);
+if (process.argv.includes("--parallel=${failingBatch === "isolated" ? 1 : 2}") && ${failingPass > 0} && (${runs} === 1 || process.env.HERDR_WORLD_TEST_LABEL?.includes("-pass-${failingPass}-"))) process.exit(7);
 `,
       );
       const selection = {
@@ -741,10 +733,10 @@ if (process.argv.includes("--parallel=${failingBatch === "isolated" ? 3 : 2}") &
         expected.push({
           args: [
             selection.world[0],
-            "--parallel=3",
+            "--parallel=1",
             "--max-concurrency=1",
             "--retry-flaky=browser",
-            `--flake-report=.agents/delivery/flakes-world-all-${pass}-3-${process.env.GITHUB_RUN_ATTEMPT || "local"}.json`,
+            `--flake-report=.agents/delivery/flakes-world-all-${pass}-1-${process.env.GITHUB_RUN_ATTEMPT || "local"}.json`,
           ],
           label: `${prefix}-isolated`,
         });
@@ -879,9 +871,7 @@ test.each(["unit", "web"])(
         `--retry-flaky=${lane === "unit" ? "unit" : "browser"}`,
       );
       expect(args).toContain(`--parallel=${lane === "unit" ? 4 : 2}`);
-      expect(args).toContain(
-        `--max-concurrency=${lane === "web" ? availableParallelism() : 2}`,
-      );
+      expect(args).toContain("--max-concurrency=2");
       if (lane === "unit")
         expect(args).toContain("--timings=scripts/ci-unit-timings.json");
     } finally {
@@ -889,3 +879,15 @@ test.each(["unit", "web"])(
     }
   },
 );
+
+test("full-mode inventory matches exhaustive graph selection without source-import work", () => {
+  const root = process.cwd();
+  // CI unit checkouts have HEAD but need not fetch any remote-tracking refs.
+  const { tracked, deleted, changed } = gitChanges(root, "HEAD");
+  const graph = buildGraph(root, tracked, deleted);
+  const coverage = readCoverageScope(root, "HEAD");
+  expect(fullValidationSelection(root)).toEqual(selectValidation(graph, []));
+  expect(repositorySelection(root, "HEAD")).toEqual(
+    selectValidation(graph, changed, coverage.owns, changed, coverage.models),
+  );
+});

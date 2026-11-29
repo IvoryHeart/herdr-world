@@ -1,4 +1,4 @@
-import { clock } from "../../testing/installRunningTestClock";
+import { clock as fixtureTime } from "../testing/installTestClock";
 import { flushSync } from "react-dom";
 import { TownLibrary } from "../town/TownLibrary";
 import type { TownLayout } from "../town/townLayout";
@@ -54,9 +54,13 @@ async function waitFor<T>(
   read: () => T,
   message: string,
 ): Promise<NonNullable<T>> {
-  let value: T;
-  await clock.until(() => Boolean((value = read())), message, 8_000);
-  return value! as NonNullable<T>;
+  const until = performance.now() + 8_000;
+  for (;;) {
+    const value = read();
+    if (value) return value as NonNullable<T>;
+    if (performance.now() > until) throw new Error(message);
+    await fixtureTime.advance(25);
+  }
 }
 
 function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {

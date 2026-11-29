@@ -1,4 +1,4 @@
-import { clock } from "./testing/installRunningTestClock";
+import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -26,11 +26,11 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const advanceTime = () => clock.advance(25);
+const advance = () => fixtureTime.advance(25);
 async function until(predicate: () => boolean, label: string) {
   for (let i = 0; i < 160; i++) {
     if (predicate()) return;
-    await advanceTime();
+    await advance();
   }
   throw new Error(`Timed out: ${label}`);
 }
@@ -218,10 +218,10 @@ async function run() {
     await until(() => !!treeFile() && !collapsed(), "tree and diff ready");
     for (const theme of ["dark", "light"]) {
       document.documentElement.dataset.theme = theme;
-      await advanceTime();
+      await advance();
       for (const mobile of [true, false]) {
         flushSync(() => root.render(<Fixture mobile={mobile} />));
-        await advanceTime();
+        await advance();
         check(
           !!firstSection().querySelector(".diff-file-collapse") === !mobile,
           `${theme}: collapse button did not follow compact mode`,

@@ -385,7 +385,7 @@ test.skipIf(process.platform !== "linux")(
         ) &&
         Date.now() < deadline
       ) {
-        await Bun.sleep(10);
+        await new Promise<void>((resolve) => setImmediate(resolve));
         use = processUse();
       }
       expect(use.cwds).toContain(real(shellDir));

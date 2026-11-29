@@ -38,7 +38,7 @@ async function until(done: () => boolean, what: string) {
     if (done()) return;
     if (tick >= 3_000)
       throw new Error(`capture: timed out waiting for ${what}`);
-    await Bun.sleep(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 
@@ -161,7 +161,7 @@ export async function captureCore(bin: string): Promise<CoreRecording> {
       } catch {
         second = null;
         // The core has not come back yet.
-        await Bun.sleep(10);
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
     if (!second) throw new Error("core did not come back after kill -9");

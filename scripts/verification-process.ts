@@ -1,3 +1,50 @@
+import {
+  type Clock,
+  type Scheduler,
+  systemClock,
+  systemScheduler,
+} from "../server/src/service/clock";
+
+/** The supervisor owns only the group returned by its process port. @internal */
+export type VerificationProcessPorts = {
+  clock: Pick<Clock, "monotonic">;
+  scheduler: Scheduler;
+  spawn(
+    command: string[],
+    options: { cwd?: string; env?: ProcessOptions["env"] },
+  ): {
+    pid: number;
+    exited: Promise<number>;
+    stdout: ReadableStream<Uint8Array>;
+    stderr: ReadableStream<Uint8Array>;
+    resourceUsage(): { maxRSS: number } | undefined;
+  };
+  signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean;
+};
+
+/** Native adapter exposed for the two port sanity checks. @internal */
+export const systemVerificationProcessPorts: VerificationProcessPorts = {
+  clock: systemClock,
+  scheduler: systemScheduler,
+  spawn: (command, options) =>
+    Bun.spawn(command, {
+      ...options,
+      detached: true,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    }),
+  signalGroup(pid, signal) {
+    try {
+      process.kill(-pid, signal);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+      throw error;
+    }
+  },
+};
+
 export class VerificationProcessError extends Error {
   constructor(
     readonly reason: "timeout" | "aborted" | "output-limit",
@@ -16,24 +63,21 @@ export type ProcessOptions = {
   graceMs?: number;
   onStart?(pid: number): void;
   onOutput?(text: string): void;
-  /** The deadline's timer; tests pass a clock they advance. */
-  timers?: {
-    setTimeout(run: () => void, ms: number): unknown;
-    clearTimeout(timer: unknown): void;
-  };
 };
 
 /** Identity probes share the worker's cancellation and report their command. */
 export async function runVerificationMetadata(
   command: string[],
   options: Omit<ProcessOptions, "timeoutMs"> = {},
+  ports = systemVerificationProcessPorts,
 ) {
   const label = command.join(" ");
   try {
-    const result = await runVerificationProcess(command, {
-      ...options,
-      timeoutMs: 30_000,
-    });
+    const result = await runVerificationProcess(
+      command,
+      { ...options, timeoutMs: 30_000 },
+      ports,
+    );
     if (result.code !== 0)
       throw new Error(`exit ${result.code}: ${result.stderr.trim()}`);
     return result;
@@ -49,6 +93,7 @@ export async function runVerificationMetadata(
 export async function runVerificationProcess(
   command: string[],
   options: ProcessOptions,
+  ports = systemVerificationProcessPorts,
 ) {
   if (process.platform === "win32")
     throw new Error(
@@ -61,38 +106,22 @@ export async function runVerificationProcess(
       "aborted",
       "Verification command aborted before spawn",
     );
-  const started = performance.now();
-  const timers = options.timers ?? {
-    setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
-    clearTimeout: (timer: unknown) =>
-      clearTimeout(timer as ReturnType<typeof setTimeout>),
-  };
-  const child = Bun.spawn(command, {
+  const started = ports.clock.monotonic();
+  const child = ports.spawn(command, {
     cwd: options.cwd,
     env: options.env,
-    detached: true,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
   });
   let failure: unknown;
   let stopped: Promise<void> | undefined;
   let bytes = 0;
   const limit = options.maxOutputBytes ?? 8 * 1024 * 1024;
-  const signalGroup = (signal: NodeJS.Signals | 0) => {
-    try {
-      process.kill(-child.pid, signal);
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-      throw error;
-    }
-  };
+  const signalGroup = (signal: NodeJS.Signals | 0) =>
+    ports.signalGroup(child.pid, signal);
   const stop = () => {
     if (stopped) return stopped;
     if (!signalGroup("SIGTERM")) return Promise.resolve();
     stopped = new Promise<void>((resolve, reject) => {
-      setTimeout(() => {
+      ports.scheduler.schedule(() => {
         try {
           signalGroup("SIGKILL");
           resolve();
@@ -113,7 +142,7 @@ export async function runVerificationProcess(
     fail(
       new VerificationProcessError("aborted", "Verification command aborted"),
     );
-  const timer = timers.setTimeout(
+  const timer = ports.scheduler.schedule(
     () =>
       fail(
         new VerificationProcessError(
@@ -176,11 +205,11 @@ export async function runVerificationProcess(
       code,
       stdout,
       stderr,
-      elapsedMs: Math.round(performance.now() - started),
+      elapsedMs: Math.round(ports.clock.monotonic() - started),
       maxRSSBytes: child.resourceUsage()?.maxRSS,
     };
   } finally {
-    timers.clearTimeout(timer);
+    timer.cancel();
     options.signal?.removeEventListener("abort", abort);
     await stop();
   }

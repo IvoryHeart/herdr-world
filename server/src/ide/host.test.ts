@@ -271,7 +271,7 @@ test.if(hasSetsid())(
     let state = await h.attach();
     const deadline = Date.now() + 10_000;
     while (state.values.get("state") !== "exited" && Date.now() < deadline) {
-      await Bun.sleep(10);
+      await new Promise<void>((resolve) => setImmediate(resolve));
       state = await h.attach();
     }
     expect(state.values.get("state")).toBe("exited");
@@ -337,7 +337,8 @@ function pausedStart(h: ReturnType<typeof setup>) {
 /** Polls a host-side fact no event announces, with a short tick. */
 async function untilTrue(done: () => boolean, ms: number) {
   const deadline = Date.now() + ms;
-  while (!done() && Date.now() < deadline) await Bun.sleep(10);
+  while (!done() && Date.now() < deadline)
+    await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 async function untilFile(path: string) {

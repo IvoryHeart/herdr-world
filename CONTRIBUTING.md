@@ -147,10 +147,10 @@ each commit introduced since `origin/main`; `bun run check:privacy --range
 pushed ref, including tags and multiple refs. Before pushing, save the intended
 description and set `HERDR_WORLD_PR_BODY=<file>`; the same privacy step scans that
 file, or the existing PR description when no file is supplied, and the existing PR
-title. CI scans once per PR change inside the required **Delivery checks** job; a
-title or description edit starts only CI's small **Privacy guard** job, which
-scans the event payload. A dispatched CI run (token-created release PRs) scans
-its branch since `origin/main`. No separate privacy workflow runs per push. `bun run check:pr-body <file>` also checks description privacy,
+title. The independent **Privacy guard** CI check runs once per PR change,
+including title/description edits, which it scans from the event payload;
+explicit bot dispatches cover token-created PRs. It no longer duplicates every
+branch push. `bun run check:pr-body <file>` also checks description privacy,
 including hidden Markdown comments and code blocks.
 
 The guard checks full messages and added lines in every introduced commit, so
@@ -175,8 +175,11 @@ This does not exempt generated dependency licenses: new copyright addresses
 still require their own attribution review.
 A missing or rewritten previous push head falls back to `origin/main`
 (or all history if main is unavailable); an unavailable requested head fails.
-Branch pushes exclude published main history. Merge commits scan lines absent
-from every parent, so syncing main does not reattribute published content.
+Branch pushes and PR events exclude published main history, including when a
+queued PR event names a base from before the candidate synced main. The PR's
+own commits and title/description remain scanned; without `origin/main`, the
+event's exact base remains the boundary. Merge commits scan lines absent from
+every parent, so syncing main does not reattribute published content.
 Renames scan their added content; binary blobs, existing unchanged lines and
 deletions are outside the text scan.
 
@@ -244,9 +247,15 @@ only for a specific question while developing.
 units against a base. It is available during local development, separate from the
 format/privacy push hook. CI owns browser, behavioral and native acceptance.
 For stacked PRs, pass the actual target as the base to `check:pr-body` and
-`check:size`; CI supplies its immutable base SHA. An unrelated file shrinking
+`check:size`; PR CI supplies the immutable merge checkout's first parent, since
+event metadata can retain a former stacked base after retargeting. Merge-queue
+checks use the queue's immutable base SHA. An unrelated file shrinking
 only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
+Validation scope checks merge history and size before heavy CI fan-out. Unit
+scheduling changes add twenty paired serial/parallel runs once over selected
+deterministic boundaries; every ordinary unit shard still runs once. Full-pool
+stress is an explicit manual CI dispatch, outside blocking PR feedback.
 
 Main reuses a passing full or scoped PR result only for an identical tested tree;
 otherwise it keeps a red metadata result without starting another suite. Native
@@ -331,17 +340,10 @@ builds production assets once, instead of building the web app during both type
 checking and compilation.
 
 The protected CI job names remain unchanged. `bun run check:delivery` runs all
-local lanes: static checks first (later lanes read the build), then units
-alongside World browser suites, the other Chrome-driven tests in the same browser
-slot, and behavioral verification last. Verification reuses a passing gate on
-identical inputs ([verification](verification/README.md)). The other
-Chrome-driven tests run as isolated contexts of one shared Chrome per test
-process (`web/src/testing/sharedChrome.ts`), with up to four test processes and
-one page per core. `bun run test:timings [lane…]` runs each lane (`static`,
-`units`, `world`, `web`, `verification`) alone and writes wall time, cgroup CPU,
-peak memory, load, runner milestones and the slowest files and cases to
-`.agents/delivery/timings.md`; repeat lanes it marks as measured under load.
-It does not replace native platform acceptance or CI resource accounting. No suite asserts
+local lanes: static checks first (later lanes read the build), then behavioral
+verification alongside units and World browser suites, followed by the other
+Chrome-driven tests in the same browser slot. It does not replace native platform
+acceptance or CI resource accounting. No suite asserts
 a wall-clock budget: input delays are reported by the non-blocking World latency
 trend ([development](docs/development.md)). Each fixture still exercises its own
 concurrent production contexts and deadlines.
@@ -417,8 +419,7 @@ exception and unrelated ordinary docs skip it. Full CI covers every repository
 check, accepted model and diagnostic/resource control across its workers. Pre-push runs
 `bun run check:changed` for static checks and affected non-browser units;
 browser suites and behavioral acceptance run in CI. `bun run check:delivery`
-runs all local lanes, including the full `verification:gate` (never `--case`)
-after the test lanes, or its receipt from a pass on identical inputs. Linux CI additionally enforces the aggregate resource envelope described
+runs all local lanes, including the full `verification:gate` (never `--case`). Linux CI additionally enforces the aggregate resource envelope described
 in [behavioral evidence](verification/README.md#candidate-commands-and-promotion).
 Independent acceptance is recorded in [promotion decisions](verification/promotion-review.md);
 The [verification guide](verification/README.md) retains final gate/resource
@@ -622,6 +623,13 @@ raise needed. Trim the feature or request a separate owner-approved PR changing
 only the budget data and its reason history before merging; feature PRs must
 not edit the budget or `scripts/check-web-assets.mjs`. Lowering the budget needs
 no raise approval. Per-file, help-picture and startup limits stay unchanged.
+The startup limits count what opening `/town` loads: the entry, the World app
+chunk and the Town view, each JavaScript file once. The same check fails when
+the startup load includes xterm, when unused Shiki or Pierre themes or Shiki's
+JavaScript regex engine are shipped, or when a common grammar (JavaScript, CSS,
+Markdown, shell, SQL, C, Java) loses its own chunk. To see what a build ships,
+`bun scripts/web-bundle-report.ts` builds into a temporary folder and prints the
+largest files, packages, app folders and views; it writes nothing to the tree.
 
 Source files may not regrow. `bun run check:size` (part of `check` and the
 static lane) allows at most 1000 lines per non-test source file; larger files are

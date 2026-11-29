@@ -1,14 +1,21 @@
+import { sharedBrowserBuild } from "../world/testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import {
-  chromeBinary,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
+import { stopChrome } from "../browserChrome";
 
-const chrome = chromeBinary;
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 test.skipIf(!chrome)(
   "themed select anchors to its trigger and stacks above modal backdrops",
@@ -36,10 +43,10 @@ test.skipIf(!chrome)(
         return new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "ThemedSelect.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -47,11 +54,28 @@ test.skipIf(!chrome)(
       expect(build.success).toBe(true);
       for (const asset of build.outputs)
         assets.set(`/${basename(asset.path)}`, asset);
-      page = await openChromePage({ viewport: { width: 1300, height: 800 } });
-      await page.command("Page.navigate", { url: server.url.href });
+      const errorOutput = join(dir, "browser.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless",
+          "--disable-gpu",
+          "--window-size=1300,800",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          server.url.href,
+        ],
+        { stdout: "ignore", stderr: Bun.file(errorOutput) },
+      );
+      await child.start();
       const failures = await Promise.race([
         promise,
-        page.exited,
+        child.exited.then(async (code) => {
+          throw new Error(
+            `Browser exited (${code}): ${await readFile(errorOutput, "utf8")}`,
+          );
+        }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error("Browser regression checks timed out")),
@@ -63,7 +87,7 @@ test.skipIf(!chrome)(
     } finally {
       clearTimeout(timer);
       server.stop(true);
-      await page?.close();
+      await stopChrome(child);
       await rm(dir, { recursive: true, force: true });
     }
   },

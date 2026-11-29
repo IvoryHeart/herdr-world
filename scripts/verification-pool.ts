@@ -18,6 +18,14 @@ export async function runVerificationPool<T, R>(
     Number.isSafeInteger(workers) && workers >= 1 && workers <= 4,
     "Invalid verification worker count",
   );
+  if (admission)
+    for (const item of items)
+      assert(
+        Number.isFinite(admission.weight(item)) &&
+          admission.weight(item) > 0 &&
+          admission.weight(item) <= admission.budget,
+        "Item exceeds pool memory budget",
+      );
   signal.throwIfAborted();
   const control = new AbortController();
   const combined = AbortSignal.any([signal, control.signal]);

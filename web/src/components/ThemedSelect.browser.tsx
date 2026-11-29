@@ -1,4 +1,4 @@
-import { clock } from "../testing/installRunningTestClock";
+import { clock as fixtureTime } from "../world/testing/installTestClock";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { ArrowDownWideNarrow } from "lucide-react";
@@ -11,6 +11,7 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
+const advance = () => fixtureTime.advance(120);
 
 const options = [
   { value: "attention", label: "Attention first" },
@@ -26,12 +27,12 @@ async function closePopover() {
   document.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
-  await clock.advance(120);
+  await advance();
 }
 
 async function openAndMeasure(trigger: HTMLButtonElement, label: string) {
   trigger.click();
-  await clock.advance(120);
+  await advance();
   const content = contentEl();
   check(!!content, `${label}: popover content did not render`);
   if (!content) return;
@@ -69,7 +70,7 @@ async function run() {
       />,
     ),
   );
-  await clock.advance(120);
+  await advance();
   const iconTrigger = header.querySelector<HTMLButtonElement>(
     ".themed-select-trigger",
   );
@@ -79,11 +80,11 @@ async function run() {
   // Same trigger under UI scaling (document zoom + --ui-scale).
   document.documentElement.style.zoom = "1.25";
   document.documentElement.style.setProperty("--ui-scale", "1.25");
-  await clock.advance(120);
+  await advance();
   if (iconTrigger) await openAndMeasure(iconTrigger, "agents panel @125%");
   document.documentElement.style.zoom = "";
   document.documentElement.style.removeProperty("--ui-scale");
-  await clock.advance(120);
+  await advance();
 
   // Trigger inside a modal dialog (Layout Preferences / shortcuts case).
   const backdrop = document.createElement("div");
@@ -106,14 +107,14 @@ async function run() {
       </div>,
     ),
   );
-  await clock.advance(120);
+  await advance();
   const dialogTrigger = backdrop.querySelector<HTMLButtonElement>(
     ".themed-select-trigger",
   );
   check(!!dialogTrigger, "dialog trigger did not render");
   if (dialogTrigger) {
     dialogTrigger.click();
-    await clock.advance(120);
+    await advance();
     const content = contentEl();
     check(!!content, "dialog: popover content did not render");
     if (content) {

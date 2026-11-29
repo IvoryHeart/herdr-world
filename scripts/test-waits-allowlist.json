@@ -4,11 +4,11 @@
   "files": {
     "server/src/connections/ssh-profile-process.test.ts": {
       "pauses": 2,
-      "reason": "Absence checks: after a refused SSH login and a killed host, wait out the connection retry's 1 s base delay to prove no second attempt starts. The test drives a spawned World server on its own real clock, so only real time shows that nothing happened."
+      "reason": "Two negative checks prove an isolated World process makes no SSH retry during its real 1 s retry window; the child clock has no injection protocol."
     },
     "server/src/herdr-core/delivery.live.test.ts": {
       "pauses": 2,
-      "reason": "Live herdr-core checks (never in CI): give the real core process half a second to hold the send before its terminal is killed; core exposes no held-send signal to wait on."
+      "reason": "Two opt-in live core absence checks: the external core exposes no held-send acknowledgement or injectable clock; excluded from CI by the existing live-test boundary."
     }
   }
 }

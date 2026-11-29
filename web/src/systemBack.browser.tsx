@@ -1,6 +1,5 @@
-// Manual test time: a traversal lands on the browser's real clock, so time
-// must not run on while the page waits for it (its own give-up timer is 1 s).
-import { clock } from "./world/testing/installTestClock";
+import { clock as fixtureTime } from "./world/testing/installTestClock";
+import { observeCondition } from "./world/testing/browserEvents";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -13,47 +12,19 @@ import {
   stepBack,
   useSystemBack,
   type SystemBackLevel,
+  isBackPending,
 } from "./systemBack";
 
 const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-// The page's reaction on test time, once any traversal of its own has landed
-// (a real browser event, so the running clock waits for it at rest).
-// Session-history traversals are the browser's own work: each one that has a
-// target ends in a popstate, a no-op ends in nothing. Count the ones in flight
-// (the page's own included) and let advanceUntilNavigated wait for them, not for time.
-type NavigationApi = {
-  currentEntry: { index: number };
-  entries(): unknown[];
-};
-const navigation = (window as unknown as { navigation: NavigationApi })
-  .navigation;
-let inFlight = 0;
-let landed: (() => void) | undefined;
-const realGo = history.go.bind(history);
-history.go = (delta = 0) => {
-  const target = navigation.currentEntry.index + delta;
-  if (delta !== 0 && target >= 0 && target < navigation.entries().length)
-    inFlight++;
-  realGo(delta);
-};
-history.back = () => history.go(-1);
-history.forward = () => history.go(1);
-addEventListener("popstate", () => {
-  inFlight--;
-  landed?.();
-});
-const nextPopstate = () =>
-  new Promise<void>((resolve) => {
-    landed = resolve;
-  });
-const advanceUntilNavigated = async () => {
-  do {
-    await clock.advance(80);
-    while (inFlight > 0) await nextPopstate();
-  } while (inFlight > 0);
+const advance = async () => {
+  await fixtureTime.advance(80);
+  await observeCondition(
+    () => !isBackPending(),
+    "owned history traversal lands",
+  );
 };
 
 type Name = "terminal" | "composer" | "navigation" | "menu";
@@ -102,15 +73,44 @@ const guarded = () =>
   history.state !== null &&
   "herdrBack" in history.state;
 const at = () => location.pathname;
-async function traverse(move: () => void) {
-  move();
-  await advanceUntilNavigated();
+async function userBack() {
+  const popped = new Promise<void>((resolve) =>
+    window.addEventListener("popstate", () => resolve(), { once: true }),
+  );
+  history.back();
+  await popped;
+  await advance();
 }
-const userBack = () => traverse(() => history.back());
+async function userForward(guards: number) {
+  const popped = Promise.withResolvers<void>();
+  const changed = () => {
+    if (--guards === 0) {
+      window.removeEventListener("popstate", changed);
+      popped.resolve();
+    }
+  };
+  window.addEventListener("popstate", changed);
+  history.forward();
+  await popped.promise;
+  await advance();
+}
+async function screenBack(message: string) {
+  const popped = Promise.withResolvers<void>();
+  const changed = () => popped.resolve();
+  window.addEventListener("popstate", changed);
+  try {
+    const accepted = stepBack();
+    check(accepted, message);
+    if (accepted) await popped.promise;
+  } finally {
+    window.removeEventListener("popstate", changed);
+  }
+  await advance();
+}
 // Every case starts on /office, reached from /graph, with nothing open.
 async function start() {
   show([]);
-  await advanceUntilNavigated();
+  await advance();
   history.pushState(null, "", "/graph");
   history.pushState(null, "", "/office");
   closed = [];
@@ -125,7 +125,7 @@ async function run() {
     const label = "Inspector navigation below transient menus";
     await start();
     show(["terminal", "composer", "navigation", "menu"]);
-    await advanceUntilNavigated();
+    await advance();
     for (const name of [
       "menu",
       "navigation",
@@ -147,10 +147,10 @@ async function run() {
     const label = "layers closed together";
     await start();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     check(guarded(), `${label}: no guard while layers are open`);
     show([]);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/office" && !guarded(), `${label}: guard left behind`);
     await userBack();
     check(at() === "/graph", `${label}: Back needed more than one press`);
@@ -160,25 +160,25 @@ async function run() {
     const label = "on-screen and system Back mixed";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     await userBack();
     check(
       closed.join() === "composer" && open.has("terminal") && guarded(),
       `${label}: Back did not close only Composer: ${closed.join()}`,
     );
     show([]);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/office" && !guarded(), `${label}: guard left behind`);
     await userBack();
     check(at() === "/graph", `${label}: Back did not reach the prior route`);
 
     await start();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     check(guarded(), `${label}: terminal lost its guard`);
     await userBack();
     check(
@@ -195,9 +195,9 @@ async function run() {
     const label = "Back pushes no history";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     const realPush = history.pushState.bind(history);
     let pushes = 0;
     history.pushState = (...args: Parameters<History["pushState"]>) => {
@@ -224,30 +224,30 @@ async function run() {
     const label = "layers registered together";
     await start();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     updateLayoutPreferences({ mode: "desktop" });
-    await advanceUntilNavigated();
+    await advance();
     check(!guarded(), `${label}: desktop kept a guard`);
     updateLayoutPreferences({ mode: "mobile" });
-    await advanceUntilNavigated();
+    await advance();
     await userBack();
     check(
       closed.join() === "composer" && open.has("terminal"),
       `${label}: Back closed ${closed.join()} instead of Composer`,
     );
     show([]);
-    await advanceUntilNavigated();
+    await advance();
   }
 
   {
     const label = "layer opened while a Back is pending";
     await start();
     show(["menu"]);
-    await advanceUntilNavigated();
+    await advance();
     show([]);
     await Promise.resolve();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     check(
       open.has("terminal") && guarded() && at() === "/office",
       `${label}: terminal closed or unguarded`,
@@ -262,12 +262,12 @@ async function run() {
     const label = "route opened from a layer";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     const url = new URL(location.href);
     url.pathname = "/spaces";
     pushRoute({ herdrFrom: "/office" }, url);
     show([]);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/spaces" && !guarded(), `${label}: route not current`);
     await userBack();
     check(at() === "/office", `${label}: Back from the route went ${at()}`);
@@ -281,24 +281,29 @@ async function run() {
     const label = "route opened from stacked layers";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     // Three layers leave two guards below the route.
     show(["terminal", "composer", "menu"]);
-    await advanceUntilNavigated();
+    await advance();
     const url = new URL(location.href);
     url.pathname = "/spaces";
     pushRoute({ herdrFrom: "/office" }, url);
     show([]);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/spaces", `${label}: route not current`);
     await userBack();
     check(
       at() === "/office" && !guarded(),
       `${label}: Back from the route reached ${at()}`,
     );
-    await traverse(() => history.forward());
+    history.forward();
+    await observeCondition(
+      () => at() === "/spaces",
+      "Forward crosses stacked guards to the route",
+    );
+    await advance();
     check(
       at() === "/spaces",
       `${label}: Forward from Office stayed at ${at()}`,
@@ -315,13 +320,13 @@ async function run() {
     const label = "Forward ends in stacked leftover guards";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
+    await advance();
     show([]);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/office" && !guarded(), `${label}: guards left current`);
-    await traverse(() => history.forward());
+    await userForward(2);
     // Forward has nowhere real to go: it must not leave Office.
     check(at() === "/office", `${label}: Forward left Office for ${at()}`);
     await userBack();
@@ -334,14 +339,14 @@ async function run() {
     const label = "route chosen on a leftover guard";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     show([]);
-    await advanceUntilNavigated();
-    await traverse(() => history.forward());
+    await advance();
+    await userForward(1);
     const url = new URL(location.href);
     url.pathname = "/spaces";
     pushRoute({ herdrFrom: "/office" }, url);
-    await advanceUntilNavigated();
+    await advance();
     check(at() === "/spaces", `${label}: route not current`);
     await userBack();
     check(at() === "/office", `${label}: Back from the route reached ${at()}`);
@@ -353,15 +358,13 @@ async function run() {
     const label = "on-screen Back steps like system Back";
     await start();
     show(["terminal", "composer"]);
-    await advanceUntilNavigated();
-    check(stepBack(), `${label}: nothing to step back from`);
-    await advanceUntilNavigated();
+    await advance();
+    await screenBack(`${label}: nothing to step back from`);
     check(
       closed.join() === "composer" && open.has("terminal") && guarded(),
       `${label}: closed ${closed.join()} instead of Composer`,
     );
-    check(stepBack(), `${label}: terminal not closable`);
-    await advanceUntilNavigated();
+    await screenBack(`${label}: terminal not closable`);
     check(
       closed.join() === "composer,terminal" && at() === "/office",
       `${label}: terminal did not close to Office`,
@@ -375,9 +378,9 @@ async function run() {
     const label = "unmount";
     await start();
     show(["terminal"]);
-    await advanceUntilNavigated();
+    await advance();
     root.unmount();
-    await advanceUntilNavigated();
+    await advance();
     check(guarded() && at() === "/office", `${label}: history moved`);
   }
 }

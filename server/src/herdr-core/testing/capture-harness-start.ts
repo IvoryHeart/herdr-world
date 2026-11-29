@@ -127,7 +127,7 @@ export async function captureHarnessStart(
         if (done()) return;
         if (tick * 10 >= limitMs)
           throw new Error(`timed out waiting for ${what}`);
-        await Bun.sleep(10);
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     };
     // Startup: each program has reported its status.

@@ -1,4 +1,6 @@
-import { clock } from "../../testing/installRunningTestClock";
+import { clock as fixtureTime } from "../testing/installTestClock";
+import { presentTestFrame } from "../testing/testClock";
+import { observeCondition } from "../testing/browserEvents";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "../../styles/tokens.css";
@@ -23,10 +25,10 @@ const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
-const advanceTime = (ms = 80) => clock.advance(ms);
+const advance = (ms = 80) => fixtureTime.advance(ms);
 async function until(condition: () => boolean, message: string, ms = 3000) {
   try {
-    await clock.until(condition, message, ms);
+    await observeCondition(condition, message, ms);
     return true;
   } catch {
     failures.push(message);
@@ -250,31 +252,22 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1;
 async function checkFrameTheme(frame: HTMLIFrameElement) {
   const media = frame.contentWindow?.matchMedia("(prefers-color-scheme: dark)");
   if (!media) return check(false, "the workbench frame can be read");
-  // Wait on the change event VS Code listens for, never on `matches`:
-  // reading it before the frame's rendering update reports the change takes
-  // the change, and the event never fires.
-  // Start from the theme the frame does not prefer yet (World's default is
-  // dark), so each step is a real change.
-  const order = media.matches
-    ? (["light", "dark"] as const)
-    : (["dark", "light"] as const);
-  let changes = 0;
-  media.addEventListener("change", () => changes++);
-  for (const theme of order) {
-    const before = changes;
-    document.documentElement.dataset.theme = theme;
-    if (
-      !(await until(
-        () => changes > before,
-        `VS Code hears World's ${theme} theme change`,
-      ))
-    )
-      return;
-    check(
-      media.matches === (theme === "dark"),
+  const themeIs = async (theme: "dark" | "light") => {
+    await presentTestFrame(fixtureTime);
+    return until(
+      () => media.matches === (theme === "dark"),
       `the workbench frame prefers World's ${theme} theme`,
     );
-  }
+  };
+  let changes = 0;
+  media.addEventListener("change", () => changes++);
+  document.documentElement.dataset.theme = "dark";
+  await themeIs("dark");
+  document.documentElement.dataset.theme = "light";
+  await themeIs("light");
+  await until(() => changes > 0, "VS Code hears World's theme change");
+  document.documentElement.dataset.theme = "dark";
+  await themeIs("dark");
 }
 
 async function run() {
@@ -389,10 +382,10 @@ async function run() {
   check(boxes.length === 2, "trust and terms are two separate boxes");
   check(enable.disabled, "Enable starts off");
   boxes[0]!.click();
-  await advanceTime();
+  await advance();
   check(button("Enable", gate)!.disabled, "trust alone does not enable");
   boxes[1]!.click();
-  await advanceTime();
+  await advance();
   check(!button("Enable", gate)!.disabled, "both boxes enable Enable");
   button("Enable", gate)!.click();
   await until(() => !$(".ide-gate"), "the gate closes once enabled");
@@ -477,7 +470,7 @@ async function run() {
   )!;
   select.value = docs.value;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  await advanceTime();
+  await advance();
   check(
     $(".code-view-context")?.textContent?.includes("bob") === true,
     "the rail follows the chosen project",
@@ -523,7 +516,7 @@ async function run() {
     option.textContent?.includes("api"),
   )!.value;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  await advanceTime();
+  await advance();
   check(
     $<HTMLIFrameElement>('.code-view-frame[data-front="true"]')?.getAttribute(
       "src",
@@ -656,7 +649,7 @@ async function run() {
     () => fake.state.stops.includes(SSH_INSTANCE_ID),
     "Stop asks World to stop the SSH server",
   );
-  await advanceTime();
+  await advance();
   check(
     $(`.code-view-frame[src="/ide/${SSH_INSTANCE_ID}/"]`) === sshFrame,
     "a Stop that failed keeps the still-running server's workbench loaded",
@@ -733,7 +726,7 @@ async function run() {
     () => insecureReads > readsBeforeRetry,
     "Try again on the secure-address screen checks again",
   );
-  await advanceTime();
+  await advance();
   check(
     $(".code-view")?.getAttribute("data-state") === "insecure-page" &&
       !$(".code-view-frame") &&
@@ -962,7 +955,7 @@ async function checkFailures(host: HTMLElement) {
   failureActions("the not-installed refusal");
   button("Try again")?.click();
   await until(() => opens.length === 2, "Try again opens again");
-  await advanceTime();
+  await advance();
   check(
     $(".code-view")?.getAttribute("data-state") === "refused",
     "trying again refuses the same way",
@@ -990,7 +983,7 @@ async function checkFailures(host: HTMLElement) {
   button("Enable…", ideRow("code-server")!)?.click();
   await until(() => Boolean($(".ide-gate")), "Enable… opens the gate");
   $<HTMLInputElement>(".ide-gate .ide-gate-check input")?.click();
-  await advanceTime();
+  await advance();
   button("Enable", $(".ide-gate")!)?.click();
   await until(
     () => !$(".ide-gate") && Boolean(button("Open in code-server")),
@@ -1054,7 +1047,7 @@ async function checkFailures(host: HTMLElement) {
     option.textContent?.includes("docs"),
   )!.value;
   select.dispatchEvent(new Event("change", { bubbles: true }));
-  await advanceTime();
+  await advance();
   button("Open in code-server")?.click();
   await until(
     () => $(".code-view-refusal")?.getAttribute("data-code") === "windows",

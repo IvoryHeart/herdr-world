@@ -14,6 +14,7 @@ permissions:
     contents: read
 
 jobs:
+    # Small case partitions; retain six runners and heavy-scene isolation.
     world-browser:
         name: World browser tests (${{ matrix.shard }}/6)
         if: toJSON(fromJSON(inputs.selection).world) != '[]'
@@ -46,7 +47,7 @@ jobs:
                   HERDR_CI_SELECTION: ${{ inputs.selection }}
                   HERDR_WORLD_TEST_LABEL: shard-${{ matrix.shard }}-of-6
                   HERDR_CI_WORLD_RUNS: ${{ inputs.stability && '3' || '1' }}
-              run: bun scripts/ci-tests.ts world ${{ matrix.shard }}
+              run: bun scripts/ci-world-tests.ts ${{ matrix.shard }}
             - name: Summarize retry evidence
               if: always()
               continue-on-error: true
@@ -69,6 +70,8 @@ jobs:
                   path: |
                       .agents/delivery/world-shard-*.xml
                       .agents/delivery/world-shard-*.timings.json
+                      .agents/delivery/world-shard-*.phases.jsonl
+                      .agents/delivery/browser-phases.jsonl
                       .agents/delivery/world-production-*-inputs.json
                   include-hidden-files: true
                   if-no-files-found: warn

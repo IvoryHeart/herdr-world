@@ -1,41 +1,44 @@
-import { afterEach, expect, test } from "bun:test";
-import { clock, setClockForTests } from "./clock";
+import { expect, test } from "bun:test";
+import { clock, injectClock, type Clock } from "./clock";
 
-let restore = () => {};
-afterEach(() => restore());
-
-test("the clock reads the page's timers at call time and accepts a test clock", () => {
-  const scheduled: number[] = [];
-  restore = setClockForTests({
+test("time and scheduling use the injected port and restore its previous owner", () => {
+  const calls: unknown[] = [];
+  const fake = {
     now: () => 42,
     monotonic: () => 7,
-    setTimeout: (_callback, delayMs) => {
-      scheduled.push(delayMs ?? 0);
-      return 1;
+    setTimeout: (fn: unknown, ms: number) => {
+      calls.push([fn, ms]);
+      return 8;
     },
-  });
-  expect(clock.now()).toBe(42);
-  expect(clock.monotonic()).toBe(7);
-  expect(clock.setTimeout(() => {}, 250)).toBe(1);
-  expect(scheduled).toEqual([250]);
-  restore();
-  const before = Date.now();
-  expect(clock.now()).toBeGreaterThanOrEqual(before);
-});
-
-test("page timers run through the shared clock", async () => {
-  const fired = Promise.withResolvers<void>();
-  const id = clock.setTimeout(() => fired.resolve(), 0);
-  expect(typeof id).not.toBe("undefined");
-  await fired.promise;
-  let ticks = 0;
-  const done = Promise.withResolvers<void>();
-  const interval = clock.setInterval(() => {
-    if (++ticks === 2) {
-      clock.clearInterval(interval);
-      done.resolve();
-    }
-  }, 1);
-  await done.promise;
-  expect(ticks).toBe(2);
+    clearTimeout: (id: number) => calls.push(id),
+    setInterval: (fn: unknown, ms: number) => {
+      calls.push([fn, ms]);
+      return 9;
+    },
+    clearInterval: (id: number) => calls.push(id),
+    requestAnimationFrame: (fn: unknown) => {
+      calls.push(fn);
+      return 10;
+    },
+    cancelAnimationFrame: (id: number) => calls.push(id),
+  } as unknown as Clock;
+  const restore = injectClock(fake);
+  try {
+    const run = () => {};
+    expect(clock.now()).toBe(42);
+    expect(clock.monotonic()).toBe(7);
+    expect(clock.setTimeout(run, 100)).toBe(8);
+    expect(clock.setInterval(run, 200)).toBe(9);
+    expect(clock.requestAnimationFrame(run)).toBe(10);
+    clock.clearTimeout(8);
+    clock.clearInterval(9);
+    clock.cancelAnimationFrame(10);
+    expect(calls).toEqual([[run, 100], [run, 200], run, 8, 9, 10]);
+    const nested = injectClock({ ...fake, now: () => 100 });
+    expect(clock.now()).toBe(100);
+    nested();
+    expect(clock.now()).toBe(42);
+  } finally {
+    restore();
+  }
 });

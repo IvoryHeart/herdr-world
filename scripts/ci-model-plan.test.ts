@@ -6,38 +6,61 @@ import {
   verificationGroups,
   verificationGroup,
   modelPartSeconds,
-  modelPartPeakMiB,
-  MODEL_GROUP_MEMORY_MIB,
   MODEL_GROUP_WORKERS,
   simulateModelGroup,
+  modelGroupWaves,
+  modelPartMemoryBytes,
+  MODEL_GROUP_RESERVE_BYTES,
 } from "./ci-model-plan";
+import limits from "../tools/quint/model-resources.json";
 
-test("four runners packed by peak memory and time execute every immutable model part exactly once", () => {
+test("every cache subset fits the shared memory envelope, including the hosted OOM group", () => {
+  for (const indices of verificationGroups) {
+    // Cache hits can remove any subset. Exhaust the actual admission plans.
+    for (let mask = 0; mask < 2 ** indices.length; mask++) {
+      const selected = indices.filter((_, bit) => mask & (1 << bit));
+      const waves = modelGroupWaves(selected);
+      expect(waves.flat().sort((a, b) => a - b)).toEqual(
+        selected.toSorted((a, b) => a - b),
+      );
+      for (const wave of waves) {
+        expect(wave.length).toBeLessThanOrEqual(MODEL_GROUP_WORKERS);
+        expect(
+          MODEL_GROUP_RESERVE_BYTES +
+            wave.reduce((sum, index) => sum + modelPartMemoryBytes(index), 0),
+        ).toBeLessThanOrEqual(limits.memoryMaxBytes);
+      }
+    }
+  }
+  // Two ~2 GiB parts already exceed the envelope after headroom; a fixed
+  // two-worker pool would also be unsafe. These must run in separate waves.
+  expect(modelGroupWaves([2, 7, 8])).toEqual([[7], [2], [8]]);
+  expect(modelGroupWaves(verificationGroup(4)).length).toBeGreaterThan(1);
+  expect(
+    Math.max(
+      ...verificationGroups.flatMap((group) =>
+        modelGroupWaves(group).map((wave) => wave.length),
+      ),
+    ),
+  ).toBe(4);
+  expect(() => modelGroupWaves([1, 1])).toThrow("Duplicate model part");
+  expect(() => modelGroupWaves([verificationJobs.length + 1])).toThrow(
+    "Invalid verification shard",
+  );
+});
+
+test("four memory-packed runners balance wave wall time and execute every immutable model part exactly once", () => {
   expect(verificationGroups).toHaveLength(4);
   expect(MODEL_GROUP_WORKERS).toBe(4);
-  expect(MODEL_GROUP_MEMORY_MIB).toBe(4096);
-  expect(modelPartPeakMiB).toHaveLength(verificationJobs.length);
   expect(verificationGroups.flat().sort((a, b) => a - b)).toEqual(
     verificationJobs.map((_, i) => i + 1),
   );
-  const pools = verificationGroups.map(simulateModelGroup);
-  const longestPart = Math.max(...modelPartSeconds);
-  for (const pool of pools) {
-    // Concurrent parts never hold more than the group's cgroup memory...
-    expect(pool.maxMiB).toBeLessThanOrEqual(MODEL_GROUP_MEMORY_MIB);
-    // ...and every runner still finishes close to the single longest part.
-    expect(pool.seconds).toBeLessThanOrEqual(longestPart + 15);
-  }
-  // No two of the four parts that peak near 2 GiB share a runner.
-  const heavy = modelPartPeakMiB.flatMap((peak, i) =>
-    peak >= 1700 ? [i + 1] : [],
+  const loads = verificationGroups.map(
+    (indices, group) =>
+      simulateModelGroup(indices).seconds + (group === 0 ? 18 : 0),
   );
-  expect(heavy).toHaveLength(4);
-  expect(
-    verificationGroups.map(
-      (group) => group.filter((i) => heavy.includes(i)).length,
-    ),
-  ).toEqual([1, 1, 1, 1]);
+  expect(Math.max(...loads)).toBeLessThanOrEqual(220);
+  expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(30);
   for (const group of verificationGroups)
     expect(group.map((i) => modelPartSeconds[i - 1])).toEqual(
       group.map((i) => modelPartSeconds[i - 1]).sort((a, b) => b! - a!),

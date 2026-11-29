@@ -46,7 +46,7 @@ test("cleanup kills a process still using the directory, then removes it", async
   // The process appears in the table once the shell has its working files.
   const deadline = Date.now() + 5_000;
   while (!processesUsing(run).includes(orphan.pid) && Date.now() < deadline)
-    await Bun.sleep(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   expect(processesUsing(run)).toContain(orphan.pid);
   cleanupRunTemp(run);
   expect(await orphan.exited).not.toBe(0);

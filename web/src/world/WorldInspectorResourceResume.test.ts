@@ -3,7 +3,6 @@ import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import type { AgentWorktreeObservation } from "../../../shared/agentWorktree";
 import type { ConnectionClient } from "../api";
-import { waitForElement } from "./testing/waitForElement";
 
 if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
   test("real Inspector resource children retain their tree through delayed readmission", async () => {
@@ -253,28 +252,11 @@ if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
       onTerminalPortalChange() {},
     };
     // Let what the fakes resolved, and React's work on it, run: a few macrotask turns.
-    const settle = async () => {
+    const flushTasks = async () => {
       await act(async () => {
         for (let turn = 0; turn < 4; turn++)
           await new Promise((resolve) => setImmediate(resolve));
       });
-    };
-    // Wait on the DOM for what loads in real time (the lazy Files and
-    // Changes views). React work inside act() waits for act to end, so the
-    // wait runs outside it and act() then settles what it committed.
-    const renderedWhen = async (find: () => unknown, message: string) => {
-      Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
-      try {
-        await waitForElement(
-          target,
-          () => (find() ? target : null),
-          message,
-          10_000,
-        );
-      } finally {
-        Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-      }
-      await settle();
     };
     const rows = () =>
       [...target.querySelectorAll(".file-row")].map((row) => row.textContent);
@@ -284,16 +266,12 @@ if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
       );
     const renderState = async () => {
       await act(async () => root.render(createElement(View, { ...props })));
-      await settle();
+      await flushTasks();
     };
     try {
       await renderState();
-      // The lazy Files and Changes views load in real time: wait on the DOM.
-      await renderedWhen(
-        () =>
-          rows().length === 3 ? target.querySelector(".diff-tree-file") : null,
-        "Files and Changes never showed the worktree",
-      );
+      for (let turn = 0; turn < 30 && rows().length !== 3; turn++)
+        await flushTasks();
       expect(rows().length).toBe(3);
       expect(target.querySelector(".diff-tree-file")?.textContent).toContain(
         "CHANGE.md",
@@ -343,7 +321,7 @@ if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
         returning!.resolve(observation());
         returning = null;
       });
-      await settle();
+      await flushTasks();
       expect(rows()).toEqual(originalRows);
       expect(worktreeViewsHeld()).toEqual([false, false]);
       candidate = "replacement";
@@ -357,29 +335,19 @@ if (process.env.WORLD_RESOURCE_RESUME_DOM_TEST !== "1") {
             pane_id: "pane",
           });
       });
-      await renderedWhen(
-        () =>
-          rows().length === 1 &&
-          target
-            .querySelector(".diff-tree-file")
-            ?.textContent?.includes("NEW-CHANGE.md")
-            ? target
-            : null,
-        "Files and Changes never showed the replacement",
-      );
+      await flushTasks();
       expect(rows().length).toBe(1);
       expect(rows()[0]).toContain("NEW.md");
       expect(target.querySelector(".diff-tree-file")?.textContent).toContain(
         "NEW-CHANGE.md",
       );
       await act(async () => returningList!.resolve(list(["LATE.md"])));
-      await settle();
+      await flushTasks();
       expect(rows()[0]).toContain("NEW.md");
       expect(target.textContent).not.toContain("LATE.md");
     } finally {
       await act(async () => root.unmount());
       browser.happyDOM.abort();
     }
-    // Importing the Inspector's module graph is most of this case's time.
-  }, 12000);
+  });
 }

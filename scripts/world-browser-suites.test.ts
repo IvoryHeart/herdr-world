@@ -14,7 +14,6 @@ import {
   worldLatencyTrendSuites,
   worldRuntimeSuites,
   includesBrowserSuites,
-  includesSharedChromeSuites,
   discoverWorldBrowserSuites,
 } from "./world-browser-suites";
 
@@ -34,23 +33,6 @@ test("World selections and unknown selectors take the browser slot", () => {
   ).toBe(true);
 });
 
-test("only selections of suites that use it start the run's shared Chrome", () => {
-  expect(includesSharedChromeSuites([])).toBe(true);
-  expect(includesSharedChromeSuites(["web/src/world/town"])).toBe(true);
-  expect(
-    includesSharedChromeSuites(["web/src/world/town/TownCanvas.test.ts"]),
-  ).toBe(true);
-  expect(includesSharedChromeSuites(["web/src/uiScale.test.ts"])).toBe(true);
-  expect(
-    includesSharedChromeSuites(["scripts/world-browser-suites.test.ts"]),
-  ).toBe(false);
-  // A file outside the repository's suites selects none of them.
-  expect(includesSharedChromeSuites(["/nonexistent/probe.test.ts"])).toBe(
-    false,
-  );
-  expect(includesSharedChromeSuites([], tmpdir())).toBe(false);
-});
-
 test("case shards cover the complete World browser file inventory", async () => {
   await assertWorldBrowserInventory();
   const selected = [
@@ -61,6 +43,7 @@ test("case shards cover the complete World browser file inventory", async () => 
     ),
   ].sort();
   expect(selected).toEqual([...worldBrowserSuites].sort());
+  expect(worldBrowserShards.every((shard) => shard.length > 0)).toBe(true);
   expect(selectWorldBrowserShard()).toEqual(worldBrowserSuites);
   const ignore = new Bun.Glob(worldBrowserIgnorePattern);
   for (const path of selected) expect(ignore.match(path)).toBe(true);
@@ -210,7 +193,10 @@ test("an unassigned web browser suite fails inventory validation", async () => {
   const root = await mkdtemp(join(tmpdir(), "web-inventory-"));
   try {
     for (const path of webBrowserSuites)
-      await Bun.write(join(root, path), "const chrome = Bun.env.CHROME_BIN;\n");
+      await Bun.write(
+        join(root, path),
+        `${path.startsWith("scripts/") ? "// @web-browser-suite\n" : ""}const chrome = Bun.env.CHROME_BIN;\n`,
+      );
     await Bun.write(
       join(root, "web/src/world/Sharded.test.ts"),
       "// @world-browser-suite\n",

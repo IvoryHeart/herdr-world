@@ -109,7 +109,7 @@ if (process.env.INSPECTOR_VIEW_DOM !== "1") {
       });
       while (document.activeElement !== host.querySelector("textarea"))
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
+          await new Promise((resolve) => setImmediate(resolve));
         });
       expect(document.activeElement === host.querySelector("textarea")).toBe(
         true,

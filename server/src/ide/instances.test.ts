@@ -51,7 +51,7 @@ async function until(done: () => boolean, what: string, ms = 10_000) {
   const deadline = Date.now() + ms;
   while (!done()) {
     if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
-    await Bun.sleep(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 

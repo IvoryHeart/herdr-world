@@ -1,9 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { availableParallelism } from "node:os";
-import { CHROME } from "./affected";
 import { planWorldBrowserCases } from "./world-browser-cases";
 import timings from "./world-browser-timings.json";
 import { join, relative, resolve, sep } from "node:path";
+import { CHROME } from "./affected";
 
 /**
  * Suites whose input delays the non-blocking World latency trend reports.
@@ -17,6 +16,14 @@ export const worldLatencyTrendSuites = [
   "ProductionContexts.animated",
   "ConcurrentContexts",
 ].map((name) => `web/src/world/${name}.test.ts`);
+
+/** Native frame/raster budgets run repeatedly on a quiet pinned setup. */
+export const worldPerformanceSuites = [
+  "web/src/world/town/TownFrameBudget.browser.test.ts",
+];
+export const worldPerformanceIgnorePattern = ignorePattern(
+  worldPerformanceSuites,
+);
 
 // Opt-in report suites share the browser queue but never join protected shards.
 export const reportBrowserSuites = [
@@ -48,7 +55,9 @@ export function discoverWorldBrowserSuites(
     .map((path) => `web/src/world/${path}`);
 }
 
-export const worldBrowserSuites = discoverWorldBrowserSuites();
+export const worldBrowserSuites = discoverWorldBrowserSuites().filter(
+  (file) => !worldPerformanceSuites.includes(file),
+);
 export const worldBrowserCasePlan = planWorldBrowserCases(
   worldBrowserSuites,
   timings.cases,
@@ -75,7 +84,10 @@ export const worldBrowserParallelSuites = [
   "windows/WindowFrame",
   "windows/WorldPanel",
 ].map((name) => `web/src/world/${name}.test.ts`);
-export const worldBrowserIgnorePattern = ignorePattern(worldBrowserSuites);
+export const worldBrowserIgnorePattern = ignorePattern([
+  ...worldBrowserSuites,
+  ...worldPerformanceSuites,
+]);
 
 /**
  * Chrome-driven suites outside World. CI runs them in their own job of the
@@ -83,6 +95,7 @@ export const worldBrowserIgnorePattern = ignorePattern(worldBrowserSuites);
  * validation, where they took about half of the unit-test time.
  */
 export const webBrowserSuites = [
+  "scripts/pages-film.test.ts",
   "web/src/features/index.browser.test.ts",
   "web/src/appStartup.browser.test.ts",
   "web/src/productionBoot.browser.test.ts",
@@ -106,26 +119,10 @@ export const webBrowserSuites = [
   "server/src/herdr-core/files.browser.test.ts",
   "server/src/ide/webview-origin.browser.test.ts",
 ];
-/**
- * Concurrent cases of a web browser suite share the run's Chromes (one per
- * four CPUs) with a browser context per case (`web/src/testing/sharedChrome.ts`) and mostly wait on the
- * page, so the run holds up to one page per core: `workers` test files at a
- * time share those pages.
- */
-export function webBrowserPages(workers = 1) {
-  return Math.max(2, Math.ceil(availableParallelism() / workers));
-}
-/**
- * Local web browser lane workers: each runs its files one after another, in
- * the run's shared Chromes, so more cores take more workers (two on a
- * four-core runner).
- */
-export function webBrowserWorkers() {
-  return Math.max(2, Math.min(4, Math.floor(availableParallelism() / 4)));
-}
 /** Everything the browser workflow runs, for repository validation to skip. */
 export const browserWorkflowIgnorePattern = ignorePattern([
   ...worldBrowserSuites,
+  ...worldPerformanceSuites,
   ...webBrowserSuites,
 ]);
 
@@ -154,7 +151,7 @@ export function selectWorldBrowserShard(shard?: string): string[] {
 
 export async function assertWorldBrowserInventory(
   root = process.cwd(),
-  suites = worldBrowserSuites,
+  suites = [...worldBrowserSuites, ...worldPerformanceSuites],
 ) {
   const actual: string[] = [];
   for await (const path of new Bun.Glob("**/*.test.{ts,tsx}").scan({
@@ -185,6 +182,18 @@ export async function assertWebBrowserInventory(root = process.cwd()) {
         actual.push(file);
     }
   }
+  // Script suites opt in explicitly: diagnostic unit controls also mention Chrome.
+  if (existsSync(join(root, "scripts")))
+    for await (const path of new Bun.Glob("**/*.test.{ts,tsx}").scan({
+      cwd: join(root, "scripts"),
+    })) {
+      if (
+        /^\/\/ @web-browser-suite\b/m.test(
+          await Bun.file(join(root, "scripts", path)).text(),
+        )
+      )
+        actual.push(`scripts/${path}`);
+    }
   const missing = actual.filter((path) => !webBrowserSuites.includes(path));
   const nonexistent = webBrowserSuites.filter((path) => !actual.includes(path));
   if (missing.length || nonexistent.length) {
@@ -204,37 +213,20 @@ export function includesBrowserSuites(
 ): boolean {
   return includesSuites(
     args,
-    [...webBrowserSuites, ...worldBrowserSuites, ...reportBrowserSuites],
+    [
+      ...webBrowserSuites,
+      ...worldBrowserSuites,
+      ...worldPerformanceSuites,
+      ...reportBrowserSuites,
+    ],
     root,
   );
-}
-
-/**
- * Whether the selection runs a suite that opens its pages in the run's shared
- * Chrome (web/src/testing/sharedChrome.ts). Unlike the slot check, a path
- * outside the repository's suites selects none.
- */
-export function includesSharedChromeSuites(
-  args: readonly string[],
-  root = process.cwd(),
-): boolean {
-  const shared = [...webBrowserSuites, ...worldBrowserSuites].filter((file) => {
-    try {
-      return /testing\/(?:sharedChrome|TownCanvas)"/.test(
-        readFileSync(join(root, file), "utf8"),
-      );
-    } catch {
-      return false;
-    }
-  });
-  return shared.length > 0 && includesSuites(args, shared, root, false);
 }
 
 function includesSuites(
   args: readonly string[],
   suites: readonly string[],
   root: string,
-  unknownPath = true,
 ): boolean {
   const valueFlags = new Set([
     "-t",
@@ -261,18 +253,17 @@ function includesSuites(
   if (paths.length === 0) return true;
   return paths.some((arg) => {
     const absolute = resolve(root, arg);
-    if (!existsSync(absolute)) return unknownPath;
+    if (!existsSync(absolute)) return true;
     try {
       const path = relative(realpathSync(root), realpathSync(absolute))
         .split(sep)
         .join("/");
-      if (!path) return true;
-      if (path === ".." || path.startsWith("../")) return unknownPath;
+      if (!path || path === ".." || path.startsWith("../")) return true;
       return suites.some(
         (suite) => suite === path || suite.startsWith(`${path}/`),
       );
     } catch {
-      return unknownPath;
+      return true;
     }
   });
 }

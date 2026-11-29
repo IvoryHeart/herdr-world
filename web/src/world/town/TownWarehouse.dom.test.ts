@@ -47,6 +47,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       configurable: true,
       writable: true,
     });
+  const { injectClock } = await import("../../clock");
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { fixturePullRequest } = await import("../testing/pullRequestFixture");
@@ -240,23 +241,25 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     // The carried parcel's leave timer is caught, then run by the test.
     const leaves: (() => void)[] = [];
     const windowTimeout = browser.setTimeout;
-    browser.setTimeout = ((
-      callback: () => void,
-      delay?: number,
-      ...rest: unknown[]
-    ) =>
-      delay === TOWN_WAREHOUSE_LEAVE_MS
-        ? leaves.push(callback)
-        : (windowTimeout as (...args: unknown[]) => number).call(
-            browser,
-            callback,
-            delay,
-            ...rest,
-          )) as typeof windowTimeout;
+    const restoreClock = injectClock({
+      setTimeout: ((
+        callback: () => void,
+        delay?: number,
+        ...rest: unknown[]
+      ) =>
+        delay === TOWN_WAREHOUSE_LEAVE_MS
+          ? leaves.push(callback)
+          : (windowTimeout as (...args: unknown[]) => number).call(
+              browser,
+              callback,
+              delay,
+              ...rest,
+            )) as typeof windowTimeout,
+    });
     try {
       await publish([{ ...items[1]!, lane: "merged" }, items[0]!, items[2]!]);
     } finally {
-      browser.setTimeout = windowTimeout;
+      restoreClock();
     }
     expect(office.parcels().map((parcel) => parcel.dataset.state)).toEqual([
       "failing",

@@ -1,4 +1,4 @@
-import { clock } from "../../testing/installRunningTestClock";
+import { clock as fixtureTime } from "../testing/installTestClock";
 import { createRoot } from "react-dom/client";
 import { bridge } from "../../api";
 import type { UsageLimit, WorldUsageSnapshot } from "../../../../shared/usage";
@@ -127,7 +127,11 @@ createRoot(signHost).render(
 );
 
 async function waitFor(condition: () => boolean, message: string) {
-  await clock.until(condition, message);
+  const until = performance.now() + 10_000;
+  while (!condition()) {
+    if (performance.now() > until) throw new Error(message);
+    await fixtureTime.advance(20);
+  }
 }
 
 /** Every drawn element sits within the board's border box, inside its border. */
@@ -229,7 +233,7 @@ async function checkPopover() {
       relatedTarget: document.body,
     }),
   );
-  await clock.advance(400);
+  await fixtureTime.advance(400);
   await expect(true, "a click after hovering closed the board");
 }
 

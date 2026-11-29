@@ -1,15 +1,17 @@
+import { sharedBrowserBuild } from "./world/testing/sharedBrowserBuild";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { assetUrlImports } from "./world/testing/assetUrlImports";
-import { waitForBrowserFixture } from "./browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "./testing/sharedChrome";
+import { stopChrome, waitForBrowserFixture } from "./browserChrome";
 
+const chrome =
+  Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
 for (const width of [1280, 390])
   test.skipIf(!chrome)(
     `Chat source links open the existing Inspector Files at the line (${width}px)`,
@@ -41,9 +43,9 @@ for (const width of [1280, 390])
           );
         },
       });
-      let page: ChromePage | undefined;
+      let browser: TestBrowser | undefined;
       try {
-        const build = await Bun.build({
+        const build = await sharedBrowserBuild(import.meta.path, {
           entrypoints: [
             join(import.meta.dir, "sourceFileInspector.browser.tsx"),
           ],
@@ -75,18 +77,36 @@ for (const width of [1280, 390])
         expect(build.success).toBe(true);
         for (const asset of build.outputs)
           assets.set(`/${basename(asset.path)}`, asset);
-        page = await openChromePage({ viewport: { width, height: 900 } });
-        await page.command("Page.navigate", { url: server.url.href });
+        const log = join(dir, "browser.log");
+        browser = await launchTestBrowser(
+          [
+            chrome!,
+            "--headless=new",
+            `--window-size=${width},900`,
+            "--disable-gpu",
+            "--disable-background-networking",
+            "--no-first-run",
+            "--no-default-browser-check",
+            `--user-data-dir=${join(dir, "profile")}`,
+            server.url.href,
+          ],
+          { stdout: "ignore", stderr: Bun.file(log) },
+        );
+        await browser.start();
         const observed = await waitForBrowserFixture(
           requested.promise,
           result.promise,
-          page.exited,
+          browser.exited.then(async (code): Promise<never> => {
+            throw new Error(
+              `Browser exited ${code}: ${(await readFile(log, "utf8")).slice(-4000)}`,
+            );
+          }),
           "Chat source links",
           15000,
         );
         expect(observed.failures).toEqual([]);
       } finally {
-        await page?.close();
+        await stopChrome(browser);
         server.stop(true);
         await rm(dir, { recursive: true, force: true });
       }

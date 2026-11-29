@@ -3,6 +3,10 @@ name: Behavioral verification
 # Accepted bounded contracts; protected Delivery checks depend on this workflow.
 on:
   workflow_call:
+    inputs:
+      diagnostic-control:
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -20,7 +24,7 @@ jobs:
     name: Behavioral models (${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
-      # Every model partition within the full run's sixteen-job cap.
+      # Retain every model partition within the full run's sixteen-job cap.
       max-parallel: 4
       matrix:
         shard: [1, 2, 3, 4]
@@ -63,6 +67,7 @@ jobs:
         if: matrix.shard == 1
         run: npm ci --prefix tools/quint --ignore-scripts --no-audit --no-fund
       - name: Validate maintained types and tooling notices
+        timeout-minutes: 5
         if: matrix.shard == 1
         run: |
           bun run verification:typecheck
@@ -78,10 +83,9 @@ jobs:
       - name: Run all accepted models within enforced resource limits
         if: steps.reuse.outputs.reused != 'true'
         run: bun scripts/ci-model-groups.ts run ${{ matrix.shard }}
-      # Once per run: only the group owning browser-refresh, when it misses.
       - name: Exercise a failing candidate and verify retained diagnostics
-        if: steps.reuse.outputs.reused != 'true'
-        run: bun scripts/ci-model-groups.ts control ${{ matrix.shard }}
+        if: matrix.shard == 1 && (github.event_name == 'workflow_dispatch' || inputs.diagnostic-control)
+        run: bun run verification:diagnostic-control
       - name: Prepare passing model evidence for reuse
         if: steps.reuse.outputs.reused != 'true'
         run: bun scripts/ci-model-groups.ts save ${{ matrix.shard }}

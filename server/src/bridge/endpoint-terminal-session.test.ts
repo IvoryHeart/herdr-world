@@ -1007,11 +1007,11 @@ describe("EndpointTerminalSession", () => {
       jest.useFakeTimers();
       try {
         await session.connect(cols, 69);
-        const settle = await requested.promise;
+        const releaseReply = await requested.promise;
         jest.advanceTimersByTime(60);
         expect(frames).toEqual([]);
         const rendered = once(session, "terminal");
-        settle();
+        releaseReply();
         await rendered;
         expect(frames).toEqual([
           expect.objectContaining({ width: cols, height: 69 }),
@@ -2487,7 +2487,9 @@ async function turns(count = 20) {
   for (let i = 0; i < count; i++) await new Promise((r) => setImmediate(r));
 }
 async function settleUntil(predicate: () => boolean) {
-  for (let i = 0; i < 200 && !predicate(); i++) await Bun.sleep(5);
+  const deadline = Date.now() + 1000;
+  while (Date.now() < deadline && !predicate())
+    await new Promise<void>((resolve) => setImmediate(resolve));
   expect(predicate()).toBe(true);
 }
 

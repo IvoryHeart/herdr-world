@@ -1,15 +1,14 @@
-import { clock, type WebClock } from "../clock";
+import { clock, type Clock } from "../clock";
 import { CREATED_PANE_ADMISSION_TIMEOUT_MS } from "./officeRoomActions";
 
 /**
  * The admission deadline's timers, on the shared clock. The World handoff
  * fixture redirects only these, so its browser frames stay real. @internal
  */
-export const admissionTimerPort: Pick<WebClock, "setTimeout" | "clearTimeout"> =
-  {
-    setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs),
-    clearTimeout: (id) => clock.clearTimeout(id),
-  };
+export const admissionTimerPort: Pick<Clock, "setTimeout" | "clearTimeout"> = {
+  setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs),
+  clearTimeout: (id) => clock.clearTimeout(id),
+};
 
 export function createdTerminalIdentity(result: unknown) {
   if (!result || typeof result !== "object") return null;

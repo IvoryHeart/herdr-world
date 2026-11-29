@@ -1,3 +1,4 @@
+import chromePin from "../tools/chrome/test-chrome.json";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -8,11 +9,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireAllCheckSlots, acquireCheckSlot } from "./check-lock";
-import { webBrowserWorkers } from "./world-browser-suites";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const staticCommands = [
@@ -63,12 +63,19 @@ function exercise(
       readFileSync(join(root, "package.json")),
     );
     writeFileSync(record, "");
+    // Chrome is a version-only port double; no fixture launches a real browser.
+    writeFileSync(
+      join(directory, "fixture-chrome"),
+      `#!/bin/sh\n[ "$1" = "--version" ] || exit 97\nprintf '%s\\n' 'Google Chrome for Testing ${chromePin.version}'\n`,
+      { mode: 0o755 },
+    );
+    mkdirSync(record + ".started");
     // No command can finish until every static command has started. This
     // detects serialized execution without asserting a machine-speed limit.
     writeFileSync(
       join(directory, "static-probe.ts"),
       `
-import { appendFileSync, readFileSync, watch } from "node:fs";
+import { appendFileSync, readdirSync, writeFileSync, watch } from "node:fs";
 const record = process.env.GATE_COMMANDS!;
 const command = process.argv.slice(2).join(" ");
 let complete = false;
@@ -77,10 +84,11 @@ const deadline = setTimeout(() => {
   finish();
   if (!complete) process.exit(88);
 }, 15000);
-const watcher = watch(record, finish);
+const watcher = watch(record + ".started", finish);
 appendFileSync(record, command + "\\n");
+writeFileSync(record + ".started/" + crypto.randomUUID(), command);
 function finish() {
-  if (complete || readFileSync(record, "utf8").trim().split("\\n").length !== ${staticCommands.length}) return;
+  if (complete || readdirSync(record + ".started").length !== ${staticCommands.length}) return;
   complete = true;
   watcher.close();
   clearTimeout(deadline);
@@ -185,6 +193,7 @@ finish();
       env: {
         ...process.env,
         CI: "true",
+        CHROME_BIN: join(directory, "fixture-chrome"),
         PATH: `${directory}:${process.env.PATH ?? ""}`,
         GATE_COMMANDS: record,
         GATE_REAL_BUN: process.execPath,
@@ -356,7 +365,7 @@ test.each([
     expect(result.commands).toContain(command);
   if (path.startsWith("openspec/"))
     expect(result.commands).toContain(
-      "scripts/run-tests.ts scripts/openspec-feature-map.test.ts",
+      "scripts/run-tests.ts scripts/openspec-feature-map.test.ts --timings=scripts/ci-unit-timings.json --reporter=junit --reporter-outfile=.agents/delivery/timing-unit.xml",
     );
 });
 
@@ -391,11 +400,11 @@ test("tooling scope runs static checks and affected units without heavy lanes", 
   expect(result.commands).toContain("run check:size");
   expect(result.commands).toContain("run typecheck:quick");
   expect(result.commands).toContain(
-    "scripts/run-tests.ts scripts/agent/example.test.ts",
+    "scripts/run-tests.ts scripts/agent/example.test.ts --timings=scripts/ci-unit-timings.json --reporter=junit --reporter-outfile=.agents/delivery/timing-unit.xml",
   );
   expect(
     result.commands.some((cmd) =>
-      /run-world-tests|verification-reuse|verification:gate/.test(cmd),
+      /run-world-tests|verification:gate/.test(cmd),
     ),
   ).toBe(false);
 });
@@ -416,7 +425,11 @@ test("tooling classification includes earlier PR commits on an incremental push"
     ["package.json"],
     true,
   );
-  expect(full.commands).toContain("scripts/verification-reuse.ts");
+  expect(full.commands).toContain("run verification:gate");
+  const verification = full.commands.indexOf("run verification:gate");
+  for (const [index, command] of full.commands.entries())
+    if (/run-world-tests|scripts\/run-tests/.test(command))
+      expect(index).toBeLessThan(verification);
   expect(
     full.commands.some((cmd) => cmd.startsWith("scripts/run-world-tests.ts")),
   ).toBe(true);
@@ -435,11 +448,11 @@ test("an uncovered agent module runs the entire agent test inventory without hea
     expect(result.commands).toContain("run check:size");
     expect(result.commands).toContain("run typecheck:quick");
     expect(result.commands).toContain(
-      "scripts/run-tests.ts scripts/agent/example.test.ts scripts/agent/other.test.ts",
+      "scripts/run-tests.ts scripts/agent/example.test.ts scripts/agent/other.test.ts --timings=scripts/ci-unit-timings.json --reporter=junit --reporter-outfile=.agents/delivery/timing-unit.xml",
     );
     expect(
       result.commands.some((cmd) =>
-        /run-world-tests|verification-reuse|verification:gate/.test(cmd),
+        /run-world-tests|verification:gate/.test(cmd),
       ),
     ).toBe(false);
   }
@@ -449,11 +462,11 @@ test("pre-push keeps all non-browser units for gate changes and leaves heavy sui
   const result = exercise(["scripts/check-delivery.ts"], "", ["package.json"]);
   expect(result.status).toBe(0);
   expect(result.commands).toContain(
-    "scripts/run-tests.ts scripts/agent/example.test.ts scripts/agent/other.test.ts",
+    "scripts/run-tests.ts scripts/agent/example.test.ts scripts/agent/other.test.ts --timings=scripts/ci-unit-timings.json --reporter=junit --reporter-outfile=.agents/delivery/timing-unit.xml",
   );
   expect(
     result.commands.some((cmd) =>
-      /uiScale|run-world-tests|verification-reuse|verification:gate/.test(cmd),
+      /uiScale|run-world-tests|verification:gate/.test(cmd),
     ),
   ).toBe(false);
   const full = exercise(["scripts/check-delivery.ts", "--full"], "", [
@@ -461,19 +474,12 @@ test("pre-push keeps all non-browser units for gate changes and leaves heavy sui
   ]);
   expect(full.status).toBe(0);
   expect(full.commands).toContain(
-    `scripts/run-tests.ts web/src/uiScale.test.ts --parallel=${webBrowserWorkers()} --max-concurrency=${availableParallelism()}`,
+    "scripts/run-browser-tests.ts web/src/uiScale.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
   );
-  expect(full.commands).toContain("scripts/verification-reuse.ts");
+  expect(full.commands).toContain("run verification:gate");
   expect(
     full.commands.some((cmd) => cmd.startsWith("scripts/run-world-tests.ts")),
   ).toBe(true);
-  // A fresh gate beside the browser lanes overran its deadline; it starts
-  // only after every test lane has finished.
-  const gate = full.commands.indexOf("scripts/verification-reuse.ts");
-  const lastTest = full.commands.findLastIndex((cmd) =>
-    /run-world-tests|run-tests\.ts/.test(cmd),
-  );
-  expect(gate).toBeGreaterThan(lastTest);
 });
 
 test("static failures report while all heavy check slots are held, regardless of a disk floor", async () => {
@@ -529,12 +535,10 @@ test("Chrome lanes share the browser slot while unit and verification work hold 
     );
     expect(result.status).toBe(0);
     expect(result.commands).toContain(
-      `scripts/run-tests.ts web/src/uiScale.test.ts --parallel=${webBrowserWorkers()} --max-concurrency=${availableParallelism()}`,
+      "scripts/run-browser-tests.ts web/src/uiScale.test.ts --parallel=4 --max-concurrency=12 --reporter=junit --reporter-outfile=.agents/delivery/timing-quiet.xml",
     );
     expect(
-      result.commands.some((cmd) =>
-        /verification-reuse|verification:gate|^run /.test(cmd),
-      ),
+      result.commands.some((cmd) => /verification:gate|^run /.test(cmd)),
     ).toBe(false);
   } finally {
     verification();

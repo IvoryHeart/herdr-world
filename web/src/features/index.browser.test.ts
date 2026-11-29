@@ -1,4 +1,5 @@
 /// <reference lib="es2021.promise" />
+import { sharedBrowserBuild } from "../world/testing/sharedBrowserBuild";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,11 +13,14 @@ import {
 } from "../../../scripts/site-bundles";
 import { assetUrlImports } from "../world/testing/assetUrlImports";
 import { buildWorldBrowserBundle } from "../world/testing/browserBundles";
-import { chromeBinary, openChromePage } from "../testing/sharedChrome";
+import { stopChrome, withBrowserDeadline } from "../browserChrome";
+import { launchTestBrowser } from "../../../scripts/testing/browser-session";
+import { connectCapture } from "../world/testing/connectCapture";
+import { waitForPage } from "../world/testing/browserEvents";
 
 test("generated web index runs in every browser build path", async () => {
-  if (!process.env.CHROME_BIN && !chromeBinary)
-    throw new Error("CHROME_BIN must name Chrome");
+  const chrome = process.env.CHROME_BIN;
+  if (!chrome) throw new Error("CHROME_BIN must name Chrome");
   const root = await mkdtemp(join(tmpdir(), "feature-browser-"));
   const web = resolve(import.meta.dir, "../..");
   const entry = join(import.meta.dir, "testing/probe.browser.tsx");
@@ -36,19 +40,47 @@ test("generated web index runs in every browser build path", async () => {
     },
   });
   const run = async (label: string, url = server.url.href) => {
-    const page = await openChromePage();
+    const child = await launchTestBrowser(
+      [
+        chrome,
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-background-networking",
+        "--no-first-run",
+        "--no-default-browser-check",
+        `--user-data-dir=${join(root, "profile")}`,
+        "--dump-dom",
+        url,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    await child.start();
+    let page: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
-      await page.navigate(url);
-      await page.waitFor(
-        `document.body?.firstChild?.textContent === "span:web-feature"`,
+      page = await connectCapture(child.devtoolsPort);
+      await waitForPage(
+        page.command,
+        "document.body?.textContent.includes('span:web-feature')",
+        label,
+        45000,
       );
-      const html = await page.evaluate<string>(
-        "document.documentElement.outerHTML",
-      );
+      const html = (
+        await withBrowserDeadline(
+          page.command("Runtime.evaluate", {
+            expression: "document.documentElement.outerHTML",
+            returnByValue: true,
+          }),
+          label,
+          45000,
+        )
+      ).result.value;
       expect(html).toContain("<body>span:web-feature");
       console.info(`PASS ${label}: span:web-feature`);
     } finally {
-      await page.close();
+      page?.close();
+      await stopChrome(child);
+      expect(await child.exited).toBe(0);
     }
   };
   const vite = await createServer({
@@ -127,7 +159,7 @@ test("generated web index runs in every browser build path", async () => {
       ["build-pages.ts film", filmBuildConfig, [rawSvg, assetUrlImports]],
       ["film-render.ts", filmBuildConfig, [rawSvg, assetUrlImports]],
     ] as const) {
-      const result = await Bun.build({
+      const result = await sharedBrowserBuild(import.meta.path, {
         ...config,
         plugins: [...("plugins" in config ? config.plugins : []), ...plugins],
         entrypoints: [entry],

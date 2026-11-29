@@ -14,7 +14,7 @@
  * By default time moves only in the fixture's own advance/until calls. A
  * fixture that awaits the app itself (store refreshes, commands with
  * deadlines) uses the running clock instead (`{ running: true }`, as the
- * Hosts filter fixture does in installHostsFilterClock.ts):
+ * a fixture doing only synthetic in-page work can):
  * frames then follow one another as fast as the page handles them, and
  * advance/until wait on that clock rather than drive it. Steps stay 16 ms of
  * test time with real task turns between them, so this is only as
@@ -35,10 +35,7 @@ export type TestClock = {
   advance(ms: number): Promise<void>;
   /** Two animation frames: of test time, or real ones on real time. */
   frame(): Promise<void>;
-  /**
-   * Advance until `done()` holds, or fail after `limit` ms of test time (on
-   * the running clock, and of real time too).
-   */
+  /** Advance until `done()` holds, or fail after `limit` ms of test time. */
   until(done: () => boolean, message: string, limit?: number): Promise<void>;
   /** The page's real timers, for the fixture's own reporting. */
   real: {
@@ -50,6 +47,17 @@ export type TestClock = {
 };
 
 export const FRAME_MS = 16;
+
+/** Layout, ResizeObserver, scrolling and media-query events need native presentation. */
+export async function presentTestFrame(clock: TestClock, ms = 2 * FRAME_MS) {
+  await clock.advance(ms);
+  if (clock.real.requestAnimationFrame)
+    await new Promise<void>((resolve) =>
+      clock.real.requestAnimationFrame!(() =>
+        clock.real.requestAnimationFrame!(() => resolve()),
+      ),
+    );
+}
 
 /** Where the clock installs: the page, or a plain object in unit tests. */
 export type ClockTarget = Pick<
@@ -79,10 +87,7 @@ export function installTestClock(
   const timers = new Map<number, Timer>();
   /** The running clock rests while nothing is scheduled; work wakes it. */
   let resting: (() => void) | null = null;
-  /** Idle `until` waits, woken when the page schedules work. */
-  const waiters = new Set<() => void>();
   const wake = () => {
-    for (const waiter of [...waiters]) waiter();
     const resume = resting;
     resting = null;
     resume?.();
@@ -179,10 +184,38 @@ export function installTestClock(
   };
 
   /** A real task turn: React's scheduler and pending promises run. */
+  // Keep native task ordering (including React and network events), while a
+  // page reuses its ports instead of allocating two ports for every callback.
+  // Bun object-clock tests retain per-turn ports so no live handle survives.
+  const pageTurns =
+    typeof window !== "undefined" && target === window
+      ? new real.MessageChannel()
+      : undefined;
+  const turns: (() => void)[] = [];
+  if (pageTurns) {
+    pageTurns.port1.onmessage = () => turns.shift()?.();
+    window.addEventListener(
+      "pagehide",
+      () => {
+        pageTurns.port1.close();
+        pageTurns.port2.close();
+      },
+      { once: true },
+    );
+  }
   const turn = () =>
     new Promise<void>((resolve) => {
+      if (pageTurns) {
+        turns.push(resolve);
+        pageTurns.port2.postMessage(0);
+        return;
+      }
       const channel = new real.MessageChannel();
-      channel.port1.onmessage = () => resolve();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        channel.port2.close();
+        resolve();
+      };
       channel.port2.postMessage(0);
     });
 
@@ -239,24 +272,7 @@ export function installTestClock(
   // The running clock's one driver, for the page's life: frame after frame
   // while anything is scheduled, at rest while nothing is. It never skips
   // ahead, so the fixture's own advances stay close to what they ask for.
-  // While the fixture waits (an advance or until in progress) frames follow
-  // one another as fast as the page handles them; otherwise the clock keeps
-  // real pace, one step per real frame, so a page with a long poll or an
-  // idle animation does not spin a core between the fixture's waits.
   let idle = false;
-  let demand = 0;
-  let paced: (() => void) | null = null;
-  const demanding = async <T>(wait: () => Promise<T>) => {
-    demand++;
-    const resume = paced;
-    paced = null;
-    resume?.();
-    try {
-      return await wait();
-    } finally {
-      demand--;
-    }
-  };
   if (running)
     void (async () => {
       for (;;) {
@@ -268,35 +284,10 @@ export function installTestClock(
           idle = false;
           continue;
         }
-        if (demand <= 0)
-          await new Promise<void>((resolve) => {
-            paced = resolve;
-            real.setTimeout(() => {
-              if (paced === resolve) paced = null;
-              resolve();
-            }, FRAME_MS);
-          });
         await step();
       }
     })();
-  /**
-   * One real rendering frame, where the page lays out and its layout
-   * observers report. Without real frames (unit tests) nothing to wait for.
-   */
-  const rendered = async () => {
-    if (!real.requestAnimationFrame) return;
-    // Test time keeps real pace meanwhile, as it would in the browser: a
-    // demand left standing would run it on at full speed for the whole frame.
-    const standing = demand;
-    demand = 0;
-    try {
-      await new Promise<void>((resolve) => {
-        real.requestAnimationFrame!(() => resolve());
-      });
-    } finally {
-      demand += standing;
-    }
-  };
+  /** One frame of progress: driven here, or waited for on the running clock. */
   /**
    * One completed step: its timers and frame callbacks have all run. On the
    * running clock that is the driver's next step to finish, not merely its
@@ -313,6 +304,7 @@ export function installTestClock(
       await turn();
     }
   };
+
   return {
     now: () => now,
     frame() {
@@ -321,20 +313,42 @@ export function installTestClock(
     // Durations count from the time of the call (`now`, which runs a step
     // ahead of `settled` during one) and are over once a step that reached
     // them has finished.
-    advance(ms) {
-      return demanding(async () => {
-        // Layout observers (ResizeObserver, IntersectionObserver) report only
-        // in a real rendering frame, as one would during any real stretch of
-        // time: on the running clock let one pass first.
-        if (running) await rendered();
-        const end = now + ms;
-        // Zero-delay timers first, as a real task turn would run them.
-        if (!running) await runTimers();
-        while (settled < end) await progress();
-      });
+    async advance(ms) {
+      const completed = (
+        globalThis as unknown as { __herdrTestWait?: () => () => void }
+      ).__herdrTestWait?.();
+      const end = now + ms;
+      // Zero-delay timers first, as a real task turn would run them.
+      if (!running) await runTimers();
+      while (settled < end) await progress();
+      completed?.();
     },
-    until(done, message, limit = 10_000) {
-      return demanding(() => waitUntil(done, message, limit));
+    async until(done, message, limit = 10_000) {
+      const completed = (
+        globalThis as unknown as { __herdrTestWait?: () => () => void }
+      ).__herdrTestWait?.();
+      const end = now + limit;
+      if (!running) await runTimers();
+      let steps = 0;
+      while (!done()) {
+        if (settled >= end) throw new Error(message);
+        await progress();
+        // Browser layout/ResizeObserver and GPU presentation are native events.
+        // Batch logical frames before asking for native presentation. Tying
+        // each 16 ms test step to a real frame made fake deadlines real waits.
+        // Task/microtask ordering still holds within every logical frame.
+        if (
+          !running &&
+          ++steps % 8 === 0 &&
+          typeof window !== "undefined" &&
+          target === window &&
+          real.requestAnimationFrame
+        )
+          await new Promise<void>((resolve) =>
+            real.requestAnimationFrame!(() => resolve()),
+          );
+      }
+      completed?.();
     },
     real: {
       setTimeout: real.setTimeout,
@@ -343,62 +357,23 @@ export function installTestClock(
       cancelAnimationFrame: real.cancelAnimationFrame,
     },
   };
-  async function waitUntil(
-    done: () => boolean,
-    message: string,
-    limit: number,
-  ) {
-    const end = now + limit;
-    // In a page on the running clock test time can outrun real work the page
-    // still does (a chunk loading on a loaded runner), so the failure
-    // deadline is also that long in real time. It only bounds a hang: nothing
-    // waits on it. Without real frames (unit tests) there is no such work.
-    const realEnd =
-      running && real.requestAnimationFrame !== undefined
-        ? real.now() + limit
-        : -Infinity;
-    if (!running) await runTimers();
-    for (let steps = 1; !done(); steps++) {
-      if (settled >= end && real.now() >= realEnd) throw new Error(message);
-      // A state that follows layout needs real rendering frames too.
-      if (running && steps % 4 === 0) {
-        await rendered();
-        if (done()) return;
-      }
-      if (running && idle) {
-        // At rest only real input (a fetch, a socket, a message) can change
-        // anything: give it a short real tick, ended early when the page
-        // schedules work, before moving test time on.
-        await new Promise<void>((resolve) => {
-          const look = () => {
-            waiters.delete(look);
-            resolve();
-          };
-          waiters.add(look);
-          real.setTimeout(look, 10);
-        });
-        if (done()) return;
-      }
-      await progress();
-    }
-  }
-}
-declare global {
-  interface Window {
-    /** The page's test clock, once a fixture installs one. */
-    __HERDR_TEST_CLOCK__?: TestClock;
-  }
 }
 
-/**
- * The page's installed test clock, for check helpers a fixture shares
- * (`townCenter.browser.ts` and the like) that wait for test time.
- */
-export function pageClock(): TestClock {
-  const installed = globalThis.window?.__HERDR_TEST_CLOCK__;
-  if (!installed)
-    throw new Error(
-      "This check runs on test time: its fixture imports testing/installRunningTestClock first",
-    );
-  return installed;
+/** Drive logical deadlines while a real asynchronous event is outstanding. */
+export async function withTestClock<T>(
+  clock: TestClock,
+  operation: Promise<T>,
+): Promise<T> {
+  let done = false;
+  const result = operation.finally(() => {
+    done = true;
+  });
+  // Observe rejection here as well as when returning it; no unhandled gap.
+  void result.catch(() => {});
+  await clock.until(
+    () => done,
+    "Asynchronous fixture event did not complete",
+    30_000,
+  );
+  return result;
 }

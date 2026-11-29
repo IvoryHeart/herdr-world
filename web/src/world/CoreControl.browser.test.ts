@@ -1,4 +1,9 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,14 +16,23 @@ import { worldRuntimeRegistry } from "../../../server/src/world/runtime-registry
 import { WorldSnapshotService } from "../../../server/src/world/snapshot";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
   waitForBrowserFixture,
+  waitForChromePort,
 } from "../browserChrome";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "../testing/sharedChrome";
+import { InputDriver } from "./browserAcceptanceFixture";
 import { buildWorldBrowserBundle } from "./testing/browserBundles";
+import { chromeRenderingFlags } from "./testing/chromeRendering";
+import { connectCapture } from "./testing/connectCapture";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  Bun.which("google-chrome") ||
+  Bun.which("chromium") ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : undefined);
 
 /** The repository's standard capture viewports. */
 const VIEWPORTS = [
@@ -217,13 +231,31 @@ for (const scene of ["launcher", "bin"] as const)
             : new Response("Not found", { status: 404 });
         },
       });
-      let connection: ChromePage | undefined;
+      let child: TestBrowser | undefined;
+      let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
       try {
-        connection = await openChromePage({
-          viewport: { width: 1000, height: 900 },
+        const profile = join(dir, "profile"),
+          log = join(dir, "chrome.log");
+        child = await launchTestBrowser(
+          [
+            chrome!,
+            "--headless=new",
+            "--disable-gpu",
+            "--remote-debugging-port=0",
+            "--window-size=1000,900",
+            "--no-first-run",
+            "--no-default-browser-check",
+            `--user-data-dir=${profile}`,
+            `${server.url.href}?scene=${scene}`,
+          ],
+          { stdout: "ignore", stderr: Bun.file(log) },
+        );
+        await child.start();
+        const exited = child.exited.then(async (code) => {
+          throw new Error(
+            `Chrome exited ${code}: ${await Bun.file(log).text()}`,
+          );
         });
-        const exited = connection.exited;
-        await connection.navigate(`${server.url.href}?scene=${scene}`);
         expect(
           await waitForBrowserFixture(
             requested.promise,
@@ -237,6 +269,9 @@ for (const scene of ["launcher", "bin"] as const)
         const captures = Bun.env.HERDR_WORLD_CORE_CAPTURES;
         if (!captures) return;
         await mkdir(captures, { recursive: true });
+        connection = await connectCapture(
+          await waitForChromePort(child, profile, log),
+        );
         for (const theme of ["light", "dark"] as const)
           for (const viewport of VIEWPORTS) {
             await connection.command("Emulation.setDeviceMetricsOverride", {
@@ -247,7 +282,9 @@ for (const scene of ["launcher", "bin"] as const)
             });
             result = Promise.withResolvers<string[]>();
             requested = Promise.withResolvers<void>();
-            await connection.navigate(`${server.url.href}?scene=${scene}`);
+            await connection.command("Page.navigate", {
+              url: `${server.url.href}?scene=${scene}`,
+            });
             expect(
               await waitForBrowserFixture(
                 requested.promise,
@@ -270,7 +307,8 @@ for (const scene of ["launcher", "bin"] as const)
             );
           }
       } finally {
-        await connection?.close();
+        connection?.close();
+        await stopChrome(child);
         server.stop(true);
         await rm(dir, { recursive: true, force: true });
       }
@@ -299,7 +337,10 @@ test.skipIf(!chrome).each([1440, 390])(
       );
     const result = Promise.withResolvers<string[]>();
     const requested = Promise.withResolvers<void>();
-    let page: ChromePage | undefined;
+    const profile = join(dir, "profile"),
+      log = join(dir, "chrome.log");
+    let child: TestBrowser | undefined;
+    let socket: WebSocket | undefined;
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -314,7 +355,34 @@ test.skipIf(!chrome).each([1440, 390])(
           return new Response(
             snapshots.get(url.searchParams.get("started") ?? ""),
           );
-        if (path === "/viewport-ready") return new Response(String(width));
+        if (path === "/viewport-ready") {
+          const port = await waitForChromePort(child!, profile, log);
+          const targets = (await (
+            await fetch(`http://127.0.0.1:${port}/json/list`)
+          ).json()) as { type: string; webSocketDebuggerUrl: string }[];
+          socket = new WebSocket(
+            targets.find((target) => target.type === "page")!
+              .webSocketDebuggerUrl,
+          );
+          await new Promise<void>((resolve, reject) => {
+            socket!.onopen = () => resolve();
+            socket!.onerror = () => reject(new Error("CDP connection failed"));
+          });
+          const driver = new InputDriver(socket);
+          await driver.call("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+          });
+          await driver.call("Emulation.setDeviceMetricsOverride", {
+            width,
+            height: width === 390 ? 844 : 1000,
+            deviceScaleFactor: 1,
+            mobile: width === 390,
+          });
+          await driver.call("Emulation.setTouchEmulationEnabled", {
+            enabled: width === 390,
+          });
+          return new Response(String(width));
+        }
         if (path === "/") requested.resolve();
         const asset =
           path === "/"
@@ -331,17 +399,26 @@ test.skipIf(!chrome).each([1440, 390])(
       },
     });
     try {
-      page = await openChromePage({
-        viewport: {
-          width,
-          height: width === 390 ? 844 : 1000,
-          mobile: width === 390,
-        },
-        touch: width === 390,
-        reducedMotion: true,
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--remote-debugging-port=0",
+          "--window-size=1440,1000",
+          "--enable-webgl",
+          ...(await chromeRenderingFlags(chrome!)),
+          "--disable-dev-shm-usage",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          `${server.url.href}?scene=start`,
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
+      const exited = child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
-      const exited = page.exited;
-      void page.navigate(`${server.url.href}?scene=start`).catch(() => {});
       expect(
         await waitForBrowserFixture(
           requested.promise,
@@ -352,7 +429,8 @@ test.skipIf(!chrome).each([1440, 390])(
         ),
       ).toEqual([]);
     } finally {
-      await page?.close();
+      socket?.close();
+      await stopChrome(child);
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }
@@ -371,7 +449,11 @@ test.skipIf(!chrome)(
     const snapshot = JSON.stringify(await coreSnapshot());
     const result = Promise.withResolvers<string[]>();
     const requested = Promise.withResolvers<void>();
-    let page: ChromePage | undefined;
+    const profile = join(dir, "profile"),
+      log = join(dir, "chrome.log");
+    let child: TestBrowser | undefined;
+    let socket: WebSocket | undefined;
+    let driver: InputDriver | undefined;
     const KEYS: Record<
       string,
       {
@@ -412,18 +494,18 @@ test.skipIf(!chrome)(
           };
           if (body.click) {
             const at = { x: body.click.x, y: body.click.y };
-            await page!.command("Input.dispatchMouseEvent", {
+            await driver!.call("Input.dispatchMouseEvent", {
               type: "mouseMoved",
               ...at,
             });
-            await page!.command("Input.dispatchMouseEvent", {
+            await driver!.call("Input.dispatchMouseEvent", {
               type: "mousePressed",
               button: "left",
               buttons: 1,
               clickCount: 1,
               ...at,
             });
-            await page!.command("Input.dispatchMouseEvent", {
+            await driver!.call("Input.dispatchMouseEvent", {
               type: "mouseReleased",
               button: "left",
               buttons: 0,
@@ -439,21 +521,45 @@ test.skipIf(!chrome)(
               windowsVirtualKeyCode: key.keyCode,
               modifiers: key.modifiers ?? 0,
             };
-            await page!.command("Input.dispatchKeyEvent", {
+            await driver!.call("Input.dispatchKeyEvent", {
               type: key.text ? "keyDown" : "rawKeyDown",
               ...common,
               ...(key.text ? { text: key.text } : {}),
             });
-            await page!.command("Input.dispatchKeyEvent", {
+            await driver!.call("Input.dispatchKeyEvent", {
               type: "keyUp",
               ...common,
             });
           }
           if (body.text)
-            await page!.command("Input.insertText", { text: body.text });
+            await driver!.call("Input.insertText", { text: body.text });
           return new Response("ok");
         }
-        if (path === "/viewport-ready") return new Response("1440");
+        if (path === "/viewport-ready") {
+          const port = await waitForChromePort(child!, profile, log);
+          const targets = (await (
+            await fetch(`http://127.0.0.1:${port}/json/list`)
+          ).json()) as { type: string; webSocketDebuggerUrl: string }[];
+          socket = new WebSocket(
+            targets.find((target) => target.type === "page")!
+              .webSocketDebuggerUrl,
+          );
+          await new Promise<void>((resolve, reject) => {
+            socket!.onopen = () => resolve();
+            socket!.onerror = () => reject(new Error("CDP connection failed"));
+          });
+          driver = new InputDriver(socket);
+          await driver.call("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+          });
+          await driver.call("Emulation.setDeviceMetricsOverride", {
+            width: 1440,
+            height: 1000,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          return new Response("1440");
+        }
         if (path === "/") requested.resolve();
         const asset =
           path === "/"
@@ -470,12 +576,26 @@ test.skipIf(!chrome)(
       },
     });
     try {
-      page = await openChromePage({
-        viewport: { width: 1440, height: 1000 },
-        reducedMotion: true,
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--remote-debugging-port=0",
+          "--window-size=1440,1000",
+          "--enable-webgl",
+          ...(await chromeRenderingFlags(chrome!)),
+          "--disable-dev-shm-usage",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          `${server.url.href}?scene=find`,
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
+      const exited = child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
-      const exited = page.exited;
-      void page.navigate(`${server.url.href}?scene=find`).catch(() => {});
       expect(
         await waitForBrowserFixture(
           requested.promise,
@@ -486,7 +606,8 @@ test.skipIf(!chrome)(
         ),
       ).toEqual([]);
     } finally {
-      await page?.close();
+      socket?.close();
+      await stopChrome(child);
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
     }

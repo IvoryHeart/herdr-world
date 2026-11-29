@@ -17,3 +17,10 @@ const style = document.createElement("style");
 style.textContent =
   "*, *::before, *::after { transition: none !important; animation: none !important; }";
 document.head.append(style);
+
+// Compatibility for fixture consumers of this branch's exposed clock.
+declare global {
+  interface Window {
+    __HERDR_TEST_CLOCK__?: ReturnType<typeof installTestClock>;
+  }
+}

@@ -66,7 +66,7 @@ async function untilStarted(root: string, label: string, ms = 10_000) {
     );
   while (!started()) {
     if (Date.now() > deadline) throw new Error(`${label} never started`);
-    await Bun.sleep(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
 

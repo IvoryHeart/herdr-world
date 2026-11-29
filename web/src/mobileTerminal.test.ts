@@ -1,12 +1,21 @@
+import { sharedBrowserBuild } from "./world/testing/sharedBrowserBuild";
+import { waitForPage } from "./world/testing/browserEvents";
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import {
-  chromeBinary as chrome,
-  openChromePage,
-  type ChromePage,
-} from "./testing/sharedChrome";
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : Bun.which("google-chrome") || Bun.which("chromium"));
 
 test.skipIf(!chrome).each([390, 320])(
   "mobile terminal trusted long press, endpoint handles, explicit input and frozen output (%dpx)",
@@ -29,9 +38,10 @@ test.skipIf(!chrome).each([390, 320])(
           : new Response("Not found", { status: 404 });
       },
     });
-    let page: ChromePage | undefined;
+    let child: TestBrowser | undefined;
+    let socket: WebSocket | undefined;
     try {
-      const build = await Bun.build({
+      const build = await sharedBrowserBuild(import.meta.path, {
         entrypoints: [join(import.meta.dir, "mobileTerminal.browser.tsx")],
         outdir: dir,
         target: "browser",
@@ -57,18 +67,82 @@ test.skipIf(!chrome).each([390, 320])(
       expect(build.success).toBe(true);
       for (const asset of build.outputs)
         assets.set(`/${basename(asset.path)}`, asset);
-      page = await openChromePage({
-        viewport: { width, height: 800, deviceScaleFactor: 2, mobile: true },
-        touch: true,
-      });
-      page.on("Runtime.consoleAPICalled", (params) => {
-        if (params.type === "error") console.error(JSON.stringify(params.args));
-      });
-      page.on("Runtime.exceptionThrown", (params) =>
-        console.error(JSON.stringify(params)),
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=500,800",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${join(dir, "profile")}`,
+          "about:blank",
+        ],
+        { stdout: "ignore", stderr: Bun.file(join(dir, "browser.log")) },
       );
-      const { evaluate } = page;
-      const cdp = page.command;
+      await child.start();
+      const port = child.devtoolsPort;
+      const targets = (await (
+        await fetch(`http://127.0.0.1:${port}/json/list`)
+      ).json()) as { type: string; webSocketDebuggerUrl: string }[];
+      socket = new WebSocket(
+        targets.find((target) => target.type === "page")!.webSocketDebuggerUrl,
+      );
+      await new Promise<void>((resolve, reject) => {
+        socket!.onopen = () => resolve();
+        socket!.onerror = () => reject(new Error("CDP connection failed"));
+      });
+      let id = 0;
+      const pending = new Map<
+        number,
+        { resolve: (value: any) => void; reject: (error: Error) => void }
+      >();
+      socket.onmessage = (event) => {
+        const response = JSON.parse(String(event.data));
+        if (
+          response.method === "Runtime.consoleAPICalled" &&
+          response.params.type === "error"
+        )
+          console.error(JSON.stringify(response.params.args));
+        if (response.method === "Runtime.exceptionThrown")
+          console.error(JSON.stringify(response.params));
+        const request = pending.get(response.id);
+        if (!request) return;
+        pending.delete(response.id);
+        if (response.error)
+          request.reject(new Error(JSON.stringify(response.error)));
+        else request.resolve(response.result);
+      };
+      const cdp = (
+        method: string,
+        params: Record<string, unknown> = {},
+      ): Promise<any> =>
+        new Promise((resolve, reject) => {
+          pending.set(++id, { resolve, reject });
+          socket!.send(JSON.stringify({ id, method, params }));
+        });
+      const evaluate = async (expression: string) => {
+        const result = await cdp("Runtime.evaluate", {
+          expression,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        if (result.exceptionDetails)
+          throw new Error(JSON.stringify(result.exceptionDetails));
+        return result.result.value;
+      };
+      await cdp("Emulation.setDeviceMetricsOverride", {
+        width,
+        height: 800,
+        deviceScaleFactor: 2,
+        mobile: true,
+      });
+      await cdp("Emulation.setTouchEmulationEnabled", {
+        enabled: true,
+        maxTouchPoints: 1,
+      });
+      await cdp("Runtime.enable");
       if (width === 320) {
         await cdp("Emulation.setUserAgentOverride", {
           userAgent:
@@ -76,8 +150,8 @@ test.skipIf(!chrome).each([390, 320])(
           platform: "Linux x86_64",
         });
       }
-      await page.navigate(`http://127.0.0.1:${server.port}/`);
-      await page.waitFor("!!window.mobileTerminalTest");
+      await cdp("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
+      await waitForPage(cdp, "!!window.mobileTerminalTest");
       const run = (method: string) =>
         evaluate(`mobileTerminalTest.${method}()`);
       await run("ready");
@@ -94,10 +168,10 @@ test.skipIf(!chrome).each([390, 320])(
       const direct = 'button[aria-label="Type directly into the terminal"]';
       const tap = async (selector: string) => {
         if (selector === direct) {
-          await evaluate(`new Promise(resolve => {
+          await evaluate(`(async () => {
             document.querySelector('button[aria-label="Close terminal input"]')?.click();
-            requestAnimationFrame(resolve);
-          })`);
+            await window.__herdrTestStep();
+          })()`);
         }
         const { x, y } = await point(selector);
         await touch("touchStart", x, y);
@@ -144,7 +218,7 @@ test.skipIf(!chrome).each([390, 320])(
         await evaluate(
           `document.documentElement.dataset.theme = ${JSON.stringify(theme)}`,
         );
-        await evaluate("__HERDR_TEST_CLOCK__.advance(180)");
+        await evaluate("window.__herdrTestStep()");
         const screenshot = await cdp("Page.captureScreenshot", {
           format: "png",
         });
@@ -210,7 +284,11 @@ test.skipIf(!chrome).each([390, 320])(
       });
       expect(await run("desktop")).toEqual([]);
     } finally {
-      await page?.close();
+      socket?.close();
+      if (child) {
+        child.kill();
+        await child.exited;
+      }
       server.stop(true);
       console.log(`Mobile terminal browser artifacts: ${dir}`);
     }
