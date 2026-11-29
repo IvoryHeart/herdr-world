@@ -65,6 +65,13 @@ function setup(mode: "machine" | "runtime") {
         tab_count: 0,
         active_tab_id: "",
         agent_status: "idle",
+        // The service says why a shared-layout space can't change from World.
+        ...(runtime === "herdr-core"
+          ? {
+              rename_refusal: "This room is a space in Herdr's shared layout.",
+              close_refusal: "This room is a space in Herdr's shared layout.",
+            }
+          : {}),
       })),
       tabs: [],
       panes: [],

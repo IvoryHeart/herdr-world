@@ -39,7 +39,7 @@ import {
   killCore,
 } from "./operations";
 import type { CoreConnectionRuntime } from "./runtime";
-import { coreRoomWorkspaceId } from "./topology";
+import { coreFolderWorkspaceId } from "./topology";
 
 type Lease = ReadyRuntimeLease<CoreConnectionRuntime>;
 
@@ -284,7 +284,7 @@ export async function listCoreWorktrees(
       ...(rooms.has(entry.path)
         ? {
             open: true,
-            workspace_id: coreRoomWorkspaceId({ id: rooms.get(entry.path)! }),
+            workspace_id: coreFolderWorkspaceId(entry.path),
           }
         : {}),
     })),

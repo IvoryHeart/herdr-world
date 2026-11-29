@@ -468,6 +468,9 @@ describe("herdr-core connections", () => {
       ["api-agent", "idle"],
       ["docs-agent", "idle"],
       ["infra-agent", "idle"],
+      // Two crew worktrees: one shared space, distinct folders.
+      ["crew-1", "working"],
+      ["crew-2", "working"],
     ]);
     expect(fixture.kill()).toMatchObject({ running: false });
     await until(() => observed(w, "core-fixture")?.state === "stale");

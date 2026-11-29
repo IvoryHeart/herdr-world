@@ -3,7 +3,7 @@
 .desk.has-reading {
   padding-right: calc(50% + 12px);
 }
-.world-spaces-window-surface {
+.world-spaces-window-surface-bounds {
   inset: 0;
 }
 .world-foundation-shell .world-intent-connector {

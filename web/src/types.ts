@@ -66,6 +66,12 @@ export interface Workspace {
    * evidence (herdr-core's unnamed app spaces). Never written back.
    */
   label_derived_from?: "folder" | "tab" | "agent";
+  /**
+   * Why the room can't be renamed or closed from World now (herdr-core's
+   * shared app layout and folder rooms); absent when it can.
+   */
+  rename_refusal?: string;
+  close_refusal?: string;
 }
 
 export interface Tab {

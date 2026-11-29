@@ -10,7 +10,11 @@ import {
   renameCoreRoom,
   type CoreKillPlanView,
 } from "./operations";
-import { CORE_UNPLACED_WORKSPACE } from "./topology";
+import {
+  CORE_ROOM_REFUSALS,
+  CORE_UNPLACED_WORKSPACE,
+  coreFolderWorkspaceId,
+} from "./topology";
 import { coreWorld, until } from "./testing/core-world";
 
 /**
@@ -32,6 +36,49 @@ async function world(options?: Parameters<typeof coreWorld>[0]) {
   return w;
 }
 
+/** A folder's room: on herdr-core a room World opens is its folder's. */
+const folderRoom = (w: World, label: string) =>
+  createCoreRoom(
+    w.lease(),
+    w.topology,
+    label,
+    `/srv/example/${label.toLowerCase()}`,
+  );
+
+/** Herdr's app saves its shared layout; resolves once World has read it. */
+async function appLayout(w: World, spaces: unknown[]) {
+  const version = w.fake.setDocument("herdr-app", { spaces });
+  await until(() => w.lease().runtime.appLayout.layout?.version === version);
+}
+
+/** One app space with one tab showing `terminals`. */
+const appSpace = (
+  id: string,
+  name: string,
+  terminals: string[],
+  folder = "",
+) => ({
+  id,
+  name,
+  folder,
+  tabs: [
+    {
+      id: `${id}-tab`,
+      name: "one",
+      root: {
+        type: "row",
+        children: terminals.map((terminal) => ({
+          type: "block",
+          content: { terminal },
+        })),
+      },
+    },
+  ],
+});
+
+/** Where core starts a terminal no folder was chosen for (FakeCore's). */
+const CORE_FOLDER_ROOM = coreFolderWorkspaceId("/tmp/example");
+
 const resolveExecutable = async (kind: string) => `/opt/example/bin/${kind}`;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const runs = (w: World) =>
@@ -49,7 +96,7 @@ const confirmAll = (plan: CoreKillPlanView): CoreKillConfirmation => ({
 describe("launching in herdr-core (M2, M3)", () => {
   test("a non-Claude/Codex profile sends its role and brief through native delivery", async () => {
     const w = await world({ runStatus: "idle", runForeground: "pi" });
-    const room = await createCoreRoom(w.lease(), w.topology, "Review");
+    const room = await folderRoom(w, "Review");
     const outcome = await launchCore(
       w.lease(),
       {
@@ -120,7 +167,8 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(outcome).toMatchObject({
       status: "uncertain",
       runtime: "herdr-core",
-      workspace_id: CORE_UNPLACED_WORKSPACE,
+      // Started where core starts it: that folder's room.
+      workspace_id: CORE_FOLDER_ROOM,
       pane_id: "t1",
       terminal_id: "t1",
       tab_id: expect.any(String),
@@ -133,9 +181,9 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(w.fake.deliveredInput).toHaveLength(1);
   });
 
-  test("an agent starts with explicit native parameters, placed in the app", async () => {
+  test("an agent starts with explicit native parameters in its room's folder", async () => {
     const w = await world();
-    const room = await createCoreRoom(w.lease(), w.topology, "Review");
+    const room = await folderRoom(w, "Review");
     const outcome = await launchCore(
       w.lease(),
       {
@@ -154,6 +202,7 @@ describe("launching in herdr-core (M2, M3)", () => {
       agent_name: "reviewer",
       placed: true,
     });
+    expect(outcome).not.toHaveProperty("message");
     const [run] = runs(w);
     const params = run!.params as Record<string, unknown>;
     // Exactly what core receives: no caller, no parent, no notes, keep set,
@@ -161,6 +210,7 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(Object.keys(params).sort()).toEqual(
       [
         "argv",
+        "cwd",
         "env",
         "keep",
         "labels",
@@ -183,30 +233,29 @@ describe("launching in herdr-core (M2, M3)", () => {
         expect.stringMatching(UUID),
         "Check the tests",
       ],
+      cwd: "/srv/example/review",
       keep: true,
       no_parent: true,
       no_notify: true,
       outlive_parent: false,
       name: "reviewer",
     });
-    const labels = params.labels as Record<string, string>;
-    expect(labels["herdr.space"]).toMatch(/^world-r[0-9a-f]{12}$/);
-    expect(labels["herdr.tab"]).toMatch(/^world-b[0-9a-f]{12}$/);
-    expect(labels["herdr.seen"]).toBe("0");
-    // The app shows these names, not the IDs above.
-    expect(labels.where).toBe("Review / Reviewer");
-    // The app adopts it by those labels: it is live, kept and placed.
+    // A folder's room is no app space: no label claims one.
+    expect(params.labels).toEqual({ "herdr.seen": "0" });
     const record = w.fake.terminal("t1")!;
     expect(record).toMatchObject({ keep: true, parent: null, notify: false });
     await w.synchronize();
     const { workspaces, tabs, panes } = await w.rows();
     expect(workspaces).toEqual([
-      { workspace_id: room.workspace_id, label: "Review", focused: false },
+      expect.objectContaining({
+        workspace_id: room.workspace_id,
+        label: "review",
+        label_derived_from: "folder",
+      }),
     ]);
     expect(tabs).toEqual([
       expect.objectContaining({
         workspace_id: room.workspace_id,
-        label: "Reviewer",
         tab_id: outcome.status === "sent" ? outcome.tab_id : "",
         // Town hands a desk to another runtime only when it counts one pane.
         pane_count: 1,
@@ -221,10 +270,9 @@ describe("launching in herdr-core (M2, M3)", () => {
       }),
     ]);
   });
-
   test("World names the session of a harness that accepts one, unless the arguments pick one", async () => {
     const w = await world();
-    const room = await createCoreRoom(w.lease(), w.topology, "Work");
+    const room = await folderRoom(w, "Work");
     const launch = (kind: string, args: string[] = []) =>
       launchCore(
         w.lease(),
@@ -297,9 +345,48 @@ describe("launching in herdr-core (M2, M3)", () => {
     );
   });
 
-  test("a plain shell starts unplaced in the app, but in World's room", async () => {
+  test.each([
+    String.raw`C:\Projects\crew-1`,
+    String.raw`\\server.example\share\crew-2`,
+  ])(
+    "a saved Windows folder room remains visible and launches there: %s",
+    async (cwd) => {
+      const w = await world();
+      const room = await createCoreRoom(w.lease(), w.topology, "Crew", cwd);
+      expect((await w.rows()).workspaces).toContainEqual(
+        expect.objectContaining({ workspace_id: room.workspace_id, cwd }),
+      );
+      const outcome = await launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: null, label: "", text: "" },
+        { topology: w.topology, resolveExecutable },
+      );
+      expect(outcome).toMatchObject({ status: "started" });
+      expect(runs(w)[0]!.params).toMatchObject({ cwd });
+    },
+  );
+
+  test.each([
+    String.raw`C:\Projects\crew-1`,
+    String.raw`\\server.example\share\crew-2`,
+  ])("an app space launches in its Windows working folder: %s", async (cwd) => {
     const w = await world();
-    const room = await createCoreRoom(w.lease(), w.topology, "Ops");
+    await appLayout(w, [appSpace("s1", "Crew", [], cwd)]);
+    expect((await w.rows()).workspaces).toContainEqual(
+      expect.objectContaining({ workspace_id: "hc:space:s1", cwd }),
+    );
+    const outcome = await launchCore(
+      w.lease(),
+      { workspaceId: "hc:space:s1", kind: null, label: "", text: "" },
+      { topology: w.topology, resolveExecutable },
+    );
+    expect(outcome).toMatchObject({ status: "started" });
+    expect(runs(w)[0]!.params).toMatchObject({ cwd });
+  });
+
+  test("a plain shell starts in its room's folder and shows there", async () => {
+    const w = await world();
+    const room = await folderRoom(w, "Ops");
     const outcome = await launchCore(
       w.lease(),
       { workspaceId: room.workspace_id, kind: null, label: "", text: "" },
@@ -308,6 +395,7 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(outcome).toMatchObject({ status: "started", placed: false });
     expect(runs(w)[0]!.params).toMatchObject({
       argv: [],
+      cwd: "/srv/example/ops",
       keep: false,
       labels: {},
       no_parent: true,
@@ -320,7 +408,6 @@ describe("launching in herdr-core (M2, M3)", () => {
       }),
     ]);
   });
-
   test("a harness that is not installed starts nothing", async () => {
     const w = await world();
     const outcome = await launchCore(
@@ -386,7 +473,7 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(runs(w)).toHaveLength(1);
   });
 
-  test("a launch into the main room records it and leads with that room", async () => {
+  test("a launch into the core's own room shows where core starts it, claiming no space", async () => {
     const w = await world();
     w.fake.create({ argv: ["/bin/sh"] });
     await w.synchronize();
@@ -400,50 +487,78 @@ describe("launching in herdr-core (M2, M3)", () => {
       },
       { topology: w.topology, resolveExecutable },
     );
-    expect(runs(w)[0]!.params).toMatchObject({
-      labels: { "herdr.space": "world-main" },
+    expect((runs(w)[0]!.params as { labels: unknown }).labels).toEqual({
+      "herdr.seen": "0",
     });
-    expect(outcome).toMatchObject({ workspace_id: CORE_UNPLACED_WORKSPACE });
+    expect(outcome).toMatchObject({ workspace_id: CORE_FOLDER_ROOM });
     await w.synchronize();
     const rows = await w.rows();
     expect(rows.workspaces.map((r) => r.workspace_id)).toEqual([
-      CORE_UNPLACED_WORKSPACE,
+      CORE_FOLDER_ROOM,
     ]);
-    expect(rows.tabs.map((t) => t.label)).toEqual(["example-host", "Builder"]);
+    expect(rows.panes.map((p) => p.workspace_id)).toEqual([
+      CORE_FOLDER_ROOM,
+      CORE_FOLDER_ROOM,
+    ]);
   });
-
-  test("a launch into an app space keeps the app's name for the room World records", async () => {
+  test("a launch into an app space hints the app, but shows in its folder until the app places it", async () => {
     const w = await world();
-    const app = w.fake.create({
-      argv: ["/bin/sh"],
-      labels: { "herdr.space": "s1", "herdr.tab": "c1", where: "web / one" },
-    });
+    const app = w.fake.create({ argv: ["/bin/sh"], cwd: "/srv/example/web" });
+    await appLayout(w, [appSpace("s1", "web", [app])]);
     await w.synchronize();
     const outcome = await launchCore(
       w.lease(),
       { workspaceId: "hc:space:s1", kind: "codex", label: "Builder", text: "" },
       { topology: w.topology, resolveExecutable },
     );
-    expect(outcome).toMatchObject({ status: "started", placed: true });
-    expect(runs(w)[0]!.params).toMatchObject({
-      labels: { where: "web / Builder" },
+    // Adoption hints for the app; they place nothing.
+    const params = runs(w)[0]!.params as {
+      cwd: string;
+      labels: Record<string, string>;
+    };
+    expect(params.cwd).toBe("/srv/example/web");
+    expect(params.labels).toMatchObject({
+      "herdr.space": "s1",
+      "herdr.tab": expect.stringMatching(/^world-b[0-9a-f]{12}$/),
+      where: "web / Builder",
     });
-    // The app's own terminal ends: World's room still reads as the app's.
+    // Never reported as placed in the space: it is in its folder's room.
+    const folder = coreFolderWorkspaceId("/srv/example/web");
+    expect(outcome).toMatchObject({
+      status: "started",
+      placed: true,
+      workspace_id: folder,
+      tab_id: `${folder}:tab:main`,
+      message: expect.stringContaining(
+        "World can't add it to Herdr's shared layout yet",
+      ),
+    });
+    await w.synchronize();
+    expect(
+      (await w.rows()).panes.map((p) => [p.pane_id, p.workspace_id]),
+    ).toEqual([
+      [app, "hc:space:s1"],
+      ["t2", folder],
+    ]);
+    // The app adopts it; then its own first terminal ends. The space keeps
+    // the app's name, without a reconnect.
+    const generation = w.lease().generation;
+    await appLayout(w, [appSpace("s1", "web", [app, "t2"])]);
     w.fake.remove(app);
     await w.synchronize();
     const rows = await w.rows();
     expect(rows.workspaces).toEqual([
-      { workspace_id: "hc:space:s1", label: "web", focused: false },
+      expect.objectContaining({ workspace_id: "hc:space:s1", label: "web" }),
     ]);
+    expect(rows.panes.map((p) => [p.pane_id, p.workspace_id])).toEqual([
+      ["t2", "hc:space:s1"],
+    ]);
+    expect(w.lease().generation).toBe(generation);
   });
-
   test("a launch into an unnamed app space never writes World's derived name to core", async () => {
     const w = await world();
-    const app = w.fake.create({
-      argv: ["/bin/sh"],
-      cwd: "/srv/example/api",
-      labels: { "herdr.space": "s1", "herdr.tab": "c1" },
-    });
+    const app = w.fake.create({ argv: ["/bin/sh"], cwd: "/srv/example/api" });
+    await appLayout(w, [appSpace("s1", "", [app])]);
     await w.synchronize();
     expect((await w.rows()).workspaces).toMatchObject([
       {
@@ -464,15 +579,14 @@ describe("launching in herdr-core (M2, M3)", () => {
         "herdr-world.unnamed-space": "1",
       },
     });
-    // Its generic caption is no name: the room stays derived after the app's
-    // terminal ends.
+    // The app adopts it and its first terminal ends: the room stays derived.
+    await appLayout(w, [appSpace("s1", "", [app, "t2"])]);
     w.fake.remove(app);
     await w.synchronize();
     const [room] = (await w.rows()).workspaces;
     expect(room).toMatchObject({ workspace_id: "hc:space:s1" });
     expect(room).toMatchObject({ label: "api", label_derived_from: "folder" });
   });
-
   test("a core that offers no writes refuses without sending anything", async () => {
     const w = await world({ observeOnly: true });
     const outcome = await launchCore(
@@ -497,8 +611,8 @@ describe("kills name every native descendant (M7)", () => {
   /** A parent in one room; a child that dies with it and one that outlives it, in another. */
   async function family() {
     const w = await world();
-    const a = await createCoreRoom(w.lease(), w.topology, "A");
-    const b = await createCoreRoom(w.lease(), w.topology, "B");
+    const a = await folderRoom(w, "A");
+    const b = await folderRoom(w, "B");
     const launch = (workspaceId: string, label: string) =>
       launchCore(
         w.lease(),
@@ -507,20 +621,25 @@ describe("kills name every native descendant (M7)", () => {
       );
     await launch(a.workspace_id, "Lead");
     // The lead's own sub-agents, started with `hc run` inside it.
+    // They work in the lead's folder, so they show in its room.
+    const cwd = "/srv/example/a";
     const dies = w.fake.create({
       parent: "t1",
       die_with_parent: true,
       name: "helper",
+      cwd,
     });
     const outlives = w.fake.create({
       parent: "t1",
       die_with_parent: false,
       name: "server",
+      cwd,
     });
     const grandchild = w.fake.create({
       parent: dies,
       die_with_parent: true,
       name: "tests",
+      cwd,
     });
     await launch(b.workspace_id, "Other");
     await w.synchronize();
@@ -531,13 +650,13 @@ describe("kills name every native descendant (M7)", () => {
     const { w, dies, grandchild } = await family();
     const plan = await planCoreKill(w.lease(), ["t1"]);
     expect(plan.roots.map((r) => [r.address, r.label, r.room])).toEqual([
-      ["t1", "lead", "A"],
+      ["t1", "lead", "a"],
     ]);
     expect(
       plan.descendants.map((d) => [d.address, d.parent, d.label, d.room]),
     ).toEqual([
-      [dies, "t1", "helper", "A"],
-      [grandchild, dies, "tests", "A"],
+      [dies, "t1", "helper", "a"],
+      [grandchild, dies, "tests", "a"],
     ]);
   });
 
@@ -691,7 +810,7 @@ describe("kills name every native descendant (M7)", () => {
         .filter((p) => p.workspace_id === a.workspace_id)
         .map((p) => p.pane_id),
     );
-    // The room shows the lead and all three of its sub-agents (they join it).
+    // The room shows the lead and all three of its sub-agents (same folder).
     expect(plan.roots.map((r) => r.address)).toEqual(["t1", "t2", "t3", "t4"]);
     const outcome = await closeCoreRoom(
       w.lease(),
@@ -708,15 +827,27 @@ describe("kills name every native descendant (M7)", () => {
   });
 });
 
-describe("World's rooms of a core (M1)", () => {
-  test("rooms are World's: created empty, renamed and ordered in its SQLite", async () => {
+describe("a core's rooms: Herdr's shared layout, else working folders", () => {
+  test("a room World opens is a folder's, shown while empty; naming is refused with why", async () => {
     const w = await world();
-    const one = await createCoreRoom(w.lease(), w.topology, "One");
-    const two = await createCoreRoom(w.lease(), w.topology, "Two");
-    await renameCoreRoom(w.lease(), w.topology, one.workspace_id, "First");
-    expect((await w.rows()).workspaces).toEqual([
-      { workspace_id: one.workspace_id, label: "First", focused: false },
-      { workspace_id: two.workspace_id, label: "Two", focused: false },
+    await expect(
+      createCoreRoom(w.lease(), w.topology, "Named"),
+    ).rejects.toThrow("a room is a folder's");
+    const one = await folderRoom(w, "One");
+    const two = await folderRoom(w, "Two");
+    // The same folder again is the same room.
+    expect(await folderRoom(w, "One")).toMatchObject({
+      workspace_id: one.workspace_id,
+    });
+    expect(w.topology.get(w.fake.coreId).rooms).toHaveLength(2);
+    await expect(
+      renameCoreRoom(w.lease(), w.topology, one.workspace_id, "First"),
+    ).rejects.toThrow(CORE_ROOM_REFUSALS.folder);
+    expect(
+      (await w.rows()).workspaces.map((r) => [r.workspace_id, r.label]),
+    ).toEqual([
+      [one.workspace_id, "one"],
+      [two.workspace_id, "two"],
     ]);
     // Nothing about it reached core.
     expect(
@@ -724,31 +855,40 @@ describe("World's rooms of a core (M1)", () => {
     ).toEqual([]);
     expect(w.changes.length).toBeGreaterThan(0);
   });
-
-  test("an app space is the app's to rename or close", async () => {
+  test("an app space is the app's to rename or close; unreadable is said so", async () => {
     const w = await world();
-    w.fake.create({
-      argv: ["claude"],
-      labels: { "herdr.space": "s1", "herdr.tab": "c1", where: "web / a" },
-    });
-    await w.synchronize();
-    await expect(
-      renameCoreRoom(w.lease(), w.topology, "hc:space:s1", "x"),
-    ).rejects.toThrow("rename it in the app");
-    await expect(
+    const agent = w.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
+    await appLayout(w, [appSpace("s1", "web", [agent])]);
+    const close = () =>
       closeCoreRoom(w.lease(), w.topology, "hc:space:s1", {
         coreId: w.fake.coreId,
         terminals: [],
+      });
+    await expect(
+      renameCoreRoom(w.lease(), w.topology, "hc:space:s1", "x"),
+    ).rejects.toThrow(CORE_ROOM_REFUSALS.space);
+    await expect(close()).rejects.toThrow(CORE_ROOM_REFUSALS.space);
+    // A malformed save: the last layout still shows, and edits say why not.
+    w.fake.setDocument("herdr-app", { spaces: "bad" });
+    await until(() => w.lease().runtime.appLayout.state.kind === "unavailable");
+    await w.synchronize();
+    expect((await w.rows()).workspaces).toEqual([
+      expect.objectContaining({
+        workspace_id: "hc:space:s1",
+        label: "web",
+        rename_refusal: CORE_ROOM_REFUSALS.unavailable,
       }),
-    ).rejects.toThrow("close it in the app");
+    ]);
+    await expect(
+      renameCoreRoom(w.lease(), w.topology, "hc:space:s1", "x"),
+    ).rejects.toThrow(CORE_ROOM_REFUSALS.unavailable);
+    await expect(close()).rejects.toThrow(CORE_ROOM_REFUSALS.unavailable);
+    expect(w.fake.calls.some((c) => c.method === "terminal.kill")).toBe(false);
   });
-
-  test("a launch into an app space joins it there, shells included", async () => {
+  test("labels never place: launches into an app space stay in their folder's room", async () => {
     const w = await world();
-    w.fake.create({
-      argv: ["claude"],
-      labels: { "herdr.space": "s1", "herdr.tab": "c1", where: "web / a" },
-    });
+    const agent = w.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
+    await appLayout(w, [appSpace("s1", "web", [agent])]);
     await w.synchronize();
     await launchCore(
       w.lease(),
@@ -765,31 +905,34 @@ describe("World's rooms of a core (M1)", () => {
     });
     expect(runs(w)[1]!.params).toMatchObject({ labels: {} });
     await w.synchronize();
+    const folder = coreFolderWorkspaceId("/srv/example/web");
     const rows = await w.rows();
-    expect(rows.workspaces).toEqual([
-      { workspace_id: "hc:space:s1", label: "web", focused: false },
-    ]);
     expect(rows.panes.map((p) => [p.pane_id, p.workspace_id])).toEqual([
-      ["t1", "hc:space:s1"],
-      ["t2", "hc:space:s1"],
-      ["t3", "hc:space:s1"],
+      [agent, "hc:space:s1"],
+      ["t2", folder],
+      ["t3", folder],
     ]);
+    // Nothing of World's layout records them.
+    expect(w.topology.get(w.fake.coreId).rooms.flatMap((r) => r.tabs)).toEqual(
+      [],
+    );
   });
-
-  test("a terminal that ended leaves its tab on the next layout change", async () => {
+  test("an ended terminal leaves its folder's room", async () => {
     const w = await world();
-    const room = await createCoreRoom(w.lease(), w.topology, "R");
+    const room = await folderRoom(w, "R");
     await launchCore(
       w.lease(),
       { workspaceId: room.workspace_id, kind: "codex", label: "x", text: "" },
       { topology: w.topology, resolveExecutable },
     );
+    await w.synchronize();
+    expect((await w.rows()).tabs).toHaveLength(1);
     w.fake.finish("t1");
     await w.synchronize();
     expect((await w.rows()).tabs).toEqual([]);
-    await createCoreRoom(w.lease(), w.topology, "S");
-    expect(w.topology.get(w.fake.coreId).rooms.flatMap((r) => r.tabs)).toEqual(
-      [],
-    );
+    // World's opened room for that folder stays, empty.
+    expect((await w.rows()).workspaces.map((r) => r.workspace_id)).toEqual([
+      room.workspace_id,
+    ]);
   });
 });

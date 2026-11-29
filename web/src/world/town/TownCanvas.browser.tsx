@@ -1864,6 +1864,8 @@ async function run() {
         );
     }
 
+    await prepareTownRoomCard(host, window.__HERDR_TOWN_RENDERER__!, waitFor);
+    await checkOverviewRoomHover(host, check, waitFor, true);
     await checkTownRoomPlates(
       host,
       check,
