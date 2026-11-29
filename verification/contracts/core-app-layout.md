@@ -28,6 +28,11 @@ through the production adapter instead of adding a second design-only model:
   boundaries, including committed-before-ack folder references and a second
   connection after acknowledgement. Storage and committed-ID remap tests cover provenance, pins and
   references. Existing observer tests cover overtaken reads and promise cleanup.
+- `server/src/herdr-core/town-moves.test.ts` joins a folder room's desk with no
+  document (agent and whole-desk moves): the destination's terminals are kept and
+  adopted into the same new space in one write. `server/src/herdr-core/operations.test.ts`
+  opens one checkout twice concurrently: the existence check, space write and
+  metadata acknowledgement serialize per core, so both reuse one committed space.
 - `web/src/world/CoreAppLayout.browser.test.ts` renders committed migration,
   move and rename in production Town and Board from one published snapshot.
 - `server/src/herdr-core/app-layout.live.test.ts` checks two launched tabs in a

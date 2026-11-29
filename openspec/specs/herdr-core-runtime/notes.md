@@ -308,7 +308,10 @@ real timers and draw/revision checks remain enabled.
   phone Spaces is a separate app reading the shared core document. Linked-machine
   core terminals are observations, not directly controllable desks.
 - **Town moves on core:** move a desk or agent within the same core through
-  the shared document. An invalid/unavailable layout, changed target or missing
+  the shared document. Joining a folder room's desk (no shared space yet)
+  moves that desk's terminals into the same new space in the same write.
+  Opening the same checkout twice at once reuses one space. An
+  invalid/unavailable layout, changed target or missing
   document/adoption method refuses with a reason, without runtime fallback.
 - **Move agents between runtimes:** drag a desk into a room of the other
   runtime (Herdr TUI ↔ herdr-core), or choose **Move to…** on its Town peek,

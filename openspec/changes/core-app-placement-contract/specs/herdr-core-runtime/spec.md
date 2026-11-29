@@ -77,8 +77,11 @@ SHALL remain applicable.
 - **WHEN** a user drags a live core agent onto another desk in its room or
   another room, or moves its whole desk to another room on the same connection
 - **THEN** World commits the selected placement to the shared app document,
-  creating missing requested spaces/tabs and preserving existing app content,
-  then refreshes compatibility labels and output captions from that placement
+  creating missing requested spaces/tabs and preserving existing app content;
+  a destination desk or room the document does not hold yet (a folder or
+  unnamed room) joins the same new space with its terminals kept and adopted
+  in that write, so it never stays behind as a separate desk; it then
+  refreshes compatibility labels and output captions from that placement
 - **AND** running terminals retain their addresses, programs and unrelated
   labels; a one-agent move leaves unselected inherited children in their
   source room, and a desk move includes every observed terminal at the desk

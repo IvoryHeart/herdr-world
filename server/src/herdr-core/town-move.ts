@@ -45,12 +45,7 @@ export async function moveCore(
       );
     const sourceWorkspace = String(selected[0]!.workspace_id);
     const sourceTab = String(selected[0]!.tab_id);
-    const programs = selected.map((p) =>
-      CoreOperationFence.admit(lease, String(p.pane_id), null, {
-        foreground: false,
-      }),
-    );
-    const addresses = selected.map((p) => String(p.pane_id));
+    const sources = selected.map((p) => String(p.pane_id));
     const targetTab =
       request.kind === "pane"
         ? (tabs ?? []).find((t) => t.tab_id === request.tab_id)
@@ -91,6 +86,28 @@ export async function moveCore(
       request.kind === "desk"
         ? (sourceAppTab?.id ?? appSpaceId())
         : (targetAppTab?.id ?? appSpaceId());
+    // A destination the document doesn't hold yet is a folder (or unnamed)
+    // room of one desk. Joining it converts that desk into the same new
+    // space, so its terminals come along instead of being left behind.
+    const residents = targetSpace
+      ? []
+      : (panes ?? [])
+          .filter(
+            (p) =>
+              String(p.workspace_id) === targetWorkspace &&
+              (request.kind === "desk" || p.tab_id === request.tab_id),
+          )
+          .map((p) => String(p.pane_id))
+          .filter((address) => !sources.includes(address));
+    if (request.kind === "pane" && !targetSpace && !residents.length)
+      throw new CoreLayoutRefused("The destination desk disappeared.");
+    const residentTab = request.kind === "desk" ? appSpaceId() : tabId;
+    const addresses = [...residents, ...sources];
+    const programs = addresses.map((address) =>
+      CoreOperationFence.admit(lease, address, null, {
+        foreground: false,
+      }),
+    );
     const ids = addresses.map(() => appIntentIds());
     let committed = false;
     try {
@@ -112,7 +129,21 @@ export async function moveCore(
               throw new CoreLayoutRefused(
                 "The destination desk changed in Herdr.",
               );
-            for (const address of addresses) {
+            for (const address of residents)
+              if (document.place(address) !== null)
+                throw new CoreLayoutRefused(
+                  "The destination desk changed in Herdr. Look again before moving.",
+                );
+            const destinationFolder = (workspaces ?? []).find(
+              (w) => w.workspace_id === targetWorkspace,
+            )?.cwd;
+            const folder =
+              typeof destinationFolder === "string" ? destinationFolder : "";
+            const destination = document.ensureSpace(destinationId, "", folder);
+            residents.forEach((address, index) =>
+              document.adopt(destinationId, residentTab, address, ids[index]!),
+            );
+            for (const address of sources) {
               const at = document.place(address);
               if (
                 sourceSpace
@@ -123,14 +154,6 @@ export async function moveCore(
                   "The source desk changed in Herdr. Look again before moving it.",
                 );
             }
-            const destinationFolder = (workspaces ?? []).find(
-              (w) => w.workspace_id === targetWorkspace,
-            )?.cwd;
-            document.ensureSpace(
-              destinationId,
-              "",
-              typeof destinationFolder === "string" ? destinationFolder : "",
-            );
             // Desk membership is part of the original intent, including linked references.
             if (request.kind === "desk" && sourceAppTab) {
               const now = document.layout.spaces
@@ -147,14 +170,6 @@ export async function moveCore(
                 );
               document.moveTab(sourceAppTab.id, sourceSpace!.id, destinationId);
             } else {
-              const folder = (workspaces ?? []).find(
-                (w) => w.workspace_id === targetWorkspace,
-              )?.cwd;
-              const destination = document.ensureSpace(
-                destinationId,
-                "",
-                typeof folder === "string" ? folder : "",
-              );
               document.ensureTab(
                 destination,
                 tabId,
@@ -165,15 +180,16 @@ export async function moveCore(
                     )
                   : "",
               );
-              addresses.forEach((address, index) => {
+              sources.forEach((address, index) => {
+                const intent = ids[residents.length + index]!;
                 if (sourceAppTab)
                   document.movePane(
                     address,
                     sourceAppTab.id,
                     tabId,
-                    ids[index]!.container,
+                    intent.container,
                   );
-                else document.adopt(destinationId, tabId, address, ids[index]!);
+                else document.adopt(destinationId, tabId, address, intent);
               });
             }
           },
@@ -185,16 +201,17 @@ export async function moveCore(
       await captionAppPlacement(lease, addresses, layout, () =>
         programs.forEach((p) => p.check("dispatch")),
       );
-      const place = corePlaceOfRecord({ address: addresses[0]! }, layout);
+      const place = corePlaceOfRecord({ address: sources[0]! }, layout);
+      const at = (address: string, tab: string) => {
+        const current = corePlaceOfRecord({ address }, layout);
+        return (
+          current.workspaceId === coreSpaceWorkspaceId(destinationId) &&
+          current.tabId === `${coreSpaceWorkspaceId(destinationId)}:tab:${tab}`
+        );
+      };
       if (
-        addresses.some((address) => {
-          const current = corePlaceOfRecord({ address }, layout);
-          return (
-            current.workspaceId !== coreSpaceWorkspaceId(destinationId) ||
-            current.tabId !==
-              `${coreSpaceWorkspaceId(destinationId)}:tab:${tabId}`
-          );
-        })
+        sources.some((address) => !at(address, tabId)) ||
+        residents.some((address) => !at(address, residentTab))
       )
         throw new CoreLayoutPartial(
           "The layout changed again before readback.",
@@ -204,7 +221,7 @@ export async function moveCore(
         workspace_id: place.workspaceId,
         tab_id: place.tabId,
         source_workspace_id: sourceWorkspace,
-        panes: addresses.map((a) => ({ previous: a, current: a })),
+        panes: sources.map((a) => ({ previous: a, current: a })),
       };
     } catch (error) {
       if (committed || error instanceof CoreLayoutPartial)

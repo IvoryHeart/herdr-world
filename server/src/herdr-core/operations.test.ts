@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { CoreKillConfirmation } from "./kill-plan";
 import {
   closeCoreRoom,
+  coreCheckoutRoom,
   CoreOperationRefused,
   createCoreRoom,
   killCore,
@@ -817,6 +818,32 @@ describe("kills name every native descendant (M7)", () => {
 });
 
 describe("a core's rooms: Herdr's shared layout, else working folders", () => {
+  test("concurrent opens of one checkout share one committed space", async () => {
+    const w = await world();
+    const checkout = {
+      path: "/srv/example/web-wt",
+      source: "/srv/example/web",
+      branch: "topic",
+    };
+    const outcomes = await Promise.allSettled([
+      coreCheckoutRoom(w.lease(), w.topology, checkout, "web-wt"),
+      coreCheckoutRoom(w.lease(), w.topology, checkout, "web-wt"),
+    ]);
+    expect(outcomes.map((o) => o.status)).toEqual(["fulfilled", "fulfilled"]);
+    const [first, second] = outcomes.map(
+      (o) =>
+        (o as PromiseFulfilledResult<{ workspace_id: string; opened: boolean }>)
+          .value,
+    );
+    expect(second!.workspace_id).toBe(first!.workspace_id);
+    expect([first!.opened, second!.opened]).toEqual([true, false]);
+    const spaces = (w.fake.document("herdr-app").value as { spaces: unknown[] })
+      .spaces;
+    expect(spaces).toHaveLength(1);
+    const saved = w.topology.get(w.fake.coreId);
+    expect(saved.rooms.filter((r) => r.checkout)).toHaveLength(1);
+    expect(saved.app_migration?.created_spaces).toHaveLength(1);
+  });
   test("named spaces are shared; explicit renames retain their committed IDs", async () => {
     const w = await world();
     const one = await createCoreRoom(w.lease(), w.topology, "One");

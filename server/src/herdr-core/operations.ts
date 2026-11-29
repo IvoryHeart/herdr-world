@@ -751,56 +751,59 @@ export async function coreCheckoutRoom(
   label: string,
 ): Promise<{ workspace_id: string; label: string; opened: boolean }> {
   const coreId = coreIdOf(lease);
-  const existing = topology
-    .get(coreId)
-    .rooms.find((r) => r.checkout?.path === checkout.path);
-  const committed =
-    existing && topology.get(coreId).app_migration?.rooms[existing.id];
-  if (
-    committed &&
-    lease.runtime.appLayout.layout?.spaces.some((s) => s.id === committed)
-  )
-    return {
-      workspace_id: coreSpaceWorkspaceId(committed),
-      label,
-      opened: false,
-    };
   const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label) || "Worktree";
-  const spaceId = appSpaceId();
-  const id = existing?.id ?? newCoreLayoutId("r");
-  await serializeCoreLayout(lease, () =>
-    editAppDocument(lease, () => (document) => {
+  // The existence check, the shared space and its metadata acknowledgement
+  // run as one serialized step, so a concurrent open of the same checkout
+  // reuses the committed space instead of creating a second one.
+  return serializeCoreLayout(lease, async () => {
+    const existing = topology
+      .get(coreId)
+      .rooms.find((r) => r.checkout?.path === checkout.path);
+    const committed =
+      existing && topology.get(coreId).app_migration?.rooms[existing.id];
+    if (
+      committed &&
+      lease.runtime.appLayout.layout?.spaces.some((s) => s.id === committed)
+    )
+      return {
+        workspace_id: coreSpaceWorkspaceId(committed),
+        label,
+        opened: false,
+      };
+    const spaceId = appSpaceId();
+    const id = existing?.id ?? newCoreLayoutId("r");
+    await editAppDocument(lease, () => (document) => {
       document.ensureSpace(spaceId, name, checkout.path);
-    }),
-  );
-  await topology.update(coreId, (current) => ({
-    ...current,
-    rooms: [
-      ...current.rooms.filter((r) => r.id !== id),
-      { id, label: name, checkout, tabs: [] },
-    ],
-    app_migration: {
-      ...(current.app_migration ?? {
-        schema: 2,
-        terminals: [],
-        rooms: {},
-        tabs: {},
-        created_spaces: [],
-        created_tabs: [],
-      }),
-      rooms: { ...current.app_migration?.rooms, [id]: spaceId },
-      created_spaces: [
-        ...(current.app_migration?.created_spaces ?? []),
-        spaceId,
+    });
+    await topology.update(coreId, (current) => ({
+      ...current,
+      rooms: [
+        ...current.rooms.filter((r) => r.id !== id),
+        { id, label: name, checkout, tabs: [] },
       ],
-    },
-  }));
-  lease.runtime.layoutChanged();
-  return {
-    workspace_id: coreSpaceWorkspaceId(spaceId),
-    label: name,
-    opened: !existing,
-  };
+      app_migration: {
+        ...(current.app_migration ?? {
+          schema: 2,
+          terminals: [],
+          rooms: {},
+          tabs: {},
+          created_spaces: [],
+          created_tabs: [],
+        }),
+        rooms: { ...current.app_migration?.rooms, [id]: spaceId },
+        created_spaces: [
+          ...(current.app_migration?.created_spaces ?? []),
+          spaceId,
+        ],
+      },
+    }));
+    lease.runtime.layoutChanged();
+    return {
+      workspace_id: coreSpaceWorkspaceId(spaceId),
+      label: name,
+      opened: !existing,
+    };
+  });
 }
 
 /** World's worktree room a read-model workspace ID names, if it is one. */
