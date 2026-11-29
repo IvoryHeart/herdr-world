@@ -28,6 +28,7 @@ import {
 } from "./townPlaceUsage";
 import { TownRuntimeIcon } from "./TownRuntimeIcon";
 import { townPlaqueCard, useTownPlaqueCardOpen } from "./townPlaqueCard";
+import { useCardInView } from "./townCardInView";
 import "./townRoomPlaque.css";
 
 /** A place card's content: its summary is made when the card first opens. */
@@ -85,6 +86,7 @@ export function TownRoomOverviewSummary({
   children: ReactNode;
 }) {
   const { opened, open } = usePlaceCard();
+  const placed = useCardInView<HTMLDivElement>(shown, opened);
   useEffect(() => {
     if (shown) open();
   });
@@ -92,13 +94,16 @@ export function TownRoomOverviewSummary({
     <div
       className={`town-room-overview${shown ? " is-open" : ""}`}
       onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") open();
+        if (event.pointerType !== "mouse") return;
+        open();
+        placed.place();
       }}
     >
       {children}
       <div
         className="town-place-card town-room-overview-card"
         aria-hidden="true"
+        ref={placed.ref}
       >
         {opened || shown ? <TownPlaceCardSummary content={card} /> : null}
       </div>
@@ -148,6 +153,7 @@ export function TownRoomPlaque({
 }) {
   const { opened, open } = usePlaceCard();
   const shown = useTownPlaqueCardOpen(room.key);
+  const placed = useCardInView<HTMLDivElement>(shown, opened);
   const plaque = useRef<HTMLDivElement>(null);
   // The town took the name's last press: its tap toggles the card there.
   const namePressTaken = useRef(false);
@@ -264,7 +270,7 @@ export function TownRoomPlaque({
           <span className="town-room-plaque-badge">!{counts.blocked}</span>
         ) : null}
       </div>
-      <div className="town-place-card town-room-plaque-card">
+      <div className="town-place-card town-room-plaque-card" ref={placed.ref}>
         {tag ? (
           <p className="town-room-plaque-runtime-line">Runtime: {tag}</p>
         ) : null}

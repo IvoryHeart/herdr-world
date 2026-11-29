@@ -8,9 +8,15 @@
   overflow: hidden;
   pointer-events: none;
 }
-.world-window-layer {
+.world-window-bounds {
   position: absolute;
   inset: 8px;
+  pointer-events: none;
+  z-index: 30;
+}
+.world-window-layer {
+  position: absolute;
+  inset: 0;
   overflow: auto;
   isolation: isolate;
   pointer-events: none;
@@ -635,7 +641,7 @@
   border-radius: inherit;
 }
 :where(html[data-layout="mobile"]) {
-  .world-window-layer {
+  .world-window-bounds {
     inset: 0;
   }
   .world-managed-window {

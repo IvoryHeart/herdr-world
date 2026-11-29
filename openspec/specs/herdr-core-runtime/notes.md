@@ -342,6 +342,12 @@ or runtime acceptance are claimed by this design-only PR.
   app pane holds it. Typing takes the size by core's rule; using an app pane
   takes it back. Closing or minimizing gives it back. Older cores have the
   observer exception above. Core allows four watches per page and 32 per service.
+- **A grid wider than its window** (an app pane's or core's headless size)
+  draws at no less than `MIN_WATCH_SCALE` and the view scrolls, with a visible
+  scrollbar (`web/src/world/coreWatch.css`). The grid line under the title
+  says "fits this window" only when the scaled drawing fits the visible area
+  (`watchOverflow` and `watchGridText` in `web/src/coreWatch.ts`); otherwise it
+  says the grid is wider (or taller) than the window and to scroll (#1392).
 - **Core input and stopping:** World checks the original program before a send
   or kill. Core can still type queued input into a replacement shell, or end
   a new child created during a kill. World names any extra ended terminals.
