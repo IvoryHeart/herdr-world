@@ -19,22 +19,28 @@ export const FILE_TIMEOUT_MS = 120_000;
 export const FILE_DEADLINES_ENV = "HERDR_TEST_FILE_DEADLINES";
 
 /** File workers publish atomic markers; Bun parallel workers have no IPC channel. */
-function fileMarker(file: string) {
+function fileMarker(file: string, token: string) {
   const directory = process.env[FILE_DEADLINES_ENV];
   if (!directory)
     throw new Error("File deadlines require scripts/run-tests.ts");
-  const identity = createHash("sha256").update(file).digest("hex");
+  const identity = createHash("sha256")
+    .update(file)
+    .update("\0")
+    .update(token)
+    .digest("hex");
   return join(directory, `${identity}.json`);
 }
 
 export function fileDeadline(file: string) {
-  const marker = fileMarker(file);
-  writeFileSync(marker + ".tmp", JSON.stringify({ file, token: randomUUID() }));
+  const token = randomUUID();
+  const marker = fileMarker(file, token);
+  writeFileSync(marker + ".tmp", JSON.stringify({ file, token }));
   renameSync(marker + ".tmp", marker);
+  return token;
 }
 
-export function clearFileDeadline(file: string) {
-  rmSync(fileMarker(file), { force: true });
+export function clearFileDeadline(file: string, token: string) {
+  rmSync(fileMarker(file, token), { force: true });
 }
 
 /** Native file events wake the parent, outside all test clocks and workers. */

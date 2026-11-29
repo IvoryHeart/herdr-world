@@ -3,6 +3,16 @@
 **Delivery checks** is the single required aggregate. Independent review remains
 required. The native launchd shim reports have been removed.
 
+Delivery waits through GitHub's `needs` barrier for every required job in its own
+run, including all reusable-workflow matrix children. Checkouts and artifacts
+belong to that run's immutable event commit; reuse retains its separate exact-head
+evidence checks. Only completed dependency and lane results determine the verdict.
+A completed failure or cancellation stays fatal. The enclosing CI workflow
+necessarily remains `in_progress` while Delivery itself runs; waiting for that
+parent inside Delivery would deadlock. Timing reports label this parent and remain
+advisory, including API errors or incomplete snapshots. They never gate Delivery
+on queued side workflows or repeated PR events on the same head.
+
 | Entry point | Responsibility |
 | --- | --- |
 | Pre-commit | Read-only formatting/lint and staged agent-file guard |
@@ -37,8 +47,13 @@ static and browser checks still run after a unit failure but stop on cancellatio
 Evidence uploads remain unconditional. Each static group
 publishes its own summary and `static-check-logs-<group>` artifact. Documentation
 changes run `check:docs` and dependency security on one repository runner.
-Combined jobs fetch full Git history for static ratchets after units, filtering
-historical file blobs; unit execution inputs remain unchanged.
+Validation scope checks merge ancestry and source size before heavy jobs start,
+using its full history checkout with historical blobs filtered. Combined jobs
+also fetch history for their remaining static ratchets after units. PR ratchets use
+the immutable merge checkout's first parent as their integration target: event
+metadata can retain an obsolete stacked base after retargeting. Merge queues
+retain their explicit immutable queue base. Size limits and merge-conflict
+rejection are unchanged.
 `scripts/ci-workflow.test.ts` counts runner leaves recursively through reusable
 workflows and matrix expansions for default full PR, merge-queue and manual runs;
 more than sixteen fails. Optional release previews and browser diagnostics are
@@ -129,7 +144,8 @@ are disjoint and cover the complete selection.
 The comparison selector normalizes matrix rows to their unit inputs and compares
 steps through the unit executor. Appending static/web/reporting work preserves
 the existing unit schedule; changing unit environment, setup, runner, matrix or
-commands still requires twenty serial/parallel pairs. Policy-only edits to the
+commands still requires twenty serial/parallel pairs of the selected deterministic
+boundaries. Policy-only edits to the
 selector preserve the exact comparison executor, assertions and pair count.
 
 The build consumers listed in `scripts/ci-unit-shards.ts` stay on the first shard.
@@ -146,16 +162,32 @@ their serial JUnit reports to
 `bun scripts/ci-unit-timings.ts <serial-junit.xml> ... > scripts/ci-unit-timings.json`.
 Multiple observations use the median per file. Timing changes select full validation.
 
-Changes to the CI unit execution inputs, CI test entry, test runner, unit packing,
-timing or comparison executor require **twenty serial/parallel pairs on every unit
-shard** before Delivery passes. The order alternates between serial first and
-parallel first. Each pair uses the same selected files and existing retry policy;
-first-attempt JUnit must retain every case and skip, with zero new parallel
-failures even if retry recovers them. Normal PRs execute the unit lane once.
-Comparison jobs have a separate 120-minute allowance; individual test deadlines
-and the normal 20-minute job limit are unchanged. `unit-evidence-*` retains JUnit,
-command logs, case/file inventories and elapsed times; the job summary records the
-twenty completed pairs. Retry-once verdicts remain required; `flaky-tests-*` accounting evidence is informational.
+Every shard executes its ordinary selection once, including when scheduling
+changes. Changes to CI unit execution inputs, the test entry/runner, packing,
+timings or comparison executor additionally require **twenty serial/parallel
+pairs once on shard 1**, over the selected repaired logic boundaries named in
+`unitBoundarySuites` in `scripts/ci-unit-comparison.ts`. These cover checker
+process/time, Chrome pinning, file-deadline aliases, quiet admission and budget
+wrappers, Chat completion, service registry isolation, usage timestamps, finite
+input and Board/capture fixture ownership. Full-selection config edits cannot
+expand that list into the entire unit pool. Native sanity/browser cases retain
+their ordinary lanes and separate pressure evidence.
+
+Pair order alternates; each mode uses identical files and the existing retry
+policy. First-attempt JUnit retains every case and skip, rejecting new parallel
+failures even if retry recovers them. Ordinary and comparison verdicts are both
+required. `unit-evidence-*` retains JUnit, logs, inventories and elapsed times;
+the comparison summary reports wall seconds and runner minutes for its one
+runner, excluding setup and other lanes. The default job allowance remains
+20 minutes and individual test deadlines are unchanged.
+
+Exhaustive twenty-pair comparison of every unit shard is available only through
+Actions → CI → Run workflow → `unit_stress`. It retains the separate 120-minute
+allowance for that explicit manual dispatch; it is outside blocking PR feedback.
+Do not restore exhaustive repetition to the PR path when it misses the documented
+eight-minute median-feedback target. Measure scoped wall and runner time before
+another full run; a local measurement is not hosted feedback evidence.
+Retry-once verdicts remain required; `flaky-tests-*` accounting is informational.
 
 ## Scope and scheduling
 
@@ -706,7 +738,8 @@ fixtures. Test commands, selection, concurrency and retry admission are unchange
 Timed World invocations select one known case per process; the final invocation
 also owns unknown cases, so neither a long file nor stale timings hide coverage.
 The scheduling comparison projects this failure wrapper away, while changes to
-commands, arguments or parallelism still require all twenty serial/parallel pairs.
+commands, arguments or parallelism still require all twenty serial/parallel
+pairs over the affected deterministic boundaries.
 
 Browser cases share one Chrome and each owns an isolated context. World summaries
 retain setup, context/Chrome, load, scene and teardown phases; the shared browser
@@ -720,3 +753,27 @@ an isolated real-clock child, and two opt-in live core checks without a held-sen
 signal. Browser allowances are zero. The allowance may only shrink. Task-turn
 condition checks are distinct from fixed dwells; native core I/O without a fixture
 notification yields to the event loop and rechecks the actual condition.
+
+### Native frame budgets
+
+The World latency trend workflow also runs `bun run test:performance` on its
+ConcurrentContexts runner. This separate lane retains all four Town frame-budget
+cases and their original thresholds. It uses Ubuntu 24.04, pinned Bun, the reviewed Chrome pin, SwiftShader,
+serial case execution and three quiet runs; every run must pass. Busy admission
+fails before measurement, and a failed budget is neither retried nor averaged away.
+The quiet check uses only the workload's allowed Linux CPUs and rejects missing,
+changing or invalid telemetry. Host-wide idle cannot admit a saturated affinity
+set. Admission also verifies unlimited CPU bandwidth at every visible cgroup v2
+ancestor; finite shared quotas and hidden or unsupported hierarchies refuse
+measurement even when per-CPU counters appear idle. Ordinary discovery excludes
+these suites for every selector form; the dedicated runner's admitted selection
+crosses both wrappers and executes every case, preserving a failing verdict.
+The ordinary World shards keep functional and bounded-work acceptance. The lane
+adds no job and preserves the workflow's existing advisory status.
+
+Functional ProductionContexts and ConcurrentContexts cases retain the production transport, real native
+input, all assertions and the 5,000 ms RPC deadline, with exactly 16 ordered key
+pairs per phase. This finite workload awaits delivery instead of producing more
+keys as a slow phase takes longer. Latency/tracing runs retain the original
+independent 75 ms schedule; latency CI now requires quiet admission rather than
+measuring after a busy-host warning.

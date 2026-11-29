@@ -11,6 +11,7 @@ import {
   assertWorldBrowserInventory,
   selectWorldBrowserShard,
   worldBrowserSuites,
+  worldPerformanceSuites,
   worldBrowserCasePlan,
 } from "./world-browser-suites";
 import timings from "./world-browser-timings.json";
@@ -24,7 +25,16 @@ import {
 
 // Named suites narrow the shard, or select whole files without --shard.
 const allArgs = process.argv.slice(2);
-const named = allArgs.filter((arg) => worldBrowserSuites.includes(arg));
+const named = allArgs.filter((arg) =>
+  [...worldBrowserSuites, ...worldPerformanceSuites].includes(arg),
+);
+if (
+  named.some((file) => worldPerformanceSuites.includes(file)) &&
+  process.env.HERDR_TEST_PERFORMANCE_ADMITTED !== "1"
+)
+  throw new Error(
+    "Native budgets require quiet admission through bun run test:performance",
+  );
 const args = allArgs.filter((arg) => !named.includes(arg));
 const shardArg = args.find((arg) => arg.startsWith("--shard="));
 const shard = shardArg?.slice("--shard=".length);
@@ -38,7 +48,11 @@ if (
 }
 const shardFiles = selectWorldBrowserShard(shard);
 const files = named.length
-  ? named.filter((file) => shardFiles.includes(file))
+  ? named.filter(
+      (file) =>
+        shardFiles.includes(file) ||
+        (!shard && worldPerformanceSuites.includes(file)),
+    )
   : shardFiles;
 const testArgs = args.filter((arg) => arg !== shardArg);
 await assertWorldBrowserInventory();

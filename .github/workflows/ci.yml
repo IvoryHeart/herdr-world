@@ -13,6 +13,10 @@ on:
     # GITHUB_TOKEN do not start other workflows automatically.
     workflow_dispatch:
         inputs:
+            unit_stress:
+                description: Run twenty full-pool serial/parallel comparisons (expensive, manual only)
+                type: boolean
+                default: false
             browser_diagnostics:
                 description: Compare browser lifecycle on the baseline and dispatched revision
                 type: boolean
@@ -174,6 +178,13 @@ jobs:
                   fi
                   echo "::error::Run $HELD_RUN is this head's latest result and it is red. A title, description or label change retests nothing: re-run that run's failed jobs, then this run's failed jobs, or push a commit."
                   exit 1
+            - name: Check merge history and source size before fan-out
+              if: steps.scope.outputs.mode != 'reuse' && steps.scope.outputs.mode != 'hold'
+              env:
+                  HERDR_WORLD_RATCHET_TARGET: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha }}
+              run: |
+                  git merge-base "${HERDR_WORLD_RATCHET_TARGET:-origin/main}" HEAD > /dev/null
+                  bun run check:size
     static:
         name: Static checks (${{ matrix.group }})
         needs: validation-scope
@@ -186,7 +197,7 @@ jobs:
                 # Full runs carry static groups on the four unit runners.
                 group: [repository]
         env:
-            HERDR_WORLD_RATCHET_TARGET: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+            HERDR_WORLD_RATCHET_TARGET: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha }}
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -195,7 +206,7 @@ jobs:
                   fetch-depth: 0
                   # Keep history for ratchets without downloading historical blobs.
                   filter: blob:none
-                  # Match the immutable event base even if the PR merge ref advances.
+                  # Ratchets use this immutable merge's actual integration parent.
                   ref: ${{ github.sha }}
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
               with:
@@ -214,8 +225,8 @@ jobs:
         needs: validation-scope
         if: needs.validation-scope.outputs.mode != 'reuse' && needs.validation-scope.outputs.mode != 'hold' && needs.validation-scope.outputs.mode != 'docs'
         runs-on: ubuntu-latest
-        # Scheduling changes require twenty paired serial/parallel controls.
-        timeout-minutes: ${{ needs.validation-scope.outputs.unit_comparison == 'true' && 120 || 20 }}
+        # Full-pool stress is opt-in manual work, outside blocking PR feedback.
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.unit_stress && 120 || 20 }}
         env:
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
             HERDR_TEST_PARALLEL: "4"
@@ -246,12 +257,15 @@ jobs:
               run: bun run build
             - name: Run affected non-browser tests
               id: units
-              if: needs.validation-scope.outputs.unit_comparison != 'true'
               run: bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4
             - name: Require twenty serial and parallel unit comparisons
               id: comparison
-              if: needs.validation-scope.outputs.unit_comparison == 'true'
-              run: bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4
+              if: needs.validation-scope.outputs.unit_comparison == 'true' && matrix.shard == 1 && !(github.event_name == 'workflow_dispatch' && inputs.unit_stress)
+              run: bun scripts/ci-unit-comparison.ts run boundaries
+            - name: Run exhaustive manual unit stress
+              id: stress
+              if: github.event_name == 'workflow_dispatch' && inputs.unit_stress
+              run: bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4 --exhaustive
             - name: Fetch history for static ratchets
               if: ${{ !cancelled() && matrix.group != '' }}
               run: git fetch --filter=blob:none --unshallow origin
@@ -259,7 +273,7 @@ jobs:
               id: static
               if: ${{ !cancelled() && matrix.group != '' }}
               env:
-                  HERDR_WORLD_RATCHET_TARGET: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+                  HERDR_WORLD_RATCHET_TARGET: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha }}
               run: bun run check:static --static-group=${{ matrix.group }}
             - name: Upload static check logs
               if: always() && matrix.group != ''
@@ -306,7 +320,7 @@ jobs:
             - name: Record independent lane results
               if: always()
               env:
-                  UNIT_RESULT: ${{ steps.units.outcome == 'skipped' && steps.comparison.outcome || steps.units.outcome }}
+                  UNIT_RESULT: ${{ (steps.units.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.stress.outcome == 'failure') && 'failure' || (steps.units.outcome == 'cancelled' || steps.comparison.outcome == 'cancelled' || steps.stress.outcome == 'cancelled') && 'cancelled' || steps.units.outcome }}
                   STATIC_RESULT: ${{ steps.static.outcome || 'skipped' }}
                   SECURITY_RESULT: ${{ steps.security.outcome || 'skipped' }}
                   WEB_RESULT: ${{ steps.web.outcome || 'skipped' }}
@@ -364,6 +378,9 @@ jobs:
 
     delivery:
         name: Delivery checks
+        # GitHub waits for every current-run dependency (including reusable
+        # matrix children) before evaluating always(). The parent CI run stays
+        # active until Delivery exits; its timing snapshot cannot own a verdict.
         needs: [validation-scope, static, unit-tests, world-browser, behavioral]
         env:
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
@@ -466,6 +483,7 @@ jobs:
               run: bun scripts/ci-delivery-result.ts
             - name: Report run timings
               if: always()
+              continue-on-error: true
               env:
                   GH_TOKEN: ${{ github.token }}
               run: bun scripts/ci-run-timing.ts

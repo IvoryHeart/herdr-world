@@ -384,12 +384,16 @@ function request(cwd: string, args: string[]): PrivacyRequest {
   if (args[0] === "--event" && args.length === 2) {
     const event = JSON.parse(readFileSync(args[1], "utf8"));
     const dependabot = isDependabotPullRequest(event);
-    if (event.pull_request)
+    if (event.pull_request) {
+      // Queued events can name an old base after the candidate syncs main.
+      // Published main history is not introduced by this PR.
+      const base = exactSha(event.pull_request.base?.sha);
+      const main = mainBaseline(cwd);
       return {
         dependabot,
         ranges: [
           [
-            exactSha(event.pull_request.base?.sha),
+            [base, ...(main ? [main] : [])],
             exactSha(event.pull_request.head?.sha),
           ],
         ],
@@ -406,6 +410,7 @@ function request(cwd: string, args: string[]): PrivacyRequest {
           ),
         ],
       };
+    }
     const after = exactSha(event.after);
     const before = exactSha(event.before);
     return {

@@ -102,8 +102,8 @@ acceptance cover the ordering/recovery boundaries more directly than an abstract
 model of GitHub/npm/Homebrew. Hosted token, native service and RC behavior remains
 platform acceptance. No local test claims to execute publication or owner merges.
 
-Full Board acceptance journeys acquire the common launcher's existing exclusive
-Chrome lease. Concurrent rendering crossed the unchanged 30s fixture deadline,
-while isolated journeys passed; serialize that intensive workload without changing
-its case, scenario sequence, negative checks or time bounds. Targeted controls
-retain ordinary context admission.
+The initial full Board journeys reserved the common launcher's exclusive Chrome
+lease after concurrent rendering crossed the unchanged fixture deadline. The
+merged flaky-test recovery now separates independent scenarios into short cases
+through the shared Board fixture and managed Chrome launcher. Retain its scenario,
+viewport, assertion and deadline coverage rather than restoring the long case.
