@@ -318,6 +318,48 @@ test("CI uses the immutable stacked base and still refuses growth by its child",
   });
 });
 
+test("a stacked child inherits only the main growth it actually merged", () => {
+  withRatchetRepo(({ root, git, policy, run }) => {
+    git("checkout", "-qb", "stack");
+    writeFileSync(join(root, "stack.md"), "stack base\n");
+    git("add", ".");
+    git("commit", "-qm", "stack base");
+    const base = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    writeFileSync(join(root, "inherited.ts"), "// inherited\n".repeat(1007));
+    git("add", ".");
+    git("commit", "-qm", "published main growth");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-qb", "topic", base);
+    writeFileSync(join(root, "inherited.ts"), "// inherited\n".repeat(1007));
+    git("add", "inherited.ts");
+    expect(run(base).status).toBe(1); // Main has not been merged yet.
+    git("rm", "-q", "--cached", "inherited.ts");
+    rmSync(join(root, "inherited.ts"));
+    git("merge", "-q", "--no-ff", "--no-edit", "main");
+    expect(run(base).status).toBe(0);
+    // Advancing main after the merge cannot grant this child more room.
+    git("checkout", "-q", "main");
+    writeFileSync(join(root, "inherited.ts"), "// inherited\n".repeat(1009));
+    git("commit", "-qam", "later main grows again");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-q", "topic");
+    writeFileSync(join(root, "inherited.ts"), "// inherited\n".repeat(1008));
+    const growth = run(base);
+    expect(growth.status).toBe(1);
+    expect(growth.stderr).toContain("inherited.ts has 1008 lines");
+    writeFileSync(join(root, "inherited.ts"), "// inherited\n".repeat(1007));
+    const topic = git("rev-parse", "HEAD");
+    git("checkout", "-q", "stack");
+    git("merge", "-q", "--no-ff", "--no-edit", topic);
+    expect(run(base).status).toBe(0);
+    policy(1101);
+    const raised = run(base);
+    expect(raised.status).toBe(1);
+    expect(raised.stderr).toContain("raised from 1100 to 1101");
+  });
+});
+
 test("an explicit main baseline checks a stale stack, including CI's actual merge commit", () => {
   withRatchetRepo(({ root, git, policy, run }) => {
     git("checkout", "-qb", "stack");

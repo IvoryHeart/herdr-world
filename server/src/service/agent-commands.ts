@@ -1,3 +1,4 @@
+import { createWorldCliService } from "../world/world-cli-service";
 import { coreAgentWrites } from "../herdr-core/agent-writes";
 import { resolveCoreExecutable } from "../herdr-core/host";
 import { productionAdapterDescriptors } from "../adapters/registry";
@@ -9,7 +10,7 @@ import { createAgentCommands } from "../world/agent-commands";
 import type { WorldSnapshotResult } from "../world/snapshot";
 
 /** Adapt each exact runtime lease once; World owns targeting and publication. */
-export function composeAgentCommands(deps: {
+function composeAgentCommands(deps: {
   connections(): Pick<
     ConnectionManager<LegacyConnectionRuntime>,
     "has" | "readyRuntimeLease"
@@ -60,5 +61,25 @@ export function composeAgentCommands(deps: {
       const lease = connections.readyRuntimeLease(id);
       return lease && { ...lease, operations: lease.runtime.operations };
     },
+  });
+}
+
+/** Keep runtime agent composition at the service boundary, beside its adapters. */
+export function composeAgentWorldCli(
+  core: () => CoreRpcServices,
+  deps: Omit<
+    Parameters<typeof createWorldCliService>[0],
+    "agents" | "connections"
+  > & {
+    connections(): ConnectionManager<LegacyConnectionRuntime>;
+  },
+) {
+  return createWorldCliService({
+    ...deps,
+    agents: composeAgentCommands({
+      connections: deps.connections,
+      core,
+      snapshots: deps.snapshots,
+    }),
   });
 }

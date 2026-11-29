@@ -1,4 +1,4 @@
-import { composeAgentCommands } from "./agent-commands";
+import { composeAgentWorldCli } from "./agent-commands";
 import { composeBoardData } from "./board-element-sources";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
@@ -79,7 +79,6 @@ import { createRevisionPublisher } from "../world/revision-publisher";
 import { startSettingsFocus } from "../world/focus";
 import { profileRuntimeConfig } from "./profile-runtime-config";
 import { WorldSnapshotService } from "../world/snapshot";
-import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
@@ -260,12 +259,7 @@ async function compose(
     alertConnectionId: () => ownerAlert(),
     ledger: () => storage.ledger(),
   });
-  const worldCli = createWorldCliService({
-    agents: composeAgentCommands({
-      connections: () => connectionManager,
-      core: () => coreRpc,
-      snapshots: () => worldSnapshots,
-    }),
+  const worldCli = composeAgentWorldCli(() => coreRpc, {
     elements: boardElements,
     peers: askPeers.peers,
     homeName: askPeers.homeName,

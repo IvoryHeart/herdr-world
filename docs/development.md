@@ -463,7 +463,9 @@ check before opening the PR.
 CI's file-size ratchet uses the immutable PR base for both the proposed merge
 and its limits, including stacked PRs. Locally, pass the stack's base explicitly:
 `bun run check:size origin/<base branch>`. To compare a stack against main's
-limits, use `bun run check:size origin/main origin/<base branch>`.
+limits, use `bun run check:size origin/main origin/<base branch>`. A child that
+merges main inherits source sizes from the main commit it actually merged; later
+unmerged main growth grants no headroom. Exception limits still use the pinned PR base.
 
 The runner creates HOME and every XDG directory before launching Bun (a preload
 cannot change Bun's cached home), removes inherited runtime/account settings and
