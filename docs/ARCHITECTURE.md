@@ -65,7 +65,7 @@ flowchart TB
   coreHost --> coreOps
   coreHost --> coreWatch
   coreHost -->|files| hostFiles
-  coreOps -->|"core rooms, plus view layout and marks"| sqlite
+  coreOps -->|"folder rooms, plus view layout and marks"| sqlite
   coreOps -->|"fenced: connection, generation, occupant"| coreMirror
   coreWatch --> coreMirror
   coreMirror <--> coreTransport
@@ -95,9 +95,12 @@ Ownership:
   and persists workspaces, tabs, panes, their names and order in its own
   session. World reads them over Herdr RPC and writes changes through it
   (`workspace.create`, `tab.rename`, `workspace.close`, `tab.move` and the
-  like), keeping no copy, so the two can't diverge. herdr-core has only
-  terminals and labels, so World owns core rooms in SQLite (`core_topology`),
-  never in a core document or an app's layout.
+  like), keeping no copy, so the two can't diverge. On herdr-core, rooms are
+  the Herdr app's shared `herdr-app` document, read with `doc.get`
+  (`herdr-core/app-layout.ts`), then working folders; World does not yet write
+  that document, so room edits and moves on core are refused with a reason.
+  SQLite (`core_topology`) keeps only the folders and checkouts of folder rooms
+  World made, so they show while empty.
 - **World's view layout is in SQLite for both runtimes.** Town room spots
   (Board's `room_pins`) and Board pins are Board tables
   (`storage/world-board.ts`); Desk marks, watchlist and completion seen are in

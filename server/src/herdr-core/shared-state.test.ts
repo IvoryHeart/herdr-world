@@ -267,12 +267,29 @@ type Split = "recorded" | 1 | "random";
  * when World sends its call, everything else when the test says, chunked
  * as recorded, byte by byte (UTF-8 and frame headers split) or at random.
  */
+/**
+ * The recorded client never read a document, so its call IDs pair with the
+ * recorded replies only if World doesn't either: the hello stops offering
+ * `doc.get` (same length, so every recorded offset holds), as an older core.
+ */
+function withoutDocReads(bytes: Uint8Array) {
+  const hello = bytes.indexOf(0x0a);
+  const line = new TextDecoder().decode(bytes.subarray(0, hello));
+  const offered = '"doc.get",';
+  if (!line.includes(offered)) return bytes;
+  const out = new Uint8Array(bytes);
+  out.set(
+    new TextEncoder().encode(line.replace(offered, " ".repeat(offered.length))),
+  );
+  return out;
+}
+
 async function replayShared(split: Split) {
   const connection = recording.connections[0]!;
   const chunks = connection.inbound.map(
     (b) => new Uint8Array(Buffer.from(b, "base64")),
   );
-  const bytes = new Uint8Array(Buffer.concat(chunks));
+  const bytes = withoutDocReads(new Uint8Array(Buffer.concat(chunks)));
   const frames = framesOf(bytes);
   const boundaries: number[] = [];
   let edge = 0;

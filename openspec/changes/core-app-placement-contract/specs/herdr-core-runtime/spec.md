@@ -249,6 +249,33 @@ terminal membership SHALL feed the unified World object used by every view.
 - **THEN** World refreshes instead of publishing the overtaken result
 - **AND** linked-machine or other-document events cannot substitute a layout
 
+#### Scenario: Document notification at read completion
+
+- **WHEN** a local document notification arrives after a read has published
+  but before its running promise finishes cleanup
+- **THEN** World SHALL drain the pending read on the same connection/generation
+  without requiring another event or reconnect
+- **AND** retirement or generation replacement SHALL prevent that follow-up
+  from reading or publishing through the old lease
+
+#### Scenario: Malformed known fields after a good layout
+
+- **WHEN** a later document gives a known string or list field explicit null,
+  such as `spaces: null`, instead of omitting that field
+- **THEN** World SHALL report the layout unavailable and retain the last good
+  layout for display, never replace its rooms with schema defaults
+- **AND** an omitted field MAY use its schema default; only a successful
+  null document value SHALL mean the document is absent
+
+#### Scenario: Windows working-folder fallback
+
+- **WHEN** terminals without document membership work in distinct absolute
+  Windows drive folders or UNC shares
+- **THEN** World SHALL preserve their host-native paths and distinct folder
+  rooms, regardless of the OS running World or the terminals' shared labels
+- **AND** existing saved folder rooms and app-space launch working folders
+  SHALL retain those paths
+
 ### Requirement: Cooperative app layout edits and migration
 
 World SHALL create missing requested spaces and apply explicit moves/renames

@@ -128,6 +128,12 @@
   cursor: not-allowed;
 }
 
+/* A disabled room action shows with its card, dimmed, so its reason (its
+   title) can be read: World's views otherwise hide disabled room actions. */
+.town-room-plaque-actions .town-plaque-action:disabled {
+  visibility: inherit;
+}
+
 /* A place's card: a room's or table's summary, in Town's overlay style
    (townOverlay.css). A room's card also holds Rename and Close, so one click
    on its title shows them all. */

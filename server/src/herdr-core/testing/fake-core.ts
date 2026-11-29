@@ -118,6 +118,13 @@ export class FakeCore {
   private readonly terminals = new Map<string, FakeTerminal>();
   private readonly connections = new Set<FakeConnection>();
   private readonly subscribers: Subscriber[] = [];
+  /** Core's documents (`doc.get`): value and version, as core's doc store. */
+  private readonly documents = new Map<
+    string,
+    { value: unknown; version: number }
+  >();
+  /** Held `doc.get` replies, sent on release (races with doc events). */
+  private docHold: Array<() => void> | null = null;
   /** Keys each terminal received from viewers, for assertions. */
   readonly typed = new Map<string, string>();
   private readonly decoders = new Map<string, TextDecoder>();
@@ -358,7 +365,8 @@ export class FakeCore {
         pid: 50_000 + this.nextTerminal,
         name: "sh",
         argv: ["/bin/sh"],
-        cwd: "/tmp/example",
+        // A fresh shell is where it started.
+        cwd: fields.cwd ?? "/tmp/example",
       },
       ...fields,
     };
@@ -582,6 +590,63 @@ export class FakeCore {
         child.parent === address
       )
         this.finish(child.address, "killed");
+  }
+
+  /**
+   * Another client (the Herdr app) saves a document: the version moves on
+   * and every subscriber gets a local `doc` event, as core's doc.set does.
+   * `undefined` deletes it (an absent document reads as null, version 0).
+   */
+  setDocument(name: string, value: unknown): number {
+    const before = this.documents.get(name)?.version ?? 0;
+    if (value === undefined) this.documents.delete(name);
+    else
+      this.documents.set(name, {
+        value: structuredClone(value),
+        version: before + 1,
+      });
+    const version = value === undefined ? 0 : before + 1;
+    this.emitDoc(name, version);
+    return version;
+  }
+
+  /** A `doc` event alone: a linked machine's (`machine`) or a stray one. */
+  emitDoc(name: string, version: number, machine?: string) {
+    this.seq += 1;
+    const line = this.line("event", {
+      seq: this.seq,
+      type: "doc",
+      ...(machine ? { machine } : {}),
+      data: { name, version, ...(machine ? { machine } : {}) },
+    });
+    for (const sub of this.subscribers)
+      if (!this.enqueueLines(sub, line))
+        this.enqueue(sub, this.line("missed", this.snapshot()));
+  }
+
+  /** Changes a document with no event, as if its event was lost. */
+  setDocumentQuietly(name: string, value: unknown): void {
+    const before = this.documents.get(name)?.version ?? 0;
+    this.documents.set(name, {
+      value: structuredClone(value),
+      version: before + 1,
+    });
+  }
+
+  /** Sends every subscriber a recovery cut (`missed`) of the current state. */
+  cutNow(): void {
+    for (const sub of this.subscribers)
+      this.enqueue(sub, this.line("missed", this.snapshot()));
+  }
+
+  /** Holds `doc.get` replies until the returned release runs. */
+  holdDocReads(): () => void {
+    const held: Array<() => void> = [];
+    this.docHold = held;
+    return () => {
+      if (this.docHold === held) this.docHold = null;
+      for (const send of held.splice(0)) send();
+    };
   }
 
   /** Loses events silently, as core does when a `missed` exceeds 4 MiB. */
@@ -972,6 +1037,7 @@ export class FakeCore {
         "events.subscribe",
         "terminal.send",
         "terminal.keys",
+        "doc.get",
       ].filter(
         (method) =>
           !this.withoutMethods.has(method) &&
@@ -1069,6 +1135,21 @@ export class FakeCore {
           this.options.heartbeatMs ?? 15_000,
         );
         return reply({ ...snapshot, channel });
+      }
+      case "doc.get": {
+        const name = request.params?.name;
+        if (typeof name !== "string" || !name)
+          return error(-32602, "invalid_params", "invalid_params");
+        // Read now, as core does; a held reply only arrives late.
+        const doc = this.documents.get(name);
+        const result = doc
+          ? { value: structuredClone(doc.value), version: doc.version }
+          : { value: null, version: 0 };
+        if (this.docHold) {
+          this.docHold.push(() => reply(result));
+          return;
+        }
+        return reply(result);
       }
       case "terminal.list":
         return reply({

@@ -30,7 +30,7 @@ import "./CreateWorkspaceDialog.css";
 
 /**
  * New room (a Herdr workspace) on a chosen host. Every host of `worldHosts`
- * can take one: a herdr-core host gets a room of World's layout there. The
+ * can take one: a herdr-core host gets the room of the chosen folder. The
  * folder starts at the host's most recent one (else home): its other recent
  * folders are one tap away, the folders inside it a list to browse, and a
  * typed path completes with Tab (#1006).

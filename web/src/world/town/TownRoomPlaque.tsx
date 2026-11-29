@@ -319,7 +319,11 @@ export function TownRoomPlaque({
             className="world-room-overlay-action world-room-overlay-action-rename town-plaque-action"
             type="button"
             aria-label={`Rename room ${label}`}
-            title={actions.roomViewOnly?.(room.key) ?? `Rename ${label}`}
+            title={
+              (actions.canRenameRoom(room.key)
+                ? null
+                : actions.roomViewOnly?.(room.key)) ?? `Rename ${label}`
+            }
             disabled={!actions.canRenameRoom(room.key)}
             onClick={() => actions.onRenameRoom(room.key)}
           >
@@ -340,7 +344,11 @@ export function TownRoomPlaque({
             className="world-room-overlay-action world-room-overlay-action-danger town-plaque-action"
             type="button"
             aria-label={`Close room ${label}`}
-            title={actions.roomViewOnly?.(room.key) ?? `Close ${label}`}
+            title={
+              (actions.canCloseRoom(room.key)
+                ? null
+                : actions.roomViewOnly?.(room.key)) ?? `Close ${label}`
+            }
             disabled={!actions.canCloseRoom(room.key)}
             onClick={() => actions.onCloseRoom(room.key)}
           >

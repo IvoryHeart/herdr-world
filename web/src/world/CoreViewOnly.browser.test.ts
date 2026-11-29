@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
 import { CoreMirror } from "../../../server/src/herdr-core/mirror";
 import {
   CoreFirstSight,
@@ -43,16 +44,38 @@ const VIEWPORTS = [
 
 /** The fixture core's agents, through the production provider's read model. */
 async function coreSnapshot() {
-  const placed = (tab: string, where: string) => ({
-    "herdr.space": "fx-web",
-    "herdr.tab": tab,
-    where,
-  });
+  const TABS: Record<string, string[]> = {
+    "fx-review": ["t1", "t2"],
+    "fx-research": ["t3"],
+  };
+  // Herdr's shared app layout places the agents; labels never do.
+  const layout = parseAppLayout(
+    {
+      spaces: [
+        {
+          id: "fx-web",
+          name: "web",
+          tabs: Object.entries(TABS).map(([id, terminals]) => ({
+            id,
+            name: id.replace(/^fx-/, ""),
+            root: {
+              type: "row",
+              children: terminals.map((terminal) => ({
+                type: "block",
+                content: { terminal },
+              })),
+            },
+          })),
+        },
+      ],
+    },
+    1,
+  );
   const terminals = [
     {
       address: "t1",
       name: "reviewer",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["claude"],
       // A live local program: the read model names it as the recipient.
       pid: 4101,
@@ -68,7 +91,7 @@ async function coreSnapshot() {
     {
       address: "t2",
       name: "builder",
-      labels: placed("fx-review", "web / review"),
+      labels: {},
       argv: ["codex"],
       state: "live",
       turn: 0,
@@ -77,7 +100,7 @@ async function coreSnapshot() {
     {
       address: "t3",
       name: "scout",
-      labels: placed("fx-research", "web / research"),
+      labels: {},
       argv: ["gemini"],
       state: "live",
       turn: 0,
@@ -108,6 +131,7 @@ async function coreSnapshot() {
       coreName: () => "fixture-host",
       coreId: () => "c0ffee",
       firstSight: sight,
+      app: () => (layout.kind === "present" ? layout.layout : null),
     }),
   };
   const none = {

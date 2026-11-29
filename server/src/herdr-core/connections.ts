@@ -138,13 +138,13 @@ export function createCoreConnections(args: {
         foregroundGroups: args.foregroundGroups,
         firstSight,
         attention,
-        onAlerts: (alerts, terminals, coreName) => {
+        onAlerts: (alerts, terminals, coreName, app) => {
           const service = args.profiles();
           const connections = [
             ...(service.list?.() ?? []),
             ...service.coreList(),
           ];
-          for (const event of coreTaskEvents(alerts, terminals, coreName))
+          for (const event of coreTaskEvents(alerts, terminals, coreName, app))
             args.push?.(
               connectionTaskPush(
                 event,
