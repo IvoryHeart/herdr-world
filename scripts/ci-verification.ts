@@ -20,6 +20,7 @@ import {
 import { publishVerificationEvidence } from "./verification-publication";
 import execution from "../tools/quint/execution.json";
 import limits from "../tools/quint/model-resources.json";
+import { prepareModelInputs } from "./ci-model-inputs";
 
 export const CI_VERIFICATION_SHARDS = verificationJobs.length;
 export function verificationShard(index: number): string[] {
@@ -49,6 +50,7 @@ export function selectVerificationShards(
   attempt: number,
 ): Shard[] {
   const latest = new Map<number, Shard>();
+  const seen = new Set<string>();
   for (const shard of shards) {
     verificationShard(shard.index);
     assert(
@@ -60,8 +62,10 @@ export function selectVerificationShards(
         shard.attempt <= attempt,
       "Foreign or invalid shard evidence",
     );
+    const identity = `${shard.index}:${shard.attempt}`;
+    assert(!seen.has(identity), "Duplicate shard evidence");
+    seen.add(identity);
     const prior = latest.get(shard.index);
-    assert(prior?.attempt !== shard.attempt, "Duplicate shard evidence");
     if (!prior || prior.attempt < shard.attempt) latest.set(shard.index, shard);
   }
   assert.equal(
@@ -99,6 +103,7 @@ export async function runVerificationShard(
   root: string,
   index: number,
   signal: AbortSignal,
+  key?: { hash: string },
 ) {
   const models = verificationShard(index);
   const job = verificationJob(index);
@@ -117,8 +122,10 @@ export async function runVerificationShard(
     run: process.env.GITHUB_RUN_ID || "local",
     complete: false,
     records: [],
-    hash: (await (await import("./ci-model-cache")).modelCacheKey(root, index))
-      .hash,
+    hash: (
+      key ??
+      (await (await import("./ci-model-cache")).modelCacheKey(root, index))
+    ).hash,
   };
   const manifest = resolve(output, "manifest.json");
   await writeFile(manifest, JSON.stringify(shard));
@@ -222,9 +229,19 @@ export async function aggregateCIShards(
   }> = [];
   const accounting: unknown[] = [];
   const identity = await source(root, signal);
+  const reusedInputs = selected.some((shard) => shard.reuse)
+    ? prepareModelInputs(
+        root,
+        identity.inputs.map((input) => input.path),
+      )
+    : undefined;
   for (const shard of selected) {
     const reused = shard.reuse
-      ? await (await import("./ci-model-cache")).readReusedBundle(root, shard)
+      ? await (await import("./ci-model-cache")).readReusedBundle(
+          root,
+          shard,
+          reusedInputs,
+        )
       : undefined;
     const path = artifacts.find((entry) => entry.shard === shard)!.path;
     const resource = resourceRecords.filter(

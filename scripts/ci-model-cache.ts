@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { readVerificationResources } from "./verification-resources";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { modelInputs } from "./ci-model-inputs";
+import { prepareModelInputs } from "./ci-model-inputs";
 import { fingerprintInputs } from "./verification-evidence";
 import {
   verificationJobs,
@@ -143,6 +143,11 @@ export function validateModelBundle(
 }
 
 export async function modelCacheKey(root: string, index: number) {
+  return prepareModelCacheKeys(root)(index);
+}
+
+/** Explicit command lifetime: never cache mutable checkout or tool state globally. */
+export function prepareModelCacheKeys(root: string) {
   // These actual identities are checked after pinned setup and enter every key.
   const node = Bun.spawnSync(["node", "--version"]);
   const java = Bun.spawnSync(["java", "-version"]);
@@ -155,18 +160,30 @@ export async function modelCacheKey(root: string, index: number) {
     node: node.stdout.toString().trim(),
     java: java.stderr.toString().trim().split("\n")[0]!,
   };
-  return keyForToolIdentity(root, index, {
+  const toolIdentity = {
     runtime,
     java: java.stderr.toString().trim(),
     platform: process.platform,
     arch: process.arch,
-  });
+  };
+  const inputs = prepareInputs(root);
+  return (index: number) =>
+    keyForToolIdentity(root, index, toolIdentity, inputs);
+}
+
+function prepareInputs(root: string) {
+  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
+    .toString()
+    .split("\0")
+    .filter(Boolean);
+  return prepareModelInputs(root, files);
 }
 
 async function keyForToolIdentity(
   root: string,
   index: number,
   toolIdentity: ModelToolIdentity,
+  selectInputs = prepareInputs(root),
 ) {
   assert(
     toolIdentity &&
@@ -191,14 +208,7 @@ async function keyForToolIdentity(
     toolIdentity.arch,
   ].join("\n");
   const job = verificationJob(index);
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
-    .toString()
-    .split("\0")
-    .filter(Boolean);
-  const inputs = await fingerprintInputs(
-    root,
-    modelInputs(root, files, job.model),
-  );
+  const inputs = await fingerprintInputs(root, selectInputs(job.model));
   const hash = createHash("sha256")
     .update(
       JSON.stringify({
@@ -218,7 +228,11 @@ async function keyForToolIdentity(
   };
 }
 
-export async function readReusedBundle(root: string, shard: Shard) {
+export async function readReusedBundle(
+  root: string,
+  shard: Shard,
+  selectInputs?: ReturnType<typeof prepareModelInputs>,
+) {
   assert(shard.reuse, "Missing reuse receipt");
   assert.equal(
     shard.reuse.origin,
@@ -231,7 +245,12 @@ export async function readReusedBundle(root: string, shard: Shard) {
   // Restore already admitted these tools against the pinned shard runtime.
   // Delivery validates that same complete identity and today's input closure;
   // it must not substitute its own unpinned (or absent) Node/Java.
-  const key = await keyForToolIdentity(root, shard.index, bundle.toolIdentity);
+  const key = await keyForToolIdentity(
+    root,
+    shard.index,
+    bundle.toolIdentity,
+    selectInputs,
+  );
   validateModelBundle(bundle, shard.index, key);
   assert.equal(shard.reuse.hash, key.hash, "Reused group key differs");
   assert.deepEqual(
@@ -242,8 +261,13 @@ export async function readReusedBundle(root: string, shard: Shard) {
   return bundle;
 }
 
-export async function modelCache(root: string, action: string, index: number) {
-  const key = await modelCacheKey(root, index);
+export async function modelCache(
+  root: string,
+  action: string,
+  index: number,
+  preparedKey?: ModelKey,
+) {
+  const key = preparedKey ?? (await modelCacheKey(root, index));
   const cachePath = resolve(root, `.agents/model-cache/${index}/bundle.json`);
   if (action === "key") {
     assert(process.env.GITHUB_OUTPUT, "Missing GITHUB_OUTPUT");

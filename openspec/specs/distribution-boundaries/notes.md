@@ -8,6 +8,18 @@
 - Installers, updates, releases, contributor delivery and the public documentation site.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
 
+For #1496, the 2026-11-29 acceptance decision allows hosted CI below seven
+minutes and waives World's local 120-second target. Unit/web targets remain
+60/90 seconds. Complete mixed delivery requires green `check:delivery` with every
+gate intact and each lane's elapsed time reported, without an aggregate delivery-time
+target for this PR. Local model-result reuse for unchanged model inputs belongs
+to #1494; modelled changes still require the full gate, and existing code limits
+stay unchanged. The shared eight-worker unit
+default and explicit overrides remain authoritative; a higher automatic
+allocation still needs native-pressure and complete mixed-delivery acceptance.
+See [CI check commands](../../../docs/ci-pipelines.md#check-commands) for evidence
+requirements. All tests, assertions, checks and deadlines remain binding.
+
 **Code:**
 
 - `web/src/testing/nativeTouch.ts`, `web/src/testing/nativeTouch.test.ts` (native touch delivery fence before fixture time advances)
@@ -21,11 +33,15 @@
 
 - `scripts/coverage.ts`
 - `scripts/coverage.test.ts`
+- `scripts/archive-changes.ts`, `scripts/archive-changes.test.ts`, `scripts/ci-workflow.test.ts`, `.github/workflows/ci.yml` (archive regression fixtures retain first-parent merge dates; combined runners fetch blob-filtered commit history before units and reuse it for static ratchets)
 - `quint/models.ts`
-- `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts` (independent model input closures and main-only evidence reuse)
+- `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`, `scripts/ci-model-cache-roundtrip.test.ts` (independent model input closures, command-scoped graph reuse and complete main-only evidence round trips)
 - `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
+- `scripts/ci-model-diagnostic.test.ts`, `.github/workflows/behavioral-verification.yml` (group-two diagnostic ownership after models, including cache-hit tool/checker setup; group one retains maintained tooling checks)
+- `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (shared pending World dispatch, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage)
 - `scripts/ci-world-tests.ts`, `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (six timed case shards with one known case per invocation and an unknown-case owner, one Chrome with three isolated contexts, complete fallback selection)
 - `scripts/testing/browser-tls.ts` (job-only generated TLS pin and bounded per-context origin tunnel for native security fixtures)
+- `web/src/world/BoardView.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
 - `scripts/testing/browser-session.ts`, `scripts/run-browser-tests.ts` (one owned Chrome, isolated context routing/lifecycle, event readiness and phase receipts)
 - `scripts/town-golden.ts`, `scripts/town-scale.ts`, `scripts/site-screenshots.ts`, `scripts/help-pictures.ts`, `scripts/film-render.ts`, `scripts/scale/run.ts`, `scripts/scale/browser.ts`, `scripts/chrome-warmup.ts`, `web/src/world/testing/chromeRendering.ts` (managed tool contexts; scale/golden repeats share an owner; smoke, warm-up and probes stay in the helper)
 - `web/src/world/testing/sharedBrowserBuild.ts`, `web/src/world/testing/assertionPhases.ts`, `web/src/world/testing/browserEvents.ts` (immutable prepared bundles with shared Vite asset imports, retained assertions and event waits)
@@ -33,13 +49,20 @@
 - `server/src/world/snapshot.ts`, `server/src/world/snapshot-deadline.ts`, `server/src/service/clock.ts`, `server/src/service/world-service.ts` (clock/scheduler ports own snapshot deadlines; the task-turn port admits native I/O independently of fixture time)
 - `scripts/check-test-waits.ts`, `scripts/test-waits-allowlist.ts`, `scripts/check-clock-ports.ts`, `scripts/clock-ports-allowlist.json`, `scripts/test-short-polls-allowlist.json`, `scripts/testing/inline-browser-scripts.ts` (browser wait prohibition and shrinking native production time counts)
 - `scripts/test-timings.ts`, `scripts/local-verification.ts` (queue-excluded lane measurements and conservative complete local model reuse)
+- `server/src/effects/recovery-matrix.test.ts`, `server/src/usage/claude-tap.test.ts`, `scripts/plugin-native.test.ts`, `scripts/install-plugin.windows.test.ts` (native fixture compiles own their temporary working directory, including Bun's intermediate executable)
 - `scripts/test-chrome.ts`, `scripts/check-delivery.ts` (local/CI Chrome pin and verification after browser lanes)
+- `.github/workflows/pages.yml`, `scripts/pages-workflow.test.ts`, `scripts/test-chrome.test.ts`, `tools/chrome/test-chrome.json` (Pages installs the shared checksum-verified browser before tests/rendering; pin changes trigger a rebuild and invalidate film media)
 - `scripts/ci-unit-schedule.ts`, `scripts/ci-unit-schedule.test.ts` (unit scheduling inputs independent of appended static/web/reporting work and step IDs)
-- `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups, exact coverage and an unknown-case complement)
+- `scripts/ci-web-tests.ts`, `scripts/ci-web-tests.test.ts` (bounded web case groups distributed across both existing runners, exact coverage and an unknown-case complement)
 - `scripts/ci-runner-results.ts`, `scripts/ci-runner-results.test.ts`, `scripts/ci-delivery-result.ts` (newest whole receipt per shard across partial reruns; independent lanes and combined-runner verdicts)
+- `scripts/ci-validation-proof.ts`, `scripts/ci-validation-proof.test.ts`, `scripts/ci-reuse-full-check.ts`, `scripts/ci-reuse-full-check.test.ts`, `scripts/ci-evidence-recovery.test.ts` (bounded complete machine records, run/attempt origins across base updates and squash-main, shared PR/main unfiltered candidate suffixes, unknown-tree failure barriers and exact-tree dispatch recovery)
+- `scripts/ci-run-history.ts`, `scripts/ci-run-history.test.ts` (bounded unfiltered newest-to-candidate and alias-to-origin traversal; later cross-branch and off-page failed verdicts, missing endpoints, gaps in immutable workflow run numbers and shifting history refuse older proof)
+- `web/src/annotations.browser.tsx`, `web/src/filePreviewNavigation.test.ts` (native layout delivery before injected terminal resize time and selection input; desktop and narrow journeys retain every deadline)
 - `scripts/ci-run-timing.ts`, `scripts/ci-run-timing.test.ts` (expanded job count and start/end offsets; advisory snapshots identify the parent that includes Delivery)
+- `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts`, `scripts/ci-verification.test.ts` (complete split-model evidence, all-attempt receipt uniqueness and canonical aggregation)
+- `quint/model-verification.ts`, `quint/model-verification.test.ts` (strict native positive exits and invariant-bearing negative controls shared with the model runner)
+- `quint/space-admission-parts.ts`, `quint/space-admission-parts.test.ts`, `quint/sensitivity.ts`, `quint/run.ts` (unfiltered local acceptance; base checks and five exhaustive host orders partitioned across three CI parts)
 - `scripts/ci-delivery-barrier.test.ts`, `scripts/ci-delivery-result.test.ts` (current-run immutable dependency/artifact barrier, fatal completed child results and non-blocking timing reports)
-- `scripts/ci-model-parts.ts`, `scripts/ci-verification.ts` (complete split-model evidence and canonical aggregation)
 - `tools/quint/model-resources.json`, `tools/quint/tlc-ci.json` (owner-approved four-CPU model-only CI envelope)
 - `scripts/features.ts`
 - `scripts/build-pages.ts`
@@ -91,7 +114,8 @@
 - `scripts/ci-workflow.test.ts` (daily/manual triggers, default-branch authority and informational reporting independent of Delivery)
 - `.github/workflows/ci.yml`, `.github/workflows/world-browser.yml` (retry summaries/artifacts and privacy inside existing jobs; cancellation on superseded heads and PR closure)
 - `.github/workflows/flaky-tests.yml` (one daily/manual default-branch issue reporter; no workflow_run or commit statuses)
-- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts` (retry opt-in and shared browser assets)
+- `scripts/ci-tests.ts`, `scripts/run-tests.ts`, `scripts/run-tests-performance.test.ts`, `scripts/run-world-tests.ts` (retry opt-in, shared browser assets and retained default/explicit unit capacity)
+- `scripts/local-unit-capacity.ts`, `scripts/check-delivery.ts`, `scripts/run-tests-performance.test.ts` (local delivery browser exclusion, shared eight-worker default and explicit overrides retained until complete mixed-delivery capacity acceptance)
 - `scripts/ci-unit-shards.ts`, `scripts/ci-unit-timings.json`, `scripts/ci-unit-timings.ts` (four timed unit partitions, build consumers and JUnit timing refresh)
 - `scripts/ci-unit-shards.test.ts`, `scripts/ci-unit-comparison.ts`, `scripts/ci-unit-comparison.test.ts`, `scripts/ci-unit-comparison-workflow.test.ts` (complete ordinary inventory, twenty required serial/parallel controls once over affected deterministic boundaries, manual-only exhaustive stress, early merge/size checks and measured comparison wall/runner time)
 - `scripts/pipeline-retry.ts`
@@ -109,7 +133,7 @@
 - `.githooks/`
 - `site/`
 
-- `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision and two native port sanity checks)
+- `scripts/verification-process.ts`, `scripts/verification-process.test.ts`, `scripts/verification-metadata.test.ts`, `scripts/verification-process.sanity.test.ts`, `scripts/testing/manual-clock.ts`, `scripts/testing/verification-process.fixture.ts` (injected time/process supervision, cold-metadata/deadline clock controls, native metadata failure/cancellation and two native port sanity checks)
 - `scripts/run-performance-tests.ts`, `scripts/run-performance-tests.test.ts`, `web/src/world/town/TownFrameBudget.browser.test.ts` (three serial quiet runs retaining native frame/raster budgets)
 - `scripts/run-tests-performance.test.ts`, `scripts/run-tests.ts`, `scripts/run-world-tests.ts`, `scripts/world-browser-suites.ts` (ordinary selector exclusions and dedicated native budget admission)
 - `scripts/wait-for-quiet.ts`, `scripts/wait-for-quiet.test.ts` (stable workload CPU affinity, visible unlimited cgroup ancestry and refusal of unverifiable capacity)

@@ -30,6 +30,10 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Group 1 already owns tooling checks. Keep the required diagnostic on
+      # group 2's shorter tail; it runs after models, within the same runner.
+      HERDR_CI_MODEL_DIAGNOSTIC: ${{ matrix.shard == 2 && (github.event_name == 'workflow_dispatch' || inputs.diagnostic-control) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -62,7 +66,7 @@ jobs:
         run: bun scripts/ci-model-groups.ts restore ${{ matrix.shard }}
       # Current-tree tooling checks always run, including complete cache hits.
       - run: bun install --frozen-lockfile
-        if: matrix.shard == 1 || steps.reuse.outputs.reused != 'true'
+        if: matrix.shard == 1 || env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
       - name: Install locked development tooling
         if: matrix.shard == 1
         run: npm ci --prefix tools/quint --ignore-scripts --no-audit --no-fund
@@ -72,19 +76,19 @@ jobs:
         run: |
           bun run verification:typecheck
           bun run verification:notices:check
-      - if: steps.reuse.outputs.reused != 'true'
+      - if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/herdr-world/verification/checker
           key: verification-checker-${{ runner.os }}-${{ hashFiles('tools/quint/checker.json') }}
       - name: Install locked development tooling and verified checker
-        if: steps.reuse.outputs.reused != 'true'
+        if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'
         run: bun run verification:setup
       - name: Run all accepted models within enforced resource limits
         if: steps.reuse.outputs.reused != 'true'
         run: bun scripts/ci-model-groups.ts run ${{ matrix.shard }}
       - name: Exercise a failing candidate and verify retained diagnostics
-        if: matrix.shard == 1 && (github.event_name == 'workflow_dispatch' || inputs.diagnostic-control)
+        if: env.HERDR_CI_MODEL_DIAGNOSTIC == 'true'
         run: bun run verification:diagnostic-control
       - name: Prepare passing model evidence for reuse
         if: steps.reuse.outputs.reused != 'true'

@@ -458,8 +458,18 @@ test.skipIf(!chrome)(
           'document.querySelector("iframe").getAttribute("aria-label")',
         ),
       ).toBe("HTML preview: page.html");
-      const frameContext = async () => {
+      const frameContext = async (expectedUrl: string) => {
+        const { result } = await cdp("Runtime.evaluate", {
+          expression: 'document.querySelector("iframe.file-preview-html")',
+        });
+        const { node } = await cdp("DOM.describeNode", {
+          objectId: result.objectId,
+        });
+        await cdp("Runtime.releaseObject", { objectId: result.objectId });
+        const frameId: string | undefined = node.frameId;
+        if (!frameId) throw new Error("HTML iframe has no frame identity");
         let context: FrameContext | undefined;
+        const observed = new Map<number, string>();
         await withBrowserDeadline(
           (async () => {
             while (!context) {
@@ -467,14 +477,13 @@ test.skipIf(!chrome)(
               const changed = () => next.resolve();
               contextEvents.addEventListener("change", changed);
               try {
-                for (const candidate of contexts.values()) {
+                const candidate = contexts.get(frameId);
+                if (candidate) {
                   const url = await evaluate("location.href", candidate).catch(
                     () => "",
                   );
-                  if (
-                    url.includes("/file/download") ||
-                    url.endsWith("/policy.html")
-                  ) {
+                  observed.set(candidate.id, url);
+                  if (url === expectedUrl) {
                     context = candidate;
                     break;
                   }
@@ -489,15 +498,22 @@ test.skipIf(!chrome)(
         ).catch(async (error) => {
           console.error(
             JSON.stringify({
+              expectedUrl,
+              frameId,
               tree: await cdp("Page.getFrameTree"),
               contexts: Array.from(contexts.entries()),
+              observed: Array.from(observed.entries()),
+              iframe: await evaluate(
+                'document.querySelector("iframe")?.outerHTML',
+              ),
             }),
           );
           throw error;
         });
         return context!;
       };
-      let context = await frameContext();
+      const url = await evaluate('document.querySelector("iframe").src');
+      let context = await frameContext(url);
       await wait(
         'document.readyState === "complete" && !!document.querySelector("h1")',
         context,
@@ -546,7 +562,6 @@ test.skipIf(!chrome)(
           context,
         ),
       ).toBe("blocked");
-      const url = await evaluate('document.querySelector("iframe").src');
       await screenshot("html-preview-desktop");
       for (const theme of ["dark", "light"]) {
         await cdp("Emulation.setDeviceMetricsOverride", {
@@ -666,12 +681,22 @@ test.skipIf(!chrome)(
       }
       await evaluate("htmlPreviewTest.show()");
       await wait('!!document.querySelector("iframe")');
+      // Finish this iframe's initial navigation before replacing its source.
+      context = await frameContext(url);
+      await wait(
+        'document.readyState === "complete" && !!document.querySelector("h1")',
+        context,
+      );
       await evaluate('document.querySelector("iframe").src="/policy.html"');
-      context = await frameContext();
+      // Both documents contain the attack markers. Wait for this navigation,
+      // so a still-live preview context cannot satisfy policy-page readiness.
+      const policyUrl = new URL("/policy.html", server.url).href;
+      context = await frameContext(policyUrl);
       await wait(
         'document.readyState === "complete" && !!document.querySelector("#top")',
         context,
       );
+      expect(await evaluate("location.href", context)).toBe(policyUrl);
       const pagesBefore = (await targets()).filter(
         (target) => target.type === "page",
       ).length;
