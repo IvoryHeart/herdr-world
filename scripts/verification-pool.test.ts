@@ -1,6 +1,34 @@
 import { expect, test } from "bun:test";
 import { runVerificationPool } from "./verification-pool";
 
+test("one worker drains a case before admitting the next and stops on failure", async () => {
+  const gate = Promise.withResolvers<void>();
+  const started: number[] = [];
+  const retired: number[] = [];
+  const pending = runVerificationPool(
+    [0, 1, 2],
+    1,
+    new AbortController().signal,
+    async (item) => {
+      expect(retired).toEqual(started);
+      started.push(item);
+      try {
+        if (item === 0) await gate.promise;
+        else throw new Error("Synthetic serial failure");
+        return item;
+      } finally {
+        retired.push(item);
+      }
+    },
+  );
+  await Promise.resolve();
+  expect(started).toEqual([0]);
+  gate.resolve();
+  await expect(pending).rejects.toThrow("Synthetic serial failure");
+  expect(started).toEqual([0, 1]);
+  expect(retired).toEqual(started);
+});
+
 test("worker resources span multiple cases, retire before success, and fail closed on cleanup", async () => {
   let opened = 0;
   let retired = 0;

@@ -277,6 +277,38 @@ test("CI compares a main PR with its event base when main advances and shrinks",
   });
 });
 
+test("CI judges a stacked PR's own growth against its immutable event base", () => {
+  withRatchetRepo(({ root, git, policy }) => {
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("checkout", "-qb", "stack");
+    policy(1150);
+    writeFileSync(join(root, "app.ts"), "// inherited\n".repeat(1150));
+    git("commit", "-qam", "inherited stack change");
+    const base = git("rev-parse", "HEAD");
+    git("checkout", "-qb", "topic");
+    writeFileSync(join(root, "topic.md"), "unrelated\n");
+    git("add", ".");
+    git("commit", "-qm", "topic change");
+    const ci = () =>
+      spawnSync(process.execPath, ["scripts/file-size-ratchet.ts"], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_BASE_REF: "stack",
+          HERDR_WORLD_RATCHET_TARGET: base,
+        },
+      });
+    expect(ci().status).toBe(0);
+    // This PR must still answer for its own source and allowance growth.
+    writeFileSync(join(root, "app.ts"), "// growth\n".repeat(1151));
+    expect(ci().stderr).toContain("app.ts has 1151 lines");
+    writeFileSync(join(root, "app.ts"), "// inherited\n".repeat(1150));
+    policy(1151);
+    expect(ci().stderr).toContain("raised from 1150 to 1151");
+  });
+});
+
 test("a stale stacked base is checked against main, including CI's actual merge commit", () => {
   withRatchetRepo(({ root, git, policy, run }) => {
     git("checkout", "-qb", "stack");

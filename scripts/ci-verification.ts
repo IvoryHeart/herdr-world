@@ -22,6 +22,7 @@ import execution from "../tools/quint/execution.json";
 import limits from "../tools/quint/resources.json";
 
 export const CI_VERIFICATION_SHARDS = 3;
+const CI_VERIFICATION_WORKERS = 1;
 export function verificationShard(index: number): string[] {
   assert(
     Number.isInteger(index) && index >= 1 && index <= CI_VERIFICATION_SHARDS,
@@ -142,7 +143,10 @@ export async function runVerificationShard(
   try {
     shard.records = await runVerificationPool(
       models,
-      execution.workers,
+      // Each CI runner has two CPUs for both JVM compilation and TLC. Two
+      // model cases contend for that quota and can time out during exploration.
+      // Keep cases serial; core's own controls still use its two-CPU pool.
+      CI_VERIFICATION_WORKERS,
       signal,
       async (model, workerSignal) => {
         const result = await runVerificationProcess(
@@ -326,7 +330,7 @@ export async function aggregateCIShards(
     root,
     records,
     verificationModels,
-    execution.workers * CI_VERIFICATION_SHARDS,
+    CI_VERIFICATION_WORKERS * CI_VERIFICATION_SHARDS,
   );
   const output = resolve(runs, `ci-aggregate-${randomUUID()}/manifest.json`);
   await mkdir(resolve(output, ".."), { recursive: true });

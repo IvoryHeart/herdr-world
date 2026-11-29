@@ -187,6 +187,7 @@ test("distributed acceptance requires every model, current source/tools and ever
       ),
     );
     expect(complete.complete).toBe(true);
+    expect(complete.scope.workers).toBe(3);
     expect(
       complete.results.map((r: { name: string }) => r.name).sort(),
     ).toEqual([...verificationModels].sort());

@@ -164,7 +164,11 @@ browser suites and behavioral verification run in CI. The explicit local
 
 CI partitions all accepted models across three runners by measured work
 (`scripts/verification-timings.json`), retaining the same model inventory and bounds. Every model still runs
-its maintained bounds, replay and sensitivity checks. Partial `ci-shard` artifacts
+its maintained bounds, replay and sensitivity checks. Each runner executes model
+cases serially so JVM compilation and TLC share its two CPUs without competing
+with another case. The dedicated core case retains its internal two-worker
+control pool. Local canonical execution retains its CPU-capped case pool.
+Model deadlines and the enforced CPU and memory limits remain unchanged. Partial `ci-shard` artifacts
 are not canonical evidence. The final aggregate requires all groups and every
 model exactly once, current source/revision and matching tool identities, plus
 successful enforced accounting for each group. On a rerun it selects each newest

@@ -257,15 +257,16 @@ success from all applicable leaves. No crew automation or branch protection is
 changed. Actual elapsed CI times come from workflow runs, rather than from a
 claimed bound on shared hosted runners.
 
-The size ratchet evaluates the proposed merge into the target against main's
-ratchet policy. A branch behind main inherits main's lowered ceilings, while a
+The size ratchet evaluates the proposed merge into the target against that PR's
+base ratchet policy. A branch behind main inherits main's lowered ceilings, while a
 branch that restores a ceiling fails. Conflicts fail the check. Tracked working
 edits are included through a temporary index; HEAD and staged contents stay intact.
-Refresh main before pushing to update the proposed merge input. For stacked PRs,
-`bun run check:size origin/main <target-ref>` or
-`HERDR_WORLD_RATCHET_TARGET=<target-ref>` selects the actual target independently
-of the main policy baseline. CI passes the event's exact base SHA, so a merge into
-a stale stack is checked as that merge, rather than silently integrating main.
+Refresh the base before pushing to update the proposed merge input. For stacked PRs,
+`bun run check:size <target-ref>` or
+`HERDR_WORLD_RATCHET_TARGET=<target-ref>` selects that parent as both the policy
+baseline and merge target; inherited changes remain the parent PR's responsibility.
+An explicit second ref can select a different merge target. CI passes the event's
+exact base SHA for both main and stacked PRs, so a queued run retains its base.
 Draft PR descriptions should pass `check:pr-body` before creation, using the same
 policy functions as Validation scope.
 Pre-push also checks those policies against the complete PR diff and the existing
