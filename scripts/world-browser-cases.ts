@@ -157,35 +157,34 @@ export async function executeWorldBrowserCases(
     Number.isInteger(concurrency) && concurrency > 0 && concurrency <= capacity,
     "Invalid World case concurrency",
   );
-  let active = 0;
-  const waiting: (() => void)[] = [];
-  const limitedRun = async (
-    task: WorldCaseTask,
-    worker: number,
-    index: number,
-  ) => {
-    if (active === concurrency)
-      await new Promise<void>((resolve) => waiting.push(resolve));
-    else active++;
-    try {
-      return await run(task, worker, index);
-    } finally {
-      const next = waiting.shift();
-      if (next) next();
-      else active--;
-    }
-  };
-  const results = await Promise.allSettled(
-    workers.map(async (tasks, worker) => {
-      let result = 0;
-      for (const [index, task] of tasks.entries()) {
-        if (!files.includes(task.file)) continue;
-        const code = await limitedRun(task, worker, index);
-        if (code !== 0) result = code;
-        // Assertion failures report later cases; a signal/crash stops the worker.
-        if (code !== 0 && code !== 1) return code;
+  // Keep the plan's initial long cases first, then share pending work. A
+  // logical queue owns receipt names, not a physical scene slot: its slow
+  // first case must not strand later invocations while other slots sit idle.
+  const pending = workers
+    .flatMap((tasks, worker) =>
+      tasks.map((task, index) => ({ task, worker, index })),
+    )
+    .filter(({ task }) => files.includes(task.file))
+    .sort((a, b) => a.index - b.index || a.worker - b.worker);
+  const stopped = new Set<number>();
+  const results: PromiseSettledResult<number>[] = [];
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, workers.length) }, async () => {
+      while (cursor < pending.length) {
+        const { task, worker, index } = pending[cursor++]!;
+        if (stopped.has(worker)) continue;
+        try {
+          const code = await run(task, worker, index);
+          results.push({ status: "fulfilled", value: code });
+          // Assertion failures retain later cases. A signal/crash retires
+          // that logical queue; other queues still finish and report.
+          if (code !== 0 && code !== 1) stopped.add(worker);
+        } catch (reason) {
+          results.push({ status: "rejected", reason });
+          stopped.add(worker);
+        }
       }
-      return result;
     }),
   );
   for (const result of results)

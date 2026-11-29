@@ -1060,7 +1060,9 @@ test("maintained tooling checks run once on the first group even with complete c
   }
   expect(
     steps.find((step) => step.run === "bun install --frozen-lockfile")?.if,
-  ).toBe("matrix.shard == 1 || steps.reuse.outputs.reused != 'true'");
+  ).toBe(
+    "matrix.shard == 1 || env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
+  );
   expect(
     steps.find(
       (step) => step.name === "Validate maintained types and tooling notices",
@@ -1161,7 +1163,9 @@ test("accepted behavioral evidence stays unfiltered whenever its protected depen
   );
   expect(keyStep).toBeLessThan(restoreStep);
   expect(restoreStep).toBeLessThan(setupStep);
-  expect(job.steps[setupStep].if).toBe("steps.reuse.outputs.reused != 'true'");
+  expect(job.steps[setupStep].if).toBe(
+    "env.HERDR_CI_MODEL_DIAGNOSTIC == 'true' || steps.reuse.outputs.reused != 'true'",
+  );
   const save = job.steps.find((step) =>
     step.uses?.startsWith("actions/cache/save@"),
   )!;

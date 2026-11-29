@@ -107,6 +107,17 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **AND** split checks require every expected part before canonical acceptance, retaining all bounds, witnesses, negative controls, replay and sensitivity checks
 - **AND** only the model CI lane uses the owner-approved four-CPU envelope; its hard memory, no-swap, OOM and cancellation controls remain enforced
 
+#### Scenario: Work-conserving World case dispatch
+- **WHEN** a World scene slot finishes while invocations assigned to another logical queue remain pending
+- **THEN** the free slot admits pending work without waiting for that queue's running case, within the existing scene concurrency limit
+- **AND** each invocation retains its original logical worker and index for unique receipt names and its exact-name or unknown-case-complement selector
+- **AND** assertion failures remain fatal while subsequent cases continue; a crash retires its logical queue and other admitted work drains before reporting the error
+
+#### Scenario: Model diagnostic placement
+- **WHEN** model validation requires the intentional failing-candidate diagnostic
+- **THEN** model group two runs it once after its model work, including complete model-cache hits, with locked tooling and the verified checker installed
+- **AND** group one retains maintained type and tooling-notice checks, every diagnostic failure remains fatal, and no additional runner or model/diagnostic overlap is introduced
+
 #### Scenario: Split host-order sensitivity
 - **WHEN** CI distributes space-admission checks across runner groups
 - **THEN** canonical acceptance requires the original base checks and all five disjoint host-order sensitivity checks, each exploring 5,103 configurations with positive replay and mutation detection

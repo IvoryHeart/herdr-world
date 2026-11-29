@@ -44,6 +44,15 @@ unit shard 3, and `repository` plus shipped dependency security follows unit sha
 4. Web browser partitions 1 and 2 follow unit shards 1 and 2. These steps run
 sequentially on each runner, preserving the unit and Chrome concurrency limits;
 static and browser checks still run after a unit failure but stop on cancellation.
+World's scene slots take pending case invocations from all logical queues, so a
+slow case cannot reserve an idle slot for its remaining queue. Original worker
+and invocation indices still name receipts, and exact-name/complement selectors
+retain coverage. The scene cap, assertion failures and crash handling remain
+binding. Model group two runs the required diagnostic after its models, including
+complete cache hits; group one keeps maintained type and tooling-notice checks.
+The diagnostic owner installs locked tooling and the verified checker regardless
+of cache hits. Scheduling projections do not establish the six-minute target;
+use actual exact-head hosted timing and separately admitted local lane evidence.
 Evidence uploads remain unconditional. Each static group
 publishes its own summary and `static-check-logs-<group>` artifact. Documentation
 changes run `check:docs` and dependency security on one repository runner.

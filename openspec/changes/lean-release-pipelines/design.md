@@ -100,6 +100,17 @@ observes the actual tool versions once, selecting each model's independent closu
 without mutating that graph. Separate commands rebuild the snapshot so checkout
 or tool changes cannot inherit an old key. Cached-part aggregation shares that
 one graph without substituting Delivery's unpinned tools for admitted origin tools.
+World case dispatch shares pending invocations across free scene slots instead
+of reserving a slot for each timing-derived logical queue. Initial invocations
+remain interleaved by logical queue; receipt worker/index identities and selectors
+stay fixed while physical slots refill. Assertion failures retain later cases;
+a crash retires its logical queue and other work drains before error reporting.
+The required diagnostic control runs after group two's models, including on
+complete cache hits; that owner installs the locked tooling and checker even
+when no model misses. Group one retains maintained types/notices. This removes
+serial diagnostic work from its observed critical tail without overlapping
+model processes or changing resource limits. Exact hosted and local timing
+acceptance remains separate from scheduling projections.
 The five disjoint uiScale browser groups share the two existing web runners,
 including table-only selections; every other file keeps its original partition. Space admission overlaps independent exhaustive
 verification and sampling. Partial scopes never substitute for canonical evidence;

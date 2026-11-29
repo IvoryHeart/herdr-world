@@ -39,5 +39,6 @@
 - [x] Seal native compile fixtures to their existing temporary working directories after reproducing checkout-filesystem ENOSPC; retain every compiled recovery/tap/plugin/installer case and deadline.
 - [x] Install the shared checksum-verified Chrome in Pages before tests/rendering; regress unconditional setup, exact pin caches and pin-change rebuilds while preserving mismatch refusal.
 - [x] Refuse unsuccessful unknown-tree runs even without scope/execution jobs; share complete unfiltered candidate-suffix verification between PR and main reuse, with fresh full/scoped cross-branch failure and missing-history regressions.
+- [x] Refill free World scene slots from shared pending invocations without changing selectors, receipt identities or limits; enumerate completion priorities and retain failure/crash regressions. Place the required model diagnostic after group two, with cache-hit setup and owner-selection regressions.
 - [ ] Record exact-head green hosted wall <=360s, work starts <=60s and <=16 active jobs; independent review remains required.
 - [ ] Finish local World/web/unit/delivery timing acceptance, consuming #1494/#1495 rather than duplicating their work; retain missing evidence by change class.
