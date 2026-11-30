@@ -737,7 +737,7 @@
     "web/src/App.tsx": {
       "counts": {
         "setInterval": 1,
-        "setTimeout": 3,
+        "setTimeout": 2,
         "requestAnimationFrame": 8
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -790,14 +790,6 @@
     },
     "web/src/components/AgentHistoryComposer.tsx": {
       "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/components/AgentHistoryDrawer.tsx": {
-      "counts": {
-        "Date.now": 1,
-        "setInterval": 1,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -981,13 +973,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/components/PopupOverlay.tsx": {
-      "counts": {
-        "Date.now": 1,
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/components/PullRequestCard.tsx": {
       "counts": {
         "new Date": 2
@@ -1021,7 +1006,7 @@
     },
     "web/src/components/TerminalView.tsx": {
       "counts": {
-        "setTimeout": 6,
+        "setTimeout": 5,
         "requestAnimationFrame": 2,
         "performance.now": 7,
         "Date.now": 1
@@ -1204,12 +1189,6 @@
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
     "web/src/taskNotifications.ts": {
-      "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/terminalComposer.ts": {
       "counts": {
         "setTimeout": 1
       },

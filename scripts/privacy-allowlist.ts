@@ -10,9 +10,12 @@ export const dependabotMetadataEmails = new Set([
   ["49699333+dependabot[bot]", "users.noreply.github.com"].join("@"),
 ]);
 // Owner-approved #1325: preserve get-tsconfig/resolve-pkg-maps' MIT copyright.
-// This exact address is allowed only in publishedAttributionFile, never elsewhere.
+// Owner-confirmed #1017 package copyright addresses use the same value policy.
+// These exact addresses are allowed only in publishedAttributionFile, never elsewhere.
 export const reviewedAttributionEmails = new Set([
   ["hiroki.osame", "gmail.com"].join("@"),
+  ["eliverlara", "gmail.com"].join("@"),
+  ["development", "svengreb.de"].join("@"),
 ]);
 export const reservedEmailDomain =
   /^(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test|localhost)$/i;
@@ -47,5 +50,24 @@ export function syntheticCredential(value: string): boolean {
     /^\$\{[^{}]+\}$/.test(value) ||
     /^\$[A-Z_][A-Z0-9_]*$/.test(value) ||
     /^([a-z0-9])\1{7,}$/i.test(value)
+  );
+}
+
+// Owner-approved #1017 (2026-11-22): one synthetic home-path finding in
+// immutable Roamgate history. The blob fixes the exact content; copies in any
+// other commit, file or line remain subject to every rule.
+export function reviewedHistoricalPrivacyFinding(
+  commit: string,
+  blob: string,
+  file: string,
+  line: number,
+  rule: string,
+): boolean {
+  return (
+    commit === "0cd2dcd88d00ed295373d9de1167eeab552b4826" &&
+    blob === "d064839cec2b06b3a1675445d42ca9db9935d880" &&
+    file === "web/src/agentPrompt.test.ts" &&
+    line === 244 &&
+    rule === "home-path"
   );
 }

@@ -1,8 +1,9 @@
 {
-  "bytes": 14680064,
-  "files": 212,
+  "bytes": 16777216,
+  "files": 320,
   "history": [
     "2026-11-22: Seed at the owner-approved 16.5 MiB interim ceiling from #1220; retain the 212-file limit. Startup and help-picture limits stay separate.",
-    "2026-11-22: Lower to 14.0 MiB after #1230 dropped unused Shiki/Pierre themes, Shiki's JavaScript regex engine and the oversized Herdr icon (measured 14,492,051 B, 208 files)."
+    "2026-11-22: Lower to 14.0 MiB after #1230 dropped unused Shiki/Pierre themes, Shiki's JavaScript regex engine and the oversized Herdr icon (measured 14,492,051 B, 208 files).",
+    "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR."
   ]
 }

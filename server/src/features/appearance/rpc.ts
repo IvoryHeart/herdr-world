@@ -115,6 +115,10 @@ export async function handleAppearanceRpc(rpc: Context): Promise<void> {
       if (resolved.kind !== "tui")
         throw new Error("Rename this core desk in its runtime.");
       // This native operation never creates a World-owned shadow label.
+      resolved.lease.runtime.tabAutoRenamer.markManualRename(
+        target.native_id,
+        String(params?.label).trim(),
+      );
       await resolved.lease.runtime.tui.call(
         "tab.rename",
         {

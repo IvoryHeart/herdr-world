@@ -11,6 +11,10 @@
 - `server/src/assistant/service.ts`
 - `server/src/assistant/service.test.ts`
 - `server/src/assistant/`
+- `server/src/assistant/action-observation.ts` — unchanged pane occupant and process identity checks extracted from action preparation.
+- `web/src/assistant.ts`, `web/src/components/AssistantTasks.tsx`
+- `web/src/requestId.ts` — shared request identity on HTTPS and plain HTTP
+- `web/src/assistant.test.ts`, `web/src/components/AssistantTasks.test.ts`
 
 **Pitfalls:**
 
@@ -36,6 +40,9 @@
   holds them until **Send next**. A replaced runtime requires a refreshed scope.
 - When the model provides reasoning, a collapsible **Thinking** section shows it
   above its reply. Selecting Ranger text is preserved while terminals repaint.
+- Plain HTTP previews on a LAN support Ranger sends and task creation even when
+  the browser does not expose `crypto.randomUUID`. A manual retry after a lost
+  reply keeps the same request ID to prevent duplicate admissions.
 - Background tasks run once, at intervals or daily, with separate conversations
   and optional monitoring alerts. Saved schedules retain endpoint and workspace
   identity; interactive requests capture their runtime generation.
@@ -45,3 +52,13 @@
   host, and set a distinct browser instance title.
 - Login is required on localhost and other listeners, using a generated token or
   a configured 15–1024-character password, with throttling for failed attempts.
+
+## Created workspaces and fixed tasks
+
+Ranger can continue in a workspace it created
+in that chat without widening global task grants. Fixed-scope tasks skip closed
+original workspaces with a notice, refuse replaced identities, and re-check the
+original workspace before a fresh run after Herdr restarts. An interrupted run
+never resumes against a replacement server. World keeps its schema-v4 task store.
+
+Scope extension: `server/src/assistant/scope-extension.ts`; task context and recovery: `server/src/assistant/task-run-context.ts`, `server/src/assistant/task-scope-recovery.ts`. Consumers: `server/src/assistant/context.test.ts`, `server/src/assistant/service.test.ts`, `server/src/assistant/task-scope-recovery.test.ts`.
