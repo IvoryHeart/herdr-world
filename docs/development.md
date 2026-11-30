@@ -444,8 +444,9 @@ or `until()` presentation checkpoint requests it. Multiple requests before the
 next native frame coalesce; only the actual draw acknowledges capture. Per-case phase timings are retained in `.agents/delivery/` and the World job summary.
 
 Feature discovery uses committed `server/src/features/index.gen.ts` and
-`web/src/features/index.gen.ts` indexes. After adding or removing a feature's
-`register.ts` or `mount.tsx` under those roots, run `bun run features:generate`.
+`web/src/features/index.gen.ts` indexes, plus `server/src/features/cli.gen.ts`
+for CLI declarations. After adding or removing a feature's `register.ts`,
+`cli.ts` or `mount.tsx` under those roots, run `bun run features:generate`.
 Each sorted line exports one module namespace; colliding export names are refused.
 `bun run features:check` checks membership (ignoring order) in the static lane.
 The `testing/probe` features are inert fixtures: the server probe is invoked only
@@ -463,6 +464,10 @@ The `editors` slot keeps profile editing between sounds and the launcher. The
 selected feature; its ID, `label` and `Icon` supply routing and navigation. View
 mounts also own their reveal, bin-origin and greeting options. Feature settings
 register from their mount module through the same generated index.
+The `town` slot receives `world` and `aggregate` at the Town stage between the
+stage start and canvas. It renders hosts by order then id without a DOM wrapper;
+keep panels/signs in the feature folder and retain existing visual stacking.
+Runtime setup and Town Master are the first adopters; its shared greeting still opens in Board/Desk.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.
@@ -478,6 +483,24 @@ in reverse order per phase: `quiesce` fences work, `drain` precedes runtime stop
 and `close` precedes storage closure. Add a feature and regenerate the index
 without editing the service root, World RPC router or RPC context. Presence is
 the pilot; existing security and storage lifecycle owners remain in the root.
+
+A server feature's `cli.ts`, beside `verbs.ts`, exports `cli: readonly FeatureCli[]`
+from `server/src/features/cli-contract.ts`. Each entry supplies a `command` with
+the existing `CliCommand` parser/help/output contract and endpoint `handlers` keyed
+by verb name. Declare those CLI verbs in `register.ts`; admission still uses that
+registry. Optional `before` and `endpointBefore` anchors preserve existing inventory
+positions; new client commands default to before `completion`, new endpoints to
+the end. Unknown anchors, cycles and duplicate names fail. A handler receives
+`params`, `actor`, typed `get(featureKey)` and `recheck`; pass `recheck` to its API
+before each new effect, including after asynchronous preparation. The lazy getter
+uses the composed feature instance and rechecks admission. Memory and usage own
+both their client and endpoint implementations in their feature folders. Optional
+`agent` adapters provide parsing, local demo handling, offline fixture results and
+human formatting for `runWorldCommand`'s common transport/receipt path. Import the
+runner on invocation to avoid a cycle through generated CLI declarations.
+`scripts/features.test.ts` proves a synthetic API/CLI/Town addition changes only
+the generated indexes outside its folders; browser discovery checks the real Town
+host's DOM, toggle and cleanup through every build path.
 
 Use `bun run ci:health --days 3` for a read-only screen of recent CI and delivery
 numbers (`gh` authentication required). `--days` accepts 1–30 and `--repo owner/name`

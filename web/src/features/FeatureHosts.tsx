@@ -10,6 +10,8 @@ import * as discovered from "./index.gen";
  * `bun run features:generate` lists it in index.gen.ts.
  */
 export type FeatureSlotProps = {
+  /** In town-stage before the canvas, preserving host order; no DOM wrapper. */
+  town: { world: WorldObject; aggregate: WorldObject };
   /** Inside the shell's existing view loading and failure boundaries. */
   view: ComponentProps<Extract<Declared, { slot: "view" }>["Host"]>;
   /** After sounds and before the launcher, whichever view is open. */
