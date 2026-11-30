@@ -28,7 +28,13 @@ const MiB = 1024 * 1024;
 
 export type Size = { files: number; bytes: number };
 
-export function judge(main: Size, delta: Size, budget: Size = BUNDLE_BUDGET) {
+export function judge(
+  main: Size,
+  delta: Size,
+  budget: Size = BUNDLE_BUDGET,
+  override?: Size,
+) {
+  budget = override ?? budget;
   const projected = {
     files: main.files + delta.files,
     bytes: main.bytes + delta.bytes,
@@ -40,7 +46,9 @@ export function judge(main: Size, delta: Size, budget: Size = BUNDLE_BUDGET) {
   const over = projected.bytes > budget.bytes || projected.files > budget.files;
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   // Statuses keep 140 characters; the delta leads so `main` can parse it back.
-  const description = `Δ ${sign(delta.bytes)} B ${sign(delta.files)} files; with main ${(projected.bytes / MiB).toFixed(2)}/${(budget.bytes / MiB).toFixed(2)} MiB, ${projected.files}/${budget.files} files${over ? " — over budget" : share >= WARN_AT ? ` — warning: ${Math.round(share * 100)}% of budget` : ""}`;
+  let description = `Δ ${sign(delta.bytes)} B ${sign(delta.files)} files; with main ${(projected.bytes / MiB).toFixed(2)}/${(budget.bytes / MiB).toFixed(2)} MiB, ${projected.files}/${budget.files} files${over ? " — over budget" : share >= WARN_AT ? ` — warning: ${Math.round(share * 100)}% of budget` : ""}`;
+  if (override)
+    description = `Δ ${sign(delta.bytes)} B ${sign(delta.files)} files; projected ${projected.bytes} B ${projected.files} files; PR budget=${budget.bytes}/${budget.files}${over ? " — over budget" : share >= WARN_AT ? ` — warning: ${Math.round(share * 100)}%` : ""}`;
   return {
     state: over ? ("failure" as const) : ("success" as const),
     description,
@@ -86,6 +94,25 @@ export function parseDelta(description: string): Size | undefined {
     : undefined;
 }
 
+/** @internal Preserve a PR's explicit budget edit when main re-judges its delta. */
+export function parsePRBudget(description: string): Size | undefined {
+  const match = /; PR budget=(\d+)\/(\d+)/.exec(description);
+  return match
+    ? { bytes: Number(match[1]), files: Number(match[2]) }
+    : undefined;
+}
+
+/** @internal Reviewers see exact growth and policy edits together. */
+export function prReport(
+  base: Size,
+  merged: Size,
+  budgetEdited: boolean,
+  budget: Size = BUNDLE_BUDGET,
+) {
+  const sign = (n: number) => (n >= 0 ? `+${n}` : String(n));
+  return `### Web asset headroom\n\nThis PR changes **${sign(merged.bytes - base.bytes)} bytes** and **${sign(merged.files - base.files)} files**.\n\nEdits scripts/web-asset-budget.json: **${budgetEdited ? "yes" : "no"}**. Budget: ${budget.bytes} bytes, ${budget.files} files.\n\nMeasured base: ${base.bytes} bytes, ${base.files} files. Measured PR merge: ${merged.bytes} bytes, ${merged.files} files.\n`;
+}
+
 /**
  * Post a PR's verdict against the newest main whose size is known, and repeat
  * while main moves under it, so this run's last post is never older than a
@@ -104,9 +131,15 @@ export async function settleVerdict(options: {
   rounds?: number;
   /** The web asset budget; the shipped one unless a test supplies its own. */
   budget?: Size;
+  budgetOverride?: Size;
 }): Promise<ReturnType<typeof judge>> {
   let against = { sha: options.baseSha, size: options.base };
-  let verdict = judge(against.size, options.delta, options.budget);
+  let verdict = judge(
+    against.size,
+    options.delta,
+    options.budget,
+    options.budgetOverride,
+  );
   for (let round = 0; ; round++) {
     await options.post(verdict.state, verdict.description);
     if (round + 1 >= (options.rounds ?? 5)) {
@@ -128,7 +161,12 @@ export async function settleVerdict(options: {
     const size = await options.readMainSize(tip);
     if (!size) break;
     against = { sha: tip, size };
-    verdict = judge(size, options.delta, size.budget ?? options.budget);
+    verdict = judge(
+      size,
+      options.delta,
+      size.budget ?? options.budget,
+      options.budgetOverride,
+    );
   }
   return verdict;
 }
@@ -246,6 +284,18 @@ async function main() {
   if (process.argv[2] === "pr") {
     const head = Bun.env.PR_HEAD_SHA!;
     const merged = await measure();
+    const budgetEdited =
+      (
+        await sh([
+          "git",
+          "diff",
+          "--name-only",
+          "HEAD^1",
+          "HEAD",
+          "--",
+          "scripts/web-asset-budget.json",
+        ])
+      ).length > 0;
     const prHead = await sh(["git", "rev-parse", "HEAD^2"]);
     await sh(["git", "checkout", "--quiet", "HEAD^1"]);
     const baseSha = await sh(["git", "rev-parse", "HEAD"]);
@@ -258,10 +308,15 @@ async function main() {
     };
     // A fork's token cannot post statuses: the job's own result carries it.
     const post = Bun.env.PR_FROM_FORK !== "true";
+    const report = prReport(base, merged, budgetEdited);
+    console.info(report);
+    if (Bun.env.GITHUB_STEP_SUMMARY)
+      await appendFile(Bun.env.GITHUB_STEP_SUMMARY, report);
     const verdict = await settleVerdict({
       baseSha,
       base,
       delta,
+      budgetOverride: budgetEdited ? BUNDLE_BUDGET : undefined,
       readTip: async () =>
         (
           await sh(["gh", "api", `repos/${repo}/commits/main`, "--jq", ".sha"])
@@ -299,9 +354,15 @@ async function main() {
       ]),
     ) as Array<{ number: number; headRefOid: string }>;
     for (const pull of pulls) {
-      const delta = parseDelta(await recorded(repo, pull.headRefOid));
+      const description = await recorded(repo, pull.headRefOid);
+      const delta = parseDelta(description);
       if (!delta) continue; // Not measured yet; its own PR run will.
-      const verdict = judge(current, delta);
+      const verdict = judge(
+        current,
+        delta,
+        BUNDLE_BUDGET,
+        parsePRBudget(description),
+      );
       console.info(`#${pull.number}: ${verdict.description}`);
       if (verdict.request) console.error(verdict.request);
       await status(

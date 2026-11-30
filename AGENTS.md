@@ -54,7 +54,7 @@ Example: a room's name is owned by the Herdr TUI (or by the shared `herdr-app` d
 - Feature PRs do not regenerate Help pictures unless adding or changing a help entry; capture only those entries with `HELP_PICTURES_IDS="<id>" bun run help:pictures`. Stale fingerprints warn; the broken automatic refresh bot is removed; capture changed entries explicitly.
 - Never commit generated `web/dist/`, `server/public/`, binaries, `.pages-dist/` or `dist/`.
 - Use `fix:` or `feat:` PR titles for release notes (squash merge preserves the title). Release-please owns `CHANGELOG.md` and release version updates; no change fragments.
-- Feature PRs never edit `scripts/web-asset-budget.json` or `scripts/check-web-assets.mjs` to accommodate bundle growth. Request a separate owner-approved budget-data PR with the exact raise printed by Web asset headroom and a short reason history; main's status and workflow summary show remaining headroom. Lowering the budget is free; other asset limits stay unchanged.
+- A PR that grows the web bundle may raise `scripts/web-asset-budget.json` in the same PR. Add a history line with the measured bytes/files and the reason. Web asset headroom reports the PR's bytes/file delta and whether it edits the budget, plus main's remaining headroom. Keep other asset limits unchanged.
 - Non-documentation PRs require plain `Spec impact:` and `Verification impact:` lines naming changed specs/OpenSpec changes and evidence/owners/checks, or `none — <reason>`; `check:pr-body` enforces presence and diff consistency, and reviewers assess the decision.
 - Update current docs with significant product, API, configuration, installation or workflow changes:
   - Capability `notes.md`: controls, menu paths, shortcuts, edge cases and source ownership.
@@ -104,7 +104,16 @@ Tests sit beside source: `bun run test <path>`; direct `bun test` refuses.
 `bun run check:dead` reports production-only unused code (new findings fail) and largest copied blocks (report only) in `.agents/dead-code/`; place test support in `testing/` or `*.{fixture,cases,browserMock}.*` (development-only entries), move renamed nonstandard test helpers there, and mark intentional test-seam exports in production code `/** @internal */`; never pad the baseline, and use `bun run check:dead --prune` explicitly and commit resolved baseline entries with their fixes.
 Browser suites need Chrome/Chromium (`CHROME_BIN`) and queue machine-wide.
 Use one preview per worktree, with its own port/data folder and synthetic Herdr session: [recipe](docs/development.md#isolated-worktree-preview).
-Pre-push runs read-only formatting and privacy only. Static/unit/browser/behavioral checks run in CI; `check:delivery` explicitly runs all local lanes.
+During build and fix rounds, run focused affected tests, `bun run typecheck:quick`
+and `bun run check:changed`; the pre-push hook retains read-only formatting and
+privacy checks. PR CI is the full static/unit/browser/behavioral gate. Do not run
+`check:delivery` / `check:delivery --full`, `HERDR_WORLD_PREPUSH=full`, whole browser
+suites or the full verification gate locally unless the owner asks or CI cannot
+run the required check. Reproduce only a failing CI test when repairing it. A fix
+round reruns full timing evidence only when it fixes timing; any explicitly
+required broader local measurement runs once at the end, never per attempt.
+These instructions apply to every supported harness: Codex, Claude, Kimi, Grok,
+Pi, OMP, Muse and Antigravity; harness-specific instruction files inherit them.
 After committing, run `bun run check:pr-body <file>` on the exact PR body; append stacked base ref.
 For stacked PRs: `bun run check:size origin/main <ref>`.
 Dependency graph changes: `bun run notices:generate`.
@@ -119,7 +128,7 @@ Use the adapted `world-openspec-*` skills for OpenSpec work; see the
 - Put speed, frame and raster budgets in the separate performance lane (`bun run test:performance`). Retain every budget and assertion; ordinary discovery excludes performance suites for flags, directories and explicit files. Use the dedicated performance entry point with the reviewed Chrome pin and require all three runs to pass. Quiet admission measures only the workload's allowed CPUs and verifies every visible cgroup ancestor has unlimited CPU bandwidth; finite shared quotas, hidden ancestors and busy, changing or unverifiable telemetry refuse measurement. Ordinary behaviour tests assert behaviour and bounded work without depending on machine speed.
 - Test logic in units and components with fake server, process and Chrome ports. Keep only a few short, independent end-to-end journeys and a couple of native process sanity checks per boundary. Split long journeys at observable acceptance boundaries; a scenario that starts from a fresh fixture is its own test case. Preserve every scenario and negative control, and assert that each selected scenario actually completed.
 - Seal each case: a fresh temporary folder, OS-selected loopback ports, isolated registries, and the same pinned Chrome locally and in CI. An explicit `CHROME_BIN` must match the pin. Test services share discovery only through an explicit scratch `HERDR_WORLD_INSTANCE_REGISTRY_DIR`; environment defaults never opt a case into sharing.
-- For a fixed file, require twenty consecutive local pressure runs without retry and three green hosted runs. Report main/target versus branch files, cases, skips, `expect()` counts, every changed threshold (old → new and reason), and any acceptance evidence still pending.
+- For a flake repair, require twenty consecutive local pressure runs without retry and three green hosted runs only when the mandate explicitly requires that measurement; run the local evidence once at the end, not on each fix round. Report main/target versus branch files, cases, skips, `expect()` counts, every changed threshold (old → new and reason), and any acceptance evidence still pending.
 - Unit scheduling changes retain one ordinary run of every selected shard and twenty paired serial/parallel runs once over affected deterministic boundaries. Check merge history and size before heavy CI fan-out; keep exhaustive full-pool stress manual-only, outside blocking PR feedback, and report measured wall and runner time before another full run.
 
 ## Output bounds
@@ -134,7 +143,7 @@ Wait on a running command until it exits; never poll `gh` or `ps` in short loops
 
 ## Verification
 
-Changing a contract owner in `verification/coverage/`, a Quint model, adapter or consumer test requires the full verification gate; `--case` alone does not count. Mechanical edits explain in the PR why no contract is affected. Details: [verification](verification/README.md).
+Changing a contract owner in `verification/coverage/`, a Quint model, adapter or consumer test requires the full verification gate in PR CI; `--case` alone does not count as full acceptance. Locally run only the changed model's cases. Mechanical edits explain in the PR why no contract is affected. Details: [verification](verification/README.md).
 
 ## Pointers
 

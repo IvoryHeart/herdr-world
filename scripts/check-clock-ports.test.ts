@@ -127,3 +127,43 @@ test("first adoption cannot bless a newly introduced native scheduler", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("every production root rejects all four direct timers while injected clocks remain allowed", () => {
+  for (const root of ["server/src", "web/src", "shared"]) {
+    const file = `${root}/new-feature.ts`;
+    const current = clockEntries(
+      new Map([
+        [
+          file,
+          "Date.now(); setTimeout(work, 1); setInterval(work, 1); performance.now();",
+        ],
+      ]),
+    );
+    expect(
+      compareClocks(current, {}, {}).filter((problem) =>
+        problem.includes(file),
+      ),
+    ).toHaveLength(4);
+    expect(
+      clockEntries(
+        new Map([
+          [
+            file,
+            "clock.now(); clock.setTimeout(work, 1); scheduler.setInterval(work, 1);",
+          ],
+        ]),
+      ),
+    ).toEqual({});
+  }
+  for (const port of [
+    "web/src/clock.ts",
+    "server/src/service/clock.ts",
+    "server/src/service/scheduler.ts",
+  ])
+    expect(
+      directTimeCalls(
+        port,
+        "Date.now(); setTimeout(work, 1); setInterval(work, 1); performance.now();",
+      ),
+    ).toEqual({});
+});

@@ -37,17 +37,16 @@ but complete mixed delivery did not finish within the earlier measurement bound.
 increase remains unaccepted and is not applied automatically. Model resource
 limits and all test deadlines remain unchanged.
 
-For the #1496 follow-up, the 2026-11-29 acceptance decision allows hosted CI
-below seven minutes, with work starting within 60 seconds and at most 16 active
-jobs. Local unit and web targets remain 60 and 90 seconds. World may exceed
-120 seconds; retain a complete green run and report elapsed time, actual load
-and queue admission separately. Complete mixed delivery requires a green
-`check:delivery` run with every gate intact and each lane's elapsed time reported;
-this PR has no aggregate delivery-time target. Local reuse of model-check results
-when model inputs are unchanged belongs to #1494; changes to modelled parts
-still require the full gate. Keep existing code limits unchanged. No test,
-assertion, check or deadline is relaxed, and unfinished mixed-delivery acceptance
-remains open.
+The owner's 2026-11-29 work-loop decision applies to every harness: locally run
+focused affected tests, `bun run typecheck:quick`, `bun run check:changed` and
+the pre-push formatting/privacy hook. PR CI is the full gate. Do not run full
+local delivery, browser or model suites in build/fix rounds unless the owner
+asks or CI cannot run the required check. A repair reproduces just its failing
+CI test and repeats full timing evidence only when fixing timing. A mandated
+broader local measurement runs once at the end. Historical #1496 timing
+acceptance remains recorded in its active change; it does not require repeating
+full local delivery on unrelated fixes. Hosted CI's reporting thresholds are
+seven minutes for p50 wall time and sixteen executed jobs.
 
 `bun run typecheck:quick` checks all three TypeScript projects. Use focused
 `bun run test <path>` while iterating. `check:static` retains notices,
@@ -153,8 +152,11 @@ fixture cleanup own those temporary executables.
 Main and PR opened/synchronize/reopened reuse first verify the complete unfiltered
 suffix from the newest available CI run through each candidate, including fresh
 full/scoped proof. A later failed same-tree dispatch on any branch refuses reuse.
-An unsuccessful run without a scope job or readable checkout tree also refuses
-reuse: absent scope or execution jobs cannot prove that no code ran. Only a
+When an unsuccessful run has no readable Validation scope checkout tree, the
+selector uses that run's Delivery checks checkout tree: both jobs check out
+`github.sha`. A different tree leaves older passing evidence usable; the same
+tree still refuses reuse. If neither checkout identifies a tree, reuse is also
+refused: absent scope or execution jobs cannot prove that no code ran. Only a
 verified description-only rejection or held-result job proves that exception.
 Main stays held; a PR runs fresh applicable validation. Candidates are considered
 newest first so an old unrelated recovery does not exhaust the history budget
@@ -614,13 +616,109 @@ push hook. Main's lightweight report preserves immutable PR evidence.
 Avoid a second scheduler or independent platform scope decisions around this
 shared policy.
 
+## Test-file budgets and production timers
+
+`bun run check:test-budgets` is part of the repository static lane. It checks
+new/changed test files against the committed CI observations in
+`scripts/test-file-timings.json`: 20,000 ms per unit file and 60,000 ms per browser
+file by default. Browser classification uses the existing web/World inventory.
+Unchanged legacy slow files do not fail unrelated PRs. A file absent from the
+observations is measured on its first PR run; missing current-run evidence for
+a selected changed file fails Delivery instead of silently exempting it.
+
+The existing Delivery runner downloads unit/web/World JUnit from this run and
+uses the newest available attempt per shard. Failed-job reruns retain earlier
+attempts for shards that passed and did not rerun; older artifacts of rerun shards
+are discarded in full. It checks changed files against these **current**
+measurements, so stale or missing committed observations cannot hide a newly
+slow test. File suite times include
+setup. Disjoint browser batches sum across shards; retries use the slower sample
+for that invocation and stability passes use the slower complete pass. Existing
+120-second parent-owned file deadlines remain independent and unchanged. Town
+interaction journeys keep their original desktop, phone and maximum topologies
+in independent summary, peek, activation, nighttime lighting, move and reflow
+files; bus, reception and recovery remain separate. Every group retains its
+assertions and fixture deadlines. Lighting fixtures observe their own idle agent
+through the shared Desk review action; extended controls also retain the original
+lounge-to-desk walk. Planner rows in `scripts/world-browser-timings.json` follow the split;
+new phase weights are explicitly marked as estimates until CI refreshes them.
+Audit JUnit suite wall times for the hard deadline: summing concurrent
+case durations overstates one invocation, while summing disjoint invocations
+remains the intentionally stricter file-budget check. The
+performance lane and live/native suites retain their separate acceptance; they
+are not quietly added to ordinary PR timing measurements.
+
+The `test-file-timings-<attempt>` artifact contains a refreshed table, including
+previously measured files outside the run's selection. Commit that JSON as
+`scripts/test-file-timings.json` when refreshing observations. Alternatively,
+download unit-evidence, web-browser and world-browser artifacts from **one**
+completed CI run, keeping each artifact in its own named directory, then run:
+
+```bash
+bun scripts/check-test-budgets.ts --reports <downloaded-artifacts> --refresh --run-url https://github.com/IvoryHeart/herdr-world/actions/runs/<run-id>
+```
+
+Never combine different CI runs in one refresh. Partial selections update only
+observed files. Refreshing measurements never changes a budget. Initial observations
+come from runs 46323474254 and 46324292221; unobserved files still receive first-run
+enforcement. An optimizing change to an historically slow file can refresh from
+its new CI artifact before the next push.
+
+Budgets live in `scripts/test-file-budgets.json`. Each per-file entry has
+`milliseconds` and a one-line `reason`. Ceilings may shrink freely; new exceptions,
+raises to defaults or file ceilings, and removal of a tighter ceiling need an
+owner approval comment ID in `approval`. The check verifies the author is
+`IvoryHeart` or the owner's `socialvibing[bot]` and that the comment includes the exact standalone line
+`Test budget: <repository-file> = <milliseconds> ms` (or `lane:unit` /
+`lane:browser` in place of the file). A reason, PR author or an untrusted approval
+claim alone cannot authorize growth. CI compares against the immutable merge
+parent/queue base and supplies its read-only token for that lookup.
+
+The production timer guard already runs inside `check:test-waits` through
+`scripts/check-clock-ports.ts`. `scripts/clock-ports-allowlist.json` records exact
+per-file/per-operation counts and migration reasons, and cannot grow against the
+integration base. New `Date.now`, `performance.now`, `setTimeout` and `setInterval`
+uses fail outside `web/src/clock.ts`, `server/src/service/clock.ts` and
+`server/src/service/scheduler.ts`. The guard also covers animation frames,
+imported native timer aliases and executable HTML; `--update` only lowers counts.
+Keep the fixed-wait/browser-launch guard, injected clocks, performance lane and
+sealed-fixture rules alongside this guard.
+
+## Daily CI wall time
+
+`.github/workflows/ci-wall-time.yml` runs daily or manually on the default branch,
+never per PR/run. It updates one **CI wall-time regression report** issue with the
+`ci-wall-time` label, preserving text outside its managed section and adding no
+comments. It never participates in Delivery or blocks merging.
+
+The sample is the latest 50 completed, non-cancelled `pull_request` runs of
+`ci.yml`, including failures/timeouts. It reports p50/p90 wall time and executed
+job count using linear interpolation. Wall time includes initial queueing from
+workflow creation through the latest non-skipped job completion; reruns use the
+latest attempt's start to exclude idle time between attempts. Matrix and reusable
+runner leaves count; skipped jobs do not. It plainly flags p50 **>7 minutes** and
+every run with **>16 jobs**, with run links. Missing timestamps stay unknown and
+are excluded from timing percentiles; small or bounded samples are disclosed.
+Discovery is capped at 1,000 workflow runs, 500 jobs per run and 1,000 matching
+tracking issues. API failures fail only this advisory daily job.
+
+## Web asset budget review
+
+A bundle-growing PR may raise `scripts/web-asset-budget.json` itself, with a
+history line recording measured bytes/files and the reason. The ceiling is
+unchanged by #1511. Startup/help and other asset limits stay independent. The
+Web asset headroom check summary shows the PR's exact bytes/file delta, base and
+merge measurements, whether it edits the budget and the proposed ceiling.
+An explicit PR budget edit survives re-judging after main advances; ordinary PRs
+continue to use current main's budget. Review unusual growth in that summary.
+
 ## Content reuse and test placement
 
 PR selection remains conservative: static checks and affected non-browser units
 run before push; affected browser suites and applicable complete model groups
 run in CI. Gate/configuration and unknown inputs still select everything. The
-budgets are targets: two minutes before push, eight minutes median PR feedback
-and about ten jobs for web-only work. Native-sensitive changes retain their full
+feedback targets are two minutes before push, seven minutes median PR feedback
+and at most sixteen jobs. Native-sensitive changes retain their full
 platform assertions and can exceed that target. Main model warming executes fresh checks.
 
 Model keys (`scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`) follow the
