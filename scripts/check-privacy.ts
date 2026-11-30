@@ -261,9 +261,22 @@ function parentAdditions(cwd: string, parent: string, commit: string) {
   );
 }
 
+/** Exit 0 is yes and exit 1 is no; any other Git failure still throws. */
+function gitYes(cwd: string, args: string[]): boolean {
+  try {
+    git(cwd, args);
+    return true;
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 1) return false;
+    throw error;
+  }
+}
+
 /** Owner-approved #1017: upstream owns messages reachable from its frozen source.
  * Read the candidate's committed record, never a moving remote or working file.
- * Require a real integration second parent before trusting its ancestry. */
+ * Require a real integration second parent before trusting its ancestry.
+ * #1528: a recorded source outside this history (a squash-merged sync, or an
+ * absent commit) brings no Roamgate messages, so nothing is exempt. */
 function roamgateHistory(cwd: string, head: string): Set<string> {
   if (!git(cwd, ["ls-tree", head, "--", "UPSTREAM.md"]).trim())
     return new Set();
@@ -274,6 +287,11 @@ function roamgateHistory(cwd: string, head: string): Set<string> {
   if (!source) return new Set();
   const parent = source.match(/`([0-9a-f]{40})`/)?.[1];
   if (!parent) throw new Error("Invalid frozen Roamgate source");
+  if (
+    !gitYes(cwd, ["rev-parse", "--verify", "--quiet", `${parent}^{commit}`]) ||
+    !gitYes(cwd, ["merge-base", "--is-ancestor", parent, head])
+  )
+    return new Set();
   const upstream = commitId(cwd, parent);
   const integrated = git(cwd, [
     "rev-list",

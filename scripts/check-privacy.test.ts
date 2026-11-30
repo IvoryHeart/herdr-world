@@ -376,17 +376,80 @@ test("only the committed Roamgate record controls the message exemption", () =>
     ).toBe(true);
   }));
 
-test("missing or non-integration Roamgate parents fail closed", () =>
+test("an ancestor Roamgate source that is no integration parent fails closed", () =>
   repository((fixture) => {
     const { root, base, commit } = fixture;
     integrateRoamgate(fixture);
-    for (const source of ["f".repeat(40), base]) {
-      const head = commit(`- Roamgate source: \`${source}\`\n`, "UPSTREAM.md");
-      expect(() => scanPrivacyRange(root, base, head)).toThrow();
-      const result = cli(root, ["--range", base, head]);
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain("could not scan all requested commits");
-    }
+    const head = commit(`- Roamgate source: \`${base}\`\n`, "UPSTREAM.md");
+    expect(() => scanPrivacyRange(root, base, head)).toThrow();
+    const result = cli(root, ["--range", base, head]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("could not scan all requested commits");
+  }));
+
+test("a recorded Roamgate source outside the history exempts nothing (#1528)", () =>
+  repository((fixture) => {
+    const { root, git, base, commit } = fixture;
+    const message = [
+      "Upstream fixture",
+      "",
+      ...metadataCases.map(([, value]) => value),
+    ].join("\n");
+    git("checkout", "-q", "-b", "roamgate");
+    git("commit", "--allow-empty", "-qm", message);
+    commit("Safe upstream file\n", "upstream.md");
+    git("commit", "--amend", "-qm", message);
+    const upstream = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    // A squash-merged sync: the record names a source main never contains.
+    git("merge", "-q", "--squash", upstream);
+    writeFileSync(
+      join(root, "UPSTREAM.md"),
+      `# Upstreams\n\n- Roamgate source: main after v0.0.1,\n  \`${upstream}\`.\n`,
+    );
+    git("add", "--", "UPSTREAM.md");
+    git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "Squashed sync");
+    const squashed = git("rev-parse", "HEAD");
+    expect(
+      spawnSync("git", ["merge-base", "--is-ancestor", upstream, squashed], {
+        cwd: root,
+      }).status,
+    ).toBe(1);
+    expect(scanPrivacyRange(root, base, squashed)).toEqual([]);
+    expect(cli(root, ["--range", base, squashed]).status).toBe(0);
+    // Later pushes on top of that main still scan their own World messages.
+    git("update-ref", "refs/remotes/origin/main", squashed);
+    git("checkout", "-q", "-b", "topic");
+    commit("Safe topic change\n");
+    expect(scanPrivacyRange(root, squashed, "HEAD")).toEqual([]);
+    git("commit", "--allow-empty", "-qm", message);
+    const world = git("rev-parse", "HEAD");
+    expect(scanPrivacyRange(root, squashed, world)).toEqual(
+      metadataCases.map(([rule], index) => ({
+        file: "commit message",
+        line: index + 3,
+        rule,
+        commit: world,
+      })),
+    );
+    expect(cli(root, ["--range", squashed, world]).status).toBe(1);
+    // An absent source object exempts nothing and still scans every message.
+    const absent = commit(
+      `- Roamgate source: \`${"f".repeat(40)}\`\n`,
+      "UPSTREAM.md",
+    );
+    expect(
+      scanPrivacyRange(root, squashed, absent).filter(
+        (finding) => finding.file === "commit message",
+      ),
+    ).toEqual(
+      metadataCases.map(([rule], index) => ({
+        file: "commit message",
+        line: index + 3,
+        rule,
+        commit: world,
+      })),
+    );
   }));
 
 test("merging later Roamgate history does not advance the frozen message exemption", () =>
