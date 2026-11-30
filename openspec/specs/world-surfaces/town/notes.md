@@ -15,6 +15,7 @@
 
 - `web/src/world/town/`, including `web/src/world/town/townLens.ts` and `web/src/world/town/townReceptionFilter.ts`.
 - `web/src/world/useDeskPins.ts`
+- `openspec/changes/**/*agent-university/screens/prototype.html` (Town University art and interaction prototype with sample data; the reference for building it)
 - `web/src/world/town/townLens.test.ts`
 - `web/src/world/usage/UsageLens.tsx`, `web/src/world/usage/usageModel.ts`, `web/src/world/usage/UsageBreakdown.tsx`
 - `web/src/world/town/TownObservatory.tsx`
