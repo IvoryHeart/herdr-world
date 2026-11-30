@@ -593,6 +593,8 @@ export type OrderedEntity = Extract<
  * A host's room order or a room's desk order as World shows it: an order
  * still in progress, else the published one of its connection and
  * generation. Undefined when World does not show it.
+ *
+ * @internal
  */
 export function orderShown(entity: OrderedEntity): string[] | undefined {
   const pending = worldRuntimeStore.pendingValue(entity, "order");

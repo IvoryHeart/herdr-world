@@ -8,7 +8,11 @@
  * it is not the order the view showed.
  */
 
-/** How long an order may be: the IDs it lists and each ID's length. */
+/**
+ * How long an order may be: the IDs it lists and each ID's length.
+ *
+ * @internal
+ */
 export const ORDER_LIMITS = { ids: 256, id: 256 };
 
 /** An order as a World command carries it: its IDs, first to last. */

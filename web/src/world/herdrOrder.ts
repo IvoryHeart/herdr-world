@@ -150,7 +150,11 @@ export function requestWorkspaceOrder(
   return orderRooms(owner, (order) => orderWith(order, ids));
 }
 
-/** Move a room to before the room at `insertIndex` (the end appends). */
+/**
+ * Move a room to before the room at `insertIndex` (the end appends).
+ *
+ * @internal
+ */
 export function requestWorkspaceInsert(
   owner: HerdrOrderOwner,
   workspaceId: string,
@@ -195,7 +199,11 @@ export function requestTabReorder(
   return orderTabs(owner, tabId, (order) => orderOnto(order, tabId, ontoId));
 }
 
-/** Move a desk to before the desk at `insertIndex` (the end appends). */
+/**
+ * Move a desk to before the desk at `insertIndex` (the end appends).
+ *
+ * @internal
+ */
 export function requestTabInsert(
   owner: HerdrOrderOwner,
   tabId: string,
