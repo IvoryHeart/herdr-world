@@ -1,5 +1,10 @@
 import { publishedStatus } from "../../../shared/agentStatus";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
+import {
+  AGENT_ORDER_SETTING_KEY,
+  agentOrderOf,
+  parseAgentOrderSetting,
+} from "../../../shared/worldAgentOrder";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
@@ -7,7 +12,9 @@ import type { WorldSnapshotResult } from "./snapshot";
  * holds; and the hosts (machines) World published, the ones every view
  * lists, with how many Town buildings "Group runtimes" draws. A pane World
  * says needs you is marked, and World's count of what needs you is shown.
- * A room or tab World publishes pinned is marked (shared/worldPins.ts).
+ * A room or tab World publishes pinned is marked (shared/worldPins.ts), and
+ * a connection's manual agent order is the one Spaces shows
+ * (shared/worldAgentOrder.ts).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -19,6 +26,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     ),
   );
   const pins = snapshot.pins;
+  const agentOrder = parseAgentOrderSetting(
+    snapshot.ui_settings?.ui?.[AGENT_ORDER_SETTING_KEY],
+  );
   const connections = snapshot.connections.map((connection) => {
     const id = connection.connection_id;
     const workspaceIds = new Set(
@@ -32,6 +42,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       label: connection.label,
       generation: connection.generation,
       current: connection.actionable && !connection.stale,
+      ...(agentOrderOf(agentOrder, id).length
+        ? { agent_order: agentOrderOf(agentOrder, id) }
+        : {}),
       workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
         workspace_id: ws.workspace_id,
         label: ws.label,

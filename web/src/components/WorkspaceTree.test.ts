@@ -90,10 +90,15 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
     const activeLayout = () =>
       container.querySelector(".workspace-agent-layout-control .is-active")
         ?.textContent;
-    // World publishes the room's pin; the tree only shows it.
+    // World publishes the room's pin and the agent order; the tree only
+    // shows them.
     const pinnedState = {
       ...worldRuntimeStore.get(),
       pins: { tabs: {}, rooms: ["alpha:w1"] },
+      uiSettings: {
+        ui: { agentOrder: ["alpha/w1:p2", "alpha/w1:p1"] },
+        revision: 1,
+      },
     };
     const pinned = spyOn(worldRuntimeStore, "get").mockImplementation(
       () => pinnedState,
@@ -146,7 +151,8 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
         AGENT_LIST_PREFERENCES_STORAGE_KEY,
         '{"sort":"manual","grouping":"none"}',
       );
-      await write(orderKey, '["w1:p2","w1:p1"]');
+      // A browser's own order is no longer read: World's order shows.
+      await write(orderKey, '["w1:p1","w1:p2"]');
       expect(activeLayout()).toBe("Separate");
       expect(
         container

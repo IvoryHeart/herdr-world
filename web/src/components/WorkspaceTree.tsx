@@ -36,7 +36,6 @@ import { workspaceDisplayName } from "../workspaceTreeBadges";
 import { pruneClosedWorkspacePreferenceKeys } from "../workspacePreferences";
 import { connectionStorageKey } from "../connectionStorage";
 import {
-  AGENT_ORDER_STORAGE_KEY,
   moveAgentPane,
   sortAgentPanes,
   groupOrderedAgentPanes,
@@ -44,9 +43,11 @@ import {
   parseAgentListPreferences,
   type AgentSort,
   type AgentGrouping,
-  parseAgentOrder,
-  serializeAgentOrder,
 } from "../agentOrder";
+import {
+  orderAgentsThroughWorld,
+  useWorldAgentOrder,
+} from "../world/worldAgentOrder";
 import { workspaceTabChips } from "../workspaceTabChips";
 import {
   AGENT_LIST_SCOPE_STORAGE_KEY,
@@ -197,10 +198,6 @@ export function WorkspaceTree({
     (connection) => connection.state === "ready",
   ).length;
   const reviews = useWorkspacePullRequests(connectionClient, s.workspaces);
-  const agentOrderStorageKey = connectionStorageKey(
-    s.activeConnectionId,
-    AGENT_ORDER_STORAGE_KEY,
-  );
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [agentMenu, setAgentMenu] = useState<AgentMenuState | null>(null);
   const [pendingClosePane, setPendingClosePane] = useState<Pane | null>(null);
@@ -229,9 +226,9 @@ export function WorkspaceTree({
   const manualAgentOrder =
     agentListPreferences.sort === "manual" &&
     agentListPreferences.grouping === "none";
-  const [agentPaneOrder, setAgentPaneOrder] = useState<string[]>(() =>
-    parseAgentOrder(worldLocalStorage.getItem(agentOrderStorageKey)),
-  );
+  // World's one agent order (world-one-object 9.2), with this browser's
+  // pending drag shown in place.
+  const agentPaneOrder = useWorldAgentOrder(s.activeConnectionId);
   const [agentLayout, setAgentLayout] = useState<WorkspaceAgentLayout>(() =>
     parseWorkspaceAgentLayout(
       worldLocalStorage.getItem(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY),
@@ -357,12 +354,6 @@ export function WorkspaceTree({
   }, [allServers]);
   useEffect(() => {
     worldLocalStorage.setItem(
-      agentOrderStorageKey,
-      serializeAgentOrder(agentPaneOrder),
-    );
-  }, [agentOrderStorageKey, agentPaneOrder]);
-  useEffect(() => {
-    worldLocalStorage.setItem(
       collapsedGroupsStorageKey,
       serializeCollapsedWorktreeGroups(collapsedWorktreeGroupKeys),
     );
@@ -412,13 +403,8 @@ export function WorkspaceTree({
           worldLocalStorage.getItem(AGENT_LIST_SCOPE_STORAGE_KEY) === "all",
         );
       }
-      if (key === agentOrderStorageKey || key === null) {
-        setAgentPaneOrder(
-          parseAgentOrder(worldLocalStorage.getItem(agentOrderStorageKey)),
-        );
-      }
     });
-  }, [agentOrderStorageKey, collapsedGroupsStorageKey]);
+  }, [collapsedGroupsStorageKey]);
 
   const updatePinnedWorkspace = (workspace: Workspace, pinned: boolean) => {
     void pinThroughWorld(
@@ -533,7 +519,8 @@ export function WorkspaceTree({
     const position = workspaceDropPosition(e);
     clearAgentDrag();
     if (draggedPaneId === pane.pane_id) return;
-    setAgentPaneOrder(
+    void orderAgentsThroughWorld(
+      s.activeConnectionId,
       moveAgentPane(
         agentPanes.map((candidate) => candidate.pane_id),
         draggedPaneId,

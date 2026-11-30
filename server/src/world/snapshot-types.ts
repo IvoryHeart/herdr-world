@@ -115,6 +115,11 @@ export type WorldSnapshotResult = {
   host_grouping?: HostGrouping;
   /** Who needs you under this revision (shared/needsYou.ts). */
   needs_you?: WorldNeedsYou;
+  /**
+   * World's own settings (settings.json `ui`) with their commit order, among
+   * them the agent order (shared/worldAgentOrder.ts).
+   */
+  ui_settings?: { ui?: Record<string, unknown>; revision?: number };
   /** Each pinned tab and room under this revision (shared/worldPins.ts). */
   pins?: WorldPins;
   /** Each colour and agent look under this revision (shared/worldAppearance.ts). */

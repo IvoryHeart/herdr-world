@@ -69,11 +69,15 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `web/src/world/groups/useGroups.ts`, which joins open pull requests with
   `withGroupWork` in `shared/groupViews.ts`, and by Town through `useRelations`
   and `web/src/world/town/townTeams.ts`)
-- `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
+- `server/src/world/setting-commands.ts` ("Group runtimes" and Spaces' manual
+  agent order as `world.command`s:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
   accepted is settled by the next command or start, as uncertain when the value held
-  is not the one asked for)
+  is not the one asked for; an agent order based on one that has changed since is
+  refused and recorded nowhere)
+- `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
+  entries, bounded; one connection's order read and replaced, the others kept)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted
@@ -89,6 +93,12 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   the `placement` field: the move runs on the entity's own lease through the
   per-host queue, `server/src/world/desk-move.ts` and `town-move.ts`; the first
   read after it settles the command with where it is)
+- `shared/worldOrder.ts` and `server/src/service/world-order.ts` (a host's room
+  order and a room's desk order as the `order` field: the whole order as shown,
+  checked against Herdr's on the entity's own lease, applied with
+  `workspace.move`/`tab.move` through a per-host queue and settled on the next
+  read; `spots_follow` moves Board's Town spots with the rooms; herdr-core
+  refused)
 - `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
   then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
   `tab.rename`; a plain core tab refused; nothing written except on a command)
@@ -99,12 +109,13 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/world/world-ledger.ts` (history entries)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
-  desk's and pane's published `name`, and `pinned` on each pinned room and tab in
-  `--json`),
+  desk's and pane's published `name`, `pinned` on each pinned room and tab, and
+  each connection's `agent_order` in `--json`),
   `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
   agents by name)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
-  the browser's one-time only-if-absent offer passes)
+  the browser's one-time only-if-absent offer passes; refuses any plain agent order
+  write)
 - `server/src/storage/catalog.ts`
 - `web/src/world/runtimeStore.ts` (browser replica: adopts only newer revisions, holds
   pending values; today also the browser builder; `useWorldPanes` and
@@ -114,7 +125,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
   rename, `pinThroughWorld`, `placeThroughWorld` for Town's and Board's desk and
-  agent moves, "Group runtimes")
+  agent moves, `orderThroughWorld` for room and desk order from every view and
+  `web/src/world/herdrOrder.ts`, "Group runtimes")
+- `web/src/world/worldAgentOrder.ts` (Spaces' agent order: the published setting
+  with this browser's pending order in place, a drag as a setting command, and the
+  one-time upload of `agentOrder.v1`)
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)

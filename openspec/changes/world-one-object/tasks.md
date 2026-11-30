@@ -188,10 +188,31 @@ Town, Desk, Board, Spaces and the CLI.
   group moves (`world.agent.move`) and handoffs keep their own service verbs
   over the same queue; Board's tab move qualifies by the destination room's
   connection and generation.
-- [ ] 9.2 Room and tab order through World commands; delete
+- [x] 9.2 Room and tab order through World commands; delete
   `web/src/world/herdrOrder.ts`'s own listing and the optimistic copy in
   `web/src/store.ts`. Agent order moves from `agentOrder.v1` into World. Board's room
   placement rule moves to the service.
+  Delivered: a host's room order and a room's desk order are the `order`
+  field of `world.command`, the whole order as the view shows it
+  (`shared/worldOrder.ts`). World re-reads Herdr's order on the entity's own
+  connection and generation, refuses one that changed since, applies the
+  steps with `workspace.move`/`tab.move` through a per-host queue
+  (`server/src/service/world-order.ts`) and settles on the first read after
+  them. Town, Board, Spaces and `herdr-world town desk move` send it through
+  `orderThroughWorld` (`web/src/world/worldCommands.ts`); `herdrOrder.ts`
+  builds the order from the replica, and the store's `moveTab`,
+  `moveWorkspace` and optimistic tab copy are deleted. With
+  `spots_follow`, the service moves Board's Town spots with the rooms in the
+  same command. Spaces' manual agent order is World's own `agentOrder`
+  setting (`shared/worldAgentOrder.ts`, settings.json), published with World's
+  settings and changed by a setting `world.command` that World refuses when
+  the order changed since the view showed it; a browser's `agentOrder.v1` is
+  uploaded once through World and then removed
+  (`web/src/world/worldAgentOrder.ts`), and `herdr-world ls --json` lists each
+  connection's `agent_order`. Cross-view facts 13 and 14. Known limits:
+  herdr-core keeps no room or desk order (World refuses there; Town pins
+  arrange core desks); the agent order is keyed by connection and pane until
+  Spaces reads agents from the replica (10.1).
 
 ## 10. Spaces on the replica
 

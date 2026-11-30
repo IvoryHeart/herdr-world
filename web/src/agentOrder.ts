@@ -2,6 +2,7 @@ import type { Pane } from "./types";
 import { activityIdentity, activityKey } from "../../shared/agentActivity";
 import { agentStatus, STATUS_ORDER } from "../../shared/agentStatus";
 
+/** Spaces' legacy browser agent order, uploaded once through World. */
 export const AGENT_ORDER_STORAGE_KEY = "agentOrder.v1";
 
 const MAX_AGENT_ORDER_ENTRIES = 512;
@@ -31,10 +32,6 @@ export function parseAgentOrder(raw: string | null): string[] {
   } catch {
     return [];
   }
-}
-
-export function serializeAgentOrder(paneIds: readonly string[]): string {
-  return JSON.stringify(paneIds.slice(0, MAX_AGENT_ORDER_ENTRIES));
 }
 
 export function orderAgentPanes<T extends { pane_id: string }>(

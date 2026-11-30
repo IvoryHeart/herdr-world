@@ -51,6 +51,11 @@ import { townLookFor } from "../../../web/src/world/town/townSprites";
 import { AVATAR_CHOICES } from "../../../shared/appearance";
 import { terminalKey } from "../../../shared/relations";
 import { orderInsert } from "../../../shared/worldOrder";
+import {
+  agentOrderOf,
+  parseAgentOrderSetting,
+} from "../../../shared/worldAgentOrder";
+import { sortAgentPanes } from "../../../web/src/agentOrder";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
@@ -1538,6 +1543,84 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
     summary: string;
   }[];
   expect(history.map((change) => change.summary)).toHaveLength(1);
+});
+
+// Fact 14. agent order (world-one-object task 9.2): Spaces' manual agent
+// order is World's own setting; one setting command changes it, every
+// browser's Spaces and `herdr-world ls --json` show it, and an order based
+// on one that has changed since is refused and recorded nowhere.
+test("agent order: one World command reorders Spaces' agents; every browser and the CLI show it", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs", "Ops"] },
+  };
+  const world = service(fixture);
+  const first = browser(world.reply);
+  await first.refresh();
+  const panes =
+    first.get().connections.find((each) => each.connectionId === "tui")
+      ?.snapshot?.panes ?? [];
+  const ids = panes.map((pane) => pane.pane_id);
+  expect(ids.length).toBeGreaterThan(1);
+  /** Spaces' manual order for the connection, as WorkspaceTree draws it. */
+  const spaces = (replica: ReturnType<typeof browser>) =>
+    sortAgentPanes(
+      panes,
+      agentOrderOf(
+        parseAgentOrderSetting(replica.get().uiSettings?.ui.agentOrder),
+        "tui",
+      ),
+      "manual",
+    ).map((pane) => pane.pane_id);
+  const listed = async () =>
+    (
+      JSON.parse(await world.cli(["ls", "--json"])).result.connections as {
+        connection_id: string;
+        agent_order?: string[];
+      }[]
+    ).find((each) => each.connection_id === "tui")?.agent_order;
+  expect(spaces(first)).toEqual(ids);
+  expect(await listed()).toBeUndefined();
+
+  const reversed = [...ids].reverse();
+  const record = await world.world.settingCommands.submit({
+    id: "ord-1",
+    entity: { kind: "setting", key: "agentOrder" },
+    field: "value",
+    expected: null,
+    value: reversed.map((id) => `tui/${id}`),
+  });
+  expect(record).toMatchObject({ state: "stored", before: null });
+  // A second browser opens after the change; the first follows the notice.
+  const second = browser(world.reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(spaces(first)).toEqual(reversed);
+  expect(spaces(second)).toEqual(reversed);
+  expect(await listed()).toEqual(reversed);
+
+  // An order based on the one shown before is refused; nothing changes.
+  const stale = await world.world.settingCommands.submit({
+    id: "ord-2",
+    entity: { kind: "setting", key: "agentOrder" },
+    field: "value",
+    expected: null,
+    value: ids.map((id) => `tui/${id}`),
+  });
+  expect(stale).toMatchObject({
+    state: "failed",
+    detail: "The agent order changed since you looked; look again.",
+  });
+  await first.refresh();
+  expect(spaces(first)).toEqual(reversed);
+  expect(await listed()).toEqual(reversed);
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    `Agent order (${ids.length} agents)`,
+  ]);
+  // Topology itself was never written: the order is World's own fact.
+  expect(world.writes).toEqual([]);
 });
 
 /**

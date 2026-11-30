@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  moveAgentPane,
-  orderAgentPanes,
-  parseAgentOrder,
-  serializeAgentOrder,
-} from "./agentOrder";
+import { moveAgentPane, orderAgentPanes, parseAgentOrder } from "./agentOrder";
 
 describe("agent panel ordering", () => {
   test("parses only bounded unique pane ids", () => {
@@ -15,7 +10,6 @@ describe("agent panel ordering", () => {
     ).toEqual(["p2", "p1"]);
     expect(parseAgentOrder("bad json")).toEqual([]);
     expect(parseAgentOrder("{}" as string)).toEqual([]);
-    expect(JSON.parse(serializeAgentOrder(["p2", "p1"]))).toEqual(["p2", "p1"]);
   });
 
   test("applies stored order and appends new panes in source order", () => {

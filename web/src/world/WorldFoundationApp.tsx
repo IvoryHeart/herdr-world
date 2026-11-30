@@ -42,6 +42,7 @@ import {
   pinThroughWorld,
 } from "./worldCommands";
 import { uploadLegacyPins } from "./worldPins";
+import { uploadLegacyAgentOrder } from "./worldAgentOrder";
 import { worldHosts } from "../worldHosts";
 import { WorldNavigator } from "./WorldNavigator";
 import { useSpacesTabWindowArrangement } from "./useSpacesTabWindowArrangement";
@@ -271,6 +272,8 @@ export default function WorldFoundationApp() {
     installRuntimeGroupingControl();
     // Pins this browser kept before World held them go to World once.
     const offLegacyPins = uploadLegacyPins(pinThroughWorld);
+    // So does the manual agent order Spaces kept in this browser.
+    const offLegacyAgentOrder = uploadLegacyAgentOrder();
     // Open again in a core float shell takes authority from this read model.
     const offFloat = provideFloatShellAuthority(
       coreAuthorityFrom(worldRuntimeStore),
@@ -278,6 +281,7 @@ export default function WorldFoundationApp() {
     return () => {
       offFloat();
       offLegacyPins();
+      offLegacyAgentOrder();
       offSettings();
       worldRuntimeStore.stop();
     };

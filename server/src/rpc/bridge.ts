@@ -1,4 +1,5 @@
 import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
+import { AGENT_ORDER_SETTING_KEY } from "../../../shared/worldAgentOrder";
 import type { BridgeRpcContext } from "./context";
 
 /** Bridge-global methods: ping, status, assistant and pausing other clients. */
@@ -46,6 +47,12 @@ async function dispatchBridgeRpc(rpc: BridgeRpcContext): Promise<false | void> {
         params.only_if_absent !== true
       )
         throw new Error("Group runtimes changes through world.command");
+      // Spaces' agent order is World's fact too (world-one-object 9.2).
+      if (
+        method === "bridge.ui_settings.update" &&
+        params?.key === AGENT_ORDER_SETTING_KEY
+      )
+        throw new Error("The agent order changes through world.command");
       const result = await rpc.services.uiSettings(method, params ?? {});
       // Every browser follows the change through the World publication.
       if (method === "bridge.ui_settings.update") rpc.services.publishWorld?.();

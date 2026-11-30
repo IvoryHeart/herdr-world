@@ -41,7 +41,8 @@ export type WorldCommandRoom = {
   workspaceId: string;
 };
 
-const newId = () =>
+/** A fresh command ID. */
+export const newId = () =>
   typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
