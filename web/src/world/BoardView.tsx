@@ -102,7 +102,7 @@ import {
   projectBoard,
   zoneHostKeys,
 } from "./board/boardModel";
-import { useHostGroupOf } from "./useHostGroups";
+import { useBuildingGroupOf } from "./useHostGroups";
 import {
   cool,
   type PhysicsCard,
@@ -534,9 +534,9 @@ export default function BoardView({
   useEffect(() => worldRuntimeStore.retainView("board"), []);
   const deferredWorld = useDeferredValue(world);
   const shownWorld = boardObservation(world, deferredWorld);
-  // Zones are World's published hosts (machines), as Desk's and the Hosts
-  // control's are; "Group runtimes" changes only Town's buildings.
-  const groupOf = useHostGroupOf();
+  // Zones are World's published buildings: "Group runtimes" splits them
+  // as it splits Town's (world-agent-identity task 8.4).
+  const groupOf = useBuildingGroupOf();
   const projectedModel = useMemo(() => projectBoard(shownWorld), [shownWorld]);
   const fullModel = useMemo(
     () => groupBoardZones(projectedModel, groupOf),

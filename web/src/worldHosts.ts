@@ -15,7 +15,8 @@ export type CoreConnectionProfileSummary = Omit<
  * machine (host) each runtime stands on is not decided here: World publishes
  * it (`host_grouping` `hosts`, shared/hostGrouping.ts) and every host list
  * and count reads it through `hostGroupOf`. A host is a machine, whatever
- * "Group runtimes" says; that setting only changes Town's buildings.
+ * "Group runtimes" says; that setting changes Town's buildings and Board's
+ * zones (`buildingGroupOf`).
  */
 export type WorldHost = {
   id: string;
@@ -204,6 +205,27 @@ export function hostGroupOf(
       });
   const groupOf: HostGroupOf = (connectionId) => byId.get(connectionId);
   groupOfCache.set(grouping, groupOf);
+  return groupOf;
+}
+
+const buildingGroupCache = /* @__PURE__ */ new WeakMap<
+  Pick<HostGrouping, "groups">,
+  HostGroupOf
+>();
+
+/**
+ * Each connection's published building, as "Group runtimes" draws it (one
+ * per machine or one per runtime, `host_grouping` `groups`): Town's
+ * buildings and Board's zones split the same way.
+ */
+export function buildingGroupOf(
+  grouping: Pick<HostGrouping, "groups"> | undefined,
+): HostGroupOf {
+  if (!grouping) return () => undefined;
+  const known = buildingGroupCache.get(grouping);
+  if (known) return known;
+  const groupOf = hostGroupOf({ hosts: grouping.groups });
+  buildingGroupCache.set(grouping, groupOf);
   return groupOf;
 }
 

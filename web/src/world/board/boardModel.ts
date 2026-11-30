@@ -220,8 +220,8 @@ export function projectBoard(world: WorldObject): BoardModel {
 
 /**
  * The board with its hosts in World's "Group runtimes" zones (`groupOf` is
- * worldHosts.ts `hostGroupOf`): one frame per machine, or per runtime, as
- * Town and the navigator group them. Hosts are reordered so a zone's
+ * worldHosts.ts `buildingGroupOf`): one frame per machine, or per runtime,
+ * as Town's buildings. Hosts are reordered so a zone's
  * runtimes are adjacent; nothing else changes.
  */
 export function groupBoardZones(

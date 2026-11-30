@@ -104,7 +104,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
-  `hostGroupRows`, `groupByRuntime` in published order)
+  `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
+  gives Board's zones Town's buildings)
 - `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)

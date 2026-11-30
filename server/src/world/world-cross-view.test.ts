@@ -31,6 +31,7 @@ import type {
 import type { ConnectionSummary } from "../../../web/src/api";
 import {
   hostGroupCount,
+  buildingGroupOf,
   hostGroupOf,
   hostGroupRows,
   worldHosts,
@@ -78,9 +79,9 @@ import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
-// 5. status, 6. needs you, 7. pins, 8. colours and looks. A host is a machine, always:
-// every host list and count shows World's published machines; "Group
-// runtimes" changes only Town's buildings.
+// 5. status, 6. needs you, 7. pins, 8. colours and looks, 9. one agent. A host
+// is a machine, always: every host list and count shows World's published
+// machines; "Group runtimes" changes only Town's buildings and Board's zones.
 //
 // The shared-socket fixture: this computer's Herdr seen through two
 // connections of one socket (a startup default and a saved profile), a
@@ -590,10 +591,12 @@ function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
       (room) => `${room.workspaceRef.connectionId}:${room.displayLabel}`,
     ),
     board: partition(
-      groupBoardZones(projectBoard(world), groupOf).zones.map((zone) => ({
-        key: zone.key,
-        ids: zone.hosts.map((host) => host.connectionId),
-      })),
+      groupBoardZones(projectBoard(world), buildingGroupOf(grouping)).zones.map(
+        (zone) => ({
+          key: zone.key,
+          ids: zone.hosts.map((host) => host.connectionId),
+        }),
+      ),
     ),
     navigator: partition(
       navigatorHostGroups(projectWorldTree(world).hosts, groupOf).map(
@@ -659,7 +662,8 @@ function expectAgreement(
     for (const member of members)
       expect(machineOf.get(member.connection_id)).toBe(host);
   const held = replica.get().connections.map((each) => each.connectionId);
-  expect(seen.board).toEqual(published(seen.grouping, held));
+  // Board's zones split as Town's buildings do (world-agent-identity 8.4).
+  expect(seen.board).toEqual(buildings(seen.grouping, held));
   expect(seen.navigator).toEqual(published(seen.grouping, held));
   // Desk lists hosts with agents World can show; a down host's are kept.
   expect(seen.desk).toEqual(published(seen.grouping, held));
@@ -744,11 +748,16 @@ test("grouping: one snapshot, every view and the CLI show the same groups", asyn
   for (const replica of [first, second]) {
     const seen = expectAgreement(replica);
     expect(seen.grouping.grouping).toBe("runtime");
-    // Hosts stay machines; Town draws one building per runtime, the shared
-    // socket's two views being one runtime.
-    expect(seen.board.map(([key]) => key)).toEqual([
+    // Hosts stay machines; Town draws one building and Board one zone per
+    // runtime, the shared socket's two views being one runtime.
+    expect(seen.navigator.map(([key]) => key)).toEqual([
       "local",
       "ssh:dev.example.test",
+    ]);
+    expect(seen.board).toEqual([
+      ["runtime:tui-default", ["tui-default", "tui-profile"]],
+      ["runtime:remote", ["remote"]],
+      ["runtime:second", ["second"]],
     ]);
     expect(seen.town.map(([key]) => key)).toEqual([
       "runtime:remote",
@@ -827,7 +836,7 @@ test("grouping: offline and stale hosts, a reconnect and a late reply change no 
   expect(world.ledger.get().changes).toEqual([]);
 });
 
-test("grouping: two runtimes on one machine and a second machine are 2 hosts everywhere; Town draws 3 buildings only one per runtime", async () => {
+test("grouping: two runtimes on one machine and a second machine are 2 hosts everywhere; Town and Board draw 3 buildings only one per runtime", async () => {
   const world = service(twoMachines);
   const replica = browser(world.reply);
   await replica.refresh();
@@ -870,13 +879,19 @@ test("grouping: two runtimes on one machine and a second machine are 2 hosts eve
     await replica.refresh();
     const seen = expectAgreement(replica, twoMachines);
     expect(seen.grouping.grouping).toBe(setting);
-    // 2 hosts in the Hosts control, its filter, Desk, the navigator,
-    // Board and `herdr-world ls`, whatever the setting.
+    // 2 hosts in the Hosts control, its filter, Desk, the navigator and
+    // `herdr-world ls`, whatever the setting.
     expect(seen.hosts).toEqual(machines);
     expect(seen.hostCount).toBe(2);
-    for (const view of [seen.board, seen.navigator, seen.desk])
+    for (const view of [seen.navigator, seen.desk])
       expect(view).toEqual(machines);
     expect(await lsHosts()).toEqual(machines);
+    // Board's zones split as Town's buildings: 2 one per machine, 3 one per
+    // runtime (world-agent-identity task 8.4).
+    expect(seen.board).toEqual(
+      buildings(seen.grouping).filter(([, ids]) => ids.length),
+    );
+    expect(seen.board.length).toBe(town.length);
     // Town: 2 buildings one per machine, 3 one per runtime.
     expect(seen.town).toEqual(
       town.map(([key, keyedBy, ids]) => townBuilding(key, keyedBy, [...ids])),
@@ -2050,4 +2065,108 @@ test("colour and status: one World command shows alike in every view, and the CL
     "tui/w1:t1": "pink",
   });
   expect(world.writes).toEqual([]);
+});
+
+// Fact 9. one agent record (world-agent-identity tasks 8.3, 8.4): Town's
+// agents, Desk's leaves, Board's cards and `herdr-world ls` carry World's
+// agent ID, and each shows the same name, status and place for it.
+test("one agent: Town, Desk, Board and the CLI show the same record per agent ID", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const world = service(
+    { ...twoMachines, harness: harnessSessionFixtures[0]! },
+    store.port,
+  );
+  await world.reply();
+  await store.settled();
+  const reply = (await world.reply()) as {
+    agents?: {
+      agent_id: string;
+      seat: { connection_id: string; terminal_id: string } | null;
+    }[];
+  };
+  const replica = browser(world.reply);
+  await replica.refresh();
+  type Seen = Record<
+    string,
+    [connection: string, name: string, status: string]
+  >;
+  const worldObject = buildWorldObject(replica.get().connections);
+  const leaves = worldObject.hosts.flatMap((host) =>
+    host.spaces.flatMap((space) => space.children),
+  );
+  const leafOf = (id: string) => leaves.find((leaf) => leaf.id === id)!;
+
+  const office = projectWorldOffice(worldObject, 0);
+  const town: Seen = {};
+  for (const agent of [
+    ...office.rooms.flatMap((room) => room.roomAgents),
+    ...office.receptions.flatMap((reception) => reception.waitingAgents),
+    ...office.barAgents,
+  ])
+    town[agent.agentId!] = [
+      agent.currentTerminalRef.connectionId,
+      leafOf(agent.nodeId).name,
+      agent.semanticStatus,
+    ];
+
+  const desk: Seen = {};
+  for (const leaf of leaves)
+    if (leaf.pane.agent_id)
+      desk[leaf.pane.agent_id] = [leaf.connectionId, leaf.name, leaf.status];
+
+  const board: Seen = {};
+  for (const tab of projectBoard(worldObject).tabs)
+    for (const pane of tab.panes)
+      if (pane.isAgent)
+        board[pane.leaf.pane.agent_id!] = [
+          pane.leaf.connectionId,
+          pane.leaf.name,
+          pane.status,
+        ];
+
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      runtimes: {
+        connection_id: string;
+        workspaces?: {
+          tabs?: {
+            panes: { agent_id?: string; name: string; status: string }[];
+          }[];
+        }[];
+      }[];
+    }[];
+  };
+  const cli: Seen = {};
+  for (const group of listed.groups)
+    for (const runtime of group.runtimes)
+      for (const room of runtime.workspaces ?? [])
+        for (const tab of room.tabs ?? [])
+          for (const pane of tab.panes)
+            if (pane.agent_id)
+              cli[pane.agent_id] = [
+                runtime.connection_id,
+                pane.name,
+                pane.status,
+              ];
+
+  // World's records: one per agent, each on its seat's connection.
+  const published = Object.fromEntries(
+    (reply.agents ?? []).map((agent) => [
+      agent.agent_id,
+      agent.seat!.connection_id,
+    ]),
+  );
+  expect(Object.keys(published)).toHaveLength(3);
+  for (const [view, seen] of Object.entries({ town, desk, board, cli })) {
+    expect([
+      view,
+      Object.fromEntries(
+        Object.entries(seen).map(([id, [connection]]) => [id, connection]),
+      ),
+    ]).toEqual([view, published]);
+    expect([view, seen]).toEqual([view, desk]);
+  }
+  expect(world.writes).toEqual([]);
+  store.close();
 });

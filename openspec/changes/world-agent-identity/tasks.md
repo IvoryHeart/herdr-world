@@ -154,9 +154,17 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   renames and runtime moves; Desk review marks stay bound to their terminal and
   conversation, linked to their agent by the `desk.mark` fact (7.4); desk pins
   stay tab pins (world-one-object 6.1).
-- [ ] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
+- [x] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
   runtimes setting (#1307) through its shared derivation. Cross-view test: one
   snapshot, Town, Desk, Board and the CLI, the same values per agent.
+  Delivered: Board's agent rows read the agent ID on their pane, and its zones
+  are World's published buildings (`buildingGroupOf` in
+  `web/src/worldHosts.ts`, the same `groups` Town draws), so "Group runtimes"
+  splits Board's zones as it splits Town's buildings. Cross-view fact 9: from
+  one snapshot, Town, Desk, Board and the CLI show the same connection, name
+  and status per agent ID, matching World's records. Known limits: a card's
+  saved position and colour stay keyed by its tab (7.3 copies them onto the
+  agent); the navigator and Desk still list machines, not buildings.
 
 ## 9. User choices
 
