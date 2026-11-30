@@ -146,7 +146,14 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   still the Board document's colour and appearance rows, which the agent and
   place records copy (7.2, 7.3); a picker shows the new value once World
   publishes it; the CLI colours a room or tab, not yet a host.
-- [ ] 8.3 Town desks and Desk records keyed by `agent_id`.
+- [x] 8.3 Town desks and Desk records keyed by `agent_id`.
+  Delivered: Town's agents carry World's agent ID (`OfficeAgent.agentId`,
+  from the published terminal row), as Desk's leaves do (`pane.agent_id`),
+  and `herdr-world ls --json` lists it on each agent pane. Known limits: Town
+  still places a walker by its terminal's node ID, which a seat keeps across
+  renames and runtime moves; Desk review marks stay bound to their terminal and
+  conversation, linked to their agent by the `desk.mark` fact (7.4); desk pins
+  stay tab pins (world-one-object 6.1).
 - [ ] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
   runtimes setting (#1307) through its shared derivation. Cross-view test: one
   snapshot, Town, Desk, Board and the CLI, the same values per agent.

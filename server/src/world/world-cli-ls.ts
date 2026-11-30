@@ -53,6 +53,10 @@ export function worldLs(snapshot: WorldSnapshotResult) {
               .filter((pane) => pane.tab_id === tab.tab_id)
               .map((pane) => ({
                 pane_id: pane.pane_id,
+                // World's agent seated here (world-agent-identity 8.3).
+                ...(typeof pane.agent_id === "string"
+                  ? { agent_id: pane.agent_id }
+                  : {}),
                 name: pane.name,
                 ...(pane.agent ? { agent: pane.agent } : {}),
                 status: publishedStatus(pane.status, connection.stale),
