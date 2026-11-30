@@ -41,26 +41,17 @@ test("every maintained model has a measured weight and each Town group is regist
 test("Town partitions retain the original cases plus reception, core desk and bus proofs", () => {
   const cases = Object.values(townCanvasCases).flat();
   const original = [
-    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
-      1440,
-      900,
-      `typical-${phase}`,
-      0,
-    ]),
-    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
-      390,
-      900,
-      `typical-${phase}`,
-      0,
-    ]),
+    ...["summary", "peeks", "activation", "lighting", "moves", "reflow"].map(
+      (phase) => [1440, 900, `typical-${phase}`, 0],
+    ),
+    ...["summary", "peeks", "activation", "lighting", "moves", "reflow"].map(
+      (phase) => [390, 900, `typical-${phase}`, 0],
+    ),
     [390, 844, "recovery", 0],
     [1440, 900, "recovery", 0],
-    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
-      1440,
-      900,
-      `max-${phase}`,
-      0,
-    ]),
+    ...["summary", "peeks", "activation", "lighting", "moves", "reflow"].map(
+      (phase) => [1440, 900, `max-${phase}`, 0],
+    ),
     [390, 844, "extended-controls", 0],
     [390, 844, "extended-moves", 0],
     [390, 844, "extended-reflow", 0],
@@ -110,6 +101,7 @@ test("Town phase selection preserves topology and rejects missing interaction gr
       "summary",
       "peeks",
       "activation",
+      "lighting",
       "controls",
       "moves",
       "reflow",

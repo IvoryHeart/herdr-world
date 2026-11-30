@@ -633,9 +633,11 @@ setup. Disjoint browser batches sum across shards; retries use the slower sample
 for that invocation and stability passes use the slower complete pass. Existing
 120-second parent-owned file deadlines remain independent and unchanged. Town
 interaction journeys keep their original desktop, phone and maximum topologies
-in independent summary, peek, activation, move and reflow files; bus, reception
-and recovery remain separate. Every group retains its assertions and fixture
-deadlines. Planner rows in `scripts/world-browser-timings.json` follow the split;
+in independent summary, peek, activation, nighttime lighting, move and reflow
+files; bus, reception and recovery remain separate. Every group retains its
+assertions and fixture deadlines. Lighting fixtures observe their own idle agent
+through the shared Desk review action; extended controls also retain the original
+lounge-to-desk walk. Planner rows in `scripts/world-browser-timings.json` follow the split;
 new phase weights are explicitly marked as estimates until CI refreshes them.
 Audit JUnit suite wall times for the hard deadline: summing concurrent
 case durations overstates one invocation, while summing disjoint invocations
