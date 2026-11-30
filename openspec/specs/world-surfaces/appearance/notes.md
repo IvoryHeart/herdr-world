@@ -15,16 +15,17 @@
 - `shared/terminalColor.ts`
 - `web/src/world/TerminalAppearanceEditor.tsx`
 - `web/src/world/terminalColor.ts`
-- `server/src/features/appearance/register.ts` (construction, RPCs and lifecycle)
+- `server/src/features/appearance/register.ts` (construction, direct feature request routing and lifecycle)
 - `server/src/features/appearance/verbs.ts`
-- `server/src/features/appearance/rpc.ts`
+- `server/src/features/appearance/rpc.ts` (feature requests and service ports are separate inputs, without a central RPC-context adapter)
 - `server/src/agent/terminal-settings.ts`
 - `server/src/features/appearance/service.ts`
 
 **Tests:**
 
 - `web/src/features/FeatureHosts.test.ts`, `web/src/world/FeatureHosts.browser.test.ts` (discovery, settings and profile editor handoff)
-- `server/src/rpc/appearance.test.ts`
+- `server/src/rpc/appearance.test.ts` (direct feature admission with separate ports)
+- `server/src/world/appearance.browser.test.ts`, `server/src/world/town-move.test.ts` (cross-browser appearance and edits during moves)
 - `web/src/world/terminalColor.test.ts`
 - `web/src/world/appearance.test.ts` (page convergence and Town/Board colour projections)
 - `server/src/agent/terminal-settings.test.ts`

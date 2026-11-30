@@ -15,7 +15,6 @@ import {
 } from "../../../shared/appearance";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { handleAppearanceRpc } from "../features/appearance/rpc";
-import type { BridgeRpcContext } from "../rpc/context";
 
 const directories: string[] = [];
 afterEach(() =>
@@ -229,16 +228,25 @@ test.each(destinationEdits)(
     let accepted = false;
     let error: unknown;
     try {
-      await handleAppearanceRpc({
-        method: "world.appearance.patch",
-        id: "destination-edit",
-        requestIsCurrent: state.context.isCurrent,
-        params: {
-          ...target,
-          connection_generation: state.context.generation,
-          fields: entry.fields,
-        },
-        services: {
+      await handleAppearanceRpc(
+        {
+          method: "world.appearance.patch",
+          id: "destination-edit",
+          requestIsCurrent: state.context.isCurrent,
+          params: {
+            ...target,
+            connection_generation: state.context.generation,
+            fields: entry.fields,
+          },
+          sendReply: () => {
+            accepted = true;
+            return true;
+          },
+          sendError: (_method: string, value: unknown) => {
+            error = value;
+          },
+        } as unknown as Parameters<typeof handleAppearanceRpc>[0],
+        {
           board: () => state.board,
           publishBoardChanged: () => {},
           publishWorldInvalidation: () => {},
@@ -251,15 +259,8 @@ test.each(destinationEdits)(
               runtime: { ...herdrRuntimeFixture({ call: runtimeCall }) },
             }),
           },
-        },
-        sendReply: () => {
-          accepted = true;
-          return true;
-        },
-        sendError: (_method: string, value: unknown) => {
-          error = value;
-        },
-      } as unknown as BridgeRpcContext);
+        } as unknown as Parameters<typeof handleAppearanceRpc>[1],
+      );
       expect(error).toBeUndefined();
       expect(accepted).toBe(true);
     } finally {

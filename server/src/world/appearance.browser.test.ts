@@ -9,7 +9,6 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BoardStore } from "./board-store";
 import { handleAppearanceRpc } from "../features/appearance/rpc";
-import type { BridgeRpcContext } from "../rpc/context";
 import {
   stopChrome,
   waitForChromePort,
@@ -114,19 +113,21 @@ test.skipIf(!chrome)(
           if (method === "world.board.get")
             return Response.json({ result: board.get() });
           let reply: unknown, error: unknown;
-          await handleAppearanceRpc({
-            id: "browser",
-            requestIsCurrent: () => !request.signal.aborted,
-            method,
-            params,
-            sendReply: (message: Record<string, unknown>) => {
-              reply = message.result;
-              return true;
-            },
-            sendError: (_context: string, value: unknown) => {
-              error = value;
-            },
-            services: {
+          await handleAppearanceRpc(
+            {
+              id: "browser",
+              requestIsCurrent: () => !request.signal.aborted,
+              method,
+              params,
+              sendReply: (message: Record<string, unknown>) => {
+                reply = message.result;
+                return true;
+              },
+              sendError: (_context: string, value: unknown) => {
+                error = value;
+              },
+            } as unknown as Parameters<typeof handleAppearanceRpc>[0],
+            {
               board: () => board,
               publishBoardChanged: (revision: number) =>
                 publish({ type: "world_board_changed", revision }),
@@ -197,8 +198,8 @@ test.skipIf(!chrome)(
                         },
                       },
               },
-            },
-          } as unknown as BridgeRpcContext);
+            } as unknown as Parameters<typeof handleAppearanceRpc>[1],
+          );
           return Response.json(
             error ? { error: String(error) } : { result: reply },
           );
