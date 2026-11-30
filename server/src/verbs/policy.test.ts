@@ -6,6 +6,7 @@ import baseline from "./policy-baseline.json";
 import { ACTORS } from "./types";
 import { registeredVerb, VERBS } from "./registry";
 import { WORLD_CLI_COMMANDS } from "../world/world-cli";
+import { WORLD_ACTIONS } from "../../../shared/worldActions";
 
 test("P4: the hand-recorded policy table stays sorted by verb key", () => {
   expect(Object.keys(baseline)).toEqual(Object.keys(baseline).sort());
@@ -129,13 +130,15 @@ test("P4: every literal browser RPC call is registered", () => {
 });
 
 /**
- * world-one-object 14.1: the runtime-tier writes (verbs the service sends to a
- * runtime with no World command around them) that the browser may still send.
- * The list only shrinks: a write leaves it when its views move to a World route
- * and its verb closes; terminal input and focus stay. A new runtime-tier write
- * for the browser, or a view calling a closed one, fails here.
+ * world-one-object 14.1: the browser sends no runtime-tier write (a verb the
+ * service sends to a runtime with no World route around it). Each is closed:
+ * World makes it after its own checks, through `world.act`
+ * (shared/worldActions.ts), `world.command`, `world.create` or
+ * `world.launch`. The browser's own terminal session (input, its stream
+ * and focus) is the "terminal" tier and stays direct; it is listed here so
+ * it cannot grow unnoticed.
  */
-const BROWSER_RUNTIME_WRITES = [
+const BROWSER_TERMINAL_SESSION = [
   "agent_conversation.answer",
   "agent_conversation.dismiss",
   "agent_conversation.press",
@@ -143,45 +146,15 @@ const BROWSER_RUNTIME_WRITES = [
   "agent_conversation.trust",
   "agent_conversation.unwatch",
   "agent_conversation.watch",
-  "agent_session.link",
-  "board.send_note",
-  "file.mkdir",
-  "file.move",
-  "file.reveal",
-  "forward.close",
-  "forward.open",
-  "git.commit",
-  "git.commit_file",
-  "git.file_action",
-  "git.pull",
-  "git.repo_action",
-  "integration.install",
-  "integration.uninstall",
-  "launcher.login",
-  "pane.close",
   "pane.focus",
   "pane.focus_direction",
   "pane.link.activate",
-  "pane.move",
-  "pane.resize",
   "pane.scroll",
   "pane.send_input",
   "pane.send_keys",
   "pane.send_text",
-  "pane.split",
-  "pane.swap",
-  "pane.zoom",
-  "plugin.action.invoke",
   "popup.close",
-  "settings.agent_auto_rename.update",
-  "settings.terminal_transport.update",
-  "settings.update_repo",
-  "settings.workspace_auto_sync.update",
-  "settings.workspace_auto_sync.update_key",
-  "settings.worktree_command.update",
-  "tab.close",
   "tab.focus",
-  "tab.move",
   "tab.next",
   "tab.previous",
   "terminal.attach",
@@ -192,13 +165,7 @@ const BROWSER_RUNTIME_WRITES = [
   "terminal.resize",
   "terminal.scroll",
   "terminal.watch_popup",
-  "workspace.close",
   "workspace.focus",
-  "workspace.move",
-  "workspace.rename",
-  "worktree.create",
-  "worktree.open",
-  "worktree.remove",
 ];
 
 const runtimeWrite = (verb: (typeof VERBS)[number]) =>
@@ -206,22 +173,35 @@ const runtimeWrite = (verb: (typeof VERBS)[number]) =>
   verb.capabilities.includes("runtime") &&
   verb.recovery !== "read";
 
-test("14.1: the browser's runtime-tier writes only shrink, and closed ones are not called", () => {
+test("14.1: the browser sends no runtime-tier write, and calls no closed verb", () => {
   expect(
-    VERBS.filter((verb) => runtimeWrite(verb) && verb.policy.browser !== "deny")
+    VERBS.filter(
+      (verb) => runtimeWrite(verb) && verb.policy.browser !== "deny",
+    ).map((verb) => verb.name),
+  ).toEqual([]);
+  expect(
+    VERBS.filter((verb) => verb.capabilities.includes("terminal"))
       .map((verb) => verb.name)
       .sort(),
-  ).toEqual(BROWSER_RUNTIME_WRITES);
-  // Creation, launch and tab naming go through World's routes (11.2).
+  ).toEqual(BROWSER_TERMINAL_SESSION);
   const closed = VERBS.filter(
     (verb) => runtimeWrite(verb) && verb.policy.browser === "deny",
   ).map((verb) => verb.name);
-  expect(closed.sort()).toEqual([
-    "launcher.start",
-    "tab.create",
-    "tab.rename",
-    "workspace.create",
-  ]);
+  // Every action World runs is a closed verb; names, order, creation and
+  // launch have their own World commands (world.command, world.create,
+  // world.launch).
+  expect(closed.sort()).toEqual(
+    [
+      ...WORLD_ACTIONS,
+      "launcher.start",
+      "tab.create",
+      "tab.move",
+      "tab.rename",
+      "workspace.create",
+      "workspace.move",
+      "workspace.rename",
+    ].sort(),
+  );
   const root = join(import.meta.dir, "../../..", "web/src");
   for (const relative of readdirSync(root, { recursive: true }) as string[]) {
     // Browser fixtures and test support drive fake runtimes, not the service.

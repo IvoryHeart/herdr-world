@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import { describe, expect, jest, spyOn, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
@@ -84,7 +85,7 @@ describe("upstream actions retain their World owner", () => {
               item.state === "ready",
           ),
       acceptsServerGeneration: (value: unknown) => value === generation,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         calls.push({ host, method });
         const own = snapshot.sessionsByConnectionId[host]!;
         if (method === "workspace.list")
@@ -92,7 +93,7 @@ describe("upstream actions retain their World owner", () => {
         if (method === "tab.list") return { tabs: own.tabs };
         if (method === "pane.list") return { panes: own.panes };
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       await run(calls);
@@ -860,7 +861,7 @@ describe("independent qualified operational sessions", () => {
               entry.generation === runtimeGeneration,
           ),
       acceptsServerGeneration: (value: unknown) => value === runtimeGeneration,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         calls.push({ host: connectionId, method });
         if (method === "workspace.focus") {
           const job = held.promise;
@@ -882,7 +883,7 @@ describe("independent qualified operational sessions", () => {
         if (method === "pane.list")
           return { panes: session(connectionId).panes };
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -926,48 +927,50 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params: Record<string, unknown>) => {
-              const result = await client.call(method, params);
-              if (method === "worktree.create" || method === "worktree.open")
-                return held.promise;
-              if (method === "workspace.list")
-                return {
-                  navigation_mode: "browser-local",
-                  workspaces: [
-                    ...session("beta").workspaces,
-                    {
-                      ...session("beta").workspaces[0]!,
-                      workspace_id: "created-workspace",
-                      active_tab_id: "created-tab",
-                    },
-                  ],
-                };
-              if (method === "tab.list")
-                return {
-                  tabs: [
-                    ...session("beta").tabs,
-                    {
-                      ...session("beta").tabs[0]!,
-                      workspace_id: "created-workspace",
-                      tab_id: "created-tab",
-                    },
-                  ],
-                };
-              if (method === "pane.list")
-                return {
-                  panes: [
-                    ...session("beta").panes,
-                    {
-                      ...pane("beta", "idle"),
-                      workspace_id: "created-workspace",
-                      tab_id: "created-tab",
-                      pane_id: "created-pane",
-                      terminal_id: "created-terminal",
-                    },
-                  ],
-                };
-              return result;
-            },
+            call: actingHost(
+              async (method: string, params: Record<string, unknown>) => {
+                const result = await client.call(method, params);
+                if (method === "worktree.create" || method === "worktree.open")
+                  return held.promise;
+                if (method === "workspace.list")
+                  return {
+                    navigation_mode: "browser-local",
+                    workspaces: [
+                      ...session("beta").workspaces,
+                      {
+                        ...session("beta").workspaces[0]!,
+                        workspace_id: "created-workspace",
+                        active_tab_id: "created-tab",
+                      },
+                    ],
+                  };
+                if (method === "tab.list")
+                  return {
+                    tabs: [
+                      ...session("beta").tabs,
+                      {
+                        ...session("beta").tabs[0]!,
+                        workspace_id: "created-workspace",
+                        tab_id: "created-tab",
+                      },
+                    ],
+                  };
+                if (method === "pane.list")
+                  return {
+                    panes: [
+                      ...session("beta").panes,
+                      {
+                        ...pane("beta", "idle"),
+                        workspace_id: "created-workspace",
+                        tab_id: "created-tab",
+                        pane_id: "created-pane",
+                        terminal_id: "created-terminal",
+                      },
+                    ],
+                  };
+                return result;
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const owned = operationalStore({
@@ -1026,13 +1029,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, ...args: unknown[]) => {
+          call: actingHost(async (method: string, ...args: unknown[]) => {
             const result = await client.call(
               method,
               ...(args as [Record<string, unknown>]),
             );
             return method === "worktree.open" ? held.promise : result;
-          },
+          }),
         };
       }) as typeof bridge.connection;
       const owned = operationalStore({
@@ -1070,18 +1073,20 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (
-                method === "git.file_action" ||
-                method === "git.repo_action"
-              ) {
-                calls.push({ host: id!, method });
-                if (kind === "batch" && ++submitted === 1) return {};
-                sent.resolve();
-                return held.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (
+                  method === "git.file_action" ||
+                  method === "git.repo_action"
+                ) {
+                  calls.push({ host: id!, method });
+                  if (kind === "batch" && ++submitted === 1) return {};
+                  sent.resolve();
+                  return held.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const owned = operationalStore({
@@ -1143,7 +1148,7 @@ describe("independent qualified operational sessions", () => {
         const connection = bridge.connection;
         bridge.connection = ((id, generation) => ({
           ...connection(id, generation),
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ host: id!, method });
             if (method === "popup.close") throw new Error("popup_not_open");
             if (method === "workspace.focus")
@@ -1151,7 +1156,7 @@ describe("independent qualified operational sessions", () => {
                 ? new UncertainRequestError(method, "Synthetic focus failure")
                 : new Error("Synthetic focus failure");
             return {};
-          },
+          }),
         })) as typeof bridge.connection;
         const owned = operationalStore({
           connectionId: "beta",
@@ -1185,10 +1190,10 @@ describe("independent qualified operational sessions", () => {
         const connection = bridge.connection;
         bridge.connection = ((id, generation) => ({
           ...connection(id, generation),
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ host: id!, method });
             throw new Error("Synthetic temporary workspace close failure");
-          },
+          }),
         })) as typeof bridge.connection;
         const owned = operationalStore({
           connectionId: "beta",
@@ -1216,9 +1221,9 @@ describe("independent qualified operational sessions", () => {
       const connection = bridge.connection;
       bridge.connection = ((id, generation) => ({
         ...connection(id, generation),
-        call: async () => {
+        call: actingHost(async () => {
           throw new Error("Synthetic workspace command failed");
-        },
+        }),
       })) as typeof bridge.connection;
       const owned = operationalStore({
         connectionId: "beta",
@@ -1244,8 +1249,12 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) =>
-            method === "git.pull" ? held.promise : client.call(method, params),
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) =>
+              method === "git.pull"
+                ? held.promise
+                : client.call(method, params),
+          ),
         };
       }) as typeof bridge.connection;
       const owned = operationalStore({
@@ -1264,9 +1273,9 @@ describe("independent qualified operational sessions", () => {
       });
       bridge.connection = ((id, generation) => ({
         ...connection(id, generation),
-        call: async () => {
+        call: actingHost(async () => {
           throw new Error("Synthetic pull conflict");
-        },
+        }),
       })) as typeof bridge.connection;
       const failed = operationalStore({
         connectionId: "beta",
@@ -1399,13 +1408,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(...args);
         return {
           ...client,
-          call: async (method: string, params = {}) => {
+          call: actingHost(async (method: string, params = {}) => {
             if (method === "workspace.list" && first) {
               first = false;
               return topology.promise;
             }
             return client.call(method, params);
-          },
+          }),
         };
       }) as typeof bridge.connection;
       const snapshot = partitionState();
@@ -1506,26 +1515,28 @@ describe("independent qualified operational sessions", () => {
           const client = original(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === "pane.get") {
-                paneReads++;
-                calls.push({ host: id, method });
-                return {
-                  pane: {
-                    ...captured.pane,
-                    agent_session:
-                      paneReads === 1 || replaceAt === "session"
-                        ? capturedSession
-                        : replacementSession,
-                  },
-                };
-              }
-              if (id === "beta" && method === "agent_session.get") {
-                calls.push({ host: id, method });
-                return { session: replacementSession };
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === "pane.get") {
+                  paneReads++;
+                  calls.push({ host: id, method });
+                  return {
+                    pane: {
+                      ...captured.pane,
+                      agent_session:
+                        paneReads === 1 || replaceAt === "session"
+                          ? capturedSession
+                          : replacementSession,
+                    },
+                  };
+                }
+                if (id === "beta" && method === "agent_session.get") {
+                  calls.push({ host: id, method });
+                  return { session: replacementSession };
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const world = { nodeById: new Map([[captured.id, captured]]) } as any;
@@ -1576,13 +1587,15 @@ describe("independent qualified operational sessions", () => {
           const client = original(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === heldMethod) {
-                started.resolve();
-                await held.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === heldMethod) {
+                  started.resolve();
+                  await held.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         try {
@@ -1763,13 +1776,15 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === "pane.get") {
-                betaStarted.resolve();
-                await betaLookup.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === "pane.get") {
+                  betaStarted.resolve();
+                  await betaLookup.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         let request = 1;
@@ -1825,11 +1840,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) => {
-            if (id === "alpha" && method === "workspace.focus")
-              alphaStarted.resolve();
-            return client.call(method, params);
-          },
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) => {
+              if (id === "alpha" && method === "workspace.focus")
+                alphaStarted.resolve();
+              return client.call(method, params);
+            },
+          ),
         };
       }) as typeof bridge.connection;
       const first = store.focusQualifiedTarget({
@@ -1903,21 +1920,26 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) => {
-            if (method === "workspace.focus") focusStarted.resolve();
-            if (method === "agent_session.get") {
-              const captured = identity;
-              sessionRead.resolve();
-              return { session: { value: captured } };
-            }
-            const result = await client.call(method, params);
-            return method === "pane.get"
-              ? {
-                  ...result,
-                  pane: { ...result.pane, agent_session: { value: identity } },
-                }
-              : result;
-          },
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) => {
+              if (method === "workspace.focus") focusStarted.resolve();
+              if (method === "agent_session.get") {
+                const captured = identity;
+                sessionRead.resolve();
+                return { session: { value: captured } };
+              }
+              const result = await client.call(method, params);
+              return method === "pane.get"
+                ? {
+                    ...result,
+                    pane: {
+                      ...result.pane,
+                      agent_session: { value: identity },
+                    },
+                  }
+                : result;
+            },
+          ),
         };
       }) as typeof bridge.connection;
       const first = store.focusQualifiedTarget({
@@ -1956,10 +1978,12 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) =>
-            method === "pane.list"
-              ? { panes: [pane("alpha", status)] }
-              : client.call(method, params),
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) =>
+              method === "pane.list"
+                ? { panes: [pane("alpha", status)] }
+                : client.call(method, params),
+          ),
         };
       }) as typeof bridge.connection;
       __storeTesting.replaceState({
@@ -2213,7 +2237,7 @@ describe("Git folder actions", () => {
         serverRuntimeGeneration: 1,
         isCurrent: () => true,
         acceptsServerGeneration: (generation) => generation === 1,
-        call: async (method, params) => {
+        call: actingHost(async (method, params) => {
           if (method === "git.file_action") {
             mutations.push(params!);
             if (mutations.length - 1 === failAt)
@@ -2222,7 +2246,7 @@ describe("Git folder actions", () => {
           }
           refreshCalls.push(method);
           return {};
-        },
+        }),
       });
       try {
         __storeTesting.replaceState(partitionState());
@@ -2779,10 +2803,10 @@ describe("connection-partitioned store state", () => {
         connectionId: "beta",
         generation: 11,
         serverRuntimeGeneration: 1,
-        call: async (method: string) => {
+        call: actingHost(async (method: string) => {
           preDispatchCalls.push(method);
           return {};
-        },
+        }),
         isCurrent: () => true,
         acceptsServerGeneration: (generation: unknown) => generation === 1,
       })) as typeof bridge.connection;
@@ -2803,12 +2827,12 @@ describe("connection-partitioned store state", () => {
           connectionId,
           generation: 10,
           serverRuntimeGeneration: 1,
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ connectionId, method });
             started.resolve();
             await gate.promise;
             return {};
-          },
+          }),
           isCurrent: () => true,
           acceptsServerGeneration: (generation: unknown) => generation === 1,
         })) as typeof bridge.connection;
@@ -2913,11 +2937,11 @@ describe("connection-partitioned store state", () => {
         isCurrent: () =>
           activeConnectionId === connectionId &&
           browserGeneration === generation,
-        call: (async (method: string) => {
+        call: actingHost((async (method: string) => {
           calls.push(`${connectionId}:${method}`);
           if (method === "pane.get") return { pane: pane("alpha", "idle") };
           return {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       };
     }) as typeof bridge.connection;
     bridge.setActiveConnection = ((connectionId: string) => {
@@ -2973,11 +2997,11 @@ describe("plugin popup toggle", () => {
       serverRuntimeGeneration: runtimeGeneration,
       isCurrent: () => true,
       acceptsServerGeneration: (value: unknown) => value === runtimeGeneration,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         methods.push(method);
         if (method === "popup.close") throw new Error("popup_not_open");
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       // The workspace is already marked focused, as browser-local navigation
@@ -3087,7 +3111,7 @@ describe("stabilizeRefreshPatch", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.list") {
           return { workspaces: structuredClone(snapshot.workspaces) };
         }
@@ -3099,7 +3123,7 @@ describe("stabilizeRefreshPatch", () => {
         }
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(snapshot);
@@ -3527,7 +3551,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => true,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.focus") {
           const deferred = Promise.withResolvers<unknown>();
           focusDeferreds.push(deferred);
@@ -3540,7 +3564,7 @@ describe("pending workspace focus settlement", () => {
         if (method === "pane.list") return { panes: [] };
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     return {
       focusDeferreds,
@@ -3575,11 +3599,11 @@ describe("pending workspace focus settlement", () => {
         isCurrent: () =>
           connectionId === activeConnectionId &&
           generation === browserGeneration,
-        call: (async (method: string) => {
+        call: actingHost((async (method: string) => {
           if (method !== "workspace.focus") return {};
           calls.push(connectionId);
           return connectionId === "alpha" ? firstAttempt.promise : {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       };
     }) as typeof bridge.connection;
     bridge.setActiveConnection = ((connectionId: string) => {
@@ -3707,7 +3731,7 @@ describe("pending workspace focus settlement", () => {
           connectionId,
           generation,
           isCurrent: () => true,
-          call: (async (method: string) => {
+          call: actingHost((async (method: string) => {
             if (method === "workspace.list") return { workspaces };
             if (method === "tab.list") return { tabs: snapshot.tabs };
             if (method === "pane.list") return { panes: snapshot.panes };
@@ -3717,7 +3741,7 @@ describe("pending workspace focus settlement", () => {
             }
             if (method === "workspace.focus") return focusResult.promise;
             return {};
-          }) as ConnectionClient["call"],
+          }) as ConnectionClient["call"]),
         })) as typeof bridge.connection;
         try {
           __storeTesting.replaceState({
@@ -3773,12 +3797,12 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => false,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.focus") {
           throw new Error("socket gone");
         }
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3797,7 +3821,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => true,
-      call: (async () => ({})) as ConnectionClient["call"],
+      call: actingHost((async () => ({})) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState({
@@ -3819,7 +3843,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => false,
-      call: (async () => ({})) as ConnectionClient["call"],
+      call: actingHost((async () => ({})) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3842,12 +3866,12 @@ describe("basic Herdr 0.9 compatibility", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method, params) => {
+      call: actingHost((async (method, params) => {
         calls.push({ method, params });
         throw new Error(
           "workspace_group_close_required: workspace has linked worktrees",
         );
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3900,7 +3924,7 @@ describe("basic Herdr 0.9 compatibility", () => {
         connectionId: "alpha",
         generation: 10,
         isCurrent: () => true,
-        call: (async (method) => {
+        call: actingHost((async (method) => {
           if (method === "workspace.list") {
             lists += 1;
             if (lists === 1) await gate;
@@ -3913,7 +3937,7 @@ describe("basic Herdr 0.9 compatibility", () => {
           if (method === "pane.list") return { panes: snapshot.panes };
           if (method === "pane.layout") return { layout: null };
           return {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       })) as typeof bridge.connection;
       try {
         __storeTesting.replaceState(snapshot);
@@ -3955,7 +3979,7 @@ describe("agent activity refresh", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method) => {
+      call: actingHost((async (method) => {
         if (method === "workspace.list")
           return { workspaces: structuredClone(snapshot.workspaces) };
         if (method === "tab.list")
@@ -3974,7 +3998,7 @@ describe("agent activity refresh", () => {
         }
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(snapshot);

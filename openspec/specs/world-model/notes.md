@@ -151,7 +151,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `world.town_master.set {legacy_name}` uploads a retired browser Town master
   name, matched on the service and never replacing a holder)
 - `server/src/verbs/registry.ts`
-- `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
+- `server/src/verbs/rpc.ts` (verb tiers; the browser sends no runtime-tier write:
+  host actions go through `world.act` (`shared/worldActions.ts`), the terminal
+  session is the `terminal` tier)
 - `server/src/verbs/evidence.ts` (command evidence stages)
 - `server/src/world/world-ledger.ts` (history entries; `changes` is never trimmed
   automatically, only by the user's clear in the History panel)

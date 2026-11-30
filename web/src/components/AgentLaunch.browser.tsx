@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { clock as fixtureTime } from "../world/testing/installTestClock";
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -138,7 +139,7 @@ async function run() {
       serverRuntimeGeneration: generation ?? null,
       isCurrent: () => true,
       acceptsServerGeneration: () => true,
-      call: async (method, params) => {
+      call: actingHost(async (method, params) => {
         check(
           params?.workspace_id === "room",
           "Every operation retains its room",
@@ -167,7 +168,7 @@ async function run() {
             },
           })),
         };
-      },
+      }),
     };
   };
   let showWorld: (next: WorldObject) => void = () => {};

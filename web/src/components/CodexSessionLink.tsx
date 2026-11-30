@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ConnectionClient } from "../api";
 import { formatUiDateTime } from "../uiLocale";
@@ -41,11 +42,11 @@ export function CodexSessionLink({
       // Sequential SSH checks can exceed 30s; await the backend result or disconnect.
       if (preview) {
         await client.call(
-          "agent_session.link",
-          {
+          "world.act",
+          worldAct("agent_session.link", {
             pane_id: paneId,
             token: preview.token,
-          },
+          }),
           null,
         );
         if (!mounted.current || !client.isCurrent()) return;

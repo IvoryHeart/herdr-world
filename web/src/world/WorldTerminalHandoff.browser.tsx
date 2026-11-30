@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { createThroughWorldWith } from "./worldCreate";
 import { createLikeWorld } from "../store/testing/worldService";
 import { withTestClock } from "./testing/testClock";
@@ -445,7 +446,7 @@ let client: ConnectionClient = {
   serverRuntimeGeneration: 7,
   isCurrent: () => true,
   acceptsServerGeneration: (generation) => generation === 7,
-  call: async (method, params = {}) => {
+  call: actingHost(async (method, params = {}) => {
     calls.push({
       method,
       params,
@@ -834,7 +835,7 @@ let client: ConnectionClient = {
       };
     }
     return {};
-  },
+  }),
 };
 
 function agentTarget(label: string) {
@@ -6602,10 +6603,10 @@ async function run() {
       connectionId: "beta",
       serverRuntimeGeneration: secondHostGeneration,
       acceptsServerGeneration: (value) => value === secondHostGeneration,
-      call: async (method, params) => {
+      call: actingHost(async (method, params) => {
         const result = await alphaClient.call(method, params);
         return method === "agent_worktree.get" ? undefined : result;
-      },
+      }),
     };
     bridge.connection = (connectionId) =>
       connectionId === "beta" ? betaClient : client;

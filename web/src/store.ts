@@ -1,3 +1,4 @@
+import { worldAct } from "../../shared/worldActions";
 import {
   changedCoreHosts,
   refreshBridgeStatus,
@@ -1344,7 +1345,10 @@ export const store = {
       .filter((pane) => pane.tab_id === tabId)
       .map((pane) => pane.pane_id);
     return action(async (lease) => {
-      const result = await lease.client.call("tab.close", { tab_id: tabId });
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("tab.close", { tab_id: tabId }),
+      );
       clearTerminalComposerDrafts(
         lease.connectionId,
         lease.generation,
@@ -1624,7 +1628,10 @@ export const store = {
   closeWorkspace(workspaceId: string) {
     return action(
       (lease) =>
-        lease.client.call("workspace.close", { workspace_id: workspaceId }),
+        lease.client.call(
+          "world.act",
+          worldAct("workspace.close", { workspace_id: workspaceId }),
+        ),
       {
         failureNotice: (error) => ({
           kind: "error",
@@ -1641,7 +1648,10 @@ export const store = {
 
   closeQualifiedWorkspace(target: QualifiedRuntimeTarget, workspaceId: string) {
     return qualifiedAction(target, (lease) =>
-      lease.client.call("workspace.close", { workspace_id: workspaceId }),
+      lease.client.call(
+        "world.act",
+        worldAct("workspace.close", { workspace_id: workspaceId }),
+      ),
     );
   },
 
@@ -1658,9 +1668,12 @@ export const store = {
             loading: true,
           },
         });
-        const result = await lease.client.call("git.pull", {
-          workspace_id: workspaceId,
-        });
+        const result = await lease.client.call(
+          "world.act",
+          worldAct("git.pull", {
+            workspace_id: workspaceId,
+          }),
+        );
         const output = [result?.stdout, result?.stderr]
           .filter(
             (value): value is string =>
@@ -1702,14 +1715,17 @@ export const store = {
     const label = gitFileActionLabel(gitAction);
     return action(
       async (lease) => {
-        const result = await lease.client.call("git.file_action", {
-          workspace_id: workspaceId,
-          action: gitAction,
-          path: entry.path,
-          old_path: entry.old_path,
-          mtime_ms: entry.mtime_ms,
-          size: entry.size,
-        });
+        const result = await lease.client.call(
+          "world.act",
+          worldAct("git.file_action", {
+            workspace_id: workspaceId,
+            action: gitAction,
+            path: entry.path,
+            old_path: entry.old_path,
+            mtime_ms: entry.mtime_ms,
+            size: entry.size,
+          }),
+        );
         setForConnection(lease, {
           notice: {
             kind: "success",
@@ -1745,14 +1761,17 @@ export const store = {
       async (lease) => {
         try {
           for (const entry of entries) {
-            await lease.client.call("git.file_action", {
-              workspace_id: workspaceId,
-              action: gitAction,
-              path: entry.path,
-              old_path: entry.old_path,
-              mtime_ms: entry.mtime_ms,
-              size: entry.size,
-            });
+            await lease.client.call(
+              "world.act",
+              worldAct("git.file_action", {
+                workspace_id: workspaceId,
+                action: gitAction,
+                path: entry.path,
+                old_path: entry.old_path,
+                mtime_ms: entry.mtime_ms,
+                size: entry.size,
+              }),
+            );
             completed += 1;
           }
         } catch (error) {
@@ -1789,11 +1808,14 @@ export const store = {
   ) {
     return action(
       async (lease) => {
-        const result = await lease.client.call("git.repo_action", {
-          workspace_id: workspaceId,
-          action: gitAction,
-          expected_counts: expectedCounts,
-        });
+        const result = await lease.client.call(
+          "world.act",
+          worldAct("git.repo_action", {
+            workspace_id: workspaceId,
+            action: gitAction,
+            expected_counts: expectedCounts,
+          }),
+        );
         setForConnection(lease, {
           notice: {
             kind: "success",
@@ -1834,12 +1856,15 @@ export const store = {
       : { branch: trimmed };
     return action(
       async (lease) => {
-        const result = await lease.client.call("worktree.open", {
-          workspace_id: workspaceId,
-          ...locator,
-          focus:
-            focus && leaseSnapshot(lease).navigationMode !== "browser-local",
-        });
+        const result = await lease.client.call(
+          "world.act",
+          worldAct("worktree.open", {
+            workspace_id: workspaceId,
+            ...locator,
+            focus:
+              focus && leaseSnapshot(lease).navigationMode !== "browser-local",
+          }),
+        );
         if (focus && browserSelectionIsCurrent(navigation, lease))
           adoptBrowserTarget(lease, result);
         const openedHook = result?.opened_hook as
@@ -1874,12 +1899,15 @@ export const store = {
       : { branch: trimmed };
     return action(
       async (lease) => {
-        const result = await lease.client.call("worktree.open", {
-          cwd,
-          ...locator,
-          focus:
-            focus && leaseSnapshot(lease).navigationMode !== "browser-local",
-        });
+        const result = await lease.client.call(
+          "world.act",
+          worldAct("worktree.open", {
+            cwd,
+            ...locator,
+            focus:
+              focus && leaseSnapshot(lease).navigationMode !== "browser-local",
+          }),
+        );
         if (focus && browserSelectionIsCurrent(navigation, lease))
           adoptBrowserTarget(lease, result);
         const openedHook = result?.opened_hook as
@@ -1916,11 +1944,11 @@ export const store = {
           },
         });
         const result = await lease.client.call(
-          "worktree.remove",
-          {
+          "world.act",
+          worldAct("worktree.remove", {
             workspace_id: workspaceId,
             force,
-          },
+          }),
           // Hooks are part of this RPC and can legitimately run longer than
           // Herdr's own bounded remove call. Let disconnects end the browser
           // wait instead of reporting a timeout while deletion continues.
@@ -2017,11 +2045,11 @@ export const store = {
     return action(
       async (lease) => {
         const result = await lease.client.call(
-          "settings.workspace_auto_sync.update",
-          {
+          "world.act",
+          worldAct("settings.workspace_auto_sync.update", {
             workspace_id: workspaceId,
             enabled,
-          },
+          }),
         );
         setForConnection(lease, {
           notice: {
@@ -2052,8 +2080,8 @@ export const store = {
     return action(
       async (lease) => {
         const result = await lease.client.call(
-          "settings.workspace_auto_sync.update_key",
-          { key, enabled },
+          "world.act",
+          worldAct("settings.workspace_auto_sync.update_key", { key, enabled }),
         );
         setForConnection(lease, {
           notice: {
@@ -2466,11 +2494,14 @@ export const store = {
   splitPane(paneId: string, direction: "right" | "down") {
     const navigation = state.browserNavigation;
     return action(async (lease) => {
-      const result = await lease.client.call("pane.split", {
-        target_pane_id: paneId,
-        direction,
-        focus: state.navigationMode !== "browser-local",
-      });
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("pane.split", {
+          target_pane_id: paneId,
+          direction,
+          focus: state.navigationMode !== "browser-local",
+        }),
+      );
       const selectionIsCurrent = browserSelectionIsCurrent(navigation);
       if (selectionIsCurrent) adoptBrowserTarget(lease, result);
       const nextPaneId =
@@ -2483,7 +2514,10 @@ export const store = {
 
   zoomPane(paneId: string) {
     return action((lease) =>
-      lease.client.call("pane.zoom", { pane_id: paneId }),
+      lease.client.call(
+        "world.act",
+        worldAct("pane.zoom", { pane_id: paneId }),
+      ),
     );
   },
 
@@ -2493,11 +2527,14 @@ export const store = {
     amount: number,
   ) {
     return action(async (lease) => {
-      const result = await lease.client.call("pane.resize", {
-        pane_id: paneId,
-        direction,
-        amount,
-      });
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("pane.resize", {
+          pane_id: paneId,
+          direction,
+          amount,
+        }),
+      );
       const layout = result?.resize?.layout;
       if (layout && state.layout?.tab_id === layout.tab_id)
         setForConnection(lease, {
@@ -2704,18 +2741,24 @@ export const store = {
         });
         if (!leaseIsCurrent(lease)) return;
       }
-      await lease.client.call("plugin.action.invoke", {
-        plugin_id: pluginId,
-        action_id: actionId,
-        context,
-      });
+      await lease.client.call(
+        "world.act",
+        worldAct("plugin.action.invoke", {
+          plugin_id: pluginId,
+          action_id: actionId,
+          context,
+        }),
+      );
     });
   },
 
   closePane(paneId: string) {
     if (!store.guardPaneClose(paneId)) return Promise.resolve();
     return action(async (lease) => {
-      const result = await lease.client.call("pane.close", { pane_id: paneId });
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("pane.close", { pane_id: paneId }),
+      );
       clearTerminalComposerDrafts(lease.connectionId, lease.generation, [
         paneId,
       ]);

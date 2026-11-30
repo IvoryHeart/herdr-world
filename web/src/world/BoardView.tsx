@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
 import { AppearanceAvatar } from "./AppearanceAvatar";
@@ -376,15 +377,15 @@ async function sendNoteThroughService(
   confirmRecipient?: string,
 ) {
   return (await bridge.connection(target.connectionId, target.generation).call(
-    "board.send_note",
-    {
+    "world.act",
+    worldAct("board.send_note", {
       pane_id: target.paneId,
       terminal_id: target.terminalId,
       note_id: note.id,
       note_rev: note.rev,
       string_id: target.stringId,
       ...(confirmRecipient ? { confirm_recipient: confirmRecipient } : {}),
-    },
+    }),
     30_000,
   )) as SendOutcome;
 }

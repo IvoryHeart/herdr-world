@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
@@ -235,8 +236,8 @@ export async function openHarnessLogin(target: LaunchTarget, kind: string) {
   return (await bridge
     .connection(target.connectionId, target.generation)
     .call(
-      "launcher.login",
-      { workspace_id: target.workspaceId, kind },
+      "world.act",
+      worldAct("launcher.login", { workspace_id: target.workspaceId, kind }),
       30_000,
     )) as {
     tab_id: string;

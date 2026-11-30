@@ -27,6 +27,9 @@ import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
 import { handleWorldCreate } from "../rpc/world-create";
+import { createRpcDispatcher } from "../service/rpc-dispatch";
+import { createLegacyRoutingLogger } from "../connections/protocol";
+import { worldAct } from "../../../shared/worldActions";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -312,6 +315,8 @@ function service(
     string,
     { workspace_id: string; tab_id: string; pane_id: string }
   >();
+  /** Rooms `workspace.close` closed, by `connection/room`. */
+  const closedRooms = new Set<string>();
   /** The room order `workspace.move` left, by connection. */
   const roomOrders = new Map<string, string[]>();
   /** Rooms `workspace.create` added, by connection, after the fixture's own. */
@@ -332,14 +337,16 @@ function service(
       }),
     );
     const desks = () =>
-      homes.map(({ workspace_id: home }) => ({
-        home,
-        ...(placed.get(`${id}/${home}`) ?? {
-          workspace_id: home,
-          tab_id: `${home}:t1`,
-          pane_id: `${home}:p1`,
-        }),
-      }));
+      homes
+        .map(({ workspace_id: home }) => ({
+          home,
+          ...(placed.get(`${id}/${home}`) ?? {
+            workspace_id: home,
+            tab_id: `${home}:t1`,
+            pane_id: `${home}:p1`,
+          }),
+        }))
+        .filter((desk) => !closedRooms.has(`${id}/${desk.workspace_id}`));
     // Herdr closes a room when its last desk leaves; rooms show in the
     // order `workspace.move` left them, numbered as Herdr numbers them.
     const workspacesNow = () =>
@@ -419,6 +426,14 @@ function service(
                 `${id} workspace.move ${room} ${String(params?.insert_index)}`,
               );
               roomOrders.set(id, next);
+              return {};
+            }
+            if (method === "workspace.close") {
+              const room = String(params?.workspace_id);
+              if (!workspaces.some((each) => each.workspace_id === room))
+                throw new Error("workspace not found");
+              writes.push(`${id} workspace.close ${room}`);
+              closedRooms.add(`${id}/${room}`);
               return {};
             }
             if (method === "layout.export") {
@@ -2036,6 +2051,128 @@ test("creation: one world.create makes a room and a tab on that host; every view
   expect(history.map((change) => change.summary).sort()).toEqual([
     "Created a tab",
     "Created room “Ops”",
+  ]);
+});
+
+// World's action route (world-one-object 14.1): a view closes a room only
+// through World. The browser's own `workspace.close` is refused; its
+// `world.act` runs on the room's connection and the generation it showed,
+// is World's history, and every view and the CLI stop showing the room.
+test("actions: one world.act closes a room on its own host; every view and the CLI stop showing it", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Ops"] },
+  });
+  const replica = browser(world.reply);
+  const ws = {} as never;
+  const replies: Record<string, any>[] = [];
+  const dispatch = createRpcDispatcher(
+    {
+      clients: new Set([ws]),
+      snapshotAdmission: { acknowledge: () => false },
+      connectionManager: world.connections,
+      safeSend: (_ws: unknown, payload: string) => {
+        replies.push(JSON.parse(payload));
+        return true;
+      },
+      markRpcError: () => {},
+      publishWorldInvalidation: (id: string) => world.snapshots.invalidate(id),
+      logger: { warn: () => {} },
+      worldCli: {
+        async recordRuntimeChange(entry: {
+          command: string;
+          summary: string;
+          connection_id: string;
+        }) {
+          const id = await world.ledger.nextId("c");
+          await world.ledger.update((document) => {
+            document.changes.push({
+              id,
+              at: 1,
+              actor: {
+                label: "World",
+                verified: false,
+                connection_id: entry.connection_id,
+              },
+              command: entry.command,
+              summary: entry.summary,
+              undo: null,
+            });
+          });
+          return id;
+        },
+      },
+    } as never,
+    createLegacyRoutingLogger({ log: () => {} }),
+  );
+  const send = async (
+    method: string,
+    params: Record<string, unknown>,
+    generation = 1,
+  ) => {
+    await dispatch(
+      ws,
+      JSON.stringify({
+        id: "a",
+        method,
+        params,
+        connection_id: "tui",
+        connection_generation: generation,
+      }),
+    );
+    // History is written after the reply; let it land.
+    await world.ledger.update(() => {});
+    return replies.at(-1)!;
+  };
+  const seen = async () => {
+    await replica.refresh();
+    const worldObject = buildWorldObject(replica.get().connections);
+    return {
+      town: projectWorldOffice(worldObject, 0)
+        .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
+        .map((room) => room.displayLabel),
+      spaces: projectWorldTree(worldObject)
+        .hosts.flatMap((host) => host.spaces)
+        .filter((space) => space.source.connectionId === "tui")
+        .map((space) => space.source.workspace.label),
+    };
+  };
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([view, ["Web", "Ops"]]);
+
+  // The runtime verb itself is closed to the browser, and a changed
+  // generation is refused; neither closes anything or records anything.
+  expect((await send("workspace.close", { workspace_id: "w2" })).error).toEqual(
+    { message: "actor is denied this verb" },
+  );
+  expect(
+    (
+      await send(
+        "world.act",
+        worldAct("workspace.close", { workspace_id: "w2" }),
+        2,
+      )
+    ).error?.message,
+  ).toContain("generation changed");
+  expect(world.writes).toEqual([]);
+  expect(world.ledger.get().changes).toEqual([]);
+
+  const closed = await send(
+    "world.act",
+    worldAct("workspace.close", { workspace_id: "w2" }),
+  );
+  expect(closed.error).toBeUndefined();
+  expect(world.writes).toEqual(["tui workspace.close w2"]);
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([view, ["Web"]]);
+  const listed = await world.cli(["ls"]);
+  expect(listed).toContain("    Web\n");
+  expect(listed).not.toContain("    Ops\n");
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    "Ran workspace close",
   ]);
 });
 

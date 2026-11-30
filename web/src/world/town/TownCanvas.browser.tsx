@@ -1,3 +1,4 @@
+import { actingHost } from "../../testing/actingHost";
 import { withTestClock } from "../testing/testClock";
 import { townCanvasPhase } from "./TownCanvas.cases";
 import {
@@ -514,7 +515,7 @@ let latestText =
   serverRuntimeGeneration: generation,
   isCurrent: () => true,
   acceptsServerGeneration: () => true,
-  call: async (method: string, params?: Record<string, unknown>) => {
+  call: actingHost(async (method: string, params?: Record<string, unknown>) => {
     const paneId = String(params?.pane_id ?? "");
     if (method === "pane.read") {
       const status = statusOf(paneId);
@@ -623,7 +624,7 @@ let latestText =
       return {};
     }
     throw new Error(`unsupported ${method}`);
-  },
+  }),
 });
 
 /*

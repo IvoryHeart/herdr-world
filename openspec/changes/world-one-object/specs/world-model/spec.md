@@ -98,6 +98,14 @@ are not facts and stay on the qualified terminal relay.
 - **THEN** the view sends one World launch on that room's connection and generation,
   World runs it on that host's own runtime, and History lists the launch and its outcome
 
+#### Scenario: A host action from any view
+- **WHEN** the user closes a room or tab, splits, moves or resizes a pane, or changes a
+  host's worktrees, Git, files or settings from any view
+- **THEN** the view sends one World action on that host's connection and the runtime
+  generation it showed, World runs it on that host's own runtime, History lists the
+  action and its outcome, and every view and the CLI show what it changed
+- **AND** the same runtime call sent by the browser directly is refused
+
 ### Requirement: Observation decides World's value
 
 For a runtime-owned fact, a command acknowledgement SHALL NOT change World's value.

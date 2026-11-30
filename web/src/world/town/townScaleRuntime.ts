@@ -1,3 +1,4 @@
+import { WORLD_ACT_METHOD } from "../../../../shared/worldActions";
 import { clock } from "../../clock";
 /**
  * The Town scale scene as a page-local runtime, so `?scene=town-scale` can
@@ -127,6 +128,32 @@ export class TownScaleRuntime {
     };
   }
 
+  /**
+   * The scene's own room and desk edits. Names and order go through World
+   * commands for every real host; the scene's hosts are page-local, unknown
+   * to the service, so their names and order change here.
+   */
+  renameRoom(connectionId: string, workspaceId: string, label: string) {
+    return this.call(connectionId, "workspace.rename", {
+      workspace_id: workspaceId,
+      label,
+    });
+  }
+
+  moveRoom(connectionId: string, workspaceId: string, insertIndex: number) {
+    return this.call(connectionId, "workspace.move", {
+      workspace_id: workspaceId,
+      insert_index: insertIndex,
+    });
+  }
+
+  moveTab(connectionId: string, tabId: string, insertIndex: number) {
+    return this.call(connectionId, "tab.move", {
+      tab_id: tabId,
+      insert_index: insertIndex,
+    });
+  }
+
   /** The reviewed record, as the service's Desk state client is called. */
   readonly deskClient = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
@@ -194,6 +221,14 @@ export class TownScaleRuntime {
       (c) => c.connectionId === connectionId,
     );
     if (!connection?.snapshot) throw new Error("unknown connection");
+    // A view asks for a host's actions through World (`world.act`); the
+    // scene answers for World on its own hosts.
+    if (method === WORLD_ACT_METHOD)
+      return this.call(
+        connectionId,
+        String(params.verb),
+        (params.params as Record<string, unknown> | undefined) ?? {},
+      );
     const snapshot = connection.snapshot;
     const byNumber = <T extends { number: number }>(items: T[]) =>
       [...items].sort((a, b) => a.number - b.number);

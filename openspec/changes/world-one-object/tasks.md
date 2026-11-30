@@ -360,22 +360,25 @@ Town, Desk, Board, Spaces and the CLI.
   (terminal input and focus stay). A check fails when `web/src/` calls one or keeps a
   World fact in browser storage. Delete what is left of the browser World builder,
   update the capability notes and archive this change.
-  Pending: closing the boundary needs every view off the runtime tier first.
-  Done so far (#1554): the browser may no longer send `tab.create`,
-  `workspace.create`, `tab.rename` or `launcher.start` (declared `closed` in
-  `server/src/verbs/rpc.ts`; their connection-scoped routes in
-  `server/src/service/rpc-dispatch.ts` are deleted); creation and launch go
-  through `world.create` and `world.launch` (11.2). The check is
-  `server/src/verbs/policy.test.ts`: the browser's remaining runtime-tier writes
-  are listed there and only shrink, and a production `web/src` call to a closed
-  verb fails. Still open: the listed writes (room and tab close, move and focus,
-  pane split, close, move and resize, worktrees, git, files, settings, Chat's
-  answers, forwards and plugin actions) have no World route yet; each needs its
-  own command before its verb closes. The browser World builder
-  (`web/src/world/worldObject.ts`) still assembles every view's object from the
-  published per-connection topology, so deleting it needs the service to publish
-  the assembled object first. The check for World facts kept in browser storage
-  is the storage catalog's (`server/src/storage/catalog.ts`).
+  Delivered (#1554): the browser sends no runtime-tier write. Creation and
+  launch go through `world.create` and `world.launch` (11.2), names and order
+  through `world.command`; every other host action (room and tab close; pane
+  split, close, move, swap, resize and zoom; worktrees, Git, files, host
+  settings, forwards, integrations, login, plugin actions, Board notes and
+  session links) through World's action route `world.act`
+  (`shared/worldActions.ts`, `server/src/service/rpc-dispatch.ts`): on the
+  host's own connection and the generation the view showed, admitted on the
+  browser's behalf, its outcome a history entry and the host's next read fenced.
+  Their runtime verbs are `closed` in `server/src/verbs/rpc.ts`. Terminal input,
+  its output stream and focus are the browser's terminal session, the
+  `terminal` tier. The check is `server/src/verbs/policy.test.ts`: no
+  runtime-tier write is browser-allowed, and a production `web/src` call to a
+  closed verb fails; cross-view fact "actions" in
+  `server/src/world/world-cross-view.test.ts`. The check for World facts kept in
+  browser storage is the storage catalog's (`server/src/storage/catalog.ts`).
+  Pending: the browser World builder (`web/src/world/worldObject.ts`) still
+  assembles every view's object from the published per-connection topology;
+  deleting it needs the service to publish the assembled object first.
 
 ## 3. Colour and look (last)
 

@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { observeCondition } from "./world/testing/browserEvents";
 import { getSharedHighlighter } from "@pierre/diffs";
@@ -71,7 +72,7 @@ const client: ConnectionClient = {
   serverRuntimeGeneration: 1,
   isCurrent: () => true,
   acceptsServerGeneration: (generation) => generation === 1,
-  call: async (method, params = {}) => {
+  call: actingHost(async (method, params = {}) => {
     if (method === "git.diff_summary") {
       summaryCalls += 1;
       return {
@@ -96,7 +97,7 @@ const client: ConnectionClient = {
       return { workspaces: [workspace] };
     }
     return {};
-  },
+  }),
 };
 const initialSelection: ActiveDiffSelection = {
   entry: entries[0],

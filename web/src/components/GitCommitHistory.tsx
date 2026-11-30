@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { ArrowLeft, Eye, GitCommitHorizontal, RefreshCw } from "lucide-react";
 import {
   useCallback,
@@ -187,10 +188,13 @@ export function GitCommitHistory({
     setDetailLoading(true);
     setDetailError(null);
     void (
-      client.call("git.commit", {
-        workspace_id: workspaceId,
-        sha: selectedSha,
-      }) as Promise<CommitDetail>
+      client.call(
+        "world.act",
+        worldAct("git.commit", {
+          workspace_id: workspaceId,
+          sha: selectedSha,
+        }),
+      ) as Promise<CommitDetail>
     )
       .then((result) => {
         if (!current || !client.isCurrent()) return;
@@ -223,13 +227,16 @@ export function GitCommitHistory({
     let current = true;
     setFileLoading(true);
     void (
-      client.call("git.commit_file", {
-        workspace_id: workspaceId,
-        sha: detail.sha,
-        base: detail.base,
-        path: entry.path,
-        old_path: entry.old_path,
-      }) as Promise<GitDiffFile>
+      client.call(
+        "world.act",
+        worldAct("git.commit_file", {
+          workspace_id: workspaceId,
+          sha: detail.sha,
+          base: detail.base,
+          path: entry.path,
+          old_path: entry.old_path,
+        }),
+      ) as Promise<GitDiffFile>
     )
       .then((result) => {
         if (current && client.isCurrent())
