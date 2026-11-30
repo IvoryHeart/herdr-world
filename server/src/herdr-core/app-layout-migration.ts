@@ -88,18 +88,41 @@ export function migrateCoreAppLayout(
               : tabId
             : ""),
         spaceName: room?.label || (spaceId === "crew" ? "Crew" : ""),
-        folder: room?.checkout?.path ?? room?.folder ?? "",
+        // Herdr names an unnamed space from its folder: never drop it.
+        folder:
+          room?.checkout?.path ??
+          room?.folder ??
+          (typeof t.cwd === "string" ? t.cwd : ""),
       };
     });
-    const programs = pending.map((t) =>
-      CoreOperationFence.admit(lease, t.address, null, { foreground: false }),
+    // Terminals Herdr already placed are not this import's: no keep, no
+    // labels. Only the rest are admitted as programs and may be adopted.
+    await lease.runtime.appLayout.refresh();
+    fence.check("dispatch");
+    const observed = lease.runtime.appLayout.layout;
+    const adoptable = new Set(
+      pending
+        .map((t) => t.address)
+        .filter(
+          (address) =>
+            !observed?.spaces.some((s) =>
+              s.tabs.some((tab) => tab.terminals.includes(address)),
+            ),
+        ),
+    );
+    const programs = [...adoptable].map((address) =>
+      CoreOperationFence.admit(lease, address, null, { foreground: false }),
     );
     const before = await lease.runtime.operations.listTerminals();
+    // Only terminals the committed attempt placed itself get captions.
+    let adopted: string[] = [];
     const layout = await editAppDocument(
       lease,
       (initial) => {
         // Capture missing membership once. A concurrent adoption is respected.
-        const candidates = plans.filter((p) => !initial.place(p.address));
+        const candidates = plans.filter(
+          (p) => adoptable.has(p.address) && !initial.place(p.address),
+        );
         const spaces = pendingRooms.map((room) => {
           const places = room.tabs
             .flatMap((t) => t.terminals)
@@ -140,6 +163,7 @@ export function migrateCoreAppLayout(
           // this attempt's additions, retaining all prior acknowledged IDs.
           metadata.created_spaces = [...(old?.created_spaces ?? [])];
           metadata.created_tabs = [...(old?.created_tabs ?? [])];
+          adopted = [];
           for (const { room, id } of spaces) {
             // Never recreate a target that another editor removed during conflict.
             if (initiallyPresent.has(id) && !document.space(id))
@@ -166,6 +190,7 @@ export function migrateCoreAppLayout(
             if (!document.space(p.spaceId))
               metadata.created_spaces.push(p.spaceId);
             if (!document.tab(p.tabId)) metadata.created_tabs.push(p.tabId);
+            adopted.push(p.address);
             document.adopt(
               p.spaceId,
               p.tabId,
@@ -181,7 +206,7 @@ export function migrateCoreAppLayout(
           }
         };
       },
-      pending.map((t) => t.address),
+      [...adoptable],
     );
     const committed = new AppDocument(layout.raw, layout.version);
     for (const room of pendingRooms)
@@ -247,11 +272,8 @@ export function migrateCoreAppLayout(
     }));
     lease.runtime.layoutChanged();
     // Captions are output only. A failure cannot restore a pre-import document.
-    await captionAppPlacement(
-      lease,
-      pending.map((t) => t.address),
-      layout,
-      () => programs.forEach((p) => p.check("dispatch")),
+    await captionAppPlacement(lease, adopted, layout, () =>
+      programs.forEach((p) => p.check("dispatch")),
     );
   });
 }

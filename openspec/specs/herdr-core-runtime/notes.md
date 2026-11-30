@@ -16,6 +16,10 @@
   (`herdr-app` observer: doc events, missed cuts, reconnects, fencing)
 - `server/src/herdr-core/app-layout-edit.ts`, `server/src/herdr-core/app-layout-migration.ts`,
   `server/src/herdr-core/app-layout-import-refs.ts`,
+  `server/src/herdr-core/app-layout-maintain.ts`, `server/src/herdr-core/app-layout-maintain.test.ts`
+  (upkeep on observed terminal adds/removals; no write on connect or read),
+  `server/src/herdr-core/connections.ts` (`importLayout`), `server/src/rpc/connections.ts`
+  (`connections.core_import_layout`, the per-core **Publish legacy layout** action),
   `server/src/herdr-core/app-layout-edit.test.ts`, `server/src/herdr-core/app-layout-ordering.test.ts`,
   `server/src/herdr-core/app-layout.live.test.ts` (raw JSON intents, CAS conflict
   schedules, migration and isolated real-core readback)
@@ -27,8 +31,10 @@
   `web/src/world/CoreAppLayout.browser.test.ts` (standalone Town/Board consumer
   checks and five-viewport captures, without a World server)
 - `server/src/herdr-core/fixture.ts`, `web/src/coreFixture.ts`,
-  `web/src/components/CoreConnections.tsx` (`?coreFixture` shared-layout and
+  `web/src/components/CoreConnections.tsx` (core cards' **Publish legacy layout**; `?coreFixture` shared-layout and
   `no-layout`, `migration` and `layout-conflict` scenarios, external edit controls)
+- `web/src/world/town/townOpen.ts`, `web/src/world/TownView.tsx` (an empty desk's
+  tap explains why it opens nothing)
 - `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
   `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
 - `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
@@ -232,7 +238,9 @@ Adoption sets `keep:true` before inserting a pane. Compatibility labels/captions
 follow committed placement; a later failure reports partial/uncertain placement
 and never restores a saved whole document.
 
-On a writable synchronization World imports missing legacy spaces/tabs (including empty ones) and labelled
+World never writes to a core on connect or on a read. **Hosts → Manage
+connections →** a connected core's **Publish legacy layout** imports, for that
+core only, missing legacy spaces/tabs (including empty ones) and labelled
 unadopted terminals, preserving existing app names/membership. Crew gets distinct
 desk tabs. Schema-2 migration acknowledgements/provenance and checkout metadata
 reuse `core_topology` and its existing limits, with no automatic trimming; its
@@ -241,6 +249,16 @@ Board/Town pins and checkout metadata. Acknowledged import does not resurrect
 spaces later removed in the app. Reference remapping also recovers after commit
 before acknowledgement and on a second connection to the same durable core. Moving the last pane does not prune its foreign
 source container. Removing a checkout preserves an app-owned space.
+
+Upkeep runs only when core reports a terminal added or removed after World
+connected. A removed terminal (core answers `not_found`; addresses are never
+reused) leaves the document whoever created it, with any tab it left empty;
+spaces stay. A new live terminal whose `herdr.space`/`herdr.tab` labels name a
+place the document lacks is adopted there alone, so a `herdr.space=crew` desk
+joins **Crew**. Labels and `where` go only to terminals the same edit adopted;
+an existing `where` is never replaced and no placeholder name is written. An
+unnamed space keeps its folder, so Herdr names it from that folder. Tapping a
+desk with no terminal says why instead of doing nothing.
 
 Preview: `?coreFixture` → **Manage connections** → **Fixture core** → **Start
 fixture core** shows the **web** space (reviewer, builder, tests, scout), the
@@ -257,7 +275,8 @@ connected by these testing switches):
 
 1. Open `/town?coreFixture=migration` → **Hosts → Manage connections → Fixture core
    (testing) → Start fixture core**. Close the dialog and note the separate
-   **crew-1**/**crew-2** folder rooms. Reopen it and click **Publish legacy layout**.
+   **crew-1**/**crew-2** folder rooms: connecting wrote nothing. Reopen it and
+   click **Publish legacy layout** on the **Fixture core** connection card.
    Town and Board now show **Crew** with distinct **crew-1** and **crew-2** desks,
    plus migrated **Review** and **Empty** spaces. Clicking Publish again changes
    no membership and restarts no programs.

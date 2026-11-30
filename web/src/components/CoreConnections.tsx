@@ -395,6 +395,25 @@ export function CoreConnectionCards({
                   Disconnect
                 </button>
               )}
+              {live && observed?.state === "live" ? (
+                <button
+                  type="button"
+                  disabled={!!pending}
+                  title="Adds World's own rooms and desks that Herdr's shared layout lacks. Nothing is removed or renamed."
+                  onClick={() =>
+                    act(
+                      `import-layout-${connection.id}`,
+                      "connections.core_import_layout",
+                      connection.id,
+                      "Legacy layout published.",
+                    )
+                  }
+                >
+                  {pending === `import-layout-${connection.id}`
+                    ? "Publishing..."
+                    : "Publish legacy layout"}
+                </button>
+              ) : null}
               {offersInstall(connection) && installing !== connection.id ? (
                 <button
                   type="button"
@@ -455,10 +474,11 @@ export function CoreFixturePanel({
       | "replace"
       | "lose-reply"
       | "logout"
-      | "migrate-layout"
       | "arm-layout-conflict"
       | "rename-space"
-      | "move-scout",
+      | "move-scout"
+      | "crew-arrive"
+      | "crew-leave",
     success: string,
   ) => void;
 }) {
@@ -469,7 +489,7 @@ export function CoreFixturePanel({
           <strong>Fixture core (testing)</strong>
           <span>
             {coreFixtureScenario() === "migration"
-              ? "Migration scenario: no shared document until Publish legacy layout. Crew desks and legacy rooms are imported without restarting programs. "
+              ? "Migration scenario: no shared document until you click Publish legacy layout on the fixture core's card. Crew desks and legacy rooms are imported without restarting programs. "
               : coreFixtureScenario() === "layout-conflict"
                 ? "Conflict scenario: the next layout edit races an editor renaming infra. Both edits must survive. "
                 : coreFixtureScenario() === "alphabet"
@@ -569,20 +589,6 @@ export function CoreFixturePanel({
         person using the phone or desktop app:
       </span>
       <div className="connection-profile-actions">
-        {coreFixtureScenario() === "migration" && (
-          <button
-            type="button"
-            disabled={!!pending}
-            onClick={() =>
-              run(
-                "migrate-layout",
-                "Legacy layout published; Crew has its distinct desk tabs.",
-              )
-            }
-          >
-            Publish legacy layout
-          </button>
-        )}
         <button
           type="button"
           disabled={!!pending}
@@ -640,6 +646,27 @@ export function CoreFixturePanel({
           }
         >
           Herdr app: move scout
+        </button>
+      </div>
+      <span>
+        Core itself adds or removes a crew desk, as a dispatcher would:
+      </span>
+      <div className="connection-profile-actions">
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
+            run("crew-arrive", "Core added a desk labelled for Crew.")
+          }
+        >
+          Core: add a crew desk
+        </button>
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() => run("crew-leave", "Core removed a crew desk.")}
+        >
+          Core: remove a crew desk
         </button>
       </div>
     </section>

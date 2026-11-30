@@ -19,4 +19,6 @@
 - [x] 3.4 On an isolated core, launch/adopt two tabs in one space and read back document, labels and keep; test external edits without World HTTP servers or owner-runtime mutation.
 - [x] 3.5 Update Q52 consumers/assessment and model or adapter as warranted; pass the full verification gate and affected units/typecheck.
 - [x] 3.6 Provide conflict/migration preview fixtures and exact owner clicks (capability notes).
+- [x] 3.8 Never write on connect or read: migration is an explicit per-core owner action; captions only on adopted terminals, never replacing `where` or writing a placeholder name; unnamed spaces keep their folder. Test a real-core connect and an app-owned layout with no write.
+- [x] 3.9 Keep the document current on observed terminal changes only: remove removed terminals' panes and emptied tabs, adopt a new terminal labelled for a missing space; explain an empty desk tap. Test removal, a `herdr.space=crew` arrival and the tap.
 - [ ] 3.7 Authorized owner/dispatcher: capture same-machine Town/Board/actual-phone before/after, closing Q8 only with desktop/phone agreement. Crew cannot perform this acceptance.

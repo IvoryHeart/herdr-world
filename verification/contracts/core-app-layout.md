@@ -2,7 +2,8 @@
 
 Contract: `openspec/changes/core-app-placement-contract/specs/herdr-core-runtime/spec.md`.
 Implementation: `server/src/herdr-core/app-layout-edit.ts`,
-`server/src/herdr-core/app-layout-migration.ts`, `server/src/herdr-core/town-move.ts`.
+`server/src/herdr-core/app-layout-migration.ts`, `server/src/herdr-core/town-move.ts`,
+`server/src/herdr-core/app-layout-maintain.ts`.
 
 Two peers can commit the same opaque document. World captures the original
 connection/generation/core epoch and terminal programs, reads raw JSON and version,
@@ -10,6 +11,13 @@ sets keep before adoption and writes only the transformed intent at that version
 A definite conflict rereads; an unknown result only observes. Eight attempts and a
 five-second injected deadline bound contention. A missing or changed original
 source/destination refuses; no stale whole-document rollback is allowed.
+
+Writes start only from an owner action in World or a terminal core reported
+added or removed after World connected; connecting, reading and refreshing never
+write. Upkeep removes the pane of a terminal core answers `not_found` for (core
+never reuses an address) and any tab it left empty, and adopts only a new
+labelled terminal the document lacks, through the same CAS loop. Labels and
+`where` go only to terminals the same edit adopted.
 
 The existing runtime-leases, effect-recovery and herdr-core-runtime models retain
 the authority and possible-send boundaries. The extra CAS state is checked directly
@@ -33,6 +41,14 @@ through the production adapter instead of adding a second design-only model:
   adopted into the same new space in one write. `server/src/herdr-core/operations.test.ts`
   opens one checkout twice concurrently: the existence check, space write and
   metadata acknowledgement serialize per core, so both reuse one committed space.
+- `server/src/herdr-core/app-layout-maintain.test.ts` connects through the real
+  manager and framed fake core and proves no write on connect, reads or other
+  events (with a positive control), none for an app-owned layout even on an
+  explicit import, an unnamed space written with its folder and no placeholder,
+  a removed terminal's tab leaving the document and Town, a `herdr.space=crew`
+  arrival joining Crew and a clashing tab ID refused without a write.
+  `server/src/herdr-core/fixture-addresses.test.ts` drives the same upkeep from
+  the preview's add/remove switches.
 - `web/src/world/CoreAppLayout.browser.test.ts` renders committed migration,
   move and rename in production Town and Board from one published snapshot.
 - `server/src/herdr-core/app-layout.live.test.ts` checks two launched tabs in a

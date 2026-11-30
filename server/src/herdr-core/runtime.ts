@@ -16,6 +16,7 @@ import {
   type CoreTerminalRecord,
   CoreClient,
   CoreIncompatibleError,
+  CoreRpcError,
   type CoreRunRequest,
   type CoreServerStatus,
   CoreUnavailableError,
@@ -181,6 +182,14 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   inspect(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
+  /**
+   * Core answers `not_found` for the address: the terminal was removed
+   * (core never reuses an address). Any other reply or error is not gone.
+   */
+  terminalGone(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    address: string,
+  ): Promise<boolean>;
   /** Not checked at publication: the caller checks before following up. */
   run(
     fence: CoreOperationFence<CoreConnectionRuntime>,
@@ -852,6 +861,14 @@ export function createCoreConnectionRuntime(
     inspect: (fence) =>
       write(fence, true, (current) =>
         current.getTerminal(fence.occupant!.address),
+      ),
+    terminalGone: (fence, address) =>
+      write(fence, false, (current) =>
+        current.getTerminal(address).then(
+          () => false,
+          (error) =>
+            error instanceof CoreRpcError && error.kind === "not_found",
+        ),
       ),
     // A started program exists whatever happens next: its record is returned
     // and the caller decides what it may still publish.

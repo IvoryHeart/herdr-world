@@ -294,12 +294,51 @@ content at every level. Every write SHALL supply the version just read.
   stop after eight attempts or a five-second injected deadline. World SHALL set
   `keep:true` on adopted terminals before inserting their panes, as the app does. World SHALL
   NOT delete or rename a space/tab it did not create unless the owner requests
-  that specific change in World. Unknown provenance SHALL count as foreign.
+  that specific change in World, except that a terminal core reported removed
+  leaves the document with any tab it left empty. Unknown provenance SHALL
+  count as foreign. World SHALL write `herdr.space`, `herdr.tab` and `where`
+  labels only on terminals the same edit adopted, SHALL NOT replace an
+  existing `where` and SHALL NOT write a placeholder space name. A space World
+  creates without a name SHALL keep its folder, from which Herdr names it.
+
+#### Scenario: No write without an owner action or a terminal change
+
+- **WHEN** World connects to a core, reads its document or refreshes it
+- **THEN** World SHALL write nothing to that core: no document and no labels,
+  whether the core has no document or an app-owned layout
+- **AND** World SHALL write only for an owner action in World, or for a
+  terminal core reported added or removed after World connected
+
+#### Scenario: Removed terminals leave the layout
+
+- **WHEN** core reports a terminal removed and answers `not_found` for it
+  (core never reuses an address)
+- **THEN** World SHALL remove its pane from the document through a versioned
+  write, whoever created it, and remove a tab that removal left empty
+- **AND** World SHALL leave spaces and every other pane unchanged, and Town
+  SHALL no longer show that desk
+
+#### Scenario: A labelled new terminal joins its space
+
+- **WHEN** core reports a new live terminal whose `herdr.space` label names a
+  space and the document holds no pane for it
+- **THEN** World SHALL adopt only that terminal into that space and its
+  `herdr.tab` tab, creating them if missing, so a `herdr.space=crew` desk joins
+  Crew instead of a folder room
+- **AND** World SHALL refuse the adoption, writing nothing, when that tab ID
+  belongs to another space or the ID is used by another node
+
+#### Scenario: Empty desk
+
+- **WHEN** the owner taps a desk that shows no terminal
+- **THEN** Town SHALL say why: its terminal cannot be reached right now, or
+  the desk has no terminal because its tab is empty or its terminal ended
 
 #### Scenario: Migration preserves existing layout
 
-- **WHEN** World migrates legacy placement into the shared app layout
-- **THEN** migration SHALL preserve existing app membership/names, import
+- **WHEN** the owner publishes a core's legacy placement into the shared app
+  layout, an action for that one core in Manage connections
+- **THEN** migration SHALL never run by itself on connect and SHALL preserve existing app membership/names, import
   missing legacy World rooms and unadopted labelled terminals idempotently, and publish the
   requested Crew space with its desk tabs. Migration SHALL NOT recover names
   from `where`, restart terminals, or maintain another arrangement above the
@@ -320,12 +359,13 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** adoption or migration encounters an existing space/tab
 - **THEN** its name, identity and unrelated layout survive
 - **AND** only a specific owner rename/delete action can authorize such a change
-  to a foreign space/tab; moving its last pane does not prune it
+  to a foreign space/tab; moving its last pane does not prune it, and only a
+  terminal core reported removed takes its pane and emptied tab out
 
 #### Scenario: Linux core with no document
 
-- **WHEN** World runs the authorized initial writable migration for the
-  reported labelled crew desks
+- **WHEN** the owner publishes the legacy layout of a core with no document and
+  labelled crew desks
 - **THEN** it creates Crew with distinct desk tabs and kept terminals through
   a versioned write, without dispatcher changes
 - **AND** observations use the document, not World's legacy grouping

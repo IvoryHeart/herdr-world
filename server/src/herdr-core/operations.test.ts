@@ -567,7 +567,8 @@ describe("launching in herdr-core (M2, M3)", () => {
       { topology: w.topology, resolveExecutable },
     );
     expect(outcome).toMatchObject({ status: "started", placed: true });
-    expect(w.fake.terminal("t2")!.labels.where).toBe("Herdr space / Builder");
+    // The caption takes Herdr's own derived name, never a placeholder.
+    expect(w.fake.terminal("t2")!.labels.where).toBe("api / Builder");
     expect(w.lease().runtime.appLayout.layout!.spaces[0]!.name).toBe("");
     // The app adopts it and its first terminal ends: the room stays derived.
     await appLayout(w, [appSpace("s1", "", [app, "t2"])]);

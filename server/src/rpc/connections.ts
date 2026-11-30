@@ -86,6 +86,12 @@ async function dispatchConnectionsRpc(
                   params?.connection,
                 )
               : install.status(params?.host);
+      } else if (method === "connections.core_import_layout") {
+        // The owner's explicit request for this one core; never automatic.
+        const core = rpc.services.core;
+        if (!core) throw new Error("herdr-core connections are not available");
+        await core.importLayout(String(params?.id ?? ""));
+        result = { ok: true };
       } else if (method === "connections.core_fixture") {
         // Testing switch: an in-process herdr-core double, never a real core.
         const fixture = rpc.services.core?.fixture;
@@ -118,7 +124,11 @@ async function dispatchConnectionsRpc(
                                   ? fixture.editLayout("rename")
                                   : action === "move-scout"
                                     ? fixture.editLayout("move")
-                                    : fixture.status();
+                                    : action === "crew-arrive"
+                                      ? fixture.crew("arrive")
+                                      : action === "crew-leave"
+                                        ? fixture.crew("leave")
+                                        : fixture.status();
       } else {
         throw new Error(`unknown bridge-global method: ${method}`);
       }

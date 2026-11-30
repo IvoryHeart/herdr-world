@@ -219,6 +219,50 @@ export class AppDocument {
       (target.root.floating ??= []).push(pane.node);
     } else this.append(target, pane.node, containerId);
   }
+  /**
+   * Drops a removed terminal's own pane (a plain block or float) from every
+   * tab, then a tab that held nothing else. A block that carries attached
+   * floats is left alone: it may hold other content. Spaces are never pruned.
+   */
+  removeTerminal(address: string): boolean {
+    let removed = 0;
+    const holds = (node: Raw) =>
+      node?.type === "block" && node.content?.terminal === address;
+    const prune = (node: Raw): void => {
+      for (const list of ["children", "floating"] as const) {
+        if (!Array.isArray(node[list])) continue;
+        node[list] = node[list].filter((child: Raw) => {
+          const gone =
+            list === "floating"
+              ? child?.content?.terminal === address
+              : holds(child) && !child.floating?.length;
+          if (gone) removed++;
+          else if (child && typeof child === "object") prune(child);
+          return !gone;
+        });
+      }
+    };
+    for (const space of this.raw.spaces)
+      for (const tab of [...(space.tabs ?? [])]) {
+        const before = removed;
+        if (holds(tab.root) && !tab.root.floating?.length) {
+          tab.root = null;
+          removed++;
+        } else if (tab.root) prune(tab.root);
+        if (Array.isArray(tab.floating))
+          tab.floating = tab.floating.filter((f: Raw) => {
+            const gone = holds(f?.pane) && !f.pane.floating?.length;
+            if (gone) removed++;
+            return !gone;
+          });
+        const empty =
+          (tab.root === null || tab.root === undefined) &&
+          !(tab.floating?.length ?? 0);
+        if (removed !== before && empty)
+          space.tabs.splice(space.tabs.indexOf(tab), 1);
+      }
+    return removed > 0;
+  }
   validate() {
     new AppDocument(this.raw, this.layout.version);
   }
@@ -341,7 +385,13 @@ export async function editAppDocument(
   );
 }
 
-/** Compatibility output follows committed membership; it never places terminals. */
+/**
+ * Compatibility output follows committed membership; it never places
+ * terminals. Callers pass only terminals their own run adopted. A `where`
+ * the terminal already has is never overwritten, and no placeholder name is
+ * invented: an unnamed space reads as Herdr names it (the first terminal's
+ * folder, then the space's folder), else `where` is left unset.
+ */
 export async function captionAppPlacement(
   lease: CoreLayoutLease,
   addresses: readonly string[],
@@ -354,18 +404,44 @@ export async function captionAppPlacement(
     );
     const tab = space?.tabs.find((t) => t.terminals.includes(address));
     if (!space || !tab) continue;
+    const record = lease.runtime.core.mirror.terminal(address);
+    const labels: Record<string, string> = {};
+    if (record?.labels?.["herdr.space"] !== space.id)
+      labels["herdr.space"] = space.id;
+    if (record?.labels?.["herdr.tab"] !== tab.id) labels["herdr.tab"] = tab.id;
+    const name = appSpaceName(
+      space,
+      (a) => lease.runtime.core.mirror.terminal(a)?.cwd,
+    );
+    if (!record?.labels?.where && name)
+      labels.where =
+        `${name} / ${tab.name || String(space.tabs.indexOf(tab) + 1)}`.slice(
+          0,
+          203,
+        );
+    if (!Object.keys(labels).length) continue;
     authorized();
     const fence = CoreOperationFence.admit(lease, address, null, {
       foreground: false,
     });
-    await lease.runtime.label(fence, {
-      "herdr.space": space.id,
-      "herdr.tab": tab.id,
-      where:
-        `${space.name || "Herdr space"} / ${tab.name || String(space.tabs.indexOf(tab) + 1)}`.slice(
-          0,
-          203,
-        ),
-    });
+    await lease.runtime.label(fence, labels);
   }
+}
+
+const folderName = (path: unknown) =>
+  typeof path === "string"
+    ? (path
+        .replace(/[\\/]+$/, "")
+        .split(/[\\/]/)
+        .pop() ?? "")
+    : "";
+
+/** Herdr's own name for a space (model.rs `space_name`), or "" if it has none. */
+function appSpaceName(
+  space: CoreAppLayout["spaces"][number],
+  cwd: (address: string) => unknown,
+): string {
+  if (space.name) return space.name;
+  const first = space.tabs.flatMap((t) => t.terminals)[0];
+  return (first && folderName(cwd(first))) || folderName(space.folder);
 }

@@ -276,6 +276,38 @@ test("migration preview starts absent and publishes distinct Crew tabs on a brow
   }
 });
 
+test("migration preview: core's own crew arrivals join Crew and removed desks leave it", async () => {
+  const w = await coreWorld();
+  const fixture = w.core.fixture;
+  const crewTabs = () =>
+    w
+      .lease(CORE_FIXTURE_CONNECTION_ID)
+      .runtime.appLayout.layout?.spaces.find((s) => s.id === "crew")
+      ?.tabs.map((t) => t.id);
+  try {
+    await fixture.start("migration");
+    await until(
+      () => w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
+    );
+    await fixture.migrateLayout();
+    expect(crewTabs()).toEqual(["crew-1", "crew-2"]);
+    fixture.crew("arrive");
+    await until(() => crewTabs()?.includes("crew-3") === true);
+    fixture.crew("leave");
+    await until(() => crewTabs()?.includes("crew-1") === false);
+    expect(crewTabs()).toEqual(["crew-2", "crew-3"]);
+    const rows = await w.rows(CORE_FIXTURE_CONNECTION_ID);
+    expect(
+      rows.tabs
+        .filter((t) => t.workspace_id === "hc:space:crew")
+        .map((t) => t.label),
+    ).toEqual(["crew-2", "crew-3"]);
+  } finally {
+    await fixture.remove();
+    await w.dispose();
+  }
+});
+
 test("conflict preview preserves the concurrent editor when World explicitly renames a space", async () => {
   const w = await coreWorld();
   const fixture = w.core.fixture;

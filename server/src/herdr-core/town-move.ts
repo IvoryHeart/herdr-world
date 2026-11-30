@@ -198,8 +198,12 @@ export async function moveCore(
       });
       committed = true;
       programs.forEach((p) => p.check("publication"));
-      await captionAppPlacement(lease, addresses, layout, () =>
-        programs.forEach((p) => p.check("dispatch")),
+      // Captions only on terminals this move adopted, never on placed panes.
+      await captionAppPlacement(
+        lease,
+        sourceAppTab ? residents : addresses,
+        layout,
+        () => programs.forEach((p) => p.check("dispatch")),
       );
       const place = corePlaceOfRecord({ address: sources[0]! }, layout);
       const at = (address: string, tab: string) => {

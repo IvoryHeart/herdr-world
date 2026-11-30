@@ -1,4 +1,5 @@
 import { migrateCoreAppLayout } from "./app-layout-migration";
+import { maintainCoreAppLayout } from "./app-layout-maintain";
 import type { ForegroundGroupReader } from "./process-group";
 import { type CorePage, CoreTerminalWatches } from "./watches";
 import { ConnectionManager } from "../connections/manager";
@@ -31,6 +32,11 @@ export type CoreConnections = {
   observations: CoreObservationStore;
   support: CoreConnectionSupport<CoreConnectionRuntime>;
   fixture: CoreFixture;
+  /**
+   * Publishes World's missing legacy rooms and desks into this core's shared
+   * layout: only on the owner's explicit request, one core at a time.
+   */
+  importLayout(connectionId: string): Promise<void>;
   /** World's float shells on these connections (`world.float.*`). */
   floats: FloatShellService;
   /** What a page's socket holds here: its watches and float shell views. */
@@ -93,58 +99,73 @@ export function createCoreConnections(args: {
   /** Sends a watched terminal's push line to its page; false if it cannot. */
   sendToPage?(page: CorePage, line: string): boolean;
 }): CoreConnections {
-  const migrating = new Set<object>();
-  const migratedInputs = new WeakMap<object, string>();
+  // Per runtime (one connection generation): the local terminals seen at
+  // the last read-model change. The first sight is a baseline: connecting
+  // or reading alone never writes to core. Only core reporting a terminal
+  // added or removed afterwards asks for layout upkeep.
+  const upkeep = new WeakMap<
+    object,
+    { known: Set<string>; added: Set<string>; removed: boolean; busy: boolean }
+  >();
   const observed = (connectionId: string) => {
     if (manager.has(connectionId))
       args.observed?.(connectionId, manager.status(connectionId).generation);
     const lease = manager.has(connectionId)
       ? manager.readyRuntimeLease(connectionId)
       : null;
-    const topology = args.topology?.();
-    if (
-      lease &&
-      lease.runtime.core.actionable &&
-      topology &&
-      fixture?.allowsMigration(connectionId) !== false &&
-      !migrating.has(lease.runtime)
-    ) {
-      const input = JSON.stringify(
-        lease.runtime.core.mirror
-          .terminals()
-          .map((t) => [
-            t.address,
-            t.state,
-            t.labels?.["herdr.space"],
-            t.labels?.["herdr.tab"],
-          ]),
-      );
-      if (migratedInputs.get(lease.runtime) === input) return;
-      migratedInputs.set(lease.runtime, input);
-      migrating.add(lease.runtime);
-      void Promise.resolve()
-        .then(() =>
-          migrateCoreAppLayout(
-            lease,
-            topology,
-            (mappings) =>
-              args.remapLayout?.(
-                lease.connectionId,
-                lease.generation,
-                mappings,
-              ) ?? Promise.resolve(),
-          ),
-        )
-        .catch((error) => {
-          args.logger.warn("Shared app migration could not finish", {
-            message: String(error),
-          });
-        })
-        .finally(() => {
-          migrating.delete(lease.runtime);
-          observed(connectionId);
-        });
+    if (!lease || !lease.runtime.core.actionable) return;
+    const mirror = lease.runtime.core.mirror;
+    const now = new Set(
+      mirror
+        .terminals()
+        .filter((t) => !t.remote)
+        .map((t) => t.address),
+    );
+    const seen = upkeep.get(lease.runtime);
+    if (!seen) {
+      upkeep.set(lease.runtime, {
+        known: now,
+        added: new Set(),
+        removed: false,
+        busy: false,
+      });
+      return;
     }
+    for (const address of now)
+      if (!seen.known.has(address)) seen.added.add(address);
+    for (const address of seen.known)
+      if (!now.has(address)) {
+        seen.removed = true;
+        seen.added.delete(address);
+      }
+    seen.known = now;
+    const layout = lease.runtime.appLayout.layout;
+    const placed = (address: string) =>
+      !!layout?.spaces.some((s) =>
+        s.tabs.some((t) => t.terminals.includes(address)),
+      );
+    for (const address of seen.added)
+      if (placed(address)) seen.added.delete(address);
+    const adopt = [...seen.added].filter((address) => {
+      const t = mirror.terminal(address);
+      return t?.state === "live" && !!t.labels?.["herdr.space"];
+    });
+    if (seen.busy || (!seen.removed && !adopt.length)) return;
+    seen.busy = true;
+    seen.removed = false;
+    // One attempt per observed add: a refused adoption does not repeat.
+    for (const address of adopt) seen.added.delete(address);
+    void Promise.resolve()
+      .then(() => maintainCoreAppLayout(lease, adopt))
+      .catch((error) => {
+        args.logger.warn("Shared app layout upkeep could not finish", {
+          message: String(error),
+        });
+      })
+      .finally(() => {
+        seen.busy = false;
+        observed(connectionId);
+      });
   };
   const observations = new CoreObservationStore((connectionId) => {
     args.changed();
@@ -250,21 +271,25 @@ export function createCoreConnections(args: {
     },
     observation: (connectionId) => observations.get(connectionId),
   };
+  /** The owner's explicit import of World's legacy layout into one core. */
+  const importLayout = async (connectionId: string) => {
+    const lease = manager.has(connectionId)
+      ? manager.readyRuntimeLease(connectionId)
+      : null;
+    const topology = args.topology?.();
+    if (!lease || !lease.runtime.core.actionable || !topology)
+      throw new Error("Connect this core before publishing its layout.");
+    await migrateCoreAppLayout(
+      lease,
+      topology,
+      (mappings) =>
+        args.remapLayout?.(lease.connectionId, lease.generation, mappings) ??
+        Promise.resolve(),
+    );
+  };
   const fixture = createCoreFixture(args.profiles, {
     topology: args.topology,
-    migrate: async () => {
-      const lease = manager.readyRuntimeLease("core-fixture");
-      const topology = args.topology?.();
-      if (!lease || !topology)
-        throw new Error("The fixture core is not ready.");
-      await migrateCoreAppLayout(
-        lease,
-        topology,
-        (mappings) =>
-          args.remapLayout?.(lease.connectionId, lease.generation, mappings) ??
-          Promise.resolve(),
-      );
-    },
+    migrate: () => importLayout("core-fixture"),
   });
   // Pages watch core terminals as observers: core's grid, never World's.
   const watches = new CoreTerminalWatches<CorePage>({
@@ -282,6 +307,7 @@ export function createCoreConnections(args: {
     observations,
     support,
     fixture,
+    importLayout,
     floats,
     pages: {
       release: (page) => {

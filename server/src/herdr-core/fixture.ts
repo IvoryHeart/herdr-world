@@ -437,8 +437,9 @@ export function createCoreFixture(
   let ticks = 0;
   let paneStep = 0;
   let scenario: CoreFixtureScenario = "default";
-  let migrationStarted = false;
   let edits: FixtureLayoutEdits = { webName: "web", scoutIn: "web" };
+  /** Crew desks core added on request, numbered after crew-1 and crew-2. */
+  let arrivals = 0;
   /** Writes the shared layout as Herdr's app would, with a doc event. */
   const writeLayout = () => {
     if (
@@ -502,19 +503,9 @@ export function createCoreFixture(
   };
   return {
     status,
-    allowsMigration(connectionId: string) {
-      return (
-        connectionId !== CORE_FIXTURE_CONNECTION_ID ||
-        (scenario !== "no-layout" &&
-          scenario !== "no-layout-windows" &&
-          scenario !== "layout-conflict" &&
-          (scenario !== "migration" || migrationStarted))
-      );
-    },
     async migrateLayout() {
       if (scenario !== "migration" || !fake?.isRunning)
         throw new Error("Start the migration fixture first.");
-      migrationStarted = true;
       await migrate?.();
       return status();
     },
@@ -578,7 +569,6 @@ export function createCoreFixture(
         chmodSync(root, 0o700);
         fake = new FakeCore({ name: "fixture-host" });
         fake.revive();
-        migrationStarted = false;
         const repo = join(root, "example-repo");
         mkdirSync(repo);
         writeFileSync(
@@ -624,6 +614,7 @@ export function createCoreFixture(
             );
         }
         paneStep = 0;
+        arrivals = 0;
         scenario = wanted;
         agents = populate(
           fake,
@@ -737,6 +728,34 @@ export function createCoreFixture(
           ? { ...edits, webName: edits.webName === "web" ? "web app" : "web" }
           : { ...edits, scoutIn: edits.scoutIn === "web" ? "docs" : "web" };
       writeLayout();
+      return status();
+    },
+    /**
+     * Core itself adds a crew desk (a dispatcher starting an agent with the
+     * crew labels) or removes one, as `hc rm` would. World keeps the shared
+     * layout current from these observed changes alone.
+     */
+    crew(change: "arrive" | "leave"): CoreFixtureStatus {
+      if (!fake?.isRunning || !agents || !root)
+        throw new Error("start the fixture core first");
+      if (change === "leave") {
+        const leaving = agents.crew.find((address) => fake!.terminal(address));
+        if (!leaving) throw new Error("no starting crew desk is left");
+        fake.remove(leaving);
+        return status();
+      }
+      const folder = `crew-${3 + arrivals++}`;
+      const worktree = join(root, "worktrees", folder);
+      mkdirSync(worktree, { recursive: true });
+      const address = fake.create({
+        name: folder,
+        argv: ["claude"],
+        keep: true,
+        cwd: worktree,
+        labels: { ...FIXTURE_CREW_LABELS, "herdr.tab": folder },
+        foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: worktree },
+      });
+      fake.report(address, { state: "working", app: "claude-code" });
       return status();
     },
     replaceReviewer(): CoreFixtureStatus {
