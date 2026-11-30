@@ -161,7 +161,6 @@ async function fixture(
       id: "synthetic-request",
       method,
       params,
-      services,
       sendReply: ({ result }: { result?: unknown }) => {
         value = result;
         return true;
@@ -170,8 +169,9 @@ async function fixture(
         failure = error;
       },
     };
-    if (method.startsWith("world.desk.")) await handleDeskRpc(rpc as any);
-    else await handleWorldRpc(rpc as any);
+    if (method.startsWith("world.desk."))
+      await handleDeskRpc(rpc as any, services as any);
+    else await handleWorldRpc({ ...rpc, services } as any);
     if (failure) throw failure;
     return value;
   };

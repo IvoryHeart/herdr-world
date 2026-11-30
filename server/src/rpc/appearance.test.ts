@@ -4,19 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BoardStore } from "../world/board-store";
-import { composeFeatures } from "../features/compose";
-import { feature } from "../features/appearance/register";
-import { testFeatureKernel } from "../testing/features";
-
-const handleAppearanceRpc = (rpc: BridgeRpcContext) =>
-  composeFeatures(
-    testFeatureKernel({
-      connections: () => rpc.services.connectionManager,
-      appearanceRpc: rpc.services,
-    }),
-    [feature],
-  ).rpc.get(rpc.method)!(rpc);
-import type { BridgeRpcContext } from "./context";
+import { handleAppearanceRpc } from "../features/appearance/rpc";
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0))
@@ -49,17 +37,19 @@ function fixture() {
       fields: { status: "Reviewing" },
     },
   ) =>
-    handleAppearanceRpc({
-      id: "test",
-      method,
-      params,
-      requestIsCurrent: () => current,
-      sendError: (_context: string, error: unknown) => errors.push(error),
-      sendReply: (reply: unknown) => {
-        replies.push(reply);
-        return true;
-      },
-      services: {
+    handleAppearanceRpc(
+      {
+        id: "test",
+        method,
+        params,
+        requestIsCurrent: () => current,
+        sendError: (_context: string, error: unknown) => errors.push(error),
+        sendReply: (reply: unknown) => {
+          replies.push(reply);
+          return true;
+        },
+      } as unknown as Parameters<typeof handleAppearanceRpc>[0],
+      {
         board: () => board,
         publishBoardChanged: (rev: number) => notifications.push(rev),
         publishWorldInvalidation: () => {},
@@ -100,8 +90,8 @@ function fixture() {
                   },
                 },
         },
-      },
-    } as unknown as BridgeRpcContext);
+      } as unknown as Parameters<typeof handleAppearanceRpc>[1],
+    );
   return {
     board,
     errors,

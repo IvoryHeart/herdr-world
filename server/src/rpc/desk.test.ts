@@ -1,7 +1,6 @@
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
 import { expect, test } from "bun:test";
 import { handleDeskRpc } from "../features/desk/rpc";
-import type { BridgeRpcContext } from "./context";
 import { WorldDeskRegistry } from "../world/desk-state";
 import { deskSessionFingerprint } from "../world/desk-observation";
 
@@ -31,18 +30,20 @@ function fixture() {
   };
   let defer: (() => Promise<void>) | undefined;
   const rpc = (method: string, params?: Record<string, unknown>) =>
-    handleDeskRpc({
-      id: "request",
-      method,
-      params,
-      sendReply: (reply: Record<string, unknown>) => {
-        replies.push(reply);
-        return true;
-      },
-      sendError: (_context: string, error: unknown) => {
-        errors.push(error);
-      },
-      services: {
+    handleDeskRpc(
+      {
+        id: "request",
+        method,
+        params,
+        sendReply: (reply: Record<string, unknown>) => {
+          replies.push(reply);
+          return true;
+        },
+        sendError: (_context: string, error: unknown) => {
+          errors.push(error);
+        },
+      } as unknown as Parameters<typeof handleDeskRpc>[0],
+      {
         worldDesk: desk,
         publishDeskChanged: (revision: number) => notifications.push(revision),
         connectionManager: {
@@ -63,8 +64,8 @@ function fixture() {
                   },
                 },
         },
-      },
-    } as unknown as BridgeRpcContext);
+      } as unknown as Parameters<typeof handleDeskRpc>[1],
+    );
   return {
     desk,
     replies,
