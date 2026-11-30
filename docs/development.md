@@ -384,10 +384,15 @@ bun run test:world --shard=1/6 --parallel=2 # case shard with two isolated Chrom
 bun run test --web-browser    # Chrome-driven suites outside World, as CI's web job runs them
 bun run build:site            # landing page/tutorial
 bun run check                 # repository checks and tests
-bun run check:delivery        # full local gate, including behavioral verification
+bun run check:changed         # static checks and affected non-browser units
 ```
 
 Use `bun run test <path>` for every ordinary test, including focused cases.
+Build and fix rounds use affected tests, `typecheck:quick`, `check:changed` and
+the pre-push formatting/privacy hook. PR CI owns the full gate. Run full delivery,
+browser or model gates locally only when the owner asks or CI cannot run the
+needed check. Fix rounds repeat full timing evidence only when fixing timing;
+mandated broader local measurements run once at the end.
 
 World's six browser shards balance individual case durations from
 `scripts/world-browser-timings.json` across three process-isolated workers each.

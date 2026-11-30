@@ -26,26 +26,29 @@ final diff. The command rejects staged files that also have unstaged edits;
 separate those edits first. A docs-only candidate is a safe no-op. Do not format
 the whole repository for a scoped change.
 
+During build and fix rounds, run focused affected tests, `bun run typecheck:quick`
+and `bun run check:changed`. PR CI is the full gate, including static, unit,
+browser and behavioral checks. This applies to every supported harness and to
+gate/configuration changes too. Reproduce only the failing CI test during a
+repair. Do not run `check:delivery` / `check:delivery --full`,
+`HERDR_WORLD_PREPUSH=full`, whole browser suites or the full verification gate
+locally unless the owner requests it or CI cannot run the required check.
+A fix round does not repeat full timing evidence unless it fixes timing. An
+explicitly required broader local measurement runs once at the end, never per
+attempt. Local model changes run only that model's cases; CI owns full acceptance.
+
 Commit with the existing read-only pre-commit format/lint guard when committing
-is part of the requested handoff. For PR delivery, push
-the complete candidate once. The pre-push hook runs read-only formatting and
-privacy only; CI runs static checks and affected non-browser units.
-Gate or configuration changes run all non-browser units locally; browser and
-behavioral acceptance run in CI under required `Delivery checks`.
-`bun run check:delivery` explicitly runs every local lane. A
-Markdown-only follow-up may use
-`bun run check:docs` when this worktree has a successful code gate on an ancestor. CI
-tests the proposed merge of the PR base and head. Description edits and label
-changes may reuse successful full or identically selected scoped results only
-for that exact PR, base and head; failed/cancelled results cannot be reused.
-Do not run a separate final full check immediately before that push. For an explicitly local-only handoff, run one
-explicit `bun run check:delivery` instead. If a later repair changes code, begin a new
-candidate cycle.
+is part of the requested handoff. For PR delivery, push the complete candidate
+once; the pre-push hook runs read-only formatting and privacy. Do not run a
+separate final full check before pushing. CI tests the proposed merge of base and
+head. A Markdown-only follow-up can use `bun run check:docs`; exact PR/base/head
+successful results alone may support description-only reuse. Failed or cancelled
+results never count. For a local-only handoff, use the same scoped checks and
+state which CI acceptance remains unavailable.
 
 In Codex, when a command returns a running session, call `write_stdin` on that
 session with empty `chars` and `yield_time_ms: 300000`; wait again only if it
-actually times out and remains running. Apply the same rule to `gh run watch`.
-Do not issue 30-second status loops or separate `ps`/`gh pr checks` probes while
+actually times out and remains running. Do not issue 30-second status loops or separate `ps`/`gh pr checks` probes while
 the blocking command is running. Do not add a Codex lifecycle hook for polling;
 it cannot intercept `write_stdin`.
 
@@ -83,9 +86,8 @@ claim fails. Changes under `openspec/specs/` or `openspec/changes/` forbid
 `verification/coverage/` forbid `Verification impact: none`, including files
 under directory owners. This is a cheap consistency check, not a substitute for
 review of the assessment and evidence. Before the first push, run the exact body through `check:pr-body` explicitly.
-Preserve independent review and CI. For a local-only handoff, finish after the
-requested artifacts
-and one explicit full check; a PR is not required to count the work as delivered.
+Preserve independent review and CI. For a local-only handoff, finish after the requested artifacts and scoped checks;
+a PR is not required to count the work as delivered.
 Keep later usage and process measurements in workflow output or artifacts
 instead of editing the PR body solely for totals.
 

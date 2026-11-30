@@ -73,7 +73,7 @@ assets required by server typechecks and process tests.
 | Browser regressions | `bun run test:browser` runs every Chrome-driven test and World browser suite; requires Chrome/Chromium or `CHROME_BIN`. |
 | Completed candidate | Follow the [candidate-delivery procedure](.agents/skills/candidate-delivery/SKILL.md). |
 | Branch or tag push | Pre-push runs read-only formatting and privacy only. Static/unit/browser/behavioral checks run in CI; Delivery checks is the single required aggregate. |
-| Full local gate | `bun run check:delivery` explicitly runs all local lanes. Native acceptance and enforced CI resource accounting remain separate. |
+| Affected local gate | `bun run check:changed` runs static checks and affected units. PR CI owns full acceptance. |
 | CI and delivery numbers | `bun run ci:health --days 3` reads GitHub without writing files; see [definitions and limits](docs/ci-pipelines.md#health-and-delivery-measures). |
 | Disk hygiene | `bun run agent:worktree -- prune` removes merged, clean agent worktrees (see [agent development](docs/agent-development.md#keep-the-disk-healthy)); manage disk capacity separately; it never blocks a check. |
 
@@ -84,6 +84,11 @@ Only the shard selecting build consumers builds process-test assets. Scheduling
 changes require twenty paired serial/parallel controls; see [unit evidence](docs/ci-pipelines.md#non-browser-units).
 
 Tests sit beside their source. `bun scripts/affected.ts origin/main` lists branch impact.
+During build/fix rounds use affected tests, `typecheck:quick`, `check:changed` and
+the pre-push hook. Full delivery/browser/model gates are local exceptions only
+when the owner asks or CI cannot run the check. Fix rounds repeat full timing
+evidence only when fixing timing; explicitly mandated broader local measurements
+run once at the end. For model edits, run only that model's cases locally.
 
 `bun run verification:gate` runs every maintained Quint case unfiltered; the
 explicit `check:delivery` includes the same gate. Like CI, it reuses a model's
