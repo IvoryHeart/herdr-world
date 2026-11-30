@@ -349,21 +349,20 @@ export async function treeEvidence(
     if (run.id === currentRunId || run.conclusion === null) continue;
     const jobs = await jobsForRun(run.id);
     if (testedNothing(run, jobs)) continue;
-    const scope = jobs.filter(({ name }) => name === SCOPE_JOB);
-    const tested =
-      scope.length === 1 &&
-      scope[0].run_id === run.id &&
-      scope[0].conclusion !== "skipped"
-        ? await testedSourceForJob(scope[0].id)
+    const checkoutTree = async (name: string) => {
+      const matching = jobs.filter((job) => job.name === name);
+      const job = matching.length === 1 ? matching[0] : undefined;
+      return job?.run_id === run.id && job.conclusion !== "skipped"
+        ? (await testedSourceForJob(job.id))?.tree
         : undefined;
-    if (!tested?.tree) {
-      // Missing scope is not proof that no code ran. An unsuccessful run
-      // with an unknown tree may have tested this one, even when its scope
-      // or execution jobs are absent. Only testedNothing proves otherwise.
-      if (run.conclusion === "success") continue;
-      return undefined;
-    }
-    if (tested.tree !== tree) continue;
+    };
+    // Both jobs check out github.sha; Delivery can identify interrupted scope checkouts.
+    const testedTree =
+      (await checkoutTree(SCOPE_JOB)) ??
+      (run.conclusion === "success" ? undefined : await checkoutTree(jobName));
+    // An unsuccessful run with unknown checkout identity may have tested this tree.
+    if (!testedTree && run.conclusion !== "success") return undefined;
+    if (testedTree !== tree) continue;
     if (run.conclusion !== "success") return undefined;
     const job = jobs.find(({ name }) => name === jobName);
     if (
