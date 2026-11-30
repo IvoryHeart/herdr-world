@@ -92,6 +92,8 @@ const boardDocument: BoardDocument = {
   strings: [],
 };
 let failInterestPatch = false;
+// World publishes the outcome of every command it accepted.
+const publishedCommands: Record<string, unknown>[] = [];
 const check = (condition: boolean, message: string) => {
   if (!condition) failures.push(message);
 };
@@ -268,7 +270,7 @@ let notificationSessionId = "reviewer-session";
 let replacedSessionReads = 0;
 let replaceNotificationSessionAfterRead = false;
 let replaceNotificationSessionOnSnapshot = false;
-let omitNextOperationalTabPanes: string | null = null;
+let omitOperationalTabPanes: string | null = null;
 let focusedPaneId = panes[0].pane_id;
 let focusedTabId = tabs[0]!.tab_id;
 const rememberedTabPanes = new Map<string, string>();
@@ -276,7 +278,7 @@ let worldRevision = 1;
 let runtimeGeneration = 7;
 let includeSecondHost = false;
 let secondHostGeneration = 3;
-let rejectNextWorldSnapshot = false;
+let rejectWorldSnapshots = false;
 let ambiguousAgentWorktrees = false;
 let staleNextWorldSnapshot = false;
 // Omits tabs and panes from every World snapshot until the test has seen
@@ -293,7 +295,7 @@ let delayedPaneGet: {
   promise: Promise<void>;
   entered?: () => void;
 } | null = null;
-let delayedTabList: { promise: Promise<void>; tabs: Tab[] } | null = null;
+let delayedTabList: { promise: Promise<void> } | null = null;
 let delayedPaneLayout: { promise: Promise<void>; layout: PaneLayout } | null =
   null;
 let rejectNextPaneGetId: string | null = null;
@@ -333,16 +335,17 @@ function currentWorkspace() {
   };
 }
 
-function layout(): PaneLayout {
-  const tabPanes = currentPanes().filter(
-    (pane) => pane.tab_id === focusedTabId,
-  );
+function layout(tabId = focusedTabId): PaneLayout {
+  const tabPanes = currentPanes().filter((pane) => pane.tab_id === tabId);
+  const focused = tabId === focusedTabId;
   return {
     workspace_id: workspaceBase.workspace_id,
-    tab_id: focusedTabId,
-    zoomed: zoomedFocusedPaneId !== null,
+    tab_id: tabId,
+    zoomed: focused && zoomedFocusedPaneId !== null,
     area: { x: 0, y: 0, width: 160, height: 48 },
-    focused_pane_id: zoomedFocusedPaneId ?? focusedPaneId,
+    focused_pane_id: focused
+      ? (zoomedFocusedPaneId ?? focusedPaneId)
+      : (rememberedTabPanes.get(tabId) ?? tabPanes[0]?.pane_id ?? ""),
     panes: tabPanes.map((pane, index) => ({
       pane_id: pane.pane_id,
       focused: pane.focused,
@@ -352,7 +355,7 @@ function layout(): PaneLayout {
       tabPanes.length > 1
         ? [
             {
-              id: `${focusedTabId}-split`,
+              id: `${tabId}-split`,
               direction: "right",
               ratio: 0.5,
               rect: { x: 0, y: 0, width: 160, height: 48 },
@@ -360,6 +363,31 @@ function layout(): PaneLayout {
           ]
         : [],
   };
+}
+
+/**
+ * World's host read on this runtime (server/src/world/host-read.ts): the tab
+ * and pane lists, then the geometry of every split tab and the active tab.
+ */
+async function readHostLikeWorld() {
+  const [{ tabs: listedTabs }, { panes: listedPanes }] = (await Promise.all([
+    client.call("tab.list"),
+    client.call("pane.list"),
+  ])) as [
+    { tabs: ReturnType<typeof currentTabs> },
+    { panes: ReturnType<typeof currentPanes> },
+  ];
+  const layouts: PaneLayout[] = [];
+  for (const tab of listedTabs) {
+    const members = listedPanes.filter((pane) => pane.tab_id === tab.tab_id);
+    if (!members.length || (members.length < 2 && !tab.focused)) continue;
+    const first = members.find((pane) => pane.focused) ?? members[0]!;
+    const reply = (await client.call("pane.layout", {
+      pane_id: first.pane_id,
+    })) as { layout?: PaneLayout };
+    if (reply.layout?.tab_id === tab.tab_id) layouts.push(reply.layout);
+  }
+  return { tabs: listedTabs, panes: listedPanes, layouts };
 }
 
 function currentWorldCoverage() {
@@ -437,7 +465,14 @@ let client: ConnectionClient = {
       else delete boardDocument.layout.interest![key];
       boardDocument.revision += 1;
       worldRevision += 1;
-      return { ...params, state: "stored", observed: params.value, at: 1 };
+      const outcome = {
+        ...params,
+        state: "stored",
+        observed: params.value,
+        at: 1,
+      };
+      publishedCommands.push(outcome);
+      return outcome;
     }
     if (method === "agent_session.get" && !params.agent) {
       const value = notificationSessionId;
@@ -458,13 +493,21 @@ let client: ConnectionClient = {
         notificationSessionId = "replacement-session";
         replaceNotificationSessionOnSnapshot = false;
       }
-      if (rejectNextWorldSnapshot) {
-        rejectNextWorldSnapshot = false;
+      if (rejectWorldSnapshots) {
         throw new Error("Synthetic transient World observation failure");
       }
       const stale = staleNextWorldSnapshot;
       staleNextWorldSnapshot = false;
       const omitTopology = omitWorldTopology;
+      // World reads the runtime's lists and geometry (host-read.ts), so a
+      // slow or partial runtime list reaches Spaces through World.
+      const read = omitTopology
+        ? {
+            tabs: [] as ReturnType<typeof currentTabs>,
+            panes: [] as ReturnType<typeof currentPanes>,
+            layouts: [],
+          }
+        : await readHostLikeWorld();
       const observation = {
         revision: worldRevision,
         observed_at: Date.now(),
@@ -482,17 +525,17 @@ let client: ConnectionClient = {
             // Named as the service names world.snapshot rows.
             snapshot: withNames({
               workspaces: [currentWorkspace()],
-              tabs: omitTopology ? [] : currentTabs(),
+              tabs: read.tabs,
               // World seats the reviewer's agent, so its interest is a command.
-              panes: omitTopology
-                ? []
-                : currentPanes().map((pane) =>
-                    pane.terminal_id === "reviewer-terminal"
-                      ? { ...pane, agent_id: "reviewer-agent" }
-                      : pane,
-                  ),
+              panes: read.panes.map((pane) =>
+                pane.terminal_id === "reviewer-terminal"
+                  ? { ...pane, agent_id: "reviewer-agent" }
+                  : pane,
+              ),
               agents,
               coverage: currentWorldCoverage(),
+              navigation: { mode: navigationMode },
+              layouts: read.layouts,
             }),
           },
         ],
@@ -509,6 +552,7 @@ let client: ConnectionClient = {
       // The service publishes the grouping of the hosts it holds.
       return {
         ...observation,
+        commands: publishedCommands,
         interest: publishedInterest(
           boardDocument.layout,
           () => [],
@@ -553,14 +597,16 @@ let client: ConnectionClient = {
       };
     }
     if (method === "tab.list") {
+      // World reads every view's list: a delayed read still returns the
+      // tabs as they are when it completes, never a list predating them.
       const delayed = delayedTabList;
-      const listed = delayed?.tabs ?? currentTabs();
       if (delayed) await delayed.promise;
-      return { tabs: listed };
+      return { tabs: currentTabs() };
     }
     if (method === "pane.list") {
-      const omittedTab = omitNextOperationalTabPanes;
-      omitNextOperationalTabPanes = null;
+      // Omitted from every read until the test lifts it: World reads for all
+      // views, so a one-read omission would be replaced before Spaces checks.
+      const omittedTab = omitOperationalTabPanes;
       return {
         panes: currentPanes().filter((pane) => pane.tab_id !== omittedTab),
       };
@@ -627,7 +673,10 @@ let client: ConnectionClient = {
     if (method === "pane.layout") {
       const delayed = delayedPaneLayout;
       if (delayed) await delayed.promise;
-      return { layout: delayed?.layout ?? layout() };
+      const tabId = panes.find(
+        (pane) => pane.pane_id === params.pane_id,
+      )?.tab_id;
+      return { layout: delayed?.layout ?? layout(tabId) };
     }
     if (method === "agent_worktree.get") {
       const subject = params.subject as { paneId: string };
@@ -2047,7 +2096,7 @@ async function run() {
     );
     delayedPaneLayout = null;
     priorLayout.resolve();
-    await priorRefresh;
+    await withTestClock(clock, priorRefresh);
     await until(
       () => inspectorPane() === "builder-second-pane",
       "Next-tab presents the remembered second pane instead of list order",
@@ -2057,12 +2106,13 @@ async function run() {
       () => inspectorPane() === "reviewer-pane",
       "Previous-tab presents Reviewer terminal",
     );
-    omitNextOperationalTabPanes = "work";
+    omitOperationalTabPanes = "work";
     await withTestClock(clock, store.refresh());
     check(
       !store.get().panes.some((pane) => pane.tab_id === "work"),
       "destination panes must be absent before the cold-tab shortcut",
     );
+    omitOperationalTabPanes = null;
     shortcut("next", "8");
     await until(
       () => inspectorPane() === "builder-second-pane",
@@ -2538,7 +2588,9 @@ async function run() {
       ),
       "Floating mode did not use equally sized cascaded Inspector windows",
     );
-    rejectNextWorldSnapshot = true;
+    // The failure lasts until the test recovers it: Spaces reads through
+    // World too, so a single failed read would be followed by a good one.
+    rejectWorldSnapshots = true;
     await withTestClock(clock, worldRuntimeStore.refresh());
     await until(
       () => worldRuntimeStore.get().status === "error",
@@ -2553,6 +2605,7 @@ async function run() {
         "transient World observation hid open floating Inspectors",
       );
     }
+    rejectWorldSnapshots = false;
     await withTestClock(clock, worldRuntimeStore.refresh());
     await until(
       () => worldRuntimeStore.get().status === "ready",
@@ -2574,26 +2627,6 @@ async function run() {
     await until(
       () => worldRuntimeStore.get().connections[0]?.actionable === true,
       "selected World host observation recovered",
-    );
-    omitWorldTopology = true;
-    await withTestClock(clock, worldRuntimeStore.refresh());
-    await until(
-      () =>
-        worldRuntimeStore.get().connections[0]?.snapshot?.panes.length === 0,
-      "bounded World projection omitted existing tabs",
-    );
-    await advance();
-    check(
-      document.querySelectorAll('[role="dialog"][aria-label$=" Inspector"]')
-        .length === 2,
-      "healthy aggregate observation hid tabs still present in focused Herdr state",
-    );
-    omitWorldTopology = false;
-    await withTestClock(clock, worldRuntimeStore.refresh());
-    await until(
-      () =>
-        worldRuntimeStore.get().connections[0]?.snapshot?.panes.length === 2,
-      "full World projection recovered",
     );
 
     const arrangementTrigger = document.querySelector<HTMLButtonElement>(
@@ -3432,6 +3465,29 @@ async function run() {
       calls.filter(({ method }) => method === "tab.focus").length ===
         tabFocusBeforeReviewer + 1,
       "second top workspace tab ran an unqualified focus before World admission",
+    );
+    // Spaces shows only World's published topology (10.1): when a healthy
+    // publication no longer has the tabs, their Inspectors close with them,
+    // with no second reading of Herdr behind World's back.
+    omitWorldTopology = true;
+    await withTestClock(clock, worldRuntimeStore.refresh());
+    await until(
+      () =>
+        worldRuntimeStore.get().connections[0]?.snapshot?.panes.length === 0,
+      "World projection without the existing tabs",
+    );
+    await advance();
+    check(
+      document.querySelectorAll('[role="dialog"][aria-label$=" Inspector"]')
+        .length === 0,
+      "Spaces kept Inspectors for tabs World no longer publishes",
+    );
+    omitWorldTopology = false;
+    await withTestClock(clock, worldRuntimeStore.refresh());
+    await until(
+      () =>
+        worldRuntimeStore.get().connections[0]?.snapshot?.panes.length === 2,
+      "full World projection recovered",
     );
   }
   if (scenario === "admission") {
@@ -5706,16 +5762,14 @@ async function run() {
         '.world-semantic-target[data-kind="desk"][data-target-key*="created-tab-3"]:not(:disabled)',
       );
     await until(laterDesk, "later terminal desk in Town");
-    // World can expose a new tab while the focused list still predates it.
+    // Town can show a new tab while the projected Spaces list still predates
+    // it and World's next read is delayed.
     const staleFocusedTabs = store
       .get()
       .tabs.filter((tab) => tab.tab_id !== "created-tab-3");
     __storeTesting.replaceState({ ...store.get(), tabs: staleFocusedTabs });
     const delayedOpeningList = Promise.withResolvers<void>();
-    delayedTabList = {
-      promise: delayedOpeningList.promise,
-      tabs: staleFocusedTabs,
-    };
+    delayedTabList = { promise: delayedOpeningList.promise };
     const tabListsBeforeOpening = calls.filter(
       ({ method }) => method === "tab.list",
     ).length;
@@ -6673,6 +6727,15 @@ async function run() {
 
     runtimeGeneration += 1;
     worldRevision += 1;
+    // A replaced runtime comes with its own client: Spaces projects only the
+    // published host of its lease's runtime generation.
+    client = {
+      ...client,
+      generation: client.generation + 1,
+      serverRuntimeGeneration: runtimeGeneration,
+      isCurrent: () => true,
+      acceptsServerGeneration: (generation) => generation === runtimeGeneration,
+    };
     __storeTesting.applyCatalog(
       store.get().connections.map((connection) => ({
         ...connection,
