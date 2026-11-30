@@ -159,6 +159,26 @@ test("a tab's values copy only onto its one agent; a terminal's onto the agent s
       usage: null,
     },
   ]);
+  // An agent that owns its colour, look and status keeps them: a row it
+  // left behind on a native move never overwrites them (8.2).
+  const [owner] = agentCopies(
+    "studio",
+    { generation: 1, panes, tabs },
+    [
+      {
+        ...agent("a1", "t1"),
+        appearance: { colour: "pink", look: null, status_text: "Fixing" },
+      },
+    ],
+    board(),
+  );
+  expect(owner!.facts).toEqual({
+    "town.desk": { rank: 1 },
+    "board.card": { pinned: { x: 4, y: 5 } },
+    interest: null,
+    profile: { id: "builder", name: "Builder" },
+    "town.master": 4,
+  });
   // An agent on another connection, or no longer in a listed terminal, waits.
   expect(
     agentCopies(

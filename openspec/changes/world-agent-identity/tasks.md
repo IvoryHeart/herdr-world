@@ -174,10 +174,16 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `world.appearance.patch` and its verb are deleted. `herdr-world colour` and
   `board card colour` submit the same command, recorded under the caller, and
   `herdr-world undo` submits the value it replaced
-  (`server/src/world/world-cli-appearance.ts`). Known limits: the store is
-  still the Board document's colour and appearance rows, which the agent and
-  place records copy (7.2, 7.3); a picker shows the new value once World
-  publishes it; the CLI colours a room or tab, not yet a host.
+  (`server/src/world/world-cli-appearance.ts`). A tab's colour and status
+  and an agent's look are the own facts of each agent seated there
+  (`colour`, `status_text`, `look` on its record, written by the store's
+  `appearance` operation); the copy (7.3) seeds them only onto an agent that
+  holds none, and the resolver reads them first and shows them on the tab
+  the agent sits in now, so they stay with the agent when Herdr moves its
+  pane to new pane and tab IDs and when World confirms a resume. Known
+  limits: the place's colour stays in the Board's colour rows (7.2 copies
+  them); a picker shows the new value once World publishes it; the CLI
+  colours a room or tab, not yet a host.
 - [x] 8.3 Town desks and Desk records keyed by `agent_id`.
   Delivered: Town's agents carry World's agent ID (`OfficeAgent.agentId`,
   from the published terminal row), as Desk's leaves do (`pane.agent_id`),

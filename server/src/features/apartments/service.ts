@@ -11,6 +11,7 @@ import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { AgentSessionFileAccess } from "../../agent/session-file-access";
 import type { ApartmentsPort } from "../../storage/apartments";
+import type { AgentRecord } from "../../world/agent-resolver";
 import { ApartmentCensus } from "../../world/apartment-census";
 import { readApartmentHistory } from "../../world/apartment-history";
 import {
@@ -62,6 +63,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
   };
   /** The agent profiles World launches from, and their assignment. */
   profiles?(): { get(): Pick<ProfilesDocument, "profiles" | "assignments"> };
+  /** World's agents: each one's own colour, look and status (8.2). */
+  agents?(): readonly Pick<AgentRecord, "seat" | "appearance">[];
   publish(revision: number): void;
   log(message: string): void;
 }) {
@@ -123,7 +126,11 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
           workspace_id: pane.workspace_id,
         });
     const resolved = resolveWorldAppearance(
-      appearanceInputs(board, deps.profiles?.().get() ?? null),
+      appearanceInputs(
+        board,
+        deps.profiles?.().get() ?? null,
+        deps.agents?.() ?? [],
+      ),
       [
         {
           connection_id: connectionId,

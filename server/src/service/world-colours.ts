@@ -3,9 +3,12 @@
  * task 8.2, world-one-object task 3.2): one `world.command` for a host's,
  * room's or tab's `colour`, a tab's `status_text` and an agent's `look`, on
  * either runtime. Each is World's own fact: the command commits it to World's
- * store (the Board document's colours and appearance rows, which the place
- * and agent records copy, tasks 7.2 and 7.3) and the commit settles it as
- * `stored`. The resolver (shared/worldAppearance.ts) publishes the result.
+ * stores and the commit settles it as `stored`. A tab's or agent's value is
+ * the own fact of each agent seated there (its record), which stays with the
+ * agent across native moves and a confirmed resume; the Board document's
+ * colour and appearance rows keep the place's value (the place records copy
+ * them, task 7.2). The resolver (shared/worldAppearance.ts) publishes the
+ * result.
  *
  * A tab's or agent's row is bound to the terminals the newest admitted read
  * of the command's generation shows there, so a value never follows a seat
@@ -14,6 +17,7 @@
 
 import type { ObservedSnapshots } from "../rpc/context";
 import type { AgentsPort } from "../storage/agent-store";
+import type { AgentAppearance, AgentRecord } from "../world/agent-resolver";
 import type { BoardDocument, BoardOp } from "../world/board-store";
 import {
   WorldCommandRefused,
@@ -42,6 +46,14 @@ const NOT_SEEN =
 
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
+
+/** The agent fact a command field writes. */
+const appearanceFieldOf = (field: AppearanceField): keyof AgentAppearance =>
+  field === "colour"
+    ? "colour"
+    : field === "status_text"
+      ? "status_text"
+      : "look";
 
 export function createWorldColours(deps: {
   snapshots: Pick<ObservedSnapshots, "topology">;
@@ -134,12 +146,40 @@ export function createWorldColours(deps: {
     return key ? { key } : undefined;
   }
 
+  /** The live agents seated in the terminals a row is bound to. */
+  const seatedIn = (target: AppearanceTarget) =>
+    (deps.agents()?.list() ?? []).filter(
+      (agent) =>
+        agent.seat?.connection_id === target.connection_id &&
+        target.witness.includes(agent.seat.terminal_id),
+    );
+
+  /**
+   * The value the seated agents own alike, as the resolver shows it
+   * (shared/worldAppearance.ts): undefined when one holds none or they differ.
+   */
+  const agentsOwn = (
+    agents: readonly AgentRecord[],
+    field: keyof AgentAppearance,
+  ) => {
+    const values = new Set(agents.map((agent) => agent.appearance?.[field]));
+    const [value] = values;
+    return agents.length && values.size === 1 ? value : undefined;
+  };
+
   /** World's own value now (commands.ts `own`). */
   function own(entity: WorldCommandEntity, field: AppearanceField) {
     const topology = read(entity);
     if (!topology) return new WorldCommandRefused(NOT_SEEN);
     const place = locate(entity, topology);
     if (!place) return undefined;
+    // The agent's own value goes with it (world-agent-identity 8.2).
+    if ("target" in place) {
+      const agents = seatedIn(place.target);
+      const owned = agentsOwn(agents, appearanceFieldOf(field));
+      if (owned !== undefined && (field !== "colour" || owned !== null))
+        return owned ?? "";
+    }
     const document = deps.board().get();
     if ("key" in place) return document.layout.colors[place.key] ?? "";
     const record = appearanceFor(document.appearance, place.target);
@@ -179,6 +219,16 @@ export function createWorldColours(deps: {
             target: place.target,
             fields: { [field]: value },
           };
+    // Each agent seated there owns the value from now on, so it stays with
+    // the agent when Herdr moves its pane or World confirms a resume.
+    const agents = deps.agents();
+    if ("target" in place && agents)
+      for (const agent of seatedIn(place.target))
+        await agents.appearance(
+          agent.id,
+          appearanceFieldOf(command.field as AppearanceField),
+          value,
+        );
     const document = await deps.board().patch([op]);
     deps.publishBoard(document.revision);
     return "stored";

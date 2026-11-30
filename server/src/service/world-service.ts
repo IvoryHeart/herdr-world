@@ -90,7 +90,6 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
-import type { WorldCommandEntity } from "../world/commands";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -237,19 +236,9 @@ async function compose(
     "world_board_changed",
     "world-board",
   );
-  /** World republishes once its publication is composed (below). */
-  let republishWorld = () => {};
-  /**
-   * A tab name the Herdr TUI's agent auto-rename wants, sent as a World
-   * rename command (bound once the publication is composed, below).
-   */
-  let renameTabThroughWorld: (
-    tab: Extract<WorldCommandEntity, { kind: "tab" }>,
-    seen: string,
-    label: string,
-  ) => Promise<void> = async () => {
-    throw new Error("World is starting");
-  };
+  /** World's publication, composed below; until then World is starting. */
+  const late: { world?: ReturnType<typeof composeWorldPublication> } = {};
+  const republishWorld = () => late.world?.publishWorld();
   const boardRows = savedBoardRows(board);
   // A Board commit that changes a pin, colour or look republishes World.
   const publishBoardChanged = (revision: number) => {
@@ -330,11 +319,6 @@ async function compose(
     readSettings: () => settings.read(),
   });
   const coreCallers = coreCallerSource(() => coreRpc);
-  // Until World first publishes, no tab is known (the Bin refuses).
-  let worldTabPinned: (
-    connectionId: string,
-    tabId: string,
-  ) => boolean | undefined = () => undefined;
   /** The agent bin: reversible holding, a scheduled bus, then a durable fenced close. */
   const bin = createBinService({
     core: () => core.manager, // herdr-core closes are native kills
@@ -350,8 +334,9 @@ async function compose(
     info: (message) => logger.info(message),
     retiring: (entries) =>
       features!.get(apartmentsKey).apartments.retire(entries),
-    // World's one pin (composed below; the bin is reached only after).
-    tabPinned: (connectionId, tabId) => worldTabPinned(connectionId, tabId),
+    // World's one pin; until World first publishes no tab is known.
+    tabPinned: (connectionId, tabId) =>
+      late.world?.tabPinned(connectionId, tabId),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);
@@ -525,9 +510,7 @@ async function compose(
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
   });
-  worldTabPinned = publication.tabPinned;
-  republishWorld = publication.publishWorld;
-  renameTabThroughWorld = publication.autoRenameTab;
+  late.world = publication;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -611,17 +594,14 @@ async function compose(
           clientLabel,
           markRpcError,
           taskNotificationSource: config.taskNotificationSource,
-          renameTab: (tabId, expected, label) =>
-            renameTabThroughWorld(
-              {
-                kind: "tab",
-                connection_id: identity.id,
-                generation: context.generation,
-                tab_id: tabId,
-              },
-              expected,
-              label,
-            ),
+          // Herdr's agent auto-rename, as a World rename command.
+          renameTab: async (tab_id, seen, label) => {
+            if (!late.world) throw new Error("World is starting");
+            const { generation } = context;
+            const tab = { connection_id: identity.id, generation, tab_id };
+            const entity = { kind: "tab" as const, ...tab };
+            await late.world.autoRenameTab(entity, seen, label);
+          },
           onTaskEvent: (event) => {
             if (context.isCurrent()) askPeers.observeAlert(event);
             webPush.notify(

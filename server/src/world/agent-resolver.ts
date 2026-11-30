@@ -32,6 +32,19 @@ export type AgentRecord = {
   seat: AgentSeat | null;
   /** The name a rename command gave it, if any (world-one-object 5.2). */
   name?: AgentName | null;
+  /**
+   * Its own colour, look and status text (world-agent-identity 8.2): a key
+   * is present once World holds the fact; `null` is "none of its own". They
+   * stay with the agent across native moves and a confirmed resume.
+   */
+  appearance?: AgentAppearance;
+};
+
+/** The appearance facts an agent owns; an absent key is one World never held. */
+export type AgentAppearance = {
+  colour?: string | null;
+  look?: string | null;
+  status_text?: string | null;
 };
 
 /**

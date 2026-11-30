@@ -121,6 +121,10 @@ The World snapshot SHALL carry one entry per agent ID with its name, colour, loo
 - **WHEN** `herdr-world colour set` changes an agent's colour
 - **THEN** Town, Desk and Board show the new colour at the next revision, through the same field
 
+#### Scenario: Appearance follows the agent across a native move
+- **WHEN** the user picks a colour, look and status text for an agent, and Herdr then moves its pane so the same terminal and agent appear under new pane and tab IDs, or World confirms the agent resumed in another terminal
+- **THEN** the agent keeps its colour, look and status text, because they are fields of its record and not of the old pane or tab, and every view shows them on its new tab at the next revision
+
 #### Scenario: Renamed in Herdr
 - **WHEN** the user renames an agent's tab inside Herdr
 - **THEN** the agent's name changes in its record, and every view shows the new name

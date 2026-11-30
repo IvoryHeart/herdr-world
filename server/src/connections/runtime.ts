@@ -155,11 +155,7 @@ export function createLegacyConnectionRuntime(args: {
     kind?: "activity",
   ) => void;
   onTaskEvent?: (event: TaskEvent) => void;
-  /**
-   * Rename one of this connection's tabs through World (a `name` World
-   * command with its history). Without it the tab auto-renamer stays off:
-   * nothing renames a runtime tab except a World rename command.
-   */
+  /** A tab rename through World; without it no tab is auto-renamed. */
   renameTab?: (tabId: string, expected: string, label: string) => Promise<void>;
   /** Defaults to `status`; the server entrypoint selects `herdr` by default. */
   taskNotificationSource?: TaskNotificationSource;
@@ -182,13 +178,12 @@ export function createLegacyConnectionRuntime(args: {
   const clientSocketPath = config.clientSocketPath;
   const sshHost = () => config.sshHost;
   const processAbort = new AbortController();
-  // Label this runtime's ssh children with its connection in the debug log.
+  // Label this runtime's ssh children and its log lines with its connection.
+  const tag = () => ({ connection: identity.id });
   const forConnection = (argv: string[]) =>
     annotateSshArgv(
       bindSshCommand(argv, config.masterControlPath, processAbort.signal),
-      {
-        connection: identity.id,
-      },
+      tag(),
     );
   const runProcess: typeof runProcessBase = (argv, ...rest) =>
     runProcessBase(forConnection(argv), ...rest);
@@ -700,9 +695,7 @@ export function createLegacyConnectionRuntime(args: {
             if (
               !herdrNotificationRecovery.recovered({ connection: identity.id })
             ) {
-              logger.info("listening for Herdr notifications", {
-                connection: identity.id,
-              });
+              logger.info("listening for Herdr notifications", tag());
             }
           },
           onError: (error) =>
@@ -739,9 +732,7 @@ export function createLegacyConnectionRuntime(args: {
     operations,
     connectionId: identity.id,
     onSubscribeError: (error) =>
-      agentStatusRecovery.failure(sanitizeConnectionError(error), {
-        connection: identity.id,
-      }),
+      agentStatusRecovery.failure(sanitizeConnectionError(error), tag()),
     onListError: (error) =>
       agentStatusRecovery.failure(sanitizeConnectionError(error), {
         connection: identity.id,
@@ -762,14 +753,11 @@ export function createLegacyConnectionRuntime(args: {
   });
 
   const paneActivity = createPaneActivityClassifier();
-  const renameTab = args.renameTab;
+  const { renameTab } = args;
   const tabAutoRenamer = createTabAutoRenamer({
     herdr,
-    rename: async (tabId, expected, label, guard) => {
-      guard();
-      if (!renameTab) throw new Error("World is not taking renames");
-      await renameTab(tabId, expected, label);
-    },
+    // Off without World: only a World command renames a runtime tab.
+    rename: (tabId, seen, label) => renameTab!(tabId, seen, label),
     getAgentTitleForPane: createAgentTabTitleReader({
       herdrCall: (method, params) => herdr.call(method, params, 5000),
       readSummary: agentSessions.readSummary,

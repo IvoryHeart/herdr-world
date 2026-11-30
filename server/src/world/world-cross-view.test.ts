@@ -669,6 +669,18 @@ function service(
       statusNow[id] = status;
       snapshots.invalidate(id);
     },
+    /**
+     * Someone moves a room's desk into another room in Herdr itself: the
+     * same terminal under a new tab and pane ID; Herdr's event invalidates.
+     */
+    moveInHerdr(id: string, home: string, to: string, index: number) {
+      placed.set(`${id}/${home}`, {
+        workspace_id: to,
+        tab_id: `${to}:t${index}`,
+        pane_id: `${to}:p${index}`,
+      });
+      snapshots.invalidate(id);
+    },
     /** Someone renames a tab in Herdr itself; Herdr's event invalidates. */
     renameInHerdr(id: string, tabId: string, label: string) {
       labels.set(`${id}/${tabId}`, label);
@@ -2614,6 +2626,98 @@ test("colour and status: one World command shows alike in every view, and the CL
     "tui/w1:t1": "pink",
   });
   expect(world.writes).toEqual([]);
+});
+
+test("colour, look and status: an agent keeps its own when Herdr moves its pane to new IDs", async () => {
+  const store = agentStore(join(root, "world.sqlite"));
+  const world = service(
+    { ...twoMachines, rooms: { ...twoMachines.rooms, tui: ["Web", "Docs"] } },
+    store.port,
+  );
+  await world.reply();
+  await store.settled();
+  const replica = browser(world.reply);
+  const seated = (terminal: string) =>
+    store.port.list().find((agent) => agent.seat?.terminal_id === terminal)!;
+  const agent = seated("tui-w1");
+  const submit = (
+    entity: Record<string, string>,
+    field: string,
+    value: string,
+    expected = "",
+  ) =>
+    world.world.worldCommands.submit({
+      id: `m-${field}`,
+      entity: { connection_id: "tui", generation: 1, ...entity },
+      field,
+      expected,
+      value,
+    } as never);
+  const builder = AVATAR_CHOICES.find((choice) => choice.id === "builder")!;
+  await submit({ kind: "tab", tab_id: "w1:t1" }, "colour", "pink");
+  await submit({ kind: "tab", tab_id: "w1:t1" }, "status_text", "Reviewing");
+  await submit({ kind: "agent", agent_id: agent.id }, "look", builder.id);
+  // The agent owns them now: its record holds each value.
+  expect(seated("tui-w1").appearance).toEqual({
+    colour: "pink",
+    look: builder.id,
+    status_text: "Reviewing",
+  });
+
+  // Herdr moves the desk into the other room: the same terminal and agent
+  // under a new tab and pane ID, and its old room closes.
+  world.moveInHerdr("tui", "w1", "w2", 2);
+  const reply = await world.reply();
+  await store.settled();
+  await replica.refresh();
+  const state = replica.get();
+  expect(state.appearance).toEqual(reply.appearance!);
+  const key = terminalKey({ connection_id: "tui", terminal_id: "tui-w1" });
+  expect(reply.appearance!.terminals[key]).toMatchObject({
+    colour: "pink",
+    avatar: builder.id,
+    status_text: "Reviewing",
+  });
+  expect(seated("tui-w1").id).toBe(agent.id);
+  // Town, Board and Spaces show it on the agent's new tab.
+  const colours = state.appearance!.colours;
+  const worldObject = buildWorldObject(state.connections);
+  const office = projectWorldOffice(worldObject, 0);
+  const deskColours = townDeskColors(office, colours);
+  const town = office.rooms
+    .flatMap((room) => room.desks)
+    .find((desk) => desk.tabRef.nativeId === "w2:t2")!;
+  expect(deskColours.get(town.key)).toBe("pink");
+  const board = projectBoard(worldObject).tabs.find(
+    (tab) => tab.nativeId === "w2:t2",
+  )!;
+  expect(
+    resolveTerminalByKeys(colours, board.key, board.workspaceKey).color,
+  ).toBe("pink");
+  const tui = state.connections.find((each) => each.connectionId === "tui")!;
+  expect(
+    terminalColor(colours, {
+      connectionId: "tui",
+      workspaceId: "w2",
+      tabId: "w2:t2",
+      workspaceIds: new Set(
+        tui.snapshot!.workspaces.map((room) => String(room.workspace_id)),
+      ),
+    }),
+  ).toBe("pink");
+  const lookOf = createTownLookResolver(() => state.appearance!.terminals);
+  const walker = [
+    ...office.rooms.flatMap((room) => room.roomAgents),
+    ...office.receptions.flatMap((reception) => reception.waitingAgents),
+    ...office.barAgents,
+  ].find((each) => each.agentId === agent.id)!;
+  expect(lookOf(walker, walker.key)).toEqual(townLookOf(builder.look));
+  // The next command compares with what the views show on the new tab.
+  expect(
+    await submit({ kind: "tab", tab_id: "w2:t2" }, "colour", "teal", "pink"),
+  ).toMatchObject({ state: "stored" });
+  expect(world.writes).toEqual([]);
+  store.close();
 });
 
 // Fact 9. one agent record (world-agent-identity tasks 8.3, 8.4): Town's

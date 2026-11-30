@@ -60,7 +60,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   through World once
 - `shared/worldAppearance.ts` (one colour and look per agent and place:
   `world-commands.ts` publishes it as `appearance`, republished when a Board save or
-  profile change alters it; `server/src/service/world-appearance.ts` reads the saved
+  profile change alters it; `server/src/service/world-appearance.ts` reads each
+  seated agent's own colour, look and status from its record first, then the saved
   Board rows and profiles; the browser replica keeps unchanged parts' objects;
   Town, Board and Spaces look values up, Apartments lists each resident's
   `shown_look`)
@@ -94,7 +95,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   the ledger history, unsettled ones settled as uncertain after a restart; a
   runtime's own agent rename recorded with the runtime as actor)
 - `server/src/service/world-colours.ts` (host, room and tab colours, a tab's status
-  text and an agent's look as `world.command` fields, committed to World's store);
+  text and an agent's look as `world.command` fields, committed to World's store:
+  the agents seated there own the value on their records, so it follows them
+  across a native Herdr move);
   `server/src/service/world-command-history.ts` (each command's history entry, under
   the CLI caller when the CLI asked: `herdr-world colour` and its undo,
   `server/src/world/world-cli-appearance.ts`, where `herdr-world undo` takes back

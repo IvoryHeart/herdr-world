@@ -17,6 +17,7 @@ type Listing = {
 };
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
+const OWNED = ["colour", "look", "status_text"] as const;
 
 /** A tab card's Board placement, or `null` when the Board holds none. */
 function boardCard(layout: Board["layout"], key: string) {
@@ -34,7 +35,9 @@ function boardCard(layout: Board["layout"], key: string) {
  * (world-agent-identity task 7.3). A tab's values belong to an agent only
  * while the tab seats exactly that one agent; otherwise they stay pending. A
  * terminal's values belong to the agent seated in it. A group naming an agent
- * address rather than a terminal stays pending.
+ * address rather than a terminal stays pending. Colour, look and status
+ * copy only onto an agent that holds none yet: from then on the agent owns
+ * them and a World command writes them (world-agent-identity 8.2).
  * @internal exported for the driver test.
  */
 export function agentCopies(
@@ -103,6 +106,10 @@ export function agentCopies(
       ? { id: settings.profile_id, name: settings.profile_name }
       : null;
     facts["town.master"] = settings.master ?? null;
+    // The agent owns its colour, look and status once it holds them (8.2):
+    // a row it left behind on a native move never overwrites them.
+    for (const field of OWNED)
+      if (agent.appearance?.[field] !== undefined) delete facts[field];
     const groups: AgentCopy["groups"] = {};
     for (const group of board.relations.groups)
       for (const member of group.members)

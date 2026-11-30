@@ -5,16 +5,21 @@
  * Desk, Spaces and the CLI read it, and Apartments records the same result
  * for an agent that moves in.
  *
- * - Colour: a tab's own chosen colour, else the colour its spawning parent's
+ * - Colour: the agent's own colour, else its tab's chosen colour, else the
+ *   colour its spawning parent's
  *   tab shows (a chosen colour always beats inheritance), else its room's,
  *   else the room's default (shared/terminalColor.ts). A colour bound to a
  *   pane's occupant shows only while that occupant still holds the pane.
- * - Look: the avatar chosen for the agent's pane, else its profile's look,
- *   else none (the view draws World's default for the agent's key).
+ * - Look: the agent's own look, else the avatar chosen for its pane, else
+ *   its profile's look, else none (the view draws World's default for the
+ *   agent's key).
+ * - Status text: the agent's own, else its tab's.
  *
- * The rows that own each value today are the Board's colours, appearance and
- * spawn claims and the profile store; the agent and place records copy them
- * (tasks 7.2 and 7.3).
+ * An agent's own colour, look and status are facts on its record (task 8.2),
+ * keyed by the agent, so they stay with it when Herdr moves its pane to new
+ * pane and tab IDs and when World confirms a resume in another terminal.
+ * Places' values are the Board's colours, appearance and spawn claims and the
+ * profile store; the place records copy them (task 7.2).
  */
 import { parseLook, type AgentLook, type AgentProfile } from "./agentProfile";
 import {
@@ -77,9 +82,24 @@ export type WorldAppearance = {
   terminals: Record<string, TerminalAppearance>;
 };
 
+/**
+ * An agent's own appearance facts: a present key is one World holds, `null`
+ * meaning "none of its own".
+ */
+type AgentOwnAppearance = {
+  colour?: string | null;
+  look?: string | null;
+  status_text?: string | null;
+};
+
 /** What World resolves from: the Board's rows and the profile assignment. */
 export type AppearanceInputs = {
   board: AppearanceDocument & { relations?: RelationsDocument };
+  /** The own appearance of the agent seated in a terminal, if any. */
+  agentOf?(
+    connectionId: string,
+    terminalId: string,
+  ): AgentOwnAppearance | undefined;
   /** The profile a terminal was launched from (World's assignment). */
   profileOf(
     connectionId: string,
@@ -148,14 +168,41 @@ function appearanceTargets(
   });
 }
 
+/**
+ * Each current tab whose terminals all seat agents with one own colour shows
+ * it under the tab's key: the agent's colour goes where the agent is.
+ */
+function agentTabColours(
+  inputs: AppearanceInputs,
+  connections: readonly AppearanceConnection[],
+) {
+  const colours: Record<string, TerminalColorName> = {};
+  if (!inputs.agentOf) return colours;
+  for (const target of appearanceTargets(connections)) {
+    if (target.kind !== "tab" || !target.color_key) continue;
+    const own = new Set(
+      target.witness.map((terminal) =>
+        colourName(inputs.agentOf!(target.connection_id, terminal)?.colour),
+      ),
+    );
+    const [colour] = own;
+    if (own.size === 1 && colour) colours[target.color_key] = colour;
+  }
+  return colours;
+}
+
 /** The colours shown: chosen ones still bound, plus inherited ones. */
 function shownColours(
-  board: AppearanceInputs["board"],
+  inputs: AppearanceInputs,
   connections: readonly AppearanceConnection[],
 ): Record<string, TerminalColorName> {
-  const colours = board.appearance
-    ? appearanceColors(board, appearanceTargets(connections))
-    : { ...board.layout.colors };
+  const board = inputs.board;
+  const colours = {
+    ...(board.appearance
+      ? appearanceColors(board, appearanceTargets(connections))
+      : { ...board.layout.colors }),
+    ...agentTabColours(inputs, connections),
+  };
   const relations = relationsOf(
     { spawns: board.relations?.spawns ?? [], groups: [] },
     connections.map((connection) => ({
@@ -215,7 +262,7 @@ export function resolveWorldAppearance(
   inputs: AppearanceInputs,
   connections: readonly AppearanceConnection[],
 ): WorldAppearance {
-  const colours = shownColours(inputs.board, connections);
+  const colours = shownColours(inputs, connections);
   const terminals: WorldAppearance["terminals"] = {};
   for (const connection of connections) {
     const snapshot = connection.snapshot;
@@ -237,38 +284,46 @@ export function resolveWorldAppearance(
       const terminal = text(pane.terminal_id);
       if (!terminal) continue;
       const paneId = text(pane.pane_id);
+      // The agent's own values go with it; else the rows bound to its seat.
+      const own = current ? inputs.agentOf?.(id, terminal) : undefined;
       // An avatar is bound to the pane's occupant: shown only while a
       // current read still shows it there.
       const avatar =
-        (current && paneId
-          ? appearanceFor(inputs.board.appearance, {
-              connection_id: id,
-              kind: "pane",
-              native_id: paneId,
-              witness: [terminal],
-            })?.avatar
-          : undefined) ?? null;
+        own?.look !== undefined
+          ? text(own.look)
+          : ((current && paneId
+              ? appearanceFor(inputs.board.appearance, {
+                  connection_id: id,
+                  kind: "pane",
+                  native_id: paneId,
+                  witness: [terminal],
+                })?.avatar
+              : undefined) ?? null);
       const room = text(pane.workspace_id);
       const tab = text(pane.tab_id);
       // A tab's status is bound to its occupants, like its avatar.
       const status =
-        (current && tab
-          ? appearanceFor(inputs.board.appearance, {
-              connection_id: id,
-              kind: "tab",
-              native_id: tab,
-              witness: tabTerminals.get(tab) ?? [terminal],
-            })?.status
-          : undefined) ?? null;
+        own?.status_text !== undefined
+          ? text(own.status_text)
+          : ((current && tab
+              ? appearanceFor(inputs.board.appearance, {
+                  connection_id: id,
+                  kind: "tab",
+                  native_id: tab,
+                  witness: tabTerminals.get(tab) ?? [terminal],
+                })?.status
+              : undefined) ?? null);
       const profile = inputs.profileOf(id, terminal, pane) ?? null;
       terminals[terminalKey({ connection_id: id, terminal_id: terminal })] = {
-        colour: room
-          ? (resolveTerminalColorByKeys(
-              colours,
-              tab ? tabCardKey(id, tab, rooms) : "",
-              workspaceColorKey(id, room),
-            ).color as TerminalColorName)
-          : colourName(profile?.color),
+        colour:
+          colourName(own?.colour) ??
+          (room
+            ? (resolveTerminalColorByKeys(
+                colours,
+                tab ? tabCardKey(id, tab, rooms) : "",
+                workspaceColorKey(id, room),
+              ).color as TerminalColorName)
+            : colourName(profile?.color)),
         look: (avatar && avatarLook(avatar)) || profile?.look || null,
         profile_id: profile?.id ?? null,
         avatar,

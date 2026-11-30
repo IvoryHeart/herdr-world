@@ -4,11 +4,17 @@ import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
 import { writePlaces, type PlaceOperation } from "./place-store";
-import { writeAgentCopies, type AgentCopyOperation } from "./agent-copy-store";
+import {
+  writeAgentAppearance,
+  writeAgentCopies,
+  type AgentAppearanceOperation,
+  type AgentCopyOperation,
+} from "./agent-copy-store";
 import { writeRetirement, type RetirementOperation } from "./table-retirement";
 import {
   observedNames,
   resolveAgentObservation,
+  type AgentAppearance,
   type AgentName,
   type AgentObservation,
   type AgentRecord,
@@ -139,6 +145,8 @@ export type AgentStoreOperation =
   | { type: "same"; agent: string; earlier: string }
   /** A rename command's name for a live agent (the command executor). */
   | { type: "rename"; agent: string; name: AgentName }
+  /** A colour, look or status command's value for a live agent (8.2). */
+  | AgentAppearanceOperation
   /** Host, room and tab places (place-store.ts). */
   | PlaceOperation
   /** The Board values of the agents they name (agent-copy-store.ts). */
@@ -200,7 +208,19 @@ function readAgent(db: Database, id: string): AgentRecord | null {
       (facts.get("conversation.current") as string | null | undefined) ?? null,
     seat: row.ended_at === null ? seatOf(db, id) : null,
     name: (facts.get("name") as AgentName | undefined) ?? null,
+    ...appearanceOf(facts),
   };
+}
+
+const APPEARANCE_FIELDS = ["colour", "look", "status_text"] as const;
+
+/** The appearance facts the agent holds, only when it holds any. */
+function appearanceOf(facts: ReadonlyMap<string, unknown>) {
+  const appearance: AgentAppearance = {};
+  for (const field of APPEARANCE_FIELDS)
+    if (facts.has(field))
+      appearance[field] = (facts.get(field) as string | null) ?? null;
+  return Object.keys(appearance).length ? { appearance } : {};
 }
 
 /** Agents not ended, oldest first; ended records stay in the store. */
@@ -632,9 +652,27 @@ export function writeAgents(
     writePlaces(db, stores, operation, at);
     return { changed: [] };
   }
-  if (operation.type === "agent-copy") {
-    writeAgentCopies(db, operation, at);
-    return { changed: [] };
+  if (operation.type === "agent-copy" || operation.type === "appearance") {
+    // An appearance fact the copy or command changed reaches the port's
+    // records, so the next publication reads it.
+    const ids =
+      operation.type === "appearance"
+        ? [operation.agent]
+        : operation.copies.map((copy) => copy.agent);
+    const before = new Map(
+      ids.map((id) => [id, JSON.stringify(readAgent(db, id)?.appearance)]),
+    );
+    if (operation.type === "appearance")
+      writeAgentAppearance(db, operation, at);
+    else writeAgentCopies(db, operation, at);
+    return {
+      changed: [...before].flatMap(([id, appearance]) => {
+        const record = readAgent(db, id);
+        return record && JSON.stringify(record.appearance) !== appearance
+          ? [record]
+          : [];
+      }),
+    };
   }
   if (operation.type === "retire" || operation.type === "restore-retired")
     return { changed: [], retirement: writeRetirement(db, operation) };
@@ -665,6 +703,12 @@ export type AgentsPort = {
   same(agent: string, earlier: string): Promise<AgentRecord[]>;
   /** A rename command's name (the command executor only). */
   rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
+  /** A colour, look or status command's value (the command executor only). */
+  appearance(
+    agent: string,
+    field: AgentAppearanceOperation["field"],
+    value: string | null,
+  ): Promise<AgentRecord[]>;
   /**
    * Copies the Board's values onto places (place-store.ts) and agents
    * (agent-copy-store.ts), or ends a closed place.
@@ -703,6 +747,8 @@ export function createAgentsPort(
     end: (agent) => write({ type: "end", agent }),
     same: (agent, earlier) => write({ type: "same", agent, earlier }),
     rename: (agent, name) => write({ type: "rename", agent, name }),
+    appearance: (agent, field, value) =>
+      write({ type: "appearance", agent, field, value }),
     copy: (operation) => write(operation),
     close: () => {
       closed = true;

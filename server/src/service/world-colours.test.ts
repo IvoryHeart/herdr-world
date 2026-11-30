@@ -19,6 +19,7 @@ import {
 } from "../../../shared/terminalColor";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import { terminalKey } from "../../../shared/relations";
+import { appearanceInputs } from "./world-appearance";
 import { createWorldColours } from "./world-colours";
 
 // Synthetic host "tui": room w1, tab t1 seating agent a-1 on terminal x,
@@ -37,14 +38,26 @@ function harness() {
   ];
   const topology = () => ({
     rooms: [{ workspace_id: "w1", label: "Room" }],
-    tabs: [{ tab_id: "t1" }, { tab_id: "t2" }],
+    tabs: [...new Set(panes.map((pane) => pane.tab_id))].map((tab_id) => ({
+      tab_id,
+    })),
     panes,
   });
   const published: number[] = [];
+  // Agent a-1 in terminal x; its own colour, look and status (8.2).
+  const own: Record<string, string | null> = {};
   const agents = {
     list: () => [
-      { id: "a-1", seat: { connection_id: "tui", terminal_id: "x" } },
+      {
+        id: "a-1",
+        seat: { connection_id: "tui", terminal_id: "x" },
+        ...(Object.keys(own).length ? { appearance: { ...own } } : {}),
+      },
     ],
+    appearance: async (agent: string, field: string, value: string | null) => {
+      if (agent === "a-1") own[field] = value;
+      return [];
+    },
   } as unknown as AgentsPort;
   const colours = createWorldColours({
     snapshots: {
@@ -83,7 +96,7 @@ function harness() {
       }) as WorldCommandInput,
     );
   const resolved = () =>
-    resolveWorldAppearance({ board: board.get(), profileOf: () => null }, [
+    resolveWorldAppearance(appearanceInputs(board.get(), null, agents.list()), [
       {
         connection_id: "tui",
         generation: 1,
@@ -154,6 +167,40 @@ describe("colour, status and look through World", () => {
       { workspace_id: "w1", tab_id: "t1", pane_id: "p1", terminal_id: "q" },
     ]);
     expect(at("q").avatar).toBeNull();
+  });
+
+  test("an agent keeps its own colour, look and status when Herdr moves its pane", async () => {
+    const h = harness();
+    await h.submit({ kind: "tab", tab_id: "t1" }, "colour", "", "pink");
+    await h.submit(
+      { kind: "tab", tab_id: "t1" },
+      "status_text",
+      "",
+      "Reviewing",
+    );
+    await h.submit({ kind: "agent", agent_id: "a-1" }, "look", "", avatar);
+    // Herdr moves terminal x to a new tab and pane: the Board rows stay
+    // keyed by t1 and p1, and the agent's own values go with it.
+    h.movePanes([
+      { workspace_id: "w1", tab_id: "t9", pane_id: "p9", terminal_id: "x" },
+      { workspace_id: "w1", tab_id: "t2", pane_id: "p2", terminal_id: "y" },
+    ]);
+    const moved = h.resolved();
+    expect(
+      moved.terminals[terminalKey({ connection_id: "tui", terminal_id: "x" })],
+    ).toMatchObject({ colour: "pink", avatar, status_text: "Reviewing" });
+    expect(moved.colours[tabCardKey("tui", "t9", rooms)]).toBe("pink");
+    // World compares with what the views show there, and clearing it
+    // returns the agent to its room's colour.
+    await expect(
+      h.submit({ kind: "tab", tab_id: "t9" }, "colour", "", "teal"),
+    ).rejects.toThrow("changed since you looked");
+    await h.submit({ kind: "tab", tab_id: "t9" }, "colour", "pink", "");
+    expect(
+      h.resolved().terminals[
+        terminalKey({ connection_id: "tui", terminal_id: "x" })
+      ]!.colour,
+    ).not.toBe("pink");
   });
 
   test("World refuses a value that changed since the caller saw it, a gone entity and a bad value", async () => {

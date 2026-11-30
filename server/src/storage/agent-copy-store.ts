@@ -144,6 +144,13 @@ export type AgentCopy = {
   usage?: string | null;
 };
 export type AgentCopyOperation = { type: "agent-copy"; copies: AgentCopy[] };
+/** A colour, look or status command's value for one live agent (8.2). */
+export type AgentAppearanceOperation = {
+  type: "appearance";
+  agent: string;
+  field: "colour" | "look" | "status_text";
+  value: string | null;
+};
 
 function setCopiedFact(
   db: Database,
@@ -246,6 +253,33 @@ export function linkAgentRows(db: Database, at: number) {
     .all() as { id: string; session_key: string; agent: string }[];
   for (const resident of residents)
     link(db, resident.agent, "resident", resident.id, resident.session_key, at);
+}
+
+/**
+ * A command's colour, look or status for a live agent: the agent owns it
+ * from now on, so it stays with the agent across native moves. A cleared
+ * value is `null` ("none of its own").
+ */
+export function writeAgentAppearance(
+  db: Database,
+  { agent, field, value }: AgentAppearanceOperation,
+  at: number,
+) {
+  if (
+    !db
+      .query(
+        "SELECT 1 FROM entities WHERE id=? AND kind='agent' AND ended_at IS NULL",
+      )
+      .get(agent)
+  )
+    throw new Error(`unknown agent: ${agent}`);
+  copiedAgentFields[field].validate(value);
+  db.query(
+    `INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,?,'',?,1,?)
+     ON CONFLICT(entity_id,field,item) DO UPDATE SET value=excluded.value,
+     revision=facts.revision+1, updated_at=excluded.updated_at
+     WHERE facts.value IS NOT excluded.value`,
+  ).run(agent, field, JSON.stringify(value), at);
 }
 
 /**

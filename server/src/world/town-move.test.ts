@@ -257,6 +257,8 @@ test.each(destinationEdits)(
               seat: { connection_id, terminal_id: terminals[0]! },
             },
           ],
+          // The agent's own value is its record's; this checks the Board's.
+          appearance: async () => [],
         }) as unknown as AgentsPort,
     });
     const entity =

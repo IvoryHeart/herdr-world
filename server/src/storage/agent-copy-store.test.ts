@@ -446,3 +446,28 @@ test("a folded table retires only with no pending row, keeps every row, and rest
   }
   writer = undefined as never;
 });
+
+test("a colour, look or status command's value becomes the agent's own and reaches its record", () => {
+  const { open } = fresh();
+  const writer = open();
+  const agent = seat(writer, ["t1"]).get("t1")!;
+  const set = (field: "colour" | "look" | "status_text", value: unknown) =>
+    write(writer, { type: "appearance", agent, field, value } as never);
+  const changed = (result: ReturnType<typeof set>) =>
+    (result.result as AgentWriteResult).changed.map(
+      (record) => record.appearance,
+    );
+  expect(changed(set("colour", "pink"))).toEqual([{ colour: "pink" }]);
+  expect(changed(set("status_text", "Reviewing"))).toEqual([
+    { colour: "pink", status_text: "Reviewing" },
+  ]);
+  // The same value again changes nothing; a cleared one stays as null.
+  expect(changed(set("colour", "pink"))).toEqual([]);
+  expect(changed(set("colour", null))).toEqual([
+    { colour: null, status_text: "Reviewing" },
+  ]);
+  expect(set("colour", "chartreuse").error).toBeDefined();
+  expect(write(writer, { type: "end", agent }).error).toBeUndefined();
+  expect(set("look", "builder").error).toContain("unknown agent");
+  writer.close();
+});

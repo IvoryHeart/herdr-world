@@ -196,7 +196,11 @@ export function composeWorldPublication(
         // Every colour and look, by the one resolver
         // (shared/worldAppearance.ts).
         appearance: resolveWorldAppearance(
-          appearanceInputs(boardAppearance(), deps.agentProfiles?.() ?? null),
+          appearanceInputs(
+            boardAppearance(),
+            deps.agentProfiles?.() ?? null,
+            deps.agentStore?.()?.list() ?? [],
+          ),
           connections,
         ),
         // Each agent's launch profile and the one Town master
