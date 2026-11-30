@@ -78,6 +78,11 @@ Object.assign(bridge, {
         });
       return { status: "started", terminal_id: "t9", placed: false };
     }
+    if (method === "world.command" && params.field === "order")
+      // A room order through World (world-one-object 9.2): the service sends
+      // it on the room's own connection and generation and moves the Town
+      // spots with it; this fixture answers with the order already seen.
+      return { ...params, state: "observed", observed: params.value, at: 1 };
     if (method === "world.core.watch")
       return {
         stream: String(params.stream),

@@ -754,8 +754,9 @@ test
         expect(page.failures).toEqual([]);
 
         // A TUI room moved by its arrow in the machine's building, which
-        // holds core rooms too: World saves the spots, then orders only the
-        // TUI's workspaces, on the TUI's connection and generation.
+        // holds core rooms too: World saves the spots, then one World order
+        // command orders only the TUI's rooms, on the TUI's connection and
+        // generation (world-one-object 9.2).
         if (mode === "machine") {
           const room05 = tuiRooms.find((room) =>
             room.label.includes("Room 05"),
@@ -775,8 +776,8 @@ test
           expect(point).not.toBeNull();
           await click(point!);
           await waitFor(
-            "window.__ownerTopology.calls.some((c) => c.method === 'tui-default@1:workspace.move')",
-            "the TUI's workspace order",
+            "window.__ownerTopology.calls.some((c) => c.method === 'world.command' && c.params.field === 'order')",
+            "the TUI's room order through World",
           );
           await settled();
           await frames();
@@ -784,13 +785,30 @@ test
             failures: string[];
             calls: { method: string; params: Record<string, unknown> }[];
           }>("window.__ownerTopology");
-          const ordered = after.calls
-            .map((call) => call.method)
-            .filter((method) => /:workspace\./.test(method));
-          expect(ordered.length).toBeGreaterThan(1);
+          const ordered = after.calls.filter(
+            (call) =>
+              call.method === "world.command" && call.params.field === "order",
+          );
+          expect(ordered.length).toBe(1);
+          expect(ordered[0]!.params).toMatchObject({
+            entity: {
+              kind: "host",
+              connection_id: "tui-default",
+              generation: 1,
+            },
+          });
+          // The TUI's own rooms, Room 05 moved one place.
+          const order = JSON.parse(String(ordered[0]!.params.value));
+          expect(order).toHaveLength(18);
+          expect(order).toContain("w05");
+          expect(order.indexOf("w05")).not.toBe(4);
+          expect(ordered[0]!.params.value).not.toBe(
+            ordered[0]!.params.expected,
+          );
+          // The view writes no runtime order around World.
           expect(
-            ordered.every((method) => method.startsWith("tui-default@1:")),
-          ).toBe(true);
+            after.calls.filter((call) => /:workspace\.move$/.test(call.method)),
+          ).toEqual([]);
           expect(
             after.calls.some(
               (call) =>
