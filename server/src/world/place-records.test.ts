@@ -65,7 +65,7 @@ test("only a changed copy from the current runtime is written, in order", async 
   const sent: PlaceOperation[] = [];
   let current = true;
   const port = {
-    places: async (operation: PlaceOperation) => sent.push(operation),
+    copy: async (operation: PlaceOperation) => sent.push(operation),
   } as unknown as AgentsPort;
   const records = createPlaceRecords({
     port: () => port,

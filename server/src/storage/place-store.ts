@@ -56,6 +56,13 @@ const CARD_COLOURS = new Set([
   "pink",
 ]);
 
+/** A card colour the user chose, or `null` once cleared. */
+export function validColour(body: unknown) {
+  if (body !== null && !CARD_COLOURS.has(String(body)))
+    throw new Error("expected a card colour");
+  return body;
+}
+
 const owned = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
     feature: "places",
@@ -74,11 +81,7 @@ const owned = (name: string, validate: (body: unknown) => unknown) =>
  */
 export const placeFields = {
   /** The colour the user chose for it, copied from `board_colors`. */
-  colour: owned("colour", (body) => {
-    if (body !== null && !CARD_COLOURS.has(String(body)))
-      throw new Error("expected a card colour");
-    return body;
-  }),
+  colour: owned("colour", validColour),
   /** A room's spot in its Town building, copied from `board_room_pins`. */
   "town.spot": owned("town.spot", (body) => {
     const spot = body as { x?: unknown; y?: unknown } | null;

@@ -10,7 +10,8 @@ import type { Clock, Scheduler } from "./ports";
 import type { AgentsPort } from "../storage/agent-store";
 import { AgentActivityCache } from "../world/agent-activity-cache";
 import { createAgentRecords } from "../world/agent-records";
-import type { BoardLayoutDocument } from "../world/board-types";
+import { createAgentCopies } from "../world/agent-copies";
+import type { BoardDocument } from "../world/board-types";
 import { createPlaceRecords } from "../world/place-records";
 import { FocusedAcquisition } from "../world/focused-acquisition";
 import { readFocusedLists } from "../world/focused-lists";
@@ -25,12 +26,13 @@ type RuntimeRename = Parameters<
  * runtime and published beside topology (world-agent-identity). A name a
  * runtime changed on its own becomes a history entry (world-one-object 5.2).
  * The same listing copies the Board's host, room and tab values onto World's
- * place records (world-agent-identity 7.2).
+ * place records (world-agent-identity 7.2), and each agent's own tab and
+ * terminal values onto its record (7.3).
  */
 export function composeAgentRecords(deps: {
   storage: {
     agents?: AgentsPort;
-    board(): { get(): { layout: BoardLayoutDocument } };
+    board(): { get(): BoardDocument };
   };
   connectionManager: { has(id: string): boolean };
   observedConnections: { readyRuntimeLease(id: string): Lease | null };
@@ -46,11 +48,20 @@ export function composeAgentRecords(deps: {
     const lease = deps.observedConnections.readyRuntimeLease(id);
     return !!lease && lease.generation === generation && lease.isCurrent();
   };
+  const copies = createAgentCopies({
+    port: () => deps.storage.agents,
+    isCurrent,
+    board: () => deps.storage.board().get(),
+    log: deps.log,
+  });
   const records = createAgentRecords({
     port: () => deps.storage.agents,
     adapter,
     isCurrent,
-    publish: () => deps.publication().publishWorld(),
+    publish: () => {
+      deps.publication().publishWorld();
+      void copies.agentsChanged();
+    },
     log: deps.log,
     renamed: (change) => deps.publication().runtimeRenamed(change),
   });
@@ -65,6 +76,7 @@ export function composeAgentRecords(deps: {
     ...records,
     observeComplete(...args: Parameters<typeof records.observeComplete>) {
       void places.observeComplete(args[0], args[1], args[2], args[3]);
+      void copies.observeComplete(args[0], args[1], args[2], args[3]);
       return records.observeComplete(...args);
     },
     placeClosed: places.closed,

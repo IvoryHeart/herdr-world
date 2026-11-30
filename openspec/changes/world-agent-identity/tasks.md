@@ -77,9 +77,19 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   value; a cleared value stays as `null`. A Herdr tab or room that Herdr proves
   closed ends its place; a host never ends. The Board rows stay the source and
   nothing reads the copies until World-as-one step 3 moves colour.
-- [ ] 7.3 Copy tab colour, status text, avatar, desk pin and rank, Board card
+- [x] 7.3 Copy tab colour, status text, avatar, desk pin and rank, Board card
   placement, interest, groups, profile assignment and Town Master onto agents
   when the key is unique. Leave other rows pending.
+  Delivered: each complete, current listing, and each change to World's
+  agents, copies onto the seated agent its tab's colour, status text, desk pin
+  rank and Board card placement (only while the tab seats exactly that one
+  agent), its pane's look (only when the look's witness names its terminal),
+  its terminal's interest, team memberships, profile and Town Master revision
+  (`server/src/storage/agent-copy-store.ts`, driven by
+  `server/src/world/agent-copies.ts`). A tab with several agents and a group
+  member named by agent address stay pending. A cleared value or ended
+  membership stays as `null`; an ended agent takes no copy. The Board rows stay
+  the source and nothing reads the copies until each fact's World-as-one step.
 - [ ] 7.4 Add `agent_id` to Desk marks, residents and per-agent rows of
   `usage-activity.json`, add the verify-then-retire
   check (per table; any pending row keeps the table and its reader), and record

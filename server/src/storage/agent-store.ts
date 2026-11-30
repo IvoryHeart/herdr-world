@@ -4,6 +4,7 @@ import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
 import { writePlaces, type PlaceOperation } from "./place-store";
+import { writeAgentCopies, type AgentCopyOperation } from "./agent-copy-store";
 import {
   observedNames,
   resolveAgentObservation,
@@ -133,7 +134,9 @@ export type AgentStoreOperation =
   /** A rename command's name for a live agent (the command executor). */
   | { type: "rename"; agent: string; name: AgentName }
   /** Host, room and tab places (place-store.ts). */
-  | PlaceOperation;
+  | PlaceOperation
+  /** The Board values of the agents they name (agent-copy-store.ts). */
+  | AgentCopyOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
@@ -511,6 +514,10 @@ export function writeAgents(
     writePlaces(db, stores, operation, at);
     return { changed: [] };
   }
+  if (operation.type === "agent-copy") {
+    writeAgentCopies(db, operation, at);
+    return { changed: [] };
+  }
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)
@@ -534,8 +541,11 @@ export type AgentsPort = {
   end(agent: string): Promise<AgentRecord[]>;
   /** A rename command's name (the command executor only). */
   rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
-  /** Copies or closes host, room and tab places (place-store.ts). */
-  places(operation: PlaceOperation): Promise<unknown>;
+  /**
+   * Copies the Board's values onto places (place-store.ts) and agents
+   * (agent-copy-store.ts), or ends a closed place.
+   */
+  copy(operation: PlaceOperation | AgentCopyOperation): Promise<unknown>;
   close(): void;
 };
 
@@ -568,7 +578,7 @@ export function createAgentsPort(
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),
     rename: (agent, name) => write({ type: "rename", agent, name }),
-    places: (operation) => write(operation),
+    copy: (operation) => write(operation),
     close: () => {
       closed = true;
     },

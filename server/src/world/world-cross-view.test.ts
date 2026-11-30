@@ -13,6 +13,7 @@ import { createGuiSettingsStore } from "../config/gui-settings";
 import { createAgentsPort, type AgentsPort } from "../storage/agent-store";
 import { openWorldWriter } from "../storage/world-writer";
 import { createAgentRecords } from "./agent-records";
+import { createAgentCopies } from "./agent-copies";
 import { createPlaceRecords } from "./place-records";
 import { readPlaces } from "../storage/place-store";
 import { Database } from "bun:sqlite";
@@ -205,8 +206,8 @@ function agentStore(database: string) {
         pending.push(write);
         return write;
       },
-      places: (operation) => {
-        const write = port.places(operation);
+      copy: (operation) => {
+        const write = port.copy(operation);
         pending.push(write);
         return write;
       },
@@ -324,9 +325,19 @@ function service(
     adapter: (id) =>
       core.some((each) => each.id === id) ? "herdr-core" : "herdr",
     isCurrent: (id, generation) => live.get(id) === generation,
-    publish: () => world.publishWorld(),
+    publish: () => {
+      world.publishWorld();
+      void copies.agentsChanged();
+    },
     log: () => {},
     renamed: (change) => world.runtimeRenamed(change),
+  });
+  // Each agent's own Board values on its record (world-agent-identity 7.3).
+  const copies = createAgentCopies({
+    port: () => agents,
+    isCurrent: (id, generation) => live.get(id) === generation,
+    board: () => board.get(),
+    log: () => {},
   });
   // World's places beside its agents (world-agent-identity 7.2).
   const places = createPlaceRecords({
@@ -375,6 +386,7 @@ function service(
       ]
     ) => {
       void places.observeComplete(args[0], args[1], args[2], args[4]);
+      void copies.observeComplete(args[0], args[1], args[2], args[4]);
       records.observeComplete(args[0], args[1], args[2], args[4]);
     },
   );
@@ -1709,6 +1721,105 @@ test("places: an upgrade copies host and room colours and spots onto World's pla
       ["host box/box", { colour: "teal" }, null],
       ["room core/w1", { colour: "blue", "town.spot": null }, null],
       ["room tui/w1", { colour: "red", "town.spot": { x: 3, y: 1 } }, null],
+    ]);
+  } finally {
+    db.close();
+  }
+});
+
+test("agent copies: an upgrade copies each agent's own Board values onto it, and no view changes", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const world = service(twoMachines, store.port);
+  const tab = (id: string) => cardKey(id, "w1:t1");
+  world.board.patch([
+    // A desk seats one agent, so its tab's values are the agent's.
+    { op: "card.color", key: tab("tui"), color: "red" },
+    { op: "desk.pin", key: tab("core"), cell: null },
+    {
+      op: "appearance.set",
+      target: {
+        connection_id: "tui",
+        kind: "tab",
+        native_id: "w1:t1",
+        witness: ["tui-w1"],
+        color_key: tab("tui"),
+      },
+      fields: { status: "Reviewing" },
+    },
+    {
+      op: "appearance.set",
+      target: {
+        connection_id: "box",
+        kind: "pane",
+        native_id: "w1:p1",
+        witness: ["box-w1"],
+      },
+      fields: { avatar: "builder" },
+    },
+    { op: "interest.set", key: "core:terminal:core-w1", interest: "muted" },
+    {
+      op: "group.create",
+      id: "crew",
+      name: "Crew",
+      kind: "team",
+      members: [
+        {
+          ref: { connection_id: "tui", terminal_id: "tui-w1" },
+          roles: [],
+        },
+      ],
+    },
+  ]);
+  const before = world.board.get();
+  const first = await world.reply();
+  await store.settled();
+  // The copy writes nothing World publishes: the same object, the same
+  // Board values, and nothing sent to a runtime.
+  const again = await world.reply();
+  await store.settled();
+  expect(again).toEqual(first);
+  expect(world.board.get()).toEqual(before);
+  expect(world.writes).toEqual([]);
+  const seats = new Map(
+    store.port
+      .list()
+      .map((agent) => [
+        agent.id,
+        `${agent.seat?.connection_id}/${agent.seat?.terminal_id}`,
+      ]),
+  );
+  store.close();
+
+  const db = new Database(database, { readonly: true });
+  try {
+    const rows = db
+      .query(
+        `SELECT entity_id,field,item,value FROM facts
+         WHERE field IN ('colour','status_text','look','town.desk','board.card',
+           'interest','group','profile','town.master') AND value<>'null'`,
+      )
+      .all() as {
+      entity_id: string;
+      field: string;
+      item: string;
+      value: string;
+    }[];
+    const copied = rows
+      .map((row) => [
+        seats.get(row.entity_id),
+        row.item ? `${row.field}:${row.item}` : row.field,
+        JSON.parse(row.value),
+      ])
+      .sort((a, b) => String(a).localeCompare(String(b)));
+    // Each value equals the Board row it was copied from, on the agent it names.
+    expect(copied).toEqual([
+      ["box/box-w1", "look", "builder"],
+      ["core/core-w1", "interest", "muted"],
+      ["core/core-w1", "town.desk", { rank: null }],
+      ["tui/tui-w1", "colour", "red"],
+      ["tui/tui-w1", "group:crew", { roles: [] }],
+      ["tui/tui-w1", "status_text", "Reviewing"],
     ]);
   } finally {
     db.close();

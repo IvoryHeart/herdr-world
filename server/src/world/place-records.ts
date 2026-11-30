@@ -119,7 +119,7 @@ export function createPlaceRecords(deps: {
       return enqueue(async () => {
         const port = deps.port();
         if (!port || !deps.isCurrent(connectionId, generation)) return;
-        await port.places({
+        await port.copy({
           type: "places",
           adapter: deps.adapter(connectionId),
           connection_id: connectionId,
@@ -132,7 +132,7 @@ export function createPlaceRecords(deps: {
     closed(connectionId: string, kind: "room" | "tab", nativeId: string) {
       written.delete(connectionId);
       return enqueue(async () => {
-        await deps.port()?.places({
+        await deps.port()?.copy({
           type: "place-closed",
           connection_id: connectionId,
           kind,
