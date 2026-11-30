@@ -214,8 +214,34 @@ export function createProcessConversations(deps: {
 }
 
 /**
+ * The two conversations when Herdr's report and the process record name
+ * different ones (world-agent-identity "Sources disagree"), else null.
+ */
+function disagreement(
+  harness: string,
+  pane: Row,
+  claim: ProcessClaim | null | undefined,
+) {
+  if (!claim || claim.state === "unknown") return null;
+  const report = pane.agent_session as Row | undefined;
+  const reported = reportedSessionId(harness, report);
+  const claimed = reportedSessionId(harness, claim.session);
+  return reported && claimed && reported !== claimed
+    ? [
+        {
+          source: text(report!.source) ?? "runtime",
+          item: `${harness}/${reported}`,
+        },
+        { source: "process", item: `${harness}/${claimed}` },
+      ]
+    : null;
+}
+
+/**
  * A listing with each terminal's process conversation as its session report,
  * source `process`, in place of Herdr's: the process's own record comes first.
+ * When the two name different conversations the terminal reports none, so
+ * the agent binds neither until they agree.
  */
 export function withProcessSessions(
   panes: readonly Row[],
@@ -224,9 +250,15 @@ export function withProcessSessions(
   if (!claims.size) return [...panes];
   return panes.map((pane) => {
     const claim = claims.get(String(pane.terminal_id));
-    return claim && claim.state !== "unknown"
-      ? { ...pane, agent_session: { ...claim.session, source: "process" } }
-      : pane;
+    if (!claim || claim.state === "unknown") return pane;
+    if (
+      disagreement(normalizeAgentName(String(pane.agent ?? "")), pane, claim)
+    ) {
+      const rest = { ...pane };
+      delete rest.agent_session;
+      return rest;
+    }
+    return { ...pane, agent_session: { ...claim.session, source: "process" } };
   });
 }
 
@@ -254,6 +286,22 @@ export function publishedConversation(
     ...agent,
     conversation: { ...conversation, ...fields },
   });
+  // Herdr and the process name different conversations: both are shown,
+  // and nothing (an offer, a confirmation) acts on either until they agree.
+  const sources = pane ? disagreement(agent.harness, pane, claim) : null;
+  if (sources) {
+    const rest = { ...agent };
+    delete rest.offer;
+    return {
+      ...rest,
+      conversation: {
+        state: "conflict",
+        item: null,
+        reason: "Herdr and the agent's process name different conversations",
+        sources,
+      },
+    };
+  }
   if (conversation.item) {
     const id = conversation.item.slice(agent.harness.length + 1);
     const report = pane?.agent_session as Row | undefined;

@@ -43,7 +43,10 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   (agent, status or report) and otherwise at most every 5 s on World's clock; a
   read from a replaced generation is dropped, and a read that names something
   new re-observes the last listing. Each published agent's `conversation` has
-  `state` (`known`, `empty`, `unknown`, `conflict`), `source` or `reason`. The
+  `state` (`known`, `empty`, `unknown`, `conflict`), `source` or `reason`.
+  When Herdr's report and the process name different conversations, the
+  terminal reports none to the agent store (no binding, offer or confirmation)
+  and the agent publishes `conflict` with both `sources` until they agree. The
   cross-view test reads one TUI agent's process, shows another's reason, writes
   nothing and checks the cadence.
 - [ ] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,

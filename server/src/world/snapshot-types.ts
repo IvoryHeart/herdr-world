@@ -102,6 +102,8 @@ export type WorldAgentEntry = {
     source?: string;
     /** Why World cannot tell the conversation. */
     reason?: string;
+    /** `conflict` between sources: what each one names. */
+    sources?: { source: string; item: string }[];
   };
   /**
    * "Same agent as …?": the one away agent that ran this live agent's

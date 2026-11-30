@@ -184,15 +184,23 @@ test("claims are read on a changed listing or after 5 s, kept per generation, an
   expect(withProcessSessions([pane()], new Map([["t1", answer]]))).toEqual([
     pane(),
   ]);
-  // The process's own record replaces Herdr's report.
+  // The process's own record stands in for Herdr's report when they agree.
   expect(
     withProcessSessions(
-      [pane({ agent_session: { kind: "id", value: "reported" } })],
+      [pane({ agent_session: { kind: "id", value: ID, source: "herdr" } })],
       new Map([["t1", { state: "empty", session: { kind: "id", value: ID } }]]),
     ),
   ).toEqual([
     pane({ agent_session: { kind: "id", value: ID, source: "process" } }),
   ]);
+  // They disagree: the terminal reports no conversation, so the agent binds
+  // neither until they agree.
+  expect(
+    withProcessSessions(
+      [pane({ agent_session: { kind: "id", value: "reported" } })],
+      new Map([["t1", { state: "empty", session: { kind: "id", value: ID } }]]),
+    ),
+  ).toEqual([pane()]);
 });
 
 test("each agent's published conversation carries its source or the reason World cannot tell", () => {
@@ -262,6 +270,27 @@ test("each agent's published conversation carries its source or the reason World
     publishedConversation(agent("unresolved", null), connections(), () => null)
       .conversation.reason,
   ).toBe("World cannot tell which terminal runs it");
+  // Herdr names one conversation and the process another: both are shown,
+  // the conversation is in conflict and no offer stands.
+  const other = "019a0000-0000-7000-8000-000000000002";
+  expect(
+    publishedConversation(
+      { ...agent("live", null), offer: { agent_id: "a-2", name: null } },
+      connections({ kind: "id", value: other, source: "herdr:codex" }),
+      () => ({ state: "known", session: { kind: "id", value: ID } }),
+    ),
+  ).toEqual({
+    ...agent("live", null),
+    conversation: {
+      state: "conflict",
+      item: null,
+      reason: "Herdr and the agent's process name different conversations",
+      sources: [
+        { source: "herdr:codex", item: `codex/${other}` },
+        { source: "process", item: `codex/${ID}` },
+      ],
+    },
+  });
   // An away agent keeps its last conversation; a conflict stays as it is.
   for (const entry of [
     agent("away", `codex/${ID}`),
