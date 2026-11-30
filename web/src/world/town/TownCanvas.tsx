@@ -72,6 +72,7 @@ import type { TownTarget } from "./townTargets";
 import type { TerminalColors } from "../terminalColor";
 import type { Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
+import type { WorldTeam } from "../../../../shared/worldGroups";
 import type { DeskPins } from "../deskPins";
 import { useWorldSources } from "../worldSources";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
@@ -104,7 +105,7 @@ import type { TownRoomActions } from "./townRoomActions";
 /** Camera kept across Office visits within one page session. */
 const savedCameras = new Map<string, { x: number; y: number; z: number }>();
 const NO_COLORS: TerminalColors = {};
-const NO_RELATIONS = { relations: [], places: new Map() };
+const NO_RELATIONS = { relations: [], places: new Map(), teams: [] };
 const NO_PINS: DeskPins = {};
 const NO_ROOM_PINS: RoomPins = {};
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -163,6 +164,8 @@ export function TownCanvas({
   relations?: {
     relations: readonly Relation[];
     places: ReadonlyMap<string, TerminalPlace>;
+    /** World's published teams (shared/worldGroups.ts). */
+    teams: readonly WorldTeam[];
   };
   observability: OfficeObservability;
   /**

@@ -173,31 +173,6 @@ export function buildGroupViews(
     matches.push(terminal);
     addresses.set(address, matches);
   }
-  const seats = new Map(
-    terminals.map((terminal) => [
-      seatKey({
-        ...terminal,
-        sessionFingerprint: terminal.sessionFingerprint ?? null,
-      }),
-      terminalKey(terminal),
-    ]),
-  );
-  const open = sources.items.filter(
-    (item) =>
-      item.kind === "pull_request" &&
-      item.lane !== "merged" &&
-      item.status.toLowerCase() !== "closed",
-  );
-  const openKeys = new Set(open.map((item) => item.key));
-  const work = new Map<string, Set<string>>();
-  for (const link of sources.links) {
-    const terminal = seats.get(seatKey(link));
-    if (!terminal || !openKeys.has(link.itemKey)) continue;
-    const items = work.get(terminal) ?? new Set<string>();
-    items.add(link.itemKey);
-    work.set(terminal, items);
-  }
-
   function member(
     ref: GroupViewRef,
     roles: readonly string[],
@@ -270,40 +245,19 @@ export function buildGroupViews(
       quiet: 0,
       unknown: 0,
     };
-    const itemKeys = new Set<string>();
-    for (const [key, terminal] of resolved) {
+    for (const terminal of resolved.values())
       counts[displayStatus(terminal.status)] += 1;
-      for (const itemKey of work.get(key) ?? []) itemKeys.add(itemKey);
-    }
-    const openPullRequests = [
-      ...new Map(
-        open
-          .filter((item) => itemKeys.has(item.key))
-          .map((item) => [item.key, item]),
-      ).values(),
-    ];
-    const openPrLimit =
-      base.stored?.attrs?.open_pr_limit ?? (base.kind === "pod" ? 2 : null);
-    const github = sources.sources?.find((source) => source.id === "github");
-    const workState =
-      github?.state === "connected"
-        ? "current"
-        : github?.state === "error"
-          ? "stale"
-          : "unknown";
     return {
       ...base,
       members,
       terminals: [...resolved.values()],
       counts,
       status: STATUS_ORDER.find((status) => counts[status] > 0) ?? "unknown",
-      openPullRequests,
-      workState,
-      openPrLimit,
-      overLimit:
-        workState === "current" &&
-        openPrLimit !== null &&
-        openPullRequests.length > openPrLimit,
+      openPullRequests: [],
+      workState: "unknown",
+      openPrLimit:
+        base.stored?.attrs?.open_pr_limit ?? (base.kind === "pod" ? 2 : null),
+      overLimit: false,
       now: base.stored?.attrs?.queue ?? [],
     };
   }
@@ -397,5 +351,70 @@ export function buildGroupViews(
       );
     }
   }
-  return result;
+  return withGroupWork(result, sources);
+}
+
+/**
+ * Each group's open pull requests from World's sources: the work its present
+ * members' seats are linked to. The sources are not yet part of the World
+ * object (world-one-object task 10.2), so the groups window joins them here.
+ */
+export function withGroupWork(
+  views: readonly GroupView[],
+  sources: GroupWorkSources,
+): GroupView[] {
+  const seats = new Map<string, string>();
+  for (const view of views)
+    for (const terminal of view.terminals)
+      seats.set(
+        seatKey({
+          ...terminal,
+          sessionFingerprint: terminal.sessionFingerprint ?? null,
+        }),
+        terminalKey(terminal),
+      );
+  const open = sources.items.filter(
+    (item) =>
+      item.kind === "pull_request" &&
+      item.lane !== "merged" &&
+      item.status.toLowerCase() !== "closed",
+  );
+  const openKeys = new Set(open.map((item) => item.key));
+  const work = new Map<string, Set<string>>();
+  for (const link of sources.links) {
+    const terminal = seats.get(seatKey(link));
+    if (!terminal || !openKeys.has(link.itemKey)) continue;
+    const items = work.get(terminal) ?? new Set<string>();
+    items.add(link.itemKey);
+    work.set(terminal, items);
+  }
+  const github = sources.sources?.find((source) => source.id === "github");
+  const workState =
+    github?.state === "connected"
+      ? "current"
+      : github?.state === "error"
+        ? "stale"
+        : "unknown";
+  return views.map((view) => {
+    const itemKeys = new Set<string>();
+    for (const terminal of view.terminals)
+      for (const itemKey of work.get(terminalKey(terminal)) ?? [])
+        itemKeys.add(itemKey);
+    const openPullRequests = [
+      ...new Map(
+        open
+          .filter((item) => itemKeys.has(item.key))
+          .map((item) => [item.key, item]),
+      ).values(),
+    ];
+    return {
+      ...view,
+      openPullRequests,
+      workState,
+      overLimit:
+        workState === "current" &&
+        view.openPrLimit !== null &&
+        openPullRequests.length > view.openPrLimit,
+    };
+  });
 }

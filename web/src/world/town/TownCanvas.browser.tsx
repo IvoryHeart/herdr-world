@@ -73,7 +73,7 @@ import {
 } from "../../../../shared/relations";
 import {
   connectionObservations,
-  publishedRelationsFor,
+  publishedRelationsAndTeams,
 } from "../testing/relationsFixture";
 import { worldLocalStorage } from "../../browserStorage";
 import {
@@ -755,7 +755,7 @@ worldBridge.call = async (method, params) => {
       observed_at: 1,
       connections: [],
       appearance: publishedAppearance(),
-      relations: publishedRelationsFor(
+      ...publishedRelationsAndTeams(
         boardDocument.relations,
         connectionObservations(shownConnections),
       ),

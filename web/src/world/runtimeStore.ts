@@ -47,6 +47,7 @@ import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { Relation } from "../../../shared/relations";
 import type { WorldInterest } from "../../../shared/worldInterest";
+import type { WorldGroups } from "../../../shared/worldGroups";
 
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
@@ -153,6 +154,8 @@ export type WorldRuntimeState = {
   relations?: Relation[];
   /** Each agent's effective interest, as World derived it (shared/worldInterest.ts). */
   interest?: WorldInterest;
+  /** Every group and Town's teams, as World derived them (shared/worldGroups.ts). */
+  groups?: WorldGroups;
   error: string | null;
 };
 

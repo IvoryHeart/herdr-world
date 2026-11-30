@@ -11,6 +11,7 @@ import {
   type RelationsDocument,
   type TerminalPlace,
 } from "../../../../shared/relations";
+import { teamsOf } from "../../../../shared/worldGroups";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import type { WorldObject } from "../worldObject";
 
@@ -90,3 +91,19 @@ export const publishedRelationsFor = (
   document && (document.spawns.length || document.groups.length)
     ? relationsOf(document, observations)
     : [];
+
+/**
+ * The relations World would publish, with the teams it publishes over them
+ * in `groups` (shared/worldGroups.ts); a fixture without saved Teams or Pods
+ * publishes no group views.
+ */
+export function publishedRelationsAndTeams(
+  document: RelationsDocument | undefined,
+  observations: readonly RelationObservation[],
+) {
+  const relations = publishedRelationsFor(document, observations);
+  return {
+    relations,
+    groups: { views: [], teams: teamsOf(relations) },
+  };
+}

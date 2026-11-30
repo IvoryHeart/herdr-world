@@ -153,8 +153,19 @@ Town, Desk, Board, Spaces and the CLI.
   written as Board patches (`interest.set`, `group.interest`), not World
   commands; Town and Board still look up each relation's place in the World
   object they draw.
-- [ ] 8.2 Town teams and the groups window read the published groups; delete the
+- [x] 8.2 Town teams and the groups window read the published groups; delete the
   per-view derivers and Town's team merge.
+  Delivered: each `world.snapshot` carries `groups` (`shared/worldGroups.ts`):
+  every Team, Pod, room and desk view and the teams the published relations
+  join, derived once with the relations and interest. The groups window and
+  Town Summary read the published views (`useGroups`), Town draws World's teams
+  (`townTeams` keeps only the desk mapping and per-pair links); the browser's
+  `buildGroupViews` call and Town's own union-find are deleted. Cross-view fact
+  11. Known limits: published views carry no work; the groups window joins its
+  open pull requests from World's sources (`withGroupWork`) until task 10.2;
+  `herdr-world group list` builds the same views on the service with the same
+  function from the same Board document rather than reading the publication;
+  room and desk projections enlarge the snapshot.
 
 ## 9. Placement and order
 

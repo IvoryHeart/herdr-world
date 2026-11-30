@@ -50,27 +50,26 @@ import {
 } from "./world-appearance";
 import { publishedRelations } from "../world/relations";
 import { publishedInterest } from "../../../shared/worldInterest";
-import { buildGroupViews } from "../../../shared/groupViews";
+import { publishedGroups } from "../../../shared/worldGroups";
 import { groupSnapshotObservations } from "../world/group-observations";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 
-/** Relations and effective interest for one publication's connections. */
-function relationsAndInterest(
+/** Relations, groups and effective interest for one publication's connections. */
+function relationsAndGroups(
   rows: ReturnType<typeof boardRelationsOf>,
   connections: Parameters<typeof publishedRelations>[1],
 ) {
+  const relations = publishedRelations(rows.relations, connections);
+  const groups = publishedGroups(
+    rows.relations.groups,
+    groupSnapshotObservations(connections),
+    relations,
+  );
   return {
-    relations: publishedRelations(rows.relations, connections),
-    interest: publishedInterest(
-      rows,
-      () =>
-        buildGroupViews(
-          rows.relations.groups,
-          groupSnapshotObservations(connections),
-        ),
-      connections,
-    ),
+    relations,
+    groups,
+    interest: publishedInterest(rows, () => groups.views, connections),
   };
 }
 
@@ -174,9 +173,10 @@ export function composeWorldPublication(
           appearanceInputs(boardAppearance(), deps.agentProfiles?.() ?? null),
           connections,
         ),
-        // Which agents know each other, and each agent's effective interest
-        // (shared/worldInterest.ts); no view derives either.
-        ...relationsAndInterest(boardRelations(), connections),
+        // Which agents know each other, World's groups and teams, and each
+        // agent's effective interest (shared/worldGroups.ts,
+        // shared/worldInterest.ts); no view derives them.
+        ...relationsAndGroups(boardRelations(), connections),
       };
     },
     ...(deps.agents

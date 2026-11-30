@@ -11,6 +11,7 @@ import {
   sharedBoardStore,
   type BoardDocumentStore,
 } from "./board/boardDocument";
+import type { WorldTeam } from "../../../shared/worldGroups";
 import { worldRuntimeStore } from "./runtimeStore";
 import type { WorldObject } from "./worldObject";
 
@@ -27,10 +28,17 @@ export type { TerminalPlace };
 type Shown = {
   relations: readonly Relation[];
   places: Map<string, TerminalPlace>;
+  /** World's teams over those relations (shared/worldGroups.ts). */
+  teams: readonly WorldTeam[];
 };
 
 const NO_RELATIONS: readonly Relation[] = Object.freeze([]);
-const NO_SHOWN: Shown = { relations: NO_RELATIONS, places: new Map() };
+const NO_TEAMS: readonly WorldTeam[] = Object.freeze([]);
+const NO_SHOWN: Shown = {
+  relations: NO_RELATIONS,
+  places: new Map(),
+  teams: NO_TEAMS,
+};
 
 /**
  * @internal Exported for its unit test.
@@ -41,15 +49,23 @@ const NO_SHOWN: Shown = { relations: NO_RELATIONS, places: new Map() };
  */
 export function relationsView() {
   let lastRelations: readonly Relation[] | undefined;
+  let lastTeams: readonly WorldTeam[] | undefined;
   let lastHosts: WorldObject["hosts"] | undefined;
   let lastSignature = "";
   let last = NO_SHOWN;
   return (
     relations: readonly Relation[],
     world: Pick<WorldObject, "hosts">,
+    teams: readonly WorldTeam[] = NO_TEAMS,
   ): Shown => {
-    if (relations === lastRelations && world.hosts === lastHosts) return last;
+    if (
+      relations === lastRelations &&
+      teams === lastTeams &&
+      world.hosts === lastHosts
+    )
+      return last;
     lastRelations = relations;
+    lastTeams = teams;
     lastHosts = world.hosts;
     if (!relations.length) {
       lastSignature = "";
@@ -79,6 +95,7 @@ export function relationsView() {
     }
     const signature = JSON.stringify([
       relations,
+      teams,
       [...places].map(([key, place]) => [
         key,
         place.workspaceId,
@@ -89,7 +106,7 @@ export function relationsView() {
     ]);
     if (signature !== lastSignature) {
       lastSignature = signature;
-      last = { relations, places };
+      last = { relations, places, teams };
     }
     return last;
   };
@@ -97,16 +114,22 @@ export function relationsView() {
 
 const publishedRelations = () =>
   worldRuntimeStore.get().relations ?? NO_RELATIONS;
+const publishedTeams = () => worldRuntimeStore.get().groups?.teams ?? NO_TEAMS;
 
-/** World's published relations for a view, with their terminals' places. */
+/** World's published relations and teams for a view, with their terminals' places. */
 export function useRelations(world: Pick<WorldObject, "hosts">): Shown {
   const relations = useSyncExternalStore(
     worldRuntimeStore.subscribe,
     publishedRelations,
     publishedRelations,
   );
+  const teams = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    publishedTeams,
+    publishedTeams,
+  );
   const show = useRef(relationsView()).current;
-  return show(relations, world);
+  return show(relations, world, teams);
 }
 
 /** Group the terminals of `members` with those of `target`. */

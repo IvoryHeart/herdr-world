@@ -1,4 +1,5 @@
 import { terminalKey, type Relation } from "../../../../shared/relations";
+import type { WorldTeam } from "../../../../shared/worldGroups";
 import type { TerminalPlace } from "../relations";
 import type { TerminalColor } from "../terminalColor";
 import {
@@ -10,7 +11,8 @@ import {
 import type { TownModel } from "./townModel";
 
 /**
- * Teams in Town: desks whose terminals know each other (shared/relations.ts).
+ * Teams in Town: desks whose terminals World joined into one team
+ * (shared/worldGroups.ts), from the relations it publishes.
  * A team's desks that touch in a room (a neighbouring cell in one of the four
  * directions) share one wall: their bounding box, or, when another team's desk
  * sits inside that box, the outline of their footprints drawn around it. A
@@ -213,6 +215,7 @@ export function townTeams(
   layout: TownLayout,
   relations: readonly Relation[],
   places: ReadonlyMap<string, TerminalPlace>,
+  teams: readonly WorldTeam[],
 ): TownTeams {
   if (!relations.length) return NO_TOWN_TEAMS;
   const deskOfTab = new Map<string, string>();
@@ -233,14 +236,20 @@ export function townTeams(
       for (const cell of room.cells)
         if (cell.deskKey) cells.set(cell.deskKey, cell);
 
-  // Union desks joined by any relation; a team's label is its first desk.
-  const parent = new Map<string, string>();
-  const find = (key: string): string => {
-    let root = key;
-    while (parent.get(root) !== root) root = parent.get(root)!;
-    parent.set(key, root);
-    return root;
-  };
+  // World's teams (shared/worldGroups.ts); a team's label is its first desk.
+  const deskTeams = new Map<string, string>();
+  for (const team of teams) {
+    const desks = [
+      ...new Set(
+        team.terminals.flatMap((ref) => {
+          const desk = deskOf(ref);
+          return desk && !deskTeams.has(desk) ? [desk] : [];
+        }),
+      ),
+    ].sort();
+    if (desks.length < 2) continue;
+    for (const desk of desks) deskTeams.set(desk, desks[0]!);
+  }
   const pairs: { a: string; b: string; relation: Relation }[] = [];
   const groupedDesks = new Set<string>();
   for (const relation of relations) {
@@ -249,14 +258,8 @@ export function townTeams(
     // A desk in a group can leave it even when its partner is gone.
     if (relation.evidence.some((entry) => entry.kind === "manual"))
       for (const desk of [a, b]) if (desk) groupedDesks.add(desk);
-    if (!a || !b || a === b) continue;
-    for (const key of [a, b]) if (!parent.has(key)) parent.set(key, key);
-    const [x, y] = [find(a), find(b)].sort();
-    parent.set(y!, x!);
-    pairs.push({ a, b, relation });
+    if (a && b && a !== b) pairs.push({ a, b, relation });
   }
-  const deskTeams = new Map<string, string>();
-  for (const key of parent.keys()) deskTeams.set(key, find(key));
 
   // Per team and room, each group of touching desks gets one wall.
   const byRoom = new Map<string, string[]>();

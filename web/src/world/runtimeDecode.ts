@@ -9,6 +9,7 @@ import {
 } from "../../../shared/worldAppearance";
 import { parseRelations } from "../../../shared/relations";
 import { parseWorldInterest } from "../../../shared/worldInterest";
+import { parseWorldGroups } from "../../../shared/worldGroups";
 import { parseWorldNeedsYou } from "./worldNeedsYou";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
@@ -252,6 +253,7 @@ export function parseWorldSnapshotResult(
   const appearance = parseWorldAppearance(item.appearance);
   const relations = parseRelations(item.relations);
   const interest = parseWorldInterest(item.interest);
+  const groups = parseWorldGroups(item.groups);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -274,6 +276,7 @@ export function parseWorldSnapshotResult(
     ...(appearance ? { appearance } : {}),
     ...(relations ? { relations } : {}),
     ...(interest ? { interest } : {}),
+    ...(groups ? { groups } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -292,7 +295,7 @@ export function keepPublished(
   next: Published,
 ): Published {
   const keep = <
-    K extends "hostGrouping" | "needsYou" | "relations" | "interest",
+    K extends "hostGrouping" | "needsYou" | "relations" | "interest" | "groups",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -302,6 +305,7 @@ export function keepPublished(
     needsYou: keep("needsYou"),
     relations: keep("relations"),
     interest: keep("interest"),
+    groups: keep("groups"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -313,4 +317,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.pins === before.pins &&
   next.appearance === before.appearance &&
   next.relations === before.relations &&
-  next.interest === before.interest;
+  next.interest === before.interest &&
+  next.groups === before.groups;

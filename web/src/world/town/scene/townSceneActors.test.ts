@@ -32,7 +32,7 @@ function derive(
     projection,
     terminalColors: {},
     deskPins,
-    relations: { relations: [], places: new Map() },
+    relations: { relations: [], places: new Map(), teams: [] },
     sources: {
       observedAt: 0,
       refreshing: false,

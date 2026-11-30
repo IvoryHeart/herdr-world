@@ -13,8 +13,11 @@ export async function groupsBrowserServer(directory: string) {
   const { publishedInterest } = await import(
     join(import.meta.dir, "../../../../../shared/worldInterest.ts")
   );
-  const { buildGroupViews } = await import(
-    join(import.meta.dir, "../../../../../shared/groupViews.ts")
+  const { publishedGroups } = await import(
+    join(import.meta.dir, "../../../../../shared/worldGroups.ts")
+  );
+  const { publishedRelations } = await import(
+    join(import.meta.dir, "../../../../../server/src/world/relations.ts")
   );
   const { groupSnapshotObservations } = await import(
     join(
@@ -168,22 +171,30 @@ export async function groupsBrowserServer(directory: string) {
     actions: [],
   };
   /**
-   * World's publication: the topology, and each agent's interest derived
-   * from the saved Board as the service derives it; a Board save advances
-   * the revision, as the service republishes on one.
+   * World's publication: the topology, and the relations, groups and each
+   * agent's interest derived from the saved Board as the service derives
+   * them; a Board save advances the revision, as the service republishes on
+   * one.
    */
   const published = () => {
     const document = board.get();
+    const relations = publishedRelations(
+      document.relations,
+      payload.connections as never,
+    );
+    const groups = publishedGroups(
+      document.relations.groups,
+      groupSnapshotObservations(payload.connections as never),
+      relations,
+    );
     return {
       ...payload,
       revision: payload.revision + document.revision,
+      relations,
+      groups,
       interest: publishedInterest(
         document.layout,
-        () =>
-          buildGroupViews(
-            document.relations.groups,
-            groupSnapshotObservations(payload.connections as never),
-          ),
+        () => groups.views,
         payload.connections,
       ),
     };
@@ -210,9 +221,10 @@ export async function groupsBrowserServer(directory: string) {
       }
       if (path === "/api/world/sources") return Response.json(source);
       if (path === "/board") return Response.json(board.get());
+      // Another writer's save; World republishes under the returned revision.
       if (path === "/compete") {
         board.patch(await request.json());
-        return Response.json(board.get());
+        return Response.json({ published: published().revision });
       }
       if (path === "/hold-write") {
         heldWrite = Promise.withResolvers<void>();
@@ -233,7 +245,7 @@ export async function groupsBrowserServer(directory: string) {
         board.patch([
           { op: "group.set_attrs", id: "town", name: "Town updated" },
         ]);
-        return Response.json(board.get());
+        return Response.json({ published: published().revision });
       }
       if (path === "/snapshot") return Response.json(payload);
       if (path === "/rpc") {

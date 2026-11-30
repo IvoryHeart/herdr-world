@@ -22,7 +22,7 @@ import { parseWorldSnapshotResult } from "../runtimeDecode";
 import { GroupsWindow } from "./GroupsWindow";
 import { GroupsSummary } from "./GroupsSummary";
 import { TownSummaryPanel } from "../town/TownSummaryPanel";
-import { verifyGroupEdits } from "./testing/groupEditAcceptance";
+import { republished, verifyGroupEdits } from "./testing/groupEditAcceptance";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../components/WorkspaceAgentRows.css";
@@ -479,7 +479,8 @@ async function run() {
   await waitFor(() =>
     buttons().some((button) => button.textContent === "Confirm"),
   );
-  await fetch("/advance", { method: "POST" });
+  // Another writer's save republishes World before this Confirm.
+  await republished(await fetch("/advance", { method: "POST" }));
   click("Confirm");
   await waitFor(() =>
     document.querySelector("[role=alert]")?.textContent?.includes("changed"),

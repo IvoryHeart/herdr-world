@@ -42,7 +42,7 @@ import {
 import { defaultRoomColor } from "./terminalColor";
 import { CORE_VIEW_ONLY_REASON } from "./worldObject";
 import {
-  publishedRelationsFor,
+  publishedRelationsAndTeams,
   worldObservations,
 } from "./testing/relationsFixture";
 import {
@@ -407,10 +407,7 @@ const publishedWorld = () => ({
   appearance: publishedAppearance(),
   // Which terminals know each other, from the saved claims and groups and
   // the terminals the mounted Board shows (server/src/world/relations.ts).
-  relations: publishedRelationsFor(
-    saved.relations,
-    worldObservations(shownWorld),
-  ),
+  ...publishedRelationsAndTeams(saved.relations, worldObservations(shownWorld)),
 });
 const pinCommand = (params: Record<string, unknown>) => {
   const entity = params.entity as {

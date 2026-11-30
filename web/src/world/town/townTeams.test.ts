@@ -3,6 +3,7 @@ import { terminalKey, type Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
 import type { TownCell, TownLayout, TownPoint } from "./townLayout";
 import type { TownModel } from "./townModel";
+import { teamsOf } from "../../../../shared/worldGroups";
 import { townTeams, townWallPath, type TownTeamWall } from "./townTeams";
 import { TOWN_TILE as T } from "./townLayout";
 
@@ -63,7 +64,7 @@ function room(rows: string[], kind: "manual" | "spawned" = "manual") {
     ],
     strength: 1,
   })) as Relation[];
-  const teams = townTeams(model, layout, relations, places);
+  const teams = townTeams(model, layout, relations, places, teamsOf(relations));
   const centre = (key: string) => {
     const cell = cells.find((entry) => entry.deskKey === key)!;
     return { x: (cell.x + 3) * T, y: (cell.y + 2.2) * T };

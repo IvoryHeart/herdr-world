@@ -80,7 +80,7 @@ function derive(
     projection: variant.projection,
     terminalColors: variant.colors,
     deskPins: variant.pins,
-    relations: { relations: [], places: new Map() },
+    relations: { relations: [], places: new Map(), teams: [] },
     sources: {
       observedAt: 0,
       refreshing: false,

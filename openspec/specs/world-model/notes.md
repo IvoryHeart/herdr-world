@@ -64,6 +64,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   them; read by `web/src/world/useAgentInterest.ts`, `web/src/world/relations.ts`
   and chimes, toasts and notices through `interestAllows` in `shared/chimes.ts`;
   fixtures publish them with `web/src/world/testing/relationsFixture.ts`)
+- `shared/worldGroups.ts` (`groups` in each `world.snapshot`: Team, Pod, room and
+  desk views and the teams the relations join; read by
+  `web/src/world/groups/useGroups.ts`, which joins open pull requests with
+  `withGroupWork` in `shared/groupViews.ts`, and by Town through `useRelations`
+  and `web/src/world/town/townTeams.ts`)
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
@@ -116,7 +121,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,
-  needs you, pins, colours, one agent, relations and interest)
+  needs you, pins, colours, one agent, relations and interest, groups)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

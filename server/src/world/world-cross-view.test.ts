@@ -74,6 +74,7 @@ import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
 import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
 import { cardKey } from "../../../shared/terminalColor";
 import { relationsView } from "../../../web/src/world/relations";
+import { withGroupWork } from "../../../shared/groupViews";
 import {
   createAgentInterestReader,
   startAgentChimeInterest,
@@ -2264,5 +2265,56 @@ test("relations and interest: World publishes them once; Town, Board, chimes and
   } finally {
     stop();
   }
+  expect(world.writes).toEqual([]);
+});
+
+test("groups: World publishes the group views and teams once; the groups window, Town and the CLI agree", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs"] },
+  });
+  const replica = browser(world.reply);
+  const seat = (room: string) => ({
+    connection_id: "tui",
+    terminal_id: `tui-${room}`,
+  });
+  world.board.patch([
+    {
+      op: "group.join",
+      id: "team-1",
+      members: [seat("w2")],
+      target: [seat("w1")],
+    },
+  ]);
+  world.boardChanged();
+  const reply = (await world.reply()) as { groups?: unknown };
+  await replica.refresh();
+  const { groups, relations, connections } = replica.get();
+  // One published value: the replica holds it as World sent it.
+  expect(groups).toEqual(reply.groups as never);
+  expect(groups!.teams).toHaveLength(1);
+  expect(
+    groups!.teams[0]!.terminals.map((end) => end.terminal_id).sort(),
+  ).toEqual(["tui-w1", "tui-w2"]);
+
+  // The groups window and Town Summary list World's views, joined with the
+  // sources they show (none here); the CLI lists the same groups.
+  const window = withGroupWork(groups!.views, { items: [], links: [] });
+  const cli = JSON.parse(await world.cli(["group", "list", "--json"]))
+    .result as { key: string; kind: string; terminals: unknown[] }[];
+  expect(cli).toEqual(JSON.parse(JSON.stringify(window)));
+  const team = window.find((view) => view.kind === "team")!;
+  expect(team.terminals.map((end) => end.terminalId).sort()).toEqual([
+    "tui-w1",
+    "tui-w2",
+  ]);
+
+  // Town draws World's teams: the teams it receives are the published ones.
+  const town = relationsView()(
+    relations!,
+    buildWorldObject(connections),
+    groups!.teams,
+  );
+  expect(town.teams).toBe(groups!.teams);
   expect(world.writes).toEqual([]);
 });

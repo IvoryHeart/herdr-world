@@ -12,6 +12,7 @@
 
 import type { WorldSourcesSnapshot } from "../../../../../shared/worldSources";
 import type { Relation } from "../../../../../shared/relations";
+import type { WorldTeam } from "../../../../../shared/worldGroups";
 import type { HerdrOfficeProjection } from "../../herdrOfficeProjection";
 import type { TerminalPlace } from "../../relations";
 import type { TerminalColor, TerminalColors } from "../../terminalColor";
@@ -70,6 +71,8 @@ export type TownSemanticInputs = {
   relations: {
     relations: readonly Relation[];
     places: ReadonlyMap<string, TerminalPlace>;
+    /** World's published teams over those relations (shared/worldGroups.ts). */
+    teams: readonly WorldTeam[];
   };
   /** World sources, for pull request and ticket chips on desks. */
   sources: WorldSourcesSnapshot;
@@ -252,7 +255,14 @@ export class TownScene {
       model: TownModel,
       layout: TownLayout,
       relations: TownSemanticInputs["relations"],
-    ) => townTeams(model, layout, relations.relations, relations.places),
+    ) =>
+      townTeams(
+        model,
+        layout,
+        relations.relations,
+        relations.places,
+        relations.teams,
+      ),
   );
 
   private readonly targetsOf = memo(

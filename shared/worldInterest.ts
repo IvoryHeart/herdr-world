@@ -20,7 +20,7 @@ import {
 } from "./interest";
 
 /** One terminal's interest, keyed by `interestKey`. */
-export type TerminalInterest = {
+type TerminalInterest = {
   value: Interest;
   /** How the value was reached, for the control's label. */
   description: string;
