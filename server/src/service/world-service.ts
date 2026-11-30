@@ -4,14 +4,15 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
-import { createAgentRecords } from "../world/agent-records";
+import { savedBoardRows } from "./world-appearance";
+import { composeAgentRecords, composeFocusedActivity } from "./world-agents";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
 import { appearanceKey } from "../features/appearance/register";
-import { createProfileServices } from "../features/appearance/service";
+import { republishingProfileServices } from "../features/appearance/service";
 import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
 import { HerdrClient } from "../bridge/herdr-client";
@@ -83,9 +84,6 @@ import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
 import { memoryKey } from "../features/memory/register";
-import { FocusedAcquisition } from "../world/focused-acquisition";
-import { readFocusedLists } from "../world/focused-lists";
-import { AgentActivityCache } from "../world/agent-activity-cache";
 import { createBrowserClients, summarizeHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
@@ -165,8 +163,7 @@ async function compose(
   let worldIde: IdeService | null = null;
   function publishConnectionsChanged() {
     if (stopping) return;
-    // A reconnect or change detaches IDEs attached under the old one (they
-    // run on), and reattaches to those whose connection is back.
+    // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
       JSON.stringify({
@@ -235,10 +232,19 @@ async function compose(
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
   const appearance = () => features!.get(appearanceKey);
-  const publishBoardChanged = revisionPublisher(
+  const publishBoardRevision = revisionPublisher(
     "world_board_changed",
     "world-board",
   );
+  /** World's publication, composed below; until then World is starting. */
+  const late: { world?: ReturnType<typeof composeWorldPublication> } = {};
+  const republishWorld = () => late.world?.publishWorld();
+  const boardRows = savedBoardRows(board);
+  // A Board commit that changes a pin, colour or look republishes World.
+  const publishBoardChanged = (revision: number) => {
+    publishBoardRevision(revision);
+    if (boardRows.refresh()) republishWorld();
+  };
   const { boardElements, bindBoardRecipients, remapLayout } = composeBoardData({
     board,
     publish: publishBoardChanged,
@@ -283,7 +289,14 @@ async function compose(
     },
     townMoveQueues,
     publishBoard: publishBoardChanged,
-    broadcast: (line) => broadcast(line, "world-ledger"),
+    appearance: (request, actor) => publication.appearance(request, actor),
+    undoSetting: (record, actor) => publication.undoSetting(record, actor),
+    broadcast: (line) => {
+      broadcast(line, "world-ledger");
+      // The open questions changed: World republishes who needs you.
+      const notice = JSON.parse(line) as { control?: { asks?: unknown } };
+      if (notice.control?.asks === true) republishWorld();
+    },
   });
   // The bin is made below; a core runtime seen before then holds nothing.
   const binCore: {
@@ -321,6 +334,9 @@ async function compose(
     info: (message) => logger.info(message),
     retiring: (entries) =>
       features!.get(apartmentsKey).apartments.retire(entries),
+    // World's one pin; until World first publishes no tab is known.
+    tabPinned: (connectionId, tabId) =>
+      late.world?.tabPinned(connectionId, tabId),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);
@@ -427,56 +443,19 @@ async function compose(
     core.manager,
     () => connectionProfiles.hosts.list(),
   );
-  const agentActivity = new AgentActivityCache({
+  const { agentActivity, focusedAcquisition } = composeFocusedActivity({
     clock,
-    active: (owner) => focusedAcquisition.holdersFor(owner).size > 0,
-    changed(owner, agents) {
-      for (const socket of [...focusedAcquisition.holdersFor(owner)])
-        safeSend(
-          socket,
-          JSON.stringify({
-            control: { type: "world_agent_activity", ...owner, agents },
-          }),
-          "world-agent-activity",
-        );
-    },
-  });
-  const focusedAcquisition = new FocusedAcquisition<ServerWebSocket<unknown>>({
     scheduler,
-    released: (owner) => agentActivity.clear(owner),
-    lease(owner) {
-      const lease = connectionManager.readyRuntimeLease(owner.connection_id);
-      if (
-        !lease ||
-        lease.generation !== owner.connection_generation ||
-        !lease.isCurrent()
-      )
-        return null;
-      return {
-        isCurrent: lease.isCurrent,
-        read: () =>
-          readFocusedLists(lease.runtime, {
-            cache: agentActivity,
-            owner,
-            isCurrent: lease.isCurrent,
-            force: true,
-          }),
-      };
-    },
-    send: (socket, control) =>
-      safeSend(socket, JSON.stringify({ control }), "world-focused-changed"),
+    connectionManager,
+    safeSend,
   });
-  // World's agent records, resolved from each complete listing of either
-  // runtime and published beside topology (world-agent-identity).
-  const agentRecords = createAgentRecords({
-    port: () => storage.agents,
-    adapter: (id) => (connectionManager.has(id) ? "herdr" : "herdr-core"),
-    isCurrent: (id, generation) => {
-      const lease = observedConnections.readyRuntimeLease(id);
-      return !!lease && lease.generation === generation && lease.isCurrent();
-    },
-    publish: () => publication.publishWorld(),
+  const agentRecords = composeAgentRecords({
+    storage,
+    connectionManager,
+    observedConnections,
+    publication: () => publication,
     log: (message) => logger.warn(message),
+    clock,
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -495,8 +474,8 @@ async function compose(
         })(...args),
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
-      bin.registry.observeComplete(...args);
-      agentRecords.observeComplete(args[0], args[1], args[2]);
+      bin.registry.observeComplete(args[0], args[1], args[2], args[3]);
+      agentRecords.observeComplete(args[0], args[1], args[2], args[4]);
       features!
         .get(apartmentsKey)
         .complete(
@@ -510,6 +489,7 @@ async function compose(
   );
   const publication = composeWorldPublication({
     agents: agentRecords,
+    asks: () => worldCli.openAsks(),
     settings,
     broadcast,
     now: () => clock.now(),
@@ -520,7 +500,17 @@ async function compose(
     invalidate: (id, generation) => publishWorldInvalidation(id, generation),
     log: (message) => logger.warn(message),
     profiles: () => connectionProfiles,
+    agentStore: () => storage.agents,
+    board,
+    publishBoard: publishBoardChanged,
+    deskPins: boardRows.saved,
+    moves: { queues: townMoveQueues, settle: moveSettle, board },
+    boardAppearance: boardRows.appearance,
+    boardRelations: boardRows.relations,
+    agentProfiles: () => storage.profiles().get(),
+    terminalProfiles: () => appearance().terminalSettings().get(),
   });
+  late.world = publication;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -604,6 +594,14 @@ async function compose(
           clientLabel,
           markRpcError,
           taskNotificationSource: config.taskNotificationSource,
+          // Herdr's agent auto-rename, as a World rename command.
+          renameTab: async (tab_id, seen, label) => {
+            if (!late.world) throw new Error("World is starting");
+            const { generation } = context;
+            const tab = { connection_id: identity.id, generation, tab_id };
+            const entity = { kind: "tab" as const, ...tab };
+            await late.world.autoRenameTab(entity, seen, label);
+          },
           onTaskEvent: (event) => {
             if (context.isCurrent()) askPeers.observeAlert(event);
             webPush.notify(
@@ -637,6 +635,8 @@ async function compose(
                   runtime.tui.call(rpc, rpcParams, 10_000),
                 isCurrent: context.isCurrent,
                 changed: publishBoardChanged,
+                placeClosed: (kind, id) =>
+                  agentRecords.placeClosed(eventIdentity.id, kind, id),
               },
             );
             logger.debug("Herdr event", {
@@ -784,8 +784,7 @@ async function compose(
     profiles: () => appearance().profiles(),
     terminalSettings: () => appearance().terminalSettings(),
     publishBoardChanged,
-    publishProfilesChanged: (revision) =>
-      appearance().publishProfilesChanged(revision),
+    publishProfilesChanged: (r) => appearance().publishProfilesChanged(r),
     publishWorldInvalidation,
     safeSend,
     snapshotAdmission,
@@ -810,7 +809,7 @@ async function compose(
       composeWorldUsage,
       createApartmentsService,
       desk,
-      createProfileServices,
+      republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
       createIntegrations,
     ),

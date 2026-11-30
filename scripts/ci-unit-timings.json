@@ -434,7 +434,7 @@
     "server/src/notifications/web-push.test.ts": 214,
     "server/src/rpc/agent-move.test.ts": 15,
     "server/src/rpc/appearance-move.test.ts": 50,
-    "server/src/rpc/appearance-snapshot.test.ts": 78,
+    "server/src/world/observation-writes.test.ts": 78,
     "server/src/rpc/appearance.test.ts": 62,
     "server/src/rpc/bin.test.ts": 52,
     "server/src/rpc/board-admission.test.ts": 71,

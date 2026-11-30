@@ -1,11 +1,16 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { deriveHostGrouping } from "../../../../shared/hostGrouping";
+import { decodeOrder, encodeOrder } from "../../../../shared/worldOrder";
 import { bridge } from "../../api";
 import { sharedBoardStore, type BoardOp } from "../board/boardDocument";
 import { NO_TRACE } from "../devtools/flag";
 import { projectWorldOffice } from "../herdrOfficeProjection";
 import { officeRoomActionCapabilities } from "../officeRoomActions";
-import type { WorldRuntimeConnection } from "../runtimeStore";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeConnection,
+  type WorldRuntimeState,
+} from "../runtimeStore";
 import { buildWorldObject } from "../worldObject";
 import { createTownBuildings, townBuildingOf } from "./townBuildings";
 import { townRoomDrag, townRoomDropTarget } from "./townDrag";
@@ -32,11 +37,11 @@ import {
 import { townRoomMoveReason } from "./townRoomMovability";
 import type { TownToastAction } from "./TownToasts";
 
-const originalConnection = bridge.connection;
 const board = sharedBoardStore();
 const originalPatch = board.patch;
+const restores: Array<{ mockRestore(): void }> = [];
 afterEach(() => {
-  bridge.connection = originalConnection;
+  for (const each of restores.splice(0)) each.mockRestore();
   board.patch = originalPatch;
 });
 
@@ -124,29 +129,53 @@ function setup(mode: "machine" | "runtime") {
     }
     return null;
   };
+  // Herdr's order as World publishes it; a World `order` command is checked
+  // against it, applied and observed (world-one-object 9.2).
   const nativeOrder = ["w2", "w1"];
   const requests: { id: string; generation: number; method: string }[] = [];
-  bridge.connection = ((id: string, generation: number) => ({
-    call: async (
+  const published = (): WorldRuntimeConnection[] =>
+    connections.map((connection) =>
+      connection.connectionId === "tui"
+        ? {
+            ...connection,
+            snapshot: {
+              ...connection.snapshot!,
+              workspaces: nativeOrder.map((id, index) => ({
+                ...connection.snapshot!.workspaces.find(
+                  (room) => room.workspace_id === id,
+                )!,
+                number: index + 1,
+              })),
+            },
+          }
+        : connection,
+    );
+  restores.push(
+    spyOn(worldRuntimeStore, "get").mockImplementation(
+      () =>
+        ({
+          status: "ready",
+          connections: published(),
+        }) as unknown as WorldRuntimeState,
+    ),
+    spyOn(bridge, "call").mockImplementation((async (
       method: string,
-      params: { workspace_id: string; insert_index: number },
+      command: {
+        entity: { connection_id: string; generation: number };
+        expected: string;
+        value: string;
+      },
     ) => {
+      if (method !== "world.command") throw new Error(method);
+      const { connection_id: id, generation } = command.entity;
       requests.push({ id, generation, method });
       if (id !== "tui") throw new Error("Core must only save World spots");
-      if (method === "workspace.list")
-        return {
-          workspaces: nativeOrder.map((workspace_id, number) => ({
-            workspace_id,
-            number,
-          })),
-        };
-      if (method === "workspace.move") {
-        nativeOrder.splice(nativeOrder.indexOf(params.workspace_id), 1);
-        nativeOrder.splice(params.insert_index, 0, params.workspace_id);
-      }
-      return {};
-    },
-  })) as typeof bridge.connection;
+      if (command.expected !== encodeOrder(nativeOrder))
+        return { ...command, state: "refused", detail: "changed" };
+      nativeOrder.splice(0, nativeOrder.length, ...decodeOrder(command.value)!);
+      return { ...command, state: "observed", observed: command.value };
+    }) as typeof bridge.call),
+  );
   const toasts: { kind: string; text: string; action?: TownToastAction }[] = [];
   const base = townMoveActions({
     moveFlow: null,
@@ -248,7 +277,7 @@ for (const mode of ["machine", "runtime"] as const)
       ),
     ).toBe(true);
     expect(
-      s.requests.some((request) => request.method === "workspace.move"),
+      s.requests.some((request) => request.method === "world.command"),
     ).toBe(true);
     expect(
       s.toasts.every(
@@ -341,9 +370,8 @@ test("Spaces ordering filters each unavailable room, before or after a live room
           (room) => stale || room !== absent,
         ),
       ).toEqual({ status: "moved" });
-      expect(s.requests.map((request) => request.method)).toEqual([
-        "workspace.list",
-      ]);
+      // The one live room is already where it is: nothing to send.
+      expect(s.requests).toEqual([]);
     }
 });
 

@@ -4,11 +4,7 @@ import type {
 } from "../../../../shared/boardElements";
 import type { GroupOp } from "../../../../shared/groupOps";
 
-import type {
-  AppearanceFields,
-  AppearanceTarget,
-  AppearanceRecords,
-} from "../../../../shared/appearance";
+import type { AppearanceRecords } from "../../../../shared/appearance";
 import { useSyncExternalStore } from "react";
 import {
   bridge,
@@ -94,6 +90,7 @@ export type DeskCell = { col: number; row: number };
 export type DeskPin = { cell: DeskCell | null; rank?: number };
 /** A room's top-left in its Town building, in tiles from its corner. */
 export type RoomSpot = { x: number; y: number };
+/** @internal The saved Board document, as browser tests seed it. */
 export type BoardDocument = {
   appearance?: AppearanceRecords;
   version: 1;
@@ -254,12 +251,6 @@ export class BoardDocumentStore {
       ops,
       ...(revision === undefined ? {} : { revision }),
     });
-  }
-  appearance(
-    target: AppearanceTarget & { connection_generation: number },
-    fields: AppearanceFields,
-  ): Promise<string | null> {
-    return this.write("world.appearance.patch", { ...target, fields });
   }
   private write(
     method: string,

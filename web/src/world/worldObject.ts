@@ -18,12 +18,12 @@ import { DEVTOOLS } from "./devtools/flag";
 import { countWorldWork } from "./devtools/renderer";
 
 export type WorldObjectKind = "host" | "space" | "agent" | "terminal";
-export type WorldAgentStatus =
-  | "working"
-  | "idle"
-  | "blocked"
-  | "done"
-  | "unknown";
+import {
+  publishedCounts,
+  publishedStatus,
+  type WorldAgentStatus,
+} from "../../../shared/agentStatus";
+export type { WorldAgentStatus };
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 export type WorldObservedCoverage = {
   spaces: number;
@@ -328,16 +328,6 @@ function taskSummaryFromTokens(
   return boundedOptionalText(summary, 160);
 }
 
-function status(value: unknown): WorldAgentStatus {
-  if (value === "working" || value === "busy" || value === "running") {
-    return "working";
-  }
-  if (value === "idle" || value === "waiting") return "idle";
-  if (value === "blocked" || value === "error") return "blocked";
-  if (value === "done" || value === "completed") return "done";
-  return "unknown";
-}
-
 export function emptyStatusCounts(): WorldAgentStatusCounts {
   return { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 }
@@ -366,7 +356,7 @@ function* observedCoverage(
         0,
         snapshot.coverage.panes - snapshot.coverage.agentPanes,
       ),
-      status: { ...snapshot.coverage.status },
+      status: publishedCounts(snapshot.coverage.status, connection.stale),
     };
   }
   const statusCounts = emptyStatusCounts();
@@ -374,7 +364,7 @@ function* observedCoverage(
   for (const pane of snapshot.panes) {
     if (typeof pane.agent === "string" && pane.agent.trim()) {
       agents += 1;
-      statusCounts[status(pane.agent_status)] += 1;
+      statusCounts[publishedStatus(pane.status, connection.stale)] += 1;
     }
     yield 1;
   }
@@ -866,7 +856,8 @@ function* constructHost(
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
         terminalId: pane.terminal_id,
-        status: status(pane.agent_status),
+        // World's status; on a stale host, unknown (shared/agentStatus.ts).
+        status: publishedStatus(pane.status, connection.stale),
         focused: pane.focused === true,
         spaceLabel,
         ...(tab?.name ? { tabLabel: tab.name } : {}),
@@ -924,7 +915,7 @@ function* constructHost(
             leaves: exactCoverage.panes,
             agents: exactCoverage.agentPanes,
             shells: Math.max(0, exactCoverage.panes - exactCoverage.agentPanes),
-            status: { ...exactCoverage.status },
+            status: publishedCounts(exactCoverage.status, connection.stale),
           }
         : {
             spaces: 1,

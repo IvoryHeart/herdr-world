@@ -3,32 +3,34 @@ import {
   type TestBrowser,
 } from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
-import {
-  until,
-  notifyCoreFixtureChange,
-} from "../../../server/src/herdr-core/testing/events";
+import { until, notifyCoreFixtureChange } from "../herdr-core/testing/events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConnectionManager } from "../../../server/src/connections/manager";
-import { CoreObservationStore } from "../../../server/src/herdr-core/observations";
+import { ConnectionManager } from "../connections/manager";
+import { CoreObservationStore } from "../herdr-core/observations";
 import {
   type CoreConnectionRuntime,
   createCoreConnectionRuntime,
-} from "../../../server/src/herdr-core/runtime";
-import { FakeCore } from "../../../server/src/herdr-core/testing/fake-core";
-import { handleCoreSharedRpc } from "../../../server/src/rpc/core-shared";
-import { worldRuntimeRegistry } from "../../../server/src/world/runtime-registry";
-import { WorldSnapshotService } from "../../../server/src/world/snapshot";
+} from "../herdr-core/runtime";
+import { FakeCore } from "../herdr-core/testing/fake-core";
+import { handleCoreSharedRpc } from "../rpc/core-shared";
+import { worldRuntimeRegistry } from "./runtime-registry";
+import { WorldSnapshotService } from "./snapshot";
+import { BoardStore } from "./board-store";
+import { WorldLedger } from "./world-ledger";
+import { createGuiSettingsStore } from "../config/gui-settings";
+import { composeWorldPublication } from "../service/world-commands";
+import { savedBoardRows } from "../service/world-appearance";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   stopChrome,
   waitForBrowserFixture,
   waitForChromePort,
-} from "../browserChrome";
-import { buildWorldBrowserBundle } from "./testing/browserBundles";
-import { connectCapture } from "./testing/connectCapture";
+} from "../../../web/src/browserChrome";
+import { buildWorldBrowserBundle } from "../../../web/src/world/testing/browserBundles";
+import { connectCapture } from "../../../web/src/world/testing/connectCapture";
 
 const chrome =
   Bun.env.CHROME_BIN ||
@@ -48,7 +50,10 @@ const VIEWPORTS = [
   { name: "portrait", width: 1440, height: 2560, mobile: false },
 ] as const;
 
-/** A World service's core side: production provider, RPC and read model. */
+/**
+ * A World service's core side: production provider, RPC, read model and
+ * World's publication and commands, composed as the service composes them.
+ */
 async function coreWorld(root: string) {
   const fake = new FakeCore({ heartbeatMs: 60_000, name: "fixture-host" });
   fake.revive();
@@ -71,6 +76,27 @@ async function coreWorld(root: string) {
     worldRuntimeRegistry(none as never, manager),
   );
   invalidate = (id) => snapshots.invalidate(id);
+  const board = new BoardStore(join(root, "board.json"));
+  const deskPins = savedBoardRows(() => board);
+  let now = 1_000;
+  const ledger = new WorldLedger(join(root, "ledger.json"), {
+    persist: false,
+    now: () => now,
+  });
+  const world = composeWorldPublication({
+    now: () => (now += 1),
+    connectionManager: none as never,
+    core: () => ({ manager }) as never,
+    snapshots: snapshots as never,
+    ledger: () => ledger,
+    invalidate: (id) => snapshots.invalidate(id),
+    log: () => {},
+    settings: createGuiSettingsStore(join(root, "settings.json")),
+    broadcast: () => {},
+    board: () => board,
+    publishBoard: () => void deskPins.refresh(),
+    deskPins: deskPins.saved,
+  });
   const scout = fake.create({
     name: "scout",
     argv: ["gemini"],
@@ -103,6 +129,10 @@ async function coreWorld(root: string) {
   fake.report(scout, { state: "done", app: "gemini" });
   const rpc = async (method: string, params: Record<string, unknown>) => {
     const out: { result?: unknown; error?: string } = {};
+    if (method === "world.command") {
+      out.result = await world.worldCommands.submit(params as never);
+      return out;
+    }
     await handleCoreSharedRpc({
       id: "1",
       method,
@@ -123,6 +153,8 @@ async function coreWorld(root: string) {
     scout,
     rpc,
     snapshot: () => snapshots.snapshot(),
+    /** World's own saved pins (Board document `desk_pins`). */
+    deskPins: () => board.get().layout.desk_pins,
     /** Herdr's app on the phone: mark unread is `turn − 1`. */
     unread: () => {
       const turn = Number(fake.terminal(scout)?.turn ?? 0);
@@ -156,6 +188,7 @@ test.skipIf(!chrome)(
         }
         if (path === "/snapshot")
           return Response.json(await backend.snapshot());
+        if (path === "/desk-pins") return Response.json(backend.deskPins());
         if (path === "/rpc") {
           const { method, params } = await request.json();
           return Response.json(await backend.rpc(method, params));

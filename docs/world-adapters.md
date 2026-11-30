@@ -84,7 +84,7 @@ port contains the callback-based areas awaiting their own coherent migration:
 | Area | Remaining consumers |
 | --- | --- |
 | Launch and discovery | `rpc/launcher.ts`, `rpc/launcher-probe.ts` |
-| Hierarchy, Board sends, appearance and worktree mutations | `rpc/board-town.ts`, `rpc/appearance.ts`, `rpc/git.ts`, `rpc/world.ts`, `worktree/create.ts` |
+| Hierarchy, Board sends, appearance and worktree mutations | `rpc/board-town.ts`, `rpc/git.ts`, `rpc/world.ts`, `worktree/create.ts` |
 | CLI actor, ask and bin admission/dispatch | `world/world-cli-service.ts`, `world/ask-recipient.ts`, `world/interest-prune.ts`, `service/bin-service.ts`, `service/board-recipients.ts`, `service/world-service.ts` |
 | Ranger callback reads and actions | `assistant/context.ts`, `assistant/actions.ts` |
 | Browser legacy RPC | `service/rpc-dispatch.ts` |

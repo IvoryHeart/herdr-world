@@ -486,3 +486,60 @@ export function withInheritedColors<C extends string>(
   for (const key of parentTabs.keys()) resolve(key);
   return out;
 }
+
+const isRef = (value: unknown): value is TerminalRef =>
+  isRecord(value) &&
+  typeof value.connection_id === "string" &&
+  typeof value.terminal_id === "string";
+
+/**
+ * The relations World published in `world.snapshot` (world-one-object task
+ * 8.1), or none when the reply carries none or a malformed list.
+ */
+export function parseRelations(value: unknown): Relation[] | undefined {
+  if (!Array.isArray(value)) return;
+  return value.flatMap((item): Relation[] => {
+    if (
+      !isRecord(item) ||
+      typeof item.key !== "string" ||
+      !isRef(item.a) ||
+      !isRef(item.b) ||
+      typeof item.strength !== "number" ||
+      !Array.isArray(item.evidence)
+    )
+      return [];
+    const evidence = item.evidence.flatMap((entry): RelationEvidence[] =>
+      isRecord(entry) &&
+      (entry.kind === "spawned" || entry.kind === "manual") &&
+      (entry.sor === "herdr" || entry.sor === "world") &&
+      typeof entry.source === "string" &&
+      (entry.observed_at === null || typeof entry.observed_at === "number") &&
+      typeof entry.current === "boolean"
+        ? [
+            {
+              kind: entry.kind,
+              sor: entry.sor,
+              source: entry.source,
+              observed_at: entry.observed_at,
+              current: entry.current,
+            },
+          ]
+        : [],
+    );
+    return [
+      {
+        key: item.key,
+        a: {
+          connection_id: item.a.connection_id,
+          terminal_id: item.a.terminal_id,
+        },
+        b: {
+          connection_id: item.b.connection_id,
+          terminal_id: item.b.terminal_id,
+        },
+        evidence,
+        strength: item.strength,
+      },
+    ];
+  });
+}

@@ -23,12 +23,9 @@ import {
   Plus,
 } from "lucide-react";
 import { LazyWorktreeLifecycleDialog } from "./LazyWorktreeLifecycleDialog";
-import {
-  WORKSPACE_PINS_STORAGE_KEY,
-  parseWorkspacePins,
-  serializeWorkspacePins,
-  setWorkspacePinned,
-} from "../workspacePins";
+import { pinThroughWorld } from "../world/worldCommands";
+import { reorderSpacesRoom } from "../world/herdrOrder";
+import { useWorldRoomPins } from "../world/worldPins";
 import {
   COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   parseCollapsedWorktreeGroups,
@@ -39,7 +36,6 @@ import { workspaceDisplayName } from "../workspaceTreeBadges";
 import { pruneClosedWorkspacePreferenceKeys } from "../workspacePreferences";
 import { connectionStorageKey } from "../connectionStorage";
 import {
-  AGENT_ORDER_STORAGE_KEY,
   moveAgentPane,
   sortAgentPanes,
   groupOrderedAgentPanes,
@@ -47,9 +43,11 @@ import {
   parseAgentListPreferences,
   type AgentSort,
   type AgentGrouping,
-  parseAgentOrder,
-  serializeAgentOrder,
 } from "../agentOrder";
+import {
+  orderAgentsThroughWorld,
+  useWorldAgentOrder,
+} from "../world/worldAgentOrder";
 import { workspaceTabChips } from "../workspaceTabChips";
 import {
   AGENT_LIST_SCOPE_STORAGE_KEY,
@@ -200,10 +198,6 @@ export function WorkspaceTree({
     (connection) => connection.state === "ready",
   ).length;
   const reviews = useWorkspacePullRequests(connectionClient, s.workspaces);
-  const agentOrderStorageKey = connectionStorageKey(
-    s.activeConnectionId,
-    AGENT_ORDER_STORAGE_KEY,
-  );
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [agentMenu, setAgentMenu] = useState<AgentMenuState | null>(null);
   const [pendingClosePane, setPendingClosePane] = useState<Pane | null>(null);
@@ -232,9 +226,9 @@ export function WorkspaceTree({
   const manualAgentOrder =
     agentListPreferences.sort === "manual" &&
     agentListPreferences.grouping === "none";
-  const [agentPaneOrder, setAgentPaneOrder] = useState<string[]>(() =>
-    parseAgentOrder(worldLocalStorage.getItem(agentOrderStorageKey)),
-  );
+  // World's one agent order (world-one-object 9.2), with this browser's
+  // pending drag shown in place.
+  const agentPaneOrder = useWorldAgentOrder(s.activeConnectionId);
   const [agentLayout, setAgentLayout] = useState<WorkspaceAgentLayout>(() =>
     parseWorkspaceAgentLayout(
       worldLocalStorage.getItem(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY),
@@ -267,16 +261,9 @@ export function WorkspaceTree({
     setCreateOpen(false);
     setLifecycleWorkspaceId(null);
   }, [s.activeConnectionId, s.connectionGeneration]);
-  const pinsStorageKey = connectionStorageKey(
-    s.activeConnectionId,
-    WORKSPACE_PINS_STORAGE_KEY,
-  );
   const collapsedGroupsStorageKey = connectionStorageKey(
     s.activeConnectionId,
     COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
-  );
-  const [pinnedWorkspaceKeys, setPinnedWorkspaceKeys] = useState<string[]>(() =>
-    parseWorkspacePins(worldLocalStorage.getItem(pinsStorageKey)),
   );
   const [collapsedWorktreeGroupKeys, setCollapsedWorktreeGroupKeys] = useState<
     string[]
@@ -285,7 +272,7 @@ export function WorkspaceTree({
       worldLocalStorage.getItem(collapsedGroupsStorageKey),
     ),
   );
-  const pinnedWorkspaceSet = new Set(pinnedWorkspaceKeys);
+  const pinnedWorkspaceSet = useWorldRoomPins(s.activeConnectionId);
   const collapsedWorktreeGroupSet = new Set(collapsedWorktreeGroupKeys);
   const activePaneId = activePaneIdForSnapshot(s) ?? null;
   const agentsByWorkspace = useMemo(
@@ -367,18 +354,6 @@ export function WorkspaceTree({
   }, [allServers]);
   useEffect(() => {
     worldLocalStorage.setItem(
-      agentOrderStorageKey,
-      serializeAgentOrder(agentPaneOrder),
-    );
-  }, [agentOrderStorageKey, agentPaneOrder]);
-  useEffect(() => {
-    worldLocalStorage.setItem(
-      pinsStorageKey,
-      serializeWorkspacePins(pinnedWorkspaceKeys),
-    );
-  }, [pinnedWorkspaceKeys, pinsStorageKey]);
-  useEffect(() => {
-    worldLocalStorage.setItem(
       collapsedGroupsStorageKey,
       serializeCollapsedWorktreeGroups(collapsedWorktreeGroupKeys),
     );
@@ -392,13 +367,6 @@ export function WorkspaceTree({
       return;
     }
     lastPrunedWorkspaceRefresh.current = s.lastRefresh;
-    setPinnedWorkspaceKeys((current) => {
-      const next = pruneClosedWorkspacePreferenceKeys(
-        current,
-        session.workspaces,
-      );
-      return stringArraysEqual(current, next) ? current : next;
-    });
     setCollapsedWorktreeGroupKeys((current) => {
       const next = pruneClosedWorkspacePreferenceKeys(
         current,
@@ -409,11 +377,6 @@ export function WorkspaceTree({
   }, [s.lastRefresh, s.status, session.workspaces]);
   useEffect(() => {
     return subscribeLocalStorage((key) => {
-      if (key === pinsStorageKey || key === null) {
-        setPinnedWorkspaceKeys(
-          parseWorkspacePins(worldLocalStorage.getItem(pinsStorageKey)),
-        );
-      }
       if (key === collapsedGroupsStorageKey || key === null) {
         setCollapsedWorktreeGroupKeys(
           parseCollapsedWorktreeGroups(
@@ -440,17 +403,17 @@ export function WorkspaceTree({
           worldLocalStorage.getItem(AGENT_LIST_SCOPE_STORAGE_KEY) === "all",
         );
       }
-      if (key === agentOrderStorageKey || key === null) {
-        setAgentPaneOrder(
-          parseAgentOrder(worldLocalStorage.getItem(agentOrderStorageKey)),
-        );
-      }
     });
-  }, [agentOrderStorageKey, collapsedGroupsStorageKey, pinsStorageKey]);
+  }, [collapsedGroupsStorageKey]);
 
   const updatePinnedWorkspace = (workspace: Workspace, pinned: boolean) => {
-    setPinnedWorkspaceKeys((current) =>
-      setWorkspacePinned(current, workspace, pinned),
+    void pinThroughWorld(
+      {
+        kind: "room",
+        connectionId: s.activeConnectionId,
+        roomId: workspace.workspace_id,
+      },
+      pinned,
     );
     if (!pinned && workspace.worktree?.is_linked_worktree) {
       const parent = worktreeCreationSource(s.workspaces, workspace);
@@ -529,7 +492,8 @@ export function WorkspaceTree({
     if (from < insertIndex ? insertIndex - 1 === from : insertIndex === from) {
       return;
     }
-    void store.moveWorkspace(draggedId, insertIndex);
+    // World moves it (an order World command); the list follows World.
+    void reorderSpacesRoom(s.activeConnectionId, draggedId, insertIndex);
   };
   const onAgentDragStart = (pane: Pane, e: React.DragEvent<HTMLDivElement>) => {
     clearWorkspaceDrag();
@@ -555,7 +519,8 @@ export function WorkspaceTree({
     const position = workspaceDropPosition(e);
     clearAgentDrag();
     if (draggedPaneId === pane.pane_id) return;
-    setAgentPaneOrder(
+    void orderAgentsThroughWorld(
+      s.activeConnectionId,
       moveAgentPane(
         agentPanes.map((candidate) => candidate.pane_id),
         draggedPaneId,

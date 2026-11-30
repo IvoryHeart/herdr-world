@@ -1,5 +1,10 @@
 /** Process evidence for already-running headless agents; never directory recency. */
-export type ProcessAgentSession = { kind: "path" | "id"; value: string };
+export type ProcessAgentSession = {
+  kind: "path" | "id";
+  value: string;
+  /** Codex: the home its held thread lock lives in. */
+  home?: string;
+};
 
 export const PROCESS_TRANSCRIPT_LIMIT = 262_144;
 const FD_LIMIT = 512;
@@ -9,7 +14,15 @@ const CODEX = new RegExp(
   "i",
 );
 const CLAUDE = new RegExp(`^(${UUID})\\.jsonl$`, "i");
-
+const CODEX_LOCK = new RegExp(`^(${UUID})\\.lock$`, "i");
+/** Bytes of a Codex rollout's first line read for its thread source. */
+const CODEX_HEADER = 4096;
+/**
+ * A Codex sub-agent thread's rollout header: codex-cli 0.170–0.172 writes
+ * `"thread_source":"subagent"` and `"source":{"subagent":` within its first
+ * kilobyte, before the instructions. The host reports `hs` for one, `hm` for
+ * any other rollout.
+ */
 /** The session ID a Codex rollout path names (`codex resume <id>`), if any. */
 export function codexRolloutId(path: string): string | null {
   return CODEX.exec(path.split("/").at(-1) ?? "")?.[1] ?? null;
@@ -66,6 +79,16 @@ if [ -d /proc/self/fd ]; then
     path="$(readlink -n "$fd" 2>/dev/null && printf '.')" || continue
     path=\${path%.}
     printf 'f%s\\0au\\0tREG\\0n%s\\0' "\${fd##*/}" "$path"
+    # A Codex rollout's header says whether a sub-agent writes it; only that
+    # verdict leaves the host, never the header.
+    case "\${path##*/}" in
+      rollout-*.jsonl)
+        if head -c ${CODEX_HEADER} "$path" 2>/dev/null | head -n 1 | grep -qF -e '"thread_source":"subagent"' -e '"source":{"subagent":'; then
+          printf 'hs\\0'
+        else
+          printf 'hm\\0'
+        fi ;;
+    esac
   done
   } | head -c ${PROCESS_TRANSCRIPT_LIMIT + 1}
 else
@@ -81,6 +104,11 @@ printf 's%s\\0' "$(start)"
  * for the same transcript are fine; multiple sessions, truncated output,
  * deleted files, read-only history and a disappearing/reused pid are not.
  * A canonical Claude debug file can name an ID even between transcript writes.
+ *
+ * Codex holds one `thread-writer-locks/<id>.lock` and one rollout per thread,
+ * its sub-agents' too. A rollout whose header names a sub-agent is not the
+ * conversation; the one remaining main thread is, by its rollout or, before
+ * the rollout is written, by its lock (world-agent-identity 2.1).
  */
 export function processTranscriptSession(
   agent: "claude" | "codex",
@@ -96,9 +124,14 @@ export function processTranscriptSession(
   if (!before || fields.pop()?.replace(/^\n(?=s)/, "") !== `s${before}`)
     return null;
   const sessions = new Map<string, ProcessAgentSession>();
+  /** Codex threads by held lock: ID → home. */
+  const locks = new Map<string, string>();
+  /** Codex threads whose rollout header names a sub-agent. */
+  const subagents = new Set<string>();
   let access = "",
     type = "",
     path = "",
+    header: string | null = null,
     descriptors = 0;
   const save = () => {
     if (!["w", "u"].includes(access) || type !== "REG" || !path.startsWith("/"))
@@ -106,6 +139,12 @@ export function processTranscriptSession(
     const parts = path.split("/");
     if (parts.some((part) => part === "." || part === "..")) return;
     const name = parts.at(-1)!;
+    if (agent === "codex" && parts.at(-2) === "thread-writer-locks") {
+      const lock = CODEX_LOCK.exec(name)?.[1]?.toLowerCase();
+      const home = parts.slice(0, -2).join("/");
+      if (lock && home) locks.set(lock, home);
+      return;
+    }
     const id =
       agent === "codex"
         ? CODEX.exec(name)?.[1]
@@ -115,6 +154,10 @@ export function processTranscriptSession(
             ? CLAUDE_DEBUG.exec(name)?.[1]
             : undefined;
     if (!id) return;
+    if (agent === "codex" && header === "s") {
+      subagents.add(id.toLowerCase());
+      return;
+    }
     const session: ProcessAgentSession =
       agent === "claude" && parts.at(-2) === "debug"
         ? { kind: "id", value: id }
@@ -137,12 +180,38 @@ export function processTranscriptSession(
       access = "";
       type = "";
       path = "";
+      header = null;
       if (++descriptors > FD_LIMIT) return null;
     } else if (field.startsWith("a")) access = field.slice(1);
     else if (field.startsWith("t")) type = field.slice(1);
     else if (field.startsWith("n")) path = field.slice(1);
+    else if (field.startsWith("h")) header = field.slice(1);
     else if (!/^p\d+$/.test(field) && field !== "\n") return null;
   }
   save();
+  if (agent === "codex") return codexMainThread(sessions, locks, subagents);
   return sessions.size === 1 ? sessions.values().next().value! : null;
+}
+
+/** The one main Codex thread among held locks and open rollouts, if one. */
+function codexMainThread(
+  sessions: Map<string, ProcessAgentSession>,
+  locks: Map<string, string>,
+  subagents: Set<string>,
+): ProcessAgentSession | null {
+  const main = new Map<string, ProcessAgentSession>();
+  for (const [key, session] of sessions) {
+    const id = (codexRolloutId(session.value) ?? key).toLowerCase();
+    if (main.has(id)) return null;
+    main.set(id, session);
+  }
+  for (const [id, home] of locks) {
+    if (subagents.has(id)) continue;
+    const rollout = main.get(id);
+    main.set(
+      id,
+      rollout ? { ...rollout, home } : { kind: "id", value: id, home },
+    );
+  }
+  return main.size === 1 ? main.values().next().value! : null;
 }

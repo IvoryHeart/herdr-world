@@ -9,6 +9,7 @@ import {
 } from "../focus";
 import { useNow } from "../handoffs";
 import { itemName, needsYouItems, openNeedsYou } from "../needsYou";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import {
   sinceYouLeft,
   sinceYouLeftShort,
@@ -62,13 +63,19 @@ export function useFocusRecap(world: Pick<WorldObject, "leaves" | "nodeById">) {
   const asks = useWorldAsks(sharedAsksStore());
   const work = useReviewedWork();
   const sources = useWorldSources();
+  const published = useWorldNeedsYou();
   useNow(30_000);
   const now = focusNow();
   const session = focusRecapSession(focus.state, now);
   if (!session) return null;
   const lines = sinceYouLeft({
     window: { since: session.started_at, at: session.ended_at },
-    items: needsYouItems(world, asks, (leaf) => work.toReview(leaf, now)),
+    items: needsYouItems(
+      world,
+      asks,
+      (leaf) => work.toReview(leaf, now),
+      published,
+    ),
     stoppedAt: work.stoppedAt,
     name: itemName,
     sources: sources.items,

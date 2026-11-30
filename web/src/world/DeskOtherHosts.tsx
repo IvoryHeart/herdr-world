@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 import { where } from "./deskAgentLabels";
 import { deskRevealUnavailable, type DeskRevealResult } from "./deskReveal";
+import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   otherHostSummaries,
   type DeskHostGroupOf,
@@ -33,7 +34,8 @@ export function DeskOtherHosts({
   const [error, setError] = useState<{ id: string; message: string } | null>(
     null,
   );
-  const others = otherHostSummaries(world, filtered, groupOf);
+  const published = useWorldNeedsYou();
+  const others = otherHostSummaries(world, filtered, groupOf, published);
   const reveal = async (leaf: WorldLeafObject) => {
     setBusy(true);
     setError(null);

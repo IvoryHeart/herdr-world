@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -38,7 +38,10 @@ import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import type { Pane } from "./types";
 import { removeTemporaryWorkspaceSafely } from "./worktreeLifecycle";
 import { registerTerminalConnectionDisposer } from "./terminalConnection";
-import { __resetTabPinsForTests, setTabPinned } from "./tabPins";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeState,
+} from "./world/runtimeStore";
 
 describe("upstream actions retain their World owner", () => {
   async function withOwners(
@@ -93,60 +96,24 @@ describe("upstream actions retain their World owner", () => {
     } finally {
       bridge.connection = connection;
       __storeTesting.replaceState(previous);
-      __resetTabPinsForTests();
       if (storage) Object.defineProperty(globalThis, "localStorage", storage);
       else Reflect.deleteProperty(globalThis, "localStorage");
     }
   }
 
-  test("tab reorder and pane movement on an inactive host never use the focused host", async () => {
+  // Tab order moves through World on its own connection and generation
+  // (world-one-object 9.2, server/src/service/world-order.test.ts).
+  test("pane movement on an inactive host never uses the focused host", async () => {
     await withOwners(async (calls) => {
       const beta = operationalStore({
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
-      expect(
-        calls.filter(
-          (item) => item.method === "tab.move" || item.method === "pane.swap",
-        ),
-      ).toEqual([
-        { host: "beta", method: "tab.move" },
+      expect(calls.filter((item) => item.method === "pane.swap")).toEqual([
         { host: "beta", method: "pane.swap" },
       ]);
       expect(store.get().activeConnectionId).toBe("alpha");
-    });
-  });
-
-  test("a tab reorder on a host Spaces has not observed lets Herdr answer", async () => {
-    await withOwners(async (calls) => {
-      const snapshot = store.get();
-      const beta = (lastRefresh: number) =>
-        __storeTesting.replaceState({
-          ...snapshot,
-          sessionsByConnectionId: {
-            ...snapshot.sessionsByConnectionId,
-            beta: {
-              ...snapshot.sessionsByConnectionId.beta!,
-              tabMoveSupported: false,
-              lastRefresh,
-            },
-          },
-        });
-      const owner = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
-      });
-      // Town reorders desks on any host: an unobserved host is asked.
-      beta(0);
-      await owner.moveTab("same-tab", 0);
-      // A host observed without tab.move is refused locally, as in Spaces.
-      beta(1);
-      await owner.moveTab("same-tab", 0);
-      expect(calls.filter((item) => item.method === "tab.move")).toEqual([
-        { host: "beta", method: "tab.move" },
-      ]);
     });
   });
 
@@ -202,21 +169,37 @@ describe("upstream actions retain their World owner", () => {
 
   test("a pin protects only its owning host's tab and last pane", async () => {
     await withOwners(async (calls) => {
-      setTabPinned("beta", "same-tab", true);
-      const beta = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
+      // World publishes beta's tab pinned; alpha shows the same tab ID.
+      const shown = (connectionId: string) => ({
+        connectionId,
+        snapshot: { workspaces: [], tabs: [{ tab_id: "same-tab" }], panes: [] },
       });
-      const alpha = operationalStore({
-        connectionId: "alpha",
-        runtimeGeneration: 1,
-      });
-      expect(beta.guardTabClose("same-tab")).toBe(false);
-      expect(beta.guardPaneClose("same-pane")).toBe(false);
-      expect(alpha.guardTabClose("same-tab")).toBe(true);
-      await beta.closeTab("same-tab");
-      await beta.closePane("same-pane");
-      expect(calls).toEqual([]);
+      const state = {
+        status: "ready",
+        connections: [shown("alpha"), shown("beta")],
+        pins: { tabs: { "beta:same-tab": { rank: null } }, rooms: [] },
+      } as unknown as WorldRuntimeState;
+      const pinned = spyOn(worldRuntimeStore, "get").mockImplementation(
+        () => state,
+      );
+      try {
+        const beta = operationalStore({
+          connectionId: "beta",
+          runtimeGeneration: 1,
+        });
+        const alpha = operationalStore({
+          connectionId: "alpha",
+          runtimeGeneration: 1,
+        });
+        expect(beta.guardTabClose("same-tab")).toBe(false);
+        expect(beta.guardPaneClose("same-pane")).toBe(false);
+        expect(alpha.guardTabClose("same-tab")).toBe(true);
+        await beta.closeTab("same-tab");
+        await beta.closePane("same-pane");
+        expect(calls).toEqual([]);
+      } finally {
+        pinned.mockRestore();
+      }
     });
   });
 
@@ -234,7 +217,6 @@ describe("upstream actions retain their World owner", () => {
             item.id === "beta" ? { ...item, generation: 2 } : item,
           ),
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
       expect(calls).toEqual([]);
     });
@@ -1239,10 +1221,7 @@ describe("independent qualified operational sessions", () => {
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      for (const pending of [
-        () => owned.renameTab("same-tab", "Synthetic name"),
-        () => owned.closeWorkspace("same-workspace"),
-      ]) {
+      for (const pending of [() => owned.closeWorkspace("same-workspace")]) {
         expect(await pending()).toBeUndefined();
         expect(owned.get().error).toBe("Synthetic workspace command failed");
         expect(store.get().notice).toMatchObject({
@@ -1308,15 +1287,14 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       await owned.openWorktree("same-workspace", "/synthetic/checkout");
-      await owned.renameTab("same-tab", "Synthetic renamed");
       await owned.closeTab("same-tab");
       expect(
         calls
           .filter((call) =>
-            ["worktree.open", "tab.rename", "tab.close"].includes(call.method),
+            ["worktree.open", "tab.close"].includes(call.method),
           )
           .map((call) => call.host),
-      ).toEqual(["beta", "beta", "beta"]);
+      ).toEqual(["beta", "beta"]);
       expect(store.get().activeConnectionId).toBe("alpha");
       const snapshot = store.get();
       __storeTesting.replaceState({
@@ -1329,9 +1307,6 @@ describe("independent qualified operational sessions", () => {
       await expect(
         owned.openWorktree("same-workspace", "/synthetic/checkout"),
       ).rejects.toThrow();
-      await expect(
-        owned.renameTab("same-tab", "Replacement must stay intact"),
-      ).resolves.toBeUndefined();
       await expect(owned.closeTab("same-tab")).resolves.toBeUndefined();
       expect(calls.length).toBe(count);
       expect(store.get().activeConnectionId).toBe("alpha");

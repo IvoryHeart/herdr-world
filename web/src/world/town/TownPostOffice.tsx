@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/popover";
 import { useNow } from "../handoffs";
 import { needsYouAskKey, needsYouItems, openNeedsYou } from "../needsYou";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { useReviewedWork } from "../useReviewedWork";
 import {
   sharedAnswerDeliveries,
@@ -100,8 +101,9 @@ function useWorldCounts(
   const work = useReviewedWork();
   const now = useNow(30_000);
   const outbox = useAnswerDeliveryCounts().checks;
+  const published = useWorldNeedsYou();
   return townPostCounts(
-    needsYouItems(world, asks, (leaf) => work.toReview(leaf, now)),
+    needsYouItems(world, asks, (leaf) => work.toReview(leaf, now), published),
     outbox,
   );
 }

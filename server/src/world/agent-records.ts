@@ -3,8 +3,10 @@ import { reportedSessionId } from "../agent/harness-session-id";
 import type { AgentsPort } from "../storage/agent-store";
 import {
   agentObservationAmbiguous,
+  agentOffers,
   conversationStates,
   deriveAgentState,
+  observedNames,
   resolveAgentObservation,
   type AgentConnectionView,
   type AgentObservation,
@@ -31,9 +33,11 @@ function agentObservation(
   connectionId: string,
   generation: number,
   panes: readonly Row[],
+  tabs?: readonly Row[],
 ): AgentObservation | null {
   const terminals: string[] = [];
   const occupants: AgentOccupant[] = [];
+  const runtimeName = runtimeNames(panes, tabs);
   for (const pane of panes) {
     const terminal = text(pane.terminal_id);
     if (!terminal) return null;
@@ -49,9 +53,30 @@ function agentObservation(
       folder: text(pane.cwd) ?? text(pane.foreground_cwd),
       conversation: id ? `${harness}/${id}` : null,
       source: id ? (text(session!.source) ?? null) : null,
+      runtime_name: runtimeName(pane),
     });
   }
   return { connection_id: connectionId, generation, terminals, occupants };
+}
+
+/**
+ * The runtime's own name for an agent's seat (its rename mirror): a core
+ * terminal's `where` caption tab part, or the Herdr tab's label when that tab
+ * seats no other agent. A listing without tabs names no Herdr seat.
+ */
+export function runtimeNames(panes: readonly Row[], tabs?: readonly Row[]) {
+  const seated = new Map<unknown, number>();
+  for (const pane of panes)
+    if (text(pane.agent))
+      seated.set(pane.tab_id, (seated.get(pane.tab_id) ?? 0) + 1);
+  const labels = new Map(
+    (tabs ?? []).map((tab) => [tab.tab_id, text(tab.label)] as const),
+  );
+  return (pane: Row): string | null => {
+    if (pane.runtime === "herdr-core") return text(pane.where_tab);
+    if (!tabs || seated.get(pane.tab_id) !== 1) return null;
+    return labels.get(pane.tab_id) ?? null;
+  };
 }
 
 type View = AgentConnectionView & { generation: number };
@@ -66,6 +91,7 @@ const identityOf = (observation: AgentObservation) =>
       o.folder,
       o.conversation,
       o.source,
+      o.runtime_name ?? null,
     ]),
   ]);
 
@@ -85,6 +111,14 @@ export function createAgentRecords(deps: {
   isCurrent(connectionId: string, generation: number): boolean;
   publish(): void;
   log(message: string): void;
+  /** A name the runtime changed on its own, for World's history. */
+  renamed?(change: {
+    agent: string;
+    from: string;
+    to: string;
+    connectionId: string;
+    runtime: string;
+  }): void;
 }) {
   const views = new Map<string, View>();
   /**
@@ -113,14 +147,27 @@ export function createAgentRecords(deps: {
       for (let item = next(); item; item = next()) {
         const [id, observation] = item;
         const port = deps.port();
+        const before = port?.list() ?? [];
         if (
           !port ||
           !deps.isCurrent(id, observation.generation) ||
-          !resolveAgentObservation(port.list(), observation).length
+          (!resolveAgentObservation(before, observation).length &&
+            !observedNames(before, observation).length)
         )
           continue;
         try {
           const changed = await port.observe(deps.adapter(id), observation);
+          for (const agent of changed) {
+            const from = before.find((each) => each.id === agent.id)?.name;
+            if (from && agent.name && from.name !== agent.name.name)
+              deps.renamed?.({
+                agent: agent.id,
+                from: from.name,
+                to: agent.name.name,
+                connectionId: id,
+                runtime: deps.adapter(id),
+              });
+          }
           if (changed.length) deps.publish();
         } catch (error) {
           deps.log(`World agents not recorded: ${String(error)}`);
@@ -137,8 +184,14 @@ export function createAgentRecords(deps: {
       connectionId: string,
       generation: number,
       panes: readonly Row[],
+      tabs?: readonly Row[],
     ) {
-      const observation = agentObservation(connectionId, generation, panes);
+      const observation = agentObservation(
+        connectionId,
+        generation,
+        panes,
+        tabs,
+      );
       if (!observation || agentObservationAmbiguous(observation)) {
         // World cannot tell: every agent seated here is unresolved. What it
         // saw before this listing still resolves in order.
@@ -195,6 +248,17 @@ export function createAgentRecords(deps: {
         records.map((agent) => [agent.id, deriveAgentState(agent, current)]),
       );
       const conversations = conversationStates(records, states);
+      // "Same agent as …?" (world-agent-identity 9.1): offered, never merged.
+      const byId = new Map(records.map((agent) => [agent.id, agent]));
+      const offers = new Map<
+        string,
+        { agent_id: string; name: string | null }
+      >();
+      for (const [agent, earlier] of agentOffers(records, states))
+        offers.set(agent, {
+          agent_id: earlier,
+          name: byId.get(earlier)?.name?.name ?? null,
+        });
       const seated = new Map<string, string>();
       for (const agent of records)
         if (agent.seat && states.get(agent.id) !== "ended")
@@ -206,20 +270,43 @@ export function createAgentRecords(deps: {
         typeof row.terminal_id === "string"
           ? seated.get(JSON.stringify([connectionId, row.terminal_id]))
           : undefined;
+      // A live agent's stored name is its row's name and, when it is its
+      // tab's only agent, the tab's (shared/worldNames.ts gives the rest).
+      const stored = new Map<string, string>();
+      for (const agent of records)
+        if (agent.name && states.get(agent.id) === "live")
+          stored.set(agent.id, agent.name.name);
       const attributed = connections.map((connection) => {
         const snapshot = connection.snapshot;
         if (!snapshot) return connection;
-        const attribute = (rows: Row[]) =>
+        const attribute = (rows: Row[], named: boolean) =>
           rows.map((row) => {
             const agent = rowAgent(connection.connection_id, row);
-            return agent ? { ...row, agent_id: agent } : row;
+            if (!agent) return row;
+            const name = named ? stored.get(agent) : undefined;
+            const offer = named ? offers.get(agent) : undefined;
+            return {
+              ...row,
+              agent_id: agent,
+              ...(name !== undefined ? { name } : {}),
+              ...(offer ? { agent_offer: offer } : {}),
+            };
           });
+        const panes = attribute(snapshot.panes, true);
+        const tabNames = storedTabNames(panes, stored);
         return {
           ...connection,
           snapshot: {
             ...snapshot,
-            panes: attribute(snapshot.panes),
-            agents: attribute(snapshot.agents),
+            tabs: tabNames.size
+              ? snapshot.tabs.map((tab) =>
+                  tabNames.has(tab.tab_id)
+                    ? { ...tab, name: tabNames.get(tab.tab_id) }
+                    : tab,
+                )
+              : snapshot.tabs,
+            panes,
+            agents: attribute(snapshot.agents, false),
           },
         };
       });
@@ -237,13 +324,20 @@ export function createAgentRecords(deps: {
           state,
           harness: agent.harness,
           folder: agent.folder,
-          // Until World stores a name, it is the name World publishes on
-          // the seat's row (shared/worldNames.ts).
-          name: state === "live" && pane ? (text(pane.name) ?? null) : null,
+          // A stored name; until World stores one, the name World publishes
+          // on the seat's row (shared/worldNames.ts).
+          name:
+            agent.name?.name ??
+            (state === "live" && pane ? (text(pane.name) ?? null) : null),
+          // The runtime still shows another name: its write did not land.
+          ...(agent.name && agent.name.mirror !== agent.name.name
+            ? { runtime_name: agent.name.mirror }
+            : {}),
           conversation: {
             state: conversations.get(agent.id) ?? "unknown",
             item: agent.conversation,
           },
+          ...(offers.has(agent.id) ? { offer: offers.get(agent.id)! } : {}),
           seat: agent.seat
             ? {
                 connection_id: agent.seat.connection_id,
@@ -264,4 +358,25 @@ export function createAgentRecords(deps: {
       return { agents, connections: attributed };
     },
   };
+}
+
+/** Tabs whose only agent has a stored name take that name. */
+function storedTabNames(
+  panes: readonly Row[],
+  stored: ReadonlyMap<string, string>,
+) {
+  const seated = new Map<unknown, Row[]>();
+  for (const pane of panes)
+    if (text(pane.agent)) {
+      const tab = seated.get(pane.tab_id);
+      if (tab) tab.push(pane);
+      else seated.set(pane.tab_id, [pane]);
+    }
+  const names = new Map<unknown, string>();
+  for (const [tab, rows] of seated) {
+    const agent = rows.length === 1 ? text(rows[0]!.agent_id) : null;
+    const name = agent ? stored.get(agent) : undefined;
+    if (name !== undefined) names.set(tab, name);
+  }
+  return names;
 }

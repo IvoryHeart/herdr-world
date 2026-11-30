@@ -136,7 +136,6 @@ import {
   paneCloseBlockReason,
 } from "./tabPins";
 import { clearTerminalComposerDrafts } from "./terminalComposer";
-import { moveTabInList } from "./tabReorder";
 import {
   type Pane,
   type GitDiffEntry,
@@ -1270,7 +1269,12 @@ export const store = {
   createQualifiedTab(
     target: QualifiedRuntimeTarget,
     workspaceId: string,
-    options: { numberedLabel?: boolean; sourcePaneId?: string } = {},
+    options: {
+      numberedLabel?: boolean;
+      sourcePaneId?: string;
+      /** The new tab's name, given at creation (no rename follows). */
+      label?: string;
+    } = {},
   ) {
     const navigation = connectionSnapshot(
       state,
@@ -1298,6 +1302,7 @@ export const store = {
           result = await lease.client.call("tab.create", {
             workspace_id: workspaceId,
             focus: !prepared.browserLocal,
+            ...(options.label ? { label: options.label } : {}),
             ...(prepared.browserLocal
               ? {
                   browser_source: prepared.source,
@@ -1371,46 +1376,6 @@ export const store = {
       );
       return result;
     });
-  },
-
-  renameTab(tabId: string, label: string) {
-    return action((lease) =>
-      lease.client.call("tab.rename", { tab_id: tabId, label }),
-    );
-  },
-
-  /** Move a tab within its workspace (Herdr tab.move insert-before index). */
-  moveTab(tabId: string, insertIndex: number, client?: ConnectionClient) {
-    return action(
-      async (lease) => {
-        if (!leaseIsCurrent(lease))
-          throw new Error("Tab move owner is no longer available");
-        const snapshot = leaseSnapshot(lease);
-        // A host Spaces has not observed yet (Town reorders any host's desks)
-        // has no recorded support: Herdr answers for itself.
-        if (snapshot.lastRefresh > 0 && !snapshot.tabMoveSupported)
-          throw new Error(
-            "This Herdr connection does not support tab reordering.",
-          );
-        // Settle the strip in its new order before Herdr's list comes back.
-        const previousTabs = snapshot.tabs;
-        if (previousTabs.some((tab) => tab.tab_id === tabId))
-          setForConnection(lease, {
-            tabs: moveTabInList(previousTabs, tabId, insertIndex),
-          });
-        try {
-          return await lease.client.call("tab.move", {
-            tab_id: tabId,
-            insert_index: insertIndex,
-          });
-        } catch (error) {
-          if (leaseSnapshot(lease).tabs !== previousTabs)
-            void refreshNow(lease);
-          throw error;
-        }
-      },
-      { refresh: "immediate", client },
-    );
   },
 
   focusWorkspace(
@@ -1696,17 +1661,6 @@ export const store = {
   closeQualifiedWorkspace(target: QualifiedRuntimeTarget, workspaceId: string) {
     return qualifiedAction(target, (lease) =>
       lease.client.call("workspace.close", { workspace_id: workspaceId }),
-    );
-  },
-
-  moveWorkspace(workspaceId: string, insertIndex: number) {
-    return action(
-      (lease) =>
-        lease.client.call("workspace.move", {
-          workspace_id: workspaceId,
-          insert_index: insertIndex,
-        }),
-      { refresh: "immediate" },
     );
   },
 

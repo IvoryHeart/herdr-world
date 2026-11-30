@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { HerdrOfficeProjection } from "../../herdrOfficeProjection";
 import { terminalColorKey, type TerminalColors } from "../../terminalColor";
-import type { DeskPins } from "../../useDeskPins";
+import type { DeskPins } from "../../deskPins";
 import { townShapeFor, type TownLayout } from "../townLayout";
 import { townDeskColorTarget, type TownModel } from "../townModel";
 import { townRandom } from "../townSprites";
@@ -80,7 +80,7 @@ function derive(
     projection: variant.projection,
     terminalColors: variant.colors,
     deskPins: variant.pins,
-    relations: { relations: [], places: new Map() },
+    relations: { relations: [], places: new Map(), teams: [] },
     sources: {
       observedAt: 0,
       refreshing: false,

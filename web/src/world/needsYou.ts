@@ -1,6 +1,7 @@
 import { worldLocalStorage } from "../browserStorage";
 import { askLeaves } from "./worldAskTargets";
 import { askerName, type WorldAsk } from "./worldAsks";
+import { blockedLeaves, type WorldNeedsYou } from "./worldNeedsYou";
 import {
   isLiveNode,
   type WorldLeafObject,
@@ -8,10 +9,11 @@ import {
 } from "./worldObject";
 
 /**
- * What waits on the owner, as one conversation: questions agents asked
- * (`herdr-world ask`, oldest first), agents blocked on their own question
- * (oldest first), then finished work not reviewed yet (newest first):
- * done agents and idle ones whose turn ended recently, as Desk's review lane.
+ * What waits on the owner, as one conversation: World's published "needs
+ * you" set (`needs_you`: questions agents asked, oldest first, then agents
+ * blocked on their own question, oldest first), then finished work not
+ * reviewed yet (newest first): done agents and idle ones whose turn ended
+ * recently, as Desk's review lane.
  */
 export type NeedsYouItem =
   | { kind: "asks"; key: string; ask: WorldAsk; leaf: WorldLeafObject | null }
@@ -30,37 +32,40 @@ export function needsYouItems(
   world: Pick<WorldObject, "leaves" | "nodeById">,
   asks: readonly WorldAsk[],
   toReview: (leaf: WorldLeafObject) => boolean,
+  published: WorldNeedsYou,
 ): NeedsYouItem[] {
-  const askedBy = askLeaves(asks, world);
+  const askedBy = askLeaves(asks, world, published);
   const leafOf = (id: string | undefined) => {
     const node = id ? world.nodeById.get(id) : undefined;
     return node && node.kind !== "host" && node.kind !== "space" ? node : null;
   };
+  const askById = new Map(asks.map((ask) => [ask.id, ask]));
+  const blocked = blockedLeaves(published, world);
   const live = world.leaves.filter(
     (leaf) => leaf.kind === "agent" && isLiveNode(leaf),
   );
   const at = (leaf: WorldLeafObject) => leaf.lastActivityAt ?? 0;
   return [
-    ...[...asks]
-      .sort((left, right) => left.at - right.at)
-      .map(
-        (ask): NeedsYouItem => ({
-          kind: "asks",
-          key: needsYouAskKey(ask.id),
-          ask,
-          leaf: leafOf(askedBy.get(ask.id)),
-        }),
-      ),
-    ...live
-      .filter((leaf) => leaf.status === "blocked")
-      .sort((left, right) => at(left) - at(right))
-      .map(
-        (leaf): NeedsYouItem => ({
-          kind: "needs",
-          key: needsYouLeafKey(leaf.id),
-          leaf,
-        }),
-      ),
+    ...published.entries.flatMap((entry): NeedsYouItem[] => {
+      const ask = entry.kind === "ask" ? askById.get(entry.askId) : undefined;
+      return ask
+        ? [
+            {
+              kind: "asks",
+              key: needsYouAskKey(ask.id),
+              ask,
+              leaf: leafOf(askedBy.get(ask.id)),
+            },
+          ]
+        : [];
+    }),
+    ...blocked.map(
+      (leaf): NeedsYouItem => ({
+        kind: "needs",
+        key: needsYouLeafKey(leaf.id),
+        leaf,
+      }),
+    ),
     ...live
       .filter((leaf) => leaf.status !== "blocked" && toReview(leaf))
       .sort((left, right) => at(right) - at(left))

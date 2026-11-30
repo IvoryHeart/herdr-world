@@ -7,7 +7,7 @@
 - Actions New workspace/tab/agent, Town room +, Board New tab/note launcher and Spaces reach creation.
 - Shared tab-strip, mobile creation and Inspector shortcuts use the same preparation/completion path.
 - Settings, Actions, launcher and Board reach profile editing and harness readiness/login guidance.
-- TUI uses bounded native starts and first-prompt delivery; core uses its own launch admission.
+- Every view starts an agent with `world.launch`; TUI uses bounded native starts and first-prompt delivery, core its own launch admission.
 
 **Code:**
 
@@ -20,6 +20,7 @@
 - `web/src/world/agentProfiles.ts`
 - `web/src/world/ProfileEditor.tsx`
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
+- `server/src/rpc/world-launch.ts` (`world.launch`: the one agent launch route; runs the core launch or the Herdr launcher on the room's own connection and records history)
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
@@ -30,6 +31,7 @@
 - `web/src/world/useWorldCreatedTerminal.test.ts`, `web/src/world/createdTerminalAdmission.test.ts`
 - `web/src/worldCreation.test.ts`
 - `shared/agentProfile.test.ts`
+- `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
 

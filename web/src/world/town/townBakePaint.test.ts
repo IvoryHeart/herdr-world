@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { terminalColorKey, type TerminalColors } from "../terminalColor";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import {
   layoutTown,
   townShapeFor,
@@ -211,7 +211,7 @@ test("baking only the dirty buildings paints the town as a full bake does", () =
       projection,
       terminalColors: colors[color]!,
       deskPins: pins[pin]!,
-      relations: { relations: [], places: new Map() },
+      relations: { relations: [], places: new Map(), teams: [] },
       sources: {
         observedAt: 0,
         refreshing: false,

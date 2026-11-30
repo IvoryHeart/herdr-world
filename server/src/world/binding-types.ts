@@ -1,5 +1,11 @@
 /** Durable identity. Runtime/transport fences deliberately live outside this record. */
-export type BindingKind = "pane" | "tab" | "workspace" | "terminal" | "session";
+export type BindingKind =
+  | "pane"
+  | "tab"
+  | "workspace"
+  | "terminal"
+  | "session"
+  | "host";
 export type BindingPolicy =
   | "board-string"
   | "appearance"
@@ -8,7 +14,8 @@ export type BindingPolicy =
   | "interest"
   | "desk"
   | "watchlist"
-  | "seat";
+  | "seat"
+  | "place";
 export type BindingIdentity = {
   adapter: string;
   instance: string;
@@ -120,6 +127,18 @@ export const bindingPolicies = {
     close: true,
     notFound: false,
     listingAbsence: true,
+    lifetime: "clear",
+  },
+  /**
+   * A host, room or tab place (world-agent-identity task 7.2). A host's never
+   * ends; a room or tab ends when its runtime closes it, never by a listing
+   * gap alone. It holds no terminal when its place has none (a host).
+   */
+  place: {
+    listingMove: false,
+    close: true,
+    notFound: false,
+    listingAbsence: false,
     lifetime: "clear",
   },
   interest: {

@@ -1,5 +1,6 @@
 import { AGENT_NAME, type AgentLook, parseLook } from "./agentProfile";
 import { TERMINAL_COLOR_NAMES, type TerminalColorName } from "./terminalColor";
+import type { ResidentShownLook } from "./worldAppearance";
 
 /**
  * Apartments: where finished agents live. When an agent's terminal ends, or
@@ -136,6 +137,11 @@ export type ApartmentResident = {
    * it. The Apartments window then shows the nearest look it has.
    */
   appearance: ApartmentAppearance | null;
+  /**
+   * The look the Apartments window shows, as World resolved it when it
+   * listed the residents (residentShownLook, shared/worldAppearance.ts).
+   */
+  shown_look?: ResidentShownLook;
   /**
    * The agent IDs `world.usage.analytics` counted it under while it ran
    * (group `agent`), newest last; a new harness session in the same terminal

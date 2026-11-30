@@ -11,9 +11,8 @@ import { projectWorldOffice } from "../herdrOfficeProjection";
 import { officeSpaceForRoom } from "../officeRoomActions";
 import { officeReadModel } from "../officeReadModel";
 import { createTownBuildings, townBuildingOf } from "./townBuildings";
-import type { BoardDocumentStore, BoardOp } from "../board/boardDocument";
-import { anchoredDeskPins, setDeskPinned, type DeskPins } from "../useDeskPins";
-import { terminalColorKey } from "../terminalColor";
+import { deskPinsOf } from "../deskPins";
+import { publishedPins } from "../../../../shared/worldPins";
 import { hostColorKey } from "../terminalColor";
 import { layoutTown } from "./townLayout";
 import { townModelFromProjection, townRoomSpots } from "./townModel";
@@ -422,10 +421,22 @@ test("a takeover of a socket keeps its pinned desks at their seats", () => {
     ]);
   const pin = "tui-profile:w1:t1";
   const anchors = endpointAnchors(published("machine", []));
-  // Every view of the socket reads the writable profile's pins.
-  const deskPins = anchoredDeskPins(
-    { [pin]: { cell: null, rank: 0 } } as DeskPins,
-    anchors,
+  // World publishes the pin saved under the endpoint's anchor (the
+  // writable profile) under every view's key of the socket.
+  const view = (connection_id: string) => ({
+    connection_id,
+    snapshot: {
+      workspaces: [{ workspace_id: "w1" }],
+      tabs: tabs.map((_, n) => ({ tab_id: `w1:t${n + 1}` })),
+      panes: [],
+    },
+  });
+  const deskPins = deskPinsOf(
+    publishedPins(
+      [view("tui-default"), view("tui-profile")],
+      { [pin]: { rank: 0 } },
+      anchors,
+    ),
   );
   const pinned = (down: string | null) => {
     const town = createTownBuildings()(
@@ -462,66 +473,10 @@ test("a takeover of a socket keeps its pinned desks at their seats", () => {
   expect(takenOver.pins).toEqual(steady.pins);
   expect(takenOver.seats).toEqual([pin]);
   expect(takenOver.actsOn).toBe("tui-default");
-  // Without another view, the pins are as saved.
-  expect(anchoredDeskPins(deskPins, new Map())).toBe(deskPins);
-});
-
-test("during a takeover, pin controls on the live view pin and unpin the desk Town shows", async () => {
-  // A desk pin saved in World's service, as board-store.ts applies the ops.
-  let saved: Record<string, { cell: null }> = {};
-  const patches: BoardOp[][] = [];
-  const store = {
-    get: () => ({ document: { layout: { desk_pins: saved } } }),
-    patch: async (ops: BoardOp[]) => {
-      patches.push(ops);
-      saved = { ...saved };
-      for (const op of ops)
-        if (op.op === "desk.pin") saved[op.key] = { cell: null };
-        else if (op.op === "desk.unpin") delete saved[op.key];
-      return null;
-    },
-  } as unknown as BoardDocumentStore;
-  const anchors = endpointAnchors(published("machine", []));
-  // The agent window or phone terminal of the live default connection.
-  const live = {
-    connectionId: "tui-default",
-    workspaceId: "w1",
-    tabId: "w1:t1",
-    workspaceIds: new Set(["w1"]),
-  };
-  const town = createTownBuildings()(
-    projectWorldOffice(
-      fixtureWorld([
-        fixtureHost("tui-default", [
-          { label: "Web", tabs: [{ label: "Build", panes: [["idle"]] }] },
-        ]),
-        fixtureHost(
-          "tui-profile",
-          [{ label: "Web", tabs: [{ label: "Build", panes: [["idle"]] }] }],
-          { stale: true },
-        ),
-      ]),
-      0,
+  // Without another view, the pin is published under its own key only.
+  expect(
+    Object.keys(
+      publishedPins([view("tui-profile")], { [pin]: { rank: 0 } }).tabs,
     ),
-    published("machine", ["tui-profile"]),
-  );
-  const shown = () => {
-    const pins = anchoredDeskPins(saved as DeskPins, anchors);
-    return {
-      control: Boolean(pins[terminalColorKey(live)]),
-      town: [...townModelFromProjection(town, {}, pins).deskPins.values()].map(
-        (each) => each.key,
-      ),
-    };
-  };
-  await setDeskPinned(live, true, store, new Map(), anchors);
-  expect(patches).toEqual([
-    [{ op: "desk.pin", key: "tui-profile:w1:t1", cell: null }],
-  ]);
-  expect(shown()).toEqual({ control: true, town: ["tui-profile:w1:t1"] });
-  // An older pin saved under the live view itself goes with the unpin too.
-  saved = { ...saved, "tui-default:w1:t1": { cell: null } };
-  await setDeskPinned(live, false, store, new Map(), anchors);
-  expect(saved).toEqual({});
-  expect(shown()).toEqual({ control: false, town: [] });
+  ).toEqual([pin]);
 });

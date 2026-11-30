@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import {
   spacesCoreChoice,
   spacesCoreStrip,

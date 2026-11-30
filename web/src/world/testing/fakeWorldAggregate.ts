@@ -2,6 +2,7 @@ import { spyOn } from "bun:test";
 import type { ConnectionAgentSessions } from "../../useAllServerAgentSessions";
 import { type WorldRuntimeState, worldRuntimeStore } from "../runtimeStore";
 import { publishedNames } from "./publishedNames";
+import type { WorldPins } from "../../../../shared/worldPins";
 
 const zero = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 
@@ -12,11 +13,17 @@ const zero = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
  * named as the service names them (publishedNames).
  */
 export function fakeWorldAggregate(
-  read: () => { sessions: ConnectionAgentSessions[]; error?: string | null },
+  read: () => {
+    sessions: ConnectionAgentSessions[];
+    error?: string | null;
+    /** The pins World publishes. */
+    pins?: WorldPins;
+  },
 ) {
   const state = (): WorldRuntimeState => {
-    const { sessions, error = null } = read();
+    const { sessions, error = null, pins } = read();
     return {
+      ...(pins ? { pins } : {}),
       status: error ? "error" : "ready",
       revision: 1,
       observedAt: 0,

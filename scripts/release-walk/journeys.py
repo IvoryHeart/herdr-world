@@ -150,11 +150,9 @@ def launch(world, fixture, connection, runtime, kind, workspace, quick=False):
     params = dict(workspace_id=workspace, kind=kind, label='Walk ' + kind + ' ' + marker[:6], text='')
     if value:
         params['profile_id'] = value['id']
-    if runtime == 'herdr-core':
-        params.update(connection_id=connection['connection_id'], connection_generation=connection['generation'])
-        result = world.rpc('world.core.launch', params)
-    else:
-        result = world.rpc('launcher.start', params, connection)
+    # One World launch route for both runtimes, as the browser uses.
+    params.update(connection_id=connection['connection_id'], connection_generation=connection['generation'])
+    result = world.rpc('world.launch', params)
     world.last_launch = result
     _, invocation = fixture.telemetry.wait(lambda item: item['event'] == 'invoked' and item['kind'] == kind,
                                           start, timeout=15, reason='agent never started')

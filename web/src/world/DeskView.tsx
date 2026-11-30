@@ -11,7 +11,7 @@ import {
   where,
 } from "./deskAgentLabels";
 import { useWorldAsks, type WorldAsk } from "./worldAsks";
-import { asksForWorld } from "./worldAskTargets";
+import { useAsksForWorld } from "./worldAskTargets";
 import { WorldAskMark } from "./WorldAskMark";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bridge } from "../api";
@@ -45,7 +45,7 @@ import type { DeskRevealResult } from "./deskReveal";
 import { DeskOtherHosts } from "./DeskOtherHosts";
 import { deskHostLabel } from "./deskOtherHostsModel";
 import { useHostGroupOf } from "./useHostGroups";
-import { leafPinnedBy, useDeskPins } from "./useDeskPins";
+import { useLeafPinned } from "./useDeskPins";
 import { useGreetingAnchor } from "./townMasterGreeting";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import { useFoldingSearch, usePhoneViewport } from "./useFoldingSearch";
@@ -205,11 +205,7 @@ export function DeskView(props: {
       bridge.connection(leaf.connectionId, leaf.generation),
     [],
   );
-  const deskPins = useDeskPins();
-  const pinned = useMemo(
-    () => leafPinnedBy(deskPins, props.world.spaces),
-    [deskPins, props.world.spaces],
-  );
+  const pinned = useLeafPinned(props.world.spaces);
   return <DeskBoard {...props} client={client} pinned={pinned} />;
 }
 
@@ -244,7 +240,7 @@ export function DeskBoard({
   const groupOf = useHostGroupOf();
   const now = useNow(10_000);
   const asks = useWorldAsks();
-  const asking = useMemo(() => asksForWorld(asks, world), [asks, world]);
+  const asking = useAsksForWorld(asks, world);
   const agents = useMemo(() => deskAgents(world, asking), [world, asking]);
   const {
     handled,

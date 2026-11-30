@@ -23,6 +23,7 @@ export function projectAgent(
   return {
     key: leaf.id,
     nodeId: leaf.id,
+    ...(leaf.pane.agent_id ? { agentId: leaf.pane.agent_id } : {}),
     currentPaneRef: target(leaf, "pane", leaf.nativeId),
     currentTerminalRef: target(leaf, "terminal", leaf.terminalId),
     currentTabRef: target(leaf, "tab", leaf.tabId),

@@ -9,7 +9,7 @@ import type {
   HerdrOfficeProjection,
   OfficeRoom,
 } from "../herdrOfficeProjection";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import { townPinnedOrder } from "./townLayout";
 import { townDeskPinKey } from "./townModel";
 

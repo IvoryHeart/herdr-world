@@ -2,10 +2,14 @@ import { planBoardPatch } from "./board-plan";
 import {
   closedRelations,
   observedSpawnClaims,
+  relationsOf,
   spawnClaimsToRecord,
   SPAWNED_BY_TOKEN,
   SPAWNED_BY_TERMINAL_TOKEN,
+  type Relation,
   type RelationObservation,
+  type RelationsDocument,
+  type SpawnClaim,
 } from "../../../shared/relations";
 import type { BoardDocument, BoardOp, BoardStorePort } from "./board-store";
 import type { WorldSnapshotResult } from "./snapshot";
@@ -20,9 +24,9 @@ import type { WorldSnapshotResult } from "./snapshot";
  * is never recorded or pruned.
  */
 
-export function relationObservations(
-  result: WorldSnapshotResult,
-): RelationObservation[] {
+export function relationObservations(result: {
+  connections: Readonly<WorldSnapshotResult["connections"]>;
+}): RelationObservation[] {
   return result.connections.map((connection) => ({
     connection_id: connection.connection_id,
     generation: connection.generation,
@@ -47,6 +51,20 @@ export function relationObservations(
         : [],
     ),
   }));
+}
+
+/**
+ * The relations World publishes in each `world.snapshot` (world-one-object
+ * task 8.1): the Board's saved claims and groups, and the spawn tokens the
+ * listed hosts show. Nothing saved, nothing to publish: a large snapshot
+ * costs nothing here.
+ */
+export function publishedRelations(
+  document: RelationsDocument,
+  connections: Readonly<WorldSnapshotResult["connections"]>,
+): Relation[] {
+  if (!document.spawns.length && !document.groups.length) return [];
+  return relationsOf(document, relationObservations({ connections }));
 }
 
 /** Unrelated native token values are not inputs to relationship reconciliation. */
@@ -86,6 +104,28 @@ function spawnObservationOps(
       : []),
     ...(claims.length ? [{ op: "spawn.record" as const, claims }] : []),
   ];
+}
+
+/**
+ * The launch command's own record (world-one-object 11.1): World started
+ * `claim.child` for `claim.parent` and stamped it, so the claim is kept at
+ * once, before any read sees the stamp. A later observation of the same
+ * stamp records nothing new.
+ */
+export async function recordLaunchSpawn(
+  store: Pick<BoardStorePort, "patch">,
+  claim: SpawnClaim,
+  publish: (revision: number) => void,
+): Promise<void> {
+  let changed = false;
+  const document = await store.patch(
+    planBoardPatch([claim], (current) => {
+      const claims = spawnClaimsToRecord(current.relations.spawns, [claim]);
+      changed = claims.length > 0;
+      return changed ? [{ op: "spawn.record", claims }] : null;
+    }),
+  );
+  if (changed) publish(document.revision);
 }
 
 /**

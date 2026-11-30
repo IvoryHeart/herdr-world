@@ -1,38 +1,115 @@
+import { publishedStatus } from "../../../shared/agentStatus";
+import { cardKey, tabCardKey } from "../../../shared/terminalColor";
+import {
+  AGENT_ORDER_SETTING_KEY,
+  agentOrderOf,
+  parseAgentOrderSetting,
+} from "../../../shared/worldAgentOrder";
+import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
  * holds; and the hosts (machines) World published, the ones every view
- * lists, with how many Town buildings "Group runtimes" draws.
+ * lists, with how many Town buildings "Group runtimes" draws. A pane World
+ * says needs you is marked, and World's count of what needs you is shown.
+ * A room or tab World publishes pinned is marked (shared/worldPins.ts), and
+ * a connection's manual agent order is the one Spaces shows
+ * (shared/worldAgentOrder.ts). An agent shows the profile it was launched
+ * from and whether it is the Town master, as World published them
+ * (shared/worldProfiles.ts). An agent shows its conversation with its source
+ * or reason (world-agent-identity 2.3), and the earlier agent World offers
+ * it as ("Same agent as …?", 9.1).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
-  const connections = snapshot.connections.map((connection) => ({
-    connection_id: connection.connection_id,
-    connection_generation: connection.generation,
-    label: connection.label,
-    generation: connection.generation,
-    current: connection.actionable && !connection.stale,
-    workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
-      workspace_id: ws.workspace_id,
-      label: ws.label,
-      tabs: (connection.snapshot?.tabs ?? [])
-        .filter((tab) => tab.workspace_id === ws.workspace_id)
-        .map((tab) => ({
-          tab_id: tab.tab_id,
-          label: tab.label,
-          // World's one name for each desk and pane (shared/worldNames.ts).
-          name: tab.name,
-          panes: (connection.snapshot?.panes ?? [])
-            .filter((pane) => pane.tab_id === tab.tab_id)
-            .map((pane) => ({
-              pane_id: pane.pane_id,
-              name: pane.name,
-              ...(pane.agent ? { agent: pane.agent } : {}),
-              status: pane.agent_status,
-            })),
-        })),
-    })),
-  }));
+  // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
+  const needed = new Set(
+    (snapshot.needs_you?.entries ?? []).flatMap((entry) =>
+      entry.connection_id && entry.pane_id
+        ? [JSON.stringify([entry.connection_id, entry.pane_id])]
+        : [],
+    ),
+  );
+  const pins = snapshot.pins;
+  const profiles = snapshot.profiles;
+  const agents = new Map(
+    (snapshot.agents ?? []).map((agent) => [agent.agent_id, agent]),
+  );
+  const agentOrder = parseAgentOrderSetting(
+    snapshot.ui_settings?.ui?.[AGENT_ORDER_SETTING_KEY],
+  );
+  const connections = snapshot.connections.map((connection) => {
+    const id = connection.connection_id;
+    const workspaceIds = new Set(
+      (connection.snapshot?.workspaces ?? []).map((ws) =>
+        String(ws.workspace_id),
+      ),
+    );
+    return {
+      connection_id: connection.connection_id,
+      connection_generation: connection.generation,
+      label: connection.label,
+      generation: connection.generation,
+      current: connection.actionable && !connection.stale,
+      ...(agentOrderOf(agentOrder, id).length
+        ? { agent_order: agentOrderOf(agentOrder, id) }
+        : {}),
+      workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
+        workspace_id: ws.workspace_id,
+        label: ws.label,
+        ...(pins?.rooms.includes(cardKey(id, String(ws.workspace_id)))
+          ? { pinned: true }
+          : {}),
+        tabs: (connection.snapshot?.tabs ?? [])
+          .filter((tab) => tab.workspace_id === ws.workspace_id)
+          .map((tab) => ({
+            tab_id: tab.tab_id,
+            label: tab.label,
+            // World's one name and status for each desk and pane
+            // (shared/worldNames.ts, shared/agentStatus.ts).
+            name: tab.name,
+            ...(pins?.tabs[tabCardKey(id, String(tab.tab_id), workspaceIds)]
+              ? { pinned: true }
+              : {}),
+            panes: (connection.snapshot?.panes ?? [])
+              .filter((pane) => pane.tab_id === tab.tab_id)
+              .map((pane) => ({
+                pane_id: pane.pane_id,
+                // World's agent seated here (world-agent-identity 8.3).
+                ...(typeof pane.agent_id === "string"
+                  ? {
+                      agent_id: pane.agent_id,
+                      ...(agents.has(pane.agent_id)
+                        ? {
+                            conversation: agents.get(pane.agent_id)!
+                              .conversation,
+                          }
+                        : {}),
+                      ...(agents.get(pane.agent_id)?.offer
+                        ? { offer: agents.get(pane.agent_id)!.offer }
+                        : {}),
+                    }
+                  : {}),
+                name: pane.name,
+                ...(pane.agent ? { agent: pane.agent } : {}),
+                ...profileFields(
+                  profiles,
+                  id,
+                  typeof pane.terminal_id === "string"
+                    ? pane.terminal_id
+                    : undefined,
+                ),
+                status: publishedStatus(pane.status, connection.stale),
+                ...(needed.has(
+                  JSON.stringify([connection.connection_id, pane.pane_id]),
+                )
+                  ? { needs_you: true }
+                  : {}),
+              })),
+          })),
+      })),
+    };
+  });
   // The hosts (machines) every view lists, as World published them, each
   // runtime with the Town building "Group runtimes" draws it in.
   const grouping = snapshot.host_grouping;
@@ -54,6 +131,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   }));
   return snapshot.hosts || grouping
     ? {
+        ...(snapshot.needs_you ? { needs_you: snapshot.needs_you.count } : {}),
         ...(grouping
           ? {
               grouping: grouping.grouping,
@@ -74,4 +152,19 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         connections,
       }
     : connections;
+}
+
+/** The launch profile and Town master role World published for a pane. */
+function profileFields(
+  profiles: WorldSnapshotResult["profiles"],
+  connectionId: string,
+  terminalId: string | undefined,
+) {
+  const profile = profileOf(profiles, connectionId, terminalId);
+  return {
+    ...(profile ? { profile: profile.name ?? profile.profile_id } : {}),
+    ...(isTownMaster(profiles, connectionId, terminalId)
+      ? { town_master: true }
+      : {}),
+  };
 }

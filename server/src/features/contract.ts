@@ -20,13 +20,6 @@ export type FeatureKernel = Readonly<
     desk: ReturnType<typeof import("./desk/service").createDesk>;
     send: RpcServices["safeSend"];
     deskMarks(): Pick<RpcServices, "persistentMarks">;
-    appearanceRpc: Pick<
-      RpcServices,
-      | "board"
-      | "publishBoardChanged"
-      | "publishWorldInvalidation"
-      | "coreControl"
-    >;
     createAppearance: typeof import("./appearance/service").createProfileServices;
     createIntegrations: typeof import("./integrations/service").createIntegrations;
     createUsage: typeof import("../service/usage-analytics").composeWorldUsage;
@@ -96,12 +89,6 @@ export function featureKernel(
     desk,
     send: rpc.safeSend,
     deskMarks: () => ({ persistentMarks: rpc.persistentMarks }),
-    appearanceRpc: {
-      coreControl: rpc.coreControl,
-      board: rpc.board,
-      publishBoardChanged: rpc.publishBoardChanged,
-      publishWorldInvalidation: rpc.publishWorldInvalidation,
-    },
     createUsage,
     createApartments,
     createArtefactShelf,

@@ -4,11 +4,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { bridge } from "../api";
 import { BoardPeek } from "./board/BoardPeek";
-import type {
-  BoardDocumentStore,
-  BoardOp,
-  DeskPin,
-} from "./board/boardDocument";
+import type { DeskPin } from "./board/boardDocument";
 import { CORE_LOOK_DWELL_MS } from "./coreSeen";
 import { WorldDeskStore } from "./deskStateStore";
 import { projectAgent } from "./officeAgent";
@@ -57,7 +53,8 @@ Object.assign(bridge, {
   call: async (method: string, params: Record<string, unknown>) => {
     // World's runtime store (the peeks' pins read it) observes the fixture.
     if (method === "world.snapshot") return (await fetch("/snapshot")).json();
-    if (!method.startsWith("world.core.")) return null;
+    if (method !== "world.command" && !method.startsWith("world.core."))
+      return null;
     sent.push({ method, params });
     const reply = await post("/rpc", { method, params });
     if (reply.error) {
@@ -100,34 +97,13 @@ async function scout(
   throw new Error(`scout never became ${what}`);
 }
 
-/**
- * World's saved desk pins (the service's board document), applying the desk
- * operations as the service does, and the desk pins Town is given.
- */
-const saved: { desk_pins: Record<string, DeskPin> } = { desk_pins: {} };
-const boardListeners = new Set<() => void>();
-const boardStore = {
-  start: () => {},
-  stop: () => {},
-  subscribe: (listener: () => void) => {
-    boardListeners.add(listener);
-    return () => boardListeners.delete(listener);
-  },
-  get: () => ({ document: { layout: saved }, error: null }),
-  patch: async (ops: BoardOp[]) => {
-    const pins = { ...saved.desk_pins };
-    for (const op of ops)
-      if (op.op === "desk.pin") pins[op.key] = { cell: op.cell };
-      else if (op.op === "desk.unpin") delete pins[op.key];
-    saved.desk_pins = pins;
-    for (const listener of boardListeners) listener();
-    return null;
-  },
-} as unknown as BoardDocumentStore;
+/** World's own saved pins (its Board document's `desk_pins`). */
+const savedPins = async (): Promise<Record<string, DeskPin>> =>
+  (await fetch("/desk-pins")).json();
 let townPins: Readonly<Record<string, DeskPin>> = {};
 /** Town reads its desk pins alone: a core desk's pin is its label. */
 function TownDeskPins() {
-  townPins = useDeskPins(boardStore);
+  townPins = useDeskPins();
   return null;
 }
 const coreDesk = () =>
@@ -271,13 +247,21 @@ async function run() {
     [...document.querySelectorAll('[aria-label="Unpin"]')].length === 2,
     "both peeks show the pin",
   );
+  // One pin command through World for the agent's tab.
   const pinWrites = () =>
-    sent.filter((c) => c.method === "world.core.favourite");
+    sent.filter(
+      (c) => c.method === "world.command" && c.params.field === "pinned",
+    );
   check(
     pinWrites().length === 1 &&
-      pinWrites()[0]!.params.favourite === true &&
-      pinWrites()[0]!.params.terminal === leaf.pane.pane_id,
-    `one pin write: ${JSON.stringify(pinWrites())}`,
+      pinWrites()[0]!.params.value === "true" &&
+      (pinWrites()[0]!.params.entity as { tab_id?: string }).tab_id ===
+        leaf.tabId,
+    `one pin command: ${JSON.stringify(pinWrites())}`,
+  );
+  check(
+    !sent.some((c) => c.method === "world.core.favourite"),
+    "no write around World",
   );
 
   // Town's desk wears the pin (it goes first in its room); World saves
@@ -285,8 +269,8 @@ async function run() {
   check(coreDesk().length === 1, `Town's desk is pinned: ${coreDesk()}`);
   const desk = coreDesk()[0]!;
   check(
-    !saved.desk_pins[desk],
-    `World saves no desk pin for a core desk: ${JSON.stringify(saved)}`,
+    !(await savedPins())[desk],
+    `World saves no desk pin for a core desk: ${JSON.stringify(await savedPins())}`,
   );
 
   // 6. Unpin from Board's peek clears it for every client; a pin made in the
@@ -296,8 +280,8 @@ async function run() {
   show(leaf);
   await advanceTime(50);
   check(
-    pinWrites().length === 2 && pinWrites()[1]!.params.favourite === false,
-    `one unpin write: ${JSON.stringify(pinWrites())}`,
+    pinWrites().length === 2 && pinWrites()[1]!.params.value === "false",
+    `one unpin command: ${JSON.stringify(pinWrites())}`,
   );
   check(
     [...document.querySelectorAll('[aria-label="Pin"]')].length === 2,
@@ -305,8 +289,8 @@ async function run() {
   );
   await advanceTime(50);
   check(
-    coreDesk().length === 0 && !saved.desk_pins[desk],
-    `Town's desk is unpinned: ${JSON.stringify(saved)}`,
+    coreDesk().length === 0 && !(await savedPins())[desk],
+    `Town's desk is unpinned: ${JSON.stringify(await savedPins())}`,
   );
   await post("/app", { action: "pin" });
   leaf = await scout((l) => l.pane.favourite === true, "pinned in the app");

@@ -755,6 +755,7 @@ test("herdr notification source relays SemanticNotification and silences the sta
     const center = createChimeCenter({
       now: () => 0,
       document: () => null,
+      profiles: () => ({ town_master: null, agents: [] }),
       device: () => ({ on: false, volume: 0.5 }),
       ready: () => false,
       play: () => false,

@@ -10,7 +10,7 @@ import {
   type HerdrOfficeProjection,
 } from "../../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../../runtimeStore";
-import { buildWorldObject } from "../../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../../testing/publishedNames";
 import type { TownClock } from "./ports";
 
 /** A clock that moves only when the test advances it. */

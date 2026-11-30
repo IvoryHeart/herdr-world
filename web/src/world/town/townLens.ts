@@ -172,7 +172,7 @@ export function townIdleSwatch(ms: number): number {
 
 /** An agent's idle time: 0 while it works; undefined when unknown. */
 function idleOf(agent: LensAgent, facts: TownLensFacts): number | undefined {
-  if (agent.semanticStatus === "working" && !agent.stale) return 0;
+  if (agent.semanticStatus === "working") return 0;
   const at = facts.activityAt(agent);
   return at === undefined ? undefined : Math.max(0, facts.now - at);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { DeskPins } from "../../useDeskPins";
+import type { DeskPins } from "../../deskPins";
 import { terminalColorKey } from "../../terminalColor";
 import { townActorWorld, TownActors, type TownActorWorld } from "../townActors";
 import { townShapeFor } from "../townLayout";
@@ -32,7 +32,7 @@ function derive(
     projection,
     terminalColors: {},
     deskPins,
-    relations: { relations: [], places: new Map() },
+    relations: { relations: [], places: new Map(), teams: [] },
     sources: {
       observedAt: 0,
       refreshing: false,

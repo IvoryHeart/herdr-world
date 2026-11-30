@@ -1,6 +1,6 @@
 import type { RpcServices } from "../rpc/context";
 
-type RuntimeServices = Pick<RpcServices, "coreControl"> & {
+export type RuntimeServices = Pick<RpcServices, "coreControl"> & {
   connectionManager: Pick<
     RpcServices["connectionManager"],
     "has" | "readyRuntimeLease"

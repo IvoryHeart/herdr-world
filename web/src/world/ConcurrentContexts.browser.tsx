@@ -48,7 +48,7 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { projectWorldTree } from "./treeProjection";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import {
@@ -666,9 +666,11 @@ async function run() {
     ...connection,
     snapshot: connection.snapshot && {
       ...connection.snapshot,
+      // The runtime's word and the status World publishes from it (7.1).
       panes: connection.snapshot.panes.map((pane) => ({
         ...pane,
         agent_status: "working" as const,
+        status: "working" as const,
       })),
     },
   }));

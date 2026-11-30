@@ -3,8 +3,19 @@ import { declareData } from "./catalog";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
+import { writePlaces, type PlaceOperation } from "./place-store";
 import {
+  writeAgentAppearance,
+  writeAgentCopies,
+  type AgentAppearanceOperation,
+  type AgentCopyOperation,
+} from "./agent-copy-store";
+import { writeRetirement, type RetirementOperation } from "./table-retirement";
+import {
+  observedNames,
   resolveAgentObservation,
+  type AgentAppearance,
+  type AgentName,
   type AgentObservation,
   type AgentRecord,
 } from "../world/agent-resolver";
@@ -46,6 +57,21 @@ const text = (body: unknown) => {
   return body;
 };
 const optionalText = (body: unknown) => (body === null ? null : text(body));
+/** An agent's World-owned name: at most 100 characters, its mirror or null. */
+const NAME_LIMIT = 100;
+function agentName(body: unknown): AgentName {
+  const value = body as Record<string, unknown> | null;
+  const bounded = (each: unknown) =>
+    typeof each === "string" && each.trim() && each.length <= NAME_LIMIT;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !bounded(value.name) ||
+    (value.mirror !== null && !bounded(value.mirror))
+  )
+    throw new Error("expected an agent name");
+  return { name: value.name as string, mirror: value.mirror as string | null };
+}
 const observed = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
     feature: "agents",
@@ -89,6 +115,21 @@ export const agentFields = {
     ...observed("conversation.current", optionalText),
     source: "harness",
   },
+  /**
+   * The name a rename command gave it (world-one-object 5.2), with the
+   * runtime mirror World last saw agree. World-owned; a rename seen in the
+   * runtime updates it (the resolver), never a view.
+   */
+  name: declareData({
+    feature: "agents",
+    name: "name",
+    kind: "fact",
+    owner: "world",
+    validate: agentName,
+    limit: null,
+    lifetime: "native",
+    syncScope: ["world"],
+  }),
 } as const;
 type AgentField = keyof typeof agentFields;
 
@@ -96,11 +137,27 @@ export type AgentStoreOperation =
   /** A complete, current listing of one connection, read by `adapter`. */
   | { type: "observe"; adapter: string; observation: AgentObservation }
   /** The user's End: final, the record stays. */
-  | { type: "end"; agent: string };
+  | { type: "end"; agent: string }
+  /**
+   * The user's "Same agent as …?": the away agent `earlier` takes the live
+   * newcomer `agent`'s seat and the newcomer ends (task 9.1).
+   */
+  | { type: "same"; agent: string; earlier: string }
+  /** A rename command's name for a live agent (the command executor). */
+  | { type: "rename"; agent: string; name: AgentName }
+  /** A colour, look or status command's value for a live agent (8.2). */
+  | AgentAppearanceOperation
+  /** Host, room and tab places (place-store.ts). */
+  | PlaceOperation
+  /** The Board values of the agents they name (agent-copy-store.ts). */
+  | AgentCopyOperation
+  | RetirementOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
   changed: AgentRecord[];
+  /** A retirement's check (table-retirement.ts). */
+  retirement?: ReturnType<typeof writeRetirement>;
 };
 
 type Stores = {
@@ -150,7 +207,20 @@ function readAgent(db: Database, id: string): AgentRecord | null {
     conversation:
       (facts.get("conversation.current") as string | null | undefined) ?? null,
     seat: row.ended_at === null ? seatOf(db, id) : null,
+    name: (facts.get("name") as AgentName | undefined) ?? null,
+    ...appearanceOf(facts),
   };
+}
+
+const APPEARANCE_FIELDS = ["colour", "look", "status_text"] as const;
+
+/** The appearance facts the agent holds, only when it holds any. */
+function appearanceOf(facts: ReadonlyMap<string, unknown>) {
+  const appearance: AgentAppearance = {};
+  for (const field of APPEARANCE_FIELDS)
+    if (facts.has(field))
+      appearance[field] = (facts.get(field) as string | null) ?? null;
+  return Object.keys(appearance).length ? { appearance } : {};
 }
 
 /** Agents not ended, oldest first; ended records stay in the store. */
@@ -316,6 +386,115 @@ function resolveSeat(
   ) as BindingResolution | null;
 }
 
+/**
+ * The agent a seated agent may be confirmed as (task 9.1): the one agent
+ * with no seat that has not ended, ran the same harness and holds its
+ * conversation. Null when there is none, or more than one.
+ */
+export function offeredAgent(
+  records: readonly AgentRecord[],
+  id: string,
+): string | null {
+  const agent = records.find((each) => each.id === id);
+  if (!agent?.seat || agent.ended_at !== null || !agent.conversation)
+    return null;
+  const owners = records.filter(
+    (each) =>
+      !each.seat &&
+      each.ended_at === null &&
+      each.harness === agent.harness &&
+      each.conversation === agent.conversation,
+  );
+  return owners.length === 1 ? owners[0]!.id : null;
+}
+
+/**
+ * "Same agent as …?" confirmed: only while World still offers it (the
+ * newcomer is seated and exactly one away agent ran its conversation). The
+ * newcomer's seat ends and it ends; the earlier agent takes the same
+ * terminal, unresolved until the next listing witnesses it, and its
+ * conversation is open again.
+ */
+function sameAgent(
+  db: Database,
+  stores: Stores,
+  newcomer: string,
+  earlier: string,
+  at: number,
+) {
+  const agent = readAgent(db, newcomer);
+  if (!agent || offeredAgent(readAgents(db), newcomer) !== earlier)
+    throw new Error("World no longer offers that agent");
+  const seat = stores.bindings.execute(
+    { type: "get", id: agent.seat!.binding_id },
+    at,
+  ) as SourceBinding;
+  resolveSeat(db, stores, newcomer, { type: "user-detach" }, null, at);
+  closeConversation(db, agent, at);
+  db.query("UPDATE entities SET ended_at=? WHERE id=?").run(at, newcomer);
+  const slots = (
+    db
+      .query(
+        "SELECT count(*) AS n FROM world_bindings WHERE record_id=? AND json_extract(body,'$.policy')='seat'",
+      )
+      .get(earlier) as { n: number }
+  ).n;
+  const created = stores.bindings.execute(
+    {
+      type: "create",
+      input: {
+        record_id: earlier,
+        slot: `seat/${slots + 1}`,
+        policy: "seat",
+        adapter: seat.adapter,
+        instance: seat.instance,
+        kind: "terminal",
+        native_id: seat.native_id,
+        evidence: structuredClone(seat.evidence),
+      },
+    },
+    at,
+  ) as SourceBinding;
+  // The user's choice is not a runtime observation: the next listing
+  // attaches the seat.
+  stores.bindings.execute(
+    {
+      type: "resolve",
+      id: created.id,
+      event: {
+        type: "user-keep",
+        target: {
+          adapter: seat.adapter,
+          instance: seat.instance,
+          kind: "terminal",
+          native_id: seat.native_id,
+          evidence: structuredClone(seat.evidence),
+        },
+      },
+      current: null,
+      expectedRevision: created.revision,
+    },
+    at,
+  );
+  const item = agent.conversation!;
+  const entry = db
+    .query(
+      "SELECT value FROM facts WHERE entity_id=? AND field='conversation' AND item=?",
+    )
+    .get(earlier, item) as { value: string } | null;
+  if (entry)
+    setAgentFact(
+      db,
+      earlier,
+      "conversation",
+      item,
+      { ...JSON.parse(entry.value), last_seen: null },
+      at,
+    );
+  setAgentFact(db, earlier, "conversation.current", "", item, at);
+  return [newcomer, earlier];
+}
+
 /** Final: the record stays, its seat binding ends, it never returns. */
 function endAgent(db: Database, stores: Stores, agent: string, at: number) {
   const record = readAgent(db, agent);
@@ -356,8 +535,13 @@ function observe(
   at: number,
 ): string[] {
   const { adapter, observation } = operation;
-  const changes = resolveAgentObservation(readAgents(db), observation);
-  if (!changes.length) return [];
+  const agents = readAgents(db);
+  const changes = resolveAgentObservation(agents, observation);
+  // A rename made in the runtime: the record follows its source.
+  const renamed = observedNames(agents, observation);
+  for (const each of renamed)
+    setAgentFact(db, each.agent, "name", "", each.name, at);
+  if (!changes.length) return renamed.map((each) => each.agent);
   const fence: BindingFence = {
     adapter,
     instance: observation.connection_id,
@@ -378,7 +562,7 @@ function observe(
         terminals: [each.terminal_id],
       })),
   });
-  const touched: string[] = [];
+  const touched: string[] = renamed.map((each) => each.agent);
   for (const change of changes) {
     if (change.type === "create") {
       const id = createAgent(
@@ -449,6 +633,14 @@ function observe(
   return touched;
 }
 
+/** A rename command's name; only a live (not ended) agent takes one. */
+function renameAgent(db: Database, agent: string, name: AgentName, at: number) {
+  const record = readAgent(db, agent);
+  if (!record || record.ended_at !== null)
+    throw new Error(`unknown agent: ${agent}`);
+  setAgentFact(db, agent, "name", "", name, at);
+}
+
 /** The single writer's entry: every operation is one transaction. */
 export function writeAgents(
   db: Database,
@@ -456,10 +648,43 @@ export function writeAgents(
   operation: AgentStoreOperation,
   at: number,
 ): AgentWriteResult {
+  if (operation.type === "places" || operation.type === "place-closed") {
+    writePlaces(db, stores, operation, at);
+    return { changed: [] };
+  }
+  if (operation.type === "agent-copy" || operation.type === "appearance") {
+    // An appearance fact the copy or command changed reaches the port's
+    // records, so the next publication reads it.
+    const ids =
+      operation.type === "appearance"
+        ? [operation.agent]
+        : operation.copies.map((copy) => copy.agent);
+    const before = new Map(
+      ids.map((id) => [id, JSON.stringify(readAgent(db, id)?.appearance)]),
+    );
+    if (operation.type === "appearance")
+      writeAgentAppearance(db, operation, at);
+    else writeAgentCopies(db, operation, at);
+    return {
+      changed: [...before].flatMap(([id, appearance]) => {
+        const record = readAgent(db, id);
+        return record && JSON.stringify(record.appearance) !== appearance
+          ? [record]
+          : [];
+      }),
+    };
+  }
+  if (operation.type === "retire" || operation.type === "restore-retired")
+    return { changed: [], retirement: writeRetirement(db, operation) };
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)
-      : (endAgent(db, stores, operation.agent, at), [operation.agent]);
+      : operation.type === "rename"
+        ? (renameAgent(db, operation.agent, operation.name, at),
+          [operation.agent])
+        : operation.type === "same"
+          ? sameAgent(db, stores, operation.agent, operation.earlier, at)
+          : (endAgent(db, stores, operation.agent, at), [operation.agent]);
   return {
     changed: [...new Set(touched)].flatMap((id) => readAgent(db, id) ?? []),
   };
@@ -474,6 +699,21 @@ export type AgentsPort = {
     observation: AgentObservation,
   ): Promise<AgentRecord[]>;
   end(agent: string): Promise<AgentRecord[]>;
+  /** The user's "Same agent as …?" (task 9.1). */
+  same(agent: string, earlier: string): Promise<AgentRecord[]>;
+  /** A rename command's name (the command executor only). */
+  rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
+  /** A colour, look or status command's value (the command executor only). */
+  appearance(
+    agent: string,
+    field: AgentAppearanceOperation["field"],
+    value: string | null,
+  ): Promise<AgentRecord[]>;
+  /**
+   * Copies the Board's values onto places (place-store.ts) and agents
+   * (agent-copy-store.ts), or ends a closed place.
+   */
+  copy(operation: PlaceOperation | AgentCopyOperation): Promise<unknown>;
   close(): void;
 };
 
@@ -505,6 +745,11 @@ export function createAgentsPort(
     observe: (adapter, observation) =>
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),
+    same: (agent, earlier) => write({ type: "same", agent, earlier }),
+    rename: (agent, name) => write({ type: "rename", agent, name }),
+    appearance: (agent, field, value) =>
+      write({ type: "appearance", agent, field, value }),
+    copy: (operation) => write(operation),
     close: () => {
       closed = true;
     },

@@ -206,6 +206,60 @@ test("End is final and keeps the record", () => {
   ).toBe(2);
 });
 
+test("Same agent: the away agent takes the newcomer's seat, the newcomer ends; only while offered", () => {
+  const { database, open } = fresh();
+  const writer = open();
+  const [earlier] = observe(writer, ["t1"], [occupant("t1", "claude/c1")]);
+  observe(writer, [], [], 3000);
+  // Resumed by hand in another terminal: a new agent, never merged.
+  const [newcomer] = observe(
+    writer,
+    ["t2"],
+    [occupant("t2", "claude/c1")],
+    4000,
+  );
+  expect(newcomer!.id).not.toBe(earlier!.id);
+  const refuse = (operation: AgentStoreOperation) => {
+    const [result] = writer.batch(
+      [{ ticket: 0, request: { type: "agents", operation } }],
+      4500,
+    );
+    expect(String(result!.error)).toContain("no longer offers");
+  };
+  // Not offered: the newcomer as its own earlier agent, or an unknown one.
+  refuse({ type: "same", agent: newcomer!.id, earlier: newcomer!.id });
+  refuse({ type: "same", agent: newcomer!.id, earlier: "a-unknown" });
+  const changed = write(
+    writer,
+    { type: "same", agent: newcomer!.id, earlier: earlier!.id },
+    5000,
+  );
+  expect(changed.find((agent) => agent.id === newcomer!.id)).toMatchObject({
+    ended_at: 5000,
+    seat: null,
+  });
+  expect(writer.read().agents).toMatchObject([
+    {
+      id: earlier!.id,
+      conversation: "claude/c1",
+      seat: { connection_id: "studio", terminal_id: "t2" },
+    },
+  ]);
+  // The next listing keeps it there; nothing new is created.
+  expect(observe(writer, ["t2"], [occupant("t2", "claude/c1")], 6000)).toEqual(
+    [],
+  );
+  // Settled once: a second confirmation is refused.
+  refuse({ type: "same", agent: newcomer!.id, earlier: earlier!.id });
+  writer.close();
+  expect(
+    query<{ last_seen: number | null }>(
+      database,
+      `SELECT json_extract(value,'$.last_seen') AS last_seen FROM facts WHERE entity_id='${earlier!.id}' AND field='conversation'`,
+    ),
+  ).toEqual([{ last_seen: null }]);
+});
+
 test("facts refuse undeclared fields and values over the limit", () => {
   const { database, open } = fresh();
   const writer = open();
@@ -227,5 +281,8 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "observed",
     "observed",
     "observed",
+    // The agent's name: World's own, mirrored both ways (world-one-object 5.2).
+    "world",
   ]);
+  expect(Object.keys(agentFields).at(-1)).toBe("name");
 });

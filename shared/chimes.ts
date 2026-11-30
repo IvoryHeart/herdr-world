@@ -153,6 +153,21 @@ export function shouldChime(change: {
   anyFocused?: boolean;
 }) {
   if (change.seen || !change.settings.motifs[change.motif]) return false;
+  return interestAllows(change);
+}
+
+/**
+ * Whether the viewer's interest lets a change reach them at all: its chime,
+ * toast and system notification. A muted agent's never do; while a focused
+ * agent is reachable, only focused agents' changes and the Town master's
+ * needs-you do. Town and Needs you still show every change.
+ */
+export function interestAllows(change: {
+  motif: Motif;
+  townMaster: boolean;
+  interest?: Interest;
+  anyFocused?: boolean;
+}) {
   const interest = change.interest ?? "watching";
   if (interest === "muted") return false;
   if (interest === "focused" || !change.anyFocused) return true;

@@ -73,7 +73,7 @@ function identity(value: unknown): asserts value is BindingIdentity {
     !text(value.adapter) ||
     !text(value.instance) ||
     !text(value.native_id) ||
-    !["pane", "tab", "workspace", "terminal", "session"].includes(
+    !["pane", "tab", "workspace", "terminal", "session", "host"].includes(
       String(value.kind),
     ) ||
     !object(value.evidence) ||
@@ -107,7 +107,8 @@ export function validateBindingInput(
     !text(input.slot) ||
     !Object.hasOwn(bindingPolicies, String(input.policy)) ||
     (!value.evidence.terminals.length &&
-      !(input.policy === "board-string" && !value.evidence.session))
+      !(input.policy === "board-string" && !value.evidence.session) &&
+      input.policy !== "place")
   )
     fail();
 }

@@ -21,6 +21,7 @@ import { EMPTY_SHIPYARD, shipyardStore } from "../shipyard/shipyardStore";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../world.css";
+import { publishFixtureNeedsYou } from "./needsYouFixture";
 
 // Capture tests own their observations. Live source polls or failed bridge
 // requests can otherwise commit a new revision during an unrelated screenshot.
@@ -56,6 +57,8 @@ shipyardStore.state = () => EMPTY_SHIPYARD;
 shipyardStore.subscribe = () => () => {};
 
 const world = buildWorldObject(goldenConnections(), "host-0");
+// World's needs-you set for these hosts, as the service would publish it.
+publishFixtureNeedsYou(goldenConnections(), []);
 const empty = buildWorldObject([], null);
 const noAction = () => {};
 const unavailable = async () => "returned" as const;

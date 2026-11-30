@@ -18,11 +18,8 @@ import { type ContextMenuState } from "./ContextMenu";
 import { WorkspaceColorContext } from "./workspaceColor";
 import { buildWorkspaceHierarchy } from "../worktree";
 import { ChevronDown, ChevronRight, Pin } from "lucide-react";
-import {
-  WORKSPACE_PINS_STORAGE_KEY,
-  isWorkspacePinned,
-  parseWorkspacePins,
-} from "../workspacePins";
+import { isWorkspacePinned } from "../workspacePins";
+import { useWorldRoomPins } from "../world/worldPins";
 import {
   COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   isWorktreeGroupCollapsed,
@@ -175,31 +172,26 @@ export function ServerWorkspaceRows({
   onContextMenu: (menu: ContextMenuState) => void;
   onAgentContextMenu: (menu: AgentMenuState) => void;
 }) {
-  const pinsKey = connectionStorageKey(
-    connection.id,
-    WORKSPACE_PINS_STORAGE_KEY,
-  );
   const groupsKey = connectionStorageKey(
     connection.id,
     COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   );
   const readPreferences = useCallback(
     () => ({
-      pins: parseWorkspacePins(worldLocalStorage.getItem(pinsKey)),
       groups: parseCollapsedWorktreeGroups(
         worldLocalStorage.getItem(groupsKey),
       ),
     }),
-    [pinsKey, groupsKey],
+    [groupsKey],
   );
   const [preferences, setPreferences] = useState(readPreferences);
   useEffect(
     () =>
       subscribeLocalStorage((key) => {
-        if (key === null || key === pinsKey || key === groupsKey)
+        if (key === null || key === groupsKey)
           setPreferences(readPreferences());
       }),
-    [pinsKey, groupsKey, readPreferences],
+    [groupsKey, readPreferences],
   );
   const source: WorkspaceTreeSource = {
     connectionId: connection.id,
@@ -208,7 +200,8 @@ export function ServerWorkspaceRows({
     tabs: snapshot?.tabs ?? [],
   };
   const workspaces = snapshot?.workspaces ?? [];
-  const pins = pinnedKeys ?? new Set(preferences.pins);
+  const worldPins = useWorldRoomPins(connection.id);
+  const pins = pinnedKeys ?? worldPins;
   const { topLevel, childrenByParent } = buildWorkspaceHierarchy(
     workspaces,
     pins,

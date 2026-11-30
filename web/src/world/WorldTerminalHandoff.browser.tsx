@@ -65,8 +65,9 @@ import { buildWorldObject, worldObjectId } from "./worldObject";
 import WorldFoundationApp from "./WorldFoundationApp";
 import { runSharedInspectorChecks } from "./testing/sharedInspectorBrowser";
 import { worldInspectorWindowId } from "./worldTerminalPresentation";
-import type { BoardDocument, BoardOp } from "./board/boardDocument";
-import { interestKey } from "../../../shared/interest";
+import type { BoardDocument } from "./board/boardDocument";
+import { interestKey, type StoredInterest } from "../../../shared/interest";
+import { publishedInterest } from "../../../shared/worldInterest";
 import { withNames } from "../../../shared/worldNames";
 import {
   WORKSPACE_INSPECTOR_REQUEST_EVENT,
@@ -423,14 +424,20 @@ let client: ConnectionClient = {
     });
     if (method === "world.board.get") return structuredClone(boardDocument);
     if (method === "world.board.patch") {
-      if (failInterestPatch) throw new Error("Synthetic Interest save failure");
-      for (const op of params.ops as BoardOp[]) {
-        if (op.op !== "interest.set") continue;
-        if (op.interest) boardDocument.layout.interest![op.key] = op.interest;
-        else delete boardDocument.layout.interest![op.key];
-      }
       boardDocument.revision += 1;
       return { document: structuredClone(boardDocument) };
+    }
+    if (method === "world.command" && params.field === "interest") {
+      // An agent's interest through World (world-one-object 8.1): World keeps
+      // it under the agent's seat and the commit is its own observation.
+      if (failInterestPatch) throw new Error("Synthetic Interest save failure");
+      const key = interestKey("local", "reviewer-terminal");
+      if (params.value)
+        boardDocument.layout.interest![key] = params.value as StoredInterest;
+      else delete boardDocument.layout.interest![key];
+      boardDocument.revision += 1;
+      worldRevision += 1;
+      return { ...params, state: "stored", observed: params.value, at: 1 };
     }
     if (method === "agent_session.get" && !params.agent) {
       const value = notificationSessionId;
@@ -476,7 +483,14 @@ let client: ConnectionClient = {
             snapshot: withNames({
               workspaces: [currentWorkspace()],
               tabs: omitTopology ? [] : currentTabs(),
-              panes: omitTopology ? [] : currentPanes(),
+              // World seats the reviewer's agent, so its interest is a command.
+              panes: omitTopology
+                ? []
+                : currentPanes().map((pane) =>
+                    pane.terminal_id === "reviewer-terminal"
+                      ? { ...pane, agent_id: "reviewer-agent" }
+                      : pane,
+                  ),
               agents,
               coverage: currentWorldCoverage(),
             }),
@@ -495,6 +509,11 @@ let client: ConnectionClient = {
       // The service publishes the grouping of the hosts it holds.
       return {
         ...observation,
+        interest: publishedInterest(
+          boardDocument.layout,
+          () => [],
+          observation.connections,
+        ),
         host_grouping: publishedHostGrouping(
           {
             connections: observation.connections.map((each) => ({
@@ -4926,6 +4945,23 @@ async function run() {
         ] === "muted",
       "Spaces Interest saves the owning terminal",
     );
+    check(
+      calls.some(
+        ({ method, params }) =>
+          method === "world.command" &&
+          params.field === "interest" &&
+          params.value === "muted",
+      ) &&
+        !calls.some(
+          ({ method, params }) =>
+            method === "world.board.patch" &&
+            (params.ops as { op: string }[]).some(
+              ({ op }) => op === "interest.set",
+            ),
+        ),
+      "Interest is a World command, never a Board patch",
+    );
+    await withTestClock(clock, worldRuntimeStore.refresh());
     const worldAttention = await attentionChoicesFor(
       persistentReviewerInspector!,
     );
@@ -4938,7 +4974,7 @@ async function run() {
     failInterestPatch = true;
     (await attentionChoicesFor(spacesInspector()!)).choice("Focused").click();
     await until(
-      () => store.get().notice?.message === "Agent interest could not be saved",
+      () => store.get().notice?.message === "Agent interest was not changed",
       "Interest save failure notice",
     );
     check(

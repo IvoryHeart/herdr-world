@@ -234,8 +234,6 @@ export const rpcVerbs = [
   rpc("terminal.resize", "reconcilable", "runtime"),
   rpc("terminal.scroll", "opaque", "runtime"),
   rpc("terminal.watch_popup", "reconcilable", "runtime"),
-  rpc("town.move_desk", "reconcilable", "runtime"),
-  rpc("town.move_pane", "reconcilable", "runtime"),
   rpc("workspace.close", "reconcilable", "runtime"),
   rpc("workspace.create", "reconcilable", "runtime"),
   rpc("workspace.focus", "reconcilable", "runtime"),
@@ -262,6 +260,23 @@ export const rpcVerbs = [
   rpc("world.ask.delivery.resend", "reconcilable", "world"),
   rpc("world.ask.dismiss", "reconcilable", "world"),
   rpc("world.asks.get", "read", "world"),
+  // The History panel: World's history, undo through World, and the clear
+  // the user chooses (older than 0, 1, 7 or 30 days).
+  rpc("world.history.get", "read", "world"),
+  rpc("world.history.undo", "reconcilable", "world", object({ id: text })),
+  rpc(
+    "world.history.clear",
+    "reconcilable",
+    "world",
+    object({
+      older_than_days: Type.Union([
+        Type.Literal(0),
+        Type.Literal(1),
+        Type.Literal(7),
+        Type.Literal(30),
+      ]),
+    }),
+  ),
   // The handler qualifies the named host's current runtime itself: world.*
   // requests are bridge-global and never carry the runtime capability.
   rpc(
@@ -330,6 +345,17 @@ export const rpcVerbs = [
     object({
       connection_id: text,
       connection_generation: Type.Integer({ minimum: 0 }),
+    }),
+  ),
+  // One launch route on the room's own connection (world-one-object 11.2).
+  rpc(
+    "world.launch",
+    "opaque",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      workspace_id: text,
     }),
   ),
   rpc(

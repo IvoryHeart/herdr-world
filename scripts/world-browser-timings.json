@@ -39,9 +39,6 @@
       "core control: the launcher starts in core and the bin names what ends (bin)": 2.197357,
       "core control: the launcher starts in core and the bin names what ends (launcher)": 2.966206
     },
-    "web/src/world/CoreSharedState.browser.test.ts": {
-      "core agents: seen and the one pin round-trip with Herdr's apps from Town's and Board's peeks": 5.611518
-    },
     "web/src/world/CoreTerminalWatch.browser.test.ts": {
       "a core Terminal tab holds its fitted size while open, draws an app's grid readably, and takes the first key": 5.568817
     },
@@ -238,10 +235,16 @@
     "web/src/world/ShipyardLighthouse.browser.test.ts": {
       "every Shipyard lighthouse lamp shows above ships at every zoom, on a phone and a desktop (#1148)": 22.92571
     },
-    "web/src/world/TownOwnerTopology.browser.test.ts": {
-      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31,
-      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31,
-      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31,
+    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": {
+      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": {
+      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": {
+      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": {
       "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
     },
     "web/src/world/WorldNavigatorWorktree.test.ts": {
@@ -410,7 +413,6 @@
     "ComposerTypingStyle.browser": 2.528776,
     "ConcurrentContexts": 32.409961,
     "CoreControl.browser": 46.692705,
-    "CoreSharedState.browser": 5.611518,
     "CoreTerminalWatch.browser": 5.568817,
     "CoreViewOnly.browser": 1.629111,
     "DeskView.browser": 13.989945,
@@ -432,7 +434,10 @@
     "ProductionContexts.town": 142.201069,
     "SharedViewCreation": 143.129786,
     "ShipyardLighthouse.browser": 22.92571,
-    "TownOwnerTopology.browser": 124,
+    "TownOwnerTopology.machine1.browser": 31,
+    "TownOwnerTopology.machine2.browser": 31,
+    "TownOwnerTopology.runtime1.browser": 31,
+    "TownOwnerTopology.runtime2.browser": 31,
     "WorldNavigatorWorktree": 4.986124,
     "WorldTerminalHandoff": 194.078192,
     "WorldViewErrorBoundary": 0.544153,
@@ -482,10 +487,16 @@
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)",
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)"
     ],
-    "web/src/world/TownOwnerTopology.browser.test.ts": [
-      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
+    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": [
+      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": [
+      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": [
+      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": [
       "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
     "web/src/world/SharedViewCreation.test.ts": [

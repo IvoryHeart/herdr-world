@@ -7,7 +7,7 @@ import { coreSharedOf } from "./coreShared";
 import { useEffectCallback } from "../useEffectCallback";
 import type { Conversation } from "../components/chat/types";
 import { TerminalAppearanceEditor } from "./TerminalAppearanceEditor";
-import { leafAppearance, useAppearanceDocument } from "./appearance";
+import { terminalAppearance, usePublishedTerminals } from "./appearance";
 import { useAgentWorktree } from "../useAgentWorktree";
 import { requestChatInputFocus } from "../chatFocus";
 import type { ManagedWindowControls } from "./windows/WindowControls";
@@ -36,6 +36,7 @@ import type { ActiveFilePreviewSelection } from "../components/FilePreviewConten
 import { lazyWithReload } from "../lazyWithReload";
 import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
 import { ThemeScope } from "../themeScope";
+import { AgentIdentityChoices } from "./AgentIdentityChoices";
 import { AgentProfileLink } from "./AgentProfileLink";
 import { AgentMemoryLink } from "./memory/AgentMemoryLink";
 import { InspectorPaneMap } from "../components/InspectorPaneMap";
@@ -215,7 +216,7 @@ function InspectorResources({
     baseConnectionClient,
     "world-inspector",
   );
-  const appearance = useAppearanceDocument();
+  const appearance = usePublishedTerminals();
   // An agent window's context fill, under its icon in the bar.
   const contextFill = useAgentContextFill(
     conversation.context.kind === "agent" && conversation.paneId
@@ -904,6 +905,10 @@ function InspectorResources({
                             connectionId={conversation.connectionId}
                             agentId={conversation.paneId}
                           />
+                          <AgentIdentityChoices
+                            connectionId={conversation.connectionId}
+                            terminalId={conversation.terminalId}
+                          />
                         </>
                       ) : null}
                     </TerminalAppearanceEditor>
@@ -957,14 +962,13 @@ function InspectorResources({
                     conversation.paneId &&
                     conversation.terminalId &&
                     conversation.tabId
-                      ? leafAppearance(appearance, {
-                          connectionId: conversation.connectionId,
-                          tabId: conversation.tabId,
-                          nativeId: conversation.paneId,
-                          terminalId: conversation.terminalId,
-                          stale: presentationStale,
-                          actionable: !presentationStale,
-                        })?.avatar
+                      ? presentationStale
+                        ? undefined
+                        : terminalAppearance(
+                            appearance,
+                            conversation.connectionId,
+                            conversation.terminalId,
+                          )?.avatar
                       : undefined,
                 }}
                 agentWorktree={worktree.view}

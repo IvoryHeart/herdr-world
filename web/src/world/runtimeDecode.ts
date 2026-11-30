@@ -1,8 +1,21 @@
-/** Decoding of one published World connection (runtimeStore.ts). */
+/** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, Tab, Workspace } from "../types";
+import { parseHostGrouping } from "../../../shared/hostGrouping";
+import { parseWorldPins } from "../../../shared/worldPins";
+import {
+  keepAppearance,
+  parseWorldAppearance,
+} from "../../../shared/worldAppearance";
+import { parseRelations } from "../../../shared/relations";
+import { parseWorldInterest } from "../../../shared/worldInterest";
+import { parseWorldGroups } from "../../../shared/worldGroups";
+import { parseWorldNeedsYou } from "./worldNeedsYou";
+import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
+  WorldRuntimeState,
   WorldRuntimeCoverage,
   WorldRuntimeStatusCounts,
   WorldRuntimeWatchAdmission,
@@ -208,3 +221,112 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
       : null,
   };
 }
+
+/** World's published snapshot as the replica holds it; null if malformed. */
+export function parseWorldSnapshotResult(
+  value: unknown,
+): Omit<WorldRuntimeState, "status" | "error"> | null {
+  const item = record(value);
+  if (
+    !item ||
+    !Number.isSafeInteger(item.revision) ||
+    (item.revision as number) < 0 ||
+    typeof item.observed_at !== "number" ||
+    !Number.isFinite(item.observed_at) ||
+    !Array.isArray(item.connections)
+  ) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const connections: WorldRuntimeConnection[] = [];
+  // The same-origin service has already bounded the managed catalogue. A
+  // renderer cap here would discard selection and descendant information.
+  for (const value of item.connections) {
+    const connection = parseConnection(value);
+    if (!connection || seen.has(connection.connectionId)) continue;
+    seen.add(connection.connectionId);
+    connections.push(connection);
+  }
+  const uiSettings = parseWorldUiSettings(item.ui_settings);
+  const hostGrouping = parseHostGrouping(item.host_grouping);
+  const needsYou = parseWorldNeedsYou(item.needs_you);
+  const pins = parseWorldPins(item.pins);
+  const appearance = parseWorldAppearance(item.appearance);
+  const profiles = parseWorldProfiles(item.profiles);
+  const relations = parseRelations(item.relations);
+  const interest = parseWorldInterest(item.interest);
+  const groups = parseWorldGroups(item.groups);
+  return {
+    ...(typeof item.service_incarnation === "string"
+      ? { serviceIncarnation: item.service_incarnation }
+      : {}),
+    revision: item.revision as number,
+    observedAt: item.observed_at,
+    connections,
+    ...(Array.isArray(item.hosts)
+      ? {
+          hosts: item.hosts.flatMap((host) => {
+            const value = record(host);
+            return value ? [value] : [];
+          }),
+        }
+      : {}),
+    ...(uiSettings ? { uiSettings } : {}),
+    ...(hostGrouping ? { hostGrouping } : {}),
+    ...(needsYou ? { needsYou } : {}),
+    ...(pins ? { pins } : {}),
+    ...(appearance ? { appearance } : {}),
+    ...(profiles ? { profiles } : {}),
+    ...(relations ? { relations } : {}),
+    ...(interest ? { interest } : {}),
+    ...(groups ? { groups } : {}),
+    commands: parseWorldCommands(item.commands),
+  };
+}
+
+type Published = Omit<WorldRuntimeState, "status" | "error">;
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The next publication with the objects of World's derived values it shares
+ * with the one the replica holds, so views reading an unchanged value do not
+ * render again.
+ */
+export function keepPublished(
+  before: Partial<Published>,
+  next: Published,
+): Published {
+  const keep = <
+    K extends
+      | "hostGrouping"
+      | "needsYou"
+      | "relations"
+      | "interest"
+      | "groups"
+      | "profiles",
+  >(
+    key: K,
+  ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
+  return {
+    ...next,
+    hostGrouping: keep("hostGrouping"),
+    needsYou: keep("needsYou"),
+    relations: keep("relations"),
+    interest: keep("interest"),
+    groups: keep("groups"),
+    profiles: keep("profiles"),
+    appearance: keepAppearance(before.appearance, next.appearance),
+  };
+}
+
+/** Whether every value World derived is the one the replica holds. */
+export const samePublished = (before: Partial<Published>, next: Published) =>
+  next.hostGrouping === before.hostGrouping &&
+  next.needsYou === before.needsYou &&
+  next.pins === before.pins &&
+  next.appearance === before.appearance &&
+  next.relations === before.relations &&
+  next.interest === before.interest &&
+  next.groups === before.groups &&
+  next.profiles === before.profiles;

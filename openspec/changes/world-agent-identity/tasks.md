@@ -18,16 +18,44 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
 
 ## 2. Conversation reader
 
-- [ ] 2.1 Codex reader: list the thread lock a process holds (local `/proc` fds;
+- [x] 2.1 Codex reader: list the thread lock a process holds (local `/proc` fds;
   over SSH, the same read), drop sub-agent threads, and classify the result as
   empty or known. Its home comes from the lock path.
-- [ ] 2.2 Herdr TUI foreground process via `herdr pane process-info`. Reuse the
+  Delivered: `process-transcript.ts` lists held `thread-writer-locks/<id>.lock`
+  files beside open rollouts; the host reads each rollout's first line and sends
+  only a sub-agent verdict (`"thread_source":"subagent"`), never the header. One
+  main thread is the conversation, by rollout path or, with only its lock, by ID
+  (empty), with its home from the lock path; several main threads are unknown.
+  macOS `lsof` gives no verdict, so a process with sub-agents stays unknown there.
+- [x] 2.2 Herdr TUI foreground process via `herdr pane process-info`. Reuse the
   Claude record reader and the start-time fence on both runtimes.
-- [ ] 2.3 Conversation claim with state, source and reason, under per-field claims.
+  Delivered: `process-conversations.ts` reads `pane.process_info` on the agent's
+  own TUI connection and generation, takes the one foreground process of the
+  agent's harness, and reuses `processSession` (Claude `sessions/<pid>.json`,
+  then the writable files) as herdr-core already does; every read is fenced by
+  the process start time on the agent's host, local or over SSH.
+- [x] 2.3 Conversation claim with state, source and reason, under per-field claims.
   Re-read on runtime change, and otherwise at most every 5 s per process.
+  Delivered: the process's own record comes before Herdr's report, which
+  stands when the process names nothing: a known or empty process claim
+  becomes the listing's session report with source `process` and goes through
+  the agent store like any other. A terminal is read again when its listing changes
+  (agent, status or report) and otherwise at most every 5 s on World's clock; a
+  read from a replaced generation is dropped, and a read that names something
+  new re-observes the last listing. Each published agent's `conversation` has
+  `state` (`known`, `empty`, `unknown`, `conflict`), `source` or `reason`.
+  When Herdr's report and the process name different conversations, the
+  terminal reports none to the agent store (no binding, offer or confirmation)
+  and the agent publishes `conflict` with both `sources` until they agree. The
+  cross-view test reads one TUI agent's process, shows another's reason, writes
+  nothing and checks the cadence.
 - [ ] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
+  Pending: needs logged-in harnesses in scratch homes and a Mac. Read-only
+  evidence so far: codex-cli 0.172.0 (rollouts written by 0.170.0) holds one
+  lock and one rollout per thread, sub-agents included, with `thread_source` in
+  the first kilobyte of each rollout; recorded in `process-transcript.ts`.
 
 ## 3. Agent store
 
@@ -65,41 +93,139 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `["closed", <revision>, <key>]` in its own table, outside the layout and appearance
   limits and hidden from views; desk pins close under a `desk-pin` policy like
   `tab-colour`. Ships before any copy.
-- [ ] 7.2 Place entities for host, room and tab, bound by the `place` policy of
+- [x] 7.2 Place entities for host, room and tab, bound by the `place` policy of
   [design §4](design.md#4-storage-and-migration) (a core room by its `herdr-app`
   space ID and the core's durable ID); copy `board_colors`, room spots
   and tab colours of tabs without a single agent onto them.
-- [ ] 7.3 Copy tab colour, status text, avatar, desk pin and rank, Board card
+  Delivered: `entities.kind` admits `place` (a rebuild that keeps every agent
+  row); each complete, current listing copies the host colour, room colours and
+  spots, and colours of tabs without exactly one agent onto `p-…` places
+  (`colour`, `town.spot`) in `server/src/storage/place-store.ts`, driven by
+  `server/src/world/place-records.ts`. A place is made only when it carries a
+  value; a cleared value stays as `null`. A Herdr tab or room that Herdr proves
+  closed ends its place; a host never ends. The Board rows stay the source and
+  nothing reads the copies until World-as-one step 3 moves colour.
+- [x] 7.3 Copy tab colour, status text, avatar, desk pin and rank, Board card
   placement, interest, groups, profile assignment and Town Master onto agents
   when the key is unique. Leave other rows pending.
-- [ ] 7.4 Add `agent_id` to Desk marks, residents and per-agent rows of
+  Delivered: each complete, current listing, and each change to World's
+  agents, copies onto the seated agent its tab's colour, status text, desk pin
+  rank and Board card placement (only while the tab seats exactly that one
+  agent), its pane's look (only when the look's witness names its terminal),
+  its terminal's interest, team memberships, profile and Town Master revision
+  (`server/src/storage/agent-copy-store.ts`, driven by
+  `server/src/world/agent-copies.ts`). A tab with several agents and a group
+  member named by agent address stay pending. A cleared value or ended
+  membership stays as `null`; an ended agent takes no copy. The Board rows stay
+  the source and nothing reads the copies until each fact's World-as-one step.
+- [x] 7.4 Add `agent_id` to Desk marks, residents and per-agent rows of
   `usage-activity.json`, add the verify-then-retire
   check (per table; any pending row keeps the table and its reader), and record
   the rollback snapshot.
+  Delivered: each row's agent is a link fact on the agent keyed by the row's
+  own ID (`desk.mark`, `resident`, `usage`), so no old row or file changes. The
+  single writer links after every agent, mark or resident write: a live Desk
+  mark or watchlist entry to the one live agent seated in its terminal, a
+  resident to the one agent (live or ended) whose history holds its session,
+  and each copy's usage key to its agent. A row no single agent proves stays
+  pending. `table-retirement.ts` checks a folded table per row and renames it
+  `retired_<name>` only with none pending (restoring renames it back);
+  `apartment_residents` is its first entry, retired by 7.5. An older release
+  refusing a newer schema names the snapshot the upgrade took.
 
 - [ ] 7.5 Apartments: once task 2 records every session as a `conversation` item,
   Apartments reads past sessions from agent records and stops writing
   `apartment_residents`. Residents whose session is in an agent's history count as
   copied; pre-agent residents stay and keep displaying, so the table retires only
   if none is pending.
+  Pending: waits for task 2 to record every session. 2.1–2.3 cover a running
+  Claude or Codex process on the Herdr TUI and herdr-core; 2.4's checks are
+  still open, and a resident's summary, last report, links and look have no
+  agent field yet, so Apartments keeps `apartment_residents` until then.
 
 ## 8. One record in every view
 
-- [ ] 8.1 One shared colour and look resolver over agent and place records (own,
+- [x] 8.1 One shared colour and look resolver over agent and place records (own,
   tab place, inherited, room, room default; a chosen colour beats inheritance), used
   by the service, Town (replacing `townAppearance`'s own derivation), Board,
   Spaces and Apartments.
-- [ ] 8.2 Agent operations `agent.set` and `agent.place`; the colour, look and
+  Delivered: `shared/worldAppearance.ts` resolves once per publication on the
+  service and `world.snapshot` carries it as `appearance` (each chosen and
+  inherited colour by key, and each terminal's colour, look and profile). It
+  reads the rows that still own each value (the Board's colours, avatars and
+  spawn claims, and World's profile assignment, else the pane's World tokens);
+  the records hold copies (7.2, 7.3) and become the owner with 8.2. Town's
+  looks, Board's and Spaces' colours read the published values; Apartments
+  records the same resolution on move-in and lists each resident's shown look
+  (`residentLook.ts` deleted).
+- [x] 8.2 Agent operations `agent.set` and `agent.place`; the colour, look and
   status pickers in every view, `herdr-world colour` and `board card colour`
   write through them. Rename writes the record, then the runtime's name, and an
   observed runtime rename updates the record.
-- [ ] 8.3 Town desks and Desk records keyed by `agent_id`.
-- [ ] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
+  The rename part is delivered with world-one-object task 5.2.
+  Delivered: the operations are `world.command` fields on the entity's own
+  connection and generation: `colour` on a host, room or tab, `status_text` on
+  a tab and `look` on an agent (`server/src/service/world-colours.ts`). World
+  compares the value the view showed, commits World's own store, settles the
+  command `stored` and records it in `ledger_changes`. A tab's or agent's value
+  is bound to the terminals World's newest read shows there, so it never
+  follows a seat to its next occupant. Town's, Board's, Desk's and the
+  inspector's pickers send it (`web/src/world/worldCommands.ts`);
+  `world.appearance.patch` and its verb are deleted. `herdr-world colour` and
+  `board card colour` submit the same command, recorded under the caller, and
+  `herdr-world undo` submits the value it replaced
+  (`server/src/world/world-cli-appearance.ts`). A tab's colour and status
+  and an agent's look are the own facts of each agent seated there
+  (`colour`, `status_text`, `look` on its record, written by the store's
+  `appearance` operation); the copy (7.3) seeds them only onto an agent that
+  holds none, and the resolver reads them first and shows them on the tab
+  the agent sits in now, so they stay with the agent when Herdr moves its
+  pane to new pane and tab IDs and when World confirms a resume. Known
+  limits: the place's colour stays in the Board's colour rows (7.2 copies
+  them); a picker shows the new value once World publishes it; the CLI
+  colours a room or tab, not yet a host.
+- [x] 8.3 Town desks and Desk records keyed by `agent_id`.
+  Delivered: Town's agents carry World's agent ID (`OfficeAgent.agentId`,
+  from the published terminal row), as Desk's leaves do (`pane.agent_id`),
+  and `herdr-world ls --json` lists it on each agent pane. Known limits: Town
+  still places a walker by its terminal's node ID, which a seat keeps across
+  renames and runtime moves; Desk review marks stay bound to their terminal and
+  conversation, linked to their agent by the `desk.mark` fact (7.4); desk pins
+  stay tab pins (world-one-object 6.1).
+- [x] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
   runtimes setting (#1307) through its shared derivation. Cross-view test: one
   snapshot, Town, Desk, Board and the CLI, the same values per agent.
+  Delivered: Board's agent rows read the agent ID on their pane, and its zones
+  are World's published buildings (`buildingGroupOf` in
+  `web/src/worldHosts.ts`, the same `groups` Town draws), so "Group runtimes"
+  splits Board's zones as it splits Town's buildings. Cross-view fact 9: from
+  one snapshot, Town, Desk, Board and the CLI show the same connection, name
+  and status per agent ID, matching World's records. Known limits: a card's
+  saved position and colour stay keyed by its tab (7.3 copies them onto the
+  agent); the navigator and Desk still list machines, not buildings.
 
 ## 9. User choices
 
-- [ ] 9.1 "Same agent as …?" offer and confirmation; End.
+- [x] 9.1 "Same agent as …?" offer and confirmation; End.
+  Delivered: World publishes each offer once: a live agent whose conversation
+  exactly one away agent ran carries `offer` on its published agent and
+  `agent_offer` on its terminal row (`server/src/world/agent-records.ts`), and
+  `herdr-world ls --json` shows it on the agent pane. The inspector's agent
+  settings show "Same agent as …?" and End (`web/src/world/AgentIdentityChoices.tsx`),
+  sent as the `world.command` fields `same_as` (expected and value: the
+  offered agent's ID) and `ended` ("false" to "true") on the agent's own
+  connection and generation (`server/src/service/world-agent-commands.ts`).
+  World refuses a confirmation it no longer offers; the agent store commits it
+  (`same`: the earlier agent takes the seat, its conversation open again, and
+  the newcomer ends; `end`), settles it `stored` and records it in
+  `ledger_changes`; `herdr-world undo` refuses both, as an ended agent never
+  returns. Nothing is written to a runtime. Cross-view: the offer in every
+  reply, the browser's rows and `ls`, then the confirmed agent and End
+  everywhere. Known limits: End applies to a seated agent (an away agent ends
+  from 9.2's resume list); the CLI has no verb for either choice yet.
 - [ ] 9.2 "Resume agents" after a runtime restart. Chat's manual link becomes the
   fallback source. Update the capability notes and help.
+  Pending: resuming launches each away agent's harness in a new terminal on
+  Herdr and herdr-core and binds it by World's resume result; it waits for the
+  launch path to report the terminal it started on both runtimes and for 2.4's
+  isolated-runtime checks.

@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { moveTabInList, tabDropSlot, tabMoveInsertIndex } from "./tabReorder";
-
-const tab = (tab_id: string, workspace_id = "w1") => ({ tab_id, workspace_id });
-const ids = (tabs: { tab_id: string }[]) => tabs.map((t) => t.tab_id);
+import { tabDropSlot, tabMoveInsertIndex } from "./tabReorder";
 
 describe("tabMoveInsertIndex", () => {
   test("inserts before the new right-hand neighbor", () => {
@@ -34,25 +31,6 @@ describe("tabMoveInsertIndex", () => {
     expect(tabMoveInsertIndex(["a", "p", "b", "c"], "a", ["b", "c", "a"])).toBe(
       4,
     );
-  });
-});
-
-describe("moveTabInList", () => {
-  test("matches Herdr insert-before-index semantics", () => {
-    const tabs = [tab("a"), tab("b"), tab("c")];
-    expect(ids(moveTabInList(tabs, "a", 2))).toEqual(["b", "a", "c"]);
-    expect(ids(moveTabInList(tabs, "c", 0))).toEqual(["c", "a", "b"]);
-    expect(ids(moveTabInList(tabs, "a", 3))).toEqual(["b", "c", "a"]);
-    expect(ids(moveTabInList(tabs, "b", 1))).toEqual(["a", "b", "c"]);
-  });
-
-  test("keeps other workspaces' tabs in their slots", () => {
-    const tabs = [tab("x", "w0"), tab("a"), tab("y", "w2"), tab("b")];
-    expect(ids(moveTabInList(tabs, "b", 0))).toEqual(["x", "b", "y", "a"]);
-  });
-
-  test("ignores unknown tabs", () => {
-    expect(ids(moveTabInList([tab("a")], "z", 0))).toEqual(["a"]);
   });
 });
 

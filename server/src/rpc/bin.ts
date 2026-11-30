@@ -36,7 +36,19 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
         ),
       );
     if (method !== "world.bin.add") throw new Error("unknown bin operation");
-    const target = p as unknown as BinAdd;
+    const target = { ...p, preserve_tab: false } as unknown as BinAdd;
+    // World's one pin decides whether the tab keeps its last pane, never
+    // the view's (openspec world-one-object, task 6.1); read once the host
+    // and pane are admitted.
+    const keep = () => {
+      const pinned = bin.tabPinned(
+        String(target.connection_id),
+        String(target.tab_id),
+      );
+      if (pinned === undefined)
+        throw new Error("World has not seen that agent's tab; look again");
+      target.preserve_tab = pinned;
+    };
     if (target.runtime === "herdr-core") {
       // A core terminal: its close is a native kill, admitted only when the
       // confirmation names everything that would end with it right now.
@@ -63,6 +75,7 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
         sendReply({ id, error: { message: refusal, plan } }, "world-bin-error");
         return;
       }
+      keep();
       return reply(registry.add(target));
     }
     // Admission: the pane must still be this terminal on its current runtime.
@@ -89,6 +102,7 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
       pane.workspace_id !== target.workspace_id
     )
       throw new Error("That agent has already closed or moved");
+    keep();
     // A pinned tab keeps its last pane: refuse now rather than at the bus.
     if (
       target.preserve_tab === true &&

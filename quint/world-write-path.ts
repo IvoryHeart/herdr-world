@@ -138,19 +138,26 @@ function service(
     runtime: src.runtime,
     isCurrent: () => true,
   };
-  const commands: WorldCommandsType = impl.composeWorldCommands({
-    now: () => 1_000,
-    connectionManager: {
-      has: (id: string) => id === HOST,
-      readyRuntimeLease: (id: string) => (id === HOST ? lease : null),
-    } as never,
-    core: () => undefined,
-    snapshots: snapshots as never,
-    ledger: () => ledger,
-    invalidate: (id) => snapshots.invalidate(id),
-    publish: () => undefined,
-    log: () => undefined,
-  });
+  const { commands }: { commands: WorldCommandsType } =
+    impl.composeWorldCommands({
+      now: () => 1_000,
+      connectionManager: {
+        has: (id: string) => id === HOST,
+        readyRuntimeLease: (id: string) => (id === HOST ? lease : null),
+      } as never,
+      core: () => undefined,
+      snapshots: snapshots as never,
+      ledger: () => ledger,
+      invalidate: (id) => snapshots.invalidate(id),
+      publish: () => undefined,
+      log: () => undefined,
+      // The model sends room names only: no pin or colour reaches the Board.
+      board: () => {
+        throw new Error("the write-path model has no Board");
+      },
+      publishBoard: () => undefined,
+      deskPins: () => ({}),
+    });
   snapshots.publishWith({
     values: () => ({
       commands: commands.published(),

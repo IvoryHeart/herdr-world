@@ -55,7 +55,8 @@
     names the machine once, with a row per runtime (colour, counts, its own
     **+** or recovery banner); dragging the zone label moves both runtimes.
     Each runtime keeps its own cards, saved positions and operations
-    (`groupBoardZones` / `zoneHostKeys` in `boardModel.ts`), so switching the
+    (`groupBoardZones` / `zoneHostKeys` in `boardModel.ts`, over World's
+    published buildings through `buildingGroupOf`), so switching the
     setting moves no card; a runtime that joins later is placed under its
     machine's cards (`boardPlacement.ts`).
   - **Town's facts on Board.** Board reads the same read models as Town, so

@@ -9,7 +9,8 @@ import {
 } from "../herdrOfficeProjection";
 import { officeReadModel } from "../officeReadModel";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject, type WorldAgentStatus } from "../worldObject";
+import type { WorldAgentStatus } from "../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { townModelFromProjection } from "./townModel";
 import { TownRoomPlaque } from "./TownRoomPlaque";

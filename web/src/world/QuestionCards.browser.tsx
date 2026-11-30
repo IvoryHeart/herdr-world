@@ -7,6 +7,7 @@ import type { PendingPrompt } from "../components/chat/types";
 import type { Pane } from "../types";
 import { WorldDeskStore } from "./deskStateStore";
 import { NeedsYouList } from "./NeedsYouTab";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
 import type { WorldAsksStore } from "./worldAsks";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 import "../styles/tokens.css";
@@ -259,6 +260,8 @@ const view = (which: string | null) =>
     <aside className="needs-you-tab" style={{ position: "static" }}>
       <NeedsYouList
         world={world}
+        // World published both blocked agents (shared/needsYou.ts).
+        needsYou={publishedNeedsYou({ blocked: leaves })}
         request={{ sequence: 0 }}
         now={60_000}
         onChat={() => {}}

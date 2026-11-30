@@ -187,9 +187,10 @@ export async function openWorldLedger(
   };
   const pinned = (id: string) =>
     (byRecord.get(id) ?? []).some((entry) => !attentionFinished(entry.state));
+  // History (`changes`) is never trimmed: its size is the user's decision
+  // (world-single-model, user-controlled retention; world-one-object 13.1).
   const trim = (next: LedgerDocument, protectedIds: ReadonlySet<string>) => {
     for (const [rows, max] of [
-      [next.changes, LEDGER_LIMITS.changes],
       [next.results, LEDGER_LIMITS.results],
       [next.asks, LEDGER_LIMITS.asks],
     ] as const) {

@@ -50,6 +50,7 @@ import {
 } from "./TownCenterMenu";
 import { withBuildingsAction } from "./townCenterBuildings";
 import { TownScene } from "./scene/townScene";
+import { useRedrawOnPublishedLooks } from "./townAppearance";
 import { holdTownReflowOnInput } from "./townSceneInput";
 import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 import { TownSceneDiff } from "./scene/townSceneDiff";
@@ -71,8 +72,10 @@ import type { TownTarget } from "./townTargets";
 import type { TerminalColors } from "../terminalColor";
 import type { Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
-import type { DeskPins } from "../useDeskPins";
+import type { WorldTeam } from "../../../../shared/worldGroups";
+import type { DeskPins } from "../deskPins";
 import { useWorldSources } from "../worldSources";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import {
   NO_FOLDED_ACTIVITY,
   type TownFoldedActivity,
@@ -94,8 +97,7 @@ import "./townTeams.css";
 import { TownEdgeOverlay, TownPulseRing } from "./TownEdgeLayer";
 import { useTownEdgeNav, type TownNeedsYouOrder } from "./useTownEdgeNav";
 import { TownLensBoard, TownLensLayer, useTownLenses } from "./TownLenses";
-import { setTownRealWeather } from "./townWeather";
-import { unavailableWeather } from "../../../../shared/weather";
+import { useTownRealWeather } from "./townWeather";
 import type { OfficeAgent } from "../officeProjectionTypes";
 
 export type { PlaceColorChoice, TownRoomActions } from "./townRoomActions";
@@ -103,7 +105,7 @@ import type { TownRoomActions } from "./townRoomActions";
 /** Camera kept across Office visits within one page session. */
 const savedCameras = new Map<string, { x: number; y: number; z: number }>();
 const NO_COLORS: TerminalColors = {};
-const NO_RELATIONS = { relations: [], places: new Map() };
+const NO_RELATIONS = { relations: [], places: new Map(), teams: [] };
 const NO_PINS: DeskPins = {};
 const NO_ROOM_PINS: RoomPins = {};
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -162,13 +164,14 @@ export function TownCanvas({
   relations?: {
     relations: readonly Relation[];
     places: ReadonlyMap<string, TerminalPlace>;
+    /** World's published teams (shared/worldGroups.ts). */
+    teams: readonly WorldTeam[];
   };
   observability: OfficeObservability;
   /**
-   * The Town summary (townSummary.ts): the board counts the whole town from
-   * it, with the same needs-you and finished items as the call rail, and the
-   * room and table cards show their part of it. Without one, Town summarises
-   * the projection itself.
+   * The Town summary (townSummary.ts) the board, room and table cards count
+   * from, with the call rail's items. Without one, Town summarises the
+   * projection and World's needs-you set itself.
    */
   summary?: TownSummary;
   /** Open the Town summary window from the board sign or the phone chip. */
@@ -242,11 +245,7 @@ export function TownCanvas({
   );
   const captureHolding = useRef(false);
   const sources = useWorldSources();
-  // Town's sky reads the real weather from here (townWeather.ts).
-  useEffect(
-    () => setTownRealWeather(sources.weather ?? unavailableWeather("disabled")),
-    [sources.weather],
-  );
+  useTownRealWeather(sources.weather);
   // The town's shape follows its container, measured on every resize, and
   // the Rooms per row setting.
   const [shape, fitShape] = useTownShape();
@@ -258,6 +257,7 @@ export function TownCanvas({
     () => new TownScene(townBrowserClock, () => wakeReflow((n) => n + 1)),
   );
   useEffect(() => () => scene.dispose(), [scene]);
+  useRedrawOnPublishedLooks(() => rendererRef.current?.invalidate("look"));
   // A join request derives the scene again, to seat the desk.
   useSyncExternalStore(
     joinSeats.subscribe,
@@ -297,9 +297,8 @@ export function TownCanvas({
       welcoming.size ? new Set([...summonedKeys, ...welcoming]) : summonedKeys,
     [summonedKeys, welcoming],
   );
-  // World's open terminal and agent windows, by node ID: a seated agent you
-  // have open lights its desk and room (townLighting.ts). Kept while the
-  // same windows stay open, so a new projection does not relight.
+  // World's open windows by node ID: a seated agent you have open lights its
+  // desk and room (townLighting.ts); the same windows never relight.
   const openWindows = conversationTargets
     .map(({ id }) => id)
     .sort()
@@ -308,17 +307,18 @@ export function TownCanvas({
     () => (openWindows ? new Set(openWindows.split("\n")) : NO_KEYS),
     [openWindows],
   );
-  const fallbackSummary = useMemo(
-    () =>
-      givenSummary
-        ? null
-        : townSummary(
-            projection,
-            townCalls(projection.roster, new Map(), [], () => undefined),
-            observability,
-          ),
-    [givenSummary, projection, observability],
-  );
+  const needsYou = useWorldNeedsYou();
+  const fallbackSummary = useMemo(() => {
+    if (givenSummary) return null;
+    return townSummary(
+      projection,
+      townCalls(projection.roster, new Map(), [], () => undefined),
+      observability,
+      undefined,
+      [],
+      needsYou,
+    );
+  }, [givenSummary, projection, observability, needsYou]);
   const summary = givenSummary ?? fallbackSummary!;
   const [hover, setHover] = useState<string | null>(null);
   const ring = useTownCenterRing(

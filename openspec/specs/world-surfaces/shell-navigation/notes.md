@@ -92,11 +92,11 @@
 - A host is a machine, always. World's navigator puts this computer's Herdr
   TUI and herdr-core under one heading with a **Herdr TUI** row and a
   **herdr-core** row (each with its own tree, colour and actions); Desk's
-  other-host summaries, Board's zones, the Hosts control (each machine's
+  other-host summaries, the Hosts control (each machine's
   runtimes named inside its row) and its filter count and name machines the
   same way. A machine on its own runtime keeps a plain host row.
-- **Settings → This World → Group runtimes** decides only how Town draws a
-  machine's runtimes, for every browser: **One per machine** (the default),
+- **Settings → This World → Group runtimes** decides only how Town's buildings
+  and Board's zones draw a machine's runtimes, for every browser: **One per machine** (the default),
   one building; **One per runtime**, one building per runtime (two
   connections to one socket are one runtime). It never changes how many
   hosts there are.
@@ -109,7 +109,8 @@
   buildings, with members, order and labels (`shared/hostGrouping.ts`), and
   publishes them with the setting in one World revision; host lists read
   `hosts` through `hostGroupOf` / `groupByRuntime` in `web/src/worldHosts.ts`,
-  and only Town reads the buildings (`groups`).
+  and only Town and Board read the buildings (`groups`, Board through
+  `buildingGroupOf`).
 - Workspace rows show numbered tab chips with each tab's agent status, folding
   extra tabs into **+N**, and keep the server badge in the right column. In
   Spaces a chip focuses its tab; in World's navigator it selects the workspace

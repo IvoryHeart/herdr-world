@@ -1,223 +1,287 @@
 /**
- * Herdr's own order of a host's workspaces (rooms) and of a workspace's tabs
- * (desks), shared by Town and Board. Each move first reads the order from
- * Herdr, then asks Herdr to move on the exact connection and runtime
- * generation that owns the workspace or tab. No view keeps an order of its
- * own: Town's desks and Spaces' lists move when Herdr's new order arrives.
+ * Room and desk order verbs shared by Town, Board and Spaces (openspec
+ * world-one-object 9.2). Each turns the order World publishes into the one
+ * asked for and sends it as an `order` World command on the exact
+ * connection and runtime generation that owns the rooms or desks
+ * (`orderThroughWorld`); the service reads Herdr's order again, moves what
+ * has to move there and settles on the read that shows it. No view lists
+ * Herdr's order or keeps one of its own: every view moves when World
+ * publishes the new order.
+ *
+ * The Town scale scene's hosts are page-local (`?scene=town-scale`), unknown
+ * to the service: their order changes in the scene itself.
  */
 
-import { bridge } from "../api";
-import { operationalStore } from "../store";
+import {
+  orderInsert,
+  orderMoves,
+  orderOnto,
+  orderStep,
+  orderWith,
+  roomOrder,
+  tabOrder,
+} from "../../../shared/worldOrder";
+import { store } from "../store";
+import { worldRuntimeStore } from "./runtimeStore";
 import { townScaleRuntime } from "./town/townScaleRuntime";
-import { deskReorderIndex } from "../../../shared/tabOrder";
+import {
+  orderThroughWorld,
+  type OrderedEntity,
+  type OrderOutcome,
+} from "./worldCommands";
 import type { Tab, Workspace } from "../types";
+
+export { orderNeighbor as herdrOrderNeighbor } from "../../../shared/worldOrder";
 
 /** The connection and runtime generation that own what moves. */
 export type HerdrOrderOwner = { connectionId: string; generation: number };
 
-export type HerdrOrderOutcome =
-  | { status: "moved" }
-  | { status: "refused"; reason: string; message: string };
+export type HerdrOrderOutcome = OrderOutcome;
 
-export type HerdrTabOrderOutcome =
-  | { status: "moved"; tab_id: string; workspace_id: string }
-  | { status: "refused"; reason: string; message: string };
-
-/**
- * The workspace.move calls that put `ids` (in that order) in Herdr's order
- * (`order`), leaving other workspaces where they are. Herdr inserts before
- * the workspace at `insert_index`, counted before removal, as tab.move does.
- * Undefined when one of `ids` is not in Herdr's order.
- */
-export function herdrWorkspaceOrderMoves(
-  order: readonly string[],
-  ids: readonly string[],
-): { workspace_id: string; insert_index: number }[] | undefined {
-  if (ids.some((id) => !order.includes(id))) return undefined;
-  const target = [...order];
-  order
-    .map((id, index) => (ids.includes(id) ? index : -1))
-    .filter((index) => index >= 0)
-    .forEach((slot, n) => (target[slot] = ids[n]!));
-  const current = [...order];
-  const moves: { workspace_id: string; insert_index: number }[] = [];
-  target.forEach((id, index) => {
-    if (current[index] === id) return;
-    // Every workspace before `index` is already in place, so this one is
-    // after it: inserting before the one at `index` puts it there.
-    current.splice(current.indexOf(id), 1);
-    current.splice(index, 0, id);
-    moves.push({ workspace_id: id, insert_index: index });
-  });
-  return moves;
-}
-
-/**
- * The neighbour `id` changes places with when it moves one place earlier
- * (-1) or later (1) in `order`: null at either end, undefined when `id` is
- * not in the order.
- */
-export function herdrOrderNeighbor(
-  order: readonly string[],
-  id: string,
-  step: -1 | 1,
-): string | null | undefined {
-  const at = order.indexOf(id);
-  if (at < 0) return undefined;
-  return order[at + step] ?? null;
-}
-
-const CHANGED = (what: string): HerdrOrderOutcome => ({
-  status: "refused",
-  reason: "changed",
-  message: `${what} changed. Try again.`,
+const hostOf = (owner: HerdrOrderOwner): OrderedEntity => ({
+  kind: "host",
+  connection_id: owner.connectionId,
+  generation: owner.generation,
 });
 
-async function herdrWorkspaceOrder(owner: HerdrOrderOwner) {
-  const client = bridge.connection(owner.connectionId, owner.generation);
-  const listed = (await client.call("workspace.list", {})) as
-    | { workspaces?: Workspace[] }
-    | undefined;
-  return {
-    client,
-    order: [...(listed?.workspaces ?? [])]
-      .sort((a, b) => a.number - b.number)
-      .map((workspace) => workspace.workspace_id),
-  };
-}
+const roomOf = (owner: HerdrOrderOwner, roomId: string): OrderedEntity => ({
+  kind: "room",
+  connection_id: owner.connectionId,
+  generation: owner.generation,
+  room_id: roomId,
+});
+
+const edge = (step: -1 | 1): HerdrOrderOutcome => ({
+  status: "refused",
+  reason: "edge",
+  message: `It is already ${step < 0 ? "first" : "last"} in Herdr.`,
+});
+
+/** The Town scale scene's own host, when the page shows the scene. */
+const sceneOf = (owner: HerdrOrderOwner) =>
+  townScaleRuntime()?.client(owner.connectionId) ?? null;
 
 /**
- * Put a host's workspaces `ids` in that order in Herdr, leaving its other
- * workspaces where they are.
+ * Change the order of a scene host's rooms, or of the room's desks that
+ * holds `tabId`, in the scene.
  */
-export async function requestWorkspaceOrder(
-  owner: HerdrOrderOwner,
-  ids: readonly string[],
+async function sceneOrder(
+  scene: NonNullable<ReturnType<typeof sceneOf>>,
+  tabId: string | null,
+  reorder: (order: readonly string[]) => readonly string[] | undefined,
 ): Promise<HerdrOrderOutcome> {
-  if (!ids.length) return { status: "moved" };
-  const { client, order } = await herdrWorkspaceOrder(owner);
-  const moves = herdrWorkspaceOrderMoves(order, ids);
-  if (!moves) return CHANGED("The building");
-  for (const move of moves) await client.call("workspace.move", move);
+  const tabs = tabId
+    ? ((await scene.call("tab.list", {})) as { tabs: Tab[] }).tabs
+    : [];
+  const roomId = tabs.find((tab) => tab.tab_id === tabId)?.workspace_id;
+  const order = tabId
+    ? tabOrder(tabs, roomId ?? "")
+    : roomOrder(
+        (
+          (await scene.call("workspace.list", {})) as {
+            workspaces: Workspace[];
+          }
+        ).workspaces,
+      );
+  const target = reorder(order);
+  const moves = target && orderMoves(order, target);
+  if (!moves)
+    return { status: "refused", reason: "changed", message: "Try again." };
+  for (const move of moves)
+    await scene.call(
+      roomId ? "tab.move" : "workspace.move",
+      roomId
+        ? { tab_id: move.id, insert_index: move.insert_index }
+        : { workspace_id: move.id, insert_index: move.insert_index },
+    );
   return { status: "moved" };
 }
 
+/** Order a host's rooms through World (or in the scene). */
+function orderRooms(
+  owner: HerdrOrderOwner,
+  reorder: (order: readonly string[]) => readonly string[] | undefined,
+  options: { spots_follow?: boolean } = {},
+) {
+  const scene = sceneOf(owner);
+  return scene
+    ? sceneOrder(scene, null, reorder)
+    : orderThroughWorld(hostOf(owner), reorder, options);
+}
+
+/** The room World publishes the desk in. */
+const publishedRoomOf = (owner: HerdrOrderOwner, tabId: string) =>
+  worldRuntimeStore
+    .get()
+    .connections.find(
+      (connection) =>
+        connection.connectionId === owner.connectionId &&
+        connection.generation === owner.generation,
+    )
+    ?.snapshot?.tabs.find((tab) => tab.tab_id === tabId)?.workspace_id;
+
+/** Order the desks of the room that holds `tabId` through World (or in the scene). */
+async function orderTabs(
+  owner: HerdrOrderOwner,
+  tabId: string,
+  reorder: (order: readonly string[]) => readonly string[] | undefined,
+): Promise<HerdrOrderOutcome> {
+  const scene = sceneOf(owner);
+  if (scene) return sceneOrder(scene, tabId, reorder);
+  const roomId = publishedRoomOf(owner, tabId);
+  if (!roomId)
+    return {
+      status: "refused",
+      reason: "changed",
+      message: "World does not show that desk now; look again.",
+    };
+  return orderThroughWorld(roomOf(owner, roomId), reorder);
+}
+
 /**
- * Move one workspace a place earlier or later in Herdr's order: it changes
- * places with its neighbour there. Resolves with the neighbour it passed.
+ * Put a host's rooms `ids` in that order, leaving its other rooms where
+ * they are.
+ */
+export function requestWorkspaceOrder(
+  owner: HerdrOrderOwner,
+  ids: readonly string[],
+): Promise<HerdrOrderOutcome> {
+  if (!ids.length) return Promise.resolve({ status: "moved" });
+  return orderRooms(owner, (order) => orderWith(order, ids));
+}
+
+/**
+ * Move a room to before the room at `insertIndex` (the end appends).
+ *
+ * @internal
+ */
+export function requestWorkspaceInsert(
+  owner: HerdrOrderOwner,
+  workspaceId: string,
+  insertIndex: number,
+): Promise<HerdrOrderOutcome> {
+  return orderRooms(owner, (order) =>
+    orderInsert(order, workspaceId, insertIndex),
+  );
+}
+
+/**
+ * Move one room a place earlier or later: it changes places with its
+ * neighbour, and so do their Town spots (Board's room steps).
  */
 export async function requestWorkspaceStep(
   owner: HerdrOrderOwner,
   workspaceId: string,
   step: -1 | 1,
-): Promise<HerdrOrderOutcome & { neighbor?: string }> {
-  const { client, order } = await herdrWorkspaceOrder(owner);
-  const neighbor = herdrOrderNeighbor(order, workspaceId, step);
-  if (neighbor === undefined) return CHANGED("The host's rooms");
-  if (neighbor === null)
-    return {
-      status: "refused",
-      reason: "edge",
-      message: `It is already ${step < 0 ? "first" : "last"} in Herdr.`,
-    };
-  const ids = order.filter((id) => id === workspaceId || id === neighbor);
-  const moves = herdrWorkspaceOrderMoves(order, [...ids].reverse())!;
-  for (const move of moves) await client.call("workspace.move", move);
-  return { status: "moved", neighbor };
+): Promise<HerdrOrderOutcome> {
+  let atEdge = false;
+  const outcome = await orderRooms(
+    owner,
+    (order) => {
+      const next = orderStep(order, workspaceId, step);
+      if (next === null) atEdge = true;
+      return next ?? undefined;
+    },
+    { spots_follow: true },
+  );
+  return atEdge ? edge(step) : outcome;
 }
-
-const TAB_MOVE_UNSUPPORTED: HerdrTabOrderOutcome = {
-  status: "refused",
-  reason: "tab_move_unsupported",
-  message: "This host's Herdr cannot reorder tabs. Herdr 0.7.2 or later can.",
-};
 
 /**
- * Reorder a tab within its workspace: it takes the slot of the tab `onto`
- * picks from the workspace's current order (as a tab dragged onto another in
- * Spaces), or goes last when it picks null. Herdr's order is read first,
- * then the tab moves with Spaces' tab.move.
+ * Reorder a desk within its room: it takes `ontoId`'s slot (as a tab
+ * dragged onto another in Spaces), or goes last when `ontoId` is null.
  */
-async function reorderTab(
-  owner: HerdrOrderOwner,
-  tabId: string,
-  onto: (order: readonly string[]) => string | null | undefined,
-): Promise<HerdrTabOrderOutcome> {
-  const runtime = {
-    connectionId: owner.connectionId,
-    runtimeGeneration: owner.generation,
-  };
-  // The Town scale scene's hosts are page-local: the service has no store
-  // for them.
-  const scene = townScaleRuntime()?.client(owner.connectionId) ?? null;
-  const operations = scene ? null : operationalStore(runtime);
-  const observed = operations?.get();
-  if (observed && observed.lastRefresh > 0 && !observed.tabMoveSupported)
-    return TAB_MOVE_UNSUPPORTED;
-  const listed = (await bridge
-    .connection(owner.connectionId, owner.generation)
-    .call("tab.list", {})) as
-    | { tabs?: Tab[]; tab_move_supported?: boolean }
-    | undefined;
-  if (listed?.tab_move_supported === false) return TAB_MOVE_UNSUPPORTED;
-  const tabs = listed?.tabs ?? [];
-  const workspaceId = tabs.find((tab) => tab.tab_id === tabId)?.workspace_id;
-  const order = tabs
-    .filter((tab) => tab.workspace_id === workspaceId)
-    .map((tab) => tab.tab_id);
-  const ontoId = workspaceId ? onto(order) : undefined;
-  const insertIndex =
-    workspaceId && ontoId !== undefined
-      ? deskReorderIndex(order, tabId, ontoId)
-      : undefined;
-  if (!workspaceId || insertIndex === undefined)
-    return CHANGED("The room") as HerdrTabOrderOutcome;
-  if (insertIndex === null)
-    return { status: "moved", tab_id: tabId, workspace_id: workspaceId };
-  const result = operations
-    ? await operations.moveTab(tabId, insertIndex)
-    : await scene!.call("tab.move", {
-        tab_id: tabId,
-        insert_index: insertIndex,
-      });
-  if (result !== undefined)
-    return { status: "moved", tab_id: tabId, workspace_id: workspaceId };
-  return {
-    status: "refused",
-    reason: "tab_move",
-    message: operations?.get().error ?? "Herdr did not reorder the tab.",
-  };
-}
-
-/** A tab takes `ontoId`'s slot in its workspace, or goes last when null. */
 export function requestTabReorder(
   owner: HerdrOrderOwner,
   tabId: string,
   ontoId: string | null,
-) {
-  return reorderTab(owner, tabId, () => ontoId);
+): Promise<HerdrOrderOutcome> {
+  return orderTabs(owner, tabId, (order) => orderOnto(order, tabId, ontoId));
 }
 
 /**
- * Move a tab one place earlier or later in its workspace's order in Herdr:
- * it takes its neighbour's slot. Refused at either end.
+ * Move a desk to before the desk at `insertIndex` (the end appends).
+ *
+ * @internal
  */
+export function requestTabInsert(
+  owner: HerdrOrderOwner,
+  tabId: string,
+  insertIndex: number,
+): Promise<HerdrOrderOutcome> {
+  return orderTabs(owner, tabId, (order) =>
+    orderInsert(order, tabId, insertIndex),
+  );
+}
+
+/** Move a desk one place earlier or later in its room. */
 export async function requestTabStep(
   owner: HerdrOrderOwner,
   tabId: string,
   step: -1 | 1,
-): Promise<HerdrTabOrderOutcome> {
-  let edge = false;
-  const outcome = await reorderTab(owner, tabId, (order) => {
-    const neighbor = herdrOrderNeighbor(order, tabId, step);
-    if (neighbor === null) edge = true;
-    return neighbor ?? undefined;
+): Promise<HerdrOrderOutcome> {
+  let atEdge = false;
+  const outcome = await orderTabs(owner, tabId, (order) => {
+    const next = orderStep(order, tabId, step);
+    if (next === null) atEdge = true;
+    return next ?? undefined;
   });
-  return edge
-    ? {
-        status: "refused",
-        reason: "edge",
-        message: `It is already ${step < 0 ? "first" : "last"} in Herdr.`,
-      }
-    : outcome;
+  return atEdge ? edge(step) : outcome;
+}
+
+/** A connection as World publishes it now: its runtime generation. */
+function publishedOwner(connectionId: string): HerdrOrderOwner | undefined {
+  const connection = worldRuntimeStore
+    .get()
+    .connections.find((each) => each.connectionId === connectionId);
+  return connection
+    ? { connectionId, generation: connection.generation }
+    : undefined;
+}
+
+/** Report an order Spaces asked for that did not happen. */
+async function reported(
+  what: string,
+  order: Promise<HerdrOrderOutcome> | undefined,
+) {
+  const outcome = (await order) ?? {
+    status: "refused",
+    message: "World has not seen that host; look again.",
+  };
+  if (outcome.status !== "moved")
+    store.notify({
+      kind: "error",
+      message: `${what} was not moved`,
+      detail: outcome.message,
+    });
+  return outcome;
+}
+
+/**
+ * Spaces' tab drag: the tab goes before the tab at `insertIndex` of its
+ * room's order through World; a refusal is a notice.
+ */
+export function reorderSpacesTab(
+  connectionId: string,
+  tabId: string,
+  insertIndex: number,
+) {
+  const owner = publishedOwner(connectionId);
+  return reported("Tab", owner && requestTabInsert(owner, tabId, insertIndex));
+}
+
+/**
+ * Spaces' room drag: the room goes before the room at `insertIndex` of its
+ * host's order through World; a refusal is a notice.
+ */
+export function reorderSpacesRoom(
+  connectionId: string,
+  workspaceId: string,
+  insertIndex: number,
+) {
+  const owner = publishedOwner(connectionId);
+  return reported(
+    "Room",
+    owner && requestWorkspaceInsert(owner, workspaceId, insertIndex),
+  );
 }

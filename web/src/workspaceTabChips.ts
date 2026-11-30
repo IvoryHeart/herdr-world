@@ -1,4 +1,4 @@
-import { agentAttentionPriority } from "./agentOrder";
+import { mostUrgentStatus } from "../../shared/agentStatus";
 import {
   type AgentStateKind,
   agentStateKind,
@@ -34,14 +34,13 @@ export function workspaceTabChips(
   const chips = new Map<string, WorkspaceTabChip[]>();
   for (const tab of tabs) {
     const tabPanes = panesByTab.get(tab.tab_id) ?? [];
-    let status: AgentStateKind = "unknown";
-    for (const pane of tabPanes) {
-      if (!paneHasAgentHistory(pane)) continue;
-      const candidate = agentStateKind(pane.agent_status);
-      if (agentAttentionPriority(candidate) < agentAttentionPriority(status)) {
-        status = candidate;
-      }
-    }
+    // The most urgent of its agents, by World's one order and mapping.
+    const statuses = tabPanes
+      .filter(paneHasAgentHistory)
+      .map((pane) => agentStateKind(pane.agent_status));
+    const status: AgentStateKind = statuses.length
+      ? mostUrgentStatus(statuses)
+      : "unknown";
     const chip: WorkspaceTabChip = {
       tabId: tab.tab_id,
       number: tab.number,

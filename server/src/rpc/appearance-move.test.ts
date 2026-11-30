@@ -1,12 +1,11 @@
-import { herdrRuntimeFixture } from "../adapters/testing/runtime";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BoardStore } from "../world/board-store";
 import { afterHerdrClose } from "../world/board-closing";
-import { handleBoardTownRpc } from "./board-town";
-import type { ConnectionRpcContext } from "./context";
+import { createWorldMoves } from "../service/world-moves";
+import { worldMoveHost } from "../world/testing/deskMoveFixture";
 import { appearanceFor } from "../../../shared/appearance";
 const roots: string[] = [];
 afterEach(() => {
@@ -45,7 +44,6 @@ for (const editBeforeClose of [false, true])
       ]);
       let moved = false;
 
-      let result: unknown;
       const errors: unknown[] = [];
       const call = async (method: string) => {
         if (method === "pane.list")
@@ -108,25 +106,26 @@ for (const editBeforeClose of [false, true])
         }
         throw new Error(`unexpected ${method}`);
       };
-      await handleBoardTownRpc({
+      // The desk's move through World (world-moves.ts), on its own host.
+      const { result } = await createWorldMoves({
+        connectionManager: worldMoveHost("alpha", 3, call),
+        snapshots: { topology: () => null },
+        moves: { queues: new Map(), board: () => board },
+        publishBoard: () => {},
+        log: (message) => errors.push(message),
+      }).send({
         id: "move",
-        method: "town.move_desk",
-        params: { tab_id: "w1:t1", workspace_id: "w2", allow_close_room: true },
-        route: { scope: "connection", connectionId: "alpha", generation: 3 },
-        requestIsCurrent: () => true,
-        connection: { ...herdrRuntimeFixture({ call }) },
-        sendReply: (reply: Record<string, unknown>) => {
-          result = reply.result;
-          return true;
+        entity: {
+          kind: "tab",
+          connection_id: "alpha",
+          generation: 3,
+          tab_id: "w1:t1",
         },
-        sendError: (_context: string, error: unknown) => errors.push(error),
-        services: {
-          board: () => board,
-          publishBoardChanged: () => {},
-          townMoveQueues: new Map(),
-          logger: { warn: () => {} },
-        },
-      } as unknown as ConnectionRpcContext);
+        field: "placement",
+        expected: "w1",
+        value: "w2",
+        options: { allow_close_room: true },
+      });
       expect(errors).toEqual([]);
       expect(result).toMatchObject({
         status: "failed",

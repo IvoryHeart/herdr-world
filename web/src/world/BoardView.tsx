@@ -1,12 +1,12 @@
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { visibleAppearanceColors, saveAppearance } from "./appearance";
-import { tabCardKey } from "../../../shared/terminalColor";
+import { useTerminalColors } from "./useTerminalColors";
+import { workspaceColorKey } from "../../../shared/terminalColor";
 import { useWorldAsks } from "./worldAsks";
 import { agentStateWord } from "./agentMarks";
 import { needsYouLeafKey, openNeedsYou } from "./needsYou";
-import { asksForWorld } from "./worldAskTargets";
+import { useAsksForWorld, useNeedsYouLeafIds } from "./worldAskTargets";
 import { WorldAskMark } from "./WorldAskMark";
 import { boardObservation } from "./board/boardObservation";
 import { ConnectionRecoveryBanner } from "./ConnectionRecoveryBanner";
@@ -57,7 +57,9 @@ import {
   targetOf,
 } from "./board/boardAnchors";
 import { publishBoardCardPins } from "./board/boardCardPins";
-import { coreCardPinChanges, setCoreTabPinned, useCorePins } from "./corePins";
+import { useWorldPins, worldPins } from "./worldPins";
+import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
+import { requestPlacement } from "./town/townMoves";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -67,6 +69,7 @@ import {
   type BoardEnd,
   type BoardNote,
   type BoardOp,
+  type BoardPoint,
   type BoardString,
   CARD_COLORS,
   type CardColor,
@@ -100,7 +103,7 @@ import {
   projectBoard,
   zoneHostKeys,
 } from "./board/boardModel";
-import { useHostGroupOf } from "./useHostGroups";
+import { useBuildingGroupOf } from "./useHostGroups";
 import {
   cool,
   type PhysicsCard,
@@ -188,7 +191,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin } from "./bin/binDrop";
-import { putAgentInBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/WorldBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -196,7 +199,6 @@ import {
   terminalsAreGrouped,
   ungroupTerminals,
   useRelations,
-  withInheritedColors,
 } from "./relations";
 
 /**
@@ -265,20 +267,25 @@ export type TabMoveOutcome = {
   tab_id?: string;
   panes?: { previous: string; current: string }[];
 };
+/** A tab moves to another workspace through World, as a Town desk does. */
 async function moveTabThroughService(
   tab: BoardTab,
   space: BoardWorkspace,
   allowClose: boolean,
-) {
-  return (await bridge.connection(space.connectionId, space.generation).call(
-    "town.move_desk",
+  /** The workspace Board shows the tab in. */
+  from?: BoardWorkspace,
+): Promise<TabMoveOutcome> {
+  return requestPlacement(
     {
+      kind: "tab",
+      connection_id: space.connectionId,
+      generation: space.generation,
       tab_id: tab.nativeId,
-      workspace_id: space.nativeId,
-      allow_close_room: allowClose,
     },
-    90_000,
-  )) as TabMoveOutcome;
+    space.nativeId,
+    { allow_close_room: allowClose },
+    from?.nativeId,
+  );
 }
 const MOVE_NO_ASK_KEY = "herdr-world.board.move-no-ask";
 function readMoveNoAsk() {
@@ -300,10 +307,9 @@ const CreateWorkspaceDialog = lazy(() =>
     default: m.CreateWorkspaceDialog,
   })),
 );
-/** A plain terminal tab through World's store, which refreshes the topology. */
 /**
- * Creating and naming are separate outcomes: a tab that was created but not
- * named is reported as created, so the user finds it instead of retrying.
+ * A plain terminal tab through World's store, which refreshes the topology.
+ * A name is given at creation, so nothing renames the tab afterwards.
  */
 export type CreateTabOutcome = { namingProblem?: string };
 async function createTabThroughStore(
@@ -311,25 +317,12 @@ async function createTabThroughStore(
   name?: string,
 ): Promise<CreateTabOutcome> {
   const { store } = await import("../store");
-  const result = (await store.createQualifiedTab(
+  await store.createQualifiedTab(
     { connectionId: space.connectionId, runtimeGeneration: space.generation },
     space.nativeId,
-    { numberedLabel: !name },
-  )) as { tab?: { tab_id?: unknown } } | undefined;
-  if (!name) return {};
-  const tabId = result?.tab?.tab_id;
-  if (typeof tabId !== "string")
-    return { namingProblem: "Herdr did not say which tab it created" };
-  try {
-    await bridge
-      .connection(space.connectionId, space.generation)
-      .call("tab.rename", { tab_id: tabId, label: name });
-    return {};
-  } catch (error) {
-    return {
-      namingProblem: error instanceof Error ? error.message : String(error),
-    };
-  }
+    name ? { label: name } : { numberedLabel: true },
+  );
+  return {};
 }
 /** A start choice is a kind the host supports or `profile:<id>`. */
 const PROFILE_CHOICE = "profile:";
@@ -367,7 +360,6 @@ function startLabel(kind: string) {
 }
 /** Until the host answers, the kinds every Herdr World release has offered. */
 const FALLBACK_KINDS = ["claude", "codex"];
-const NO_CARD_COLORS: Readonly<Record<string, CardColor>> = {};
 async function checkAnchorThroughService(host: BoardHost, anchor: BoardAnchor) {
   return (await bridge
     .connection(host.connectionId, host.generation)
@@ -516,6 +508,8 @@ export default function BoardView({
     tab: BoardTab,
     space: BoardWorkspace,
     allowClose: boolean,
+    /** The workspace Board shows the tab in. */
+    from?: BoardWorkspace,
   ) => Promise<TabMoveOutcome>;
   movePane?: BoardPaneMove;
   /** Start an agent in a workspace with a note; World's service by default. */
@@ -548,9 +542,9 @@ export default function BoardView({
   useEffect(() => worldRuntimeStore.retainView("board"), []);
   const deferredWorld = useDeferredValue(world);
   const shownWorld = boardObservation(world, deferredWorld);
-  // Zones are World's published hosts (machines), as Desk's and the Hosts
-  // control's are; "Group runtimes" changes only Town's buildings.
-  const groupOf = useHostGroupOf();
+  // Zones are World's published buildings: "Group runtimes" splits them
+  // as it splits Town's (world-agent-identity task 8.4).
+  const groupOf = useBuildingGroupOf();
   const projectedModel = useMemo(() => projectBoard(shownWorld), [shownWorld]);
   const fullModel = useMemo(
     () => groupBoardZones(projectedModel, groupOf),
@@ -559,7 +553,8 @@ export default function BoardView({
   // Each agent's quest, as a progress chip on its card.
   const quests = useAgentQuests(shownWorld.leaves);
   const asks = useWorldAsks();
-  const asking = useMemo(() => asksForWorld(asks, world), [asks, world]);
+  const asking = useAsksForWorld(asks, world);
+  const needsYou = useNeedsYouLeafIds(asking, world);
   // Town's facts (#787): its counts, finishes and reviews, by host and agent.
   const facts = useBoardFacts(shownWorld);
   const hostFacts = useMemo(
@@ -588,7 +583,7 @@ export default function BoardView({
     return () => boardStore.stop();
   }, [boardStore]);
   const { document: saved } = useBoardDocument(boardStore);
-  const related = useRelations(world, boardStore);
+  const related = useRelations(world);
   const [editing, setEditing] = useState<string | null>(null);
   /** The text being typed into a note, kept apart from the saved notes. */
   const draftRef = useRef<{ started: BoardNote; text: string } | null>(null);
@@ -631,10 +626,15 @@ export default function BoardView({
   const renderKeysRef = useRef<Set<string> | null>(null);
   const selectedKeysRef = useRef<ReadonlySet<string>>(new Set());
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  /** Cards pinned in place (layout.pinned), for their badge and the bar. */
+  /**
+   * Pinned cards, for their badge and the bar: a tab card is pinned exactly
+   * when World pins its tab (world/worldPins.ts); a workspace card pinned
+   * in place is Board's own placement (layout.pinned).
+   */
   const [pinnedKeys, setPinnedKeys] = useState<ReadonlySet<string>>(new Set());
-  /** A herdr-core tab card is pinned exactly when its agents' label is. */
-  const corePins = useCorePins();
+  /** Board tab pins from before World held pins, until World accepts them. */
+  const legacyTabPins = useRef(new Map<string, BoardPoint>());
+  const pins = useWorldPins();
   const togglePinRef = useRef<(key: string) => void>(() => {});
   // A phone's full-screen terminal pins its card from its header.
   useEffect(() => {
@@ -677,8 +677,8 @@ export default function BoardView({
   const pulses = useSyncExternalStore(subscribeBoardPulses, boardPulses);
   const { appearance, change: changeAppearance } = useBoardAppearance();
   const nextAttention = useMemo(
-    () => nextBoardAttention(fullModel.tabs, selectedId, asking),
-    [fullModel, selectedId, asking],
+    () => nextBoardAttention(fullModel.tabs, selectedId, needsYou),
+    [fullModel, selectedId, needsYou],
   );
   // The event trace exists only in development builds (devtools/flag.ts).
   const trace = useMemo(() => (DEVTOOLS ? openTrace("board") : NO_TRACE), []);
@@ -699,7 +699,6 @@ export default function BoardView({
   const herdr = useBoardHerdrActions({
     model,
     selectedId,
-    boardStore,
     boardRef,
     notify: (_kind, text) => setToast({ text }),
     onOpen,
@@ -745,7 +744,7 @@ export default function BoardView({
       setToast({ text: viewOnly ?? "Only an agent can go in the bin" });
       return;
     }
-    for (const pane of agents) void putAgentInBin(pane.leaf, "board", world);
+    for (const pane of agents) void putInBin(pane.leaf, "board");
   };
   const paneMoves = useBoardPaneMoves({
     model,
@@ -1115,26 +1114,55 @@ export default function BoardView({
       }
       setCollapsed(new Set(saved.layout.folded));
       setPinnedKeys(new Set(layout.current.pinned.keys()));
+      // Tab cards pinned on Board before World held pins are pinned through
+      // World once. Board's saves keep each one until World accepts it, so
+      // a refused pin is tried again on the next load; then it is retired.
+      const legacy = model.tabs.filter(
+        (tab) =>
+          Object.prototype.hasOwnProperty.call(saved.layout.pinned, tab.key) &&
+          !worldPins().tabs[tab.key],
+      );
+      for (const tab of legacy) {
+        legacyTabPins.current.set(tab.key, saved.layout.pinned[tab.key]!);
+        void pinThroughWorld(
+          { kind: "tab", connectionId: tab.hostKey, tabId: tab.nativeId },
+          true,
+        ).then((refused) => {
+          if (refused) return;
+          legacyTabPins.current.delete(tab.key);
+          scheduleSave();
+        });
+      }
+      followWorldPins(model);
       fit(true);
     }
     invalidate("change");
     // The layout is read through refs; only saved state starts this.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
-  // Pins made or removed in Herdr's apps: a core card pinned there takes
-  // its workspace's first places; one unpinned there takes free space.
+  /**
+   * Tab cards follow World's pins, wherever they were made (Town, Spaces,
+   * Herdr's apps, another browser): a card pinned there takes its
+   * workspace's first places; one unpinned there takes free space.
+   */
+  const followWorldPins = (m: BoardModel) => {
+    const now = worldPins();
+    const pin: string[] = [];
+    const unpin: string[] = [];
+    for (const tab of m.tabs) {
+      if (!cards.current.has(tab.key)) continue;
+      const want = Boolean(now.tabs[tab.key]);
+      if (want !== layout.current.pinned.has(tab.key))
+        (want ? pin : unpin).push(tab.key);
+    }
+    if (pin.length || unpin.length) setCardPins(pin, unpin, m);
+  };
   useLayoutEffect(() => {
     if (!loaded.current) return;
-    const { pin, unpin } = coreCardPinChanges(
-      layout.current.pinned,
-      corePins,
-      (key) => cards.current.has(key),
-    );
-    if (!pin.length && !unpin.length) return;
-    setCardPins(pin, unpin, model);
-    // The layout is read through refs; saved layouts, labels and cards start it.
+    followWorldPins(model);
+    // The layout is read through refs; saved layouts, pins and cards start it.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved, corePins, model]);
+  }, [saved, pins, model]);
 
   /** Save the layout shortly after it changes; never before it has loaded. */
   const scheduleSave = () => {
@@ -1143,10 +1171,19 @@ export default function BoardView({
     savePending.current = true;
     saveTimer.current = window.setTimeout(() => {
       const l = layout.current;
+      // A tab card's pin is World's (followWorldPins); only workspace
+      // cards' places are Board's to save, with tab pins World has not yet
+      // accepted from before it held them.
+      const tabKeys = latest.current.model.tabByKey;
       const sent = {
         anchors: Object.fromEntries(l.anchors),
         offsets: Object.fromEntries(l.offsets),
-        pinned: Object.fromEntries(l.pinned),
+        pinned: {
+          ...Object.fromEntries(legacyTabPins.current),
+          ...Object.fromEntries(
+            [...l.pinned].filter(([key]) => !tabKeys.has(key)),
+          ),
+        },
         folded: [...latest.current.collapsed],
       };
       // Its own save comes back unchanged and must not move anything.
@@ -3195,7 +3232,12 @@ export default function BoardView({
     if (!tab || !space) return;
     setToast({ text: `Moving ${tab.label} to ${space.label}…` });
     try {
-      const outcome = await moveTab(tab, space, allowClose);
+      const outcome = await moveTab(
+        tab,
+        space,
+        allowClose,
+        m.workspaceByKey.get(tab.workspaceKey),
+      );
       if (outcome.status === "moved" && outcome.tab_id) {
         // The service rewrites saved strings for every move (here or in
         // another view) and broadcasts the board; refresh to draw them now.
@@ -3438,26 +3480,15 @@ export default function BoardView({
   });
 
   /**
-   * Colours the user chose. A tab is a terminal and always has its terminal
-   * colour (terminalColor.ts): its own, its workspace's, or the default.
+   * The colours World published (useTerminalColors): the chosen ones still
+   * shown, and each spawned tab's inherited one. A tab is a terminal and
+   * always has its terminal colour (terminalColor.ts): its own, its parent's,
+   * its workspace's, or the default.
    */
-  const cardColors = useMemo(
-    () =>
-      saved
-        ? visibleAppearanceColors(
-            saved,
-            world.hosts.map((host) => host.connection),
-          )
-        : NO_CARD_COLORS,
-    [saved, world.hosts],
-  );
-  const shownColors = useMemo(
-    () => withInheritedColors(cardColors, related.relations, related.places),
-    [cardColors, related],
-  );
+  const cardColors: Readonly<Record<string, CardColor>> = useTerminalColors();
   // The one rule Town and Spaces use too (shared/terminalColor.ts).
   const tabColor = (tab: BoardTab) =>
-    resolveTerminalByKeys(shownColors, tab.key, tab.workspaceKey).color;
+    resolveTerminalByKeys(cardColors, tab.key, tab.workspaceKey).color;
   /** The workspace or tab whose colour the bar changes. */
   const colorKey =
     [...selectedKeys].find((key) => model.tabByKey.has(key)) ??
@@ -3474,36 +3505,56 @@ export default function BoardView({
   useEffect(() => {
     invalidate("bar");
   }, [noteSelected, colorKey]);
+  /**
+   * A tab's, room zone's or host zone's colour goes through World
+   * (world-agent-identity 8.2); a note's stays the Board's own.
+   */
   const setCardColor = (key: string, color: CardColor | null) => {
     const tab = model.tabByKey.get(key),
       leaf = tab?.panes[0]?.leaf;
+    // World colours a tab through its agents; a tab without one has none.
     if (tab && !leaf) {
       void report(Promise.resolve("Terminal appearance is unavailable"));
       return;
     }
+    const room = leaf
+      ? undefined
+      : world.spaces.find(
+          (space) =>
+            workspaceColorKey(space.connectionId, space.nativeId) === key,
+        );
+    const host =
+      leaf || room
+        ? undefined
+        : world.hosts.find((each) => hostColorKey(each.nativeId) === key);
     void report(
-      leaf && tab
-        ? saveAppearance(
+      leaf
+        ? colourThroughWorld(
             {
-              connection_id: leaf.connectionId,
-              connection_generation: leaf.generation,
               kind: "tab",
-              native_id: leaf.tabId,
-              witness: tab.panes.map((pane) => pane.leaf.terminalId),
-              color_key: tabCardKey(
-                leaf.connectionId,
-                leaf.tabId,
-                new Set(
-                  world.spaces
-                    .filter((space) => space.connectionId === leaf.connectionId)
-                    .map((space) => space.nativeId),
-                ),
-              ),
+              connectionId: leaf.connectionId,
+              tabId: leaf.tabId,
             },
-            { color },
-            boardStore,
+            color,
+            true,
           )
-        : boardStore.patch([{ op: "card.color", key, color }]),
+        : room
+          ? colourThroughWorld(
+              {
+                kind: "room",
+                connectionId: room.connectionId,
+                roomId: room.nativeId,
+              },
+              color,
+              true,
+            )
+          : host
+            ? colourThroughWorld(
+                { kind: "host", connectionId: host.nativeId },
+                color,
+                true,
+              )
+            : boardStore.patch([{ op: "card.color", key, color }]),
     );
   };
   // Stable, so zones whose colour is unchanged skip rendering their pickers.
@@ -3554,10 +3605,13 @@ export default function BoardView({
   };
   const togglePin = (key: string) => {
     if (!cards.current.has(key)) return;
-    const core = corePins.get(key);
-    if (core) {
-      // Herdr's apps share this pin; the card follows when the label does.
-      void setCoreTabPinned(core, !core.pinned);
+    const tab = model.tabByKey.get(key);
+    if (tab) {
+      // The tab's one pin, through World; the card follows its publication.
+      void pinThroughWorld(
+        { kind: "tab", connectionId: tab.hostKey, tabId: tab.nativeId },
+        !worldPins().tabs[key],
+      );
       return;
     }
     if (layout.current.pinned.has(key)) setCardPins([], [key], model);
@@ -4547,7 +4601,6 @@ export default function BoardView({
         {workOpen ? (
           <WorkLens
             world={world}
-            store={boardStore}
             anchor={() => workButtonRef.current}
             onClose={() => setWorkOpen(false)}
             onSelectAgent={(id) => {

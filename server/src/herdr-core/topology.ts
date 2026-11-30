@@ -715,6 +715,9 @@ export function coreTopology(
     // The terminal's own name in core ("build shell"): World's views label a
     // plain terminal with it (#1390); an agent's name comes with its row below.
     const name = text(record.name, 64);
+    // The `where` caption's tab part: the core's own name for this desk, a
+    // rename World mirrors both ways (world-one-object 5.2). Never a room.
+    const whereTab = coreWhereTab(record.labels?.where);
     const pane: TerminalRow = {
       pane_id: record.address,
       terminal_id: record.address,
@@ -723,6 +726,7 @@ export function coreTopology(
       focused: false,
       runtime: "herdr-core",
       ...(name ? { label: name } : {}),
+      ...(whereTab ? { where_tab: whereTab } : {}),
       ...(cwd ? { cwd } : {}),
       ...(foregroundCwd ? { foreground_cwd: foregroundCwd } : {}),
       ...(parent && parent !== record.address
@@ -973,4 +977,11 @@ export function coreRuntimeReader(source: CoreReadModelSource): RuntimeReader {
     listTerminals: async () => ({ panes: read().panes }),
     listAgents: async () => ({ agents: read().agents }),
   };
+}
+
+/** `<room> / <tab>`: the tab part, bounded; null when it names none. */
+function coreWhereTab(where: unknown): string | null {
+  if (typeof where !== "string") return null;
+  const at = where.lastIndexOf(" / ");
+  return text(at >= 0 ? where.slice(at + 3) : null, 100);
 }

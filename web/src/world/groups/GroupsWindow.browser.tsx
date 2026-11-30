@@ -17,11 +17,12 @@ import { WindowFrame } from "../windows/WindowFrame";
 import { WindowSurface } from "../windows/WindowSurface";
 import { useWindowManager } from "../windows/useWindowManager";
 import { buildWorldObject, type WorldObject } from "../worldObject";
-import { parseWorldSnapshotResult, worldRuntimeStore } from "../runtimeStore";
+import { worldRuntimeStore } from "../runtimeStore";
+import { parseWorldSnapshotResult } from "../runtimeDecode";
 import { GroupsWindow } from "./GroupsWindow";
 import { GroupsSummary } from "./GroupsSummary";
 import { TownSummaryPanel } from "../town/TownSummaryPanel";
-import { verifyGroupEdits } from "./testing/groupEditAcceptance";
+import { republished, verifyGroupEdits } from "./testing/groupEditAcceptance";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../components/WorkspaceAgentRows.css";
@@ -37,6 +38,8 @@ Object.assign(bridge, {
       })
     ).json();
     if (value?.error) throw new Error(value.error);
+    // A Board save republishes World, as the service's notice does.
+    if (method === "world.board.patch") void worldRuntimeStore.refresh();
     return value;
   },
   connection: () => ({ isCurrent: () => true }),
@@ -476,7 +479,8 @@ async function run() {
   await waitFor(() =>
     buttons().some((button) => button.textContent === "Confirm"),
   );
-  await fetch("/advance", { method: "POST" });
+  // Another writer's save republishes World before this Confirm.
+  await republished(await fetch("/advance", { method: "POST" }));
   click("Confirm");
   await waitFor(() =>
     document.querySelector("[role=alert]")?.textContent?.includes("changed"),

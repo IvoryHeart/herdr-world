@@ -222,4 +222,67 @@ test("an explicit Group runtimes write through the bridge is refused; the legacy
   expect(writes).toHaveLength(2);
   expect(published).toBe(2);
   expect(errors).toHaveLength(1);
+  // The agent order has no legacy offer: browsers upload it as a command.
+  for (const only_if_absent of [false, true])
+    await call({ key: "agentOrder", value: ["c/p1"], only_if_absent });
+  expect(errors.slice(1)).toEqual([
+    "The agent order changes through world.command",
+    "The agent order changes through world.command",
+  ]);
+  expect(writes).toHaveLength(2);
+});
+
+const reorder = {
+  id: "cmd-order",
+  entity: { kind: "setting" as const, key: "agentOrder" as const },
+  field: "value" as const,
+  expected: ["studio/p1", "studio/p2"],
+  value: ["studio/p2", "studio/p1"],
+};
+
+test("an agent order command carries a whole order; a malformed one is refused", () => {
+  expect(parseSettingCommand(reorder)).toEqual(reorder);
+  expect(parseSettingCommand({ ...reorder, expected: null })?.expected).toBe(
+    null,
+  );
+  for (const wrong of [
+    { ...reorder, value: "studio/p1" },
+    { ...reorder, value: ["studio/p1", "studio/p1"] },
+    { ...reorder, value: ["p1"] },
+    { ...reorder, value: [`studio/${"p".repeat(200)}`] },
+    { ...reorder, expected: [1] },
+  ])
+    expect(() => parseSettingCommand(wrong)).toThrow(
+      "invalid World setting command",
+    );
+});
+
+test("an agent order is stored whole; one based on a changed order is refused unrecorded", async () => {
+  const { settings, events, records, held } = commands(
+    async (value, before) => ({ before, value }),
+    { held: ["studio/p1", "studio/p2"] },
+  );
+  const stored = await settings.submit(parseSettingCommand(reorder)!);
+  expect(stored).toMatchObject({
+    state: "stored",
+    before: ["studio/p1", "studio/p2"],
+    observed: ["studio/p2", "studio/p1"],
+  });
+  expect(settingCommandSummary(stored)).toBe("Agent order (2 agents)");
+  // The same command again expects the order World no longer holds.
+  const stale = await settings.submit(
+    parseSettingCommand({ ...reorder, id: "cmd-stale" })!,
+  );
+  expect(stale).toMatchObject({
+    state: "failed",
+    detail: "The agent order changed since you looked; look again.",
+  });
+  expect(held()).toEqual(["studio/p2", "studio/p1"]);
+  expect(records.map(({ id }) => id)).toEqual(["cmd-order"]);
+  expect(events).toEqual([
+    "record accepted",
+    "write",
+    "publish",
+    "record stored",
+  ]);
 });

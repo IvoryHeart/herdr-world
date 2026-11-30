@@ -27,7 +27,8 @@
 - `server/src/world/apartment-census.test.ts`
 - `server/src/world/apartment-history.test.ts`
 - `web/src/world/apartments/ApartmentsDialog.dom.test.ts`
-- `web/src/world/apartments/residentLook.test.ts`
+- `server/src/service/apartments-service.test.ts` (each resident's shown look)
+- `shared/worldAppearance.test.ts` (`residentShownLook`)
 
 **Pitfalls:**
 
@@ -89,6 +90,10 @@ resident: an ending World sees replaces the found record of that session.
   same. A resident whose avatar was not kept (it moved in before World kept
   avatars, or World found it in its harness's history) shows the nearest: its profile's look, else a profile of the same
   harness, else World's default character; hovering the avatar says which.
+  World decides the shown look (`residentShownLook` in
+  `shared/worldAppearance.ts`, listed as `shown_look`) and records the
+  move-in look with the same resolver Town reads (`appearance` in
+  `world.snapshot`).
   Its colour then falls back to the plain tile.
 - Each resident shows its own usage this week under its row and in the
   opened resident, worded as an agent card's line: "This week: at work 3 h ·

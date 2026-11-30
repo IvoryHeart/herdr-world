@@ -104,14 +104,29 @@ async function run() {
     runtimeGeneration: number;
     terminalId: string;
   }> = [];
-  bridge.call = async () => ({
+  bridge.call = async (method: string, params?: Record<string, unknown>) => {
+    // One World launch route, on the room's own host and generation.
+    if (method === "world.launch") {
+      check(
+        params?.connection_id === "alpha" &&
+          params.connection_generation === 7 &&
+          params.workspace_id === "room",
+        "A launch retains its captured host, runtime and room",
+      );
+      starts++;
+      lastStart.params = (params ?? null) as typeof lastStart.params;
+      return answer.promise;
+    }
+    return profilesDocument;
+  };
+  const profilesDocument = {
     version: 1,
     revision: 1,
     profiles: STARTER_PROFILES,
     assignments: [],
     chimes: {},
     town_master: null,
-  });
+  };
   bridge.connection = (id, generation) => {
     check(
       id === "alpha" && generation === 7,
@@ -128,11 +143,6 @@ async function run() {
           params?.workspace_id === "room",
           "Every operation retains its room",
         );
-        if (method === "launcher.start") {
-          starts++;
-          lastStart.params = (params ?? null) as typeof lastStart.params;
-          return answer.promise;
-        }
         if (method === "launcher.login") return login.promise;
         if (method !== "launcher.catalog") throw Error(`Unexpected ${method}`);
         catalogs++;

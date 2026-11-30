@@ -22,6 +22,7 @@ import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
 import {
+  fallbackConnection,
   boundedRecords,
   boundedReservedRelevantRecords,
   isAgentPane,
@@ -96,6 +97,11 @@ export type AdmittedRead = {
   /** The host epoch the read began in (its invalidation version). */
   epoch: number;
   rooms: readonly Record<string, unknown>[];
+  /** The read's tab rows, as the runtime listed them. */
+  tabs: readonly Record<string, unknown>[];
+  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
+  panes: readonly Record<string, unknown>[];
+  snapshot?: WorldSnapshot;
 };
 
 type RawHostSnapshot = readonly [unknown, unknown, unknown, unknown];
@@ -195,6 +201,17 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   ): readonly Record<string, unknown>[] | null {
     const cached = this.cache.get(connectionId);
     return cached && cached.generation === generation ? cached.rooms : null;
+  }
+
+  /**
+   * The newest admitted read of this generation, every tab and pane named
+   * (shared/worldNames.ts) and rooms as listed; null if World has none.
+   */
+  topology(connectionId: string, generation: number) {
+    const cached = this.cache.get(connectionId);
+    if (!cached || cached.generation !== generation) return null;
+    const [tabs, panes] = namedRecords(cached.raw);
+    return { rooms: cached.rooms, tabs, panes };
   }
 
   /** Activity refreshes the cache without rejecting a read; late results only notify. */
@@ -619,6 +636,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
           work.lease,
           raw[2],
           observedAt,
+          raw[1],
         );
         this.onFreshObservation?.(
           work.status.id,
@@ -636,6 +654,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             generation: work.lease.generation,
             epoch: work.invalidationVersion,
             rooms,
+            tabs: records(raw[1], "tabs"),
+            panes: records(raw[2], "panes"),
+            snapshot,
           }) === true;
         if (changed || settled) this.revision += 1;
         if (work.late && changed) {
@@ -748,29 +769,10 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     );
   }
 
-  private fallback(
-    status: WorldRuntimeStatus,
-    snapshotError?: string,
-  ): WorldConnectionSnapshot {
+  private fallback(status: WorldRuntimeStatus, snapshotError?: string) {
     const cached = this.cache.get(status.id);
-    return this.sourced(
-      {
-        connection_id: status.id,
-        label: status.label,
-        source: status.source,
-        ...runtimeOf(status),
-        is_default: status.is_default,
-        state: status.state,
-        generation: status.generation,
-        snapshot_generation: cached?.generation ?? null,
-        stale: Boolean(cached),
-        actionable: false,
-        ...(status.error ? { error: status.error } : {}),
-        ...(snapshotError ? { snapshot_error: snapshotError } : {}),
-        snapshot: cached?.snapshot ?? null,
-      },
-      cached?.readNumber,
-    );
+    const row = fallbackConnection(status, cached, snapshotError);
+    return this.sourced(row, cached?.readNumber);
   }
 
   private projectSnapshot(
@@ -789,12 +791,10 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const cached = projections?.get(key);
     if (cached) return cached;
     if (!projections) this.projections.set(raw, (projections = new Map()));
-    const [workspaceResult] = raw;
     const connectionPriorities = priorities.filter(
       ({ connection_id }) => connection_id === status.id,
     );
-    const allWorkspaces = records(workspaceResult, "workspaces");
-    const [allTabs, allPanes, allAgents] = namedRecords(raw);
+    const [allTabs, allPanes, allAgents, allWorkspaces] = namedRecords(raw);
     const watched = watchlist.records.filter(
       (watch) =>
         watch.connection_id === status.id &&

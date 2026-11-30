@@ -2,7 +2,8 @@ import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtim
 import { describe, expect, test } from "bun:test";
 import type { BridgeControlMsg } from "../api";
 import { WorldSnapshotService } from "../../../server/src/world/snapshot";
-import { parseWorldSnapshotResult, WorldRuntimeStore } from "./runtimeStore";
+import { WorldRuntimeStore } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { countedWorldWork } from "./testing/countedWorldWork";
 import { workViolations } from "./testing/workCeilings";
 import { buildWorldObject, type WorldObject } from "./worldObject";

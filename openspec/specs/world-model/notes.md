@@ -17,6 +17,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
 - `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
+- `server/src/world/observation-writes.ts` (the observation stage: each admitted host
+  read records the spawn claims it witnessed, binds a legacy tab colour and proposes
+  absent appearance for a fresh listing to confirm; `world.snapshot` itself writes
+  nothing). `launcher.start` records the spawn claim it stamped at once
+  (`recordLaunchSpawn` in `server/src/world/relations.ts`)
 - `server/src/world/commands.ts` (World commands: compare-and-set, own connection and
   generation, settle only on a read that started after the acknowledgement)
 - `shared/hostGrouping.ts` (runtime grouping at two levels: `hosts`, the machines
@@ -27,28 +32,126 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   fallback order; `withNames` adds `name` to every pane and tab row of each
   `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it and
   names only unnamed fixture rows the same way)
-- `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
+- `shared/agentStatus.ts` (one status: `withStatuses` adds `status` to every pane
+  row; the stale rule in `publishedStatus`/`publishedCounts`, applied by
+  `worldObject.ts` and `world-cli-ls.ts`; `STATUS_ORDER`, `compareStatus` and
+  `mostUrgentStatus` for every list and roll-up)
+- `shared/needsYou.ts` (one needs-you set: open questions oldest first, placed only
+  while the pane's occupant and generation match, then blocked agents on live hosts;
+  `world-commands.ts` publishes it as `needs_you` and `world-service.ts` republishes
+  it when a question opens or closes); browser side `web/src/world/worldNeedsYou.ts`
+  (parse, `placedAsks`, `blockedLeaves`), `web/src/world/useWorldNeedsYou.ts` (the
+  replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
+  `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
+  `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
+  Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
+  shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`
+  (publishes `pins` in each `world.snapshot`, checks and sends `pinned` commands:
+  a Herdr tab or room pin is stored, a core tab pin is the label write settled by
+  the next admitted read); the Bin's keep rule asks the service
+  (`tabPinned` in `world-commands.ts`, read by `server/src/rpc/bin.ts`), never the
+  view; browser side `web/src/world/worldPins.ts` (sets and hooks every view reads;
+  the one-time upload and retirement of `tabPins.v1` and `workspacePins.v1`),
+  `web/src/world/deskPins.ts` (Town's desk pins and `leafPinnedBy`, pure),
+  `web/src/world/useDeskPins.ts` (hooks; Town's own pin rank stays
+  `saveDeskPinOrder`); Board's tab cards follow the published pin
+  (`followWorldPins` in `BoardView.tsx`) and its old tab-card pins are pinned
+  through World once
+- `shared/worldAppearance.ts` (one colour and look per agent and place:
+  `world-commands.ts` publishes it as `appearance`, republished when a Board save or
+  profile change alters it; `server/src/service/world-appearance.ts` reads each
+  seated agent's own colour, look and status from its record first, then the saved
+  Board rows and profiles; the browser replica keeps unchanged parts' objects;
+  Town, Board and Spaces look values up, Apartments lists each resident's
+  `shown_look`)
+- `shared/worldInterest.ts` and `server/src/world/relations.ts` (`interest` and
+  `relations` in each `world.snapshot`, republished when a Board save changes
+  them; read by `web/src/world/useAgentInterest.ts`, `web/src/world/relations.ts`
+  and chimes, toasts and notices through `interestAllows` in `shared/chimes.ts`;
+  fixtures publish them with `web/src/world/testing/relationsFixture.ts`)
+- `server/src/service/world-interest.ts` (an agent's Watching / Muted / Focused
+  as the `interest` field of `world.command`, kept under the agent's seat; sent
+  by `interestThroughWorld` in `web/src/world/worldCommands.ts` from
+  `web/src/components/AgentInterestButton.tsx`)
+- `shared/worldGroups.ts` (`groups` in each `world.snapshot`: Team, Pod, room and
+  desk views and the teams the relations join; read by
+  `web/src/world/groups/useGroups.ts`, which joins open pull requests with
+  `withGroupWork` in `shared/groupViews.ts`, and by Town through `useRelations`
+  and `web/src/world/town/townTeams.ts`)
+- `server/src/world/setting-commands.ts` ("Group runtimes" and Spaces' manual
+  agent order as `world.command`s:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
   accepted is settled by the next command or start, as uncertain when the value held
-  is not the one asked for)
+  is not the one asked for; an agent order based on one that has changed since is
+  refused and recorded nowhere)
+- `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
+  entries, bounded; one connection's order read and replaced, the others kept)
+- `shared/worldProfiles.ts` (the published `profiles`: the Town master and each
+  published terminal's launch profile, derived from the terminal settings and
+  catalogue; `legacyTownMasterTarget` picks the one agent a retired browser name
+  names)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted
   command and its outcome recorded in
-  the ledger history, unsettled ones settled as uncertain after a restart)
-- `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs)
+  the ledger history, unsettled ones settled as uncertain after a restart; a
+  runtime's own agent rename recorded with the runtime as actor)
+- `server/src/service/world-colours.ts` (host, room and tab colours, a tab's status
+  text and an agent's look as `world.command` fields, committed to World's store:
+  the agents seated there own the value on their records, so it follows them
+  across a native Herdr move);
+  `server/src/service/world-command-history.ts` (each command's history entry, under
+  the CLI caller when the CLI asked: `herdr-world colour` and its undo,
+  `server/src/world/world-cli-appearance.ts`, where `herdr-world undo` takes back
+  any World command as a new command expecting the value it left, and a setting
+  change through `undoSetting` in `world-commands.ts`; refused when the fact changed
+  since, the host reconnected or World has not yet seen it take effect)
+- `server/src/service/world-moves.ts` (a desk's room and an agent pane's desk as
+  the `placement` field: the move runs on the entity's own lease through the
+  per-host queue, `server/src/world/desk-move.ts` and `town-move.ts`; the first
+  read after it settles the command with where it is)
+- `shared/worldOrder.ts` and `server/src/service/world-order.ts` (a host's room
+  order and a room's desk order as the `order` field: the whole order as shown,
+  checked against Herdr's on the entity's own lease, applied with
+  `workspace.move`/`tab.move` through a per-host queue and settled on the next
+  read; `spots_follow` moves Board's Town spots with the rooms; herdr-core
+  refused)
+- `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
+  then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
+  `tab.rename`; a plain core tab refused; nothing written except on a command;
+  `automaticExpected` lets Herdr's agent tab auto-rename
+  (`server/src/connections/tab-auto-rename.ts`) submit its names as World
+  rename commands under the actor "Agent tab auto-rename", refused when a
+  person named the tab in World)
+- `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs;
+  `world.town_master.set {legacy_name}` uploads a retired browser Town master
+  name, matched on the service and never replacing a holder)
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
 - `server/src/verbs/evidence.ts` (command evidence stages)
-- `server/src/world/world-ledger.ts` (history entries)
+- `server/src/world/world-ledger.ts` (history entries; `changes` is never trimmed
+  automatically, only by the user's clear in the History panel)
+- `server/src/world/world-history.ts` (the History panel's page, each entry's undo
+  refusal shared with `herdr-world undo`, and the clear the user chooses),
+  `shared/worldHistory.ts`; methods `world.history.get`, `world.history.undo` and
+  `world.history.clear` in `server/src/world/world-cli-service.ts`; the panel is
+  Settings → This World → History (`web/src/settings/pages/HistoryPage.tsx`,
+  `web/src/world/worldHistory.ts`), read again on `world_ledger_changed`
+- `server/src/rpc/world-launch.ts` (`world.launch`, the one agent launch route
+  (11.2): the core launch or the Herdr launcher on the room's own connection and
+  generation, its outcome a history entry through `recordRuntimeChange`)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
-  `server/src/world/world-cli-ls.ts` (`ls` with the published groups and each
-  desk's and pane's published `name`),
+  `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
+  desk's and pane's published `name`, `pinned` on each pinned room and tab, and
+  each connection's `agent_order` and each pane's published `profile` and
+  `town_master` in `--json`),
   `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
   agents by name)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
-  the browser's one-time only-if-absent offer passes)
+  the browser's one-time only-if-absent offer passes; refuses any plain agent order
+  write)
 - `server/src/storage/catalog.ts`
 - `web/src/world/runtimeStore.ts` (browser replica: adopts only newer revisions, holds
   pending values; today also the browser builder; `useWorldPanes` and
@@ -56,18 +159,30 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   the published pane names)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
-- `web/src/world/worldCommands.ts` (browser side of World commands; room rename,
-  "Group runtimes")
+- `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
+  rename, `pinThroughWorld`, `placeThroughWorld` for Town's and Board's desk and
+  agent moves, `orderThroughWorld` for room and desk order from every view and
+  `web/src/world/herdrOrder.ts`, "Group runtimes")
+- `web/src/world/worldAgentOrder.ts` (Spaces' agent order: the published setting
+  with this browser's pending order in place, a drag as a setting command, and the
+  one-time upload of `agentOrder.v1`)
+- `web/src/world/useWorldProfiles.ts` (the published `profiles` for chimes,
+  Sounds, the agent-settings profile link (`web/src/world/profileLink.ts`), Town
+  and Board); `web/src/world/town/legacyTownMaster.ts` (the one-time upload of
+  the retired browser Town master name)
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
-  `hostGroupRows`, `groupByRuntime` in published order)
+  `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
+  gives Board's zones Town's buildings)
 - `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
-  view and the CLI; facts so far: grouping, agents, names)
+  view and the CLI; facts so far: grouping, agents, names, renames, status,
+  needs you, pins, colours, one agent, relations and interest, groups, moves,
+  order, agent order with undo, profiles, reads never write)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 
@@ -79,3 +194,5 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - The cross-view test lives under `server/src` because the web type check targets
   ES2020 and cannot load the service modules; it imports only `.ts` view modules.
 - Terminal input and output are not World facts.
+- A stale host's cached snapshot is published unchanged (going stale re-sends no
+  topology); read its statuses through `publishedStatus`, never the raw row.

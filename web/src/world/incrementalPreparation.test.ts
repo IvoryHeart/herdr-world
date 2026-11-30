@@ -1,6 +1,7 @@
 import { applyAppearance } from "../../../shared/appearance";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { worldWithAppearance } from "./appearance";
+import { publishedAppearance } from "./testing/publishedAppearance";
 import { worldObjectWithWatches } from "./worldObject";
 import {
   prepareWorldOffice,
@@ -8,7 +9,7 @@ import {
 } from "./herdrOfficeProjection";
 import { withTownFinished } from "./town/townFinished";
 import { createTownLookResolver } from "./town/townAppearance";
-import type { ProfilesDocument } from "./agentProfiles";
+import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";
 import { expect, test } from "bun:test";
 import { observationFixture } from "./testing/observationFixture";
@@ -108,7 +109,10 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
   );
   let decorated!: typeof world, office!: typeof before;
   const work = await countedWorldWork(async () => {
-    decorated = worldWithAppearance(world, document);
+    decorated = worldWithAppearance(
+      world,
+      publishedAppearance(document, f.store.get().connections),
+    );
     await prepareWorldOffice(
       decorated,
       () => true,
@@ -135,7 +139,12 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
     },
     { avatar: "designer" },
   );
-  expect(worldWithAppearance(world, unrelated)).toBe(decorated);
+  expect(
+    worldWithAppearance(
+      world,
+      publishedAppearance(unrelated, f.store.get().connections),
+    ),
+  ).toBe(decorated);
   const watches = [
     {
       connectionId: leaf.connectionId,
@@ -155,7 +164,7 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
   ).toBe(watched);
 });
 
-test("a profile edit keeps every unrelated actor look prepared, even with a new document revision", async () => {
+test("a profile edit keeps every unrelated actor look prepared, even with a new publication", async () => {
   const f = observationFixture();
   await f.store.refresh();
   const office = projectWorldOffice(
@@ -166,19 +175,31 @@ test("a profile edit keeps every unrelated actor look prepared, even with a new 
     structuredClone(STARTER_PROFILES[0]!),
     structuredClone(STARTER_PROFILES[1]!),
   ];
-  const document = {
-    revision: 1,
-    profiles,
-    assignments: office.roster.map(({ agent }, i) => ({
-      connection_id: agent.currentTerminalRef.connectionId,
-      terminal_id: agent.currentTerminalRef.nativeId,
-      profile_id: profiles[i % 5 === 0 ? 0 : 1]!.id,
-    })),
-  } as ProfilesDocument;
-  const resolve = createTownLookResolver(() => document);
+  // World's published looks: every publication carries new entry objects.
+  const publish = () =>
+    Object.fromEntries(
+      office.roster.map(({ agent }, i) => {
+        const profile = profiles[i % 5 === 0 ? 0 : 1]!;
+        return [
+          terminalKey({
+            connection_id: agent.currentTerminalRef.connectionId,
+            terminal_id: agent.currentTerminalRef.nativeId,
+          }),
+          {
+            colour: null,
+            look: structuredClone(profile.look),
+            profile_id: profile.id,
+            avatar: null,
+            status_text: null,
+          },
+        ];
+      }),
+    );
+  let looks = publish();
+  const resolve = createTownLookResolver(() => looks);
   const before = office.roster.map(({ agent }) => resolve(agent, agent.key));
   profiles[0]!.look.shirt = "#123456";
-  document.revision++;
+  looks = publish();
   await f.clock.advance(16);
   const after = office.roster.map(({ agent }) => resolve(agent, agent.key));
   expect(after.filter((look, i) => look !== before[i])).toHaveLength(4);
@@ -259,7 +280,10 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
         if (step % 4 === 3) checked = new Set([leaf.id]);
         const decorate = (source: typeof world) =>
           worldObjectWithWatches(
-            worldWithAppearance(source, appearance),
+            worldWithAppearance(
+              source,
+              publishedAppearance(appearance, f.store.get().connections),
+            ),
             watches,
           );
         const shown = decorate(world);

@@ -73,7 +73,6 @@ export const worldBrowserShards = worldBrowserCasePlan.map((workers) => [
 export const worldBrowserParallelSuites = [
   "AnswerDeliveries.browser",
   "CoreControl.browser",
-  "CoreSharedState.browser",
   "CoreTerminalWatch.browser",
   "CoreViewOnly.browser",
   "NeedsYouCard.browser",
@@ -100,6 +99,7 @@ export const webBrowserSuites = [
   "web/src/appStartup.browser.test.ts",
   "web/src/productionBoot.browser.test.ts",
   "server/src/world/appearance.browser.test.ts",
+  "server/src/world/core-shared-state.browser.test.ts",
   "web/src/uiScale.test.ts",
   "web/src/filePreviewNavigation.test.ts",
   "web/src/sourceFileInspector.test.ts",
