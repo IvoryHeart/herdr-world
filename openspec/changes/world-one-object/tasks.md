@@ -281,9 +281,18 @@ Town, Desk, Board, Spaces and the CLI.
   second undo is refused. `ledger_changes` is never trimmed
   (`server/src/storage/world-storage.ts`, `server/src/world/world-ledger.ts`; the
   catalog lists no limit). Cross-view facts 4, 13 and 14 undo through the CLI.
-- [ ] 13.2 A History panel reads the same entries as `herdr-world history`, with undo;
+- [x] 13.2 A History panel reads the same entries as `herdr-world history`, with undo;
   the user chooses when old history is cleared (the user-controlled rule of
   `world-single-model`). No web code reads the ledger yet, so the panel is new UI.
+  Delivered: Settings → This World → History (`web/src/settings/pages/HistoryPage.tsx`)
+  reads `world.history.get`, newest first with the total, and reads again on
+  `world_ledger_changed`. Each entry carries World's undo refusal
+  (`server/src/world/world-history.ts` `undoRefusal`, shared with `herdr-world undo`);
+  Undo sends `world.history.undo`, the CLI's undo recorded under the actor "World".
+  Clear removes settled entries older than a day, a week, a month or all of them
+  (`world.history.clear`, after a confirmation); a command still on its way is kept.
+  No storage is added. Cross-view fact 17 checks the panel against the CLI, its undo
+  in every view and the clear.
 
 ## 14. Close the boundary
 
@@ -294,9 +303,9 @@ Town, Desk, Board, Spaces and the CLI.
   Pending: closing the boundary needs every view off the runtime tier first.
   Spaces still reads its host's full topology through its own refresh (10.1,
   waiting on whether World publishes a per-browser focus projection or a wider
-  object), room and tab creation and agent launch still use the browser's
-  runtime routes (11.2), and the History panel is not built (13.2). Removing
-  the verbs or the builder before then would break those views.
+  object), and room and tab creation and agent launch still use the browser's
+  runtime routes (11.2). Removing the verbs or the builder before then would
+  break those views.
 
 ## 3. Colour and look (last)
 

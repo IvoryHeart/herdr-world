@@ -131,7 +131,14 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
 - `server/src/verbs/evidence.ts` (command evidence stages)
-- `server/src/world/world-ledger.ts` (history entries; `changes` is never trimmed)
+- `server/src/world/world-ledger.ts` (history entries; `changes` is never trimmed
+  automatically, only by the user's clear in the History panel)
+- `server/src/world/world-history.ts` (the History panel's page, each entry's undo
+  refusal shared with `herdr-world undo`, and the clear the user chooses),
+  `shared/worldHistory.ts`; methods `world.history.get`, `world.history.undo` and
+  `world.history.clear` in `server/src/world/world-cli-service.ts`; the panel is
+  Settings → This World → History (`web/src/settings/pages/HistoryPage.tsx`,
+  `web/src/world/worldHistory.ts`), read again on `world_ledger_changed`
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
   desk's and pane's published `name`, `pinned` on each pinned room and tab, and

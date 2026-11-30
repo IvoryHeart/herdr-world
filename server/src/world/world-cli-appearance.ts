@@ -139,16 +139,8 @@ export async function undoThroughWorld(
 ) {
   if (done.entity.kind === "setting")
     return undoSetting(deps, id, done as SettingCommandRecord, actor);
+  // The caller checked undoRefusal (world-history.ts) first.
   const command = done as PublishedCommand;
-  if (command.state === "accepted" || command.state === "sent")
-    refused(`World has not seen ${id} take effect yet; look again`);
-  if (command.state !== "stored" && command.state !== "observed")
-    refused(`${id} did not change anything`);
-  if (command.observed !== undefined && command.observed !== command.value)
-    refused(`${id} did not hold, so there is nothing to take back`);
-  // An ended agent never returns (world-agent-identity 9.1).
-  if (command.field === "same_as" || command.field === "ended")
-    refused(`${id} ended an agent, which is final; World cannot take it back`);
   const request = inverse(command);
   const undone = isAppearanceCommand(command)
     ? await throughWorld(deps, request, actor)
@@ -165,7 +157,6 @@ async function undoSetting(
 ) {
   if (!deps.undoSetting)
     throw new CliError("unavailable", "World's commands are unavailable");
-  if (done.state !== "stored") refused(`${id} did not change anything`);
   let outcome: Awaited<ReturnType<NonNullable<WorldCliDeps["undoSetting"]>>>;
   try {
     outcome = await deps.undoSetting(done, actor);

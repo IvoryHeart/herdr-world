@@ -260,6 +260,23 @@ export const rpcVerbs = [
   rpc("world.ask.delivery.resend", "reconcilable", "world"),
   rpc("world.ask.dismiss", "reconcilable", "world"),
   rpc("world.asks.get", "read", "world"),
+  // The History panel: World's history, undo through World, and the clear
+  // the user chooses (older than 0, 1, 7 or 30 days).
+  rpc("world.history.get", "read", "world"),
+  rpc("world.history.undo", "reconcilable", "world", object({ id: text })),
+  rpc(
+    "world.history.clear",
+    "reconcilable",
+    "world",
+    object({
+      older_than_days: Type.Union([
+        Type.Literal(0),
+        Type.Literal(1),
+        Type.Literal(7),
+        Type.Literal(30),
+      ]),
+    }),
+  ),
   // The handler qualifies the named host's current runtime itself: world.*
   // requests are bridge-global and never carry the runtime capability.
   rpc(

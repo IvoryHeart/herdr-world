@@ -172,6 +172,9 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   }
   if (
     method === "world.asks.get" ||
+    method === "world.history.get" ||
+    method === "world.history.undo" ||
+    method === "world.history.clear" ||
     method === "world.ask.answer" ||
     method === "world.ask.dismiss" ||
     method === "world.ask.deliveries.get" ||

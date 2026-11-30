@@ -21,6 +21,7 @@ import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { createWorldCli } from "./world-cli";
+import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
 import type {
   GroupingProfile,
@@ -660,6 +661,12 @@ function service(
     processReads,
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
+    /** The History panel's methods (world-cli-service.ts world.history.*). */
+    page: {
+      history: () => historyPage(ledger.get().changes),
+      undo: (id: string) => cli.undoFromPage(id),
+      clear: (days: number) => clearHistory(ledger, days, now),
+    },
     /** World's clock moves on. */
     advance(ms: number) {
       now += ms;
@@ -1696,6 +1703,90 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
   expect(
     JSON.parse(await world.cli(["undo", history[0]!.id, "--json"])).ok,
   ).toBe(false);
+  expect(world.writes).toHaveLength(3);
+});
+
+// Fact 17. history (world-one-object task 13.2): the History panel reads
+// the same entries `herdr-world history` prints, newest first, with why an
+// entry cannot be undone; its Undo goes through World like the CLI's, so
+// every view and the CLI show the order put back; old history goes only
+// when the user clears it.
+test("history: the History panel shows the CLI's entries, undoes through World and clears only at the user's choice", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs", "Ops"] },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  const order = async () => {
+    await replica.refresh();
+    return projectWorldTree(buildWorldObject(replica.get().connections))
+      .hosts.flatMap((host) => host.spaces)
+      .filter((space) => space.source.connectionId === "tui")
+      .map((space) => space.source.workspace.workspace_id);
+  };
+  expect(await order()).toEqual(["w1", "w2", "w3"]);
+  const host = { kind: "host" as const, connection_id: "tui", generation: 1 };
+  await world.world.worldCommands.submit({
+    id: "o-1",
+    entity: host,
+    field: "order",
+    expected: JSON.stringify(["w1", "w2", "w3"]),
+    value: JSON.stringify(["w3", "w1", "w2"]),
+  });
+  world.snapshots.invalidate("tui");
+  expect(await order()).toEqual(["w3", "w1", "w2"]);
+  await world.reply();
+
+  const cli = () =>
+    world.cli(["history", "--json"]).then(
+      (out) =>
+        JSON.parse(out).result as {
+          id: string;
+          summary: string;
+          undone_by?: string;
+        }[],
+    );
+  const listed = await cli();
+  const panel = world.page.history();
+  expect(panel.total).toBe(listed.length);
+  expect(panel.entries.map((entry) => [entry.id, entry.summary])).toEqual(
+    [...listed].reverse().map((change) => [change.id, change.summary]),
+  );
+  expect(panel.entries[0]).toMatchObject({ by: "World", refusal: null });
+
+  // Undo from the panel: World's inverse command on the same connection.
+  await world.page.undo(panel.entries[0]!.id);
+  expect(world.writes.slice(1)).toEqual([
+    "tui workspace.move w1 0",
+    "tui workspace.move w2 1",
+  ]);
+  world.snapshots.invalidate("tui");
+  expect(await order()).toEqual(["w1", "w2", "w3"]);
+  await world.reply();
+  const after = world.page.history();
+  expect(after.entries.map((entry) => entry.id)).toEqual(
+    [...(await cli())].reverse().map((change) => change.id),
+  );
+  const undone = after.entries.find(
+    (entry) => entry.id === panel.entries[0]!.id,
+  )!;
+  expect(undone.undone_by).toBe(after.entries[0]!.id);
+  expect(undone.refusal).toContain("was already undone");
+  // A second undo is refused, from the panel as from the CLI.
+  await expect(world.page.undo(undone.id)).rejects.toThrow("already undone");
+  expect(world.writes).toHaveLength(3);
+
+  // World never trims; the user clears what is older than they choose.
+  expect((await world.page.clear(1)).removed).toBe(0);
+  expect(world.page.history().total).toBe(2);
+  world.advance(2 * 24 * 60 * 60 * 1000);
+  expect((await world.page.clear(1)).removed).toBe(2);
+  expect(world.page.history()).toEqual({ total: 0, entries: [] });
+  expect(await cli()).toEqual([]);
+  await expect(world.page.clear(3)).rejects.toThrow("older than");
+  // Clearing history changes no view.
+  expect(await order()).toEqual(["w1", "w2", "w3"]);
   expect(world.writes).toHaveLength(3);
 });
 

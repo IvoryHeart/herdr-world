@@ -250,7 +250,7 @@ before and after values and final state, readable by the CLI and the views alike
 Undo SHALL be a new command that restores the before value and SHALL be refused when
 the fact changed since. Undo SHALL cover World-owned facts and reversible runtime
 facts (name, order, placement); destructive runtime changes SHALL appear in history
-without undo. History SHALL NOT be trimmed automatically.
+without undo.
 
 #### Scenario: Undo a Town change from the CLI
 - **WHEN** the user changes an agent's colour in Town and runs `herdr-world undo` for that change
@@ -259,6 +259,21 @@ without undo. History SHALL NOT be trimmed automatically.
 #### Scenario: Undo after a later change
 - **WHEN** the fact changed again after the change being undone
 - **THEN** World refuses the undo and says to undo the later change first
+
+### Requirement: History panel
+
+Settings → This World → History SHALL list World's history entries with Undo
+through World. History SHALL NOT be trimmed automatically; it SHALL be cleared only
+when the user chooses, in this panel.
+
+#### Scenario: Undo from the History panel
+- **WHEN** the user opens Settings → This World → History and clicks Undo on a change
+- **THEN** the panel lists the same entries as `herdr-world history`, the change goes
+  back through World in every view, and a second Undo is refused with its reason
+
+#### Scenario: The user clears old history
+- **WHEN** the user clears history older than a week in the History panel
+- **THEN** World removes only the settled entries older than a week, and no view changes
 
 ### Requirement: Cross-view consistency check
 

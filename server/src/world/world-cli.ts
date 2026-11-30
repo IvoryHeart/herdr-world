@@ -42,6 +42,7 @@ import {
   throughWorld,
   undoThroughWorld,
 } from "./world-cli-appearance";
+import { undoRefusal } from "./world-history";
 import { UsageQueryError } from "../usage/analytics";
 import { stampSpawn } from "../herdr/spawn-stamp";
 import {
@@ -455,6 +456,9 @@ const BOARD_COMMANDS = new Set<WorldCliCommand>([
   "board card ungroup",
 ]);
 
+/** How history shows a change made in World's own page. */
+const PAGE_ACTOR: CliActor = { label: "World", verified: false };
+
 export function createWorldCli(deps: WorldCliDeps) {
   const now = deps.now ?? Date.now;
   // Outcome bookkeeping may finish an admitted effect; it grants no new effect.
@@ -691,15 +695,11 @@ export function createWorldCli(deps: WorldCliDeps) {
             typeof params.id === "string" ? params.id : usage("undo ID");
           const change = deps.ledger.change(id);
           if (!change) notFound(`no change ${id}`);
-          if (change!.undone_by)
-            refused(`${id} was already undone by ${change!.undone_by}`);
+          const refusal = undoRefusal(change!);
+          if (refusal) refused(refusal);
           // A World command is undone by its inverse, through World.
           const world = change!.world_command;
           if (world) return undoThroughWorld(deps, id, world, actor);
-          if (!change!.undo)
-            refused(
-              `${id} changed Herdr, which World cannot take back; make the opposite change instead`,
-            );
           return changeBoard(
             actor,
             planBoardPatch([change, params], (current) => {
@@ -846,6 +846,17 @@ export function createWorldCli(deps: WorldCliDeps) {
   }
 
   return {
+    /**
+     * The History panel's Undo (world.history.undo): the same undo as
+     * `herdr-world undo`, recorded as World's own page.
+     */
+    async undoFromPage(id: unknown) {
+      try {
+        return await run(deps, "undo", { id }, PAGE_ACTOR, undefined, () => {});
+      } catch (error) {
+        throw error instanceof CliError ? new Error(error.message) : error;
+      }
+    },
     /** Handle one CLI request; `locate` finds the caller among a pane's processes (null off Linux). */
     async handle(
       request: WorldCliRequest,
