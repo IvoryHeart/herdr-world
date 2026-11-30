@@ -11,7 +11,7 @@ export const dependabotMetadataEmails = new Set([
 ]);
 // Owner-approved #1325: preserve get-tsconfig/resolve-pkg-maps' MIT copyright.
 // Owner-confirmed #1017 package copyright addresses use the same value policy.
-// These exact addresses are allowed only in publishedAttributionFile, never elsewhere.
+// These exact addresses are allowed only in publishedAttributionFile and commit identities.
 export const reviewedAttributionEmails = new Set([
   ["hiroki.osame", "gmail.com"].join("@"),
   ["eliverlara", "gmail.com"].join("@"),

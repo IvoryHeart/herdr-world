@@ -192,22 +192,62 @@ mock.module(${JSON.stringify(join(import.meta.dir, "../web/src/world/testing/bro
   },
 );
 
-// Each wrapper configuration is an independent acceptance boundary. Keeping
-// their process startups in one case made the aggregate depend on host speed.
+// Each independent runner journey gets its own fixture and unchanged case
+// deadline; ten isolated process startups must not share one timeout under load.
 test.each([
-  ["", "1", [], "", false, Math.min(availableParallelism(), 8)],
-  ["true", "1", [], "", false, Math.min(availableParallelism(), 8)],
-  ["", "0", [], "", false, Math.min(availableParallelism(), 8)],
-  ["", "1", ["--parallel=20"], "", false, 20],
-  ["", "1", ["--parallel=3"], "", false, 3],
-  ["", "1", [], "2", false, 2],
-  ["", "1", [], "", true, Math.min(availableParallelism(), 8)],
-  ["true", "1", [], "", true, Math.min(availableParallelism(), 8)],
-  ["", "1", ["--parallel=3"], "", true, 3],
-  ["", "1", [], "2", true, 2],
+  [
+    "local default",
+    "",
+    "1",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "CI default",
+    "true",
+    "1",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "browser default",
+    "",
+    "0",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  ["higher CLI capacity", "", "1", ["--parallel=20"], "", false, 20],
+  ["lower CLI capacity", "", "1", ["--parallel=3"], "", false, 3],
+  ["environment capacity", "", "1", [], "2", false, 2],
+  [
+    "local delivery",
+    "",
+    "1",
+    [],
+    "",
+    true,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "CI delivery",
+    "true",
+    "1",
+    [],
+    "",
+    true,
+    Math.min(availableParallelism(), 8),
+  ],
+  ["delivery CLI capacity", "", "1", ["--parallel=3"], "", true, 3],
+  ["delivery environment capacity", "", "1", [], "2", true, 2],
 ] as const)(
-  "unit runner preserves capacity (CI=%s, exclude=%s, args=%j, override=%s, delivery=%j, count=%i)",
-  async (ci, excludeBrowser, args, override, delivery, count) => {
+  "unit runner preserves its default capacity and explicit overrides: %s",
+  async (_name, ci, excludeBrowser, args, override, delivery, count) => {
     const root = mkdtempSync(join(tmpdir(), "local-unit-capacity-"));
     try {
       const fixture = join(root, "capacity.test.ts");
