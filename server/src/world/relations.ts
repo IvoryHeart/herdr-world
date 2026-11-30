@@ -2,10 +2,13 @@ import { planBoardPatch } from "./board-plan";
 import {
   closedRelations,
   observedSpawnClaims,
+  relationsOf,
   spawnClaimsToRecord,
   SPAWNED_BY_TOKEN,
   SPAWNED_BY_TERMINAL_TOKEN,
+  type Relation,
   type RelationObservation,
+  type RelationsDocument,
 } from "../../../shared/relations";
 import type { BoardDocument, BoardOp, BoardStorePort } from "./board-store";
 import type { WorldSnapshotResult } from "./snapshot";
@@ -20,9 +23,9 @@ import type { WorldSnapshotResult } from "./snapshot";
  * is never recorded or pruned.
  */
 
-export function relationObservations(
-  result: WorldSnapshotResult,
-): RelationObservation[] {
+export function relationObservations(result: {
+  connections: Readonly<WorldSnapshotResult["connections"]>;
+}): RelationObservation[] {
   return result.connections.map((connection) => ({
     connection_id: connection.connection_id,
     generation: connection.generation,
@@ -47,6 +50,20 @@ export function relationObservations(
         : [],
     ),
   }));
+}
+
+/**
+ * The relations World publishes in each `world.snapshot` (world-one-object
+ * task 8.1): the Board's saved claims and groups, and the spawn tokens the
+ * listed hosts show. Nothing saved, nothing to publish: a large snapshot
+ * costs nothing here.
+ */
+export function publishedRelations(
+  document: RelationsDocument,
+  connections: Readonly<WorldSnapshotResult["connections"]>,
+): Relation[] {
+  if (!document.spawns.length && !document.groups.length) return [];
+  return relationsOf(document, relationObservations({ connections }));
 }
 
 /** Unrelated native token values are not inputs to relationship reconciliation. */

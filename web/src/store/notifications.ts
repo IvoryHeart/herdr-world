@@ -328,6 +328,9 @@ function notifyTaskCompleted(
     agent: pane.display_agent ?? pane.agent ?? null,
     detail: null,
   });
+  // Interest decides as it does for chimes: a muted agent, or an unfocused
+  // one while another is focused, raises no toast or notification.
+  if (!announcement.interested) return;
   // A chime always comes with its toast; the OS notification keeps its switch.
   if (!notify && !announcement.chimed) return;
   const title = announcement.message;
@@ -482,6 +485,9 @@ function notifyHerdrTask(
     // Without a pane, Herdr's title is all that says what it is.
     detail: message || !paneId ? notification.title : null,
   });
+  // Interest decides as it does for chimes: a muted agent, or an unfocused
+  // one while another is focused, raises no toast or notification.
+  if (!announcement.interested) return;
   // A chime always comes with its toast; the OS notification keeps its switch.
   if (!notify && !announcement.chimed) return;
   const blocked = notification.kind === "blocked";

@@ -575,7 +575,7 @@ export default function BoardView({
     return () => boardStore.stop();
   }, [boardStore]);
   const { document: saved } = useBoardDocument(boardStore);
-  const related = useRelations(world, boardStore);
+  const related = useRelations(world);
   const [editing, setEditing] = useState<string | null>(null);
   /** The text being typed into a note, kept apart from the saved notes. */
   const draftRef = useRef<{ started: BoardNote; text: string } | null>(null);

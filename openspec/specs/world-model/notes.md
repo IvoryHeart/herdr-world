@@ -59,6 +59,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   Board rows and profiles; the browser replica keeps unchanged parts' objects;
   Town, Board and Spaces look values up, Apartments lists each resident's
   `shown_look`)
+- `shared/worldInterest.ts` and `server/src/world/relations.ts` (`interest` and
+  `relations` in each `world.snapshot`, republished when a Board save changes
+  them; read by `web/src/world/useAgentInterest.ts`, `web/src/world/relations.ts`
+  and chimes, toasts and notices through `interestAllows` in `shared/chimes.ts`;
+  fixtures publish them with `web/src/world/testing/relationsFixture.ts`)
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
@@ -110,7 +115,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
-  view and the CLI; facts so far: grouping, agents, names, renames, status)
+  view and the CLI; facts so far: grouping, agents, names, renames, status,
+  needs you, pins, colours, one agent, relations and interest)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

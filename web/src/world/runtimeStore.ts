@@ -37,15 +37,16 @@ import {
 import {
   CONNECTION_STATES,
   parseConnection,
+  keepPublished,
   parseWorldSnapshotResult,
   record,
+  samePublished,
 } from "./runtimeDecode";
 import type { WorldNeedsYou } from "./worldNeedsYou";
 import type { WorldPins } from "../../../shared/worldPins";
-import {
-  keepAppearance,
-  type WorldAppearance,
-} from "../../../shared/worldAppearance";
+import type { WorldAppearance } from "../../../shared/worldAppearance";
+import type { Relation } from "../../../shared/relations";
+import type { WorldInterest } from "../../../shared/worldInterest";
 
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
@@ -148,6 +149,10 @@ export type WorldRuntimeState = {
   pins?: WorldPins;
   /** Colours and looks as World resolved them (shared/worldAppearance.ts). */
   appearance?: WorldAppearance;
+  /** Which terminals know each other, as World derived them (shared/relations.ts). */
+  relations?: Relation[];
+  /** Each agent's effective interest, as World derived it (shared/worldInterest.ts). */
+  interest?: WorldInterest;
   error: string | null;
 };
 
@@ -713,20 +718,8 @@ export class WorldRuntimeStore {
     // The same pins keep their object, so views reading them do not rerender.
     if (JSON.stringify(pins) === JSON.stringify(this.state.pins))
       pins = this.state.pins;
-    parsed = { ...parsed, pins };
-    // The same grouping keeps its object, so views reading it do not rerender.
-    if (
-      parsed.hostGrouping &&
-      JSON.stringify(parsed.hostGrouping) ===
-        JSON.stringify(this.state.hostGrouping)
-    )
-      parsed = { ...parsed, hostGrouping: this.state.hostGrouping };
-    if (JSON.stringify(parsed.needsYou) === JSON.stringify(this.state.needsYou))
-      parsed = { ...parsed, needsYou: this.state.needsYou };
-    parsed = {
-      ...parsed,
-      appearance: keepAppearance(this.state.appearance, parsed.appearance),
-    };
+    // Unchanged derived values keep their objects (runtimeDecode.ts).
+    parsed = keepPublished(this.state, { ...parsed, pins });
     // Nothing shown changed: views are not asked to render again, but the
     // replica still records the revision it now holds.
     if (
@@ -736,10 +729,7 @@ export class WorldRuntimeStore {
       connections.length === this.state.connections.length &&
       connections.every((c, i) => c === this.state.connections[i]) &&
       JSON.stringify(parsed.hosts) === JSON.stringify(this.state.hosts) &&
-      parsed.hostGrouping === this.state.hostGrouping &&
-      parsed.needsYou === this.state.needsYou &&
-      parsed.pins === this.state.pins &&
-      parsed.appearance === this.state.appearance &&
+      samePublished(this.state, parsed) &&
       JSON.stringify(parsed.commands) === JSON.stringify(this.state.commands)
     ) {
       if (

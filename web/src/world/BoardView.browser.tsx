@@ -41,7 +41,10 @@ import {
 } from "./board/boardFixture";
 import { defaultRoomColor } from "./terminalColor";
 import { CORE_VIEW_ONLY_REASON } from "./worldObject";
-import { worldRelationInputs } from "./relations";
+import {
+  publishedRelationsFor,
+  worldObservations,
+} from "./testing/relationsFixture";
 import {
   joinGroup,
   leaveGroups,
@@ -402,6 +405,12 @@ const publishedWorld = () => ({
   })),
   pins: structuredClone(servicePins),
   appearance: publishedAppearance(),
+  // Which terminals know each other, from the saved claims and groups and
+  // the terminals the mounted Board shows (server/src/world/relations.ts).
+  relations: publishedRelationsFor(
+    saved.relations,
+    worldObservations(shownWorld),
+  ),
 });
 const pinCommand = (params: Record<string, unknown>) => {
   const entity = params.entity as {
@@ -640,8 +649,15 @@ const host = document.createElement("div");
 host.style.cssText = "position:fixed;inset:0";
 document.body.appendChild(host);
 const root = createRoot(host);
+/** The World the mounted Board shows; World publishes its relations. */
+let shownWorld = world;
 /** Mount Board; a new key remounts it, as a reload would. */
 function mount(key: number, shown = world, selectedId: string | null = null) {
+  // New topology: World republishes, as the service does on a read.
+  if (shown !== shownWorld) {
+    shownWorld = shown;
+    void boardSaved();
+  }
   flushSync(() =>
     root.render(
       <StrictMode>
@@ -886,7 +902,7 @@ const recordSpawns = (shown: ReturnType<typeof variant>) => {
     ...saved,
     relations: {
       groups: saved.relations?.groups ?? [],
-      spawns: observedSpawnClaims(worldRelationInputs(shown).observations, 1),
+      spawns: observedSpawnClaims(worldObservations(shown), 1),
     },
   };
   return shown;
@@ -2690,6 +2706,8 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       const parentColor =
         defaultRoomColor("studio:w1") === "teal" ? "pink" : "teal";
       saved.layout.colors = { [parentKey]: parentColor };
+      // Relations are World's: the Board reads them from its publication.
+      await publishWorld();
       mount(2, recordSpawns(spawned), null);
       await rest();
       await bringIntoView(() => card("studio:w1:t2")!);
@@ -4431,6 +4449,7 @@ async function run() {
 // `?mode=preview`: the synthetic board with one spawn, for screenshots.
 if (mode === "preview")
   void fresh().then(async () => {
+    await publishWorld();
     mount(
       2,
       recordSpawns(

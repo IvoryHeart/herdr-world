@@ -507,6 +507,7 @@ async function compose(
     publishBoard: publishBoardChanged,
     deskPins: boardRows.saved,
     boardAppearance: boardRows.appearance,
+    boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),
   });
   worldTabPinned = publication.tabPinned;

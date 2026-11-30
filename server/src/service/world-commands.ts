@@ -43,9 +43,36 @@ import {
 import { tabCardKey } from "../../../shared/terminalColor";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import type { ProfilesDocument } from "../agent/profile-store";
-import { appearanceInputs, boardAppearanceOf } from "./world-appearance";
+import {
+  appearanceInputs,
+  boardAppearanceOf,
+  boardRelationsOf,
+} from "./world-appearance";
+import { publishedRelations } from "../world/relations";
+import { publishedInterest } from "../../../shared/worldInterest";
+import { buildGroupViews } from "../../../shared/groupViews";
+import { groupSnapshotObservations } from "../world/group-observations";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
+
+/** Relations and effective interest for one publication's connections. */
+function relationsAndInterest(
+  rows: ReturnType<typeof boardRelationsOf>,
+  connections: Parameters<typeof publishedRelations>[1],
+) {
+  return {
+    relations: publishedRelations(rows.relations, connections),
+    interest: publishedInterest(
+      rows,
+      () =>
+        buildGroupViews(
+          rows.relations.groups,
+          groupSnapshotObservations(connections),
+        ),
+      connections,
+    ),
+  };
+}
 
 /**
  * One publication for World's own values: settings and commands are read
@@ -70,6 +97,8 @@ export function composeWorldPublication(
     asks?(): readonly NeedsYouAsk[];
     /** The Board rows colours and looks resolve from (`savedBoardRows`). */
     boardAppearance?(): ReturnType<typeof boardAppearanceOf>;
+    /** The Board rows relations and interest derive from (`savedBoardRows`). */
+    boardRelations?(): ReturnType<typeof boardRelationsOf>;
     /** World's agent profiles and their assignments. */
     agentProfiles?(): Pick<ProfilesDocument, "profiles" | "assignments">;
   },
@@ -104,6 +133,8 @@ export function composeWorldPublication(
   const asks = deps.asks;
   const boardAppearance =
     deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
+  const boardRelations =
+    deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   deps.snapshots.publishWith({
     values: async () => ({
       ui_settings: await uiSettings("bridge.ui_settings.get", {}),
@@ -143,6 +174,9 @@ export function composeWorldPublication(
           appearanceInputs(boardAppearance(), deps.agentProfiles?.() ?? null),
           connections,
         ),
+        // Which agents know each other, and each agent's effective interest
+        // (shared/worldInterest.ts); no view derives either.
+        ...relationsAndInterest(boardRelations(), connections),
       };
     },
     ...(deps.agents

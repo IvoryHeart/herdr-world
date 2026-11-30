@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { agentAddress } from "../../../shared/groups";
 import { interestKey } from "../../../shared/interest";
 import { BoardStore, parseBoardDocument } from "./board-store";
-import { BoardDocumentStore } from "../../../web/src/world/board/boardDocument";
+import { publishedInterest } from "../../../shared/worldInterest";
+import type { WorldRuntimeState } from "../../../web/src/world/runtimeStore";
 import { startAgentChimeInterest } from "../../../web/src/world/useAgentInterest";
 import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
 
@@ -143,20 +144,20 @@ test("opaque Group IDs cannot collide with object prototype names", () => {
   );
 });
 
-test("the production chime-source installer reads live explicit overrides through the real browser Board store", async () => {
+test("the production chime-source installer reads the interest World publishes from the Board's stored choices", () => {
   const { board } = setup();
   const key = interestKey("connection-a", "terminal-1");
   board.patch([{ op: "interest.set", key, interest: "muted" }]);
-  const browser = new BoardDocumentStore({
-    onControl: () => () => {},
-    onStatus: () => () => {},
-    call: async (method, params) =>
-      method === "world.board.get"
-        ? board.get()
-        : { document: board.patch(params!.ops as never) },
+  // What the service publishes after each Board commit (world-commands.ts).
+  const publish = () =>
+    ({
+      interest: publishedInterest(board.get().layout, () => [], []),
+    }) as WorldRuntimeState;
+  let replica = publish();
+  const stop = startAgentChimeInterest({
+    get: () => replica,
+    subscribe: () => () => true,
   });
-  await browser.refresh();
-  const stop = startAgentChimeInterest(browser);
   const played: unknown[] = [];
   const center = () =>
     createChimeCenter({
@@ -180,9 +181,8 @@ test("the production chime-source installer reads live explicit overrides throug
   try {
     center().announce(change);
     expect(played).toHaveLength(0);
-    expect(
-      await browser.patch([{ op: "interest.set", key, interest: "watching" }]),
-    ).toBeNull();
+    board.patch([{ op: "interest.set", key, interest: "watching" }]);
+    replica = publish();
     center().announce(change);
     expect(played).toHaveLength(1);
   } finally {

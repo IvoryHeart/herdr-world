@@ -183,6 +183,7 @@ describe("Chime center", () => {
       reasons: ["Designer · needs you"],
       chimed: true,
       silent: true,
+      interested: true,
     });
     expect(h.played).toEqual([["glass", "needs_you"]]);
   });
@@ -257,13 +258,21 @@ describe("Chime center", () => {
       anyFocused: () => true,
     });
     try {
-      h.announce(change({ kind: "blocked", terminalId: "term_d" }));
+      // Interest turns the change away entirely: no toast or notification
+      // either (store/notifications.ts reads `interested`).
+      expect(
+        h.announce(change({ kind: "blocked", terminalId: "term_d" })),
+      ).toMatchObject({ chimed: false, interested: false });
       h.advance(BURST_MS);
-      h.announce(change({ kind: "blocked", terminalId: "term_x" }));
+      expect(
+        h.announce(change({ kind: "blocked", terminalId: "term_x" })),
+      ).toMatchObject({ chimed: false, interested: false });
       h.advance(BURST_MS);
       expect(h.played).toEqual([]);
       // The Town master's needs-you breaks Focus.
-      h.announce(change({ kind: "blocked", terminalId: "term_f" }));
+      expect(
+        h.announce(change({ kind: "blocked", terminalId: "term_f" })),
+      ).toMatchObject({ chimed: true, interested: true });
       expect(h.played).toEqual([["bell", "needs_you"]]);
     } finally {
       setChimeInterestSource(null);

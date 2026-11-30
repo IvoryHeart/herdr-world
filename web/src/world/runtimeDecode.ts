@@ -3,7 +3,12 @@ import type { ConnectionLifecycleState } from "../api";
 import type { Pane, Tab, Workspace } from "../types";
 import { parseHostGrouping } from "../../../shared/hostGrouping";
 import { parseWorldPins } from "../../../shared/worldPins";
-import { parseWorldAppearance } from "../../../shared/worldAppearance";
+import {
+  keepAppearance,
+  parseWorldAppearance,
+} from "../../../shared/worldAppearance";
+import { parseRelations } from "../../../shared/relations";
+import { parseWorldInterest } from "../../../shared/worldInterest";
 import { parseWorldNeedsYou } from "./worldNeedsYou";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
@@ -245,6 +250,8 @@ export function parseWorldSnapshotResult(
   const needsYou = parseWorldNeedsYou(item.needs_you);
   const pins = parseWorldPins(item.pins);
   const appearance = parseWorldAppearance(item.appearance);
+  const relations = parseRelations(item.relations);
+  const interest = parseWorldInterest(item.interest);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -265,6 +272,45 @@ export function parseWorldSnapshotResult(
     ...(needsYou ? { needsYou } : {}),
     ...(pins ? { pins } : {}),
     ...(appearance ? { appearance } : {}),
+    ...(relations ? { relations } : {}),
+    ...(interest ? { interest } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
+
+type Published = Omit<WorldRuntimeState, "status" | "error">;
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The next publication with the objects of World's derived values it shares
+ * with the one the replica holds, so views reading an unchanged value do not
+ * render again.
+ */
+export function keepPublished(
+  before: Partial<Published>,
+  next: Published,
+): Published {
+  const keep = <
+    K extends "hostGrouping" | "needsYou" | "relations" | "interest",
+  >(
+    key: K,
+  ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
+  return {
+    ...next,
+    hostGrouping: keep("hostGrouping"),
+    needsYou: keep("needsYou"),
+    relations: keep("relations"),
+    interest: keep("interest"),
+    appearance: keepAppearance(before.appearance, next.appearance),
+  };
+}
+
+/** Whether every value World derived is the one the replica holds. */
+export const samePublished = (before: Partial<Published>, next: Published) =>
+  next.hostGrouping === before.hostGrouping &&
+  next.needsYou === before.needsYou &&
+  next.pins === before.pins &&
+  next.appearance === before.appearance &&
+  next.relations === before.relations &&
+  next.interest === before.interest;

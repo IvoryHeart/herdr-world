@@ -38,6 +38,8 @@ Object.assign(bridge, {
       })
     ).json();
     if (value?.error) throw new Error(value.error);
+    // A Board save republishes World, as the service's notice does.
+    if (method === "world.board.patch") void worldRuntimeStore.refresh();
     return value;
   },
   connection: () => ({ isCurrent: () => true }),

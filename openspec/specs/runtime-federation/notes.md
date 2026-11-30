@@ -260,6 +260,10 @@
   and no `--sound`. While World chimes, its notifications are silent; Herdr's
   own client may still play its sound (`[ui.sound] enabled = false` turns it
   off).
+  An agent's interest (World's published `interest`) gates its toast and
+  system notification as it gates its chime: a muted agent raises none, and
+  while a focused agent is reachable only focused agents and the Town master's
+  needs-you do.
   Muting this device also silences push while World is open, including just
   after enabling notifications. Changes to device settings apply across open
   tabs, and queued burst sounds obey your current sound settings.

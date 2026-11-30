@@ -7,6 +7,7 @@ import {
   chimePriority,
   chimeReason,
   motifFor,
+  interestAllows,
   shouldChime,
   timbreFor,
 } from "../../../shared/chimes";
@@ -97,6 +98,11 @@ export type Announcement = {
   chimed: boolean;
   /** Mark the OS notification silent: World owns the sound on this page. */
   silent: boolean;
+  /**
+   * The viewer's interest lets it through (shared/chimes.ts
+   * `interestAllows`); otherwise no toast or system notification shows it.
+   */
+  interested: boolean;
 };
 
 type Deps = {
@@ -154,6 +160,17 @@ export function createChimeCenter(deps: Deps = browserDeps) {
     const sender = senderOf(document, change);
     const motif = motifFor(change.kind);
     const townMaster = sender?.townMaster ?? false;
+    const viewer =
+      sender && change.terminalId && interest
+        ? {
+            interest: interest.interestOf(
+              change.connectionId,
+              change.terminalId,
+            ),
+            anyFocused: interest.anyFocused(),
+          }
+        : { anyFocused: interest?.anyFocused() ?? false };
+    const interested = interestAllows({ motif, townMaster, ...viewer });
     const wanted =
       device.on &&
       !deps.held?.() &&
@@ -163,29 +180,31 @@ export function createChimeCenter(deps: Deps = browserDeps) {
         settings,
         // A change on screen never reaches here (the store drops it).
         seen: false,
-        ...(sender && change.terminalId && interest
-          ? {
-              interest: interest.interestOf(
-                change.connectionId,
-                change.terminalId,
-              ),
-              anyFocused: interest.anyFocused(),
-            }
-          : { anyFocused: interest?.anyFocused() ?? false }),
+        ...viewer,
       });
     const timbre = timbreFor(sender, settings);
     const priority = chimePriority(motif, townMaster);
-    return { device, sender, motif, wanted, timbre, priority };
+    return { device, sender, motif, wanted, interested, timbre, priority };
   }
 
   function announce(change: Change): Announcement {
-    const { device, sender, motif, wanted, timbre, priority } =
+    const { device, sender, motif, wanted, interested, timbre, priority } =
       soundFor(change);
     const reason = chimeReason({
       who: sender?.name ?? change.agent,
       motif,
       detail: change.detail,
     });
+    // Interest turned it away: no sound, toast or notification, and it does
+    // not count in the burst.
+    if (!interested)
+      return {
+        message: reason,
+        reasons: [reason],
+        chimed: false,
+        silent: true,
+        interested: false,
+      };
     const now = deps.now();
     if (!burst || now - burst.start >= BURST_MS)
       burst = { start: now, reasons: [], played: null, pending: null };
@@ -229,6 +248,7 @@ export function createChimeCenter(deps: Deps = browserDeps) {
       reasons: [...current.reasons],
       chimed,
       silent: !wanted || chimed,
+      interested: true,
     };
   }
   return {

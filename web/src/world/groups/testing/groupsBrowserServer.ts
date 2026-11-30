@@ -10,6 +10,18 @@ export async function groupsBrowserServer(directory: string) {
   const { BoardStore } = await import(
     join(import.meta.dir, "../../../../../server/src/world/board-store.ts")
   );
+  const { publishedInterest } = await import(
+    join(import.meta.dir, "../../../../../shared/worldInterest.ts")
+  );
+  const { buildGroupViews } = await import(
+    join(import.meta.dir, "../../../../../shared/groupViews.ts")
+  );
+  const { groupSnapshotObservations } = await import(
+    join(
+      import.meta.dir,
+      "../../../../../server/src/world/group-observations.ts",
+    )
+  );
   const board = new BoardStore(join(directory, "board.json"));
   const ref = (name: string) => agentAddress("connection-a", name);
   board.patch([
@@ -155,6 +167,27 @@ export async function groupsBrowserServer(directory: string) {
     })),
     actions: [],
   };
+  /**
+   * World's publication: the topology, and each agent's interest derived
+   * from the saved Board as the service derives it; a Board save advances
+   * the revision, as the service republishes on one.
+   */
+  const published = () => {
+    const document = board.get();
+    return {
+      ...payload,
+      revision: payload.revision + document.revision,
+      interest: publishedInterest(
+        document.layout,
+        () =>
+          buildGroupViews(
+            document.relations.groups,
+            groupSnapshotObservations(payload.connections as never),
+          ),
+        payload.connections,
+      ),
+    };
+  };
   const assets = new Map<string, Blob>();
   const result = Promise.withResolvers<string[]>();
   const requested = Promise.withResolvers<void>();
@@ -208,7 +241,7 @@ export async function groupsBrowserServer(directory: string) {
           method: string;
           params: unknown;
         };
-        if (method === "world.snapshot") return Response.json(payload);
+        if (method === "world.snapshot") return Response.json(published());
         if (method === "world.board.patch") await heldWrite?.promise;
         let response: unknown;
         await handleWorldRpc({

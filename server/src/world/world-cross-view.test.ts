@@ -73,6 +73,13 @@ import type { Pane } from "../../../web/src/types";
 import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
 import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
 import { cardKey } from "../../../shared/terminalColor";
+import { relationsView } from "../../../web/src/world/relations";
+import {
+  createAgentInterestReader,
+  startAgentChimeInterest,
+} from "../../../web/src/world/useAgentInterest";
+import { createChimeCenter } from "../../../web/src/chimes/chimeCenter";
+import { interestKey } from "../../../shared/interest";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
@@ -2169,4 +2176,93 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
   }
   expect(world.writes).toEqual([]);
   store.close();
+});
+
+test("relations and interest: World publishes them once; Town, Board, chimes and notices read the same values", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs"] },
+  });
+  const replica = browser(world.reply);
+  // A Team is on one connection: the laptop's two rooms.
+  const seat = (room: string) => ({
+    connection_id: "tui",
+    terminal_id: `tui-${room}`,
+  });
+  world.board.patch([
+    {
+      op: "group.join",
+      id: "team-1",
+      members: [seat("w2")],
+      target: [seat("w1")],
+    },
+    {
+      op: "interest.set",
+      key: interestKey("tui", "tui-w1"),
+      interest: "focused",
+    },
+    {
+      op: "interest.set",
+      key: interestKey("box", "box-w1"),
+      interest: "muted",
+    },
+  ]);
+  world.boardChanged();
+  const reply = (await world.reply()) as {
+    relations?: unknown;
+    interest?: { any_focused: boolean; terminals: Record<string, unknown> };
+  };
+  await replica.refresh();
+  const state = replica.get();
+  // One published value: the replica holds it as World sent it.
+  expect(state.relations).toEqual(reply.relations as never);
+  expect(state.interest).toEqual(reply.interest as never);
+  expect(state.relations).toHaveLength(1);
+  expect(state.interest!.any_focused).toBe(true);
+
+  // Town and Board look the same relation up in the same World object.
+  const worldObject = buildWorldObject(state.connections);
+  const town = relationsView()(state.relations!, worldObject);
+  const board = relationsView()(state.relations!, worldObject);
+  expect(board).toEqual(town);
+  expect(
+    [...town.places.values()]
+      .map((place) => [place.connectionId, place.tabId])
+      .sort(),
+  ).toEqual([
+    ["tui", "w1:t1"],
+    ["tui", "w2:t1"],
+  ]);
+
+  // The Inspector's control, chimes, toasts and system notifications read the
+  // published interest: Focus quiets the others, a mute stays quiet.
+  const interest = createAgentInterestReader(replica).get();
+  expect(
+    ["tui", "core", "box"].map((id) => interest.interestOf(id, `${id}-w1`)),
+  ).toEqual(["focused", "watching", "muted"]);
+  const stop = startAgentChimeInterest(replica);
+  try {
+    const center = createChimeCenter({
+      now: () => 1_000,
+      document: () => null,
+      device: () => ({ on: true, volume: 0.5 }),
+      ready: () => true,
+      play: () => true,
+      setTimer: () => 0,
+    });
+    const reached = ["tui", "core", "box"].map(
+      (id) =>
+        center.announce({
+          kind: "completed",
+          connectionId: id,
+          terminalId: `${id}-w1`,
+          agent: "claude",
+          detail: null,
+        }).interested,
+    );
+    expect(reached).toEqual([true, false, false]);
+  } finally {
+    stop();
+  }
+  expect(world.writes).toEqual([]);
 });

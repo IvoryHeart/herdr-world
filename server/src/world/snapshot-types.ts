@@ -4,6 +4,8 @@ import type { WorldHost } from "../../../shared/hosts";
 
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import type { WorldNeedsYou } from "../../../shared/needsYou";
+import type { Relation } from "../../../shared/relations";
+import type { WorldInterest } from "../../../shared/worldInterest";
 import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 
@@ -116,6 +118,10 @@ export type WorldSnapshotResult = {
   pins?: WorldPins;
   /** Each colour and agent look under this revision (shared/worldAppearance.ts). */
   appearance?: WorldAppearance;
+  /** Which terminals know each other under this revision (shared/relations.ts). */
+  relations?: Relation[];
+  /** Each agent's effective interest under this revision (shared/worldInterest.ts). */
+  interest?: WorldInterest;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

@@ -71,7 +71,10 @@ import {
   type SpawnClaim,
   type TerminalRef,
 } from "../../../../shared/relations";
-import { relationObservations } from "../relations";
+import {
+  connectionObservations,
+  publishedRelationsFor,
+} from "../testing/relationsFixture";
 import { worldLocalStorage } from "../../browserStorage";
 import {
   readOfficePreferences,
@@ -752,6 +755,10 @@ worldBridge.call = async (method, params) => {
       observed_at: 1,
       connections: [],
       appearance: publishedAppearance(),
+      relations: publishedRelationsFor(
+        boardDocument.relations,
+        connectionObservations(shownConnections),
+      ),
     };
   if (method === "world.core.move") {
     moves.push({ method, params: { ...params } });
@@ -1230,8 +1237,13 @@ function worldFor(connections: WorldRuntimeConnection[]) {
   }
   shownConnections = connections;
   publishAsked();
-  // Chosen colours (`?colors=demo`, or picked earlier) show on these hosts.
-  if (Object.keys(boardDocument.layout.colors ?? {}).length)
+  // Chosen colours (`?colors=demo`, or picked earlier) and saved relations
+  // show on these hosts: World republishes them for the new topology.
+  if (
+    Object.keys(boardDocument.layout.colors ?? {}).length ||
+    boardDocument.relations?.spawns.length ||
+    boardDocument.relations?.groups.length
+  )
     void publishAppearance();
   return world;
 }
@@ -1273,7 +1285,7 @@ async function run() {
     spawns: [],
   };
   boardDocument.relations.spawns = observedSpawnClaims(
-    relationObservations(base.connections),
+    connectionObservations(base.connections),
     1,
   );
   herdrTabs = (connectionId) =>

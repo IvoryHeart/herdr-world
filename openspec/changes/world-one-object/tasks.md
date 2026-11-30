@@ -137,8 +137,22 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 8. Interest, relations and groups
 
-- [ ] 8.1 Relations and effective interest derived on the service. Toasts and system
+- [x] 8.1 Relations and effective interest derived on the service. Toasts and system
   notifications honour interest, as chimes do.
+  Delivered: each `world.snapshot` carries `relations` (spawn and Team relations
+  over the saved Board relations and the listed hosts,
+  `server/src/world/relations.ts` `publishedRelations`) and `interest` (each
+  terminal's effective value, its own override and description, every stored
+  Team or Pod intent and whether a focused agent is reachable,
+  `shared/worldInterest.ts`); a Board commit that changes them republishes.
+  Town's and Board's relation lines, the Inspector's Watching / Muted / Focused
+  control, the groups window's intent, chimes, toasts and system notifications
+  read the published values (`shared/chimes.ts` `interestAllows`); the browser
+  derivation in `web/src/world/relations.ts` and `useAgentInterest.ts` is
+  deleted. Cross-view fact 10. Known limits: interest and group intent are still
+  written as Board patches (`interest.set`, `group.interest`), not World
+  commands; Town and Board still look up each relation's place in the World
+  object they draw.
 - [ ] 8.2 Town teams and the groups window read the published groups; delete the
   per-view derivers and Town's team merge.
 

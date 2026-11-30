@@ -1,25 +1,22 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { type Interest, interestKey } from "../../../shared/interest";
 import {
-  type Interest,
-  interestKey,
-  type StoredInterest,
-} from "../../../shared/interest";
+  DEFAULT_INTEREST_DESCRIPTION,
+  NO_INTEREST,
+  type WorldInterest,
+} from "../../../shared/worldInterest";
 import {
   type BoardDocumentStore,
   sharedBoardStore,
 } from "./board/boardDocument";
-import { type WorldRuntimeState, worldRuntimeStore } from "./runtimeStore";
-import { buildGroupViews } from "../../../shared/groupViews";
-import { deriveGroupInterest } from "../../../shared/groupInterest";
-import { groupRuntimeObservations } from "./groupObservations";
+import { worldRuntimeStore } from "./runtimeStore";
 import { setChimeInterestSource } from "../chimes/chimeCenter";
 
 /**
- * Each agent's interest as World's service keeps it (shared/interest.ts), for
- * chimes and the Inspector's Watching / Muted / Focused control.
+ * Each agent's interest as World publishes it (shared/worldInterest.ts), for
+ * chimes, toasts and the Inspector's Watching / Muted / Focused control. The
+ * browser derives none of it.
  */
-
-type StoredInterests = Readonly<Record<string, StoredInterest>>;
 
 export type AgentInterest = {
   interestOf(connectionId: string, terminalId: string): Interest;
@@ -33,158 +30,61 @@ export type AgentInterest = {
   anyFocused: boolean;
 };
 
-const NONE: StoredInterests = Object.freeze({});
-
-/** The previous records while none changed, so their identity is stable. */
-export function keepInterests(
-  last: StoredInterests,
-  next: StoredInterests,
-): StoredInterests {
-  const keys = Object.keys(next);
-  return keys.length === Object.keys(last).length &&
-    keys.every((key) => last[key] === next[key])
-    ? last
-    : next;
-}
-
-/** Every terminal World shows now on a ready, current host. */
-export function liveTerminalKeys(world: WorldRuntimeState): Set<string> {
-  const keys = new Set<string>();
-  for (const connection of world.connections) {
-    if (
-      connection.state !== "ready" ||
-      !connection.actionable ||
-      connection.stale
-    )
-      continue;
-    for (const pane of connection.snapshot?.panes ?? [])
-      if (pane.terminal_id)
-        keys.add(interestKey(connection.connectionId, pane.terminal_id));
-  }
-  return keys;
-}
-
-/** Whether any stored focus is on a terminal World can reach now. */
-export function focusReachable(
-  stored: StoredInterests,
-  live: ReadonlySet<string>,
-) {
-  return Object.entries(stored).some(
-    ([key, interest]) => interest === "focused" && live.has(key),
-  );
-}
-
-export function agentInterest(
-  stored: StoredInterests,
-  anyFocused: boolean,
-): AgentInterest {
+/** The published interest as the views and chimes ask about it. */
+export function agentInterest(published: WorldInterest): AgentInterest {
+  const of = (connectionId: string, terminalId: string) =>
+    published.terminals[interestKey(connectionId, terminalId)];
   return {
     interestOf: (connectionId, terminalId) =>
-      stored[interestKey(connectionId, terminalId)] ?? "watching",
+      of(connectionId, terminalId)?.value ?? "watching",
     overrideOf: (connectionId, terminalId) =>
-      stored[interestKey(connectionId, terminalId)] ?? null,
+      of(connectionId, terminalId)?.override ?? null,
     descriptionOf: (connectionId, terminalId) =>
-      stored[interestKey(connectionId, terminalId)]
-        ? `${stored[interestKey(connectionId, terminalId)]} · individual override`
-        : "Watched · Default (from groups)",
-    anyFocused,
+      of(connectionId, terminalId)?.description ?? DEFAULT_INTEREST_DESCRIPTION,
+    anyFocused: published.any_focused,
   };
 }
 
-/** Cached, current policy shared by UI and the actual chime adapter. */
+/** The replica's interest, one object per published value. */
 export function createAgentInterestReader(
-  store: Pick<BoardDocumentStore, "get" | "subscribe">,
   runtime: Pick<
     typeof worldRuntimeStore,
     "get" | "subscribe"
   > = worldRuntimeStore,
 ) {
-  let previousDocument: ReturnType<typeof store.get>["document"] | undefined;
-  let previousConnections: WorldRuntimeState["connections"] | undefined;
-  let signature = "";
-  let value = agentInterest(NONE, false);
+  let previous: WorldInterest | undefined;
+  let value = agentInterest(NO_INTEREST);
   const get = () => {
-    const document = store.get().document;
-    const world = runtime.get();
-    if (
-      document === previousDocument &&
-      world.connections === previousConnections
-    )
-      return value;
-    previousDocument = document;
-    previousConnections = world.connections;
-    const stored = document?.layout.interest ?? NONE;
-    const intents = document?.layout.group_interest ?? {};
-    const groups = Object.keys(intents).length
-      ? buildGroupViews(
-          document?.relations?.groups ?? [],
-          groupRuntimeObservations(world.connections),
-        )
-      : [];
-    const derived = deriveGroupInterest(stored, intents, groups);
-    let reachable: ReadonlySet<string> | undefined;
-    const anyFocused = [...derived].some(([key, interest]) => {
-      if (interest.value !== "focused") return false;
-      reachable ??= liveTerminalKeys(world);
-      return reachable.has(key);
-    });
-    const nextSignature = JSON.stringify([
-      Object.entries(stored).sort(),
-      [...derived].sort(),
-      anyFocused,
-    ]);
-    if (nextSignature === signature) return value;
-    signature = nextSignature;
-    value = {
-      interestOf: (connectionId, terminalId) =>
-        derived.get(interestKey(connectionId, terminalId))?.value ?? "watching",
-      overrideOf: (connectionId, terminalId) =>
-        stored[interestKey(connectionId, terminalId)] ?? null,
-      descriptionOf: (connectionId, terminalId) =>
-        derived.get(interestKey(connectionId, terminalId))?.description ??
-        "Watched · Default (from groups)",
-      anyFocused,
-    };
+    const published = runtime.get().interest ?? NO_INTEREST;
+    if (published !== previous) {
+      previous = published;
+      value = agentInterest(published);
+    }
     return value;
   };
-  const subscribe = (listener: () => void) => {
-    const offBoard = store.subscribe(listener);
-    const offRuntime = runtime.subscribe(listener);
-    return () => {
-      offBoard();
-      offRuntime();
-    };
-  };
-  return { get, subscribe };
+  return { get, subscribe: runtime.subscribe };
 }
 
-/** Only effective interest changes re-render consumers; Board geometry does not. */
-export function useAgentInterest(
-  store: BoardDocumentStore = sharedBoardStore(),
-): AgentInterest {
-  useEffect(() => {
-    store.start();
-    return () => store.stop();
-  }, [store]);
-  const reader = useMemo(() => createAgentInterestReader(store), [store]);
+/** Only a new published interest re-renders consumers. */
+export function useAgentInterest(): AgentInterest {
+  const reader = useMemo(() => createAgentInterestReader(), []);
   return useSyncExternalStore(reader.subscribe, reader.get, reader.get);
 }
 
-/** Connect the live policy to chime decisions, not just to the Inspector chip. */
+/** Connect the published interest to chime and notice decisions. */
 export function startAgentChimeInterest(
-  store: BoardDocumentStore = sharedBoardStore(),
+  runtime: Pick<
+    typeof worldRuntimeStore,
+    "get" | "subscribe"
+  > = worldRuntimeStore,
 ) {
-  store.start();
-  const reader = createAgentInterestReader(store);
+  const reader = createAgentInterestReader(runtime);
   setChimeInterestSource({
     interestOf: (connectionId, terminalId) =>
       reader.get().interestOf(connectionId, terminalId),
     anyFocused: () => reader.get().anyFocused,
   });
-  return () => {
-    setChimeInterestSource(null);
-    store.stop();
-  };
+  return () => setChimeInterestSource(null);
 }
 
 /** Watch, mute or focus an agent's terminal. */
