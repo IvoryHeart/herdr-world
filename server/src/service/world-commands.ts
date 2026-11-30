@@ -23,7 +23,8 @@ import { createWorldMoves, type WorldMovePorts } from "./world-moves";
 import { createWorldOrder } from "./world-order";
 import { createCommandHistory, recordOf } from "./world-command-history";
 import { randomUUID } from "node:crypto";
-import type { BoardDocument, BoardOp } from "../world/board-store";
+import type { BoardStorePort } from "../world/board-store";
+import { observationWrites } from "../world/observation-writes";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
@@ -344,10 +345,7 @@ export function composeWorldCommands(deps: {
   /** World's agent records, for agent and single-agent tab renames. */
   agentStore?: () => AgentsPort | undefined;
   /** World's Board document: Herdr tab and room pins (world-pins.ts). */
-  board(): {
-    get(): BoardDocument;
-    patch(ops: BoardOp[]): BoardDocument | Promise<BoardDocument>;
-  };
+  board(): Pick<BoardStorePort, "get" | "patch" | "patchIf">;
   publishBoard(revision: number): void;
   /** Each endpoint view's anchor in the newest publication. */
   anchors?(): ReadonlyMap<string, string>;
@@ -458,7 +456,22 @@ export function composeWorldCommands(deps: {
     },
   });
   history.bind(commands);
-  deps.snapshots.onAdmittedRead((read) => commands.admittedRead(read));
+  // The observation stage: what a read witnesses is recorded here, never by
+  // a view reading the snapshot (world-one-object 11.1).
+  const observed = observationWrites({
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    services: () => ({
+      connectionManager: deps.connectionManager,
+      coreControl: deps.core(),
+    }),
+    now: deps.now,
+    log: deps.log,
+  });
+  deps.snapshots.onAdmittedRead((read) => {
+    void observed(read);
+    return commands.admittedRead(read);
+  });
   try {
     // Commands accepted before a restart that never settled.
     commands.recover(

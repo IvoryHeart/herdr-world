@@ -174,10 +174,12 @@ The browser follows the job's state in the World object, never an RPC reply, so 
 reload or a service restart loses nothing. This is the lesson of the #1184
 postmortem.
 
-**Reads never write.** `world.snapshot` today prunes appearance rows, records spawn
-claims and copies legacy colours (`server/src/rpc/world.ts`). These move to the
-command and observation stages: spawn claims are recorded by the launch command, hide
-rules are derivation, and legacy copies are one-off migrations (#1315 task 7).
+**Reads never write.** `world.snapshot` used to prune appearance rows, record spawn
+claims and copy legacy colours (`server/src/rpc/world.ts`). These moved to the
+command and observation stages: the launch command records the spawn claim it
+stamped, and each admitted host read records what it witnessed (a spawn stamp made
+outside World, a legacy colour's tab, an absence a fresh listing confirms) in
+`server/src/world/observation-writes.ts`. Hide rules are derivation (#1315 task 7).
 
 ## 5. Refusals, failures and conflicts
 

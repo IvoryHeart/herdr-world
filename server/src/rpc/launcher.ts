@@ -2,6 +2,8 @@ import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { planBoardPatch } from "../world/board-plan";
 import { moveWorkspaceIds } from "../world/move-workspace-ids";
 import { stampLaunchParent } from "../herdr/spawn-stamp";
+import { recordLaunchSpawn } from "../world/relations";
+import { SPAWN_TOKEN_SOURCE } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { openHarnessLogin } from "../agent/harness-readiness";
 import { launchAgent } from "../agent/launch";
@@ -226,13 +228,38 @@ async function dispatchLauncherRpc(
           });
         }
       }
-      // A Board note's agent spawned this one: stamp it so World groups them.
-      if (result.pane_id && requestIsCurrent())
-        await stampLaunchParent(
-          (rpc, rpcParams) => tui.call(rpc, rpcParams, 10_000),
-          p,
-          result.pane_id,
-          logger,
+      // A Board note's agent spawned this one: stamp it so World groups them,
+      // and record the claim now; a read only confirms it (world-one-object 11.1).
+      const parent =
+        result.pane_id && requestIsCurrent()
+          ? await stampLaunchParent(
+              (rpc, rpcParams) => tui.call(rpc, rpcParams, 10_000),
+              p,
+              result.pane_id,
+              logger,
+            )
+          : null;
+      if (parent && result.terminal_id && route.scope === "connection")
+        await recordLaunchSpawn(
+          board(),
+          {
+            child: {
+              connection_id: route.connectionId,
+              terminal_id: result.terminal_id,
+            },
+            parent: {
+              connection_id: route.connectionId,
+              terminal_id: parent.terminal_id,
+            },
+            source: SPAWN_TOKEN_SOURCE,
+            generation: route.generation,
+            observed_at: rpc.services.clock.now(),
+          },
+          publishBoardChanged,
+        ).catch((error) =>
+          logger.warn("World could not record the spawn it launched", {
+            detail: String(error),
+          }),
         );
       sendReply({ id, result }, method);
     } catch (error) {

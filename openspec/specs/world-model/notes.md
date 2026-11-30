@@ -17,6 +17,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
 - `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
+- `server/src/world/observation-writes.ts` (the observation stage: each admitted host
+  read records the spawn claims it witnessed, binds a legacy tab colour and proposes
+  absent appearance for a fresh listing to confirm; `world.snapshot` itself writes
+  nothing). `launcher.start` records the spawn claim it stamped at once
+  (`recordLaunchSpawn` in `server/src/world/relations.ts`)
 - `server/src/world/commands.ts` (World commands: compare-and-set, own connection and
   generation, settle only on a read that started after the acknowledgement)
 - `shared/hostGrouping.ts` (runtime grouping at two levels: `hosts`, the machines

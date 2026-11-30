@@ -101,6 +101,7 @@ export type AdmittedRead = {
   tabs: readonly Record<string, unknown>[];
   /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
   panes: readonly Record<string, unknown>[];
+  snapshot?: WorldSnapshot;
 };
 
 type RawHostSnapshot = readonly [unknown, unknown, unknown, unknown];
@@ -655,6 +656,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             rooms,
             tabs: records(raw[1], "tabs"),
             panes: records(raw[2], "panes"),
+            snapshot,
           }) === true;
         if (changed || settled) this.revision += 1;
         if (work.late && changed) {

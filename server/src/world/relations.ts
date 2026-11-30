@@ -9,6 +9,7 @@ import {
   type Relation,
   type RelationObservation,
   type RelationsDocument,
+  type SpawnClaim,
 } from "../../../shared/relations";
 import type { BoardDocument, BoardOp, BoardStorePort } from "./board-store";
 import type { WorldSnapshotResult } from "./snapshot";
@@ -103,6 +104,28 @@ function spawnObservationOps(
       : []),
     ...(claims.length ? [{ op: "spawn.record" as const, claims }] : []),
   ];
+}
+
+/**
+ * The launch command's own record (world-one-object 11.1): World started
+ * `claim.child` for `claim.parent` and stamped it, so the claim is kept at
+ * once, before any read sees the stamp. A later observation of the same
+ * stamp records nothing new.
+ */
+export async function recordLaunchSpawn(
+  store: Pick<BoardStorePort, "patch">,
+  claim: SpawnClaim,
+  publish: (revision: number) => void,
+): Promise<void> {
+  let changed = false;
+  const document = await store.patch(
+    planBoardPatch([claim], (current) => {
+      const claims = spawnClaimsToRecord(current.relations.spawns, [claim]);
+      changed = claims.length > 0;
+      return changed ? [{ op: "spawn.record", claims }] : null;
+    }),
+  );
+  if (changed) publish(document.revision);
 }
 
 /**

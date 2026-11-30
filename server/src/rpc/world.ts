@@ -3,11 +3,6 @@ import { handleBoardElementsRpc } from "./board-elements";
 import { featureMethods } from "../features/catalog";
 import { planBoardPatch } from "../world/board-plan";
 import { parseObservationBase } from "../world/observation-v1";
-import { pruneSnapshotAppearance } from "../world/appearance-prune";
-import {
-  legacyAppearanceObservations,
-  legacyAppearanceObservationOps,
-} from "../world/appearance-observation";
 import { handleCoreWatchRpc } from "./core-watch";
 import { handleBinRpc } from "./bin";
 import { handleCoreRpc } from "./core";
@@ -15,12 +10,10 @@ import { handleFloatRpc } from "./float";
 import { handleIdeRpc } from "./ide";
 import { handleCoreSharedRpc } from "./core-shared";
 import { profileWrite } from "../agent/profile-store";
-import { recordSpawnClaims } from "../world/relations";
 import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
 import { sendWorldSnapshotReply } from "../bridge/world-snapshot-reply";
 import { BoardConflictError, clientBoardOps } from "../world/board-store";
 import type { BridgeRpcContext } from "./context";
-import { worldRuntimeLease } from "../world/runtime-lease";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
 import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
@@ -149,10 +142,6 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
     return;
   }
   if (method === "world.snapshot") {
-    const runtimeFor = (connectionId: string, generation: number) =>
-      worldRuntimeLease(rpc.services, connectionId, generation);
-    const isCurrent = (connectionId: string, generation: number) =>
-      Boolean(runtimeFor(connectionId, generation));
     let transfer: ReturnType<WorldSnapshotAdmission["open"]> | undefined;
     try {
       const base = parseObservationBase(params);
@@ -163,55 +152,9 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         req.accept_world_snapshot_chunk_admission === true
       )
         transfer = snapshotAdmission.open(ws, id);
-      const beforeAppearanceRead = board().get();
+      // Reading writes nothing: what a read witnesses is recorded in World's
+      // observation stage (server/src/world/observation-writes.ts).
       const snapshot = await snapshots.snapshot(params);
-      void pruneSnapshotAppearance(
-        board(),
-        beforeAppearanceRead,
-        snapshot,
-        (connectionId, generation) => {
-          const resolved = runtimeFor(connectionId, generation);
-          return resolved
-            ? {
-                call: () => resolved.lease.runtime.operations.listTerminals(),
-                isCurrent: resolved.isCurrent,
-              }
-            : null;
-        },
-        publishBoardChanged,
-      ).catch((error) =>
-        logger.warn("World could not prune absent appearance", {
-          detail: String(error),
-        }),
-      );
-      await recordSpawnClaims(
-        board(),
-        snapshot,
-        publishBoardChanged,
-        logger,
-        rpc.services.clock.now(),
-        isCurrent,
-      );
-      try {
-        const observations = legacyAppearanceObservations(snapshot);
-        let changed = false;
-        const document = await board().patch(
-          planBoardPatch([observations], (current) => {
-            const appearanceOps = legacyAppearanceObservationOps(
-              current,
-              observations,
-              isCurrent,
-            );
-            changed = appearanceOps.length > 0;
-            return changed ? appearanceOps : null;
-          }),
-        );
-        if (changed) publishBoardChanged(document.revision);
-      } catch (error) {
-        logger.warn("World could not bind legacy tab colours", {
-          detail: String(error),
-        });
-      }
       await sendWorldSnapshotReply(
         id,
         snapshots.observation.reply(snapshot, base),

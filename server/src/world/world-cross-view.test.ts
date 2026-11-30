@@ -49,7 +49,8 @@ import { createTownLookResolver } from "../../../web/src/world/town/townAppearan
 import { townLookOf } from "../../../web/src/world/agentProfiles";
 import { townLookFor } from "../../../web/src/world/town/townSprites";
 import { AVATAR_CHOICES } from "../../../shared/appearance";
-import { terminalKey } from "../../../shared/relations";
+import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
+import { recordLaunchSpawn } from "./relations";
 import { orderInsert } from "../../../shared/worldOrder";
 import {
   agentOrderOf,
@@ -175,6 +176,8 @@ type Fixture = {
   >;
   /** The status word each runtime reports for its agent; `idle` if none. */
   statuses?: Record<string, string>;
+  /** Spawn stamps: by connection, the child room's desk names its parent room's. */
+  spawnedBy?: Record<string, Record<string, string>>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -255,7 +258,15 @@ function agentStore(database: string) {
 }
 
 function service(
-  { catalogue, core, rooms, harness, names, statuses }: Fixture = sharedSocket,
+  {
+    catalogue,
+    core,
+    rooms,
+    harness,
+    names,
+    statuses,
+    spawnedBy,
+  }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
   /** Connections that answer, with their runtime generation. */
@@ -414,6 +425,13 @@ function service(
                   agent_status: statuses?.[id] ?? "idle",
                   ...(names?.[id]?.paneAgentName
                     ? { agent_name: names[id].paneAgentName }
+                    : {}),
+                  ...(spawnedBy?.[id]?.[home]
+                    ? {
+                        tokens: {
+                          spawned_by_terminal: `${id}-${spawnedBy[id][home]}`,
+                        },
+                      }
                     : {}),
                 }),
               );
@@ -2844,4 +2862,48 @@ test("profiles: World, not the browser, matches a legacy Town master name and ne
   expect(assigned).toHaveLength(1);
   // Matching reads only: no runtime write.
   expect(world.writes).toEqual([]);
+});
+
+test("reads never write: a spawn is recorded by World's observation and by the launch, and every view reads the one relation", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs"] },
+    // The Docs desk was started by the Web desk (herdr-world stamp).
+    spawnedBy: { tui: { w2: "w1" } },
+  });
+  const replica = browser(world.reply);
+  // The first read is observed: World records the claim it witnessed.
+  await world.reply();
+  await world.board.settled();
+  const recorded = world.board.get();
+  expect(recorded.relations.spawns).toEqual([
+    expect.objectContaining({
+      child: { connection_id: "tui", terminal_id: "tui-w2" },
+      parent: { connection_id: "tui", terminal_id: "tui-w1" },
+    }),
+  ]);
+  world.boardChanged();
+  await replica.refresh();
+  // Every view reads the one published relation.
+  expect(replica.get().relations).toHaveLength(1);
+  // Reading again witnesses nothing new: the Board is not written.
+  await world.reply();
+  await world.board.settled();
+  expect(world.board.get().revision).toBe(recorded.revision);
+
+  // The launch command records its own claim at once; a later read of the
+  // same stamp adds nothing.
+  await recordLaunchSpawn(
+    world.board,
+    {
+      child: { connection_id: "box", terminal_id: "box-w1" },
+      parent: { connection_id: "box", terminal_id: "box-w2" },
+      source: SPAWN_TOKEN_SOURCE,
+      generation: 1,
+      observed_at: 1,
+    },
+    () => world.boardChanged(),
+  );
+  await replica.refresh();
+  expect(replica.get().relations).toHaveLength(2);
 });

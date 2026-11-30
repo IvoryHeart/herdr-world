@@ -84,7 +84,7 @@ Town, Desk, Board, Spaces and the CLI.
   `renameTabThroughWorld`; `world.appearance.rename`, `store.renameTab` and Board's
   rename after create are deleted (Board names the tab in `tab.create`). The
   numbered "Tab N" label written right after a create stays part of creation (task
-  11.1). The CLI has no rename yet. Renames are fact 4 of the cross-view test.
+  11.2). The CLI has no rename yet. Renames are fact 4 of the cross-view test.
 
 ## 6. Pins
 
@@ -223,10 +223,19 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 11. Creation and launch
 
-- [ ] 11.1 Room and tab creation and agent launch become World commands (outbox jobs
-  where they take several steps). The launch command records the spawn claim; reading
-  the snapshot no longer writes. One Herdr-or-core route on the service; delete the
-  launcher dialog's second route.
+- [x] 11.1 Reading the snapshot no longer writes, and the launch command records the
+  spawn claim.
+  Delivered: `world.snapshot` (`server/src/rpc/world.ts`) only replies. World's
+  observation stage (`server/src/world/observation-writes.ts`, run from each admitted
+  host read in `composeWorldCommands`) records the spawn claims a read witnesses,
+  binds a legacy tab colour and proposes absent appearance for a fresh listing to
+  confirm. `launcher.start` records the claim of the agent it stamped at once
+  (`recordLaunchSpawn`); a later read of the same stamp adds nothing. Fact 16 of the
+  cross-view test.
+- [ ] 11.2 Room and tab creation and agent launch become World commands (outbox jobs
+  where they take several steps). One Herdr-or-core route on the service; delete the
+  launcher dialog's second route (`launchAgent` choosing `launcher.start` or
+  `world.core.launch` in `web/src/world/agentProfiles.ts`).
 
 ## 12. Profiles and Town Master
 

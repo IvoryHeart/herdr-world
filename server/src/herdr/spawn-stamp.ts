@@ -98,6 +98,7 @@ export async function stampSpawn(
       [SPAWNED_BY_TERMINAL_TOKEN]: from.terminal_id,
     },
   });
+  return from;
 }
 
 function parse(args: string[]): Command | null {
@@ -133,7 +134,8 @@ function stripArgv(args: readonly string[]) {
 /**
  * After World launched an agent for a request naming its parent
  * (`parent_pane_id`, and `parent_terminal_id` when known), stamp the spawn.
- * A failed stamp is only logged: the agent runs either way.
+ * A failed stamp is only logged: the agent runs either way. Returns the
+ * stamped parent, or null when there was none or the stamp failed.
  */
 export async function stampLaunchParent(
   call: Call,
@@ -143,19 +145,20 @@ export async function stampLaunchParent(
 ) {
   const parent =
     typeof params.parent_pane_id === "string" ? params.parent_pane_id : "";
-  if (!parent) return;
-  await stampSpawn(
+  if (!parent) return null;
+  return stampSpawn(
     call,
     childPaneId,
     parent,
     typeof params.parent_terminal_id === "string"
       ? params.parent_terminal_id
       : undefined,
-  ).catch((error) =>
+  ).catch((error) => {
     logger.warn("World could not stamp the agent it started", {
       detail: String(error),
-    }),
-  );
+    });
+    return null;
+  });
 }
 
 /**
