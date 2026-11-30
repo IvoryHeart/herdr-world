@@ -298,9 +298,9 @@ Town, Desk, Board, Spaces and the CLI.
   browser's `createCoreRoom`, `launchInCore` and `numberedCreatedTabRename` and its
   follow-up `tab.rename`. One step stays a single request rather than an outbox
   job: the create and its naming run in one service call, and a failed naming keeps
-  the tab and says so (`naming_failed`). Cross-view fact "creation". The legacy
-  connection-scoped `tab.create`/`workspace.create` routes stay until 14.1 removes
-  the runtime-tier write verbs.
+  the tab and says so (`naming_failed`). Cross-view fact "creation". The browser may no
+  longer send `tab.create`, `workspace.create`, `tab.rename` or `launcher.start`
+  (14.1, in part).
 
 ## 12. Profiles and Town Master
 
@@ -361,11 +361,21 @@ Town, Desk, Board, Spaces and the CLI.
   World fact in browser storage. Delete what is left of the browser World builder,
   update the capability notes and archive this change.
   Pending: closing the boundary needs every view off the runtime tier first.
-  Spaces still reads its host's full topology through its own refresh (10.1,
-  waiting on whether World publishes a per-browser focus projection or a wider
-  object). Creation and launch are on World's routes (11.2); their legacy
-  connection-scoped routes go with the verbs. Removing the verbs or the builder
-  before Spaces is off them would break that view.
+  Done so far (#1554): the browser may no longer send `tab.create`,
+  `workspace.create`, `tab.rename` or `launcher.start` (declared `closed` in
+  `server/src/verbs/rpc.ts`; their connection-scoped routes in
+  `server/src/service/rpc-dispatch.ts` are deleted); creation and launch go
+  through `world.create` and `world.launch` (11.2). The check is
+  `server/src/verbs/policy.test.ts`: the browser's remaining runtime-tier writes
+  are listed there and only shrink, and a production `web/src` call to a closed
+  verb fails. Still open: the listed writes (room and tab close, move and focus,
+  pane split, close, move and resize, worktrees, git, files, settings, Chat's
+  answers, forwards and plugin actions) have no World route yet; each needs its
+  own command before its verb closes. The browser World builder
+  (`web/src/world/worldObject.ts`) still assembles every view's object from the
+  published per-connection topology, so deleting it needs the service to publish
+  the assembled object first. The check for World facts kept in browser storage
+  is the storage catalog's (`server/src/storage/catalog.ts`).
 
 ## 3. Colour and look (last)
 

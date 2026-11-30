@@ -24,6 +24,23 @@ const rpc = (
       : ["current runtime lease", "operation owner validation"],
   );
 
+/**
+ * A runtime-tier write that World's own route replaced: no actor may send it
+ * (world-one-object 14.1). The service still makes the write on the runtime
+ * itself, after World's checks (`world.create`, `world.launch`, `world.command`).
+ */
+const closed = (name: string, recovery: Recovery) =>
+  declare(
+    "rpc",
+    name,
+    rpcInput(name),
+    rpcOutput(name),
+    recovery,
+    policies({}),
+    ["runtime"],
+    ["current runtime lease", "operation owner validation"],
+  );
+
 /** Static reviewed inventory; never generated from a live adapter or its capabilities. */
 export const rpcVerbs = [
   rpc("forward.list", "read", "runtime"),
@@ -173,7 +190,7 @@ export const rpcVerbs = [
   rpc("launcher.catalog", "read", "runtime"),
   rpc("launcher.login", "reconcilable", "runtime"),
   rpc("launcher.readiness", "read", "runtime"),
-  rpc("launcher.start", "opaque", "runtime"),
+  closed("launcher.start", "opaque"),
   rpc("pane.close", "reconcilable", "runtime"),
   rpc("pane.focus", "reconcilable", "runtime"),
   rpc("pane.focus_direction", "reconcilable", "runtime"),
@@ -218,13 +235,13 @@ export const rpcVerbs = [
   rpc("settings.worktree_directory.get", "read", "runtime"),
   rpc("settings.worktree_hooks.get", "read", "runtime"),
   rpc("tab.close", "reconcilable", "runtime"),
-  rpc("tab.create", "reconcilable", "runtime"),
+  closed("tab.create", "reconcilable"),
   rpc("tab.focus", "reconcilable", "runtime"),
   rpc("tab.list", "read", "runtime"),
   rpc("tab.move", "reconcilable", "runtime"),
   rpc("tab.next", "reconcilable", "runtime"),
   rpc("tab.previous", "reconcilable", "runtime"),
-  rpc("tab.rename", "reconcilable", "runtime"),
+  closed("tab.rename", "reconcilable"),
   rpc("terminal.attach", "reconcilable", "runtime"),
   rpc("terminal.detach", "reconcilable", "runtime"),
   rpc("terminal.focus", "reconcilable", "runtime"),
@@ -235,7 +252,7 @@ export const rpcVerbs = [
   rpc("terminal.scroll", "opaque", "runtime"),
   rpc("terminal.watch_popup", "reconcilable", "runtime"),
   rpc("workspace.close", "reconcilable", "runtime"),
-  rpc("workspace.create", "reconcilable", "runtime"),
+  closed("workspace.create", "reconcilable"),
   rpc("workspace.focus", "reconcilable", "runtime"),
   rpc("workspace.get", "read", "runtime"),
   rpc("workspace.list", "read", "runtime"),

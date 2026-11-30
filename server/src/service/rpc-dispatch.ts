@@ -35,7 +35,6 @@ import { handleFilesRpc } from "../rpc/files";
 import { handleGitRpc } from "../rpc/git";
 import { handleLauncherRpc } from "../rpc/launcher";
 import { handleWorldRpc } from "../rpc/world";
-import { runRuntimeCreation } from "../rpc/world-create";
 import { inspectRuntimeWorkspacePath } from "../workspace/path";
 import {
   HOST_LIST_METHODS,
@@ -376,32 +375,6 @@ async function handleRpc(
     return;
   }
 
-  // The legacy runtime-tier creation runs World's creation runner
-  // (rpc/world-create.ts) until the boundary closes (world-one-object 14.1).
-  if (method === "tab.create" || method === "workspace.create") {
-    try {
-      recheck();
-      const result = await runRuntimeCreation({
-        ws,
-        connection,
-        method,
-        params: params ?? {},
-        requestIsCurrent,
-        recheck,
-      });
-      if (!Object.hasOwn(params ?? {}, "browser_source"))
-        evidence.record({
-          stage: "sent",
-          connection_id: route.connectionId,
-          connection_generation: route.generation,
-        });
-      sendReply({ id, result }, method);
-    } catch (error) {
-      sendError(`${method}-error`, error);
-    }
-    return;
-  }
-
   const connectionRpc: ConnectionRpcContext = {
     ...rpc,
     route,
@@ -477,11 +450,6 @@ async function handleRpc(
         // Input still goes; only its clipboard routing is unknown.
       }
     }
-    if (method === "tab.rename" && typeof params?.tab_id === "string")
-      connection.tabAutoRenamer.markManualRename(
-        params.tab_id,
-        typeof params.label === "string" ? params.label : undefined,
-      );
     const rawResult = await tui.call(method, params ?? {}, 8000, () => {
       recheck();
       if (inputTerminalId)

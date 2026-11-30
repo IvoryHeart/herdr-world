@@ -13,7 +13,13 @@
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/policy.test.ts` (browser RPC inventory; conservative source
   prefilter retains Unicode escapes and all call assertions within the existing
-  timeout when unit files run concurrently)
+  timeout when unit files run concurrently). It also holds the browser's
+  runtime-tier writes (world-one-object 14.1): the list only shrinks, and a
+  production `web/src` call to a closed verb (`tab.create`, `workspace.create`,
+  `tab.rename`, `launcher.start`, now World's `world.create` and `world.launch`)
+  fails.
+- `server/src/verbs/rpc.ts`: `closed(...)` declares a runtime-tier write no
+  actor may send; the service still makes it on the runtime behind World's route.
 - `server/src/service/world-service.test.ts`
 - `server/src/bridge/`
 - `server/src/verbs/`

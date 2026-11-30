@@ -84,10 +84,12 @@ def default_connection(world, runtime):
 
 
 def room(world, connection, runtime):
-    if runtime == 'herdr-core':
-        return world.rpc('world.core.room.create', dict(connection_id=connection['connection_id'],
-                         connection_generation=connection['generation'], label='Release walk core room'))['workspace_id']
-    return world.rpc('workspace.create', {'label': 'Release walk TUI room', 'cwd': str(world.home)}, connection)['workspace']['workspace_id']
+    # One creation route for both runtimes, as every view uses (world.create).
+    params = dict(connection_id=connection['connection_id'], connection_generation=connection['generation'],
+                  kind='room', label='Release walk core room')
+    if runtime != 'herdr-core':
+        params.update(label='Release walk TUI room', cwd=str(world.home))
+    return world.rpc('world.create', params)['created']['workspace_id']
 
 
 def profile(world, kind, marker):

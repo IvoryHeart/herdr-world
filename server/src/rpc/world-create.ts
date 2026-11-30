@@ -67,7 +67,7 @@ export function createSummary(
  * checked on that host, and a browser source creates from the browser's own
  * terminal session (endpoint creation), never another socket's.
  */
-export async function runRuntimeCreation(args: {
+async function runRuntimeCreation(args: {
   ws: ServerWebSocket<unknown>;
   connection: Pick<
     LegacyConnectionRuntime,
