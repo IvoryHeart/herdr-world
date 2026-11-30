@@ -818,6 +818,23 @@ worldBridge.call = async (method, params) => {
       result: { status: "moved", tab_id: "moved-tab", workspace_id: "moved" },
     };
   }
+  if (method === "world.command" && params?.field === "order") {
+    // A room's desk order or a host's room order through World
+    // (world-one-object 9.2), recorded as the request it stands for. This
+    // fixture has no service, so World answers with the order already seen.
+    const entity = params.entity as Record<string, unknown>;
+    moves.push({
+      method: "world.command:order",
+      params: {
+        connectionId: entity.connection_id,
+        entity,
+        expected: params.expected,
+        value: params.value,
+        ...(params.options as Record<string, unknown>),
+      },
+    });
+    return { ...params, state: "observed", observed: params.value, at: 1 };
+  }
   if (method === "world.core.move") {
     moves.push({ method, params: { ...params } });
     return {
@@ -1142,7 +1159,7 @@ async function groupTwoDesks(
   );
   // Joining moves no other desk, and leaves Herdr's tab order alone.
   check(
-    !moves.some((move) => move.method === "tab.move"),
+    !moves.some((move) => move.method === "world.command:order"),
     "grouping reordered tabs in Herdr",
   );
   check(
@@ -1971,9 +1988,10 @@ async function run() {
             .slice(before)
             .every(
               (move) =>
-                move.method === "workspace.move" &&
+                move.method === "world.command:order" &&
                 move.params.connectionId === connectionId &&
-                typeof move.params.insert_index === "number",
+                (move.params.entity as { kind: string }).kind === "host" &&
+                typeof move.params.value === "string",
             ),
           `a room drop sent ${JSON.stringify(moves.slice(before))}`,
         );
@@ -3973,11 +3991,16 @@ async function run() {
       );
       const [connectionId, , tabId] = JSON.parse(fromDesk.dataset.targetKey!);
       const reorder = moves[before]!;
+      // One room order command on the desk's own host: its room's desks,
+      // the dragged one in a new place.
       check(
-        reorder.method === "tab.move" &&
-          reorder.params.tab_id === tabId &&
+        reorder.method === "world.command:order" &&
           reorder.params.connectionId === connectionId &&
-          typeof reorder.params.insert_index === "number",
+          (reorder.params.entity as { kind: string }).kind === "room" &&
+          (JSON.parse(String(reorder.params.value)) as string[]).includes(
+            tabId,
+          ) &&
+          reorder.params.value !== reorder.params.expected,
         `desk reorder sent ${JSON.stringify(reorder)}`,
       );
       await landed(drawn, "a reordered desk");
