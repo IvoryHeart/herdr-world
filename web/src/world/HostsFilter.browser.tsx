@@ -3196,6 +3196,12 @@ async function run() {
           ].some((element) => inspectorForHost(element, id)),
         `Independent ${id} Inspector did not open`,
       );
+      // Opening paints before terminal attachment. On phones the next window
+      // replaces this presentation, so await its attachment before switching.
+      await waitFor(
+        () => calls.includes(`attached:${id}`),
+        `The ${id} Inspector did not attach its qualified terminal context`,
+      );
     }
     await waitFor(
       () => calls.includes("attached:alpha") && calls.includes("attached:beta"),
