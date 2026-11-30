@@ -3143,8 +3143,8 @@ async function run() {
       "Terminal mode marked the finished agent reviewed",
     );
 
-    // At night, opening an idle agent lights its dark room once it sits
-    // down, and closing its window puts the light out again (#1521).
+    // At night, opening an idle agent lights its dark room at once, before
+    // it walks in, and closing its window puts the light out again (#1521).
     {
       const daylight = townDaylightMode();
       setTownDaylightMode("night");
@@ -3236,19 +3236,45 @@ async function run() {
           opened[0] === idle.key,
           `tapping idle agent ${idle.key} opened ${opened[0]}`,
         );
+        const town = () => window.__HERDR_TOWN_RENDERER__!;
+        await waitFor(
+          () => roomLight(idle.roomKey) > 0,
+          "the opened idle agent's room stayed dark at night",
+        );
+        // Lit as the window opens, not when the agent reaches its desk.
+        check(
+          town().reducedMotion || !town().seated.includes(idle.key),
+          "the opened agent's room lit only once it sat down",
+        );
         await waitFor(
           () => window.__HERDR_TOWN_RENDERER__!.summoned.includes(idle.key),
           "the opened idle agent did not walk to its desk",
         );
         await waitFor(
-          () => roomLight(idle.roomKey) > 0,
-          "the opened idle agent's room stayed dark at night",
+          () => window.__HERDR_TOWN_RENDERER__!.seated.includes(idle.key),
+          "the opened idle agent did not sit at its desk",
+        );
+        check(
+          roomLight(idle.roomKey) > 0,
+          "the opened idle agent's room went dark as it sat down",
         );
         // Closed, the idle agent sits on in the dark.
         setWindows([]);
         await waitFor(
           () => roomLight(idle.roomKey) === 0,
           "the room stayed lit after its idle agent's window closed",
+        );
+        // Opened by another route (the command bar, Board, Desk or the
+        // Inspector), without a click in Town: lit too, and dark once closed.
+        setWindows([{ nodeId: idle.key }]);
+        await waitFor(
+          () => roomLight(idle.roomKey) > 0,
+          "a window opened outside Town left its agent's room dark",
+        );
+        setWindows([]);
+        await waitFor(
+          () => roomLight(idle.roomKey) === 0,
+          "the room stayed lit after that window closed",
         );
         setWorld(worldFor(base.connections));
         await waitFor(

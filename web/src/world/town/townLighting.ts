@@ -5,14 +5,15 @@
  * agents are, not where they are going: a desk throws its seated agent's
  * state colour (blue-white working, amber waiting, green done); a room is lit
  * while an agent sits at a desk there working or waiting on you, or while you
- * have it open (its terminal or agent window is one of World's open windows:
- * its desk then throws its state colour, or a warm light while it is idle),
- * and dark otherwise; the bar is lit while anyone is at it. An agent walking to its
- * desk lights it when it sits down, and its desk and room go dark as it
- * stands up to leave. Street lamps and the town center light the streets. A
- * reception with someone waiting on you pulses amber over its lobby by day
- * and by night; under calm or reduced motion the pulse holds as a steady
- * mark.
+ * have one of its agents open (its terminal or agent window is one of World's
+ * open windows: its desk then throws its state colour, or a warm light while
+ * it is idle), and dark otherwise; the bar is lit while anyone is at it. An
+ * agent walking to its desk lights it when it sits down, and its desk and
+ * room go dark as it stands up to leave; an agent you open lights them at
+ * once, before it walks in, until its window closes. Street lamps and the
+ * town center light the streets. A reception with someone waiting on you
+ * pulses amber over its lobby by day and by night; under calm or reduced
+ * motion the pulse holds as a steady mark.
  *
  * An agent with an open question for you waits on you whatever its runtime
  * status says: its reception pulses, as Town's reception and attention list
@@ -128,8 +129,8 @@ const walks = (model: TownModel, device: OfficePaneDevice) =>
 /**
  * The light a desk throws: its most urgent present occupant's state, or
  * none. An agent counts while seated there (`presence`); without a presence,
- * every agent counts as if it had arrived. A seated agent you have open
- * (`open`) throws at least a warm light.
+ * every agent counts as if it had arrived. An agent you have open (`open`)
+ * counts wherever it is, and throws at least a warm light.
  */
 export function townDeskLight(
   model: TownModel,
@@ -153,9 +154,12 @@ function townDeskLighting(
   let room = false;
   for (const device of model.desks.get(deskKey)?.paneDevices ?? []) {
     const agent = walks(model, device);
-    if (agent && presence && !presence.seated.has(device.agentKey!)) continue;
-    const state = townDeskLightOf(model, device, asking) as TownDeskLight;
+    // An agent you have open lights its desk at once, wherever it is: the
+    // light is on when it arrives (#1521).
     const opened = agent && open.has(device.nodeId);
+    if (agent && presence && !opened && !presence.seated.has(device.agentKey!))
+      continue;
+    const state = townDeskLightOf(model, device, asking) as TownDeskLight;
     rank = Math.max(rank, RANK.indexOf(state), opened ? 0 : -1);
     room ||= agent && (opened || state === "working" || state === "blocked");
   }
@@ -196,8 +200,8 @@ export function townPresence(actors: Iterable<TownActor>): TownPresence {
  * agents are now (`town`, null before the first scene), but only when one of
  * them changed, as when an agent sat down, stood up or reached or left the
  * bar, or a window opened or closed: lights change as agents arrive, not as
- * they set off. An unchanged plan draws
- * nothing new either (lighting.sync compares).
+ * they set off, except an opened agent's, which change with its window. An
+ * unchanged plan draws nothing new either (lighting.sync compares).
  */
 export function townRelighter(
   lighting: { sync(plan: TownLightPlan): void },

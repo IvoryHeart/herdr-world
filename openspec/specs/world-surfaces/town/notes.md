@@ -29,7 +29,7 @@
 - Saved room spots: existing `room_pins` in `web/src/world/board/boardDocument.ts`; TUI order: `web/src/world/town/townMoves.ts`.
 - `web/src/world/officePreferences.ts`, `web/src/browserStorage.ts`, `web/src/world/town/town.settings.tsx`
 - `web/src/world/town/townQuietWork.ts`, `web/src/world/town/useTownQuiet.ts`
-- Status light: `web/src/world/town/townLighting.ts` (`townLightPlan`, `townRelighter`, per-room light values); open windows reach it as `openKeys` (`TownCanvas.tsx` from World's open terminal and agent windows, `scene/townSceneDiff.ts`); `roomLights` in `web/src/world/town/townDiagnostics.ts`; tests `townLighting.test.ts` and the TownCanvas `extended-controls` case (`TownCanvas.browser.tsx`).
+- Status light: `web/src/world/town/townLighting.ts` (`townLightPlan`, `townRelighter`, per-room light values); open windows reach it as `openKeys` (`TownCanvas.tsx` from World's open terminal and agent windows, `scene/townSceneDiff.ts`); `roomLights` and `seated` in `web/src/world/town/townDiagnostics.ts`; tests `townLighting.test.ts` and the TownCanvas `extended-controls` case (`TownCanvas.browser.tsx`).
 - `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
 - `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card), `web/src/world/town/townRoomPlaque.css` (card scrollbars and overview input only when content overflows), `web/src/world/town/townCardInView.ts` (a room's, overview's or table's card moves inside the Town's visible area, clear of the navigator, top bar and Zen dock via shared `web/src/world/visibleArea.ts`; follows camera, viewport and chrome reveal events, constraining oversized cards to scroll inside the available area, #1392); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
 - `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`
@@ -702,16 +702,16 @@
     showing, or the time of day when there is none. As the sky
     darkens, light follows where agents are: a room is lit while an agent
     sits at a desk there working (or waiting on you at it) and is dark
-    otherwise. A room is also lit while an agent you have open (its terminal
-    or agent window is open in World) sits at a desk there, whatever its
-    status. Each desk throws its seated agent's state colour (blue-white
+    otherwise. A room is also lit while an agent with a desk there is open
+    (its terminal or agent window is open in World), whatever its status and
+    wherever it is. Each desk throws its seated agent's state colour (blue-white
     working, amber waiting on you, green done), or a warm light for an idle
     agent you have open; the bar is lit while anyone
     is at it; and street lamps light the roads. Light changes with the walk:
     a desk and its room light when the agent sits down, and go dark as it
-    stands up for the bar or reception. An idle agent you open from Town
-    walks to its desk and its light comes on when it sits; closing its window
-    puts the light out. An agent with no status report sits at its desk
+    stands up for the bar or reception. Opening an agent, from Town or any
+    other view, lights its desk and room at once, before it walks in;
+    closing its window puts the light out if it is idle. An agent with no status report sits at its desk
     unlit unless you have it open. A reception whose building has someone waiting on you
     pulses amber over its lobby by day and by night; under calm motion or
     reduced motion the pulse holds as a steady mark. An agent or terminal with

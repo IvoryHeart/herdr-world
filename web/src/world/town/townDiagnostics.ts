@@ -94,6 +94,8 @@ export type TownRendererDiagnostics = {
    * (townReceptionFilter.ts).
    */
   held: string[];
+  /** Agents seated at their own desks, by agent key (townPresence). */
+  seated: string[];
   /** Each lit room's light as drawn (0 by day), by room key (townLighting). */
   roomLights: Record<string, number>;
   desks: number;
@@ -169,6 +171,7 @@ export function diagnostics(): TownRendererDiagnostics {
     walking: 0,
     summoned: [],
     held: [],
+    seated: [],
     roomLights: {},
     desks: 0,
     animation: { characters: 0, monitors: 0, statuses: 0 },

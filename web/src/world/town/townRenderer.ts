@@ -63,6 +63,7 @@ import { createTownSky } from "./townWeather";
 import { createTownAtmosphere, townAtmospherePlan } from "./townAtmosphere";
 import {
   createTownLighting,
+  townPresence,
   townRelighter,
   townWaitingPulse,
   TOWN_WAITING_PULSE_RATE,
@@ -754,9 +755,9 @@ export async function createTownRenderer(
     stats.transitioning = transitioning || camera.gliding;
     stats.buildingsDrawn = topology.buildings.length;
     stats.actors = actors.actors.size;
-    stats.walking = [...actors.actors.values()].filter(
-      (a) => a.mode === "walk",
-    ).length;
+    const all = [...actors.actors.values()];
+    stats.walking = all.filter((a) => a.mode === "walk").length;
+    stats.seated = [...townPresence(all).seated];
     stats.roomLights = lighting.roomLights();
     stats.animation = {
       characters: actors.actors.size,
