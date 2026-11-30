@@ -889,7 +889,7 @@ cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b
 function pressOne(b){for(const o of b.parentElement.children)o.setAttribute('aria-pressed',o===b);}
 function refreshDeg(d){const c=col(d.college);const a=ACTORS.find(a=>a.deg===d.id&&a.fkey&&!a.grad);const nr=RANKN[rankOf(d)];if(a&&a.gown&&a.gown.rank!==nr){a.gown=gownFor(c,nr);const p=actorWorld(a);if(p)sparkle(p[0],p[1]-8)}rebuildLabels();repaint('ground')}
 function afterRoster(cid,openId,walkIn){spawnFloorActors();rebuildLabels();repaint('ground');if(walkIn){const a=ACTORS.find(a=>a.deg===openId&&a.fkey);if(a){const s=SEATS[a.seat];a.sit=false;a.x=262;a.y=82;a.path=[[246,64],[s.x,64],[s.x,s.y]];a.speed=16;a.done=()=>{a.sit=true}}}openDiploma(openId)}
-function enrol(key){const c=col(key);if(degreesIn(key).length>=SEATS.length){toast('Every seat in this lecture hall is taken.');return}const r=rng(Date.now()%100000);const id='new-'+Math.random().toString(36).slice(2,6);const mid=c.tiers[Math.min(1,c.tiers.length-1)][0];DEGREES.push({id,name:'New graduate',field:'Studies',college:key,tier:mid,perm:c.perms[0][0],skills:c.skills.filter(s=>s.on&&s.id==='herdr-world').map(s=>s.id),mcps:[],tools:[],role:'Describe what this agent does, what it may change and when it stops.',look:randLook(r)});afterRoster(key,id,true)}
+function enrol(key){const c=col(key);if(degreesIn(key).length>=SEATS.length){toast('Every seat in this lecture hall is taken.');return}const r=rng(Date.now()%100000);const id='new-'+Math.random().toString(36).slice(2,6);const mid=c.tiers.length?c.tiers[Math.min(1,c.tiers.length-1)][0]:'';const perm=c.perms.length?c.perms[0][0]:'';DEGREES.push({id,name:'New graduate',field:'Studies',college:key,tier:mid,perm,skills:c.skills.filter(s=>s.on&&s.id==='herdr-world').map(s=>s.id),mcps:[],tools:[],role:'Describe what this agent does, what it may change and when it stops.',look:randLook(r)});afterRoster(key,id,true)}
 
 /* ================= launch (commencement) ================= */
 let launching=null;
@@ -928,7 +928,7 @@ async function graduateWalk(g,d,c,room,task){
   await walk(g,[[800,876],[1306,876],[1306,702],[1328,702],[dest[0],702],[dest[0],dest[1]]],SKIP?99:95);
   g.sit=true;g.atDesk=dest;g.keep=true;g.fkey=null;
   $('#follow').hidden=true;follow=null;launching=null;
-  toast(`<b>${esc(d.name)}</b> started in ${esc(room)} as ${esc(c.name)} · ${esc(d.tier)}. First assignment: ${esc(task)}`);
+  toast(`<b>${esc(d.name)}</b> started in ${esc(room)} as ${esc(c.name)} · ${esc(modelOf(d))}. First assignment: ${esc(task)}`);
   if(SKIP){flyTo(dest[0],dest[1],Math.max(townZ()*2.2,2))}SKIP=false}
 function setFZ(z){if(follow)follow.z=z}
 async function hire(d,task,room){if(launching){toast('Another agent is on the way. Try again in a moment.');return}if(blocker(d))return;const c=col(d.college);const g=ACTORS.find(a=>a.hallDeg===d.id&&a.fkey==='ground');if(!g)return;d.task=task;d.room=room;closeCard();SKIP=RM;g.hallDeg=null;g.grad=true;g.keep=true;
