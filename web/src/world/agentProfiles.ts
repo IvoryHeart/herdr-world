@@ -332,34 +332,6 @@ export function townLookOf(look: AgentLook): TownLook {
   };
 }
 
-/** The look of the profile an agent was launched from, if any. */
-/** The profile a terminal was launched from, if World launched it. */
-export function profileFor(
-  document: ProfilesDocument | null,
-  connectionId: string,
-  terminalId: string,
-): AgentProfile | null {
-  if (!document) return null;
-  // The service keeps one assignment per terminal.
-  const assignment = document.assignments.find(
-    (a) => a.connection_id === connectionId && a.terminal_id === terminalId,
-  );
-  return (
-    (assignment &&
-      document.profiles.find((p) => p.id === assignment.profile_id)) ??
-    null
-  );
-}
-
-export function profileLookFor(
-  document: ProfilesDocument | null,
-  connectionId: string,
-  terminalId: string,
-): TownLook | null {
-  const profile = profileFor(document, connectionId, terminalId);
-  return profile ? townLookOf(profile.look) : null;
-}
-
 export const harnessLabel = (kind: string) =>
   HARNESS_CHOICES[kind]?.label ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 

@@ -1,3 +1,4 @@
+import type { WorldProfiles } from "../../../shared/worldProfiles";
 import {
   decodeObservationHost,
   MissingObservationBase,
@@ -150,6 +151,8 @@ export type WorldRuntimeState = {
   pins?: WorldPins;
   /** Colours and looks as World resolved them (shared/worldAppearance.ts). */
   appearance?: WorldAppearance;
+  /** Each agent's launch profile and the Town master (shared/worldProfiles.ts). */
+  profiles?: WorldProfiles;
   /** Which terminals know each other, as World derived them (shared/relations.ts). */
   relations?: Relation[];
   /** Each agent's effective interest, as World derived it (shared/worldInterest.ts). */

@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
 import { appearanceKey } from "../features/appearance/register";
-import { createProfileServices } from "../features/appearance/service";
+import { republishingProfileServices } from "../features/appearance/service";
 import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
 import { HerdrClient } from "../bridge/herdr-client";
@@ -510,6 +510,7 @@ async function compose(
     boardAppearance: boardRows.appearance,
     boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),
+    terminalProfiles: () => appearance().terminalSettings().get(),
   });
   worldTabPinned = publication.tabPinned;
   republishWorld = publication.publishWorld;
@@ -778,8 +779,7 @@ async function compose(
     profiles: () => appearance().profiles(),
     terminalSettings: () => appearance().terminalSettings(),
     publishBoardChanged,
-    publishProfilesChanged: (revision) =>
-      void (appearance().publishProfilesChanged(revision), republishWorld()),
+    publishProfilesChanged: (r) => appearance().publishProfilesChanged(r),
     publishWorldInvalidation,
     safeSend,
     snapshotAdmission,
@@ -804,7 +804,7 @@ async function compose(
       composeWorldUsage,
       createApartmentsService,
       desk,
-      createProfileServices,
+      republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
       createIntegrations,
     ),

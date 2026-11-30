@@ -163,6 +163,7 @@ test("the production chime-source installer reads the interest World publishes f
     createChimeCenter({
       now: () => 1_000,
       document: () => null,
+      profiles: () => ({ town_master: null, agents: [] }),
       device: () => ({ on: true, volume: 0.5 }),
       ready: () => true,
       play: (...args) => {

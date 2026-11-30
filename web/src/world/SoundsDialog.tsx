@@ -19,14 +19,15 @@ import { previewChime } from "../chimes/player";
 import { CloseButton } from "../components/CloseButton";
 import { useLayer } from "../layerStack";
 import {
-  profileFor,
   saveChimes,
   setTownMaster,
   useAgentProfiles,
   type TerminalKey,
   type TerminalTarget,
 } from "./agentProfiles";
+import { useWorldProfiles } from "./useWorldProfiles";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
+import { profileOf } from "../../../shared/worldProfiles";
 import "./agentProfiles.css";
 
 const keyOf = (leaf: WorldLeafObject): TerminalTarget => ({
@@ -59,6 +60,7 @@ export function SoundsDialog({
   const ref = useRef<HTMLDivElement>(null);
   useLayer(true, () => onClose(), { element: () => ref.current });
   const { document } = useAgentProfiles();
+  const profiles = useWorldProfiles();
   const chimes = document?.chimes ?? DEFAULT_CHIMES;
   const [device, setDevice] = useState<ChimeDevice>(chimeDevice);
   const [error, setError] = useState<string | null>(null);
@@ -74,13 +76,14 @@ export function SoundsDialog({
         .sort((a, b) => Number(pinned(b)) - Number(pinned(a))),
     [world.leaves, pinned],
   );
-  const holder = document?.town_master ?? null;
+  const holder = profiles.town_master;
   const holderLeaf = agents.find((leaf) => sameKey(holder, leaf)) ?? null;
   // Agents launched from a profile that offers the role, not yet holding it.
   const suggested = agents.filter(
     (leaf) =>
       !sameKey(holder, leaf) &&
-      profileFor(document, leaf.connectionId, leaf.terminalId)?.town_master,
+      profileOf(profiles, leaf.connectionId, leaf.terminalId)
+        ?.offers_town_master,
   );
 
   const updateDevice = (next: ChimeDevice) => {

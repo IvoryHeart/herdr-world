@@ -21,11 +21,8 @@ import {
 } from "lucide-react";
 import { openSounds } from "../../chimes/chimeHost";
 import { useLayoutPreferences } from "../../layoutPreferences";
-import {
-  openProfileEditor,
-  requestAgentLaunch,
-  useAgentProfiles,
-} from "../agentProfiles";
+import { openProfileEditor, requestAgentLaunch } from "../agentProfiles";
+import { useWorldProfiles } from "../useWorldProfiles";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -100,7 +97,7 @@ export function useTownCenter(
   toast: (kind: "ok" | "error", text: string) => void,
 ): TownCenterAction[] {
   const { mobile } = useLayoutPreferences();
-  const holder = useAgentProfiles().document?.town_master ?? null;
+  const holder = useWorldProfiles().town_master;
   useTownMaster(world, holder, mobile, (key) => openChat(key, false));
   const focus = useFocusClock();
   return townCenterActions({

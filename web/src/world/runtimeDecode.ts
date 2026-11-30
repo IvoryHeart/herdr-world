@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, Tab, Workspace } from "../types";
 import { parseHostGrouping } from "../../../shared/hostGrouping";
@@ -251,6 +252,7 @@ export function parseWorldSnapshotResult(
   const needsYou = parseWorldNeedsYou(item.needs_you);
   const pins = parseWorldPins(item.pins);
   const appearance = parseWorldAppearance(item.appearance);
+  const profiles = parseWorldProfiles(item.profiles);
   const relations = parseRelations(item.relations);
   const interest = parseWorldInterest(item.interest);
   const groups = parseWorldGroups(item.groups);
@@ -274,6 +276,7 @@ export function parseWorldSnapshotResult(
     ...(needsYou ? { needsYou } : {}),
     ...(pins ? { pins } : {}),
     ...(appearance ? { appearance } : {}),
+    ...(profiles ? { profiles } : {}),
     ...(relations ? { relations } : {}),
     ...(interest ? { interest } : {}),
     ...(groups ? { groups } : {}),
@@ -295,7 +298,13 @@ export function keepPublished(
   next: Published,
 ): Published {
   const keep = <
-    K extends "hostGrouping" | "needsYou" | "relations" | "interest" | "groups",
+    K extends
+      | "hostGrouping"
+      | "needsYou"
+      | "relations"
+      | "interest"
+      | "groups"
+      | "profiles",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -306,6 +315,7 @@ export function keepPublished(
     relations: keep("relations"),
     interest: keep("interest"),
     groups: keep("groups"),
+    profiles: keep("profiles"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -318,4 +328,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.appearance === before.appearance &&
   next.relations === before.relations &&
   next.interest === before.interest &&
-  next.groups === before.groups;
+  next.groups === before.groups &&
+  next.profiles === before.profiles;

@@ -230,9 +230,25 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 12. Profiles and Town Master
 
-- [ ] 12.1 Profile and Town Master per agent in the snapshot; delete the browser
+- [x] 12.1 Profile and Town Master per agent in the snapshot; delete the browser
   lookups. The legacy browser Town Master name is uploaded once; the service decides
   the terminal.
+  Delivered: World derives `profiles` once per publication
+  (`shared/worldProfiles.ts`, `server/src/service/world-commands.ts`) from the
+  terminal settings Herdr keeps on each terminal and World's profile
+  catalogue: the Town master and, for each published terminal launched from a
+  profile, its profile ID, name, whether the catalogue still holds it, its
+  chime and whether it offers the Town master role. A profile or Town master
+  change republishes World. Chimes, Sounds, the agent-settings profile link,
+  Town, Board and `herdr-world ls --json` (`profile`, `town_master`) read it
+  through the replica (`web/src/world/useWorldProfiles.ts`); the browser's
+  `profileFor` and `profileLookFor` lookups are deleted. A browser's retired
+  Town master name is sent once as `world.town_master.set {legacy_name}`;
+  the service picks the one current agent with that name and never replaces a
+  holder (`claimLegacyTownMaster`, `server/src/rpc/world.ts`), and the
+  browser keeps the name only when World found no single agent yet.
+  Cross-view fact 15. The profile catalogue and chime settings stay in the
+  profiles document (World's own store).
 
 ## 13. History and undo
 

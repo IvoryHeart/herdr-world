@@ -44,6 +44,10 @@ import {
 } from "../../../shared/worldPins";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
+import {
+  publishedProfiles,
+  type ProfileInputs,
+} from "../../../shared/worldProfiles";
 import type { ProfilesDocument } from "../agent/profile-store";
 import {
   appearanceInputs,
@@ -102,6 +106,11 @@ export function composeWorldPublication(
     boardRelations?(): ReturnType<typeof boardRelationsOf>;
     /** World's agent profiles and their assignments. */
     agentProfiles?(): Pick<ProfilesDocument, "profiles" | "assignments">;
+    /**
+     * Each terminal's launch profile and the Town master, as the terminal
+     * settings hold them (world-one-object 12.1).
+     */
+    terminalProfiles?(): ProfileInputs;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -173,6 +182,12 @@ export function composeWorldPublication(
         // (shared/worldAppearance.ts).
         appearance: resolveWorldAppearance(
           appearanceInputs(boardAppearance(), deps.agentProfiles?.() ?? null),
+          connections,
+        ),
+        // Each agent's launch profile and the one Town master
+        // (shared/worldProfiles.ts).
+        profiles: publishedProfiles(
+          deps.terminalProfiles?.() ?? null,
           connections,
         ),
         // Which agents know each other, World's groups and teams, and each

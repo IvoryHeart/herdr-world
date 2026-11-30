@@ -5,6 +5,7 @@ import {
   agentOrderOf,
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
+import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
@@ -14,7 +15,9 @@ import type { WorldSnapshotResult } from "./snapshot";
  * says needs you is marked, and World's count of what needs you is shown.
  * A room or tab World publishes pinned is marked (shared/worldPins.ts), and
  * a connection's manual agent order is the one Spaces shows
- * (shared/worldAgentOrder.ts).
+ * (shared/worldAgentOrder.ts). An agent shows the profile it was launched
+ * from and whether it is the Town master, as World published them
+ * (shared/worldProfiles.ts).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -26,6 +29,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     ),
   );
   const pins = snapshot.pins;
+  const profiles = snapshot.profiles;
   const agentOrder = parseAgentOrderSetting(
     snapshot.ui_settings?.ui?.[AGENT_ORDER_SETTING_KEY],
   );
@@ -72,6 +76,13 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                   : {}),
                 name: pane.name,
                 ...(pane.agent ? { agent: pane.agent } : {}),
+                ...profileFields(
+                  profiles,
+                  id,
+                  typeof pane.terminal_id === "string"
+                    ? pane.terminal_id
+                    : undefined,
+                ),
                 status: publishedStatus(pane.status, connection.stale),
                 ...(needed.has(
                   JSON.stringify([connection.connection_id, pane.pane_id]),
@@ -125,4 +136,19 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         connections,
       }
     : connections;
+}
+
+/** The launch profile and Town master role World published for a pane. */
+function profileFields(
+  profiles: WorldSnapshotResult["profiles"],
+  connectionId: string,
+  terminalId: string | undefined,
+) {
+  const profile = profileOf(profiles, connectionId, terminalId);
+  return {
+    ...(profile ? { profile: profile.name ?? profile.profile_id } : {}),
+    ...(isTownMaster(profiles, connectionId, terminalId)
+      ? { town_master: true }
+      : {}),
+  };
 }

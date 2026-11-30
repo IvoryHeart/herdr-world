@@ -78,6 +78,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   refused and recorded nowhere)
 - `shared/worldAgentOrder.ts` (the `agentOrder` setting: `connection/pane`
   entries, bounded; one connection's order read and replaced, the others kept)
+- `shared/worldProfiles.ts` (the published `profiles`: the Town master and each
+  published terminal's launch profile, derived from the terminal settings and
+  catalogue; `legacyTownMasterTarget` picks the one agent a retired browser name
+  names)
 - `server/src/service/world-commands.ts` (one publication for settings and commands,
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted
@@ -102,7 +106,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
   then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
   `tab.rename`; a plain core tab refused; nothing written except on a command)
-- `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs)
+- `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs;
+  `world.town_master.set {legacy_name}` uploads a retired browser Town master
+  name, matched on the service and never replacing a holder)
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
 - `server/src/verbs/evidence.ts` (command evidence stages)
@@ -110,7 +116,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
   desk's and pane's published `name`, `pinned` on each pinned room and tab, and
-  each connection's `agent_order` in `--json`),
+  each connection's `agent_order` and each pane's published `profile` and
+  `town_master` in `--json`),
   `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
   agents by name)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
@@ -130,6 +137,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/worldAgentOrder.ts` (Spaces' agent order: the published setting
   with this browser's pending order in place, a drag as a setting command, and the
   one-time upload of `agentOrder.v1`)
+- `web/src/world/useWorldProfiles.ts` (the published `profiles` for chimes,
+  Sounds, the agent-settings profile link (`web/src/world/profileLink.ts`), Town
+  and Board); `web/src/world/town/legacyTownMaster.ts` (the one-time upload of
+  the retired browser Town master name)
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)

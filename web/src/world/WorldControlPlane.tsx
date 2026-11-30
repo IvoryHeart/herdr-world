@@ -110,10 +110,11 @@ function AgentDialogs({
     | null
   >(null);
   const [sounds, setSounds] = useState(false);
-  // Chimes need the profiles document (Town master, profile chimes) and
-  // unlocked audio whichever view is open.
-  const profiles = useAgentProfiles();
-  useLegacyTownMaster(world, profiles.document);
+  // Chimes need the chime settings (the profiles document) and unlocked
+  // audio whichever view is open; the Town master and each agent's profile
+  // come from World's published `profiles`.
+  useAgentProfiles();
+  useLegacyTownMaster(world);
   useChimeHost();
   // Last seen and returns for "Since you left", whichever view is open.
   usePresenceWatch();

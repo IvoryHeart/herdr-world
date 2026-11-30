@@ -82,6 +82,14 @@ import { cardKey } from "../../../shared/terminalColor";
 import { relationsView } from "../../../web/src/world/relations";
 import { withGroupWork } from "../../../shared/groupViews";
 import {
+  type ProfileInputs,
+  isTownMaster,
+  profileOf,
+} from "../../../shared/worldProfiles";
+import { senderOf } from "../../../web/src/chimes/chimeCenter";
+import { profileLinkFor } from "../../../web/src/world/profileLink";
+import { claimLegacyTownMaster } from "../rpc/world";
+import {
   createAgentInterestReader,
   startAgentChimeInterest,
 } from "../../../web/src/world/useAgentInterest";
@@ -518,6 +526,12 @@ function service(
   });
   const settings = createGuiSettingsStore(join(root, "settings.json"));
   const notices: number[] = [];
+  /** The terminal settings World derives each agent's profile from. */
+  let profileInputs: ProfileInputs = {
+    profiles: [],
+    assignments: [],
+    town_master: null,
+  };
   const board = new BoardStore(join(root, "board.json"));
   const deskPins = savedBoardRows(() => board);
   const world = composeWorldPublication({
@@ -545,6 +559,7 @@ function service(
     asks: () => ledger.openAsks().asks,
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
+    terminalProfiles: () => profileInputs,
   });
   const cli = createWorldCli({
     board,
@@ -586,6 +601,11 @@ function service(
     world,
     /** World's Board document (its own pins). */
     board,
+    /** The terminal settings changed (a launch, a Town master): World republishes. */
+    setProfiles(inputs: ProfileInputs) {
+      profileInputs = inputs;
+      world.publishWorld();
+    },
     /** The Board changed outside a command: World republishes (board.patch). */
     boardChanged() {
       if (deskPins.refresh()) world.publishWorld();
@@ -2612,6 +2632,7 @@ test("relations and interest: World publishes them once; Town, Board, chimes and
     const center = createChimeCenter({
       now: () => 1_000,
       document: () => null,
+      profiles: () => ({ town_master: null, agents: [] }),
       device: () => ({ on: true, volume: 0.5 }),
       ready: () => true,
       play: () => true,
@@ -2682,5 +2703,145 @@ test("groups: World publishes the group views and teams once; the groups window,
     groups!.teams,
   );
   expect(town.teams).toBe(groups!.teams);
+  expect(world.writes).toEqual([]);
+});
+
+test("profiles: World publishes each agent's profile and the Town master once; chimes, Sounds, the profile link, Town, Board and the CLI agree", async () => {
+  const world = service({
+    ...twoMachines,
+    names: { tui: { paneAgentName: "lead" } },
+  });
+  const replica = browser(world.reply);
+  world.setProfiles({
+    profiles: [
+      { id: "designer", name: "Designer", chime: "glass", town_master: true },
+    ],
+    assignments: [
+      { connection_id: "tui", terminal_id: "tui-w1", profile_id: "designer" },
+      {
+        connection_id: "box",
+        terminal_id: "box-w1",
+        profile_id: "elsewhere",
+        profile_name: "Remote Builder",
+      },
+      // A terminal World does not publish is not listed.
+      { connection_id: "tui", terminal_id: "tui-gone", profile_id: "designer" },
+    ],
+    town_master: { connection_id: "core", terminal_id: "core-w1" },
+  });
+  const reply = (await world.reply()) as { profiles?: unknown };
+  await replica.refresh();
+  const { profiles } = replica.get();
+  // One published value: the replica holds it as World sent it.
+  expect(profiles).toEqual(reply.profiles as never);
+  expect(profiles!.agents.map((agent) => agent.terminal_id).sort()).toEqual([
+    "box-w1",
+    "tui-w1",
+  ]);
+
+  // Chimes sound the profile's chime and the Town master's role; the
+  // agent-settings link and Sounds' suggestions read the same entries.
+  const change = (id: string) => ({
+    connectionId: id,
+    terminalId: `${id}-w1`,
+    agent: "claude",
+  });
+  expect(senderOf(profiles!, change("tui"))).toEqual({
+    townMaster: false,
+    profileChime: "glass",
+    name: "Designer",
+  });
+  expect(senderOf(profiles!, change("core"))).toMatchObject({
+    townMaster: true,
+    profileChime: null,
+  });
+  expect(profileLinkFor(profiles!, "tui", "tui-w1")).toEqual({
+    profileId: "designer",
+    label: "Edit profile · Designer",
+  });
+  expect(profileLinkFor(profiles!, "box", "box-w1")).toEqual({
+    label: "Profile · Remote Builder",
+  });
+  expect(profileOf(profiles, "tui", "tui-w1")?.offers_town_master).toBe(true);
+  // Town and Board show the published holder.
+  expect(profiles!.town_master).toEqual({
+    connection_id: "core",
+    terminal_id: "core-w1",
+  });
+  expect(isTownMaster(profiles, "core", "core-w1")).toBe(true);
+
+  // `herdr-world ls --json` shows the same profile and Town master.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    connections: {
+      connection_id: string;
+      workspaces: {
+        tabs: {
+          panes: { pane_id: string; profile?: string; town_master?: true }[];
+        }[];
+      }[];
+    }[];
+  };
+  const cli = Object.fromEntries(
+    listed.connections.flatMap((connection) =>
+      connection.workspaces.flatMap((room) =>
+        room.tabs.flatMap((tab) =>
+          tab.panes
+            .filter((pane) => pane.profile || pane.town_master)
+            .map((pane) => [
+              `${connection.connection_id}/${pane.pane_id}`,
+              { profile: pane.profile, town_master: pane.town_master },
+            ]),
+        ),
+      ),
+    ),
+  );
+  expect(cli).toEqual({
+    "box/w1:p1": { profile: "Remote Builder", town_master: undefined },
+    "core/w1:p1": { profile: undefined, town_master: true },
+    "tui/w1:p1": { profile: "Designer", town_master: undefined },
+  });
+  expect(world.writes).toEqual([]);
+});
+
+test("profiles: World, not the browser, matches a legacy Town master name and never replaces a holder", async () => {
+  const world = service({
+    ...twoMachines,
+    names: { tui: { paneAgentName: "lead" } },
+  });
+  const assigned: unknown[] = [];
+  let holder: { connection_id: string; terminal_id: string } | null = null;
+  const settings = {
+    settled: async () => ({ town_master: holder }),
+    setMaster: async (params: unknown) => {
+      assigned.push(params);
+      return {};
+    },
+  } as never;
+  expect(
+    await claimLegacyTownMaster("nobody", settings, world.snapshots as never),
+  ).toEqual({ legacy: "unmatched" });
+  expect(
+    await claimLegacyTownMaster("", settings, world.snapshots as never),
+  ).toEqual({ legacy: "invalid" });
+  expect(
+    await claimLegacyTownMaster(" LEAD ", settings, world.snapshots as never),
+  ).toEqual({ legacy: "assigned" });
+  expect(assigned).toEqual([
+    {
+      terminal: {
+        connection_id: "tui",
+        connection_generation: 1,
+        terminal_id: "tui-w1",
+        pane_id: "w1:p1",
+      },
+      replace: false,
+    },
+  ]);
+  holder = { connection_id: "box", terminal_id: "box-w1" };
+  expect(
+    await claimLegacyTownMaster("lead", settings, world.snapshots as never),
+  ).toEqual({ legacy: "held" });
+  expect(assigned).toHaveLength(1);
+  // Matching reads only: no runtime write.
   expect(world.writes).toEqual([]);
 });

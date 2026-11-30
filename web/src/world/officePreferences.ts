@@ -163,3 +163,25 @@ export function forgetLegacyTownMaster(
     return false;
   }
 }
+
+/**
+ * Put back a name World could not match to one agent yet, unless this
+ * browser stored another meanwhile; nothing was assigned, so it may be sent
+ * again on a later observation.
+ */
+export function restoreLegacyTownMaster(
+  storage: OfficePreferenceStorage,
+  name: string,
+) {
+  try {
+    const raw = JSON.parse(storage.getItem(OFFICE_PREFERENCES_KEY) ?? "null");
+    const preferences = raw && typeof raw === "object" ? raw : {};
+    if (Object.prototype.hasOwnProperty.call(preferences, "townMaster")) return;
+    storage.setItem(
+      OFFICE_PREFERENCES_KEY,
+      JSON.stringify({ ...preferences, townMaster: name }),
+    );
+  } catch {
+    /* A refused write forgets the name, as a failed upload does. */
+  }
+}

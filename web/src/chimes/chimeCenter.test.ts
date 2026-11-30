@@ -5,6 +5,7 @@ import {
   type Motif,
   type Timbre,
 } from "../../../shared/chimes";
+import { publishedProfiles } from "../../../shared/worldProfiles";
 import type { ProfilesDocument } from "../world/agentProfiles";
 import {
   BURST_MS,
@@ -32,6 +33,16 @@ const document: ProfilesDocument = {
   chimes: DEFAULT_CHIMES,
   town_master: { connection_id: "local", terminal_id: "term_f" },
 };
+// What World publishes for the two launched agents and the Town master.
+const profiles = publishedProfiles(document, [
+  {
+    connection_id: "local",
+    generation: 1,
+    stale: false,
+    actionable: true,
+    snapshot: { panes: [{ terminal_id: "term_d" }, { terminal_id: "term_f" }] },
+  },
+]);
 
 function harness(
   options: {
@@ -47,6 +58,7 @@ function harness(
   const { announce } = createChimeCenter({
     now: () => clock,
     document: () => options.document ?? document,
+    profiles: () => profiles,
     device: () => ({ on: options.on ?? true, volume: 0.5 }),
     ready: () => options.ready ?? true,
     play: (timbre, motif) => {

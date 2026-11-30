@@ -14,10 +14,15 @@ import {
 import type { Interest } from "../../../shared/interest";
 import { worldLocalStorage } from "../browserStorage";
 import {
+  type WorldProfiles,
+  isTownMaster,
+  profileOf,
+} from "../../../shared/worldProfiles";
+import {
   type ProfilesDocument,
-  profileFor,
   profilesSnapshot,
 } from "../world/agentProfiles";
+import { publishedProfiles } from "../world/useWorldProfiles";
 import { focusHeld } from "../world/focus";
 import { chimeAudioReady, playChime } from "./player";
 
@@ -107,7 +112,10 @@ export type Announcement = {
 
 type Deps = {
   now: () => number;
+  /** The chime settings (World's profile catalogue). */
   document: () => ProfilesDocument | null;
+  /** Each agent's profile and the Town master, as World published them. */
+  profiles: () => WorldProfiles;
   device: () => ChimeDevice;
   ready: () => boolean;
   play: (timbre: Timbre, motif: Motif, volume: number) => boolean;
@@ -119,6 +127,7 @@ type Deps = {
 const browserDeps: Deps = {
   now: () => Date.now(),
   document: profilesSnapshot,
+  profiles: publishedProfiles,
   device: chimeDevice,
   ready: chimeAudioReady,
   play: playChime,
@@ -126,20 +135,18 @@ const browserDeps: Deps = {
   held: () => focusHeld(),
 };
 
-/** Who sent a change, from the Town master role and the launch profile. */
+/**
+ * Who sent a change, from the Town master and launch profile World
+ * published (shared/worldProfiles.ts).
+ */
 export function senderOf(
-  document: ProfilesDocument | null,
+  profiles: WorldProfiles | null,
   change: Pick<Change, "connectionId" | "terminalId" | "agent">,
 ): (ChimeSender & { name: string }) | null {
   if (!change.terminalId || !change.agent) return null;
-  const master = document?.town_master;
-  const profile = profileFor(document, change.connectionId, change.terminalId);
+  const profile = profileOf(profiles, change.connectionId, change.terminalId);
   return {
-    townMaster: Boolean(
-      master &&
-        master.connection_id === change.connectionId &&
-        master.terminal_id === change.terminalId,
-    ),
+    townMaster: isTownMaster(profiles, change.connectionId, change.terminalId),
     profileChime: profile?.chime ?? null,
     name: profile?.name ?? change.agent ?? "Agent",
   };
@@ -157,7 +164,7 @@ export function createChimeCenter(deps: Deps = browserDeps) {
     const document = deps.document();
     const settings = document?.chimes ?? DEFAULT_CHIMES;
     const device = deps.device();
-    const sender = senderOf(document, change);
+    const sender = senderOf(deps.profiles(), change);
     const motif = motifFor(change.kind);
     const townMaster = sender?.townMaster ?? false;
     const viewer =

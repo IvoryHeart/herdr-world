@@ -23,6 +23,34 @@ import type { BridgeRpcContext } from "./context";
 import { worldRuntimeLease } from "../world/runtime-lease";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
+import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
+import type { ObservedSnapshots } from "./context";
+import type { TerminalSettings } from "../agent/terminal-settings";
+
+/**
+ * Upload a legacy browser Town master name: "held" when World already has a
+ * Town master, "invalid" for no usable name, "unmatched" when no single
+ * current agent has that name (the browser keeps it for a later load), else
+ * the terminal World picked is assigned.
+ * @internal exported for the cross-view test
+ */
+export async function claimLegacyTownMaster(
+  name: unknown,
+  settings: Pick<TerminalSettings, "settled" | "setMaster">,
+  snapshots: ObservedSnapshots | null,
+) {
+  if ((await settings.settled()).town_master) return { legacy: "held" };
+  if (typeof name !== "string" || !name.trim() || name.length > 64)
+    return { legacy: "invalid" };
+  if (!snapshots) return { legacy: "unmatched" };
+  const target = legacyTownMasterTarget(
+    name,
+    (await snapshots.snapshot({})).connections,
+  );
+  if (!target) return { legacy: "unmatched" };
+  await settings.setMaster({ terminal: target, replace: false });
+  return { legacy: "assigned" };
+}
 
 /** Aggregate World methods: snapshot, board document, profiles, watchlist (world.*). */
 export function handleWorldRpc(
@@ -291,6 +319,24 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   }
   if (method === "world.town_master.set") {
     try {
+      const legacy = (params as { legacy_name?: unknown } | undefined)
+        ?.legacy_name;
+      if (legacy !== undefined) {
+        // A browser's legacy Town master name: World picks the terminal
+        // (world-one-object 12.1) and never replaces a holder.
+        sendReply(
+          {
+            id,
+            result: await claimLegacyTownMaster(
+              legacy,
+              terminalSettings(),
+              worldSnapshots,
+            ),
+          },
+          "world-town-master-set",
+        );
+        return;
+      }
       const result = await terminalSettings().setMaster(params ?? {});
       sendReply({ id, result }, "world-town-master-set");
     } catch (error) {

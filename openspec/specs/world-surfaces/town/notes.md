@@ -604,10 +604,11 @@
     in every browser) opens docked on Chat once per visit on wide screens in
     Town and Board, without moving the pane's focus. The town center and
     Board hub open it on demand. There is no default name or name fallback.
-    An explicitly saved browser name migrates once when it uniquely matches a
-    current agent and no synced holder exists; ambiguous or unavailable agents
-    wait. An existing holder wins. The old name is forgotten before the qualified
-    assignment attempt; a failure reports that you can choose an agent in Settings.
+    An explicitly saved browser name is uploaded to World, which assigns it
+    once when it uniquely matches a current agent and no synced holder exists;
+    ambiguous or unavailable agents wait (the browser keeps the name). An
+    existing holder wins. The old name is forgotten before it is sent; a failure
+    reports that you can choose an agent in Settings.
     On a development preview, after clearing the synced role in Sounds, open
     `/board?legacyTownMaster=<agent-name>` to exercise migration without editing
     browser storage; the parameter removes itself and never clears an existing role.
