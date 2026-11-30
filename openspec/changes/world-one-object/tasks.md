@@ -286,6 +286,12 @@ Town, Desk, Board, Spaces and the CLI.
   (terminal input and focus stay). A check fails when `web/src/` calls one or keeps a
   World fact in browser storage. Delete what is left of the browser World builder,
   update the capability notes and archive this change.
+  Pending: closing the boundary needs every view off the runtime tier first.
+  Spaces still reads its host's full topology through its own refresh (10.1,
+  waiting on whether World publishes a per-browser focus projection or a wider
+  object), room and tab creation and agent launch still use the browser's
+  runtime routes (11.2), and the History panel is not built (13.2). Removing
+  the verbs or the builder before then would break those views.
 
 ## 3. Colour and look (last)
 
