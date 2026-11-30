@@ -1,0 +1,12 @@
+## 1. Measure and implement
+
+- [x] 1.1 Measure click-to-paint with synthetic queue, RPC, server and render breakdown.
+- [x] 1.2 Admit/reveal shared windows before guarded background focus and surface failures in-window.
+- [x] 1.3 Add shared Chat rail and integrate timeline, full output, statistics and export with one composer.
+- [x] 1.4 Keep TUI/core multi-pane selection visible without requiring split geometry.
+
+## 2. Verify and deliver
+
+- [x] 2.1 Focused desktop/phone browser regressions and after measurement.
+- [x] 2.2 Update Help, affected pictures and capability notes.
+- [x] 2.3 Run focused checks, quick typecheck and strict OpenSpec validation.

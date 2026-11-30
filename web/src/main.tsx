@@ -14,9 +14,11 @@ import "./styles/vendor.css";
 import { OverlayScrollbarLayer } from "./components/OverlayScrollbarLayer";
 import TitleSpinnerFixture from "./testing/TitleSpinnerFixture";
 import ClaudeTapLockFixture from "./testing/ClaudeTapLockFixture";
+import { consumeInspectorFocusTrial } from "./world/inspectorFocusTrial";
 
 // Testing-only preview: consume the switch before view routing rewrites the URL.
 const previewUrl = new URL(location.href);
+consumeInspectorFocusTrial(previewUrl);
 const sourceLinksFixture = previewUrl.searchParams.has("sourceLinksFixture");
 if (sourceLinksFixture) {
   previewUrl.searchParams.delete("sourceLinksFixture");

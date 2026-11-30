@@ -1,7 +1,7 @@
 import { clock as appClock } from "../clock";
 import "./AgentChat.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, ListTree, RefreshCw, SquareTerminal } from "lucide-react";
+import { Copy, RefreshCw, SquareTerminal } from "lucide-react";
 import { watchConversation } from "../conversationWatch";
 import { type ChatFocusIntent, useChatFocusIntent } from "../chatFocus";
 import { attachmentUploading } from "../attachmentUploads";
@@ -17,7 +17,9 @@ import { useConnectionClient } from "../useConnectionClient";
 import { CORE_STOP_REASON, chatClient } from "../coreRecipient";
 import { useStoreSelector } from "../store/react";
 import { relayNames } from "./chat/chatSenders";
-import { AgentHistoryDrawer } from "./AgentHistoryDrawer";
+import { ChatSessionTools } from "./ChatSessionTools";
+import { ConversationMinimap } from "./ConversationMinimap";
+import { historyEntryLabel } from "./agentHistory";
 import { AgentHistoryChat } from "./AgentHistoryChat";
 import { AgentMessageDialog } from "./AgentMessageDialog";
 import type { HistoryEntry } from "./agentHistory";
@@ -74,9 +76,7 @@ const preview = (text: string) =>
 export function AgentChat({
   pane,
   active,
-  wide = false,
   onOpenTerminal,
-  onClose,
   workSessionFingerprint,
   recipientLabel,
   focusIntent,
@@ -122,7 +122,6 @@ export function AgentChat({
   const [stale, setStale] = useState("");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
-  const [details, setDetails] = useState(false);
   const seqRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const shownRef = useRef<Conversation | null>(null);
@@ -198,7 +197,7 @@ export function AgentChat({
   const history = useAgentHistoryWindow({
     pane,
     client: connectionClient,
-    active: active && !details,
+    active,
   });
   const refreshHistory = history.refresh;
   const [expanded, setExpanded] = useState<HistoryEntry | null>(null);
@@ -207,25 +206,54 @@ export function AgentChat({
     () => groupHistoryChatItems(history.messages),
     [history.messages],
   );
+  const minimapEntries = useMemo(
+    () =>
+      chatItems.flatMap((item) =>
+        item.type === "message"
+          ? [
+              {
+                id: item.entry.id,
+                role: item.entry.role,
+                label: historyEntryLabel(item.entry),
+                text: item.entry.text,
+              },
+            ]
+          : [],
+      ),
+    [chatItems],
+  );
+  const selectMinimapEntry = useCallback((index: number) => {
+    const target = contentRef.current?.querySelector<HTMLElement>(
+      `[data-sequence="${index + 1}"]`,
+    );
+    const list = listRef.current;
+    if (target && list)
+      list.scrollTo({
+        top:
+          list.scrollTop +
+          target.getBoundingClientRect().top -
+          list.getBoundingClientRect().top,
+      });
+  }, []);
   const stepEvidence = useStepEvidence({
     client: connectionClient,
     paneId: pane.pane_id,
     sessionFingerprint: conversation?.session_fingerprint ?? null,
     entries: history.messages,
-    enabled: active && !details,
+    enabled: active,
   });
 
   // While visible, ask the service to watch this pane and reread when it says
   // the conversation changed, or after the connection comes back.
   useEffect(() => {
-    if (!active || details) return;
+    if (!active) return;
     const stop = watchConversation(connectionClient, pane.pane_id, () => {
       load();
       refreshHistory();
     });
     load();
     return stop;
-  }, [active, connectionClient, details, load, pane.pane_id, refreshHistory]);
+  }, [active, connectionClient, load, pane.pane_id, refreshHistory]);
 
   const send = useCallback(
     async (value: string) => {
@@ -534,27 +562,6 @@ export function AgentChat({
     if (liveStatus !== "working") setStopNote("");
   }, [liveStatus]);
 
-  if (details) {
-    return (
-      <div className="agent-chat is-details">
-        <div className="agent-chat-toolbar">
-          <button type="button" onClick={() => setDetails(false)}>
-            Back to chat
-          </button>
-        </div>
-        <AgentHistoryDrawer
-          pane={pane}
-          open={active}
-          embedded
-          wide={wide}
-          onOpenChange={(open) => {
-            if (!open) onClose();
-          }}
-        />
-      </div>
-    );
-  }
-
   // No session means there is no record to read. A named transcript that
   // disappeared (file_missing) or a failed read still needs its error.
   const noRecord =
@@ -655,15 +662,14 @@ export function AgentChat({
         >
           <RefreshCw size={13} />
         </button>
-        <button
-          type="button"
-          onClick={() => setDetails(true)}
-          aria-label="Show session details"
-          title="Timeline, tool output and export"
-        >
-          <ListTree size={13} /> Details
-        </button>
       </div>
+      <ChatSessionTools
+        pane={pane}
+        client={connectionClient}
+        active={active}
+        history={history}
+        onOpen={setExpanded}
+      />
       <ChatMadeSummary artefacts={made} />
       {misdelivered.map((delivery) => (
         <div key={delivery.id} className="agent-chat-misdelivered" role="alert">
@@ -881,12 +887,28 @@ export function AgentChat({
               />
             }
           />
-          <AgentMessageDialog
-            message={expanded}
-            onClose={() => setExpanded(null)}
-          />
+          {minimapEntries.length > 1 ? (
+            <div className="agent-chat-minimap">
+              <ConversationMinimap
+                entries={minimapEntries}
+                scrollerRef={listRef}
+                itemsRef={contentRef}
+                label="Jump to message"
+                onSelect={selectMinimapEntry}
+              />
+            </div>
+          ) : null}
         </div>
       )}
+      <AgentMessageDialog
+        message={
+          expanded
+            ? (history.messages.find((entry) => entry.id === expanded.id) ??
+              expanded)
+            : null
+        }
+        onClose={() => setExpanded(null)}
+      />
       {noRecord ? (
         <div className="agent-chat-starting agent-chat-guessed" role="status">
           <span>{conversation?.unavailable?.detail}</span>

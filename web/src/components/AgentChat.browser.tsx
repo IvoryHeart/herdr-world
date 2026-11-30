@@ -339,6 +339,11 @@ async function run() {
     acceptsServerGeneration: () => true,
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
+      if (method === "agent_session.get")
+        return {
+          status: "missing_session",
+          detail: "Synthetic session metadata unavailable",
+        };
       if (method === "agent_conversation.send") return sendResult;
       if (method === "agent_conversation.answer")
         return {
@@ -1523,7 +1528,7 @@ async function run() {
       ) &&
         getComputedStyle(now!.querySelector(".agent-chat-state-circle")!)
           .display !== "none",
-      "Town's phone Now row must keep its circle, Stop, refresh and Details on one line",
+      "Town's phone Now row must keep its circle, Stop and refresh on one line",
     );
     container.classList.remove("is-town-skin");
     container.style.width = "800px";

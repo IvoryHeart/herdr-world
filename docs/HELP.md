@@ -253,10 +253,11 @@ Where: Code, the project picker at the left of its top bar. Since 0.3.7.
 
 Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.
 
-1. Open an agent from Town or Board; Chat opens first.
-2. Write in the box at the bottom and press Send.
-3. Press ⋮ for the agent's commands and keys.
-4. Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.
+1. Open an agent from Town or Board: its window appears immediately while runtime focus and session reads finish. Use Switch pane in a multi-pane tab’s title for TUI panes or core terminals.
+2. Use the conversation rail to jump between messages (below Chat on a phone). Timeline shows entries, search, filters and full tool output.
+3. Session shows tokens, the session file and records; the eye previews the transcript and the download button exports it. The same message box stays available.
+4. Write in the box and press Send. Press ⋮ for the agent’s commands and keys.
+5. Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.
 
 Where: Chat, the box at the bottom of an agent's window. Since 0.2.7.
 

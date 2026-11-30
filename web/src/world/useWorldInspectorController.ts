@@ -1,3 +1,5 @@
+import { clock } from "../clock";
+import { createInspectorOpening } from "./inspectorOpening";
 import { observedInspectorConversation } from "./coreInspector";
 import type { AgentSessionIdentity } from "../types";
 import { useCreationProgress } from "../creationRequests";
@@ -38,7 +40,6 @@ import {
   selectionShowsProfile,
   snapshotPriorityForConversation,
   snapshotPriorityForSurface,
-  focusWorldNode,
   reconcileObservedInspectors,
 } from "./worldInspectorSelection";
 import { type WorldControlPlaneProps } from "./worldControlPlaneContract";
@@ -175,6 +176,22 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     setIntentOpening,
   );
 
+  const { focusPresentedInspector, showFocusError, focusFloatingInspector } =
+    createInspectorOpening({
+      intentRequestRef,
+      inspectorConversationsRef,
+      onInspectorConversationsChange,
+      setIntentError,
+      setIntentOpening,
+      bindSelectionIntentAbort,
+      aggregateWorld,
+      conversationFor,
+      setSelection,
+      raiseInspector,
+      revealInspector,
+      focusInspectorTerminal,
+    });
+
   const applySelection = async (
     id: string | null,
     requestedView: InspectorView | null = null,
@@ -194,9 +211,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           : null);
     const requestId = intentRequestRef.current + 1;
     intentRequestRef.current = requestId;
-    const isCurrentIntent = signal
-      ? () => !signal.aborted && intentRequestRef.current === requestId
-      : undefined;
     setIntentError(null);
     setVisualConversationAnchors(null);
     if (!next || next.kind === "host" || !inspectorAdmits(next)) {
@@ -220,8 +234,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       setIntentOpening(true);
       const unbindAbort = bindSelectionIntentAbort(signal, requestId);
       try {
-        if (focusTarget)
-          await focusWorldNode(next, store, agentSession, isCurrentIntent);
         if (signal?.aborted || intentRequestRef.current !== requestId)
           return false;
         const currentConversations = inspectorConversationsRef.current;
@@ -246,7 +258,12 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
                 awaitChatSession: observed.awaitChatSession,
               }
             : reconciled;
-        const admitted = { ...viewed, chatFocusIntent };
+        const admitted = {
+          ...viewed,
+          chatFocusIntent,
+          focusError: undefined,
+          focusPending: focusTarget,
+        };
         windowCommand({ type: "focus", id: worldInspectorWindowId(admitted) });
         if (admitted !== currentExisting) {
           const nextConversations = currentConversations.map((conversation) =>
@@ -265,8 +282,17 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           if (focusTarget)
             focusInspectorTerminal(worldInspectorWindowId(admitted));
         }
+        if (focusTarget)
+          await focusPresentedInspector(
+            admitted,
+            next,
+            requestId,
+            signal,
+            agentSession,
+          );
       } catch (cause) {
         if (intentRequestRef.current === requestId) {
+          showFocusError(existing, cause);
           setIntentError(
             cause instanceof Error ? cause.message : String(cause),
           );
@@ -284,8 +310,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     setIntentOpening(true);
     const unbindAbort = bindSelectionIntentAbort(signal, requestId);
     try {
-      if (focusTarget)
-        await focusWorldNode(next, store, agentSession, isCurrentIntent);
       if (signal?.aborted || intentRequestRef.current !== requestId)
         return false;
       const currentConversations = inspectorConversationsRef.current;
@@ -293,7 +317,8 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       const admittedConversation = {
         ...conversation,
         chatFocusIntent,
-        focusedListAdmissionAt: performance.now(),
+        focusPending: focusTarget,
+        focusedListAdmissionAt: clock.monotonic(),
       };
       const nextConversations = [...currentConversations, admittedConversation];
       inspectorConversationsRef.current = nextConversations;
@@ -307,8 +332,17 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         if (focusTarget)
           focusInspectorTerminal(worldInspectorWindowId(admittedConversation));
       }
+      if (focusTarget)
+        await focusPresentedInspector(
+          admittedConversation,
+          next,
+          requestId,
+          signal,
+          agentSession,
+        );
     } catch (cause) {
       if (intentRequestRef.current === requestId) {
+        showFocusError(conversation, cause);
         setIntentError(cause instanceof Error ? cause.message : String(cause));
       }
       return false;
@@ -774,7 +808,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     setIntentOpening(true);
     const unbindAbort = bindSelectionIntentAbort(signal, requestId);
     try {
-      await focusWorldNode(node);
       if (signal?.aborted || intentRequestRef.current !== requestId) {
         throw new Error("Inspector activation was superseded");
       }
@@ -782,7 +815,8 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       const admittedConversation = {
         ...conversation,
         chatFocusIntent,
-        focusedListAdmissionAt: performance.now(),
+        focusPending: true,
+        focusedListAdmissionAt: clock.monotonic(),
       };
       const nextConversations = [
         ...inspectorConversationsRef.current,
@@ -792,6 +826,16 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       onInspectorConversationsChange(nextConversations);
       focusAdmitted = true;
       focusInspectorTerminal(worldInspectorWindowId(admittedConversation));
+      await focusPresentedInspector(
+        admittedConversation,
+        node,
+        requestId,
+        signal,
+      );
+    } catch (cause) {
+      if (intentRequestRef.current === requestId)
+        showFocusError(conversation, cause);
+      throw cause;
     } finally {
       if (!focusAdmitted) chatFocusIntent?.cancel();
       unbindAbort();
@@ -870,98 +914,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       onDockedInspectorIdChange(null);
     }
     if (selected?.id === conversation.nodeId) setSelection(null);
-  };
-
-  const focusFloatingInspector = async (
-    conversation: WorldInspectorConversation,
-    focusTarget = true,
-    requestedView?: InspectorView,
-    selectedNode?: WorldObjectNode,
-    signal?: AbortSignal,
-    reveal = true,
-  ): Promise<boolean> => {
-    if (signal?.aborted) return false;
-    const target =
-      selectedNode ?? aggregateWorld.nodeById.get(conversation.nodeId);
-    if (!target) throw new Error("This Inspector is no longer available");
-    const requestId = focusTarget
-      ? intentRequestRef.current + 1
-      : intentRequestRef.current;
-    if (focusTarget) {
-      intentRequestRef.current = requestId;
-      setIntentError(null);
-      setIntentOpening(true);
-    }
-    const unbindAbort = focusTarget
-      ? bindSelectionIntentAbort(signal, requestId)
-      : () => {};
-    const chatFocusIntent =
-      focusTarget && (requestedView ?? conversation.view) === "history"
-        ? requestChatInputFocus(
-            () => intentRequestRef.current === requestId && !signal?.aborted,
-          )
-        : null;
-    let focusAdmitted = false;
-    try {
-      if (focusTarget) await focusWorldNode(target);
-      if (signal?.aborted || intentRequestRef.current !== requestId)
-        return false;
-      const current = inspectorConversationsRef.current;
-      const observedConversation = current.find(
-        (candidate) =>
-          worldInspectorWindowId(candidate) ===
-          worldInspectorWindowId(conversation),
-      );
-      if (!observedConversation) return false;
-      const observed = conversationFor(target, requestedView ?? null);
-      if (!observed) return false;
-      const reconciled = reconcileWorldInspectorConversation(
-        observedConversation,
-        observed,
-      );
-      const viewed =
-        requestedView && reconciled.availableViews.includes(requestedView)
-          ? {
-              ...reconciled,
-              view: observed.view,
-              awaitChatSession: observed.awaitChatSession,
-            }
-          : reconciled;
-      const currentConversation = focusTarget
-        ? { ...viewed, chatFocusIntent }
-        : viewed;
-      if (currentConversation !== observedConversation) {
-        const nextConversations = current.map((candidate) =>
-          worldInspectorWindowId(candidate) ===
-          worldInspectorWindowId(conversation)
-            ? currentConversation
-            : candidate,
-        );
-        inspectorConversationsRef.current = nextConversations;
-        onInspectorConversationsChange(nextConversations);
-      }
-      focusAdmitted = true;
-      setSelection(target);
-      raiseInspector(worldInspectorWindowId(conversation));
-      if (focusTarget && reveal) {
-        revealInspector(worldInspectorWindowId(conversation));
-      }
-      if (focusTarget && currentConversation.view === "terminal") {
-        focusInspectorTerminal(worldInspectorWindowId(conversation));
-      }
-      return true;
-    } catch (cause) {
-      if (intentRequestRef.current === requestId) {
-        setIntentError(cause instanceof Error ? cause.message : String(cause));
-      }
-      throw cause;
-    } finally {
-      if (!focusAdmitted) chatFocusIntent?.cancel();
-      unbindAbort();
-      if (focusTarget && intentRequestRef.current === requestId) {
-        setIntentOpening(false);
-      }
-    }
   };
 
   const retireInspectors = () => {

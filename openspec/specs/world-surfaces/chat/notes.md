@@ -9,6 +9,10 @@
 - Phone Chat uses the same draft and captured prompt flows without a second terminal key bar.
 - TUI/core require a readable supported conversation; guessed Codex history is read-only.
 
+Chat keeps the conversation and one composer mounted. **Timeline** expands loaded entries, search/type filters and full tool arguments/output. **Session** expands the shared statistics (tokens, session file, records); **Open transcript** retains raw/trajectory inspection and **Export raw session** captures the exact session and runtime. Close an expanded panel with its button. The separate Details conversation is removed.
+
+The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded.
+
 **Code:**
 
 - `web/src/components/TerminalComposer.css` (shared editor styles, including desktop answer recovery)
@@ -23,6 +27,9 @@
 - `web/src/terminalPaste.ts`
 
 - `web/src/attachmentUploads.ts`
+- `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`
+- `web/src/components/ChatSessionTools.tsx`
+- `web/src/components/ConversationMinimap.tsx`
 - `web/src/components/InspectorChat.tsx`
 - `web/src/components/TerminalComposer.tsx`
 - `server/src/agent/conversation.ts`
@@ -30,6 +37,8 @@
 - `server/src/herdr-core/recipient.ts`
 
 **Tests:**
+
+- `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, timeline/tool hydration, statistics, qualified export and single composer.
 
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`

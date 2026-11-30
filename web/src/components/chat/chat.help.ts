@@ -8,9 +8,10 @@ export const CHAT_HELP: readonly HelpEntry[] = [
     summary:
       "Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.",
     steps: [
-      "Open an agent from Town or Board; Chat opens first.",
-      "Write in the box at the bottom and press Send.",
-      "Press ⋮ for the agent's commands and keys.",
+      "Open an agent from Town or Board: its window appears immediately while runtime focus and session reads finish. Use Switch pane in a multi-pane tab’s title for TUI panes or core terminals.",
+      "Use the conversation rail to jump between messages (below Chat on a phone). Timeline shows entries, search, filters and full tool output.",
+      "Session shows tokens, the session file and records; the eye previews the transcript and the download button exports it. The same message box stays available.",
+      "Write in the box and press Send. Press ⋮ for the agent’s commands and keys.",
       "Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.",
     ],
     place: "chat",
