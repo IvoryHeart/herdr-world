@@ -2,6 +2,7 @@ import { appearanceKey } from "../../../shared/appearance";
 import { interestKey } from "../../../shared/interest";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { readTerminalSettings } from "../agent/terminal-tokens";
+import { analyticsAgentId } from "../usage/activity";
 import type { AgentsPort } from "../storage/agent-store";
 import type { AgentCopy } from "../storage/agent-copy-store";
 import type { AgentRecord } from "./agent-resolver";
@@ -38,7 +39,7 @@ function boardCard(layout: Board["layout"], key: string) {
  */
 export function agentCopies(
   connectionId: string,
-  { panes, tabs }: Omit<Listing, "generation">,
+  { generation, panes, tabs }: Listing,
   agents: readonly AgentRecord[],
   board: Board,
 ): AgentCopy[] {
@@ -111,7 +112,13 @@ export function agentCopies(
           member.ref.terminal_id === terminal
         )
           groups[group.id] = { roles: [...member.roles] };
-    copies.push({ agent: agent.id, facts, groups });
+    copies.push({
+      agent: agent.id,
+      facts,
+      groups,
+      seat: { connection_id: connectionId, terminal_id: terminal },
+      usage: analyticsAgentId(connectionId, generation, pane),
+    });
   }
   return copies;
 }

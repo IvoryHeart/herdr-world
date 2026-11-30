@@ -9,9 +9,11 @@ import {
   linkSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { newWorldId } from "./world-identifiers";
 import { worldIdsMigration } from "./world-ids";
 import {
@@ -164,10 +166,30 @@ function backupMigration(db: Database, path: string, version: number) {
   return backup;
 }
 
+/**
+ * The rollback snapshot for this release (world-agent-identity task 7.4): the
+ * newest snapshot a newer release took when it upgraded from this version.
+ */
+function rollbackSnapshot(path: string, version: number) {
+  const prefix = `${basename(path)}.v${version}.`;
+  try {
+    return readdirSync(dirname(path))
+      .filter((name) => name.startsWith(prefix) && name.endsWith(".bak"))
+      .map((name) => ({
+        name,
+        at: statSync(join(dirname(path), name)).mtimeMs,
+      }))
+      .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name))[0]?.name;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Validate ownership/version before changing journaling or file permissions. */
 export function worldDatabaseVersion(
   db: Database,
   migrations: readonly WorldMigration[] = worldMigrations,
+  path?: string,
 ) {
   const application = (
     db.query("PRAGMA application_id").get() as { application_id: number }
@@ -177,10 +199,12 @@ export function worldDatabaseVersion(
   const version = (
     db.query("PRAGMA user_version").get() as { user_version: number }
   ).user_version;
-  if (version > migrations.length)
+  if (version > migrations.length) {
+    const snapshot = path && rollbackSnapshot(path, migrations.length);
     throw new Error(
-      `world.sqlite schema ${version} is newer than this service supports; stop World, preserve the data directory, and restore its matching world.sqlite.v<version>.<snapshot>.bak before downgrading`,
+      `world.sqlite schema ${version} is newer than this service supports; stop World, preserve the data directory, and restore ${snapshot ?? `its matching world.sqlite.v${migrations.length}.<snapshot>.bak`} before downgrading`,
     );
+  }
   return version;
 }
 
@@ -190,7 +214,7 @@ export function migrateWorldDatabase(
   migrations: readonly WorldMigration[] = worldMigrations,
   at = systemClock.now(),
 ) {
-  const version = worldDatabaseVersion(db, migrations);
+  const version = worldDatabaseVersion(db, migrations, path);
   const backup =
     version > 0 && version < migrations.length
       ? backupMigration(db, path, version)

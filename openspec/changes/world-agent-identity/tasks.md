@@ -90,10 +90,20 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   member named by agent address stay pending. A cleared value or ended
   membership stays as `null`; an ended agent takes no copy. The Board rows stay
   the source and nothing reads the copies until each fact's World-as-one step.
-- [ ] 7.4 Add `agent_id` to Desk marks, residents and per-agent rows of
+- [x] 7.4 Add `agent_id` to Desk marks, residents and per-agent rows of
   `usage-activity.json`, add the verify-then-retire
   check (per table; any pending row keeps the table and its reader), and record
   the rollback snapshot.
+  Delivered: each row's agent is a link fact on the agent keyed by the row's
+  own ID (`desk.mark`, `resident`, `usage`), so no old row or file changes. The
+  single writer links after every agent, mark or resident write: a live Desk
+  mark or watchlist entry to the one live agent seated in its terminal, a
+  resident to the one agent (live or ended) whose history holds its session,
+  and each copy's usage key to its agent. A row no single agent proves stays
+  pending. `table-retirement.ts` checks a folded table per row and renames it
+  `retired_<name>` only with none pending (restoring renames it back);
+  `apartment_residents` is its first entry, retired by 7.5. An older release
+  refusing a newer schema names the snapshot the upgrade took.
 
 - [ ] 7.5 Apartments: once task 2 records every session as a `conversation` item,
   Apartments reads past sessions from agent records and stops writing

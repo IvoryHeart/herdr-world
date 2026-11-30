@@ -1,3 +1,4 @@
+import { linkAgentRows } from "./agent-copy-store";
 import { createTerminalMarkWriter, readTerminalMarks } from "./terminal-marks";
 import { readLegacyReviewArchiveState } from "./legacy-review-archive";
 import {
@@ -155,7 +156,7 @@ export function openWorldWriter(
   const db = new Database(path, { strict: true });
   try {
     db.exec("PRAGMA busy_timeout=0; PRAGMA locking_mode=EXCLUSIVE;");
-    worldDatabaseVersion(db);
+    worldDatabaseVersion(db, undefined, path);
     for (const suffix of ["", "-wal", "-shm", "-journal"])
       privateFile(`${path}${suffix}`);
     if (
@@ -520,10 +521,15 @@ export function openWorldWriter(
           .all(after, limit) as ReplayPage["changes"]);
     return { incarnation, reset, watermark, changes };
   }
+  /** Rows an agent proves gain it in the same transaction (agent-copy-store). */
+  const linked = <T>(result: T, at: number) => {
+    linkAgentRows(db, at);
+    return result;
+  };
   function execute(request: StorageRequest, at: number): unknown {
     switch (request.type) {
       case "terminal-mark":
-        return terminalMarks(request.operation, at);
+        return linked(terminalMarks(request.operation, at), at);
       case "effect-read":
         return request.id
           ? {
@@ -542,12 +548,15 @@ export function openWorldWriter(
       case "core-topology":
         return writeCoreTopology(db, request.expected, request.document);
       case "apartments":
-        return writeApartments(db, request.operation, at);
+        return linked(writeApartments(db, request.operation, at), at);
       case "agents":
-        return writeAgents(
-          db,
-          { ids, bindings, incarnation },
-          request.operation,
+        return linked(
+          writeAgents(
+            db,
+            { ids, bindings, incarnation },
+            request.operation,
+            at,
+          ),
           at,
         );
       case "board":

@@ -1701,7 +1701,8 @@ test("places: an upgrade copies host and room colours and spots onto World's pla
   // revision, the same Board values, and nothing sent to a runtime.
   const again = await world.reply();
   await store.settled();
-  expect(again).toEqual(first);
+  // observed_at is the read's time on the service clock, not a World value.
+  expect({ ...again, observed_at: 0 }).toEqual({ ...first, observed_at: 0 });
   expect(world.board.get()).toEqual(before);
   expect(world.writes).toEqual([]);
   store.close();
@@ -1778,7 +1779,8 @@ test("agent copies: an upgrade copies each agent's own Board values onto it, and
   // Board values, and nothing sent to a runtime.
   const again = await world.reply();
   await store.settled();
-  expect(again).toEqual(first);
+  // observed_at is the read's time on the service clock, not a World value.
+  expect({ ...again, observed_at: 0 }).toEqual({ ...first, observed_at: 0 });
   expect(world.board.get()).toEqual(before);
   expect(world.writes).toEqual([]);
   const seats = new Map(
@@ -1821,6 +1823,11 @@ test("agent copies: an upgrade copies each agent's own Board values onto it, and
       ["tui/tui-w1", "group:crew", { roles: [] }],
       ["tui/tui-w1", "status_text", "Reviewing"],
     ]);
+    // Usage rows gain their agent only where usage counts one (task 7.4);
+    // these panes name no session, so usage holds no row and nothing links.
+    expect(
+      db.query("SELECT count(*) AS n FROM facts WHERE field='usage'").get(),
+    ).toEqual({ n: 0 });
   } finally {
     db.close();
   }

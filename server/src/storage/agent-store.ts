@@ -5,6 +5,7 @@ import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
 import { writePlaces, type PlaceOperation } from "./place-store";
 import { writeAgentCopies, type AgentCopyOperation } from "./agent-copy-store";
+import { writeRetirement, type RetirementOperation } from "./table-retirement";
 import {
   observedNames,
   resolveAgentObservation,
@@ -136,11 +137,14 @@ export type AgentStoreOperation =
   /** Host, room and tab places (place-store.ts). */
   | PlaceOperation
   /** The Board values of the agents they name (agent-copy-store.ts). */
-  | AgentCopyOperation;
+  | AgentCopyOperation
+  | RetirementOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
   changed: AgentRecord[];
+  /** A retirement's check (table-retirement.ts). */
+  retirement?: ReturnType<typeof writeRetirement>;
 };
 
 type Stores = {
@@ -518,6 +522,8 @@ export function writeAgents(
     writeAgentCopies(db, operation, at);
     return { changed: [] };
   }
+  if (operation.type === "retire" || operation.type === "restore-retired")
+    return { changed: [], retirement: writeRetirement(db, operation) };
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)

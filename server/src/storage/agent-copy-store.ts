@@ -14,6 +14,11 @@ import { validColour } from "./place-store";
  * The copy only mirrors the rows that still own each value; views keep
  * reading those rows until the World-as-one step that moves the fact. Rows are
  * never deleted: a cleared value is `null`.
+ *
+ * Desk marks, Apartment residents and usage rows gain their agent the same
+ * way (task 7.4): a link fact on the agent, keyed by the row's own ID, so the
+ * old rows stay unchanged and keep their own lifetimes. A row links once, to
+ * the one agent that proves it; a row no agent proves stays pending.
  */
 const owned = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
@@ -99,6 +104,21 @@ export const copiedAgentFields = {
       "a profile",
     ),
   ),
+  /** A Desk mark or watchlist entry on its terminal, keyed by the mark's ID. */
+  "desk.mark": owned(
+    "desk.mark",
+    nullable((body) => body === "desk" || body === "watchlist", "a mark kind"),
+  ),
+  /** An Apartment resident whose session is in its history, by resident ID. */
+  resident: owned(
+    "resident",
+    nullable((body) => bounded(body, 512), "a resident session"),
+  ),
+  /** Its usage-activity rows' agent key, valued by the terminal it ran in. */
+  usage: owned(
+    "usage",
+    nullable((body) => bounded(body, 256), "a usage terminal"),
+  ),
   /** Its Town Master claim's revision, from its terminal's token. */
   "town.master": owned(
     "town.master",
@@ -109,14 +129,19 @@ export const copiedAgentFields = {
   ),
 } as const;
 type CopiedField = keyof typeof copiedAgentFields;
+type LinkField = "desk.mark" | "resident" | "usage";
 
 /** One agent's values as the rows that own them hold them now. */
 export type AgentCopy = {
   agent: string;
   /** Each field whose key names only this agent; `null` when it holds none. */
-  facts: Partial<Record<Exclude<CopiedField, "group">, unknown>>;
+  facts: Partial<Record<Exclude<CopiedField, "group" | LinkField>, unknown>>;
   /** Every group naming its terminal now, by group ID, with its roles. */
   groups: Record<string, { roles: string[] }>;
+  /** The terminal it is seated in now. */
+  seat?: { connection_id: string; terminal_id: string };
+  /** The usage-activity agent key of its seat's current reading. */
+  usage?: string | null;
 };
 export type AgentCopyOperation = { type: "agent-copy"; copies: AgentCopy[] };
 
@@ -141,6 +166,86 @@ function setCopiedFact(
        revision=facts.revision+1, updated_at=excluded.updated_at
        WHERE facts.value IS NOT excluded.value`,
     ).run(agent, field, item, JSON.stringify(value), at);
+}
+
+/** Links a row to one agent, unless an agent already holds it. */
+function link(
+  db: Database,
+  agent: string,
+  field: LinkField,
+  item: string,
+  value: string,
+  at: number,
+) {
+  const held = db
+    .query("SELECT entity_id FROM facts WHERE field=? AND item=? LIMIT 1")
+    .get(field, item) as { entity_id: string } | null;
+  if (!held) setCopiedFact(db, agent, field, item, value, at);
+}
+
+/**
+ * Links the rows agents prove (task 7.4), run by the single writer after each
+ * write to agents, Desk marks or residents: a live Desk mark or watchlist
+ * entry links to the one live agent seated in its terminal; a resident links
+ * to the one agent, live or ended, whose history holds its session. Only rows
+ * no agent holds yet are read, so a settled store reads nothing more.
+ */
+export function linkAgentRows(db: Database, at: number) {
+  const marks = db
+    .query(
+      `SELECT m.id,m.kind,json_extract(b.body,'$.instance') AS instance,
+         json_extract(b.body,'$.evidence.terminals[0]') AS terminal
+       FROM terminal_marks m JOIN world_bindings b ON b.id=m.binding_id
+       WHERE m.kind IN ('desk','watchlist')
+         AND coalesce(json_extract(b.body,'$.state'),'')<>'ended'
+         AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.field='desk.mark' AND f.item=m.id)`,
+    )
+    .all() as {
+    id: string;
+    kind: string;
+    instance: string;
+    terminal: string;
+  }[];
+  if (marks.length) {
+    const seated = new Map<string, string[]>();
+    for (const row of db
+      .query(
+        `SELECT b.record_id AS agent,json_extract(b.body,'$.instance') AS instance,
+           json_extract(b.body,'$.native_id') AS terminal
+         FROM entities e JOIN world_bindings b ON b.record_id=e.id
+         WHERE e.kind='agent' AND e.ended_at IS NULL
+           AND json_extract(b.body,'$.policy')='seat'
+           AND json_extract(b.body,'$.state')<>'ended'`,
+      )
+      .all() as { agent: string; instance: string; terminal: string }[]) {
+      const key = JSON.stringify([row.instance, row.terminal]);
+      seated.set(key, [...(seated.get(key) ?? []), row.agent]);
+    }
+    for (const mark of marks) {
+      const agents = seated.get(JSON.stringify([mark.instance, mark.terminal]));
+      if (agents?.length === 1)
+        link(db, agents[0]!, "desk.mark", mark.id, mark.kind, at);
+    }
+  }
+  // A retired residents table (table-retirement.ts) has nothing pending.
+  if (
+    !db
+      .query(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='apartment_residents'",
+      )
+      .get()
+  )
+    return;
+  const residents = db
+    .query(
+      `SELECT r.id,r.session_key,min(c.entity_id) AS agent FROM apartment_residents r
+       JOIN facts c ON c.field='conversation' AND c.item=r.session_key
+       WHERE NOT EXISTS (SELECT 1 FROM facts f WHERE f.field='resident' AND f.item=r.id)
+       GROUP BY r.id HAVING count(DISTINCT c.entity_id)=1`,
+    )
+    .all() as { id: string; session_key: string; agent: string }[];
+  for (const resident of residents)
+    link(db, resident.agent, "resident", resident.id, resident.session_key, at);
 }
 
 /**
@@ -181,5 +286,7 @@ export function writeAgentCopies(
         copy.groups[group] ?? null,
         at,
       );
+    if (copy.usage && copy.seat)
+      link(db, copy.agent, "usage", copy.usage, copy.seat.terminal_id, at);
   }
 }

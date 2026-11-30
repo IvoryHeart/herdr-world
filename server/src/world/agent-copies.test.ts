@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { AgentsPort } from "../storage/agent-store";
 import type { AgentCopyOperation } from "../storage/agent-copy-store";
 import type { AgentRecord } from "./agent-resolver";
+import { analyticsAgentId } from "../usage/activity";
 import { agentCopies, createAgentCopies } from "./agent-copies";
 import { emptyBoardDocument } from "./board-store";
 
@@ -13,6 +14,7 @@ const panes = [
     tab_id: "tab-1",
     pane_id: "p1",
     agent: "claude",
+    agent_session: { kind: "id", value: "s-1", source: "runtime:claude" },
     tokens: {
       world_terminal: "t1",
       world_profile: "builder",
@@ -111,7 +113,9 @@ function board() {
 }
 
 test("a tab's values copy only onto its one agent; a terminal's onto the agent seated in it", () => {
-  expect(agentCopies("studio", { panes, tabs }, agents, board())).toEqual([
+  expect(
+    agentCopies("studio", { generation: 1, panes, tabs }, agents, board()),
+  ).toEqual([
     {
       agent: "a1",
       facts: {
@@ -125,6 +129,9 @@ test("a tab's values copy only onto its one agent; a terminal's onto the agent s
         "town.master": 4,
       },
       groups: {},
+      seat: { connection_id: "studio", terminal_id: "t1" },
+      // Its usage rows' key, as usage-activity computes it.
+      usage: analyticsAgentId("studio", 1, panes[0]!),
     },
     // tab-2 seats two agents: its colour and pin stay pending on the tab.
     {
@@ -136,6 +143,8 @@ test("a tab's values copy only onto its one agent; a terminal's onto the agent s
         "town.master": null,
       },
       groups: { crew: { roles: [] } },
+      seat: { connection_id: "studio", terminal_id: "t2" },
+      usage: null,
     },
     {
       agent: "a3",
@@ -146,13 +155,15 @@ test("a tab's values copy only onto its one agent; a terminal's onto the agent s
         "town.master": null,
       },
       groups: {},
+      seat: { connection_id: "studio", terminal_id: "t3" },
+      usage: null,
     },
   ]);
   // An agent on another connection, or no longer in a listed terminal, waits.
   expect(
     agentCopies(
       "studio",
-      { panes, tabs },
+      { generation: 1, panes, tabs },
       [
         {
           ...agent("a5", "t1"),
