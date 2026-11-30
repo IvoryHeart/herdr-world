@@ -240,7 +240,7 @@ export function CreateWorkspaceDialog({
             connectionId: destination.connectionId,
             generation: destination.runtimeGeneration,
           },
-          // An empty name is the service's "Room": never unnamed.
+          // An empty name writes none: Herdr names the space from its folder.
           label.trim(),
           folder,
         );

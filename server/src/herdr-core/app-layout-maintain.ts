@@ -100,6 +100,8 @@ export function maintainCoreAppLayout(
         }
       },
       plans.map((p) => p.address),
+      // A plan skipped for an ID clash is not adopted, so never kept.
+      () => adopted,
     );
     lease.runtime.layoutChanged();
     await captionAppPlacement(lease, adopted, layout, () =>

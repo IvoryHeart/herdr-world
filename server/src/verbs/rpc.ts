@@ -136,6 +136,13 @@ export const rpcVerbs = [
   rpc("connections.core_fixture", "reconcilable", "world"),
   // Probe, then a confirmed herdr-core install on this computer or an SSH host.
   rpc("connections.core_install", "reconcilable", "world"),
+  // The owner's explicit "Publish legacy layout" for one core; never automatic.
+  rpc(
+    "connections.core_import_layout",
+    "opaque",
+    "world",
+    object({ id: text }),
+  ),
   rpc("connections.create", "reconcilable", "world"),
   rpc("connections.disconnect", "reconcilable", "world"),
   rpc("connections.list", "read", "world"),

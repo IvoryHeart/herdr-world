@@ -257,7 +257,10 @@ spaces stay. A new live terminal whose `herdr.space`/`herdr.tab` labels name a
 place the document lacks is adopted there alone, so a `herdr.space=crew` desk
 joins **Crew**. Labels and `where` go only to terminals the same edit adopted;
 an existing `where` is never replaced and no placeholder name is written. An
-unnamed space keeps its folder, so Herdr names it from that folder. Tapping a
+unnamed space keeps its folder, so Herdr names it from that folder: an agent
+launch into a folder or main room, and a room created with a blank name (it
+needs a name or a folder), write no space name. Only terminals the edit
+adopted get `keep`. Tapping a
 desk with no terminal says why instead of doing nothing.
 
 Preview: `?coreFixture` → **Manage connections** → **Fixture core** → **Start

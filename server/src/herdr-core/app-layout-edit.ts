@@ -283,6 +283,11 @@ export async function editAppDocument(
   lease: CoreLayoutLease,
   prepare: (initial: AppDocument) => AppTransform,
   addresses: readonly string[] = [],
+  /**
+   * Of `addresses`, those this attempt's transform placed; only they are
+   * kept before the write. Default: all of them.
+   */
+  placing: () => readonly string[] = () => addresses,
 ): Promise<CoreAppLayout> {
   const fence = CoreOperationFence.admit(lease);
   if (!lease.runtime.offers("doc.set"))
@@ -294,7 +299,7 @@ export async function editAppDocument(
   );
   const deadline = lease.runtime.now() + 5000;
   let transform: AppTransform | undefined;
-  let kept = false;
+  const kept = new Set<string>();
   for (
     let attempt = 0;
     attempt < 8 && lease.runtime.now() <= deadline;
@@ -321,16 +326,21 @@ export async function editAppDocument(
         "The unchanged layout could not be read back.",
       );
     }
-    if (!kept) {
+    const placed = new Set(placing());
+    const keep = programs.filter(
+      (_, index) =>
+        placed.has(addresses[index]!) && !kept.has(addresses[index]!),
+    );
+    if (keep.length) {
       try {
-        for (const program of programs) {
+        for (const program of keep) {
           program.check("dispatch");
           const record = await lease.runtime.inspect(program);
           if (record.state !== "live")
             throw new CoreLayoutRefused("The terminal has ended.");
           await lease.runtime.keep(program);
+          kept.add(addresses[programs.indexOf(program)]!);
         }
-        kept = true;
       } catch (error) {
         throw new CoreLayoutPartial(
           "Terminal adoption did not finish; keep may already be set. The document was not replayed.",
@@ -428,7 +438,8 @@ export async function captionAppPlacement(
   }
 }
 
-const folderName = (path: unknown) =>
+/** The last segment of a folder path, as Herdr names an unnamed space. */
+export const folderName = (path: unknown) =>
   typeof path === "string"
     ? (path
         .replace(/[\\/]+$/, "")

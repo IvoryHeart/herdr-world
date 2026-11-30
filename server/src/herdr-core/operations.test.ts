@@ -921,4 +921,61 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
       room.workspace_id,
     ]);
   });
+  test("agent launches into a folder or the main room write no space name", async () => {
+    const w = await world();
+    w.fake.create({ argv: ["bash"], cwd: "/srv/example/api" });
+    await w.synchronize();
+    for (const [workspaceId, label] of [
+      [coreFolderWorkspaceId("/srv/example/api"), "Scout"],
+      [CORE_UNPLACED_WORKSPACE, ""],
+    ] as const)
+      expect(
+        await launchCore(
+          w.lease(),
+          { workspaceId, kind: "codex", label, text: "" },
+          { topology: w.topology, resolveExecutable },
+        ),
+      ).toMatchObject({ status: "started", placed: true });
+    const spaces = (
+      w.fake.document("herdr-app").value as {
+        spaces: Array<{ name: string; folder?: string; tabs: unknown[] }>;
+      }
+    ).spaces;
+    // Herdr names each from its folder; World writes no placeholder.
+    expect(spaces.map((s) => [s.name, s.folder, s.tabs.length])).toEqual([
+      ["", "/srv/example/api", 1],
+      ["", "/tmp/example", 1],
+    ]);
+  });
+  test("a room created with a blank name keeps only its folder", async () => {
+    const w = await world();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "  ",
+      "/srv/example/site",
+    );
+    expect(room.label).toBe("site");
+    const spaces = (
+      w.fake.document("herdr-app").value as {
+        spaces: Array<{ id: string; name: string; folder?: string }>;
+      }
+    ).spaces;
+    expect(spaces.map((s) => [s.name, s.folder])).toEqual([
+      ["", "/srv/example/site"],
+    ]);
+    expect((await w.rows()).workspaces).toContainEqual(
+      expect.objectContaining({
+        workspace_id: room.workspace_id,
+        label: "site",
+      }),
+    );
+    const sets = w.fake.calls.filter((c) => c.method === "doc.set").length;
+    await expect(createCoreRoom(w.lease(), w.topology, "")).rejects.toThrow(
+      "A room needs a name or a folder.",
+    );
+    expect(w.fake.calls.filter((c) => c.method === "doc.set")).toHaveLength(
+      sets,
+    );
+  });
 });

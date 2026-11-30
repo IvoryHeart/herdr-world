@@ -325,6 +325,39 @@ test("an arrival whose tab ID belongs to another space is not moved there", asyn
   expect(writes(w)).toEqual([]);
 });
 
+test("a clashing arrival skipped in a run that writes is never kept", async () => {
+  const w = await coreWorld({ coreId: "clash-keep-core" });
+  worlds.push(w);
+  const owner = w.fake.create({ name: "app" });
+  const clash = w.fake.create({
+    labels: { "herdr.space": "crew", "herdr.tab": "shared" },
+  });
+  const arrival = w.fake.create({
+    name: "crew-2",
+    cwd: "/srv/example/worktrees/crew-2",
+    labels: { "herdr.space": "crew", "herdr.tab": "crew-2" },
+  });
+  // Both exist before World connects: no automatic upkeep places either.
+  await connected(w, {
+    document: {
+      spaces: [
+        { id: "app", name: "App", tabs: [tab("shared", "Shared", owner)] },
+      ],
+    },
+  });
+  expect(writes(w)).toEqual([]);
+  // One run plans both; only the arrival is adopted and so kept.
+  expect(await maintainCoreAppLayout(w.lease(), [clash, arrival])).toEqual([
+    arrival,
+  ]);
+  expect(holds(w, arrival)).toBe(true);
+  expect(holds(w, clash)).toBe(false);
+  expect(
+    w.fake.calls.filter((c) => c.method === "terminal.keep").map(target),
+  ).toEqual([arrival]);
+  expect(writes(w).some((c) => target(c) === clash)).toBe(false);
+});
+
 test("removeTerminal drops only that terminal's panes and the tabs it emptied", () => {
   const raw = {
     spaces: [

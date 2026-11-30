@@ -5,6 +5,7 @@ import {
   CoreLayoutPartial,
   CoreLayoutRefused,
   editAppDocument,
+  folderName,
   serializeCoreLayout,
 } from "./app-layout-edit";
 import { coreSpaceWorkspaceId } from "./room-identity";
@@ -367,8 +368,9 @@ export async function launchCore(
                 address,
                 ids,
                 tabLabel,
-                room.kind === "app" ? "" : label || "World",
-                cwd,
+                // No placeholder space name: Herdr names it from its folder.
+                "",
+                typeof record.cwd === "string" ? record.cwd : cwd,
               );
             };
           },
@@ -671,7 +673,7 @@ function roomOf(lease: Lease, topology: CoreTopologyPort, workspaceId: string) {
 }
 
 /**
- * Creates a named space in Herdr's shared document, optionally with a folder.
+ * Creates a space in Herdr's shared document with a name, a folder or both.
  */
 export async function createCoreRoom(
   lease: Lease,
@@ -680,8 +682,11 @@ export async function createCoreRoom(
   /** A folder on the core's host the caller already resolved. */
   folder?: string,
 ): Promise<{ workspace_id: string; label: string }> {
-  const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label) || "Room";
+  // A blank name writes none: Herdr names the space from its folder.
+  const name = label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label);
   const path = coreFolderPath(folder);
+  if (!name && !path)
+    throw new CoreOperationRefused("A room needs a name or a folder.");
   const spaceId = appSpaceId();
   const layout = await serializeCoreLayout(lease, () =>
     editAppDocument(lease, () => (document) => {
@@ -706,7 +711,10 @@ export async function createCoreRoom(
       ],
     },
   }));
-  return { workspace_id: coreSpaceWorkspaceId(spaceId), label: name };
+  return {
+    workspace_id: coreSpaceWorkspaceId(spaceId),
+    label: name || folderName(path),
+  };
 }
 
 /**
