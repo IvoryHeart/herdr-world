@@ -16,6 +16,7 @@ import { takeInspectorFocusFailure } from "./inspectorFocusTrial";
 export function createInspectorOpening({
   intentRequestRef,
   inspectorConversationsRef,
+  focusRequestsRef,
   onInspectorConversationsChange,
   setIntentError,
   setIntentOpening,
@@ -29,6 +30,7 @@ export function createInspectorOpening({
 }: {
   intentRequestRef: { current: number };
   inspectorConversationsRef: { current: readonly WorldInspectorConversation[] };
+  focusRequestsRef: { current: Map<string, number> };
   onInspectorConversationsChange(next: WorldInspectorConversation[]): void;
   setIntentError(error: string | null): void;
   setIntentOpening(opening: boolean): void;
@@ -68,28 +70,37 @@ export function createInspectorOpening({
     signal?: AbortSignal,
     agentSession?: string | AgentSessionIdentity,
   ) => {
+    const windowId = worldInspectorWindowId(conversation);
+    focusRequestsRef.current.set(windowId, requestId);
     const current = () =>
       !signal?.aborted &&
       intentRequestRef.current === requestId &&
       inspectorConversationsRef.current.some((candidate) =>
         sameFocusTarget(candidate, conversation),
       );
-    await new Promise<void>((resolve) =>
-      clock.requestAnimationFrame(() =>
-        clock.requestAnimationFrame(() => resolve()),
-      ),
-    );
-    if (!current()) throw new Error("Inspector activation was superseded");
-    if (takeInspectorFocusFailure())
-      throw new Error(
-        "Synthetic preview focus failure. Reopen the agent to try again.",
-      );
     try {
+      await new Promise<void>((resolve) =>
+        clock.requestAnimationFrame(() =>
+          clock.requestAnimationFrame(() => resolve()),
+        ),
+      );
+      if (!current()) throw new Error("Inspector activation was superseded");
+      if (takeInspectorFocusFailure())
+        throw new Error(
+          "Synthetic preview focus failure. Reopen the agent to try again.",
+        );
       await focusWorldNode(node, store, agentSession, current);
+    } catch (cause) {
+      if (current()) showFocusError(conversation, cause);
+      throw cause;
     } finally {
-      if (current()) {
-        const next = inspectorConversationsRef.current.map((candidate) =>
-          sameFocusTarget(candidate, conversation)
+      // Supersession cancels runtime authority, not this window's cleanup.
+      // A retry in the same window owns its own pending state, even after render.
+      if (focusRequestsRef.current.get(windowId) === requestId) {
+        focusRequestsRef.current.delete(windowId);
+        const previous = inspectorConversationsRef.current;
+        const next = previous.map((candidate) =>
+          sameFocusTarget(candidate, conversation) && candidate.focusPending
             ? {
                 ...candidate,
                 focusPending: false,
@@ -97,8 +108,10 @@ export function createInspectorOpening({
               }
             : candidate,
         );
-        inspectorConversationsRef.current = next;
-        onInspectorConversationsChange(next);
+        if (next.some((candidate, index) => candidate !== previous[index])) {
+          inspectorConversationsRef.current = next;
+          onInspectorConversationsChange(next);
+        }
       }
     }
   };
@@ -211,7 +224,6 @@ export function createInspectorOpening({
       return true;
     } catch (cause) {
       if (intentRequestRef.current === requestId) {
-        showFocusError(conversation, cause);
         setIntentError(cause instanceof Error ? cause.message : String(cause));
       }
       throw cause;
@@ -224,5 +236,5 @@ export function createInspectorOpening({
     }
   };
 
-  return { focusPresentedInspector, showFocusError, focusFloatingInspector };
+  return { focusPresentedInspector, focusFloatingInspector };
 }

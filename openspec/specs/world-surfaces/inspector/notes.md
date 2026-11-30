@@ -11,36 +11,28 @@
 
 Windows paint from the published observation before the existing qualified runtime focus chain. Errors appear inside the originating window; a closed window or superseded selection cannot receive a delayed result. For testing only, open `?inspectorFocusFailure=1` and then an agent: the parameter is removed immediately and that activation shows a synthetic focus failure. Reopening retries normally.
 
+Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane.
+
 A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store.
 
 **Code:**
 
-- `web/src/components/WorktreeLifecycleDialog.tsx`
-- `web/src/components/WorktreeLifecycleDialog.test.ts`
-- `server/src/workspace/files.ts`
-- `server/src/workspace/files.test.ts`
+- `web/src/components/WorktreeLifecycleDialog.tsx`, `web/src/components/WorktreeLifecycleDialog.test.ts`
+- `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`
 - `web/src/world/inspectorOpening.ts` — admits native focus only after paint and keeps delayed failures with the presentation intent.
 - `web/src/world/InspectorPaneSelector.tsx` — qualified membership shared by both runtime projections.
 - `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`
-- `web/src/components/InspectorLoadingShell.tsx`
-- `web/src/world/inspectorFocusTrial.ts`
+- `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`
 - `web/src/world/useWorldInspectorWindows.ts`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
-- `web/src/sourceFileLinks.ts`
-- `web/src/components/InspectorSourceFiles.tsx`
-- `web/src/components/RangerSourceFiles.tsx`
+- `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
-- `web/src/components/inspectorCheckout.ts`
-- `web/src/components/AssistantPanel.tsx`
-- `web/src/components/FilePreviewContent.tsx`
-- `web/src/components/filePreviewDetails.tsx`
+- `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`
 - `web/src/world/worldInspectorSelection.ts`
-- `web/src/terminalFileLinks.ts`
-- `web/src/terminalLinkProvider.ts`
-- `web/src/components/TerminalView.tsx`
-- `web/src/components/TerminalFileLinkMenu.tsx`
+- `web/src/terminalFileLinks.ts`, `web/src/terminalLinkProvider.ts`
+- `web/src/components/TerminalView.tsx`, `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
 - `web/src/testing/SourceLinksFixture.tsx`
 - `server/src/agent/worktree.ts`
@@ -50,15 +42,12 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 
 - `web/src/world/InspectorInstantOpen.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
+- `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 
-- `web/src/world/WorldInspectorWorktree.test.ts`
-- `web/src/world/WorldInspectorChatWorktree.test.ts`
-- `web/src/chatFocus.test.ts`
-- `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`
-- `server/src/herdr-core/source-links.browser.test.ts`
-- `server/src/agent/worktree.test.ts`
+- `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
+- `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`, `server/src/agent/worktree.test.ts`
 
 **Pitfalls:**
 

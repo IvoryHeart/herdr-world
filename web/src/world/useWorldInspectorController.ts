@@ -88,6 +88,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
   const intentRequestRef = creationIntentRevision;
   const creationProgress = useCreationProgress();
   const inspectorFocusIntentRef = useRef(0);
+  const focusRequestsRef = useRef(new Map<string, number>());
   const contextRailRef = useRef<HTMLElement | null>(null);
   const [floatingInspectorPortals, setFloatingInspectorPortals] = useState<
     Record<string, HTMLDivElement | null>
@@ -176,10 +177,11 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     setIntentOpening,
   );
 
-  const { focusPresentedInspector, showFocusError, focusFloatingInspector } =
+  const { focusPresentedInspector, focusFloatingInspector } =
     createInspectorOpening({
       intentRequestRef,
       inspectorConversationsRef,
+      focusRequestsRef,
       onInspectorConversationsChange,
       setIntentError,
       setIntentOpening,
@@ -292,7 +294,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           );
       } catch (cause) {
         if (intentRequestRef.current === requestId) {
-          showFocusError(existing, cause);
           setIntentError(
             cause instanceof Error ? cause.message : String(cause),
           );
@@ -342,7 +343,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         );
     } catch (cause) {
       if (intentRequestRef.current === requestId) {
-        showFocusError(conversation, cause);
         setIntentError(cause instanceof Error ? cause.message : String(cause));
       }
       return false;
@@ -832,10 +832,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         requestId,
         signal,
       );
-    } catch (cause) {
-      if (intentRequestRef.current === requestId)
-        showFocusError(conversation, cause);
-      throw cause;
     } finally {
       if (!focusAdmitted) chatFocusIntent?.cancel();
       unbindAbort();

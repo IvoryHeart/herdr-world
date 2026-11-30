@@ -10,3 +10,8 @@
 - [x] 2.1 Focused desktop/phone browser regressions and after measurement.
 - [x] 2.2 Update Help, affected pictures and capability notes.
 - [x] 2.3 Run focused checks, quick typecheck and strict OpenSpec validation.
+
+## 3. Review repair
+
+- [x] 3.1 Reproduce and fix pending-focus cleanup on supersession and abort, protecting newer same-window activations and the focused-list retirement fence.
+- [x] 3.2 Verify both supersession boundaries and sibling-focus failures with the shared controller at desktop and phone widths; update notes and rerun scoped checks.

@@ -52,6 +52,28 @@ const pane: Pane = {
   agent_status: "idle",
   revision: 1,
 };
+const sibling: Pane = {
+  ...pane,
+  pane_id: "sibling",
+  terminal_id: "sibling-terminal",
+  agent_name: "Sibling",
+};
+const otherTab: Tab = { ...tab, tab_id: "other", label: "Other", number: 2 };
+const otherPane: Pane = {
+  ...pane,
+  pane_id: "other",
+  tab_id: "other",
+  terminal_id: "other-terminal",
+  agent_name: "Other",
+};
+let tabs = [tab];
+let panes = [pane];
+let heldFocus:
+  | {
+      started: ReturnType<typeof Promise.withResolvers<void>>;
+      release: ReturnType<typeof Promise.withResolvers<void>>;
+    }
+  | undefined;
 const owner = {
   id: "fixture",
   label: "Fixture",
@@ -76,7 +98,10 @@ const calls: { method: string; start: number; end: number; server: number }[] =
 let clickAt = 0,
   queueEnd = 0;
 let failFocus = false;
-const rpc = async (method: string): Promise<any> => {
+const rpc = async (
+  method: string,
+  params?: Record<string, unknown>,
+): Promise<any> => {
   if (
     ["pane.get", "agent_session.get", "workspace.focus", "tab.focus"].includes(
       method,
@@ -88,7 +113,15 @@ const rpc = async (method: string): Promise<any> => {
     calls.push({ method, start, end: performance.now(), server });
     if (failFocus) throw new Error("Synthetic runtime focus failure");
   }
-  if (method === "pane.get") return { pane };
+  if (method === "pane.get") {
+    if (heldFocus && params?.pane_id === "p") {
+      heldFocus.started.resolve();
+      await heldFocus.release.promise;
+    }
+    return {
+      pane: panes.find((candidate) => candidate.pane_id === params?.pane_id),
+    };
+  }
   if (method === "agent_session.get")
     return { session: { value: "fixture-session" } };
   if (method === "world.snapshot")
@@ -108,8 +141,8 @@ const rpc = async (method: string): Promise<any> => {
           actionable: true,
           snapshot: {
             workspaces: [workspace],
-            tabs: [tab],
-            panes: [pane],
+            tabs,
+            panes,
             agents: [],
             coverage,
           },
@@ -117,8 +150,8 @@ const rpc = async (method: string): Promise<any> => {
       ],
     };
   if (method === "workspace.list") return { workspaces: [workspace] };
-  if (method === "tab.list") return { tabs: [tab] };
-  if (method === "pane.list") return { panes: [pane] };
+  if (method === "tab.list") return { tabs };
+  if (method === "pane.list") return { panes };
   if (method === "world.watches.get") return { records: [] };
   if (method === "agent_conversation.latest")
     return {
@@ -169,7 +202,9 @@ host.style.cssText =
 document.body.append(host);
 let open: (() => Promise<boolean>) | undefined;
 let reset: (() => void) | undefined;
-let openFloating: (() => Promise<void>) | undefined;
+let openFloating: ((paneId?: string) => Promise<void>) | undefined;
+let selectPane: ((paneId: string) => Promise<boolean>) | undefined;
+let presented: WorldInspectorConversation[] = [];
 function Fixture() {
   const [conversations, change] = useState<WorldInspectorConversation[]>([]);
   const controller = useWorldInspectorController({
@@ -192,6 +227,7 @@ function Fixture() {
     onPresentedWorldChange: noop,
   });
   useLayoutEffect(() => {
+    presented = conversations;
     const leaf = controller.aggregateWorld.leaves[0];
     open = leaf
       ? () =>
@@ -205,14 +241,25 @@ function Fixture() {
           )
       : undefined;
     openFloating = leaf
-      ? () =>
+      ? (paneId = "p") =>
           controller.openTerminalById(
-            leaf.id,
+            controller.aggregateWorld.leaves.find(
+              (candidate) => candidate.pane.pane_id === paneId,
+            )!.id,
             undefined,
             controller.aggregateWorld,
             "terminal",
           )
       : undefined;
+    selectPane = (paneId) =>
+      controller.applySelection(
+        controller.aggregateWorld.leaves.find(
+          (candidate) => candidate.pane.pane_id === paneId,
+        )!.id,
+        "terminal",
+        true,
+        controller.aggregateWorld,
+      );
     reset = () => change([]);
   });
   return (
@@ -318,6 +365,82 @@ try {
     await opening;
     if (calls.length !== before)
       failures.push("Closed window dispatched delayed runtime focus");
+
+    // Real controller admission and focused-list retirement, at both viewports.
+    tabs = [tab, otherTab];
+    panes = [pane, sibling, otherPane];
+    await worldRuntimeStore.refresh();
+    flushSync(() =>
+      __storeTesting.replaceState({ ...store.get(), tabs, panes }),
+    );
+    for (const phase of ["before paint", "during focus"]) {
+      flushSync(() => reset!());
+      heldFocus = {
+        started: Promise.withResolvers<void>(),
+        release: Promise.withResolvers<void>(),
+      };
+      let first!: Promise<void>;
+      flushSync(() => {
+        first = openFloating!("p").catch(() => {});
+      });
+      if (phase === "during focus") await heldFocus.started.promise;
+      let second!: Promise<void>;
+      flushSync(() => {
+        second = openFloating!("other");
+      });
+      if (presented.length !== 2)
+        throw new Error(`Both windows must be admitted ${phase}`);
+      heldFocus.release.resolve();
+      await Promise.all([first, second]);
+      heldFocus = undefined;
+      await observeCondition(
+        () => presented.length === 2 && presented.every((c) => !c.focusPending),
+        `Superseded focus settled ${phase}`,
+      );
+      if (presented.some((c) => c.focusError))
+        throw new Error("Supersession reported an unrelated focus error");
+      // Keep the aggregate projection: only a newer, qualified focused list
+      // proves that A's native tab closed. B must remain open.
+      flushSync(() =>
+        __storeTesting.replaceState({
+          ...store.get(),
+          tabs: [otherTab],
+          panes: [otherPane],
+          lastTopologyObservationStartedAt: performance.now(),
+        }),
+      );
+      await observeCondition(
+        () =>
+          presented.length === 1 &&
+          presented[0]?.paneId === "other" &&
+          document.querySelectorAll(".workspace-inspector").length === 1,
+        `Closed superseded tab retired ${phase}`,
+      );
+      flushSync(() =>
+        __storeTesting.replaceState({ ...store.get(), tabs, panes }),
+      );
+    }
+
+    // Both existing-window entry paths must report a sibling's failure in
+    // the newly admitted pane, rather than matching the previous selection.
+    for (const path of ["floating", "selection"]) {
+      flushSync(() => reset!());
+      await openFloating!("p");
+      await observeCondition(
+        () => presented[0]?.paneId === "p" && !presented[0]?.focusPending,
+      );
+      failFocus = true;
+      if (path === "floating") await openFloating!("sibling").catch(() => {});
+      else await selectPane!("sibling");
+      await observeCondition(
+        () =>
+          presented[0]?.paneId === "sibling" &&
+          !!document.querySelector('.workspace-inspector [role="alert"]'),
+        `Sibling ${path} failure shown inside window`,
+      );
+      failFocus = false;
+    }
+    flushSync(() => reset!());
     await runInspectorChatAcceptance((ok, message) => {
       if (!ok) failures.push(message);
     });

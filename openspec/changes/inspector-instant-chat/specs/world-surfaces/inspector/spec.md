@@ -14,6 +14,12 @@ World SHALL paint an admitted agent window from its published observation withou
 - **WHEN** focus fails after presentation
 - **THEN** the originating window shows the failure; closing it, selecting another pane or retiring its generation prevents a late result from changing another window
 
+#### Scenario: Another window supersedes pending focus
+
+- **WHEN** window A is presented and activating window B supersedes A before paint or during native focus
+- **THEN** A's activation clears its pending state on exit, and a later qualified focused-list observation can retire A when its tab closes; B remains unchanged
+- **AND** if a newer activation targets A's own window, the earlier activation SHALL NOT clear the newer activation's pending state or publish its failure into it
+
 ### Requirement: Discoverable pane selection for every runtime
 
 Every Inspector tab with multiple observed panes or terminals SHALL show a labelled pane selector on desktop and phone. It SHALL use the published qualified tab membership, including core terminals placed together in one tab. Missing split geometry SHALL NOT hide the selector or invent runtime geometry; observed TUI geometry MAY enhance it.
