@@ -64,11 +64,12 @@ describe("reviewed whole-bundle budget", () => {
       );
   });
 
-  test("reports the exact raise and requests a separate owner-approved data PR", () => {
+  test("reports the exact raise and permits an explained budget change in this PR", () => {
     const request = budgetRaiseRequest({ bytes: 105, files: 12 }, policy);
     expect(request).toContain("bytes: 100 -> 105 (+5)");
     expect(request).toContain("files: 10 -> 12 (+2)");
-    expect(request).toContain("separate owner-approved PR");
+    expect(request).toContain("in this PR");
+    expect(request).not.toContain("separate owner-approved");
     expect(request).toContain("scripts/web-asset-budget.json");
     expect(request).toContain("history");
     expect(

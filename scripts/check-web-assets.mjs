@@ -29,7 +29,7 @@ export const BUNDLE_BUDGET = parseBundleBudget(
 );
 
 export const BUDGET_REQUEST =
-  "Request a separate owner-approved PR changing only scripts/web-asset-budget.json, with bytes/files and a short history reason. Feature PRs must not edit the budget or scripts/check-web-assets.mjs.";
+  "Update scripts/web-asset-budget.json in this PR with a history line giving the measured bytes/files and the reason for growth. Keep the other asset limits unchanged.";
 
 /** Exact minimum policy change; equality passes and reductions need no raise. */
 export function budgetRaiseRequest(size, budget = BUNDLE_BUDGET) {

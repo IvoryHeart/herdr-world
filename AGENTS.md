@@ -54,7 +54,7 @@ Example: a room's name is owned by the Herdr TUI (or by `core_topology` for a he
 - Feature PRs do not regenerate Help pictures unless adding or changing a help entry; capture only those entries with `HELP_PICTURES_IDS="<id>" bun run help:pictures`. Stale fingerprints warn; the broken automatic refresh bot is removed; capture changed entries explicitly.
 - Never commit generated `web/dist/`, `server/public/`, binaries, `.pages-dist/` or `dist/`.
 - Use `fix:` or `feat:` PR titles for release notes (squash merge preserves the title). Release-please owns `CHANGELOG.md` and release version updates; no change fragments.
-- Feature PRs never edit `scripts/web-asset-budget.json` or `scripts/check-web-assets.mjs` to accommodate bundle growth. Request a separate owner-approved budget-data PR with the exact raise printed by Web asset headroom and a short reason history; main's status and workflow summary show remaining headroom. Lowering the budget is free; other asset limits stay unchanged.
+- A PR that grows the web bundle may raise `scripts/web-asset-budget.json` in the same PR. Add a history line with the measured bytes/files and the reason. Web asset headroom reports the PR's bytes/file delta and whether it edits the budget, plus main's remaining headroom. Keep other asset limits unchanged.
 - Non-documentation PRs require plain `Spec impact:` and `Verification impact:` lines naming changed specs/OpenSpec changes and evidence/owners/checks, or `none — <reason>`; `check:pr-body` enforces presence and diff consistency, and reviewers assess the decision.
 - Update current docs with significant product, API, configuration, installation or workflow changes:
   - Capability `notes.md`: controls, menu paths, shortcuts, edge cases and source ownership.

@@ -8,19 +8,27 @@
 - Installers, updates, releases, contributor delivery and the public documentation site.
 - Server feature wiring and presence composition: [contributor guide](../../../docs/development.md#verification).
 
-For #1496, the 2026-11-29 acceptance decision allows hosted CI below seven
-minutes and waives World's local 120-second target. Unit/web targets remain
-60/90 seconds. Complete mixed delivery requires green `check:delivery` with every
-gate intact and each lane's elapsed time reported, without an aggregate delivery-time
-target for this PR. Local model-result reuse for unchanged model inputs belongs
-to #1494; modelled changes still require the full gate, and existing code limits
-stay unchanged. The shared eight-worker unit
-default and explicit overrides remain authoritative; a higher automatic
-allocation still needs native-pressure and complete mixed-delivery acceptance.
-See [CI check commands](../../../docs/ci-pipelines.md#check-commands) for evidence
-requirements. All tests, assertions, checks and deadlines remain binding.
+For ordinary build/fix rounds, every harness runs affected tests,
+`typecheck:quick`, `check:changed` and the formatting/privacy pre-push hook; PR CI
+owns full acceptance. Full local delivery is reserved for an owner request or a
+check CI cannot run. Fixes repeat full timing evidence only when fixing timing;
+explicitly mandated broader measurements run once at the end. Historical #1496
+measurement evidence remains in that active change. See
+[CI guardrails](../../../docs/ci-pipelines.md#test-file-budgets-and-production-timers)
+for the 20s/60s file budgets, owner-approved ceiling changes, JUnit refresh and
+shrinking production timer counts, and
+[daily CI wall time](../../../docs/ci-pipelines.md#daily-ci-wall-time) for the
+advisory 50-run report. Bundle-growing PRs may include a reasoned asset-budget
+history update; headroom summaries expose exact bytes/file deltas and budget edits.
 
 **Code:**
+
+- `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
+
+- `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement)
+- `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles and one managed tracking issue)
+- `scripts/check-clock-ports.ts`, `scripts/check-clock-ports.test.ts`, `scripts/clock-ports-allowlist.json` (existing production timer guard and shrinking exact counts)
+- `scripts/web-asset-headroom.ts`, `scripts/web-asset-headroom.test.ts`, `scripts/check-web-assets.mjs`, `scripts/check-web-assets.test.js` (reviewable same-PR budget edits and growth summaries)
 
 - `web/src/testing/nativeTouch.ts`, `web/src/testing/nativeTouch.test.ts` (native touch delivery fence before fixture time advances)
 
