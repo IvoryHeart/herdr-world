@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { frameRenderSurface, demandRenderSurface } from "./townRenderSurface";
+import type { ClockTarget } from "./testClock";
 import {
   createTownRaster,
   createTownRenderSurface,
@@ -179,4 +180,44 @@ test("demanded pictures coalesce before native presentation and disposal cancels
   expect(present).toBeUndefined();
   expect(frames.size).toBe(0);
   expect(drawn).toEqual([2]);
+});
+
+test("scene-only waits retain a raster for an explicit frame or capture wait", async () => {
+  const { installTestClock } = await import("./testClock");
+  let present: (() => void) | undefined;
+  const surface = demandRenderSurface((run) => {
+    present = run;
+    return () => {
+      present = undefined;
+    };
+  });
+  const target = {} as ClockTarget;
+  const clock = installTestClock(
+    target,
+    { now: () => 0 },
+    {
+      beforePresent: () => present?.(),
+    },
+  );
+  const drawn: number[] = [];
+  let frames = 0;
+  const step = () => {
+    frames++;
+    surface.draw(() => drawn.push(frames));
+    target.requestAnimationFrame(step);
+  };
+  target.requestAnimationFrame(step);
+  await clock.frame();
+  expect(drawn).toEqual([2]);
+  await clock.until(() => frames >= 18, "scene did not advance", 1_000, {
+    render: false,
+  });
+  expect(frames).toBe(18);
+  expect(drawn).toEqual([2]);
+  await clock.frame();
+  expect(drawn).toEqual([2, 20]);
+  await clock.until(() => drawn.length === 3, "capture received no raster");
+  expect(drawn).toEqual([2, 20, 28]);
+  surface.destroy();
+  expect(present).toBeUndefined();
 });

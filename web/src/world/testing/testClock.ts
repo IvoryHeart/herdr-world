@@ -37,8 +37,13 @@ export type TestClock = {
   frame(): Promise<void>;
   /** Flush a pending raster before native layout/presentation, if installed. */
   present?: () => void;
-  /** Advance until `done()` holds, or fail after `limit` ms of test time. */
-  until(done: () => boolean, message: string, limit?: number): Promise<void>;
+  /** Advance until `done()` holds; scene/DOM waits can leave raster work pending. */
+  until(
+    done: () => boolean,
+    message: string,
+    limit?: number,
+    options?: { render?: boolean },
+  ): Promise<void>;
   /** The page's real timers, for the fixture's own reporting. */
   real: {
     setTimeout: typeof setTimeout;
@@ -337,7 +342,7 @@ export function installTestClock(
       while (settled < end) await progress();
       completed?.();
     },
-    async until(done, message, limit = 10_000) {
+    async until(done, message, limit = 10_000, { render = true } = {}) {
       const completed = (
         globalThis as unknown as { __herdrTestWait?: () => () => void }
       ).__herdrTestWait?.();
@@ -352,7 +357,7 @@ export function installTestClock(
         // each 16 ms test step to a real frame made fake deadlines real waits.
         // Task/microtask ordering still holds within every logical frame.
         if (!running && ++steps % 8 === 0) {
-          beforePresent?.();
+          if (render) beforePresent?.();
           if (
             typeof window !== "undefined" &&
             target === window &&
@@ -363,7 +368,7 @@ export function installTestClock(
             );
         }
       }
-      beforePresent?.();
+      if (render) beforePresent?.();
       completed?.();
     },
     real: {

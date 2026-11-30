@@ -178,6 +178,8 @@ sandbox through the host's installed Chrome AppArmor profile when needed.
 Manual-clock Town fixtures step the real scene and camera on injected frames.
 Their raster port submits the latest state once per native frame and acknowledges
 only the actual draw; scene budgets and gap diagnostics still run every step.
+Scene/DOM-only waits use `clock.until(done, message, limit, { render: false })`: native layout frames still run, while raster work stays pending until
+an explicit `clock.frame()` or a capture wait. The default wait presents pixels.
 Production submits every requested raster immediately. Behaviour fixtures explicitly
 install `testing/installLightTownRenderer.ts`: the real scene, layout, camera,
 actors, semantic controls and World actions run behind `TownRendererHandle`, with

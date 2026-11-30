@@ -126,6 +126,9 @@ async function waitFor(
     condition,
     typeof message === "string" ? message : message(),
     20_000,
+    // These checks observe the real scene/DOM, not pixels. Keep native layout
+    // events, but request a raster only at an explicit frame or capture wait.
+    { render: false },
   );
 }
 
