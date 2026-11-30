@@ -67,7 +67,9 @@ test("absolute and relative links stay inside the selected worktree", () => {
   expect(
     sourceFileWithinWorktree(root, { path: root + "/src/main.ts", line: 12 }),
   ).toEqual({ path: "src/main.ts", line: 12 });
-  expect(sourceFileWithinWorktree(root, { path: "./src/../main.ts" })).toEqual({
+  expect(
+    sourceFileWithinWorktree(root, { path: "./src/../main.ts" }, root),
+  ).toEqual({
     path: "main.ts",
   });
   for (const path of [
@@ -79,11 +81,46 @@ test("absolute and relative links stay inside the selected worktree", () => {
     "C:\\project\\demo\\main.ts",
     "~/demo/main.ts",
   ])
-    expect(sourceFileWithinWorktree(root, { path })).toBeNull();
+    expect(sourceFileWithinWorktree(root, { path }, root)).toBeNull();
   expect(
     sourceFileWithinWorktree("C:\\project\\demo", {
       path: "C:\\project\\demo\\src\\main.ts",
       line: 2,
     }),
   ).toEqual({ path: "src/main.ts", line: 2 });
+});
+
+test("relative references use the message folder, preserving parent paths and locations", () => {
+  const root = "/project/topic";
+  expect(
+    sourceFileWithinWorktree(
+      root,
+      { path: "main.ts", line: 12 },
+      `${root}/src`,
+    ),
+  ).toEqual({ path: "src/main.ts", line: 12 });
+  expect(
+    sourceFileWithinWorktree(
+      root,
+      { path: "../README.md", fragment: "setup" },
+      `${root}/src`,
+    ),
+  ).toEqual({ path: "README.md", fragment: "setup" });
+  expect(sourceFileWithinWorktree(root, { path: "main.ts" })).toBeNull();
+  expect(
+    sourceFileWithinWorktree(root, { path: "main.ts" }, "/project/start"),
+  ).toBeNull();
+  expect(
+    sourceFileWithinWorktree(root, { path: "../../escape.ts" }, `${root}/src`),
+  ).toBeNull();
+  expect(
+    sourceFileWithinWorktree(root, { path: "/project/topic/README.md" }),
+  ).toEqual({ path: "README.md" });
+  expect(
+    sourceFileWithinWorktree(
+      "C:/project/topic",
+      { path: "..\\README.md", line: 2 },
+      "C:\\project\\topic\\src",
+    ),
+  ).toEqual({ path: "README.md", line: 2 });
 });

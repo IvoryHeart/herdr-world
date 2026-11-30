@@ -66,7 +66,8 @@ const message = {
   id: "m1",
   role: "assistant",
   kind: "message",
-  text: "[Open source](/project/demo/src/main.ts:12) and [guide](https://example.test/guide). Also `/project/demo/src/main.ts:7`. [Outside](/project/other/main.ts:3).",
+  cwd: "/project/demo/src",
+  text: "[Open source](main.ts:12) and [guide](https://example.test/guide). Also `/project/demo/src/main.ts:7`. [Outside](/project/other/main.ts:3).",
   sent_at: "2026-01-01T00:00:00Z",
 };
 const reads: Record<string, unknown>[] = [];

@@ -25,12 +25,19 @@
 - `web/src/attachmentUploads.ts`
 - `web/src/components/InspectorChat.tsx`
 - `web/src/components/TerminalComposer.tsx`
+- `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
+- `server/src/agent/session-history.ts`, `server/src/agent/session-messages.ts` (paged and full messages)
+- `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx` (qualified navigation)
+- `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
+- `web/src/testing/MessageFoldersFixture.tsx` (synthetic preview)
 - `server/src/agent/conversation.ts`
 - `server/src/agent/pending-prompt.ts`
 - `server/src/herdr-core/recipient.ts`
 
 **Tests:**
 
+- `server/src/agent/session-message-folders.test.ts`
+- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `web/src/sourceFileInspector.test.ts`
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`
@@ -38,6 +45,7 @@
 
 **Pitfalls:**
 
+- Relative source links use the message's native folder, not the current pane or selected root; absent evidence is unavailable. Try `?messageFoldersFixture=1` for synthetic history.
 - A reported session alone does not make startup Chat readable or authorize Send.
 - Prompt recognition needs complete native and transcript witnesses, not quoted prose.
 - Folder trust uses its pre-session process witness; do not fabricate a session fingerprint.

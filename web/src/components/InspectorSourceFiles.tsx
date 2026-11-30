@@ -61,7 +61,7 @@ export function InspectorSourceFiles({
       if (current.current === binding) current.current = null;
     };
   }, [binding]);
-  const navigate = (href: string) => {
+  const navigate = (href: string, cwd?: string) => {
     const parsed = parseSourceFileLink(href);
     const target = worktree?.target;
     if (!client.isCurrent() || current.current !== binding) {
@@ -92,10 +92,12 @@ export function InspectorSourceFiles({
     }
     const link =
       parsed &&
-      sourceFileWithinWorktree(worktree.selected.canonicalRoot, parsed);
+      sourceFileWithinWorktree(worktree.selected.canonicalRoot, parsed, cwd);
     if (!link) {
       setNotice(
-        "This source link is outside the selected worktree or has an unsupported location. Choose its worktree and try again.",
+        !cwd && parsed && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path)
+          ? "This source link is unavailable because the transcript does not record the message's working folder. Use an absolute file link."
+          : "This source link is outside the selected worktree or has an unsupported location. Choose its worktree and try again.",
       );
       return;
     }

@@ -4,7 +4,7 @@ import { relativePathWithinCheckout } from "./workspaceResource";
 export type SourceFileLink = { path: string; line?: number; fragment?: string };
 
 export const SourceFileLinkContext = createContext<
-  ((href: string) => void) | null
+  ((href: string, cwd?: string) => void) | null
 >(null);
 
 /** Undefined is a web/fragment link; null is an invalid local reference. */
@@ -63,12 +63,23 @@ export function parseSourceFileLink(
 export function sourceFileWithinWorktree(
   root: string,
   link: SourceFileLink,
+  cwd?: string,
 ): SourceFileLink | null {
   const windows = /^[a-z]:[\\/]/i.test(root);
   if (!windows && link.path.includes("\\")) return null;
   const path = windows ? link.path.replace(/\\/g, "/") : link.path;
   const absolute = /^(?:\/|[a-z]:\/)/i.test(path);
-  const relative = absolute ? relativePathWithinCheckout(root, path) : path;
+  const folder = cwd ? relativePathWithinCheckout(root, cwd) : undefined;
+  if (
+    !absolute &&
+    (folder === undefined || path.startsWith("~") || /^[a-z]:/i.test(path))
+  )
+    return null;
+  const relative = absolute
+    ? relativePathWithinCheckout(root, path)
+    : folder
+      ? `${folder}/${path}`
+      : path;
   if (
     relative === undefined ||
     relative.startsWith("~") ||

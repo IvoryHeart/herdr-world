@@ -119,6 +119,8 @@ test("Chat source links navigate through the admitted Inspector binding", async 
   let opens = 0,
     chooses = 0;
   const previewRequestRef = { current: 0 };
+  let messageCwd: string | undefined = "/project/demo";
+  let surface: import("react").ReactNode = null;
   let navigate: ((href: string) => void) | null = null;
   function Probe() {
     navigate = useContext(SourceFileLinkContext);
@@ -148,10 +150,11 @@ test("Chat source links navigate through the admitted Inspector binding", async 
               chooses++;
             },
           },
-          children: [
+          children: surface ?? [
             h(Probe, { key: "probe" }),
             h(MarkdownPreview, {
               key: "markdown",
+              sourceCwd: messageCwd,
               text: "[source](/project/demo/src/main.ts:12) [relative](src/other.ts#L2) [outside](/project/other/main.ts:8) [web](https://example.test/guide) [bare](main.ts:9) [drive](C:/project/demo/main.ts:9) [unsafe](javascript:alert(1)) [remote](file://other.example.test/project/demo/main.ts)\n\n`/project/demo/src/inline.ts:3`\n\n/project/demo/src/plain.ts:4\n\n`main.ts:12` and README.md, root.ts:9 and `/project/demo/src/a b.ts:12`. [escaped](src/C%23.ts#L12). [custom](schema.custom#L4). HTTP/1.1 and 3.12/3.13 stay prose. e.g. i.e. example.com Node.js Next.js v2.x stay prose too. `process.env` and `client.generation`.\n\n`bun test web/src/sourceFileLinks.test.ts`\n\n`bun run test web/src/foo.test.ts`\n\n`rg -n foo web/src/a.ts`\n\n`src/a.ts:12 src/b.ts:24`\n\n`web/src/my file.ts:3`\n\n`web/src/my.test file.ts:3`\n\n`./my file.ts:3`\n\n`src/a.ts src/b.ts`\n\n`src/a.ts:12, src/b.ts:24`\n\n`src/a.ts main.ts:24`\n\n`web/src/a.ts, web/src/b.ts`\n\n`web/src/a.ts:3, web/src/b.ts:9`\n\n`src/a.ts:12,src/b.ts:24`\n\n`src/a.ts,src/b.ts`\n\n`src/a.ts:12; src/b.ts:24`\n\n`src/a.ts and main.ts:24`\n\n`./node_modules/.bin/tsc main.ts`\n\n`./.venv/bin/python main.py`\n\n`/usr/bin/tsc main.ts`\n\n`./scripts/check.sh main.ts`\n\n`./bin/tsc main.ts`\n\n`/opt/toolchain/bin/tsc main.ts`\n\n`/opt/homebrew/bin/node main.ts`\n\n`~/.local/bin/tool main.ts`\n\n`~/.cargo/bin/tool src/main.rs`\n\n`./bin/dev main.ts`\n\n`bin/dev main.ts`\n\n`./sbin/tool main.ts`\n\n`./.venv/Scripts/python.exe main.py`\n\n`bin/source/my file.ts:3`\n\n[bin filename](<bin/my file.ts:3>)\n\n[src comma](<src/my, file.ts:3>)\n\n`src/my file.ts:3, src/b.ts:9`\n\n`bun test src/a.ts:12,src/b.ts:24`\n\n`src/my, file.ts:3`\n\n`/project/demo/src/a,b.ts:3`\n\n[ambiguous comma](<src/my.ts, file.ts:3>)\n\n```\n/project/demo/do-not-link.ts:5\n```",
             }),
           ],
@@ -189,6 +192,92 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       line: 2,
       entry: { path: "src/other.ts" },
     });
+    messageCwd = "/project/demo/older";
+    await render();
+    await click("bare");
+    expect(selection).toMatchObject({
+      entry: { path: "older/main.ts" },
+      line: 9,
+    });
+    messageCwd = "/project/another-worktree";
+    await render();
+    const beforeUnresolved = calls.length;
+    await click("bare");
+    expect(calls.length).toBe(beforeUnresolved);
+    expect(node.querySelector("[role=alert]")?.textContent).toContain(
+      "outside the selected worktree",
+    );
+    messageCwd = undefined;
+    await render();
+    await click("bare");
+    expect(calls.length).toBe(beforeUnresolved);
+    expect(node.querySelector("[role=alert]")?.textContent).toContain(
+      "does not record",
+    );
+    messageCwd = "/project/demo";
+    await render();
+    const { ChatBubble } = await import("./components/HistoryChatBubbles");
+    const { AgentMessageContent } = await import(
+      "./components/AgentMessageContent"
+    );
+    const { AgentLatestMessage } = await import("./world/AgentHoverCard");
+    const entry = {
+      id: "historical",
+      role: "assistant" as const,
+      kind: "message" as const,
+      text: "[Historical source](main.ts:9)",
+      sent_at: "2026-01-01T00:00:00Z",
+      cwd: "/project/demo/older",
+    };
+    const speech = { supported: false, state: null, toggle() {} };
+    const bubbleProps = {
+      entry,
+      sequence: 1,
+      highlighted: false,
+      speech,
+      onOpen() {},
+    };
+    const conversation = {
+      conversation_version: 1 as const,
+      pane_id: "pane",
+      agent: "codex",
+      agent_status: "idle",
+      session_binding: "reported" as const,
+      session_fingerprint: "session",
+      session_label: "Synthetic",
+      status: "ok" as const,
+      unavailable: null,
+      latest: entry,
+    };
+    // Desk/Board Chat, expanded history, and the common Town/Board peek body
+    // must all forward exactly the same historical folder to navigation.
+    for (const content of [
+      h(ChatBubble, bubbleProps),
+      h(AgentMessageContent, { message: entry, onClose() {} }),
+      h(AgentLatestMessage, { conversation }),
+    ]) {
+      surface = content;
+      await render();
+      await click("Historical source");
+      expect(selection).toMatchObject({
+        entry: { path: "older/main.ts" },
+        line: 9,
+      });
+    }
+    surface = h(ChatBubble, bubbleProps);
+    await render();
+    surface = h(ChatBubble, {
+      ...bubbleProps,
+      entry: { ...entry, cwd: "/project/demo/revised" },
+    });
+    await render();
+    await click("Historical source");
+    expect(selection).toMatchObject({
+      entry: { path: "revised/main.ts" },
+      line: 9,
+    });
+    surface = null;
+    await render();
     await click("/project/demo/src/inline.ts:3");
     expect(selection).toMatchObject({
       line: 3,

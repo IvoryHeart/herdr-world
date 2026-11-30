@@ -25,6 +25,8 @@ export type AgentMessageHistoryEntry = {
   role: "user" | "assistant";
   text: string;
   sent_at: string;
+  /** Native transcript folder for this message; absent when unknown. */
+  cwd?: string;
 };
 
 export type TokenUsage = {

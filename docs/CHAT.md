@@ -382,7 +382,13 @@ that root; stat metadata cannot redirect the read to a different transcript.
   (including spaces) and Markdown file links can include a
   line (`src/example.ts:12` or `src/example.ts#L12`); Markdown heading links
   such as `docs/guide.md#setup` open that section. Relative references start
-  at the selected agent worktree. Files and Changes keep their shared binding
+  at the working folder recorded with that message in the harness transcript
+  (Codex turn context, Claude per-record cwd, Pi/OMP session cwd or Muse workspace
+  metadata). Older pages keep the same evidence after later folder changes.
+  Kimi, Grok and Antigravity records without native folder evidence leave it
+  unknown: relative links explain that the message's working folder is unavailable;
+  use an absolute reference. World never substitutes the current pane folder.
+  Files and Changes keep their shared binding
   to that host, runtime and worktree. A missing or stale binding, or a path
   outside the selected worktree, shows an unavailable notice with **Choose a
   worktree**. Choose the intended worktree and click the reference again;
