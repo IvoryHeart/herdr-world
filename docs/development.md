@@ -518,6 +518,11 @@ for the baseline (`main`, rather than `origin/main`). The `default` suite choice
 keeps the existing HostsFilter.creation, BoardView and
 useSpacesTabWindowArrangement.browser comparisons; each can also be selected
 individually. Keep suite labels slash-free for artifact names.
+Select `diagnostics_suite=BoardView.followups` for the independent follow-ups
+journey, including `390x844px (followups-1)`; `BoardView` selects layout only.
+Each revision installs and selects its own checksum-verified Chrome pin before
+wrapping it with the candidate's diagnostics adapter. Its version is retained in
+that revision's `tests.log`; the runner image's Chrome is never substituted.
 
 The preload guards Bun and Node process calls, fetch, WebSocket and socket
 connections. Shell children also receive guarded service, SSH and download
@@ -778,9 +783,14 @@ optional lifecycle jobs compare HostsFilter creation, Board and Spaces
 arrangement on the baseline and dispatched revision, alternating which runs
 first on each runner. Both checkouts install their own pinned dependencies, and
 both revisions run even if the first fails. Each browser records Chrome stderr,
-document readiness, load events, JavaScript exceptions, failed requests and exit
+document URL/readiness at attachment, navigation and DOM/load events, JavaScript
+exceptions, browser error logs, failed requests and exit
 signals in `browser-lifecycle-*` artifacts. These diagnostic runs use one file
 worker and one case at a time with each revision's assertions and deadline boundaries.
+Page records carry their CDP session and target IDs. Network records include the
+request ID, and failed loads retain the request URL even when another isolated
+page uses the same request ID. Document snapshots include Board progress when
+available; startup evidence does not depend on its initialization.
 
 ```bash
 gh workflow run ci.yml --ref agent/example-change \

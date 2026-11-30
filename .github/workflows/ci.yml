@@ -28,7 +28,7 @@ on:
             diagnostics_suite:
                 description: Browser suite to compare (default keeps today's three suites)
                 type: choice
-                options: [default, HostsFilter.creation, BoardView, useSpacesTabWindowArrangement.browser, TownCanvas]
+                options: [default, HostsFilter.creation, BoardView, BoardView.followups, useSpacesTabWindowArrangement.browser, TownCanvas]
                 default: default
             diagnostics_mode:
                 description: Capture lifecycle events or only Chrome stderr
@@ -81,12 +81,9 @@ jobs:
                   DIAGNOSTIC_ORDER: ${{ matrix.order }}
                   HERDR_BROWSER_DIAGNOSTICS_MODE: ${{ inputs.diagnostics_mode }}
               run: |
-                  export HERDR_DIAGNOSTIC_CHROME="$(command -v google-chrome)"
-                  export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts"
                   export DIAGNOSTIC_ROOT="$RUNNER_TEMP/browser-diagnostics"
                   mkdir -p "$DIAGNOSTIC_ROOT"
                   {
-                    "$HERDR_DIAGNOSTIC_CHROME" --version
                     bun --version
                     getconf _NPROCESSORS_ONLN
                     df -h /dev/shm
@@ -102,7 +99,16 @@ jobs:
                     export HERDR_BROWSER_DIAGNOSTICS_DIR="$DIAGNOSTIC_ROOT/$revision"
                     export HERDR_WORLD_TEST_PHASES="$HERDR_BROWSER_DIAGNOSTICS_DIR/phases.jsonl"
                     mkdir -p "$HERDR_BROWSER_DIAGNOSTICS_DIR"
-                    if (cd "$directory" && bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
+                    if (
+                      cd "$directory" &&
+                      unset CHROME_BIN &&
+                      bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome" &&
+                      HERDR_DIAGNOSTIC_CHROME="$(bun -e 'import { localTestChrome } from "./scripts/test-chrome"; console.log(await localTestChrome())')" &&
+                      export HERDR_DIAGNOSTIC_CHROME &&
+                      export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts" &&
+                      "$CHROME_BIN" --version &&
+                      bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1
+                    ) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
                       revision_result=0
                     else
                       revision_result=$?

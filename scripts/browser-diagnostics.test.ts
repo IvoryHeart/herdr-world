@@ -182,6 +182,205 @@ test("browser diagnostics require explicit configuration", async () => {
   );
 });
 
+test("lifecycle evidence identifies pre-fixture document and request failures across isolated pages", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "diagnostic-startup-"));
+  const exit = Promise.withResolvers<number>();
+  const connected = Promise.withResolvers<void>();
+  const commands: { id: number; method: string; sessionId?: string }[] = [];
+  const socket = {
+    send: (message: string) => commands.push(JSON.parse(message)),
+    close: () => {},
+    onopen: null,
+    onmessage: null,
+    onerror: null,
+    onclose: null,
+  } as Pick<
+    WebSocket,
+    "send" | "close" | "onopen" | "onmessage" | "onerror" | "onclose"
+  >;
+  const emit = (message: object) =>
+    socket.onmessage?.call(
+      socket as WebSocket,
+      new MessageEvent("message", { data: JSON.stringify(message) }),
+    );
+  const result = runBrowserDiagnostics(
+    { executable: "synthetic", directory, args: [] },
+    {
+      spawn: () =>
+        fakeChrome(
+          exit.promise,
+          "DevTools listening on ws://fixture.example.test/\n",
+        ),
+      writeStderr: () => {},
+      connect: () => {
+        connected.resolve();
+        return socket;
+      },
+    },
+  );
+  try {
+    await connected.promise;
+    socket.onopen?.call(socket as WebSocket, new Event("open"));
+    for (const sessionId of ["page-a", "page-b"]) {
+      emit({
+        method: "Target.attachedToTarget",
+        params: {
+          sessionId,
+          targetInfo: {
+            targetId: sessionId + "-target",
+            type: "page",
+            url: "about:blank",
+          },
+        },
+      });
+      emit({
+        method: "Page.frameNavigated",
+        sessionId,
+        params: {
+          frame: {
+            id: "main",
+            url: `http://fixture.example.test/${sessionId}`,
+          },
+        },
+      });
+      emit({
+        method: "Network.requestWillBeSent",
+        sessionId,
+        params: {
+          requestId: "same-id",
+          type: "Script",
+          request: {
+            url: `http://fixture.example.test/${sessionId}.js`,
+            method: "GET",
+          },
+        },
+      });
+    }
+    emit({
+      method: "Network.loadingFailed",
+      sessionId: "page-a",
+      params: {
+        requestId: "same-id",
+        type: "Script",
+        errorText: "net::ERR_CONNECTION_RESET",
+      },
+    });
+    emit({
+      method: "Network.responseReceived",
+      sessionId: "page-b",
+      params: {
+        requestId: "same-id",
+        type: "Script",
+        response: {
+          url: "http://fixture.example.test/page-b.js",
+          status: 503,
+          mimeType: "text/plain",
+        },
+      },
+    });
+    emit({
+      method: "Runtime.exceptionThrown",
+      sessionId: "page-b",
+      params: {
+        exceptionDetails: {
+          text: "Uncaught SyntaxError",
+          url: "http://fixture.example.test/page-b.js",
+        },
+      },
+    });
+    emit({
+      method: "Log.entryAdded",
+      sessionId: "page-a",
+      params: {
+        entry: { level: "error", text: "Failed to load module script" },
+      },
+    });
+    emit({
+      method: "Page.lifecycleEvent",
+      sessionId: "page-a",
+      params: { name: "DOMContentLoaded" },
+    });
+    const evaluations = commands.filter(
+      (command) => command.method === "Runtime.evaluate",
+    );
+    for (const command of evaluations)
+      emit({
+        id: command.id,
+        sessionId: command.sessionId,
+        result: {
+          result: {
+            value: JSON.stringify({
+              url: `http://fixture.example.test/${command.sessionId}`,
+              readyState: "interactive",
+              visibility: "visible",
+            }),
+          },
+        },
+      });
+    exit.resolve(0);
+    expect(await result).toBe(0);
+    const [file] = await readdir(directory);
+    const events = (await readFile(join(directory, file!), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(
+      events.find((event) => event.event === "Network.loadingFailed").data,
+    ).toMatchObject({
+      sessionId: "page-a",
+      targetId: "page-a-target",
+      requestId: "same-id",
+      url: "http://fixture.example.test/page-a.js",
+      errorText: "net::ERR_CONNECTION_RESET",
+    });
+    expect(
+      events.find((event) => event.event === "response").data,
+    ).toMatchObject({
+      sessionId: "page-b",
+      targetId: "page-b-target",
+      requestId: "same-id",
+      status: 503,
+    });
+    expect(
+      events.find((event) => event.event === "page-exception").data,
+    ).toMatchObject({
+      sessionId: "page-b",
+      targetId: "page-b-target",
+      exceptionDetails: { text: "Uncaught SyntaxError" },
+    });
+    expect(
+      events.find((event) => event.event === "page-log").data,
+    ).toMatchObject({ sessionId: "page-a", entry: { level: "error" } });
+    for (const sessionId of ["page-a", "page-b"]) {
+      const states = events.filter(
+        (event) =>
+          event.event === "document-state" &&
+          event.data.sessionId === sessionId,
+      );
+      expect(states.map((event) => event.data.reason)).toContain("navigation");
+      expect(
+        states.some((event) =>
+          event.data.result.result.value.includes('"readyState":"interactive"'),
+        ),
+      ).toBe(true);
+    }
+    expect(
+      events.filter(
+        (event) =>
+          event.event === "document-state" &&
+          event.data.reason === "DOMContentLoaded",
+      ),
+    ).toHaveLength(1);
+    expect(
+      commands.filter((command) => command.method === "Log.enable"),
+    ).toHaveLength(2);
+  } finally {
+    exit.resolve(0);
+    await result;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("diagnostic completion releases observer callbacks before its log can be removed", async () => {
   const directory = await mkdtemp(join(tmpdir(), "diagnostic-observer-"));
   const socket = {

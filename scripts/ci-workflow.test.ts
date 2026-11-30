@@ -628,6 +628,7 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
     "default",
     "HostsFilter.creation",
     "BoardView",
+    "BoardView.followups",
     "useSpacesTabWindowArrangement.browser",
     "TownCanvas",
   ]);
@@ -684,6 +685,111 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
       ?.if,
   ).toBe("always()");
   expect(workflow.jobs.delivery.needs).not.toContain("browser-diagnostics");
+});
+
+test("browser comparisons select each revision's pinned Chrome and preserve evidence after failure", async () => {
+  const comparison = workflow.jobs["browser-diagnostics"].steps.find(
+    (step) => step.name === "Compare revisions on the same runner",
+  )!;
+  const root = mkdtempSync(join(tmpdir(), "diagnostic-pins-"));
+  const candidate = join(root, "candidate");
+  const baseline = join(candidate, ".agents/worktrees/browser-baseline");
+  const bin = join(root, "bin");
+  const writeExecutable = (path: string, source: string) => {
+    writeFileSync(path, `#!${process.execPath}\n${source}`, { mode: 0o755 });
+  };
+  try {
+    for (const directory of [
+      candidate,
+      baseline,
+      bin,
+      join(candidate, "scripts"),
+    ])
+      mkdirSync(directory, { recursive: true });
+    writeExecutable(
+      join(bin, "bun"),
+      `
+const args = process.argv.slice(2);
+const { appendFileSync } = await import("node:fs");
+const { join } = await import("node:path");
+if (args[0] === "scripts/test-chrome.ts") {
+  if (process.env.CHROME_BIN) throw new Error("inherited Chrome overrides the revision pin");
+  appendFileSync(process.env.PIN_INSTALLS, process.cwd() + "\\n");
+} else if (args[0] === "-e" && args[1].includes("localTestChrome")) {
+  console.log(join(process.cwd(), "pinned-chrome"));
+} else if (args[0] === "run" && args[1] === "test") {
+  if (process.env.HERDR_DIAGNOSTIC_CHROME !== join(process.cwd(), "pinned-chrome"))
+    throw new Error("diagnostics did not use this revision's pinned Chrome");
+  if (process.env.CHROME_BIN !== join(process.env.GITHUB_WORKSPACE, "scripts/browser-diagnostics.ts"))
+    throw new Error("diagnostic observer missing");
+  console.log("selected " + args[2]);
+  process.exit(process.cwd().endsWith("browser-baseline") ? 7 : 0);
+}
+`,
+    );
+    // The runner's moving Chrome must never be selected, even when present.
+    writeExecutable(
+      join(bin, "google-chrome"),
+      'console.log("Google Chrome 999");',
+    );
+    writeExecutable(join(bin, "git"), 'console.log("synthetic-revision");');
+    writeExecutable(
+      join(candidate, "scripts/browser-diagnostics.ts"),
+      `
+console.log(process.env.HERDR_DIAGNOSTIC_CHROME);
+`,
+    );
+    for (const order of ["baseline-first", "candidate-first"]) {
+      const evidence = join(root, order);
+      mkdirSync(evidence);
+      const installs = join(evidence, "installs.txt");
+      const child = Bun.spawn(["bash", "-e", "-c", comparison.run!], {
+        cwd: candidate,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          CHROME_BIN: join(bin, "google-chrome"),
+          GITHUB_WORKSPACE: candidate,
+          RUNNER_TEMP: evidence,
+          GITHUB_STEP_SUMMARY: join(evidence, "summary.md"),
+          DIAGNOSTIC_SUITE: "BoardView.followups",
+          DIAGNOSTIC_ORDER: order,
+          PIN_INSTALLS: installs,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(stderr).toBe("");
+      expect(code).toBe(1);
+      expect(stdout).toContain(
+        "selected web/src/world/BoardView.followups.test.ts",
+      );
+      expect(readFileSync(installs, "utf8").trim().split("\n")).toEqual(
+        order === "baseline-first"
+          ? [baseline, candidate]
+          : [candidate, baseline],
+      );
+      for (const [revision, directory, status] of [
+        ["baseline", baseline, "7"],
+        ["candidate", candidate, "0"],
+      ]) {
+        const output = join(evidence, "browser-diagnostics", revision);
+        expect(readFileSync(join(output, "exit-code.txt"), "utf8").trim()).toBe(
+          status,
+        );
+        expect(readFileSync(join(output, "tests.log"), "utf8")).toContain(
+          join(directory, "pinned-chrome"),
+        );
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("CI exposes the protected delivery gate and runs the complete repository check", () => {
