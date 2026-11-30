@@ -91,9 +91,17 @@ export type WorldAgentEntry = {
   /** The runtime's own name, when it still differs from the stored one. */
   runtime_name?: string | null;
   conversation: {
-    state: "known" | "unknown" | "conflict";
+    /**
+     * `empty`: a verified source names it but the harness saved no turn yet;
+     * `unknown` carries its reason (world-agent-identity 2.3).
+     */
+    state: "known" | "empty" | "unknown" | "conflict";
     /** `<harness>/<conversation ID>`. */
     item: string | null;
+    /** Who named the live agent's conversation: the runtime's report or `process`. */
+    source?: string;
+    /** Why World cannot tell the conversation. */
+    reason?: string;
   };
   seat: {
     connection_id: string;

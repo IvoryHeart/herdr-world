@@ -163,8 +163,7 @@ async function compose(
   let worldIde: IdeService | null = null;
   function publishConnectionsChanged() {
     if (stopping) return;
-    // A reconnect or change detaches IDEs attached under the old one (they
-    // run on), and reattaches to those whose connection is back.
+    // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
       JSON.stringify({
@@ -459,6 +458,7 @@ async function compose(
     observedConnections,
     publication: () => publication,
     log: (message) => logger.warn(message),
+    clock,
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,

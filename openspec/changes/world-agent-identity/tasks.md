@@ -18,16 +18,41 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
 
 ## 2. Conversation reader
 
-- [ ] 2.1 Codex reader: list the thread lock a process holds (local `/proc` fds;
+- [x] 2.1 Codex reader: list the thread lock a process holds (local `/proc` fds;
   over SSH, the same read), drop sub-agent threads, and classify the result as
   empty or known. Its home comes from the lock path.
-- [ ] 2.2 Herdr TUI foreground process via `herdr pane process-info`. Reuse the
+  Delivered: `process-transcript.ts` lists held `thread-writer-locks/<id>.lock`
+  files beside open rollouts; the host reads each rollout's first line and sends
+  only a sub-agent verdict (`"thread_source":"subagent"`), never the header. One
+  main thread is the conversation, by rollout path or, with only its lock, by ID
+  (empty), with its home from the lock path; several main threads are unknown.
+  macOS `lsof` gives no verdict, so a process with sub-agents stays unknown there.
+- [x] 2.2 Herdr TUI foreground process via `herdr pane process-info`. Reuse the
   Claude record reader and the start-time fence on both runtimes.
-- [ ] 2.3 Conversation claim with state, source and reason, under per-field claims.
+  Delivered: `process-conversations.ts` reads `pane.process_info` on the agent's
+  own TUI connection and generation, takes the one foreground process of the
+  agent's harness, and reuses `processSession` (Claude `sessions/<pid>.json`,
+  then the writable files) as herdr-core already does; every read is fenced by
+  the process start time on the agent's host, local or over SSH.
+- [x] 2.3 Conversation claim with state, source and reason, under per-field claims.
   Re-read on runtime change, and otherwise at most every 5 s per process.
+  Delivered: the process's own record comes before Herdr's report, which
+  stands when the process names nothing: a known or empty process claim
+  becomes the listing's session report with source `process` and goes through
+  the agent store like any other. A terminal is read again when its listing changes
+  (agent, status or report) and otherwise at most every 5 s on World's clock; a
+  read from a replaced generation is dropped, and a read that names something
+  new re-observes the last listing. Each published agent's `conversation` has
+  `state` (`known`, `empty`, `unknown`, `conflict`), `source` or `reason`. The
+  cross-view test reads one TUI agent's process, shows another's reason, writes
+  nothing and checks the cadence.
 - [ ] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
+  Pending: needs logged-in harnesses in scratch homes and a Mac. Read-only
+  evidence so far: codex-cli 0.172.0 (rollouts written by 0.170.0) holds one
+  lock and one rollout per thread, sub-agents included, with `thread_source` in
+  the first kilobyte of each rollout; recorded in `process-transcript.ts`.
 
 ## 3. Agent store
 
@@ -110,6 +135,10 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `apartment_residents`. Residents whose session is in an agent's history count as
   copied; pre-agent residents stay and keep displaying, so the table retires only
   if none is pending.
+  Pending: waits for task 2 to record every session. 2.1–2.3 cover a running
+  Claude or Codex process on the Herdr TUI and herdr-core; 2.4's checks are
+  still open, and a resident's summary, last report, links and look have no
+  agent field yet, so Apartments keeps `apartment_residents` until then.
 
 ## 8. One record in every view
 

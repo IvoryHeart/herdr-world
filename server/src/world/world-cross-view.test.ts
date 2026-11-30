@@ -12,9 +12,7 @@ import type { CliContext } from "../cli/command";
 import { createGuiSettingsStore } from "../config/gui-settings";
 import { createAgentsPort, type AgentsPort } from "../storage/agent-store";
 import { openWorldWriter } from "../storage/world-writer";
-import { createAgentRecords } from "./agent-records";
-import { createAgentCopies } from "./agent-copies";
-import { createPlaceRecords } from "./place-records";
+import { composeAgentRecords } from "../service/world-agents";
 import { readPlaces } from "../storage/place-store";
 import { Database } from "bun:sqlite";
 import { composeWorldPublication } from "../service/world-commands";
@@ -178,6 +176,11 @@ type Fixture = {
   statuses?: Record<string, string>;
   /** Spawn stamps: by connection, the child room's desk names its parent room's. */
   spawnedBy?: Record<string, Record<string, string>>;
+  /**
+   * The Claude session record each Herdr TUI's foreground process holds
+   * (`sessions/<pid>.json`), for agents Herdr reports no conversation for.
+   */
+  processes?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -266,9 +269,12 @@ function service(
     names,
     statuses,
     spawnedBy,
+    processes,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
+  /** The status word each runtime reports now. */
+  const statusNow: Record<string, string> = { ...statuses };
   /** Connections that answer, with their runtime generation. */
   const live = new Map([...catalogue, ...core].map(({ id }) => [id, 1]));
   /** Connections whose pane listing repeats a terminal. */
@@ -276,6 +282,8 @@ function service(
   /** Tab labels a `tab.rename` set, by `connection/tab`; the runtime calls it took. */
   const labels = new Map<string, string>();
   const writes: string[] = [];
+  /** Each `pane.process_info` read, and the claim reads still running. */
+  const processReads: string[] = [];
   /**
    * Where a move took each room's own desk (one pane each), by
    * `connection/home workspace`, as Herdr reports it after `pane.move`.
@@ -401,6 +409,16 @@ function service(
                     label: labels.get(`${id}/${tab_id}`) ?? "desk",
                   })),
               };
+            if (method === "pane.process_info") {
+              processReads.push(`${id} ${String(params?.pane_id)}`);
+              return {
+                process_info: {
+                  foreground_processes: processes?.[id]
+                    ? [{ pid: 4242, name: "claude" }]
+                    : [{ pid: 4241, name: "zsh" }],
+                },
+              };
+            }
             if (method === "pane.list") {
               const panes = desks().map(
                 ({ home, workspace_id, tab_id, pane_id }) => ({
@@ -422,7 +440,7 @@ function service(
                         },
                       }
                     : {}),
-                  agent_status: statuses?.[id] ?? "idle",
+                  agent_status: statusNow[id] ?? "idle",
                   ...(names?.[id]?.paneAgentName
                     ? { agent_name: names[id].paneAgentName }
                     : {}),
@@ -468,33 +486,42 @@ function service(
       },
     };
   };
-  const records = createAgentRecords({
-    port: () => agents,
-    adapter: (id) =>
-      core.some((each) => each.id === id) ? "herdr-core" : "herdr",
-    isCurrent: (id, generation) => live.get(id) === generation,
-    publish: () => {
-      world.publishWorld();
-      void copies.agentsChanged();
+  // The service's agent records, with World's places (world-agent-identity
+  // 7.2), each agent's own Board values (7.3) and the conversation a TUI
+  // agent's process names (2.2–2.3).
+  const records = composeAgentRecords({
+    storage: { agents, board: () => board },
+    // A Herdr TUI's lease, with the agent's process records on its host.
+    connectionManager: {
+      has: (id: string) => catalogue.some((each) => each.id === id),
+      readyRuntimeLease(id: string) {
+        const found = lease(id);
+        return (
+          found && {
+            ...found,
+            runtime: {
+              ...found.runtime,
+              agentSessionFiles: {
+                findClaudeSessionForProcess: async (pid: number) =>
+                  pid === 4242 ? (processes?.[id] ?? null) : null,
+                findAgentSessionForProcess: async () => null,
+              } as never,
+            },
+          }
+        );
+      },
     },
+    observedConnections: {
+      readyRuntimeLease: (id: string) => {
+        const generation = live.get(id);
+        return generation === undefined
+          ? null
+          : { generation, isCurrent: () => live.get(id) === generation };
+      },
+    },
+    publication: () => world,
     log: () => {},
-    renamed: (change) => world.runtimeRenamed(change),
-  });
-  // Each agent's own Board values on its record (world-agent-identity 7.3).
-  const copies = createAgentCopies({
-    port: () => agents,
-    isCurrent: (id, generation) => live.get(id) === generation,
-    board: () => board.get(),
-    log: () => {},
-  });
-  // World's places beside its agents (world-agent-identity 7.2).
-  const places = createPlaceRecords({
-    port: () => agents,
-    adapter: (id) =>
-      core.some((each) => each.id === id) ? "herdr-core" : "herdr",
-    isCurrent: (id, generation) => live.get(id) === generation,
-    layout: () => board.get().layout,
-    log: () => {},
+    clock: { now: () => now },
   });
   const snapshots = new WorldSnapshotService(
     {
@@ -533,8 +560,6 @@ function service(
         (readonly Record<string, unknown>[])?,
       ]
     ) => {
-      void places.observeComplete(args[0], args[1], args[2], args[4]);
-      void copies.observeComplete(args[0], args[1], args[2], args[4]);
       records.observeComplete(args[0], args[1], args[2], args[4]);
     },
   );
@@ -631,6 +656,19 @@ function service(
     },
     /** Every runtime write World made, in order. */
     writes,
+    /** Every process read World made, in order. */
+    processReads,
+    /** The process reads World started have landed. */
+    processesRead: () => records.processesRead(),
+    /** World's clock moves on. */
+    advance(ms: number) {
+      now += ms;
+    },
+    /** The runtime reports a new status for a connection's agents. */
+    status(id: string, status: string) {
+      statusNow[id] = status;
+      snapshots.invalidate(id);
+    },
     /** Someone renames a tab in Herdr itself; Herdr's event invalidates. */
     renameInHerdr(id: string, tabId: string, label: string) {
       labels.set(`${id}/${tabId}`, label);
@@ -2650,6 +2688,90 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
     ]).toEqual([view, published]);
     expect([view, seen]).toEqual([view, desk]);
   }
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
+// Conversations (world-agent-identity 2.1–2.3): Herdr reports no
+// conversation for a TUI agent, so World reads the agent's own process; the
+// conversation it names, or World's reason for not knowing, is published once
+// under the revision every browser and the CLI read. Reading writes nothing,
+// and a terminal is read again only when it changed or 5 s passed.
+test("conversations: World reads a TUI agent's own process, and every reply and `ls` show its conversation with its source or reason", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const session = "019a0000-0000-7000-8000-0000000000c1";
+  const world = service(
+    { ...twoMachines, processes: { tui: session } },
+    store.port,
+  );
+  type Reply = {
+    agents?: {
+      seat: { connection_id: string } | null;
+      conversation: Record<string, unknown>;
+    }[];
+  };
+  const conversations = async () =>
+    Object.fromEntries(
+      (((await world.reply()) as Reply).agents ?? []).map((agent) => [
+        agent.seat!.connection_id,
+        agent.conversation,
+      ]),
+    );
+  // The first listing admits each agent and starts one read per TUI agent.
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  const seen = await conversations();
+  expect(seen).toEqual({
+    tui: { state: "known", item: `claude/${session}`, source: "process" },
+    box: { state: "unknown", item: null, reason: "no claude process in front" },
+    // herdr-core reads its own process records (agent-sessions.ts).
+    core: {
+      state: "unknown",
+      item: null,
+      reason: "the runtime names no conversation",
+    },
+  });
+  // Another browser and a reload read the same published conversations.
+  expect(await conversations()).toEqual(seen);
+  // `herdr-world ls` shows the same conversation for each agent pane.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    connections: {
+      connection_id: string;
+      workspaces: { tabs: { panes: { conversation?: unknown }[] }[] }[];
+    }[];
+  };
+  expect(
+    Object.fromEntries(
+      listed.connections.map((connection) => [
+        connection.connection_id,
+        connection.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+      ]),
+    ),
+  ).toEqual(seen);
+  expect([...world.processReads].sort()).toEqual(["box w1:p1", "tui w1:p1"]);
+  // Unchanged within 5 s: no second read.
+  await world.reply();
+  expect(world.processReads).toHaveLength(2);
+  // A status change reads that runtime's agent again.
+  world.status("tui", "working");
+  await world.reply();
+  await world.processesRead();
+  expect(world.processReads.slice(2)).toEqual(["tui w1:p1"]);
+  // 5 s later the next listings read every agent again, unchanged or not.
+  world.advance(5_000);
+  world.status("tui", "working");
+  world.status("box", "idle");
+  await world.reply();
+  await world.processesRead();
+  expect([...world.processReads.slice(3)].sort()).toEqual([
+    "box w1:p1",
+    "tui w1:p1",
+  ]);
+  await store.settled();
+  expect(await conversations()).toEqual(seen);
+  // Reading a process never writes to a runtime.
   expect(world.writes).toEqual([]);
   store.close();
 });
