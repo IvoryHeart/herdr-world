@@ -631,7 +631,10 @@ uses the newest available attempt per shard. Failed-job reruns retain earlier
 attempts for shards that passed and did not rerun; older artifacts of rerun shards
 are discarded in full. It checks changed files against these **current**
 measurements, so stale or missing committed observations cannot hide a newly
-slow test. File suite times include
+slow test. A scoped, non-tooling selection that names no unit, web or World test
+file runs no tests and has no JUnit; it checks against the committed observations
+and writes that table unchanged. Every other selection without JUnit fails. File
+suite times include
 setup. Disjoint browser batches sum across shards; retries use the slower sample
 for that invocation and stability passes use the slower complete pass. Existing
 120-second parent-owned file deadlines remain independent and unchanged. Town

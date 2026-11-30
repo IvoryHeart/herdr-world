@@ -8,7 +8,9 @@ import {
   parseBudgets,
   parseTimings,
   reportTimings,
+  selectionRunsTests,
   timingProblems,
+  type CiSelection,
 } from "./test-file-budgets";
 
 const POLICY = "scripts/test-file-budgets.json";
@@ -75,6 +77,7 @@ if (import.meta.main) {
   const committed = parseTimings(readFileSync(TIMINGS, "utf8"));
   const directories = values("--reports");
   let times = committed.files;
+  let current = false;
   if (directories.length) {
     const reports = new Map<string, string>();
     for (const directory of directories) {
@@ -86,12 +89,12 @@ if (import.meta.main) {
         reports.set(path, readFileSync(path, "utf8"));
       }
     }
-    times = reportTimings(reports);
-    const selection = JSON.parse(process.env.HERDR_CI_SELECTION || "null") as {
-      unit: string[];
-      web: string[];
-      world: string[];
-    } | null;
+    const selection = JSON.parse(
+      process.env.HERDR_CI_SELECTION || "null",
+    ) as CiSelection | null;
+    // A selection that ran no tests has no JUnit; it keeps the committed table.
+    current = reports.size > 0 || selectionRunsTests(selection);
+    if (current) times = reportTimings(reports);
     if (selection) {
       const selected = new Set([
         ...selection.unit,
@@ -108,7 +111,9 @@ if (import.meta.main) {
       const table = parseTimings(
         JSON.stringify({
           version: 1,
-          sourceRuns: [...new Set([...committed.sourceRuns, run])],
+          sourceRuns: [
+            ...new Set([...committed.sourceRuns, ...(current ? [run] : [])]),
+          ],
           files: Object.fromEntries(
             Object.entries({ ...committed.files, ...times }).sort(([a], [b]) =>
               a.localeCompare(b),
@@ -133,6 +138,6 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else
     console.info(
-      `test-file budgets: ${changed.length} changed paths checked; ${directories.length ? "current CI JUnit" : "committed CI timings"}; unit ${policy.lanes.unit.milliseconds} ms, browser ${policy.lanes.browser.milliseconds} ms`,
+      `test-file budgets: ${changed.length} changed paths checked; ${current ? "current CI JUnit" : "committed CI timings"}; unit ${policy.lanes.unit.milliseconds} ms, browser ${policy.lanes.browser.milliseconds} ms`,
     );
 }

@@ -86,6 +86,28 @@ export function parseTimings(text: string): Timings {
   return value;
 }
 
+export type CiSelection = {
+  full?: boolean;
+  tooling?: boolean;
+  unit: string[];
+  web: string[];
+  world: string[];
+};
+
+/**
+ * A scoped, non-tooling selection naming no unit, web or World test files runs
+ * no tests, so it produces no JUnit. Anything else, or an unknown selection,
+ * must bring current evidence.
+ */
+export function selectionRunsTests(selection: CiSelection | null): boolean {
+  return (
+    !selection ||
+    selection.full !== false ||
+    selection.tooling !== false ||
+    selection.unit.length + selection.web.length + selection.world.length > 0
+  );
+}
+
 /** @internal Newest attempt per shard, sum disjoint batches, max retries/stability passes. */
 export function reportTimings(
   reports: Map<string, string>,
