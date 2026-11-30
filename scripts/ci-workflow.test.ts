@@ -687,12 +687,12 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
   expect(workflow.jobs.delivery.needs).not.toContain("browser-diagnostics");
 });
 
-test("browser comparisons select each revision's pinned Chrome and preserve evidence after failure", async () => {
+test("browser comparisons use the CI installer selection and preserve evidence after failure", async () => {
   const comparison = workflow.jobs["browser-diagnostics"].steps.find(
     (step) => step.name === "Compare revisions on the same runner",
   )!;
   const root = mkdtempSync(join(tmpdir(), "diagnostic-pins-"));
-  const candidate = join(root, "candidate");
+  const candidate = join(root, "candidate with spaces");
   const baseline = join(candidate, ".agents/worktrees/browser-baseline");
   const bin = join(root, "bin");
   const writeExecutable = (path: string, source: string) => {
@@ -715,11 +715,13 @@ const { join } = await import("node:path");
 if (args[0] === "scripts/test-chrome.ts") {
   if (process.env.CHROME_BIN) throw new Error("inherited Chrome overrides the revision pin");
   appendFileSync(process.env.PIN_INSTALLS, process.cwd() + "\\n");
+  appendFileSync(process.env.GITHUB_ENV, "CHROME_BIN=" + join(process.cwd(), "pinned-chrome") + "\\n");
 } else if (args[0] === "-e" && args[1].includes("localTestChrome")) {
-  console.log(join(process.cwd(), "pinned-chrome"));
+  // A local profile or XDG cache must not replace CI's profiled executable.
+  console.log(join(process.cwd(), "local-profile-chrome"));
 } else if (args[0] === "run" && args[1] === "test") {
   if (process.env.HERDR_DIAGNOSTIC_CHROME !== join(process.cwd(), "pinned-chrome"))
-    throw new Error("diagnostics did not use this revision's pinned Chrome");
+    throw new Error("diagnostics did not use the CI installer-selected Chrome");
   if (process.env.CHROME_BIN !== join(process.env.GITHUB_WORKSPACE, "scripts/browser-diagnostics.ts"))
     throw new Error("diagnostic observer missing");
   console.log("selected " + args[2]);
@@ -752,6 +754,7 @@ console.log(process.env.HERDR_DIAGNOSTIC_CHROME);
           GITHUB_WORKSPACE: candidate,
           RUNNER_TEMP: evidence,
           GITHUB_STEP_SUMMARY: join(evidence, "summary.md"),
+          GITHUB_ENV: join(evidence, "github.env"),
           DIAGNOSTIC_SUITE: "BoardView.followups",
           DIAGNOSTIC_ORDER: order,
           PIN_INSTALLS: installs,
@@ -774,6 +777,7 @@ console.log(process.env.HERDR_DIAGNOSTIC_CHROME);
           ? [baseline, candidate]
           : [candidate, baseline],
       );
+      expect(existsSync(join(evidence, "github.env"))).toBe(false);
       for (const [revision, directory, status] of [
         ["baseline", baseline, "7"],
         ["candidate", candidate, "0"],
@@ -784,6 +788,9 @@ console.log(process.env.HERDR_DIAGNOSTIC_CHROME);
         );
         expect(readFileSync(join(output, "tests.log"), "utf8")).toContain(
           join(directory, "pinned-chrome"),
+        );
+        expect(readFileSync(join(output, "chrome.env"), "utf8")).toBe(
+          `CHROME_BIN=${join(directory, "pinned-chrome")}\n`,
         );
       }
     }

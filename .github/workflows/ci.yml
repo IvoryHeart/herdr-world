@@ -102,9 +102,11 @@ jobs:
                     if (
                       cd "$directory" &&
                       unset CHROME_BIN &&
-                      bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome" &&
-                      HERDR_DIAGNOSTIC_CHROME="$(bun -e 'import { localTestChrome } from "./scripts/test-chrome"; console.log(await localTestChrome())')" &&
-                      export HERDR_DIAGNOSTIC_CHROME &&
+                      : > "$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" &&
+                      GITHUB_ENV="$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome" &&
+                      IFS= read -r chrome_selection < "$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" &&
+                      export HERDR_DIAGNOSTIC_CHROME="${chrome_selection#CHROME_BIN=}" &&
+                      printf 'Chrome executable: %s\n' "$HERDR_DIAGNOSTIC_CHROME" &&
                       export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts" &&
                       "$CHROME_BIN" --version &&
                       bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1

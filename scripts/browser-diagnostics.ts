@@ -49,7 +49,7 @@ export async function runBrowserDiagnostics(
       output,
       `${JSON.stringify({ at: Date.now(), event, data })}\n`,
     );
-  record("launch", { args, mode });
+  record("launch", { executable, args, mode });
   const spawn =
     dependencies.spawn ??
     ((argv: string[]) =>

@@ -520,9 +520,13 @@ useSpacesTabWindowArrangement.browser comparisons; each can also be selected
 individually. Keep suite labels slash-free for artifact names.
 Select `diagnostics_suite=BoardView.followups` for the independent follow-ups
 journey, including `390x844px (followups-1)`; `BoardView` selects layout only.
-Each revision installs and selects its own checksum-verified Chrome pin before
-wrapping it with the candidate's diagnostics adapter. Its version is retained in
-that revision's `tests.log`; the runner image's Chrome is never substituted.
+Each revision installs its own checksum-verified Chrome pin and wraps the exact
+executable written by that installer in the candidate's diagnostics adapter.
+The installer loads CI's AppArmor profile for that executable; selecting again
+through the local helper could switch to a different cache or sandbox profile.
+Each revision retains the selection in `chrome.env`, the executable and version
+in `tests.log`, and the executable in lifecycle launch events. The runner image's
+Chrome is never substituted.
 
 The preload guards Bun and Node process calls, fetch, WebSocket and socket
 connections. Shell children also receive guarded service, SSH and download

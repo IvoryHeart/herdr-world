@@ -147,6 +147,10 @@ test("browser diagnostics preserve Chrome arguments and exit status while record
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
+    expect(events[0]).toMatchObject({
+      event: "launch",
+      data: { executable: "fake-chrome" },
+    });
     expect(events.map((event) => event.event)).toEqual(
       expect.arrayContaining([
         "launch",
