@@ -17,7 +17,7 @@ Manifest author metadata is retained here when provided.
 - `@earendil-works/chord@1.6.1` — Earendil Works
 - `@earendil-works/pi-agent-core@1.6.1` — Mario Zechner
 - `@earendil-works/pi-ai@1.6.1` — Mario Zechner
-- `@earendil-works/pi-codemode@1.1.0` — Earendil Works
+- `@earendil-works/pi-codemode@1.6.1` — Earendil Works
 - `@earendil-works/pi-coding-agent@1.6.1` — Mario Zechner
 - `@earendil-works/pi-durable@1.6.1` — Earendil Works
 - `@earendil-works/pi-mcp@1.6.1` — Earendil Works

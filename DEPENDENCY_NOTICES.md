@@ -65,7 +65,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | @earendil-works/chord | 1.6.1 | MIT |
 | @earendil-works/pi-agent-core | 1.6.1 | MIT |
 | @earendil-works/pi-ai | 1.6.1 | MIT |
-| @earendil-works/pi-codemode | 1.1.0 | MIT |
+| @earendil-works/pi-codemode | 1.6.1 | MIT |
 | @earendil-works/pi-coding-agent | 1.6.1 | MIT |
 | @earendil-works/pi-durable | 1.6.1 | MIT |
 | @earendil-works/pi-mcp | 1.6.1 | MIT |
