@@ -1026,6 +1026,43 @@ for (const conclusion of ["failure", "cancelled", "timed_out"]) {
   });
 }
 
+test("a run cancelled inside its scope checkout is bound by its Delivery checkout", async () => {
+  // Scope was cancelled inside actions/checkout before it logged the commit.
+  // Delivery checked out the run's same commit, so its tree still binds the run.
+  const jobs: Record<number, Array<Record<string, unknown>>> = {
+    6: [
+      treeScopeJob(6, "cancelled", ["skipped", "skipped"]),
+      { ...treeDeliveryJob(6, "skipped", "skipped"), conclusion: "failure" },
+    ],
+    5: [treeScopeJob(5), treeDeliveryJob(5, "skipped", "success")],
+  };
+  const evidence = (deliveryTree: string | undefined) =>
+    treeEvidence(
+      [finished(6, "cancelled"), finished(5)],
+      99,
+      tree,
+      "Delivery checks",
+      "Run full repository check",
+      async (id) => (jobs[id] ?? []) as never,
+      async (jobId) =>
+        jobId === 60 || (jobId === 61 && deliveryTree === undefined)
+          ? undefined
+          : {
+              checkoutSha: merge,
+              commitSha: merge,
+              parents: [base, head],
+              tree: jobId === 61 ? deliveryTree : tree,
+              validation:
+                jobId === 51 ? { mode: "scoped", selection } : undefined,
+            },
+      { requireFull: false, acceptScoped: true },
+    );
+  expect(await evidence(other)).toBe(5);
+  // A matching tree or two unreadable checkouts must still block older proof.
+  expect(await evidence(tree)).toBeUndefined();
+  expect(await evidence(undefined)).toBeUndefined();
+});
+
 test("main may reuse scoped passing evidence of the identical tree without requiring its old PR scope", async () => {
   const jobs = {
     5: [treeScopeJob(5), treeDeliveryJob(5, "skipped", "success")],

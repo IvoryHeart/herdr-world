@@ -153,8 +153,11 @@ fixture cleanup own those temporary executables.
 Main and PR opened/synchronize/reopened reuse first verify the complete unfiltered
 suffix from the newest available CI run through each candidate, including fresh
 full/scoped proof. A later failed same-tree dispatch on any branch refuses reuse.
-An unsuccessful run without a scope job or readable checkout tree also refuses
-reuse: absent scope or execution jobs cannot prove that no code ran. Only a
+When an unsuccessful run has no readable Validation scope checkout tree, the
+selector uses that run's Delivery checks checkout tree: both jobs check out
+`github.sha`. A different tree leaves older passing evidence usable; the same
+tree still refuses reuse. If neither checkout identifies a tree, reuse is also
+refused: absent scope or execution jobs cannot prove that no code ran. Only a
 verified description-only rejection or held-result job proves that exception.
 Main stays held; a PR runs fresh applicable validation. Candidates are considered
 newest first so an old unrelated recovery does not exhaust the history budget
