@@ -5,23 +5,24 @@ import {
   continuingAppearance,
 } from "../../../../shared/appearance";
 import { tabCardKey } from "../../../../shared/terminalColor";
-import type { BridgeRpcContext, RpcServices } from "../../rpc/context";
-import type { FeatureKernel } from "../contract";
+import type { RpcServices } from "../../rpc/context";
+import type { FeatureKernel, FeatureRpcHandler } from "../contract";
 import { worldRuntimeLease } from "../../world/runtime-lease";
 
-type Context = Omit<BridgeRpcContext, "services"> & {
-  services: Pick<
-    RpcServices,
-    "board" | "publishBoardChanged" | "publishWorldInvalidation" | "coreControl"
-  > & {
-    connectionManager: ReturnType<FeatureKernel["connections"]>;
-  };
+type Services = Pick<
+  RpcServices,
+  "board" | "publishBoardChanged" | "publishWorldInvalidation" | "coreControl"
+> & {
+  connectionManager: ReturnType<FeatureKernel["connections"]>;
 };
 
 /** Exact-runtime admission for World metadata and native names. */
-export async function handleAppearanceRpc(rpc: Context): Promise<void> {
+export async function handleAppearanceRpc(
+  rpc: Parameters<FeatureRpcHandler>[0],
+  services: Services,
+): Promise<void> {
   const { id, method, params, sendReply, sendError } = rpc;
-  const { board, publishBoardChanged, publishWorldInvalidation } = rpc.services;
+  const { board, publishBoardChanged, publishWorldInvalidation } = services;
   try {
     if (
       method !== "world.appearance.patch" &&
@@ -46,7 +47,7 @@ export async function handleAppearanceRpc(rpc: Context): Promise<void> {
     )
       throw new Error("invalid tab name");
     const resolved = worldRuntimeLease(
-      rpc.services,
+      services,
       target.connection_id,
       Number(generation),
     );

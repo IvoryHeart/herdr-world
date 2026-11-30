@@ -4,13 +4,16 @@
  * every light in town, which shows as the sky darkens. Light follows where
  * agents are, not where they are going: a desk throws its seated agent's
  * state colour (blue-white working, amber waiting, green done); a room is lit
- * while an agent sits at a desk there working or waiting on you, and dark
- * otherwise; the bar is lit while anyone is at it. An agent walking to its
- * desk lights it when it sits down, and its desk and room go dark as it
- * stands up to leave. Street lamps and the town center light the streets. A
- * reception with someone waiting on you pulses amber over its lobby by day
- * and by night; under calm or reduced motion the pulse holds as a steady
- * mark.
+ * while an agent sits at a desk there working or waiting on you, or while you
+ * have one of its agents open (its terminal or agent window is one of World's
+ * open windows: its desk then throws its state colour, or a warm light while
+ * it is idle), and dark otherwise; the bar is lit while anyone is at it. An
+ * agent walking to its desk lights it when it sits down, and its desk and
+ * room go dark as it stands up to leave; an agent you open lights them at
+ * once, before it walks in, until its window closes. Street lamps and the
+ * town center light the streets. A reception with someone waiting on you
+ * pulses amber over its lobby by day and by night; under calm or reduced
+ * motion the pulse holds as a steady mark.
  *
  * An agent with an open question for you waits on you whatever its runtime
  * status says: its reception pulses, as Town's reception and attention list
@@ -18,8 +21,9 @@
  * room is lit. A plain terminal (no agent to walk) asking a question throws
  * amber from its desk.
  *
- * `townLightPlan` decides what is lit from the town, its open questions and
- * where its agents are (`townPresence`); the Pixi side only draws it.
+ * `townLightPlan` decides what is lit from the town, its open questions, the
+ * open windows and where its agents are (`townPresence`); the Pixi side only
+ * draws it.
  */
 
 import {
@@ -44,15 +48,19 @@ import type { TownModel } from "./townModel";
 import { townCanvas } from "./townSprites";
 import { townBuildingOf } from "./townBuildings";
 
-/** A desk's light: its most urgent agent's state. */
-export type TownDeskLight = "blocked" | "working" | "done";
+/**
+ * A desk's light: its most urgent agent's state, or `open` for an agent you
+ * have open that has no state light of its own (idle, or no status report).
+ */
+export type TownDeskLight = "blocked" | "working" | "done" | "open";
 
+const WARM = 0xffe2b0;
 export const TOWN_STATE_LIGHT: Record<TownDeskLight, number> = {
   working: 0xcfe6ff,
   blocked: 0xffb24a,
   done: 0x9df0ae,
+  open: WARM,
 };
-const WARM = 0xffe2b0;
 const LAMP = 0xffd08a;
 /** The amber a reception pulses while someone waits there. */
 export const TOWN_WAITING_AMBER = 0xffa62e;
@@ -67,6 +75,8 @@ export type TownLightArea = {
   color: number;
   /** Brightness at full night, 0–1. */
   power: number;
+  /** The room this light fills, for a room's light (diagnostics). */
+  room?: string;
 };
 export type TownLightPoint = {
   x: number;
@@ -83,7 +93,7 @@ export type TownLightPlan = {
   waiting: TownLightArea[];
 };
 
-const RANK: readonly TownDeskLight[] = ["done", "working", "blocked"];
+const RANK: readonly TownDeskLight[] = ["open", "done", "working", "blocked"];
 
 /**
  * Open questions, keyed as Town's reception keys them: an agent's key, or a
@@ -91,6 +101,13 @@ const RANK: readonly TownDeskLight[] = ["done", "working", "blocked"];
  */
 type TownAsking = ReadonlySet<string>;
 const NO_ASKS: TownAsking = new Set();
+
+/**
+ * World's open windows (terminal or agent), by node ID: a pane device's
+ * `nodeId`, which an agent shares with its pane.
+ */
+export type TownOpen = ReadonlySet<string>;
+const NO_OPEN: TownOpen = new Set();
 
 const asks = (device: OfficePaneDevice, asking: TownAsking) =>
   asking.has(device.agentKey ?? device.nodeId);
@@ -112,15 +129,17 @@ const walks = (model: TownModel, device: OfficePaneDevice) =>
 /**
  * The light a desk throws: its most urgent present occupant's state, or
  * none. An agent counts while seated there (`presence`); without a presence,
- * every agent counts as if it had arrived.
+ * every agent counts as if it had arrived. An agent you have open (`open`)
+ * counts wherever it is, and throws at least a warm light.
  */
 export function townDeskLight(
   model: TownModel,
   deskKey: string,
   asking: TownAsking,
   presence?: TownPresence,
+  open: TownOpen = NO_OPEN,
 ): TownDeskLight | null {
-  return townDeskLighting(model, deskKey, asking, presence).light;
+  return townDeskLighting(model, deskKey, asking, presence, open).light;
 }
 
 /** A desk's light, and whether a seated agent there lights its room. */
@@ -128,16 +147,21 @@ function townDeskLighting(
   model: TownModel,
   deskKey: string,
   asking: TownAsking,
-  presence?: TownPresence,
+  presence: TownPresence | undefined,
+  open: TownOpen,
 ) {
   let rank = -1;
   let room = false;
   for (const device of model.desks.get(deskKey)?.paneDevices ?? []) {
     const agent = walks(model, device);
-    if (agent && presence && !presence.seated.has(device.agentKey!)) continue;
+    // An agent you have open lights its desk at once, wherever it is: the
+    // light is on when it arrives (#1521).
+    const opened = agent && open.has(device.nodeId);
+    if (agent && presence && !opened && !presence.seated.has(device.agentKey!))
+      continue;
     const state = townDeskLightOf(model, device, asking) as TownDeskLight;
-    rank = Math.max(rank, RANK.indexOf(state));
-    room ||= agent && (state === "working" || state === "blocked");
+    rank = Math.max(rank, RANK.indexOf(state), opened ? 0 : -1);
+    room ||= agent && (opened || state === "working" || state === "blocked");
   }
   return { light: RANK[rank] ?? null, room };
 }
@@ -172,11 +196,12 @@ export function townPresence(actors: Iterable<TownActor>): TownPresence {
 }
 
 /**
- * Relights from the town, its open questions and where its agents are now
- * (`town`, null before the first scene), but only when one of them changed,
- * as when an agent sat down, stood up or reached or left the bar: lights
- * change as agents arrive, not as they set off. An unchanged plan draws
- * nothing new either (lighting.sync compares).
+ * Relights from the town, its open questions, the open windows and where its
+ * agents are now (`town`, null before the first scene), but only when one of
+ * them changed, as when an agent sat down, stood up or reached or left the
+ * bar, or a window opened or closed: lights change as agents arrive, not as
+ * they set off, except an opened agent's, which change with its window. An
+ * unchanged plan draws nothing new either (lighting.sync compares).
  */
 export function townRelighter(
   lighting: { sync(plan: TownLightPlan): void },
@@ -186,25 +211,34 @@ export function townRelighter(
         TownModel,
         TownAsking | undefined,
         Iterable<TownActor>,
+        TownOpen | undefined,
       ]
     | null,
 ) {
-  let last: [TownLayout, TownModel, TownAsking | undefined, string] | null =
-    null;
+  let last:
+    | [
+        TownLayout,
+        TownModel,
+        TownAsking | undefined,
+        string,
+        TownOpen | undefined,
+      ]
+    | null = null;
   return () => {
     const now = town();
     if (!now) return;
-    const [layout, model, asking, actors] = now;
+    const [layout, model, asking, actors, open] = now;
     const presence = townPresence(actors);
     if (
       last?.[0] === layout &&
       last[1] === model &&
       last[2] === asking &&
-      last[3] === presence.key
+      last[3] === presence.key &&
+      last[4] === open
     )
       return;
-    last = [layout, model, asking, presence.key];
-    lighting.sync(townLightPlan(layout, model, asking, presence));
+    last = [layout, model, asking, presence.key, open];
+    lighting.sync(townLightPlan(layout, model, asking, presence, open));
   };
 }
 
@@ -214,6 +248,7 @@ export function townLightPlan(
   model: TownModel,
   asking: TownAsking = NO_ASKS,
   presence?: TownPresence,
+  open: TownOpen = NO_OPEN,
 ): TownLightPlan {
   const plan: TownLightPlan = { areas: [], points: [], waiting: [] };
   // Hosts with someone waiting on you at reception: a blocked agent, or an
@@ -280,7 +315,13 @@ export function townLightPlan(
       let lit = false;
       for (const cell of room.cells) {
         if (!cell.deskKey) continue;
-        const desk = townDeskLighting(model, cell.deskKey, asking, presence);
+        const desk = townDeskLighting(
+          model,
+          cell.deskKey,
+          asking,
+          presence,
+          open,
+        );
         lit ||= desk.room;
         const light = desk.light;
         if (!light) continue;
@@ -302,6 +343,7 @@ export function townLightPlan(
           feather: 18,
           color: WARM,
           power: 0.6,
+          room: room.key,
         });
     }
   }
@@ -372,7 +414,11 @@ export function createTownLighting(options: {
   const root = new Container();
   const lit = root.addChild(new Container());
   const waiting: { sprite: NineSliceSprite; area: TownLightArea }[] = [];
-  const lights: { sprite: Sprite | NineSliceSprite; power: number }[] = [];
+  const lights: {
+    sprite: Sprite | NineSliceSprite;
+    power: number;
+    room?: string;
+  }[] = [];
   let sky: TownSky = {
     r: 1,
     g: 1,
@@ -423,7 +469,7 @@ export function createTownLighting(options: {
       for (const area of plan.areas) {
         const sprite = lit.addChild(softRect(area));
         sprite.blendMode = "add";
-        lights.push({ sprite, power: area.power });
+        lights.push({ sprite, power: area.power, room: area.room });
       }
       for (const light of plan.points) {
         const sprite = lit.addChild(new Sprite(radial));
@@ -483,6 +529,13 @@ export function createTownLighting(options: {
           top + area.h * z > 0;
       }
       return onScreen;
+    },
+    /** Each lit room's light as drawn now (0 by day), by room key. */
+    roomLights() {
+      const rooms: Record<string, number> = {};
+      for (const light of lights)
+        if (light.room) rooms[light.room] = light.sprite.alpha;
+      return rooms;
     },
     /** Draw the lightmap; call before the stage renders. Clear sky: none. */
     render(clearSky: boolean) {

@@ -26,7 +26,7 @@ export const feature = defineFeature({
       rpc: Object.fromEntries(
         deskVerbs.map(({ name }) => [
           name,
-          (rpc) => handleDeskRpc({ ...rpc, services }),
+          (rpc) => handleDeskRpc(rpc, services),
         ]),
       ),
     };

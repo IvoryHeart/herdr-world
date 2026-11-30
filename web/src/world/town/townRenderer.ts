@@ -63,6 +63,7 @@ import { createTownSky } from "./townWeather";
 import { createTownAtmosphere, townAtmospherePlan } from "./townAtmosphere";
 import {
   createTownLighting,
+  townPresence,
   townRelighter,
   townWaitingPulse,
   TOWN_WAITING_PULSE_RATE,
@@ -265,11 +266,11 @@ export async function createTownRenderer(
     glowLayer,
   });
   lighting.resize(element.clientWidth, element.clientHeight);
-  const relight = townRelighter(lighting, () =>
-    layout && model
-      ? [layout, model, state.askingKeys, actors.actors.values()]
-      : null,
-  );
+  const relight = townRelighter(lighting, () => {
+    if (!layout || !model) return null;
+    const { askingKeys, openKeys } = state;
+    return [layout, model, askingKeys, actors.actors.values(), openKeys];
+  });
   const atmosphere = createTownAtmosphere({
     ground: atmosphereGround,
     glow: atmosphereGlow,
@@ -754,9 +755,10 @@ export async function createTownRenderer(
     stats.transitioning = transitioning || camera.gliding;
     stats.buildingsDrawn = topology.buildings.length;
     stats.actors = actors.actors.size;
-    stats.walking = [...actors.actors.values()].filter(
-      (a) => a.mode === "walk",
-    ).length;
+    const all = [...actors.actors.values()];
+    stats.walking = all.filter((a) => a.mode === "walk").length;
+    stats.seated = [...townPresence(all).seated];
+    stats.roomLights = lighting.roomLights();
     stats.animation = {
       characters: actors.actors.size,
       monitors: topology.buildings.reduce(
@@ -937,7 +939,7 @@ export async function createTownRenderer(
       // still takes the new model and layout.
       if (dirty.scene || dirty.actors.size)
         syncActors(dirty.first, dirty.first ? undefined : dirty.actors);
-      // A question asked or answered, or an agent placed at once, relights.
+      // A question, an opened or closed window or a placed agent relights.
       relight();
       if (nextLayout !== atmosphereLayout) {
         atmosphereLayout = nextLayout;
