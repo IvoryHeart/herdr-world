@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
 import { coreCatalog } from "./coreControl";
 import {
@@ -137,6 +138,8 @@ export type LaunchOutcome = {
   pane_id?: string;
   terminal_id?: string;
   agent_name?: string;
+  /** The terminal it started, on the room's connection and generation. */
+  created?: WorldCreated;
 };
 
 /**

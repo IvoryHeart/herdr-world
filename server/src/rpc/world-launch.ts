@@ -2,6 +2,8 @@ import { resolveReadyConnection } from "../connections/protocol";
 import type { BridgeRpcContext } from "./context";
 import { handleCoreRpc } from "./core";
 import { handleLauncherRpc } from "./launcher";
+import { createdIds } from "./world-create";
+import type { WorldCreated } from "../../../shared/worldCreated";
 
 /**
  * One launch route (openspec world-one-object 11.2). Every view starts an
@@ -58,10 +60,25 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
           error: (error as Error).message,
         }),
       );
-  // The launch's reply is its outcome: recorded once, then sent.
+  // The launch's reply is its outcome: recorded once, then sent with the
+  // terminal it started, on this connection and generation (both runtimes
+  // refuse any other generation before they launch).
   const sendReply: BridgeRpcContext["sendReply"] = (message, context) => {
     void record(message.result);
-    return rpc.sendReply(message, context);
+    const ids = createdIds(message.result);
+    if (!ids.terminal_id) return rpc.sendReply(message, context);
+    const created: WorldCreated = {
+      connection_id: connectionId,
+      connection_generation: Number(p.connection_generation),
+      ...ids,
+    };
+    return rpc.sendReply(
+      {
+        ...message,
+        result: { ...(message.result as object), created },
+      },
+      context,
+    );
   };
   const sendError: BridgeRpcContext["sendError"] = (context, error) => {
     void record(undefined, error);

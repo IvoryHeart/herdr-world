@@ -35,6 +35,7 @@ import { handleFilesRpc } from "../rpc/files";
 import { handleGitRpc } from "../rpc/git";
 import { handleLauncherRpc } from "../rpc/launcher";
 import { handleWorldRpc } from "../rpc/world";
+import { runRuntimeCreation } from "../rpc/world-create";
 import { inspectRuntimeWorkspacePath } from "../workspace/path";
 import {
   HOST_LIST_METHODS,
@@ -102,7 +103,7 @@ async function handleRpc(
   }
   const req = parsed as RpcRequest;
   const { id, method } = req;
-  let { params } = req;
+  const { params } = req;
   let validationConnectionId: string | undefined;
   let connectionIdValidationFailed = false;
   if (Object.hasOwn(req, "connection_id")) {
@@ -361,57 +362,39 @@ async function handleRpc(
     }
   }
 
-  if (
-    method === "workspace.path" ||
-    (method === "workspace.create" && params?.cwd != null && params.cwd !== "")
-  ) {
+  if (method === "workspace.path") {
     try {
       const info = await inspectRuntimeWorkspacePath(
         connection,
-        method === "workspace.path" ? params?.path : params?.cwd,
-        method === "workspace.path",
+        params?.path,
+        true,
       );
-      if (method === "workspace.path") {
-        sendReply({ id, result: info }, method);
-        return;
-      }
-      if (info.error) throw new Error(`${info.error} ${info.path}`);
-      if (!requestIsCurrent())
-        throw new Error("Creation connection changed. Reconnect and retry.");
-      params = { ...params, cwd: info.path };
+      sendReply({ id, result: info }, method);
     } catch (error) {
       sendError(`${method}-error`, error);
-      return;
     }
+    return;
   }
 
-  if (
-    (method === "tab.create" || method === "workspace.create") &&
-    params &&
-    Object.hasOwn(params, "browser_source")
-  ) {
+  // The legacy runtime-tier creation runs World's creation runner
+  // (rpc/world-create.ts) until the boundary closes (world-one-object 14.1).
+  if (method === "tab.create" || method === "workspace.create") {
     try {
-      const result = await terminalBridge.createFromTerminal(
+      recheck();
+      const result = await runRuntimeCreation({
         ws,
+        connection,
         method,
-        params,
+        params: params ?? {},
         requestIsCurrent,
-        async () => {
-          recheck();
-          if (
-            method === "workspace.create" &&
-            params?.cwd != null &&
-            params.cwd !== ""
-          ) {
-            const info = await inspectRuntimeWorkspacePath(
-              connection,
-              params.cwd,
-              false,
-            );
-            if (info.error) throw new Error(`${info.error} ${info.path}`);
-          }
-        },
-      );
+        recheck,
+      });
+      if (!Object.hasOwn(params ?? {}, "browser_source"))
+        evidence.record({
+          stage: "sent",
+          connection_id: route.connectionId,
+          connection_generation: route.generation,
+        });
       sendReply({ id, result }, method);
     } catch (error) {
       sendError(`${method}-error`, error);

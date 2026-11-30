@@ -358,6 +358,17 @@ export const rpcVerbs = [
       workspace_id: text,
     }),
   ),
+  // One creation route on the host's own connection (world-one-object 11.2).
+  rpc(
+    "world.create",
+    "reconcilable",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      kind: Type.Union([Type.Literal("room"), Type.Literal("tab")]),
+    }),
+  ),
   rpc(
     "world.core.launch",
     "opaque",

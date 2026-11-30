@@ -163,7 +163,17 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `web/src/world/worldHistory.ts`), read again on `world_ledger_changed`
 - `server/src/rpc/world-launch.ts` (`world.launch`, the one agent launch route
   (11.2): the core launch or the Herdr launcher on the room's own connection and
-  generation, its outcome a history entry through `recordRuntimeChange`)
+  generation, its outcome a history entry through `recordRuntimeChange`; the reply
+  carries `created`, the terminal it started on that connection and generation)
+- `server/src/rpc/world-create.ts` (`world.create`, the one room and tab creation
+  route (11.2): on Herdr the folder check, `workspace.create` or `tab.create` on
+  that connection, from the browser's own terminal session when the view names one,
+  and a new tab's "Tab N" name; on herdr-core a room in the app document or a
+  plain shell; its outcome a history entry) and `shared/worldCreated.ts` (the
+  qualified `created` reply); every view calls it through
+  `web/src/world/worldCreate.ts` (the store's tab and room creation, the New room
+  dialog and the launcher's core shell); web tests serve it through
+  `createLikeWorld` in `web/src/store/testing/worldService.ts`
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
   desk's and pane's published `name`, `pinned` on each pinned room and tab, and

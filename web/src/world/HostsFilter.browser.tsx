@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./worldCreate";
+import { createLikeWorld } from "../store/testing/worldService";
 import { installTownMasterFixture } from "./testing/townMasterFixture";
 // First: the page runs on test time (see testing/testClock.ts).
 import { clock } from "./testing/installHostsFilterClock";
@@ -3027,6 +3029,8 @@ async function run() {
     return focusQualifiedTarget(target);
   };
   bridge.call = client.call;
+  // Creation goes through World; its stand-in makes it on these clients.
+  createThroughWorldWith(createLikeWorld);
   // World matches the retired name to beta's one agent of that name.
   installTownMasterFixture({
     legacy: (name) =>

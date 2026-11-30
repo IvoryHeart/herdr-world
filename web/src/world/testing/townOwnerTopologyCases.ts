@@ -742,7 +742,7 @@ export function townOwnerTopologyCases(
           });
           await click(choice!);
           await waitFor(
-            "window.__ownerTopology.calls.some((c) => c.method === 'world.core.launch')",
+            "window.__ownerTopology.calls.some((c) => c.method === 'world.create')",
             "a core start",
           );
           const page = await evaluate<{
@@ -750,7 +750,7 @@ export function townOwnerTopologyCases(
             calls: { method: string; params: Record<string, unknown> }[];
           }>("window.__ownerTopology");
           const launches = page.calls.filter(
-            (call) => call.method === "world.core.launch",
+            (call) => call.method === "world.create",
           );
           expect(launches.length).toBe(1);
           expect(launches[0]!.params).toMatchObject({

@@ -24,7 +24,6 @@ import {
   reconcileConnectionCatalogSessions,
   serverSessionEqual,
   connectionEventIsActive,
-  numberedCreatedTabRename,
 } from "./store/sessions";
 import {
   type State,
@@ -117,6 +116,7 @@ import {
   adoptBrowserTarget,
 } from "./store/creation";
 import { creationFailureMessage, coordinateCreation } from "./creationRequests";
+import { createThroughWorld } from "./world/worldCreate";
 import {
   assertQualifiedLeaseCurrent,
   qualifiedLeaseIsCurrent,
@@ -1285,16 +1285,22 @@ export const store = {
         try {
           assertCreationSourceCurrent(target, lease, prepared);
           dispatching();
-          result = await lease.client.call("tab.create", {
-            workspace_id: workspaceId,
-            focus: !prepared.browserLocal,
-            ...(options.label ? { label: options.label } : {}),
-            ...(prepared.browserLocal
-              ? {
-                  browser_source: prepared.source,
-                }
-              : {}),
-          });
+          result = await createThroughWorld(
+            {
+              connectionId: target.connectionId,
+              generation: target.runtimeGeneration,
+            },
+            {
+              kind: "tab",
+              workspaceId,
+              focus: !prepared.browserLocal,
+              ...(options.label ? { label: options.label } : {}),
+              ...(prepared.browserLocal
+                ? { browserSource: prepared.source }
+                : {}),
+              ...(options.numberedLabel ? { numberedLabel: true } : {}),
+            },
+          );
         } finally {
           prepared.release();
         }
@@ -1302,24 +1308,16 @@ export const store = {
         scheduleRefresh(lease);
         if (browserSelectionIsCurrent(navigation, lease))
           adoptBrowserTarget(lease, result);
-        if (!options.numberedLabel) return result;
-
-        const rename = numberedCreatedTabRename(result);
-        if (!rename) return result;
-        try {
-          await lease.client.call("tab.rename", {
-            tab_id: rename.tabId,
-            label: rename.label,
-          });
-        } catch (error) {
+        const namingFailed = (result as { naming_failed?: unknown })
+          .naming_failed;
+        if (typeof namingFailed === "string")
           setForConnection(lease, {
             notice: {
               kind: "error",
               message: "Tab created, but naming failed",
-              detail: String(error),
+              detail: namingFailed,
             },
           });
-        }
         return result;
       },
     );
@@ -1603,16 +1601,21 @@ export const store = {
         try {
           assertCreationSourceCurrent(target, lease, prepared);
           dispatching();
-          result = await lease.client.call("workspace.create", {
-            label,
-            cwd,
-            focus: !prepared.browserLocal,
-            ...(prepared.browserLocal
-              ? {
-                  browser_source: prepared.source,
-                }
-              : {}),
-          });
+          result = await createThroughWorld(
+            {
+              connectionId: target.connectionId,
+              generation: target.runtimeGeneration,
+            },
+            {
+              kind: "room",
+              ...(label !== undefined ? { label } : {}),
+              ...(cwd !== undefined ? { cwd } : {}),
+              focus: !prepared.browserLocal,
+              ...(prepared.browserLocal
+                ? { browserSource: prepared.source }
+                : {}),
+            },
+          );
         } finally {
           prepared.release();
         }
@@ -2832,7 +2835,6 @@ export {
   connectionSnapshot,
   connectionEventIsActive,
   terminalNavigationLoading,
-  numberedCreatedTabRename,
   stabilizeRefreshPatch,
   mergeConnectionCatalog,
 } from "./store/sessions";

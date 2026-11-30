@@ -274,18 +274,33 @@ Town, Desk, Board, Spaces and the CLI.
   confirm. `launcher.start` records the claim of the agent it stamped at once
   (`recordLaunchSpawn`); a later read of the same stamp adds nothing. Fact 16 of the
   cross-view test.
-- [ ] 11.2 Room and tab creation and agent launch become World commands (outbox jobs
+- [x] 11.2 Room and tab creation and agent launch become World commands (outbox jobs
   where they take several steps). One Herdr-or-core route on the service; delete the
   launcher dialog's second route (`launchAgent` choosing `launcher.start` or
   `world.core.launch` in `web/src/world/agentProfiles.ts`).
-  Progress (agent launch): every view's `launchAgent` sends one `world.launch` on
+  Delivered: agent launch: every view's `launchAgent` sends one `world.launch` on
   the room's connection and generation (`web/src/world/agentProfiles.ts`); the
   service runs it on that host's runtime, the herdr-core launch or the Herdr
   launcher, never another connection, and records the outcome in history
   (`server/src/rpc/world-launch.ts`, `recordRuntimeChange` in
   `server/src/world/world-cli-service.ts`). The dialog's second route is deleted.
-  Still to do: room and tab creation, which runs on the browser's own terminal
-  session (`createFromTerminal`), and the plain-shell start in a core room.
+  Room and tab creation: every view creates through one `world.create`
+  (`web/src/world/worldCreate.ts`) on the host's connection and the generation it
+  showed. The service (`server/src/rpc/world-create.ts`) refuses an unknown host or
+  a changed generation, then on Herdr checks a new room's folder on that host and
+  runs `workspace.create` or `tab.create` on that connection (from the browser's own
+  terminal session when the view names one, `createFromTerminal`), names a new tab
+  "Tab N" for its number there and fences the next read; on herdr-core it creates
+  the room in the shared app document or starts the plain shell a core tab is. The
+  outcome is one history entry. The reply, like `world.launch`'s, carries `created`
+  (`shared/worldCreated.ts`): the connection, generation and the room, tab, pane and
+  terminal it made, so the launcher opens the started shell from it. Deleted: the
+  browser's `createCoreRoom`, `launchInCore` and `numberedCreatedTabRename` and its
+  follow-up `tab.rename`. One step stays a single request rather than an outbox
+  job: the create and its naming run in one service call, and a failed naming keeps
+  the tab and says so (`naming_failed`). Cross-view fact "creation". The legacy
+  connection-scoped `tab.create`/`workspace.create` routes stay until 14.1 removes
+  the runtime-tier write verbs.
 
 ## 12. Profiles and Town Master
 
@@ -348,9 +363,9 @@ Town, Desk, Board, Spaces and the CLI.
   Pending: closing the boundary needs every view off the runtime tier first.
   Spaces still reads its host's full topology through its own refresh (10.1,
   waiting on whether World publishes a per-browser focus projection or a wider
-  object), and room and tab creation and agent launch still use the browser's
-  runtime routes (11.2). Removing the verbs or the builder before then would
-  break those views.
+  object). Creation and launch are on World's routes (11.2); their legacy
+  connection-scoped routes go with the verbs. Removing the verbs or the builder
+  before Spaces is off them would break that view.
 
 ## 3. Colour and look (last)
 

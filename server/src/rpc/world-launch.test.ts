@@ -101,6 +101,17 @@ test("a core room's launch runs on that core and is one history entry", async ()
   );
   expect(result.error).toBeUndefined();
   expect(result.reply?.result).toMatchObject({ runtime: "herdr-core" });
+  // The reply names the terminal it started on this connection and generation.
+  const started = result.reply?.result as {
+    terminal_id?: string;
+    created?: unknown;
+  };
+  expect(typeof started.terminal_id).toBe("string");
+  expect(started.created).toMatchObject({
+    connection_id: "box",
+    connection_generation: w.lease().generation,
+    terminal_id: started.terminal_id,
+  });
   expect(w.fake.calls.some((c) => c.method === "terminal.run")).toBe(true);
   expect(result.history).toEqual([
     {

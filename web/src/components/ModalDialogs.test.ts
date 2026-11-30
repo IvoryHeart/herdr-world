@@ -320,12 +320,13 @@ async function registerDomTests() {
       );
       expect(calls).toEqual([
         [
-          "world.core.room.create",
+          "world.create",
           {
             connection_id: "core-synthetic",
             connection_generation: 4,
+            kind: "room",
             label: "Plans",
-            folder: "/srv/example",
+            cwd: "/srv/example",
           },
         ],
       ]);
