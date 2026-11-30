@@ -1,3 +1,9 @@
+import { openRangerSource } from "./rangerSourceNavigation";
+import {
+  inspectorFileEntry,
+  type OpenInspectorOptions,
+} from "./components/inspectorCheckout";
+import type { SourceFileLink } from "./sourceFileLinks";
 import type { ITheme } from "@xterm/xterm";
 import {
   TerminalLoadingFallback,
@@ -367,15 +373,6 @@ type MobileView =
   | "annotations"
   | "assistant"
   | InspectorView;
-type OpenInspectorOptions = {
-  entry?: FileExplorerEntry;
-  path?: string;
-  fragment?: string;
-  initialDirectory?: string;
-  originPaneId?: string;
-  focusInspector?: boolean;
-  availableViews?: InspectorView[];
-};
 
 function normalizeSidebarWidth(value: number): number {
   return Number.isFinite(value) && value >= MIN_SIDEBAR && value <= MAX_SIDEBAR
@@ -470,18 +467,6 @@ function emptyActiveDiffSelection(): ActiveDiffSelection {
     files: {},
     fileErrors: {},
     summaryLoading: false,
-  };
-}
-
-function inspectorFileEntry(path: string): FileExplorerEntry {
-  const name = path.split("/").filter(Boolean).pop() ?? path;
-  return {
-    name,
-    path,
-    type: "file",
-    size: 0,
-    mtime_ms: 0,
-    hidden: name.startsWith("."),
   };
 }
 
@@ -692,6 +677,7 @@ export type SpacesTabWindow = { tabId: string; portal: Element | null };
 export type WorkspaceSurfaceSelection = {
   signal?: AbortSignal;
   agentSessionId?: string;
+  file?: SourceFileLink;
   view?: InspectorView;
   connectionId: string;
   runtimeGeneration: number;
@@ -1693,12 +1679,18 @@ export default function App({
     });
   }, [mobile]);
   const loadInspectorFilePreview = useCallback(
-    (workspaceId: string, entry: FileExplorerEntry, fragment?: string) => {
+    (
+      workspaceId: string,
+      entry: FileExplorerEntry,
+      fragment?: string,
+      line?: number,
+    ) => {
       const requestId = fileQuickOpenRequestRef.current + 1;
       fileQuickOpenRequestRef.current = requestId;
       setActiveFilePreview({
         entry,
         fragment,
+        line,
         preview: null,
         loading: true,
         error: null,
@@ -1717,6 +1709,7 @@ export default function App({
           setActiveFilePreview({
             entry,
             fragment,
+            line,
             preview,
             loading: false,
             error: null,
@@ -1732,6 +1725,7 @@ export default function App({
           setActiveFilePreview({
             entry,
             fragment,
+            line,
             preview: null,
             loading: false,
             error: error instanceof Error ? error.message : String(error),
@@ -1869,7 +1863,12 @@ export default function App({
             selectedPath.split("/").filter(Boolean).pop()?.startsWith(".") ??
             false,
         } satisfies FileExplorerEntry);
-      loadInspectorFilePreview(workspace.workspace_id, entry, options.fragment);
+      loadInspectorFilePreview(
+        workspace.workspace_id,
+        entry,
+        options.fragment,
+        options.line,
+      );
     },
     [
       operations,
@@ -1969,51 +1968,21 @@ export default function App({
       });
     }
   };
-  const openAssistantSource = async (source: AssistantSource) => {
-    const isCurrent = () =>
-      store
-        .get()
-        .connections.some(
-          (connection) =>
-            connection.id === source.connection_id &&
-            connection.generation === source.runtime_generation &&
-            connection.state === "ready",
-        );
-    try {
-      if (!isCurrent())
-        throw new Error(
-          "This source connection is no longer available. Ask Ranger to read it again.",
-        );
-      const opened =
-        !operationalShortcutsEnabled && onWorkspaceSurfaceSelect
-          ? await Promise.resolve(
-              onWorkspaceSurfaceSelect({
-                connectionId: source.connection_id,
-                runtimeGeneration: source.runtime_generation,
-                workspaceId: source.workspace_id,
-                paneId: source.pane_id,
-              }),
-            ).then(() => isCurrent())
-          : await store.focusWorkspaceSource({
-              connectionId: source.connection_id,
-              runtimeGeneration: source.runtime_generation,
-              workspaceId: source.workspace_id,
-              paneId: source.pane_id,
-            });
-      if (!opened || !isCurrent())
-        throw new Error("This source connection changed while opening it.");
-      if (mobile) {
-        setAssistantOpen(false);
-        setMobileView("session");
-      }
-    } catch (error) {
-      store.notify({
-        kind: "error",
-        message: "Could not open Ranger source",
-        detail: (error as Error).message,
-      });
-    }
-  };
+  const openAssistantSource = (
+    source: AssistantSource,
+    file?: SourceFileLink,
+  ) =>
+    openRangerSource(source, file, {
+      select: onWorkspaceSurfaceSelect,
+      preferInspector: !operationalShortcutsEnabled,
+      onOpened: () => {
+        if (mobile) {
+          setAssistantOpen(false);
+          setMobileView("session");
+        }
+      },
+    });
+
   const reanchorFileAnnotations = useCallback(
     (path: string, text: string) => {
       if (!inspectorState || !connectionClient.isCurrent()) return;
@@ -2225,12 +2194,14 @@ export default function App({
       entry: FileExplorerEntry,
       originPaneId?: string,
       fragment?: string,
+      line?: number,
     ) =>
       openInspector("files", workspaceId, {
         entry,
         path: entry.path,
         originPaneId,
         fragment,
+        line,
       }),
     [openInspector],
   );
@@ -2511,6 +2482,8 @@ export default function App({
         request.workspaceId,
         inspectorFileEntry(request.path),
         request.paneId,
+        undefined,
+        request.line,
       );
     },
     [connectionClient, openFileExplorerFile],
@@ -4003,6 +3976,7 @@ export default function App({
                 inspectorWorkspace.workspace_id,
                 activeFilePreview.entry,
                 activeFilePreview.fragment,
+                activeFilePreview.line,
               );
           }}
           onOpenDiffFile={openDiffFileInExplorer}
@@ -4926,7 +4900,9 @@ export default function App({
                   onRequestedTaskHandled={consumeAssistantTaskTarget}
                   onClose={closeAssistant}
                   onToggleFloating={toggleAssistantFloating}
-                  onOpenSource={(source) => void openAssistantSource(source)}
+                  onOpenSource={(source, file) =>
+                    void openAssistantSource(source, file)
+                  }
                 />
               </Suspense>
             ) : null}

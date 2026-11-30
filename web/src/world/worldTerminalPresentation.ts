@@ -1,3 +1,4 @@
+import type { SourceFileLink } from "../sourceFileLinks";
 import type {
   InspectorDock,
   InspectorView,
@@ -38,6 +39,8 @@ export type WorldInspectorConversation = {
   focusedListAdmissionAt?: number;
   /** Local UI intent, never an observed session or persisted preference. */
   chatFocusIntent?: ChatFocusIntent | null;
+  /** One local file navigation, consumed after this qualified Inspector admits resources. */
+  fileIntent?: SourceFileLink;
 };
 
 export type WorldFloatingTerminal = {
@@ -177,6 +180,9 @@ export function reconcileWorldInspectorConversation(
     dock: current.dock,
     expanded: current.expanded,
     size: current.size,
+    ...(samePane && !sessionReplaced && current.fileIntent
+      ? { fileIntent: current.fileIntent }
+      : {}),
     ...(current.chatFocusIntent !== undefined
       ? { chatFocusIntent: current.chatFocusIntent }
       : {}),
@@ -202,6 +208,7 @@ function inspectorConversationEqual(
     left.terminalId === right.terminalId &&
     left.agentSessionFingerprint === right.agentSessionFingerprint &&
     left.awaitChatSession === right.awaitChatSession &&
+    left.fileIntent === right.fileIntent &&
     left.label === right.label &&
     left.hostLabel === right.hostLabel &&
     left.spaceLabel === right.spaceLabel &&

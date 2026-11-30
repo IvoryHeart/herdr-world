@@ -146,3 +146,14 @@ describe("terminal file links", () => {
     expect(await retry).toEqual(new Map([["same/file.txt", "alpha/file.txt"]]));
   });
 });
+
+test("terminal source locations survive host path resolution", () => {
+  expect(
+    findTerminalFileLinkCandidates(
+      "/project/repo/.agents/worktrees/topic/main.ts:12:3",
+    )[0],
+  ).toMatchObject({
+    path: "/project/repo/.agents/worktrees/topic/main.ts",
+    line: 12,
+  });
+});

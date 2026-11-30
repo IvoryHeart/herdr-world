@@ -64,7 +64,8 @@ import {
 } from "../assistant";
 import { formatUiDateTime } from "../uiLocale";
 import { useStoreSelector } from "../store";
-import { MarkdownPreview } from "./markdown";
+import { RangerAnswer } from "./RangerSourceFiles";
+import type { SourceFileLink } from "../sourceFileLinks";
 import { ConfirmDialog } from "./ModalDialogs";
 import { ThemedSelect } from "./ThemedSelect";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -190,7 +191,7 @@ export function AssistantMessageActivity({
 }: {
   message: Pick<AssistantMessage, "tools" | "sources">;
   running: boolean;
-  onOpenSource: (source: AssistantSource) => void;
+  onOpenSource: (source: AssistantSource, file?: SourceFileLink) => void;
 }) {
   const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -932,7 +933,7 @@ export function AssistantPanel({
   onRequestedTaskHandled?: () => void;
   onClose: () => void;
   onToggleFloating: () => void;
-  onOpenSource: (source: AssistantSource) => void;
+  onOpenSource: (source: AssistantSource, file?: SourceFileLink) => void;
 }) {
   const state = useAssistantState();
   const snapshot = state.snapshot;
@@ -2437,12 +2438,7 @@ export function AssistantPanel({
                     ) : null}
                     {message.role === "assistant" ? (
                       message.text ? (
-                        <MarkdownPreview
-                          text={message.text}
-                          className="assistant-markdown"
-                          breaks
-                          imageUrlResolver={() => null}
-                        />
+                        <RangerAnswer message={message} onOpen={onOpenSource} />
                       ) : snapshot.running &&
                         message ===
                           snapshot.messages[snapshot.messages.length - 1] ? (

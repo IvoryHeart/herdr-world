@@ -1,3 +1,4 @@
+import type { TerminalWorkspaceFileRequest } from "../sourceFileLinks";
 import { useTerminalChatFocus } from "./useTerminalChatFocus";
 import { TerminalPaneToolbar } from "./TerminalPaneToolbar";
 import { connectionClientScopeKey } from "../useConnectionClient";
@@ -215,6 +216,7 @@ import { ConfirmDialog, MessageDialog } from "./ModalDialogs";
 import { TerminalComposer } from "./TerminalComposer";
 import {
   TerminalFileLinkMenu,
+  terminalFileMenuState,
   type TerminalFileLinkMenuState,
 } from "./TerminalFileLinkMenu";
 import { TerminalAttachSize } from "../terminalAttachSize";
@@ -234,13 +236,7 @@ const TERMINAL_TOUCH_TAP_SLOP_PX = 8;
 // blank, and a switch is still perceived as immediate far past this point.
 const TERMINAL_LOADING_SPINNER_DELAY_MS = 500;
 
-export type TerminalWorkspaceFileRequest = {
-  connectionId: string;
-  connectionGeneration: number;
-  workspaceId: string;
-  paneId?: string;
-  path: string;
-};
+export type { TerminalWorkspaceFileRequest } from "../sourceFileLinks";
 
 export function TerminalView({
   paneId,
@@ -1060,7 +1056,7 @@ export function TerminalView({
   };
 
   const openPathInInspector = useCallback(
-    (path: string) => {
+    (path: string, line?: number) => {
       if (!connectionClient.isCurrent()) return;
       const workspaceId = previewWorkspaceIdRef.current;
       if (!workspaceId) {
@@ -1077,6 +1073,7 @@ export function TerminalView({
         workspaceId,
         paneId: paneIdRef.current ?? undefined,
         path,
+        line,
       });
     },
     [connectionClient, terminalIdentity, store],
@@ -1188,15 +1185,14 @@ export function TerminalView({
     };
     // Callers verify the link first: text links against the displayed row,
     // OSC 8 links against the hovered frame.
-    const showFileLinkMenu = (path: string, event: MouseEvent) => {
+    const showFileLinkMenu = (
+      path: string,
+      event: MouseEvent,
+      line?: number,
+    ) => {
       const workspaceId = previewWorkspaceIdRef.current;
       if (workspaceId)
-        setFileLinkMenu({
-          path,
-          workspaceId,
-          x: event.clientX,
-          y: event.clientY,
-        });
+        setFileLinkMenu(terminalFileMenuState(path, workspaceId, event, line));
     };
     term.options.linkHandler = {
       // Opt in only to route local file URIs below; all other schemes stay inert.
@@ -3769,12 +3765,14 @@ export function TerminalView({
                       } else {
                         const workspaceId = previewWorkspaceIdRef.current;
                         if (workspaceId)
-                          setFileLinkMenu({
-                            path: touchLink.value,
-                            workspaceId,
-                            x: event.clientX,
-                            y: event.clientY,
-                          });
+                          setFileLinkMenu(
+                            terminalFileMenuState(
+                              touchLink.value,
+                              workspaceId,
+                              event,
+                              touchLink.line,
+                            ),
+                          );
                       }
                       touchSelectionRef.current?.reset();
                     }}

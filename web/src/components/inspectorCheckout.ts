@@ -1,4 +1,5 @@
-import type { Workspace } from "../types";
+import type { InspectorView } from "../workspaceResource";
+import type { FileExplorerEntry, Workspace } from "../types";
 
 /** The Inspector header's checkout facts. */
 
@@ -17,4 +18,27 @@ export function checkoutLabel(workspace?: Workspace) {
     workspace.label ||
     workspace.workspace_id
   );
+}
+
+export type OpenInspectorOptions = {
+  entry?: FileExplorerEntry;
+  path?: string;
+  fragment?: string;
+  line?: number;
+  initialDirectory?: string;
+  originPaneId?: string;
+  focusInspector?: boolean;
+  availableViews?: InspectorView[];
+};
+
+export function inspectorFileEntry(path: string): FileExplorerEntry {
+  const name = path.split("/").filter(Boolean).pop() ?? path;
+  return {
+    name,
+    path,
+    type: "file",
+    size: 0,
+    mtime_ms: 0,
+    hidden: name.startsWith("."),
+  };
 }

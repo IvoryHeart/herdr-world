@@ -12,11 +12,15 @@
     "web/src/world/WorldInspectorWorktree.test.ts",
     "web/src/sourceFileLinks.test.ts",
     "web/src/sourceFileNavigation.test.ts",
-    "web/src/sourceFileInspector.test.ts",
+    "server/src/herdr-core/source-links.browser.test.ts",
     "web/src/components/AgentWorktreePicker.test.ts",
     "web/src/workspaceResource.test.ts",
     "web/src/components/FileExplorerDialog.test.ts",
-    "web/src/world/WorldInspectorResourceResume.test.ts"
+    "web/src/world/WorldInspectorResourceResume.test.ts",
+    "server/src/herdr-core/source-links.test.ts",
+    "web/src/rangerSourceNavigation.test.ts",
+    "web/src/world/WorldFoundationApp.test.ts",
+    "web/src/world/WorldTerminalHandoff.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
   "technique": "qualified-operation",
@@ -38,15 +42,19 @@
       "web/src/world/WorldInspectorWorktree.test.ts",
       "web/src/sourceFileLinks.test.ts",
       "web/src/sourceFileNavigation.test.ts",
-      "web/src/sourceFileInspector.test.ts",
+      "server/src/herdr-core/source-links.browser.test.ts",
       "web/src/components/AgentWorktreePicker.test.ts",
       "web/src/workspaceResource.test.ts",
-      "web/src/components/FileExplorerDialog.test.ts"
+      "web/src/components/FileExplorerDialog.test.ts",
+      "server/src/herdr-core/source-links.test.ts",
+      "web/src/rangerSourceNavigation.test.ts",
+      "web/src/world/WorldFoundationApp.test.ts",
+      "web/src/world/WorldTerminalHandoff.test.ts"
     ],
     "checks": ["bun run check", "bun run verification:check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."
   },
-  "evidenceDecision": "Runtime currency remains cache admission identity; agent-worktree candidate/revision also separates roots within one workspace. Actual Inspector delayed-preview and retained-selection tests cover same-path binding replacement independently of saved preferences. Chat source-link fixtures also reject outside-root, host/session/generation mismatches and retired callbacks; desktop/phone browser fixtures exercise the real Chat-to-Files route and repeated line targeting. Direct stale/occupant tests, all sixteen source-presence combinations and a real linked Git/HTTP fixture cover the new adapter; maintained lease/preparation models retain their existing authority bounds. WorktreeLifecycleDialog.test.ts replaces HostsFilter resource policy cases for retirement/disposal during an open, closed-target refresh/retry and failed validation, plus the live remembered-target retry count. The actual dialog and requestWorkspaceInspector run on controlled time with deliberately unfenced synthetic operational/service ports and an explicit admission-result receiver. This proves dialog cancellation and target-cache policy, not RPC lease composition or real Inspector publication. Files/Changes routes, rejection rendering/focus, browser file input/download lifecycle and qualified UI wiring remain mandatory in HostsFilter.resources.test.ts; existing store and runtime-lease consumers remain required.",
+  "evidenceDecision": "Runtime currency remains cache admission identity; agent-worktree candidate/revision also separates roots within one workspace. Actual Inspector delayed-preview and retained-selection tests cover same-path binding replacement independently of saved preferences. Chat source-link fixtures also admit explicit absolute host paths while rejecting relative traversal, host/session/generation mismatches and retired callbacks; desktop/phone browser fixtures exercise the real Chat-to-Files route and repeated line targeting. Direct stale/occupant tests, all sixteen source-presence combinations and a real linked Git/HTTP fixture cover the new adapter; maintained lease/preparation models retain their existing authority bounds. WorktreeLifecycleDialog.test.ts replaces HostsFilter resource policy cases for retirement/disposal during an open, closed-target refresh/retry and failed validation, plus the live remembered-target retry count. The actual dialog and requestWorkspaceInspector run on controlled time with deliberately unfenced synthetic operational/service ports and an explicit admission-result receiver. This proves dialog cancellation and target-cache policy, not RPC lease composition or real Inspector publication. Files/Changes routes, rejection rendering/focus, browser file input/download lifecycle and qualified UI wiring remain mandatory in HostsFilter.resources.test.ts; existing store and runtime-lease consumers remain required. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate.",
   "promotion": {
     "decision": "accepted",
     "review": "https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164",
