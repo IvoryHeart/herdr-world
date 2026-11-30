@@ -1207,7 +1207,13 @@ async function operationalScenario(unmount: () => void) {
         if (tab) {
           const beforeTab = dispatches.length;
           tab.click();
-          await frame();
+          await waitFor(
+            () =>
+              dispatches
+                .slice(beforeTab)
+                .some((call) => call.method === "pane.get"),
+            "The visible tab strip did not start qualified pane focus",
+          );
           const tabFocus = dispatches
             .slice(beforeTab)
             .filter((call) => call.method === "pane.get");
@@ -1229,7 +1235,13 @@ async function operationalScenario(unmount: () => void) {
         if (tab) {
           const beforeTab = dispatches.length;
           tab.click();
-          await frame();
+          await waitFor(
+            () =>
+              dispatches
+                .slice(beforeTab)
+                .some((call) => call.method === "pane.get"),
+            "The mobile tab sheet did not start qualified pane focus",
+          );
           const tabFocus = dispatches
             .slice(beforeTab)
             .filter((call) => call.method === "pane.get");

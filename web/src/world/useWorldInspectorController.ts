@@ -36,6 +36,7 @@ import {
   worldSelectionIsCurrent,
   worldNodeForWorkspaceSurfaceSelection,
   worldNodeForInspectorPaneFocus,
+  focusWorldNode,
   defaultOpenView,
   selectionShowsProfile,
   snapshotPriorityForConversation,
@@ -227,6 +228,28 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           )
         : null;
     let focusAdmitted = false;
+    // Workspace resource admission retains its focus-before-read contract.
+    // Agent/terminal windows use the immediate presentation path below.
+    if (focusTarget && next.kind === "space") {
+      setIntentOpening(true);
+      try {
+        await focusWorldNode(
+          next,
+          store,
+          agentSession,
+          () => !signal?.aborted && intentRequestRef.current === requestId,
+        );
+        focusTarget = false;
+      } catch (cause) {
+        if (!signal?.aborted && intentRequestRef.current === requestId)
+          setIntentError(
+            cause instanceof Error ? cause.message : String(cause),
+          );
+        return false;
+      } finally {
+        if (intentRequestRef.current === requestId) setIntentOpening(false);
+      }
+    }
     const existing = inspectorConversationsRef.current.find(
       (conversation) =>
         worldInspectorWindowId(conversation) ===
@@ -748,6 +771,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     node: WorldObjectNode,
     signal?: AbortSignal,
     requested: InspectorView = "terminal",
+    candidateWorld = aggregateWorld,
   ) => {
     if (signal?.aborted) {
       throw new Error("Inspector activation was superseded");
@@ -793,7 +817,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       focusInspectorTerminal(worldInspectorWindowId(existing));
       return;
     }
-    const conversation = conversationFor(node, requested);
+    const conversation = conversationFor(node, requested, candidateWorld);
     if (!conversation) throw new Error("This Inspector is no longer available");
     const requestId = intentRequestRef.current + 1;
     intentRequestRef.current = requestId;
@@ -880,7 +904,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         }
         return;
       }
-      await openFloatingInspector(node, signal, opened);
+      await openFloatingInspector(node, signal, opened, candidateWorld);
     } catch (cause) {
       if (!signal?.aborted)
         setIntentError(cause instanceof Error ? cause.message : String(cause));

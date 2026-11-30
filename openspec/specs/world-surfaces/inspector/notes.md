@@ -60,6 +60,22 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 
 ## Usage reference
 
+### Admission boundaries
+
+Immediate presentation applies to agent and terminal windows. Workspace resource
+opens keep their existing qualified focus-before-read admission: a rejected or
+timed-out Inspector admission cannot start Files, and retry opens only its Inspector.
+Created terminals use the published World observation that admitted their exact
+identity, including a workspace that the current rendered view has not seen yet.
+
+`web/src/world/HostsFilter.browser.tsx` covers workspace rejection/timeout and
+qualified navigation. `web/src/world/SharedViewCreation.test.ts` covers new
+workspaces through every view on desktop and phone. The Desk cancellation case
+in `web/src/world/testing/deskRevealCancellationAcceptance.ts` drives the fixture
+clock to the held read: cancellation before admission leaves no window; after
+paint it retains the admitted window without dispatching late native focus or
+recording a successful recent open.
+
 ### Handoff browser evidence
 
 The seven `WorldTerminalHandoff.*.test.ts` files each register one independent
