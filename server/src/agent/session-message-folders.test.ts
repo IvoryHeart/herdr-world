@@ -92,6 +92,47 @@ for (const agent of ["pi", "omp"]) {
   });
 }
 
+for (const agent of ["grok", "agy"]) {
+  test(`${agent} retains native session evidence when messages omit their folder`, () => {
+    const sessionFile = { ...file, cwd: "/project/start" };
+    const trajectory = projectAgentTrajectory(agent, sessionFile, [
+      { type: "assistant", content: "[file](src/main.ts:3)" },
+      {
+        type: "assistant",
+        cwd: "/project/topic",
+        content: "[explicit folder](main.ts)",
+      },
+      {
+        type: "assistant",
+        cwd: "relative",
+        content: "[invalid folder](main.ts)",
+      },
+    ]);
+    const expected = ["/project/start", "/project/topic", undefined];
+    expect(
+      allHistoryEntriesFromTrajectory(sessionFile, trajectory).map(
+        (entry) => entry.cwd,
+      ),
+    ).toEqual(expected);
+    expect(
+      conversationMessagesFromTrajectory(sessionFile, trajectory).map(
+        (message) => message.cwd,
+      ),
+    ).toEqual(expected);
+  });
+
+  for (const cwd of ["relative", "/project/invalid\nfolder"]) {
+    test(`${agent} rejects invalid native session folder ${JSON.stringify(cwd)}`, () => {
+      const trajectory = projectAgentTrajectory(agent, { ...file, cwd }, [
+        { type: "assistant", content: "[file](src/main.ts:3)" },
+      ]);
+      expect(
+        allHistoryEntriesFromTrajectory(file, trajectory)[0]!.cwd,
+      ).toBeUndefined();
+    });
+  }
+}
+
 test("missing and invalid Codex turn folders do not borrow a later or starting folder", () => {
   const trajectory = projectAgentTrajectory("codex", file, [
     reply("[no context](main.ts)"),
@@ -141,7 +182,7 @@ for (const [agent, record] of [
   ["grok", { type: "assistant", content: "[file](main.ts)" }],
   ["agy", { type: "assistant", content: "[file](main.ts)" }],
 ] as const) {
-  test(`${agent} leaves message folders unknown without native turn evidence`, () => {
+  test(`${agent} leaves message folders unknown without native folder evidence`, () => {
     const entries = allHistoryEntriesFromTrajectory(
       file,
       projectAgentTrajectory(agent, file, [record]),
@@ -150,3 +191,16 @@ for (const [agent, record] of [
     expect(entries[0]!.cwd).toBeUndefined();
   });
 }
+
+test("Kimi does not substitute a session lookup folder for native evidence", () => {
+  const sessionFile = { ...file, cwd: "/project/start" };
+  const trajectory = projectAgentTrajectory("kimi", sessionFile, [
+    {
+      type: "context.append_message",
+      message: { role: "user", content: "[file](src/main.ts:3)" },
+    },
+  ]);
+  expect(
+    allHistoryEntriesFromTrajectory(sessionFile, trajectory)[0]!.cwd,
+  ).toBeUndefined();
+});

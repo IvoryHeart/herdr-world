@@ -9,3 +9,8 @@
 - [x] 2.1 Cover native projections, older paging, relative/parent paths, unknown folders and wrong-worktree refusals.
 - [x] 2.2 Exercise the real Inspector Chat-to-Files route on desktop and phone.
 - [x] 2.3 Add a synthetic preview switch and update Chat contract and source notes.
+
+## 3. Native session folder review repair
+
+- [x] 3.1 Carry Grok summary cwd and Antigravity workspace URI through projection and cache refresh; retain unknown Kimi folders.
+- [x] 3.2 Cover native descriptor reads and folder fallback, and correct supported-harness guidance and the delta.

@@ -383,10 +383,12 @@ that root; stat metadata cannot redirect the read to a different transcript.
   line (`src/example.ts:12` or `src/example.ts#L12`); Markdown heading links
   such as `docs/guide.md#setup` open that section. Relative references start
   at the working folder recorded with that message in the harness transcript
-  (Codex turn context, Claude per-record cwd, Pi/OMP session cwd or Muse workspace
-  metadata). Older pages keep the same evidence after later folder changes.
-  Kimi, Grok and Antigravity records without native folder evidence leave it
-  unknown: relative links explain that the message's working folder is unavailable;
+  (Codex turn context, Claude per-record cwd, Pi/OMP session cwd, Grok summary cwd,
+  Antigravity workspace URI or Muse workspace metadata). Session folder evidence
+  is used when no message folder is recorded. Older pages keep the same evidence
+  after later folder changes. Kimi's message store has no native working folder;
+  any harness record without native folder evidence leaves it unknown:
+  relative links explain that the message's working folder is unavailable;
   use an absolute reference. World never substitutes the current pane folder.
   Files and Changes keep their shared binding
   to that host, runtime and worktree. A missing or stale binding, or a path

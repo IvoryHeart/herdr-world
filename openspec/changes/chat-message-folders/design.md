@@ -9,9 +9,15 @@ interprets relative paths from the selected worktree root.
 - Attach native cwd to each record's emitted ATIF steps and retain it on History
   and conversation messages. Older pages derive from the same trajectory.
 - Codex uses ordered session_meta/turn_context; Claude uses each visible record's
-  cwd; Pi/OMP retain native session cwd; Muse retains workspace_root metadata.
-  Kimi, Grok and Antigravity streams without native per-message folder evidence
-  remain unknown. Never infer a folder from prose, tool arguments or file layout.
+  cwd; Pi/OMP retain native session cwd; Grok uses summary.json info.cwd;
+  Antigravity uses its trajectory metadata workspace URI; Muse retains
+  workspace_root metadata. Recorded session folders are the fallback when
+  individual messages have no folder. Kimi remains unknown because its message
+  store has no native working folder. Never infer a folder from prose, tool
+  arguments or file layout.
+- Carry Grok and Antigravity's native session folders in the transcript descriptor
+  and include that evidence in the projection cache signature, so metadata
+  corrections refresh messages even when transcript text is unchanged.
 - Shared Markdown consumers pass message cwd to the existing Inspector navigation
   provider. Relative paths require that evidence; absolute paths retain the
   admitted-root restriction. Host, runtime, pane/session and delayed-read guards

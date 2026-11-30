@@ -9,6 +9,7 @@ export function projectRecordsWithCwd(
   records: Record<string, unknown>[],
   steps: Omit<AtifStep, "step_id">[],
   visit: (record: Record<string, unknown>, index: number) => void,
+  sessionCwd?: string,
 ) {
   const absolute = (value: unknown) =>
     typeof value === "string" &&
@@ -16,7 +17,7 @@ export function projectRecordsWithCwd(
     !/[\u0000-\u001f\u007f-\u009f]/.test(value)
       ? value
       : undefined;
-  let current: string | undefined;
+  let current = absolute(sessionCwd);
   records.forEach((record, index) => {
     const payload = isRecord(record.payload) ? record.payload : null;
     if (

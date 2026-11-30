@@ -341,6 +341,7 @@ export async function describeAntigravitySessionPath(
       mtimeMs: finalUpdatedAt,
       size: statInfo.size,
       sessionId: metadata.sessionId,
+      cwd: metadata.cwd,
       createdAtMs: metadata.createdAtMs,
       modelName: metadata.modelName,
       agentVersion: "antigravity-cli",

@@ -19,8 +19,8 @@ open Files in that same Inspector at the referenced line or Markdown heading.
   one combined filename. Automatic recognition of a spaced inline-code filename
   SHALL require a qualified path prefix; explicit Markdown links SHALL remain
   available for ambiguous names or unrecognized automatic formats. Relative references SHALL resolve from the working folder recorded for that
-  message in its harness transcript, including the turn context when the message
-  has no folder field. The resolved file SHALL remain within the selected agent
+  message in its harness transcript, including the turn context or recorded native
+  session folder when the message has no folder field. The resolved file SHALL remain within the selected agent
   worktree. Unknown message folders SHALL make relative links explicitly
   unavailable; current pane folders and later turns SHALL NOT supply a fallback. HTTP and HTTPS links SHALL remain web links. Inspectors without an
   admitted agent-worktree integration, including Spaces, SHALL retain ordinary
@@ -71,4 +71,12 @@ open Files in that same Inspector at the referenced line or Markdown heading.
 - **THEN** the reference retains its own recorded folder and location in Desk
   Chat, Town and Board message consumers; a different admitted worktree or an
   unknown folder produces an unavailable notice without a fallback read
+
+#### Scenario: Native session folders supply missing message folders
+
+- **WHEN** a Pi, OMP, Grok or Antigravity message has a relative source reference
+  without its own folder, and its native session records a working folder
+- **THEN** all message consumers resolve the reference from that recorded session
+  folder within the admitted worktree; missing or invalid native folder evidence
+  remains unavailable, including Kimi records without a native working folder
 

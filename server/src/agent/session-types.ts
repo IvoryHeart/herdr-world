@@ -91,6 +91,8 @@ export type AtifTrajectory = {
 export type SessionFile = {
   path: string;
   mtimeMs: number;
+  /** Native session folder from harness metadata, never a lookup/pane folder. */
+  cwd?: string;
   size?: number;
   identity?: string;
   changeToken?: string;

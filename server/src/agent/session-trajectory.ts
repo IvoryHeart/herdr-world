@@ -584,7 +584,7 @@ function projectGrokTrajectory(
 ) {
   const steps: Omit<AtifStep, "step_id">[] = [];
   const createdAt = file.createdAtMs ?? file.mtimeMs;
-  projectRecordsWithCwd("grok", records, steps, (record, index) => {
+  const visit = (record: Record<string, unknown>, index: number) => {
     const timestamp = messageTime(record, createdAt, index);
     const type = stringValue(record.type);
     if (type === "user") {
@@ -668,7 +668,8 @@ function projectGrokTrajectory(
         extra: { record_type: type },
       });
     }
-  });
+  };
+  projectRecordsWithCwd("grok", records, steps, visit, file.cwd);
   return createTrajectory("grok", file, records, steps);
 }
 
@@ -855,7 +856,7 @@ function projectAntigravityTrajectory(
 ) {
   const steps: Omit<AtifStep, "step_id">[] = [];
   const createdAt = file.createdAtMs ?? file.mtimeMs;
-  projectRecordsWithCwd("agy", records, steps, (record, index) => {
+  const visit = (record: Record<string, unknown>, index: number) => {
     try {
       const timestamp = messageTime(record, createdAt, index);
       const type = stringValue(record.type);
@@ -959,7 +960,8 @@ function projectAntigravityTrajectory(
     } catch {
       // Fail soft on malformed record
     }
-  });
+  };
+  projectRecordsWithCwd("agy", records, steps, visit, file.cwd);
   return createTrajectory("agy", file, records, steps);
 }
 

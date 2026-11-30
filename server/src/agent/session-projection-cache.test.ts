@@ -163,6 +163,29 @@ describe("bounded cache payload estimation", () => {
 });
 
 describe("session projection cache and history revisions", () => {
+  test("native session folder corrections refresh unchanged transcript messages", async () => {
+    const f = fixture("grok");
+    f.set([{ type: "assistant", content: "[file](src/main.ts:3)" }]);
+    f.resolved.file = { ...f.resolved.file!, cwd: "/project/start" };
+    const cache = createSessionProjectionCache(f.files);
+    const first = await cache.history(f.resolved, undefined);
+    expect(first.projection.messages[0]!.cwd).toBe("/project/start");
+
+    f.resolved.file = { ...f.resolved.file, cwd: "/project/topic" };
+    const corrected = await cache.history(f.resolved, first.update.cursor);
+    expect(corrected.projection.messages[0]!.cwd).toBe("/project/topic");
+    expect(delta(corrected.update).upserts.map((entry) => entry.cwd)).toEqual([
+      "/project/topic",
+    ]);
+
+    delete f.resolved.file.cwd;
+    const missing = await cache.history(f.resolved, corrected.update.cursor);
+    expect(missing.projection.messages[0]!.cwd).toBeUndefined();
+    expect(delta(missing.update).upserts.map((entry) => entry.cwd)).toEqual([
+      undefined,
+    ]);
+  });
+
   test("local content validates cache hits and same-metadata rewrites advance history", async () => {
     const f = fixture();
     f.files.remote = false;
