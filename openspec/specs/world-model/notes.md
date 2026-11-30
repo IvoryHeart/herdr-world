@@ -139,6 +139,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `world.history.clear` in `server/src/world/world-cli-service.ts`; the panel is
   Settings → This World → History (`web/src/settings/pages/HistoryPage.tsx`,
   `web/src/world/worldHistory.ts`), read again on `world_ledger_changed`
+- `server/src/rpc/world-launch.ts` (`world.launch`, the one agent launch route
+  (11.2): the core launch or the Herdr launcher on the room's own connection and
+  generation, its outcome a history entry through `recordRuntimeChange`)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
   desk's and pane's published `name`, `pinned` on each pinned room and tab, and

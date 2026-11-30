@@ -93,6 +93,11 @@ are not facts and stay on the qualified terminal relay.
 - **WHEN** a command names a runtime generation that is no longer current
 - **THEN** World refuses it and sends nothing
 
+#### Scenario: An agent launch from any view
+- **WHEN** the user starts an agent from the launcher in a Herdr room or a herdr-core room
+- **THEN** the view sends one World launch on that room's connection and generation,
+  World runs it on that host's own runtime, and History lists the launch and its outcome
+
 ### Requirement: Observation decides World's value
 
 For a runtime-owned fact, a command acknowledgement SHALL NOT change World's value.

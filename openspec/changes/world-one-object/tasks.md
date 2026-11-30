@@ -241,6 +241,14 @@ Town, Desk, Board, Spaces and the CLI.
   where they take several steps). One Herdr-or-core route on the service; delete the
   launcher dialog's second route (`launchAgent` choosing `launcher.start` or
   `world.core.launch` in `web/src/world/agentProfiles.ts`).
+  Progress (agent launch): every view's `launchAgent` sends one `world.launch` on
+  the room's connection and generation (`web/src/world/agentProfiles.ts`); the
+  service runs it on that host's runtime, the herdr-core launch or the Herdr
+  launcher, never another connection, and records the outcome in history
+  (`server/src/rpc/world-launch.ts`, `recordRuntimeChange` in
+  `server/src/world/world-cli-service.ts`). The dialog's second route is deleted.
+  Still to do: room and tab creation, which runs on the browser's own terminal
+  session (`createFromTerminal`), and the plain-shell start in a core room.
 
 ## 12. Profiles and Town Master
 

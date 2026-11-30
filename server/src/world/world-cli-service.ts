@@ -584,6 +584,33 @@ export function createWorldCliService(deps: {
         },
       });
     },
+    /**
+     * A runtime change World made with no undo (an agent launch,
+     * world-one-object 11.2): one history entry, published to every view.
+     */
+    async recordRuntimeChange(entry: {
+      command: string;
+      summary: string;
+      connection_id: string;
+    }) {
+      const id = await ledger().nextId("c");
+      const revision = await ledger().update((document) => {
+        document.changes.push({
+          id,
+          at: now(),
+          actor: {
+            label: "World",
+            verified: false,
+            connection_id: entry.connection_id,
+          },
+          command: entry.command,
+          summary: entry.summary,
+          undo: null,
+        });
+      });
+      publishLedger(revision, false, false);
+      return id;
+    },
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),
     /** `/api/world/ask-peers`: a sibling World reads or closes questions held here. */

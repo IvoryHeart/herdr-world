@@ -87,9 +87,10 @@ Object.assign(bridge, {
       };
     if (method === "world.core.kill_plan") return plan;
     if (method === "world.snapshot") return observed.snapshot;
-    if (method === "world.core.launch") {
-      // A shell is t9, an agent t10; the service invalidates World's
-      // observation before it answers, as world.core.launch does.
+    if (method === "world.core.launch" || method === "world.launch") {
+      // A shell is t9 (world.core.launch), an agent t10 (World's one launch
+      // route); the service invalidates World's observation before it
+      // answers, as both do.
       const address =
         params.shell !== true ? "t10" : observed.launched ? "t11" : "t9";
       if (params.shell === true) observed.launched = true;
@@ -265,8 +266,8 @@ async function startScene() {
   );
   await until(() => windowOf("t10"), "the started agent's window opens");
   check(
-    calls.filter((c) => c.method === "world.core.launch").length === 2,
-    "one click started one agent",
+    calls.filter((c) => c.method === "world.launch").length === 1,
+    "one click started one agent through World's launch route",
   );
   // Hosts now shows only beta; the launcher still offers the hidden host's room,
   // and a start there opens its window from the unfiltered World.
@@ -288,8 +289,8 @@ async function startScene() {
   );
   const launches = calls.filter((c) => c.method === "world.core.launch");
   check(
-    launches.length === 3 &&
-      launches[2]!.params.connection_id === "core-fixture",
+    launches.length === 2 &&
+      launches[1]!.params.connection_id === "core-fixture",
     `one click started the hidden host's shell: ${JSON.stringify(launches[launches.length - 1]?.params)}`,
   );
 }
@@ -514,7 +515,9 @@ async function run() {
     );
     // Nothing starts until the person chooses; captures show this state.
     check(
-      !calls.some((c) => c.method === "world.core.launch"),
+      !calls.some(
+        (c) => c.method === "world.core.launch" || c.method === "world.launch",
+      ),
       "nothing starts on open",
     );
     void closed;

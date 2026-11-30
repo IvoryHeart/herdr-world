@@ -286,6 +286,7 @@
   "rpc:world.integration.install": "allow deny deny deny deny deny",
   "rpc:world.integration.list": "allow deny deny deny deny deny",
   "rpc:world.integration.uninstall": "allow deny deny deny deny deny",
+  "rpc:world.launch": "allow deny deny deny deny deny",
   "rpc:world.memory.create": "acknowledge deny deny deny deny deny",
   "rpc:world.memory.delete": "acknowledge deny deny deny deny deny",
   "rpc:world.memory.list": "allow deny deny deny deny deny",

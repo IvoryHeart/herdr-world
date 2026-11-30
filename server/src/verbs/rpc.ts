@@ -347,6 +347,17 @@ export const rpcVerbs = [
       connection_generation: Type.Integer({ minimum: 0 }),
     }),
   ),
+  // One launch route on the room's own connection (world-one-object 11.2).
+  rpc(
+    "world.launch",
+    "opaque",
+    "world",
+    object({
+      connection_id: text,
+      connection_generation: Type.Integer({ minimum: 0 }),
+      workspace_id: text,
+    }),
+  ),
   rpc(
     "world.core.launch",
     "opaque",

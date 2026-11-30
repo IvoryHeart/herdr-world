@@ -34,8 +34,14 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
   const { createRoot } = await import("react-dom/client");
   const profiles = await import("./agentProfiles");
   const catalogs: LaunchTarget[] = [];
+  // Every agent start, Herdr or herdr-core, is one world.launch.
+  const agentLaunches: unknown[] = [];
   mock.module("./agentProfiles", () => ({
     ...profiles,
+    launchAgent: async (target: unknown, choice: unknown) => {
+      agentLaunches.push({ target, choice });
+      return { status: "started", terminal_id: "t9" };
+    },
     useAgentProfiles: () => ({ document: { profiles: [] } }),
     launcherCatalog: async (target: LaunchTarget) => {
       catalogs.push(target);
@@ -262,9 +268,10 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
       expect(opened).toEqual([
         { connectionId: "box-core", runtimeGeneration: 5, terminalId: "t9" },
       ]);
-      // Quick start must use the same core route as Terminal, rather than
-      // TUI agent.start (which injects a launch command into a shell).
+      // Quick start is World's one launch, for the core room itself, rather
+      // than TUI agent.start (which injects a launch command into a shell).
       for (const kind of ["claude", "codex"]) {
+        agentLaunches.length = 0;
         coreLaunches.length = 0;
         opened.length = 0;
         await act(async () =>
@@ -286,7 +293,8 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
         ].find((button) => button.textContent?.trim().toLowerCase() === kind)!;
         expect(quick).toBeDefined();
         await act(async () => quick.click());
-        expect(coreLaunches).toEqual([
+        expect(coreLaunches).toEqual([]);
+        expect(agentLaunches).toEqual([
           {
             target: {
               connectionId: "box-core",

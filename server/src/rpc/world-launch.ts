@@ -1,0 +1,105 @@
+import { resolveReadyConnection } from "../connections/protocol";
+import type { BridgeRpcContext } from "./context";
+import { handleCoreRpc } from "./core";
+import { handleLauncherRpc } from "./launcher";
+
+/**
+ * One launch route (openspec world-one-object 11.2). Every view starts an
+ * agent with `world.launch` on the room's own connection and the runtime
+ * generation it showed; the service runs it on that host's runtime, the
+ * herdr-core launch for a core connection and the Herdr launcher for a TUI
+ * one, never on another connection. Its outcome is one history entry.
+ */
+
+type Outcome = { status?: unknown; message?: unknown };
+
+const STARTED = new Set(["started", "sent"]);
+
+/** @internal The history line for one launch's outcome. */
+export function launchSummary(
+  params: Record<string, unknown>,
+  result: unknown,
+) {
+  const label =
+    (typeof params.label === "string" && params.label.trim()) ||
+    (typeof params.kind === "string" && params.kind) ||
+    "agent";
+  const outcome = (result ?? {}) as Outcome;
+  const status = typeof outcome.status === "string" ? outcome.status : "";
+  if (STARTED.has(status)) return `Started agent “${label}”`;
+  const reason =
+    typeof outcome.message === "string" && outcome.message
+      ? `: ${outcome.message.slice(0, 200)}`
+      : "";
+  return status === "uncertain"
+    ? `Starting agent “${label}” is uncertain${reason}`
+    : `Starting agent “${label}” failed${reason}`;
+}
+
+export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
+  const p = (rpc.params ?? {}) as Record<string, unknown>;
+  const { services } = rpc;
+  const connectionId =
+    typeof p.connection_id === "string" ? p.connection_id : "";
+  const record = (result: unknown, failure?: unknown) =>
+    services.worldCli
+      .recordRuntimeChange({
+        command: "agent launch",
+        connection_id: connectionId,
+        summary: launchSummary(
+          p,
+          failure === undefined
+            ? result
+            : { status: "failed", message: (failure as Error).message },
+        ),
+      })
+      .catch((error) =>
+        services.logger.warn("launch history not recorded", {
+          error: (error as Error).message,
+        }),
+      );
+  // The launch's reply is its outcome: recorded once, then sent.
+  const sendReply: BridgeRpcContext["sendReply"] = (message, context) => {
+    void record(message.result);
+    return rpc.sendReply(message, context);
+  };
+  const sendError: BridgeRpcContext["sendError"] = (context, error) => {
+    void record(undefined, error);
+    rpc.sendError(context, error);
+  };
+  if (
+    !services.connectionManager.has(connectionId) &&
+    services.coreControl?.manager.has(connectionId)
+  )
+    return handleCoreRpc({
+      ...rpc,
+      method: "world.core.launch",
+      sendReply,
+      sendError,
+    });
+  let route;
+  try {
+    route = {
+      scope: "connection" as const,
+      ...resolveReadyConnection(
+        services.connectionManager,
+        connectionId,
+        p.connection_generation,
+      ),
+    };
+  } catch (error) {
+    rpc.sendError("world-launch-error", error);
+    return;
+  }
+  const current = route.isCurrent;
+  await handleLauncherRpc({
+    ...rpc,
+    method: "launcher.start",
+    route,
+    connection: route.runtime,
+    connectionId: route.connectionId,
+    requestIsCurrent: () => rpc.requestIsCurrent() && current(),
+    sendReply,
+    sendError,
+  });
+}
