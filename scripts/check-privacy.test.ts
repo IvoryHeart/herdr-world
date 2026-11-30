@@ -1,4 +1,7 @@
-import { reviewedHistoricalPrivacyFinding } from "./privacy-allowlist";
+import {
+  reviewedAttributionEmails,
+  reviewedHistoricalPrivacyFinding,
+} from "./privacy-allowlist";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -25,6 +28,7 @@ const secret = Array.from({ length: 64 }, (_, i) => (i % 16).toString(16)).join(
 );
 const home = ["", "home", "operator", "report.md"].join("/");
 const email = ["operator", "mail-provider.com"].join("@");
+const noreply = ["12345+example-user", "users.noreply.github.com"].join("@");
 const tailnet = ["desktop", "private-tailnet", "ts", "net"].join(".");
 const login = `https://world.example/login?token=${secret}`;
 const metadataCases = [
@@ -222,7 +226,7 @@ function repository(run: (fixture: RepositoryFixture) => void) {
   try {
     git("init", "-q", "-b", "main");
     git("config", "user.name", "Example");
-    git("config", "user.email", "example@example.invalid");
+    git("config", "user.email", noreply);
     const base = commit(`Existing legacy context ${home}\n`);
     git("update-ref", "refs/remotes/origin/main", base);
     run({ root, git, commit, base });
@@ -239,6 +243,137 @@ function cli(root: string, args: string[]) {
     env: process.env,
   });
 }
+
+for (const fields of [["author"], ["committer"], ["author", "committer"]]) {
+  test(`commit identity checks reject ${fields.join(" and ")} without disclosing addresses`, () =>
+    repository(({ root, git, base }) => {
+      const commits = fields.map((field) => {
+        git(
+          "-c",
+          `${field}.email=${email}`,
+          "commit",
+          "--allow-empty",
+          "-qm",
+          "Unsafe identity",
+        );
+        return { field, commit: git("rev-parse", "HEAD") };
+      });
+      git("commit", "--allow-empty", "-qm", "Later safe identity");
+      const head = git("rev-parse", "HEAD");
+      expect(scanPrivacyRange(root, base, head)).toEqual(
+        commits.map(({ field, commit }) => ({
+          file: `commit ${field}`,
+          line: 1,
+          rule: "email",
+          commit,
+        })),
+      );
+      const refs = join(root, "refs");
+      writeFileSync(
+        refs,
+        `refs/heads/topic ${head} refs/heads/topic ${base}\n`,
+      );
+      const event = join(root, "event.json");
+      writeFileSync(event, JSON.stringify({ before: base, after: head }));
+      for (const args of [
+        [],
+        ["--range", base, head],
+        ["--pre-push", refs],
+        ["--event", event],
+      ]) {
+        const result = cli(root, args);
+        expect(result.status).toBe(1);
+        for (const { field, commit } of commits)
+          expect(result.stderr).toContain(
+            `commit ${commit} "commit ${field}":1: privacy/email`,
+          );
+        expect(result.stderr).not.toContain(email);
+        expect(result.stdout).not.toContain(email);
+      }
+    }));
+}
+
+test("commit identity checks accept GitHub noreply, bots and reviewed attribution", () =>
+  repository(({ root, git, base }) => {
+    for (const address of [
+      noreply,
+      noreply.toUpperCase(),
+      ["noreply", "github.com"].join("@"),
+      ["49699333+dependabot[bot]", "users.noreply.github.com"].join("@"),
+      ["41898282+github-actions[bot]", "users.noreply.github.com"].join("@"),
+      ...reviewedAttributionEmails,
+    ]) {
+      git("config", "user.email", address);
+      git("commit", "--allow-empty", "-qm", "Reviewed identity");
+    }
+    expect(scanPrivacyRange(root, base, "HEAD")).toEqual([]);
+    const result = cli(root, []);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+  }));
+
+test("commit identity checks do not inherit text or published license email exceptions", () =>
+  repository(({ root, git, base, commit }) => {
+    commit(`${email}\n`, "DEPENDENCY_LICENSES.md");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    const baseline = git("rev-parse", "HEAD");
+    const commits = [
+      email,
+      "example@example.invalid",
+      ["support", "github.com"].join("@"),
+      ["12345+example-user", "sub.users.noreply.github.com"].join("@"),
+      ["12345+example-user", "users.noreply.github.com.evil.org"].join("@"),
+    ].map((address) => {
+      git("config", "user.email", address);
+      git("commit", "--allow-empty", "-qm", "Unreviewed identity");
+      return git("rev-parse", "HEAD");
+    });
+    expect(scanPrivacyRange(root, baseline, "HEAD")).toEqual(
+      commits.flatMap((commit) =>
+        ["author", "committer"].map((field) => ({
+          file: `commit ${field}`,
+          line: 1,
+          rule: "email",
+          commit,
+        })),
+      ),
+    );
+    expect(scanPrivacyRange(root, base, baseline)).not.toEqual([]);
+  }));
+
+test("commit identity checks leave accepted main history outside the scanned range", () =>
+  repository(({ root, git, commit }) => {
+    git("config", "user.email", email);
+    const baseline = commit("Accepted main history\n");
+    git("update-ref", "refs/remotes/origin/main", baseline);
+    git("config", "user.email", noreply);
+    const head = commit("Safe branch change\n");
+    expect(scanPrivacyRange(root, baseline, head)).toEqual([]);
+    expect(cli(root, []).status).toBe(0);
+  }));
+
+test("commit identity checks exempt frozen Roamgate authors but scan the integration commit", () =>
+  repository((fixture) => {
+    const { root, git, base, commit } = fixture;
+    git("checkout", "-q", "-b", "roamgate");
+    git("config", "user.email", email);
+    commit("Safe upstream content\n", "upstream.md");
+    const upstream = git("rev-parse", "HEAD");
+    git("checkout", "-q", "main");
+    git("config", "user.email", noreply);
+    commit(`- Roamgate source: \`${upstream}\`\n`, "UPSTREAM.md");
+    git("merge", "-q", "--no-ff", "--no-edit", upstream);
+    expect(scanPrivacyRange(root, base, "HEAD")).toEqual([]);
+    expect(cli(root, []).status).toBe(0);
+    git("-c", `committer.email=${email}`, "commit", "--amend", "--no-edit");
+    const merge = git("rev-parse", "HEAD");
+    expect(scanPrivacyRange(root, base, merge)).toEqual([
+      { file: "commit committer", line: 1, rule: "email", commit: merge },
+    ]);
+    const result = cli(root, []);
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain(email);
+  }));
 
 function integrateRoamgate(
   { git, commit }: RepositoryFixture,

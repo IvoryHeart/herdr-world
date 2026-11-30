@@ -1,15 +1,11 @@
+import { localHerdrSetupOffer, TownHerdrSetupOffer } from "./TownSetupOffer";
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { WorldRuntimeConnection } from "./runtimeStore";
-import { buildWorldObject, type WorldObject } from "./worldObject";
-import { worldObjectForHosts } from "./worldFilters";
-import {
-  localHerdrSetupOffer,
-  TownHerdrSetupOffer,
-  TownNoHosts,
-  WorldWelcomeText,
-} from "./WorldStatus";
+import type { WorldRuntimeConnection } from "../../world/runtimeStore";
+import { buildWorldObject, type WorldObject } from "../../world/worldObject";
+import { worldObjectForHosts } from "../../world/worldFilters";
+import { TownNoHosts, WorldWelcomeText } from "./WorldStatus";
 
 function host(connection: Partial<WorldRuntimeConnection>) {
   return {

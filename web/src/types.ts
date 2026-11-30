@@ -221,6 +221,7 @@ export interface FileExplorerList {
 }
 
 export interface FilePreview {
+  file_location?: { root: string; label: string; branch?: string };
   workspace_id: string;
   repo_name?: string;
   checkout_path: string;

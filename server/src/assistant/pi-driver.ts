@@ -28,6 +28,7 @@ import type {
 } from "./tools";
 import { rangerSystemPrompt, rangerTools } from "./ranger-tools";
 import { AssistantUserError, surfaceAssistantUserError } from "./errors";
+import { observePiView } from "./pi-observation";
 import {
   LEGACY_AZURE_PROVIDER,
   registerLegacyAzureProvider,
@@ -808,7 +809,7 @@ export function createPiDriver(
                   tool.call(params, toolContext.abortSignal),
                   toolContext,
                 );
-                const details: import("@earendil-works/chord").JsonValue =
+                const details: import("@earendil-works/chord/json").JsonValue =
                   result.sources?.length ? { sources: result.sources } : {};
                 return {
                   output: [
@@ -1161,18 +1162,9 @@ export function createPiDriver(
             input.steered?.(steerEntries.get(boundary.id), userText(boundary));
           }
         };
-        // Projections await reads, so run them one at a time and in order:
-        // segments and request identities must never interleave.
-        let drawing = Promise.resolve();
-        const render = (
-          view: import("@earendil-works/pi-durable").ConversationView,
-        ) => {
-          drawing = drawing.then(() => draw(view));
-          return drawing;
-        };
         watch = await root.watch(context);
-        await render(watch.value);
-        watch.start(async (view) => render(view));
+        // Segments and request identities must never interleave.
+        const render = await observePiView(watch, draw);
         const observe = <T>(value: Promise<T>) =>
           Promise.race([
             value,

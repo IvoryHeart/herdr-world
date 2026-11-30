@@ -19,6 +19,22 @@
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
+- `web/src/sourceFileLinks.ts`
+- `web/src/components/InspectorSourceFiles.tsx`
+- `web/src/components/RangerSourceFiles.tsx`
+- `web/src/rangerSourceNavigation.ts`
+- `web/src/world/useInspectorFileIntent.ts`
+- `web/src/components/inspectorCheckout.ts`
+- `web/src/components/AssistantPanel.tsx`
+- `web/src/components/FilePreviewContent.tsx`
+- `web/src/components/filePreviewDetails.tsx`
+- `web/src/world/worldInspectorSelection.ts`
+- `web/src/terminalFileLinks.ts`
+- `web/src/terminalLinkProvider.ts`
+- `web/src/components/TerminalView.tsx`
+- `web/src/components/TerminalFileLinkMenu.tsx`
+- `web/src/world/useWorldInspectorController.ts`
+- `web/src/testing/SourceLinksFixture.tsx`
 - `server/src/agent/worktree.ts`
 - `web/src/world/coreInspector.ts`
 
@@ -27,6 +43,9 @@
 - `web/src/world/WorldInspectorWorktree.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`
+- `web/src/sourceFileNavigation.test.ts`
+- `server/src/herdr-core/source-links.test.ts`
+- `server/src/herdr-core/source-links.browser.test.ts`
 - `server/src/agent/worktree.test.ts`
 
 **Pitfalls:**
@@ -116,6 +135,30 @@ its request on detached HEAD; unrelated detached checkouts stay unresolved.
 
 Preview is read-only: no synthetic terminal tabs or cross-worktree merged changes.
 See [resource ownership](../../../../docs/ARCHITECTURE.md#workspace-resource-ownership).
+
+## Agent file references
+
+Click a file reference in Chat or a Ranger answer to open Inspector **Files** at
+its line. Terminal references retain `:line[:column]` through **Preview file**
+on desktop and phone. A linked worktree, ignored folder (including `.agents/`)
+or sibling repo opens without changing spaces. The preview labels the actual
+repo/worktree and branch observed on the file's host; non-Git files show their
+directory. **File not found** includes the full path and **Copy**.
+
+Relative references stay inside the admitted checkout after canonicalization;
+`..` traversal and symlinks out of it are refused. Explicit absolute references
+use the host's existing Files filesystem-read policy (POSIX `/`, limited by the
+World process owner's OS permissions). Gitignore does not grant or deny reads.
+There is no new root grant. Reads keep the originating immutable connection,
+runtime generation and selected agent binding; stale bindings cannot fall back
+to another host. Ranger uses the answer's observed sources; multiple sources
+show a labelled source choice, and no source shows an unavailable notice.
+
+For preview acceptance, open `?sourceLinksFixture` on the preview. The parameter
+is removed immediately. The synthetic Chat, Ranger answer and **Terminal links**
+exercise worktree, ignored, sibling and missing targets without reading real
+files or contacting runtimes. Browser acceptance uses that same UI with real
+temporary Git repositories and an isolated in-process core host.
 
 ## Git Worktree Lifecycle
 

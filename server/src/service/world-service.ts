@@ -82,7 +82,6 @@ import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
-import { memoryKey } from "../features/memory/register";
 import { createBrowserClients, relayHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
@@ -262,12 +261,12 @@ async function compose(
     ledger: () => storage.ledger(),
   });
   const worldCli = createWorldCliService({
+    features: (key) => features!.get(key),
     elements: boardElements,
     peers: askPeers.peers,
     homeName: askPeers.homeName,
     askRuntimes: askPeers.askRuntimes,
     ownerAlertConnection: ownerAlert,
-    memory: () => features!.get(memoryKey),
     core: () => coreCallers,
     board,
     ledger: () => storage.ledger(),
@@ -280,10 +279,6 @@ async function compose(
     connections: () => connectionManager,
     snapshots: () => worldSnapshots,
     sources: async () => worldSources.current(),
-    usage: async (params) => {
-      if (!worldUsage) throw new Error("Usage analytics is unavailable");
-      return worldUsage.analytics.get(params);
-    },
     townMoveQueues,
     publishBoard: publishBoardChanged,
     appearance: (request, actor) => publication.appearance(request, actor),

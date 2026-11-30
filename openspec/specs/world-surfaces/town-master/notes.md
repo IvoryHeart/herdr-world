@@ -19,7 +19,7 @@
 - `web/src/world/board/BoardHub.tsx`
 - `web/src/world/officePreferences.ts`
 - `web/src/world/TownMasterGreetingHost.tsx`
-- `web/src/world/TownMasterCard.tsx`
+- `web/src/features/town-master/TownMasterCard.tsx`, `web/src/features/town-master/TownMasterFigure.tsx`, `web/src/features/town-master/mount.tsx` (Town slot figure; shared greeting panel)
 - `web/src/world/townMasterGreeting.ts`
 - `web/src/world/town/townMaster.ts`
 
@@ -30,7 +30,7 @@
 - `web/src/world/town/useTownMaster.test.ts`
 - `web/src/world/HostsFilter.cold.test.ts`
 - `web/src/world/townMasterGreeting.test.ts`
-- `web/src/world/TownMasterCard.test.ts`
+- `web/src/features/town-master/TownMasterCard.test.ts`, `web/src/features/FeatureHosts.test.ts`, `web/src/features/index.browser.test.ts`
 - `web/src/world/town/townMaster.test.ts`
 
 **Pitfalls:**

@@ -1,7 +1,7 @@
 import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
-import type { MemoryAction } from "../../../shared/memory";
-import { runMemoryCli } from "./world-cli-memory";
+import { featureCliHandlers } from "../features/cli-catalog";
+import type { FeatureApis } from "../features/cli-contract";
 import { StorageOutcomeUnknown } from "../storage/world-protocol";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
 import { commandEvidence } from "../verbs/evidence";
@@ -18,6 +18,7 @@ import { usage, refused, notFound } from "./world-cli-errors";
 import {
   WORLD_CLI_COMMANDS,
   type WorldCliCommand,
+  type LegacyWorldCliCommand,
   type WorldCliRequest,
   type WorldCliResponse,
 } from "./world-cli-protocol";
@@ -43,7 +44,6 @@ import {
   undoThroughWorld,
 } from "./world-cli-appearance";
 import { undoRefusal } from "./world-history";
-import { UsageQueryError } from "../usage/analytics";
 import { stampSpawn } from "../herdr/spawn-stamp";
 import {
   terminalKey,
@@ -91,11 +91,7 @@ import {
  * Nothing here merges, deletes Herdr objects or reaches outside World.
  */
 export type WorldCliDeps = {
-  memory?(
-    action: MemoryAction,
-    params: Record<string, unknown>,
-    recheck: () => void,
-  ): Promise<unknown>;
+  features?: FeatureApis;
   board: Pick<BoardStorePort, "get" | "patch" | "patchIf">;
   ledger: LedgerStore;
   /** Only a durable committed store may issue this receipt. */
@@ -130,7 +126,6 @@ export type WorldCliDeps = {
   snapshot(): Promise<WorldSnapshotResult>;
   sources?(): Promise<GroupWorkSources>;
   elements?: import("./board-element-service").BoardElementService;
-  usage?(params: Record<string, unknown>): Promise<unknown>;
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
   publishBoard(revision: number): void;
   /**
@@ -448,7 +443,7 @@ function planBoard(
 
 /* ---------- The endpoint ---------- */
 
-const BOARD_COMMANDS = new Set<WorldCliCommand>([
+const BOARD_COMMANDS: ReadonlySet<string> = new Set<LegacyWorldCliCommand>([
   "board card move",
   "board card pin",
   "board card unpin",
@@ -459,7 +454,10 @@ const BOARD_COMMANDS = new Set<WorldCliCommand>([
 /** How history shows a change made in World's own page. */
 const PAGE_ACTOR: CliActor = { label: "World", verified: false };
 
-export function createWorldCli(deps: WorldCliDeps) {
+export function createWorldCli(
+  deps: WorldCliDeps,
+  handlers = featureCliHandlers,
+) {
   const now = deps.now ?? Date.now;
   // Outcome bookkeeping may finish an admitted effect; it grants no new effect.
   const completion: Pick<WorldCliDeps, "ledger" | "publishLedger"> = {
@@ -593,8 +591,20 @@ export function createWorldCli(deps: WorldCliDeps) {
     host: CliHost | undefined,
     recheck: () => void,
   ): Promise<unknown> {
-    if (command.startsWith("memory "))
-      return runMemoryCli(deps.memory, command, params, recheck);
+    const handler = handlers.get(command);
+    if (handler) {
+      if (!deps.features)
+        throw new CliError("unavailable", "Feature APIs are unavailable");
+      return handler({
+        params,
+        actor,
+        recheck,
+        get: (key) => {
+          recheck();
+          return deps.features!(key);
+        },
+      });
+    }
     if (command === "ask" || command.startsWith("ask "))
       return handleWorldAsk(deps, command, params, actor, now);
     const record = recordWithDeps.bind(null, completion);
@@ -659,17 +669,6 @@ export function createWorldCli(deps: WorldCliDeps) {
           { entity, field: "colour", value: (colour as string | null) ?? "" },
           actor,
         );
-      }
-      case "usage": {
-        if (!deps.usage)
-          throw new CliError("unavailable", "Usage analytics is unavailable");
-        try {
-          return await deps.usage(params);
-        } catch (error) {
-          if (error instanceof UsageQueryError)
-            throw new CliError("usage", error.message);
-          throw new CliError("unavailable", "Usage analytics is unavailable");
-        }
       }
       case "whoami":
         return actor;

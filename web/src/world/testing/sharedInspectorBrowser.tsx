@@ -305,6 +305,41 @@ export async function runSharedInspectorChecks(
       errors.length === 1,
       "unavailable Ranger navigation reports an unavailable-target notification",
     );
+    const sourceFile = { path: "/synthetic/reference/main.ts", line: 12 };
+    const openedFile = reaches((value) =>
+      value.inspectorConversations.some(
+        (c) => c.fileIntent?.path === sourceFile.path && c.view === "files",
+      ),
+    );
+    check(
+      await showHandler.current!({
+        connectionId: leaf.connectionId,
+        runtimeGeneration: generation,
+        workspaceId: leaf.workspaceId!,
+        paneId: leaf.pane.pane_id,
+        view: "files",
+        file: sourceFile,
+      }),
+      "Ranger file links use the actual shared Inspector admission",
+    );
+    await openedFile;
+    check(
+      controller!.inspectorConversations.filter(
+        (c) => c.fileIntent?.path === sourceFile.path,
+      ).length === 1,
+      "Ranger file intent belongs to exactly one Inspector",
+    );
+    check(
+      !(await showHandler.current!({
+        connectionId: leaf.connectionId,
+        runtimeGeneration: generation + 1,
+        workspaceId: leaf.workspaceId!,
+        paneId: leaf.pane.pane_id,
+        view: "files",
+        file: sourceFile,
+      })),
+      "A stale Ranger file source cannot select a replacement runtime",
+    );
     flushSync(() => clearInspectors());
     stopAssistant();
     stopAssistant = undefined;

@@ -25,7 +25,7 @@ import type { TownQuietMarks } from "../../world/town/TownBoard";
 import BoardView from "../../world/BoardView";
 import CodeView from "../../world/code/CodeView";
 import { fixtureIdeClient, type IdeClient } from "../../world/code/ideClient";
-import { TownMasterFigure } from "../../world/TownMasterCard";
+import { TownMasterFigure } from "../../features/town-master/TownMasterFigure";
 import { quietGreetingForTest } from "../../world/townMasterGreeting";
 import {
   installSiteBridge,

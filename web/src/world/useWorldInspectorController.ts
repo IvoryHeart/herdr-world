@@ -3,19 +3,14 @@ import type { AgentSessionIdentity } from "../types";
 import { useCreationProgress } from "../creationRequests";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type WorkspaceSurfaceSelection } from "../App";
-import { worldLocalStorage } from "../browserStorage";
 import { paneShortcutAction } from "../paneShortcuts";
 import {
   adjacentTabId,
   closeShortcutTarget,
   tabShortcutAction,
 } from "../tabShortcuts";
-import { connectionSnapshot, operationalStore, store } from "../store";
-import {
-  type InspectorView,
-  readInspectorPreferences,
-  resourceScopeForWorkspace,
-} from "../workspaceResource";
+import { operationalStore, store } from "../store";
+import type { InspectorView } from "../workspaceResource";
 import { worldRuntimeStore, type WorldRuntimePriority } from "./runtimeStore";
 import {
   buildWorldObject,
@@ -26,7 +21,6 @@ import { createWorldAnchorFeed } from "./worldAnchorFeed";
 import type { WorldConnectorTargetBounds } from "./worldConnectorGeometry";
 import {
   reconcileWorldInspectorConversation,
-  worldInspectorForNode,
   worldInspectorWindowId,
   worldInspectorWindowIdForNode,
   type WorldInspectorConversation,
@@ -34,13 +28,12 @@ import {
 import { createInspectorTerminalFocuser } from "./inspectorTerminalFocus";
 import { requestChatInputFocus } from "../chatFocus";
 import {
+  conversationForWorldNode,
   bindWorldIntentAbort,
+  worldIntentViews,
   worldSelectionIsCurrent,
   worldNodeForWorkspaceSurfaceSelection,
   worldNodeForInspectorPaneFocus,
-  worldIntentViews,
-  worldInspectorContext,
-  worldIntentInitialView,
   defaultOpenView,
   selectionShowsProfile,
   snapshotPriorityForConversation,
@@ -167,40 +160,9 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
 
   const conversationFor = (
     node: WorldObjectNode,
-    requestedView: InspectorView | null,
-    candidateWorld = aggregateWorld,
-  ) => {
-    if (node.kind === "host") return null;
-    const view = worldIntentInitialView(node, requestedView);
-    const context = worldInspectorContext(node);
-    if (!view || !context) return null;
-    const workspaceId =
-      node.kind === "space" ? node.nativeId : node.workspaceId;
-    const workspace =
-      connectionSnapshot(store.get(), node.connectionId).workspaces.find(
-        (candidate) => candidate.workspace_id === workspaceId,
-      ) ??
-      candidateWorld.spaces.find(
-        (space) =>
-          space.connectionId === node.connectionId &&
-          space.generation === node.generation &&
-          space.nativeId === workspaceId &&
-          inspectorAdmits(space),
-      )?.workspace;
-    if (!workspace) return null;
-    const preferences = readInspectorPreferences(
-      worldLocalStorage,
-      resourceScopeForWorkspace(node.connectionId, workspace),
-    );
-    return worldInspectorForNode(node, view, worldIntentViews(node), context, {
-      dock: preferences.dock,
-      expanded: preferences.expanded,
-      size:
-        preferences.dock === "right"
-          ? preferences.rightSize
-          : preferences.bottomSize,
-    });
-  };
+    view: InspectorView | null,
+    world = aggregateWorld,
+  ) => conversationForWorldNode(node, view, world);
 
   const focusInspectorTerminal = createInspectorTerminalFocuser(
     inspectorFocusIntentRef,
@@ -592,23 +554,53 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
   >(() => Promise.resolve(false));
   workspaceSurfaceSelectionHandlerRef.current = (request, preferred) => {
     if (request.signal?.aborted) return Promise.resolve(false);
-    const node = worldNodeForWorkspaceSurfaceSelection(aggregateWorld, request);
-    if (node)
-      return applySelection(
+    const openNode = (node: WorldObjectNode, world = aggregateWorld) => {
+      const opening = applySelection(
         node.id,
         request.view ?? preferred?.(node) ?? null,
         true,
-        aggregateWorld,
+        world,
         request.signal,
         request.agentSessionId,
       );
+      const intent = intentRequestRef.current;
+      const file = request.file;
+      return opening.then((accepted) => {
+        if (!accepted || !file) return accepted;
+        if (request.signal?.aborted || intentRequestRef.current !== intent)
+          return false;
+        const windowId = worldInspectorWindowIdForNode(node);
+        let admitted = false;
+        const conversations = inspectorConversationsRef.current.map(
+          (conversation) => {
+            if (
+              worldInspectorWindowId(conversation) !== windowId ||
+              !conversation.availableViews.includes("files")
+            )
+              return conversation;
+            admitted = true;
+            return {
+              ...conversation,
+              view: "files" as const,
+              fileIntent: { ...file },
+            };
+          },
+        );
+        if (admitted) {
+          inspectorConversationsRef.current = conversations;
+          onInspectorConversationsChangeRef.current(conversations);
+        }
+        return admitted;
+      });
+    };
+    const node = worldNodeForWorkspaceSurfaceSelection(aggregateWorld, request);
+    if (node) return openNode(node);
     if (
       runtime.connections.find(
         ({ connectionId }) => connectionId === request.connectionId,
       )?.generation !== request.runtimeGeneration
-    ) {
+    )
       return Promise.resolve(false);
-    }
     const priority = snapshotPriorityForSurface(request);
     setPendingSurfacePriority(priority);
     return worldRuntimeStore
@@ -626,16 +618,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           refreshedWorld,
           request,
         );
-        return refreshedNode
-          ? applySelection(
-              refreshedNode.id,
-              request.view ?? preferred?.(refreshedNode) ?? null,
-              true,
-              refreshedWorld,
-              request.signal,
-              request.agentSessionId,
-            )
-          : false;
+        return refreshedNode ? openNode(refreshedNode, refreshedWorld) : false;
       })
       .catch((cause) => {
         setIntentError(cause instanceof Error ? cause.message : String(cause));
@@ -643,6 +626,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       })
       .finally(() => setPendingSurfacePriority(null));
   };
+
   useLayoutEffect(() => {
     const handler = (surfaceSelection: WorkspaceSurfaceSelection) =>
       workspaceSurfaceSelectionHandlerRef.current(surfaceSelection);

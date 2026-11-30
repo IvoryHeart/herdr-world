@@ -1,12 +1,18 @@
 import { Type } from "typebox";
 import { USAGE_ANALYTICS_GROUPS } from "../../../../shared/usageAnalytics";
-import { declare, object, policies, text } from "../../verbs/declaration";
+import {
+  declare,
+  object,
+  policies,
+  text,
+  result,
+} from "../../verbs/declaration";
 import { rpcOutput } from "../../verbs/rpc-contracts";
 
 const window = Type.Optional(
   Type.Union([Type.Literal("today"), Type.Literal("7d")]),
 );
-export const usageVerbs = Object.entries({
+const rpcVerbs = Object.entries({
   "world.usage.analytics": object({
     window,
     // The API, CLI and screens share every admitted grouping.
@@ -32,3 +38,17 @@ export const usageVerbs = Object.entries({
     ["operation owner validation"],
   ),
 );
+
+export const usageVerbs = [
+  ...rpcVerbs,
+  declare(
+    "cli",
+    "usage",
+    object({}),
+    result,
+    "read",
+    policies({ cli_verified: "allow", cli_unverified: "allow" }),
+    ["world"],
+    ["current target and ownership checks in command owner"],
+  ),
+];

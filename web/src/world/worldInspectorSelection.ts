@@ -2,8 +2,10 @@ import type { AgentSessionIdentity } from "../types";
 import type { QualifiedFocusTarget } from "../store/types";
 import { type WorkspaceSurfaceSelection } from "../App";
 import { type ConnectionSummary } from "../api";
-import { store } from "../store";
+import { store, connectionSnapshot } from "../store";
 import {
+  readInspectorPreferences,
+  resourceScopeForWorkspace,
   type InspectorView,
   type WorkspaceInspectorContext,
   WORKSPACE_INSPECTOR_REQUEST_EVENT,
@@ -20,6 +22,7 @@ import {
   type WorldObjectNode,
 } from "./worldObject";
 import {
+  worldInspectorForNode,
   worldInspectorWindowId,
   worldInspectorWindowIdForNode,
   type WorldInspectorConversation,
@@ -504,4 +507,41 @@ export function bindWorldIntentAbort(
     if (signal.aborted) abort();
     return () => signal.removeEventListener("abort", abort);
   };
+}
+
+/** Build a qualified Inspector from the published workspace and local presentation preferences. */
+export function conversationForWorldNode(
+  node: WorldObjectNode,
+  requestedView: InspectorView | null,
+  candidateWorld: WorldObject,
+) {
+  if (node.kind === "host") return null;
+  const view = worldIntentInitialView(node, requestedView);
+  const context = worldInspectorContext(node);
+  if (!view || !context) return null;
+  const workspaceId = node.kind === "space" ? node.nativeId : node.workspaceId;
+  const workspace =
+    connectionSnapshot(store.get(), node.connectionId).workspaces.find(
+      (candidate) => candidate.workspace_id === workspaceId,
+    ) ??
+    candidateWorld.spaces.find(
+      (space) =>
+        space.connectionId === node.connectionId &&
+        space.generation === node.generation &&
+        space.nativeId === workspaceId &&
+        inspectorAdmits(space),
+    )?.workspace;
+  if (!workspace) return null;
+  const preferences = readInspectorPreferences(
+    worldLocalStorage,
+    resourceScopeForWorkspace(node.connectionId, workspace),
+  );
+  return worldInspectorForNode(node, view, worldIntentViews(node), context, {
+    dock: preferences.dock,
+    expanded: preferences.expanded,
+    size:
+      preferences.dock === "right"
+        ? preferences.rightSize
+        : preferences.bottomSize,
+  });
 }

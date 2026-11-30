@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createECDH, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
 import { createPushCommand } from "./push";
 import { createTestCli, type TestCli } from "./test-context";

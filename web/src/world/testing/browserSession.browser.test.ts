@@ -36,6 +36,32 @@ test("case pointer flags reach native CSS media queries after navigation", async
   }
 }, 90_000); // Admission can wait behind browser-wide traces; assertions are event-based.
 
+test("small case viewports and DPR one apply before the first fixture script", async () => {
+  const handle = await launchTestBrowser(
+    [
+      process.env.CHROME_BIN!,
+      "data:text/html,<script>window.initialSize=[innerWidth,innerHeight,devicePixelRatio]</script>",
+    ],
+    undefined,
+    { viewport: { width: 320, height: 480 } },
+  );
+  let page: Awaited<ReturnType<typeof connectCapture>> | undefined;
+  try {
+    await handle.start();
+    page = await connectCapture(handle.devtoolsPort);
+    await waitForPage(page.command, "Array.isArray(window.initialSize)");
+    const result = await page.command("Runtime.evaluate", {
+      expression: "window.initialSize",
+      returnByValue: true,
+    });
+    expect(result.result.value).toEqual([320, 480, 1]);
+  } finally {
+    page?.close();
+    handle.kill();
+    await handle.exited;
+  }
+}, 90_000);
+
 test("one Chrome owns isolated case storage, targets and independent lifetimes", async () => {
   const fixture = Bun.serve({
     hostname: "127.0.0.1",
