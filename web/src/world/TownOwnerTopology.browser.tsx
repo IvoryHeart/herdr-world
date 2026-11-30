@@ -14,7 +14,7 @@ import "./world.css";
 // read model. `?grouping=machine|runtime` is the Group runtimes setting the
 // service publishes, with the grouping it derives (host_grouping). The page
 // only renders and records; the runner drives it with real pointer input
-// (TownOwnerTopology.browser.test.ts). Nothing reaches a runtime.
+// (TownOwnerTopology.{machine,runtime}.browser.test.ts). Nothing reaches a runtime.
 
 const failures: string[] = [];
 window.addEventListener("error", (event) => failures.push(String(event.error)));

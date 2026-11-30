@@ -410,7 +410,6 @@
     "web/src/world/town/TownWarehouse.dom.test.ts": 1349,
     "web/src/world/town/useTownCenter.test.ts": 72,
     "web/src/world/town/useTownRoomActions.test.tsx": 77,
-    "web/src/world/TownOwnerTopology.browser.test.ts": 71822,
     "web/src/world/useWorldCreatedTerminal.test.ts": 926,
     "web/src/world/useWorldObservation.test.ts": 1020,
     "web/src/world/WeatherSourceSettings.dom.test.ts": 897,
