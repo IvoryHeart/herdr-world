@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { WebGLRenderer } from "pixi.js";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
 import { TownPostProvider } from "../../town/TownPostOffice";
-import { buildWorldObject } from "../../worldObject";
+import { publishedWorldObject } from "../publishedNames";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -123,7 +123,8 @@ async function prepare() {
   setTownDaylightMode(scene?.time ?? "night");
   setTownWeatherMode(scene?.weather ?? "real");
   const projection = projectWorldOffice(
-    buildWorldObject(goldenConnections(), "host-0"),
+    // Named as World publishes the snapshot; Town derives no name itself.
+    publishedWorldObject(goldenConnections(), "host-0"),
     Date.now(),
     null,
     TOWN_PRESENTATION_BOUNDS,
