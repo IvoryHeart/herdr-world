@@ -1,20 +1,43 @@
 ## ADDED Requirements
 
+### Requirement: Places that open in place
+
+A Town place whose requirement says it opens in place SHALL open inside Town,
+not in the place window frame, and SHALL behave as every other such place does:
+the same levels, dimming, way out and keyboard controls.
+
+#### Scenario: Places that open in place acceptance rules
+
+- **WHEN** the user opens such a place from its building, its sign or another
+  entry point
+- **THEN** Town's camera SHALL settle on the building and its front wall SHALL
+  fade to show the place's first level, without the building growing. A second
+  level, where the place has one, SHALL grow the building upward and fold back
+  when the user leaves it. The rest of Town SHALL stay visible and dimmed. Back,
+  Escape and the location path SHALL step out one level at a time. Every action
+  SHALL have a focusable control with an accessible name, pinned over its
+  object. Under reduced motion the levels SHALL appear without animation. The
+  level open, the camera and open cards SHALL be per-browser presentation.
+
+#### Scenario: Step out one level at a time
+
+- **WHEN** a place is open at its second level and the user presses Escape twice
+- **THEN** the first press folds the building back to its first level, and the
+  second returns to Town with nothing dimmed
+
 ### Requirement: Town University
 
 Town SHALL have a University in the civic row on the first street, between the
 town center and the library, on wide and narrow Towns, with a sign that is its
 keyboard target. It is where agents are hired and agent profiles are created,
-edited, copied and retired. Unlike other Town places it SHALL open in place, in
-Town, not in the place window frame.
+edited, copied and retired. It SHALL open in place, as Places that open in
+place requires, with the Hiring hall as its first level and the colleges as
+its second.
 
 #### Scenario: University acceptance rules
 
 - **WHEN** the user presses the University or its sign
-- **THEN** Town's camera SHALL settle on the building at hall level and its
-  front wall SHALL fade to show the Hiring hall, without the building growing;
-  the rest of Town SHALL stay visible and dimmed, and Back, Escape and the
-  location path SHALL step out one level at a time.
+- **THEN** the University SHALL open in place at the Hiring hall.
 
   The Hiring hall SHALL show every saved profile as an agent in its Town look,
   with no other furniture competing with them. Each agent's name tag SHALL be a
@@ -25,7 +48,7 @@ Town, not in the place window frame.
   hire card. A New agent spot SHALL end the row; profiles that do not fit SHALL
   be paged.
 
-  Up to the colleges SHALL grow the building upward with one floor per supported
+  Up to the colleges SHALL open the second level, one floor per supported
   harness on the University's host: Library (skills), Laboratory (MCP servers)
   and Lecture hall (models, efforts and permission modes World maps, and that
   harness's profiles as students). A logged-out harness SHALL offer Log in, one
@@ -34,7 +57,9 @@ Town, not in the place window frame.
   reason. Pressing a student SHALL open its diploma, the profile editor.
   Colleges SHALL come from the published World object.
 
-  Every action SHALL have a focusable control with an accessible name.
+  The Hiring hall SHALL draw each agent as its close-up character. A hire
+  started from a college floor SHALL go down in the lift and straight to the
+  doors, without crossing the hall among its agents.
 
 #### Scenario: Placement
 

@@ -12,10 +12,11 @@ filling a form (#1418).
   town center and the library; the library and observatory move right to make
   room, on wide and narrow Towns. Pressing it opens it in place, inside
   Town: the front wall fades and the ground floor becomes the **Hiring hall**.
-  It is the only Town place that does not use the place window frame.
+  It opens in place, not in the place window frame, following a new shared
+  rule for every Town place that opens in place.
 - **Hiring hall.** Every saved profile stands in the hall as an agent, in
-  its Town look, at twice Town's sprite size, on a pool of light in its
-  harness colour. Each agent's name tag is the action: name, harness and
+  its Town look drawn as the close-up agent of `town-closeup-agents`, on a
+  pool of light in its harness colour. Each agent's name tag is the action: name, harness and
   model, and **Hire**. Hiring asks for a first assignment and a room, then
   starts the agent through the shared launcher, and Town shows it walking
   out through the gate (cap thrown) to its room. A **+ New agent** spot ends
@@ -57,7 +58,7 @@ None.
 ### Modified Capabilities
 
 - `world-surfaces/town`: the University building, its Hiring hall and its
-  colleges.
+  colleges, and one rule for places that open in place.
 - `world-surfaces/creation-profiles`: `Agent profiles` gains MCP servers, the
   University as the editor's home and attachment without prompt text; new
   requirements for harness colleges, per-launch attachment and refusal, and

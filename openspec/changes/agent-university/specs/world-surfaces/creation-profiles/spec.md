@@ -117,11 +117,14 @@ integration vault.
   launch whose host lacks a named item, whose named server needs sign-in or
   approval, or whose profile names something its college cannot attach SHALL
   be refused with the names, the host and the next step; World SHALL NOT start
-  the agent without them. No definition, secret or host path SHALL pass through
-  the service or a browser or be put on a command line. A per-launch file on
-  the host SHALL be readable only by the user in a folder only the user can
-  open, deleted when its terminal ends, and swept at service start and host
-  connection. The agent's window and the Inspector SHALL show what it was
+  the agent without them. No MCP server definition or secret SHALL pass through
+  the service or a browser or be put on a command line, and no host path SHALL
+  reach a browser; the path of a per-launch file and a harness's skill folder
+  paths MAY appear in the launch command. A launch command longer than the
+  terminal's line limit SHALL run from a per-launch file rather than be cut
+  short. A per-launch file on the host SHALL be readable only by the user in a
+  folder only the user can open, deleted when its terminal ends, and swept at
+  service start and host connection. The agent's window and the Inspector SHALL show what it was
   given once the launch receipt is stored; until then they SHALL show the
   current profile marked as possibly changed since the start.
 

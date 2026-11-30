@@ -57,8 +57,17 @@ dimmed.
 
 Why: hiring is frequent and configuring is rare, so hiring takes the fewest
 presses and the least motion (decided 2026-11-29, replacing the place-window
-proposals of #1422). It is the one exception to the place window frame of
+proposals of #1422). It opens in place, not in the place window frame of
 `town-place-windows`.
+
+The mechanics are not the University's own. This change adds **Places that
+open in place** to the Town spec: the front wall fades, the first level does
+not grow, a second level grows upward, the rest of Town dims, Back, Escape and
+the location path step out one level at a time, and every action has a
+focusable control. The Library, Observatory, Post office, Apartments,
+Warehouse and Shipyard designs of 2026-11-30 can reference it rather than
+restate it. For the University the first level is the Hiring hall and the
+second the colleges.
 
 ### D2. Placement in the civic row
 
@@ -86,7 +95,9 @@ the library** (`screens/1-placement.svg`):
 ### D3. The Hiring hall shows only agents
 
 The ground floor is one plain hall. Each saved profile stands there in its Town
-look at twice Town's sprite size, on a light in its harness colour. Each name
+look, drawn as the close-up agent of `town-closeup-agents` (the larger size that
+change allows inside a building that opens in place), on a light in its
+harness colour. Each name
 tag is a button: name, `harness · model`, **Hire**. Pressing the tag or the
 agent opens a hire card under the hall floor: first assignment, room, **Hire and
 start in <room>**, and **Change this agent in the College of <harness>**.
@@ -110,6 +121,10 @@ and opens a new diploma in that college.
   the gate and walk to its room. The other agents step down to Town size while
   someone walks through. This replaces Town's existing arrival for University
   starts only; reduced motion follows D10.
+- **Hired from a college floor** (a diploma's **Graduate and start**): the
+  agent rides the lift down and steps out straight to the doors along the
+  hall's front edge, without crossing the hall among its agents, who keep
+  their size. From the doors it follows the same walk-out.
 
 ### D4. A college per supported harness, per host
 
@@ -221,6 +236,18 @@ secrets. World therefore:
 - uses a file because Herdr TUI types the argv into a shell, whose line limit
   inline JSON exceeds.
 
+The same limit applies to any long launch. Codex's `-c skills.config=[…]`
+lists every *other* skill discovered on the host (D6), and Pi's `--skill
+<path>…` one path per named skill; on a host with many skills either line can
+pass the limit. World measures the launch command before starting it. Past the
+limit it writes the command to a per-launch script in the same folder, with the
+same modes, deletion and sweep, and the typed line only runs that script, so no
+option is cut short or dropped. The script holds option names and paths, never
+a definition or secret. If the script cannot be written, the launch is refused
+with the reason and the host, and no agent starts. Codex 0.172.0 has no
+option to read `-c` overrides from a file (`codex --help`), so a script is the
+only way that keeps Codex's home and configuration untouched.
+
 Plugin servers and claude.ai connectors cannot be re-declared this way: they
 are listed as not attachable, and a strict launch does not have them.
 
@@ -298,10 +325,15 @@ facts change; agents and lights are drawn each frame. Labels and controls are
 DOM elements pinned to world positions, created only for the open level. Text
 uses Town's bundled fonts (Pixelify Sans, JetBrains Mono) with local fallbacks.
 
-**Art:** the screens are placeholder art in today's Town style, which was
-accepted as the direction on 2026-11-29; final art follows #1117's decision for
-all Town buildings. The University counts against Town's frame budget and the
-web asset budget.
+**Art:** the screens and the prototype are placeholder art in today's Town
+style; their hall agents are today's Town sprites enlarged, which is only a
+stand-in. The inside (hall, floors, agents) follows the style guide's "Town art
+at every zoom" (`docs/design/style-guide.md`, #1534): drawn for each zoom,
+never as enlarged Town pixels, with agents as the close-up agent of
+`town-closeup-agents`. The exterior in the civic row stays in today's Town
+style, as every building's exterior does; final exterior art follows #1117's
+decision for all Town buildings. The University counts against Town's frame
+budget and the web asset budget.
 
 ### Presses compared with today
 
@@ -340,8 +372,10 @@ since this agent started".
 - Profiles hold names only; key-like text is refused, as today. A profile names
   only servers its harness already has; World never adds servers from the
   integration vault (decided 2026-11-29: some servers suit only one harness).
-- No definition, secret or path passes through the World service or a browser,
-  and none is put on a command line.
+- No MCP server definition or secret passes through the World service or a
+  browser, and none is put on a command line. Host paths never reach a browser.
+  The per-launch file's path (D7) and Pi's skill folder paths (D6) may appear
+  in the launch command; neither holds a definition or a secret.
 - The Claude per-launch file (D7) holds copies of the chosen definitions,
   including inline secrets, on the host only: mode 0600 in a 0700 folder,
   deleted with its terminal, and swept at service start and host connection.
@@ -355,8 +389,9 @@ since this agent started".
   options as of 2026-11-26; each planned cell is a follow-up.
 - **A copied secret on the host** (D7) for a terminal's life; owner-only and
   swept. Step 2's check may remove the copy.
-- **Exception to place windows.** Back, Escape, the location path and keyboard
-  controls keep it navigable.
+- **Opening in place, not in a place window.** Back, Escape, the location path
+  and keyboard controls keep it navigable, as Places that open in place
+  requires.
 
 ## Sources
 
