@@ -122,3 +122,51 @@ test("a failed reading can be retried without a stuck pending slot", async () =>
     agents: [{ last_activity_at: 100 }],
   });
 });
+
+test("World publishes each session's maximum: older or missing readings never move it back", async () => {
+  const f = fixture();
+  expect((await f.read(3500)).agents[0]!.last_activity_at as unknown).toBe(
+    3500,
+  );
+  f.time(5001);
+  // A reset or older reading for the exact same session.
+  expect((await f.read(100)).agents[0]!.last_activity_at as unknown).toBe(3500);
+  // An unavailable reading reports no activity at all.
+  f.time(10_002);
+  const unavailable = await f.cache.enrich(
+    owner,
+    { agents: [{ ...agent(), last_activity_at: undefined }] },
+    async () => ({ agents: [] }),
+    () => true,
+  );
+  expect(unavailable.agents[0]!.last_activity_at as unknown).toBe(3500);
+  // A new runtime generation of the same host keeps the session's maximum.
+  f.time(15_003);
+  const next = { ...owner, connection_generation: 2 };
+  f.cache.retain("alpha", 2);
+  expect(
+    (await f.read(200, undefined, "synthetic-session", next)).agents[0]!
+      .last_activity_at as unknown,
+  ).toBe(3500);
+  // Newer activity advances it; another session never inherits it.
+  f.time(20_004);
+  expect(
+    (await f.read(4000, undefined, "synthetic-session", next)).agents[0]!
+      .last_activity_at as unknown,
+  ).toBe(4000);
+  f.time(25_005);
+  expect(
+    (await f.read(50, undefined, "replacement-session", next)).agents[0]!
+      .last_activity_at as unknown,
+  ).toBe(50);
+  // Another host's sessions are its own.
+  f.time(30_006);
+  expect(
+    (
+      await f.read(10, undefined, "synthetic-session", {
+        connection_id: "beta",
+        connection_generation: 1,
+      })
+    ).agents[0]!.last_activity_at as unknown,
+  ).toBe(10);
+});

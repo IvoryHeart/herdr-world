@@ -10,7 +10,6 @@ export type AgentActivityIdentity = Omit<
   AgentActivityEntry,
   "last_activity_at"
 >;
-export type AgentActivityMap = Record<string, AgentActivityEntry>;
 
 export function activityIdentity(
   value: unknown,
@@ -107,23 +106,4 @@ export function enrichActivityList<T>(
       return time ? { ...agent, last_activity_at: time } : agent;
     }),
   };
-}
-
-/** Keep the maximum per complete identity, including identities awaiting pane admission. */
-export function rememberActivity(
-  previous: AgentActivityMap,
-  entries: readonly AgentActivityEntry[],
-): AgentActivityMap {
-  const next = { ...previous };
-  for (const entry of entries) {
-    const key = activityKey(entry);
-    const old = next[key];
-    if (
-      !old ||
-      activityKey(old) !== key ||
-      old.last_activity_at < entry.last_activity_at
-    )
-      next[key] = entry;
-  }
-  return next;
 }

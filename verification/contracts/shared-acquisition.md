@@ -74,33 +74,23 @@ consumer covered this checkpoint and retired with the observer; the composed
 acceptance now drives the cache through World's host read. Existing `server/src/agent/agent-activity.test.ts`
 retains actual filesystem, remote-session, concurrency and deadline coverage.
 
-For one pane/terminal/agent/session identity, the browser merge must equal the
-maximum valid time received from either a list or a push. An entry for another
-identity cannot apply; a new runtime partition starts empty while separate
-read-only full-identity maxima remain available to rejoin after fresh admission.
-World restarting and resetting its generation counters cannot lower the same
-external session's time or grant operation authority. The merge runs at
-publication after layout acquisition, so a push received during that wait cannot
-be overwritten. Status agreement continues to gate the native sequence only.
+For one pane/terminal/agent/session identity on a host connection, World
+publishes the maximum valid time it has read; an older or unavailable reading,
+or a new runtime generation of the same connection, cannot lower it, and an
+entry for another identity or host cannot apply. Browsers show the published
+value and keep no maximum or history, so every browser, view and the CLI agree.
+A service restart starts from its first reading. Status agreement continues to
+gate the native sequence only.
 
-`web/src/agentRecency.test.ts` covers all 48 combinations of three timestamps'
-arrival order and list/push origin, plus identity replacements, early pushes,
-missing readings and invalid entries. `web/src/store/agentActivity.test.ts` uses
-the real Bridge and focused store on two ready synthetic hosts. It checks scoped
-push admission without re-listing or focus changes, rejected sessions/generations,
-an older re-list, and a push during a deferred layout read. These direct tests
-establish the maximum operation and the real publication boundary; they do not
-claim transport liveness. At the recency checkpoint, the remaining browser T2
-flows still needed Inspector interest, notices and timer removal. The
-original recency and hide/show T2 cases are normal passing tests through actual
-active-owner declarations and holder-routed pushes; five unrelated expected
-failures remained at that checkpoint. `web/src/store/recencyReconnect.test.ts` checks ordinary reconnect
-and generation-counter resets with older and unavailable readings, preserved
-ordering, and obsolete-generation rejection. A capability-absence test covered
-this checkpoint and retired with the capability. The real store
-initial-layout race retains A's maximum when B pushes for the same pane before A
-publishes. Active declarations retry a failed release once per period and stop
-on success. Q24 maps the Desk checkpoint below.
+`server/src/world/agent-activity-cache.test.ts` checks the published maximum
+across older, unavailable, new-generation, other-session and other-host
+readings. `web/src/agentOrder.test.ts` keeps the exact session identity checks
+(a status transition lends no sequence; another session's reply lends no
+timestamp). `web/src/store/agentActivity.test.ts` and
+`web/src/store/recencyReconnect.test.ts` check that Spaces shows World's
+published activity and order after publication changes, reconnect and a service
+restart. Active declarations retry a failed release once per period and stop on
+success. Q24 maps the Desk checkpoint below.
 
 ## Desk checkpoint
 

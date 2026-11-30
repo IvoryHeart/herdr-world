@@ -1,10 +1,5 @@
 import { clock } from "../clock";
 import {
-  type GitStatusPush,
-  parseGitStatusPush,
-  withGitStatuses,
-} from "../gitStatusPush";
-import {
   state,
   set,
   captureConnectionLease,
@@ -14,14 +9,8 @@ import {
 } from "../store";
 import { type Workspace, type Tab } from "../types";
 import { withAgentActivity } from "../agentOrder";
-import { recordObservedRecency } from "../agentRecency";
 import { forgetTerminalRelayViewportsExcept } from "../terminalResize";
-import {
-  forgetTabLayoutsExcept,
-  provisionalTabLayout,
-  rememberTabLayout,
-  tabLayoutFor,
-} from "../tabLayout";
+import { provisionalTabLayout } from "../tabLayout";
 import { trackTaskCompletions, notifyCompletedTasks } from "./notifications";
 import { type State, type StoreConnectionLease } from "./types";
 import { parseEndpointAvailability } from "../endpointAvailability";
@@ -37,28 +26,12 @@ import {
 
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const refreshingConnectionKeys = new Set<string>();
-export const gitStatusPushesDuringRefresh = new Map<string, GitStatusPush>();
 const refreshCompletions = new Map<
   string,
   { promise: Promise<void>; resolve(): void }
 >();
 const queuedConnectionKeys = new Set<string>();
 const focusActionChains = new Map<string, Promise<unknown>>();
-
-export function applyGitStatusPush(lease: StoreConnectionLease, data: unknown) {
-  const push = parseGitStatusPush(data);
-  if (!push || !leaseIsCurrent(lease)) return;
-  const key = `${lease.connectionId}:${lease.generation}`;
-  if (refreshingConnectionKeys.has(key)) {
-    const pending = gitStatusPushesDuringRefresh.get(key) ?? new Map();
-    for (const [path, status] of push) pending.set(path, status);
-    gitStatusPushesDuringRefresh.set(key, pending);
-  }
-  const snapshot = leaseSnapshot(lease);
-  const workspaces = withGitStatuses(snapshot.workspaces, push);
-  if (workspaces !== snapshot.workspaces)
-    setForConnection(lease, { workspaces });
-}
 
 function enqueueFocusAction<T>(
   fn: () => Promise<T>,
@@ -213,9 +186,6 @@ function projectHost(
     host.generation,
     tabIds,
   );
-  forgetTabLayoutsExcept(lease.connectionId, host.generation, tabIds);
-  for (const layout of snapshot.layouts ?? [])
-    rememberTabLayout(lease.connectionId, host.generation, layout);
   const completedPanes = trackTaskCompletions(lease.connectionId, panes);
   const navigationMode = snapshot.navigation?.mode ?? "shared";
   const next: Partial<State> = {
@@ -274,20 +244,16 @@ function projectHost(
     next.selectedPaneId = null;
 
   const activeTabId = pickActiveTabId({ ...current, ...next } as State);
+  // World publishes the geometry of every split tab and each room's active
+  // tab, so in shared navigation a missing layout is one the runtime did not
+  // give. A tab only this browser shows that World has no geometry for is a
+  // single pane, which fills its tab.
   const published =
     snapshot.layouts?.find((layout) => layout.tab_id === activeTabId) ?? null;
-  // World reads every room's active tab, so in shared navigation a missing
-  // layout is one the runtime did not give. In browser-local navigation a
-  // tab this browser shows but its room does not keeps its last geometry.
   const observed =
-    published ??
-    (navigationMode === "browser-local"
-      ? provisionalTabLayout(
-          tabLayoutFor(lease.connectionId, host.generation, activeTabId),
-          panes,
-          activeTabId,
-        )
-      : null);
+    navigationMode === "browser-local"
+      ? provisionalTabLayout(published, panes, activeTabId)
+      : published;
   const selected =
     next.selectedPaneId === undefined
       ? current.selectedPaneId
@@ -312,16 +278,6 @@ function projectHost(
   )
     next.selectedPaneId = null;
 
-  Object.assign(
-    next,
-    recordObservedRecency(
-      lease.connectionId,
-      current.agentActivity,
-      panes,
-      agents,
-      state.agentActivityHistory,
-    ),
-  );
   const refreshKey = `${lease.connectionId}:${lease.generation}`;
   // Close/reattach can replace advertisements while World reads. Keep that
   // newer slice and read again rather than show the older advertisement.
@@ -332,16 +288,10 @@ function projectHost(
       queuedConnectionKeys.add(refreshKey);
     else void refreshNow(lease);
   }
-  const overlappingGitStatuses = gitStatusPushesDuringRefresh.get(refreshKey);
-  if (overlappingGitStatuses && next.workspaces)
-    next.workspaces = withGitStatuses(next.workspaces, overlappingGitStatuses);
   const patch = stabilizeRefreshPatch(current, next);
   if (
     !setForConnection(lease, {
       ...(patch ?? {}),
-      ...(next.agentActivityHistory && {
-        agentActivityHistory: next.agentActivityHistory,
-      }),
       lastTopologyObservationStartedAt: observationStartedAt,
     })
   )
@@ -395,19 +345,19 @@ async function refreshNow(
       setForConnection(lease, { error: "World does not publish this host" });
       return;
     }
-    projected.set(lease.connectionId, host);
-    projectHost(
-      lease,
-      host,
-      observationStartedAt,
-      pendingFocusAtEntry,
-      endpointsAtEntry,
+    showHost(lease.connectionId, host, () =>
+      projectHost(
+        lease,
+        host,
+        observationStartedAt,
+        pendingFocusAtEntry,
+        endpointsAtEntry,
+      ),
     );
   } catch (error) {
     setForConnection(lease, { error: (error as Error).message });
   } finally {
     refreshingConnectionKeys.delete(refreshKey);
-    gitStatusPushesDuringRefresh.delete(refreshKey);
     refreshCompletions.delete(refreshKey);
     completion.resolve();
     if (queuedConnectionKeys.delete(refreshKey) && leaseIsCurrent(lease)) {
@@ -418,6 +368,34 @@ async function refreshNow(
 
 /** The published host each slot last showed, so an unchanged one is skipped. */
 const projected = new Map<string, WorldRuntimeConnection>();
+const shownListeners = new Set<() => void>();
+
+function showHost(
+  connectionId: string,
+  host: WorldRuntimeConnection,
+  project: () => void,
+) {
+  projected.set(connectionId, host);
+  project();
+  for (const listener of shownListeners) listener();
+}
+
+/**
+ * The published host (World's own object from the replica) a Spaces slot
+ * shows. Views read a tab's geometry from it, never from the runtime.
+ */
+export function shownPublishedHost(
+  connectionId: string,
+): WorldRuntimeConnection | null {
+  return projected.get(connectionId) ?? null;
+}
+
+export function subscribeShownHosts(listener: () => void): () => void {
+  shownListeners.add(listener);
+  return () => {
+    shownListeners.delete(listener);
+  };
+}
 let projecting: (() => void) | null = null;
 
 /**
@@ -438,8 +416,9 @@ export function startReplicaProjection(): void {
       if (!leaseIsCurrent(lease)) continue;
       const host = publishedHost(lease);
       if (!host || projected.get(connectionId) === host) continue;
-      projected.set(connectionId, host);
-      projectHost(lease, host, clock.monotonic(), null);
+      showHost(connectionId, host, () =>
+        projectHost(lease, host, clock.monotonic(), null),
+      );
     }
   });
 }

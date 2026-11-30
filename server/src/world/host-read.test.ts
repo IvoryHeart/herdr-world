@@ -154,6 +154,55 @@ test("a TUI host read carries navigation and the geometry of split and active ta
   expect(layoutReads).toEqual(["p-3", "p-1", "p-3", "p-1"]);
 });
 
+test("a host with more split tabs than any old bound publishes geometry for every one", async () => {
+  // 600 split tabs, 1,200 panes: within the tab and pane caps World admits.
+  const many = Array.from({ length: 600 }, (_, tab) =>
+    [0, 1].map((pane) => ({
+      pane_id: `p-${tab}-${pane}`,
+      tab_id: `t-${tab}`,
+      terminal_id: `terminal-${tab}-${pane}`,
+    })),
+  ).flat();
+  let reads = 0;
+  const connection = tuiHost(async (method, params) => {
+    if (method === "workspace.list")
+      return { workspaces: [{ workspace_id: "w-1", active_tab_id: "t-599" }] };
+    if (method === "tab.list")
+      return {
+        tabs: Array.from({ length: 600 }, (_, tab) => ({
+          tab_id: `t-${tab}`,
+          workspace_id: "w-1",
+        })),
+      };
+    if (method === "pane.list") return { panes: many };
+    if (method === "agent.list") return { agents: [] };
+    reads++;
+    const tabId = String(params.pane_id).replace(/^p-(\d+)-\d+$/, "t-$1");
+    return {
+      layout: {
+        workspace_id: "w-1",
+        tab_id: tabId,
+        area: { x: 0, y: 0, width: 80, height: 24 },
+        panes: many
+          .filter((pane) => pane.tab_id === tabId)
+          .map((pane) => ({ pane_id: pane.pane_id })),
+        splits: [],
+      },
+    };
+  });
+  const read = hostReader({ tui: () => true, activity: activity() });
+  const tabsOf = (raw: Awaited<ReturnType<typeof read>>) =>
+    new Set((raw[4]?.layouts ?? []).map((each) => String(each.tab_id)));
+  const first = await read(lease(connection), null);
+  expect(tabsOf(first).size).toBe(600);
+  expect(first[4]?.layouts?.[0]?.tab_id).toBe("t-599");
+  expect(reads).toBe(600);
+  // The repeated read reuses all 600 without another geometry read.
+  const again = await read(lease(connection), first);
+  expect(tabsOf(again).size).toBe(600);
+  expect(reads).toBe(600);
+});
+
 test("a layout that answers for another tab is left out", async () => {
   const connection = tuiHost(async (method) => {
     if (method === "workspace.list") return { workspaces: [] };

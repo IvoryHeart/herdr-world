@@ -197,7 +197,6 @@ import {
   store,
   terminalNavigationLoading,
 } from "./store";
-import { clearTabLayouts } from "./tabLayout";
 
 function browserState(): State {
   const topology = navigationTopology();
@@ -276,7 +275,6 @@ async function withBrowserStore(
   const previous = store.get();
   const original = bridge.connection;
   const topology = navigationTopology();
-  clearTabLayouts();
   const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   const control: {
     mode: string;

@@ -52,7 +52,8 @@ import type { WorldHost } from "../../../shared/hosts";
 import * as timing from "../service/clock";
 import { settleSnapshotObservations } from "./snapshot-deadline";
 const MAX_WORKSPACES = 512;
-const MAX_TABS = 2_048;
+/** Tabs one host publishes; its read publishes geometry for as many. */
+export const MAX_TABS = 2_048;
 const MAX_PANES = 4_096;
 const MAX_AGENTS = 4_096;
 const MAX_CONCURRENT_CONNECTIONS = 4;

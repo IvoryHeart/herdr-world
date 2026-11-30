@@ -4,6 +4,7 @@ import type { LegacyConnectionRuntime } from "../connections/runtime";
 import type { AgentActivityCache, ActivityOwner } from "./agent-activity-cache";
 import type { HostReader, RawHostSnapshot } from "./snapshot-types";
 import type { WorldHostNavigation } from "./snapshot-types";
+import { MAX_TABS } from "./snapshot";
 
 export const HOST_LIST_METHODS = [
   "workspace.list",
@@ -14,8 +15,6 @@ export const HOST_LIST_METHODS = [
 export type HostListMethod = (typeof HOST_LIST_METHODS)[number];
 
 const READ: OperationOptions = { timeoutMs: 5_000 };
-/** Tabs whose geometry one host read publishes. */
-const MAX_LAYOUTS = 512;
 const LAYOUT_READS = 4;
 
 export type HostActivity = {
@@ -169,7 +168,8 @@ async function readLayouts(
     )
       kept.set(String(layout.tab_id), layout);
   }
-  const wanted = split.slice(0, MAX_LAYOUTS);
+  // Geometry for every split or active tab the host's topology admits.
+  const wanted = split.slice(0, MAX_TABS);
   const results = new Array<Row | null>(wanted.length).fill(null);
   let next = 0;
   const worker = async () => {

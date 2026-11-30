@@ -169,10 +169,12 @@ test("a browser-shown tab never takes another tab's published geometry", async (
     publish({ layouts: [layout("first"), layout("second", 120)] });
     await store.refresh();
     expect(store.get().layout).toEqual(layout("second", 120));
-    // It is kept while a later read leaves the tab out.
+    // Spaces keeps no geometry of its own: when World leaves the single
+    // pane's tab out again, the pane fills its tab provisionally.
     publish({ layouts: [layout("first")] });
     await store.refresh();
-    expect(store.get().layout).toEqual(layout("second", 120));
+    expect(store.get().layout?.tab_id).toBe("second");
+    expect(store.get().layout?.area.width).toBe(1);
     // The browser read no runtime: World read the host for every view.
     expect(runtimeCalls).toEqual([]);
   });

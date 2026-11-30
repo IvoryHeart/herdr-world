@@ -64,16 +64,18 @@ test("published recency reaches both ready owners without changing focus", async
   expect(store.get().selectedPaneId).toBe(selected);
 });
 
-test("a later read reporting older activity keeps the session's maximum", async () => {
+test("Spaces shows the activity World publishes and keeps no history of its own", async () => {
   world.host("alpha").activity.set("p-alpha-a", 3500);
   await store.refresh();
   expect(time("alpha")).toBe(3500);
+  // World owns each session's maximum (server/src/world/agent-activity-cache.ts);
+  // whatever it publishes, an existing browser shows what a fresh one would.
   world.host("alpha").activity.set("p-alpha-a", 100);
   const refreshed = relisted("alpha");
   world.event("alpha", "pane.updated", { pane_id: "p-alpha-a" });
   await clock.flushTimeouts();
   await refreshed;
-  expect(time("alpha")).toBe(3500);
+  expect(time("alpha")).toBe(100);
   // Another agent's recency is its own.
   expect(time("alpha", "b")).toBe(2000);
 });

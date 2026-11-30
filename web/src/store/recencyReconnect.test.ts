@@ -56,22 +56,22 @@ async function reconnect(generation: number) {
   await observed;
 }
 
-test("the exact session keeps its maximum and ordering across reconnect and service counter reset", async () => {
+test("after reconnect and a service restart Spaces shows World's published activity and order", async () => {
   world.host("alpha").activity.set("p-alpha-a", 9000);
   await store.refresh();
   expect(time()).toBe(9000);
-  world.host("alpha").activity.set("p-alpha-a", 1000);
-  await reconnect(7);
-  expect(time()).toBe(9000);
-  world.host("alpha").activity.set("p-alpha-a", 12000);
-  await store.refresh();
-  expect(time()).toBe(12000);
-  for (const unavailable of [false, true]) {
-    await reconnect(9);
-    if (unavailable) world.host("alpha").activity.delete("p-alpha-a");
-    else world.host("alpha").activity.set("p-alpha-a", 100);
-    await reconnect(1);
-    expect(time()).toBe(12000);
-    expect(order()[0]).toBe("p-alpha-a");
+  expect(order()[0]).toBe("p-alpha-a");
+  // The service owns each session's maximum; a browser that saw 9000 keeps
+  // no copy, so it shows exactly what a fresh browser is given.
+  for (const [generation, published] of [
+    [7, 1000],
+    [9, 12000],
+    [1, undefined],
+  ] as const) {
+    if (published === undefined)
+      world.host("alpha").activity.delete("p-alpha-a");
+    else world.host("alpha").activity.set("p-alpha-a", published);
+    await reconnect(generation);
+    expect(time()).toBe(published);
   }
 });

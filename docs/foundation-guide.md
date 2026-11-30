@@ -218,11 +218,11 @@ its store slot ([refresh](../web/src/store/refresh.ts)), and an
 [Inspector hold](../web/src/world/useFocusedInspectorInterest.ts) only chooses
 which other host's slot Spaces fills, so filter/focus changes cannot retarget it.
 The [activity cache](../server/src/world/agent-activity-cache.ts) shares bounded
-session-file readings without caching live agent status. The browser's
-[recency merge](../web/src/agentRecency.ts) keeps the maximum time per qualified
-identity; [shared activity identities](../shared/agentActivity.ts) keep sessions
-from lending timestamps to replacements, and read-only maxima survive a World
-restart that resets the service generation counter. The
+session-file readings without caching live agent status, and publishes each
+session's maximum activity for every view, so no browser keeps its own;
+[shared activity identities](../shared/agentActivity.ts) keep sessions from
+lending timestamps to replacements, and the maximum survives a new runtime
+generation of the same connection. The
 [catalogue coordinator](../web/src/store/catalogue.ts) coalesces notices into one
 fetch and one successor, with failure-only retries including bootstrap. The
 [restart regressions](../web/src/store/recencyReconnect.test.ts), original
@@ -592,11 +592,12 @@ Roamgate transport integration routes through the [service forwarding owner](../
 [SSH command sessions](../server/src/bridge/ssh-sessions.ts),
 [private master lifecycle](../server/src/bridge/ssh-master.ts),
 [background RPC lanes](../web/src/rpcLanes.ts) and
-[checkout status pushes](../web/src/gitStatusPush.ts).
+[checkout status observation](../server/src/workspace/status.ts), which World
+publishes.
 Ownership consumers are [SSH routing](../server/src/bridge/ssh-owner.test.ts),
 [forward generations](../server/src/bridge/forward-owner.test.ts),
 [dispatch admission](../server/src/service/forward-dispatch.test.ts) and
-[inactive-host status reconciliation](../web/src/store/gitStatusPush.test.ts).
+[published status in Spaces](../web/src/store/gitStatusPush.test.ts).
 The [integration test plan](reviews/roamgate-sync-test-plan.md) keeps whole-system
 acceptance separate from the transport part's evidence.
 

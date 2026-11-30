@@ -14,6 +14,8 @@
 - `server/src/world/host-read.test.ts`
 - `server/src/world/host-watch.ts`
 - `server/src/world/host-watch.test.ts`
+- `server/src/world/agent-activity-cache.ts` (per-session activity maximum World publishes)
+- `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`
 - `server/src/world/snapshot.test.ts`
 - `server/src/connections/registry-ownership.ts`

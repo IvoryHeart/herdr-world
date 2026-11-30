@@ -84,8 +84,6 @@ import {
   type HerdrEventMsg,
 } from "./api";
 import {
-  applyGitStatusPush,
-  gitStatusPushesDuringRefresh,
   holdFocusedOwner,
   refreshHeldOwners,
   scheduleRefresh,
@@ -105,7 +103,6 @@ import {
   clearTerminalRelayViewports,
   terminalRelayViewportForTab,
 } from "./terminalResize";
-import { retainTabLayoutOwners } from "./tabLayout";
 import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import { publishLastStepCompletion } from "./lastStepCompletionStore";
 import {
@@ -306,9 +303,6 @@ function setForConnection(
     );
     state = {
       ...state,
-      ...(patch.agentActivityHistory && {
-        agentActivityHistory: patch.agentActivityHistory,
-      }),
       sessionsByConnectionId: {
         ...state.sessionsByConnectionId,
         [lease.connectionId]: updated,
@@ -489,7 +483,6 @@ export function applyConnectionCatalog(
   const nextActive = connections.find(
     (connection) => connection.id === state.activeConnectionId,
   );
-  retainTabLayoutOwners(connections);
   const reconciliation = reconcileConnectionCatalogSessions(state, connections);
   for (const previous of state.connections) {
     const next = connections.find((candidate) => candidate.id === previous.id);
@@ -847,13 +840,6 @@ function handleHerdrEvent(event: HerdrEventMsg) {
     if (event.event === "herdr-world.task_notification") {
       const notification = parseHerdrTaskNotification(event.data);
       if (notification) notifyHerdrTask(event.connection_id, notification);
-      return;
-    }
-    if (event.event === "workspace.git_status") {
-      applyGitStatusPush(
-        captureConnectionLease(event.connection_id),
-        event.data,
-      );
       return;
     }
     if (
@@ -2767,7 +2753,6 @@ export const __storeTesting = {
     stopPolling();
     initialConnectionSelectionPending = true;
     refreshingConnectionKeys.clear();
-    gitStatusPushesDuringRefresh.clear();
     queuedConnectionKeys.clear();
 
     taskCompletionTracker.clear();
