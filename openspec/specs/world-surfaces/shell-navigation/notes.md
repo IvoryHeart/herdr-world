@@ -28,11 +28,7 @@
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs`/`selectTab` in `web/src/App.tsx`, `selectOnly` in `web/src/components/WorkspaceTree.tsx`
 - `web/src/layerStack.ts`
-- `web/src/world/runtimeGrouping.ts`
-- `web/src/world/runtimeGrouping.settings.tsx`
-- `web/src/world/useHostGroups.ts`
-- `web/src/world/navigatorGroups.ts`
-- `web/src/world/WorldNavigator.tsx`
+- Runtime groups and the navigator: `web/src/world/runtimeGrouping.ts`, `web/src/world/runtimeGrouping.settings.tsx`, `web/src/world/useHostGroups.ts`, `web/src/world/navigatorGroups.ts`, `web/src/world/WorldNavigator.tsx`
 - Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
 - `web/src/worldHosts.ts`
 - `web/src/store/uiSettings.ts`

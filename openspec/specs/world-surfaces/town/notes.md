@@ -19,10 +19,7 @@
 - `web/src/world/town/townLens.test.ts`
 - `web/src/world/usage/UsageLens.tsx`, `web/src/world/usage/usageModel.ts`, `web/src/world/usage/UsageBreakdown.tsx`
 - `web/src/world/town/TownObservatory.tsx`
-- `web/src/world/usage/usageModel.test.ts`
-- `web/src/world/usage/UsageScreens.dom.test.ts`
-- `web/src/world/town/townObservatory.test.ts`
-- `web/src/world/usage/UsageLens.browser.tsx`
+- Usage and observatory tests: `web/src/world/usage/usageModel.test.ts`, `web/src/world/usage/UsageScreens.dom.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/usage/UsageLens.browser.tsx`
 - `web/src/world/TownView.tsx`
 - `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: `web/src/world/town/TownCenterMenu.tsx`, `web/src/world/town/townCenterBuildings.ts`
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townMoveActions.tsx`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
