@@ -23,7 +23,11 @@ function harness() {
   const timers: { at: number; run: () => void; cancelled: boolean }[] = [];
   let publishes = 0;
   let recordFails = false;
-  let send: (command: WorldCommandInput) => Promise<void> = async (command) => {
+  /** Tabs pinned now: a Herdr tab's pin is stored, a core tab's observed. */
+  const pins = new Set<string>();
+  let send: (command: WorldCommandInput) => Promise<void | "stored"> = async (
+    command,
+  ) => {
     sent.push(command);
   };
   const commands = new WorldCommands({
@@ -32,6 +36,18 @@ function harness() {
       id === "alpha" ? "herdr" : id === "core-a" ? "herdr-core" : null,
     rooms: (id, generation) =>
       generation === 1 ? (rooms.get(id) ?? null) : null,
+    pinned: (entity) =>
+      entity.connection_id === "gone"
+        ? new WorldCommandRefused("synthetic: not seen")
+        : entity.kind === "tab" && entity.tab_id === "missing"
+          ? undefined
+          : (String(pins.has(`${entity.connection_id}:${entity.kind}`)) as
+              | "true"
+              | "false"),
+    observedPin: (entity, read) =>
+      read.panes.length
+        ? (String(pins.has(`${entity.connection_id}:${entity.kind}`)) as "true")
+        : null,
     send: (command) => send(command),
     acknowledged: () => ++epoch,
     publish: () => void (publishes += 1),
@@ -68,12 +84,14 @@ function harness() {
       connectionId: id,
       generation,
       epoch: at,
+      panes: [{ tab_id: "t1" }],
       rooms: rooms.get(id) ?? [],
       tabs: [],
     });
   return {
     commands,
     rooms,
+    pins,
     sent,
     recorded,
     input,
@@ -293,6 +311,125 @@ describe("World commands", () => {
       ),
     ).rejects.toThrow("too many changes");
     expect(h.commands.published()).toHaveLength(WORLD_COMMAND_LIMITS.published);
+  });
+
+  test("a pin: World's own settles as stored, a core tab's by the next admitted read", async () => {
+    const h = harness();
+    const pin = (
+      connection: string,
+      id: string,
+      expected = "false",
+      value = "true",
+    ) =>
+      ({
+        id,
+        entity: {
+          kind: "tab",
+          connection_id: connection,
+          generation: 1,
+          tab_id: "t1",
+        },
+        field: "pinned",
+        expected,
+        value,
+      }) as WorldCommandInput;
+    h.setSend(async (command) => {
+      if (command.entity.connection_id !== "alpha") return;
+      h.pins.add("alpha:tab");
+      return "stored";
+    });
+    expect((await h.commands.submit(pin("alpha", "herdr"))).state).toBe(
+      "stored",
+    );
+    h.setSend(async () => undefined);
+    expect((await h.commands.submit(pin("core-a", "core"))).state).toBe("sent");
+    // A read from before the acknowledgement settles nothing.
+    h.read("core-a", h.epoch() - 1);
+    expect(h.commands.published().find((c) => c.id === "core")?.state).toBe(
+      "sent",
+    );
+    // A name change in flight never blocks a pin, nor a pin a name.
+    expect(
+      (
+        await h.commands.submit(
+          h.input({ connection: "core-a", room: "hc:w1" }),
+        )
+      ).state,
+    ).toBe("sent");
+    // The pin compares with the newest pin in flight.
+    await expect(h.commands.submit(pin("core-a", "again"))).rejects.toThrow(
+      "pin changed since you looked",
+    );
+    h.pins.add("core-a:tab");
+    h.read("core-a", h.epoch());
+    expect(h.commands.published().find((c) => c.id === "core")).toMatchObject({
+      state: "observed",
+      observed: "true",
+    });
+    // Pinned since: a stale "unpinned" is refused. A label the read shows
+    // unmoved settles with what World observed, as a rename does.
+    await expect(h.commands.submit(pin("core-a", "stale"))).rejects.toThrow(
+      "pin changed since you looked",
+    );
+    await h.commands.submit(pin("core-a", "unpin", "true", "false"));
+    h.read("core-a", h.epoch());
+    expect(h.commands.published().find((c) => c.id === "unpin")).toMatchObject({
+      state: "observed",
+      observed: "true",
+      detail: "The tab's pin did not change.",
+    });
+  });
+
+  test("a pin of a tab World cannot see is refused before anything is sent", async () => {
+    const h = harness();
+    const pin = (connection: string, tab: string) =>
+      ({
+        id: `${connection}-${tab}`,
+        entity: {
+          kind: "tab",
+          connection_id: connection,
+          generation: 1,
+          tab_id: tab,
+        },
+        field: "pinned",
+        expected: "false",
+        value: "true",
+      }) as WorldCommandInput;
+    await expect(h.commands.submit(pin("alpha", "missing"))).rejects.toThrow(
+      "no longer exists",
+    );
+    await expect(h.commands.submit(pin("other", "t1"))).rejects.toThrow(
+      "does not manage",
+    );
+    expect(h.sent).toEqual([]);
+    expect(() =>
+      parseWorldCommand({
+        id: "p",
+        entity: {
+          kind: "agent",
+          connection_id: "alpha",
+          generation: 1,
+          agent_id: "a",
+        },
+        field: "pinned",
+        expected: "false",
+        value: "true",
+      }),
+    ).toThrow("invalid World pin command");
+    expect(() =>
+      parseWorldCommand({
+        id: "p",
+        entity: {
+          kind: "tab",
+          connection_id: "alpha",
+          generation: 1,
+          tab_id: "t",
+        },
+        field: "pinned",
+        expected: "no",
+        value: "true",
+      }),
+    ).toThrow("invalid World pin command");
   });
 
   test("parse refuses malformed and empty requests", () => {

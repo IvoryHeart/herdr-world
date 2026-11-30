@@ -15,6 +15,7 @@ import { openWorldWriter } from "../storage/world-writer";
 import { createAgentRecords } from "./agent-records";
 import { composeWorldPublication } from "../service/world-commands";
 import { BoardStore } from "./board-store";
+import { savedDeskPins } from "../service/world-pins";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { createWorldCli } from "./world-cli";
@@ -54,13 +55,16 @@ import { asksForWorld } from "../../../web/src/world/worldAskTargets";
 import type { WorldAsk } from "../../../web/src/world/worldAsks";
 import type { LedgerAsk } from "./world-ledger";
 import type { Pane } from "../../../web/src/types";
+import { pinnedRoomIds, pinnedTabIds } from "../../../web/src/world/worldPins";
+import { deskPinsOf, leafPinnedBy } from "../../../web/src/world/deskPins";
+import { cardKey } from "../../../shared/terminalColor";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
-// 5. status, 6. needs you. A host is a machine, always:
+// 5. status, 6. needs you, 7. pins. A host is a machine, always:
 // every host list and count shows World's published machines; "Group
 // runtimes" changes only Town's buildings.
 //
@@ -357,8 +361,13 @@ function service(
   });
   const settings = createGuiSettingsStore(join(root, "settings.json"));
   const notices: number[] = [];
+  const board = new BoardStore(join(root, "board.json"));
+  const deskPins = savedDeskPins(() => board);
   const world = composeWorldPublication({
     now: () => (now += 1),
+    board: () => board,
+    publishBoard: () => void deskPins.refresh(),
+    deskPins: deskPins.saved,
     // Herdr connections take a rename on their own lease (tab.rename).
     connectionManager: {
       has: (id: string) => catalogue.some((each) => each.id === id),
@@ -378,7 +387,7 @@ function service(
     asks: () => ledger.openAsks().asks,
   });
   const cli = createWorldCli({
-    board: new BoardStore(join(root, "board.json")),
+    board,
     ledger,
     hosts: () => [],
     defaultConnectionId: () => "tui-default",
@@ -399,6 +408,8 @@ function service(
     ledger,
     notices,
     world,
+    /** World's Board document (its own pins). */
+    board,
     /** Every runtime write World made, in order. */
     writes,
     /** Someone renames a tab in Herdr itself; Herdr's event invalidates. */
@@ -1464,4 +1475,172 @@ test("needs you: one set places each question and blocked agent alike in every v
   expect(back.asks.needsYou).toEqual({ "q-placed": null, "q-bare": null });
   expect(back.blocked).toEqual(["box/w1:p1"]);
   expect(back.count.cli).toBe(3);
+});
+
+/**
+ * Pinned tabs and rooms by card key, as each surface shows them: the
+ * published reply, the replica, Spaces (tab bar and room list), Town's and
+ * Desk's desks, Board's tab cards and `herdr-world ls --json`.
+ */
+async function pinsInEveryView(
+  world: ReturnType<typeof service>,
+  replica: ReturnType<typeof browser>,
+) {
+  await replica.refresh();
+  const reply = (await world.reply()) as {
+    pins: { tabs: Record<string, unknown>; rooms: string[] };
+  };
+  const state = replica.get();
+  const worldObject = buildWorldObject(state.connections);
+  const ids = state.connections.map((each) => each.connectionId);
+  const pinnedLeaf = leafPinnedBy(deskPinsOf(state.pins!), worldObject.spaces);
+  const sorted = (keys: Iterable<string>) => [...new Set(keys)].sort();
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    connections: {
+      connection_id: string;
+      workspaces: {
+        workspace_id: string;
+        pinned?: true;
+        tabs: { tab_id: string; pinned?: true }[];
+      }[];
+    }[];
+  };
+  const board = projectBoard(worldObject);
+  return {
+    tabs: {
+      service: sorted(Object.keys(reply.pins.tabs)),
+      replica: sorted(Object.keys(state.pins!.tabs)),
+      spaces: sorted(
+        ids.flatMap((id) =>
+          [...pinnedTabIds(state, id)].map((tab) => cardKey(id, tab)),
+        ),
+      ),
+      town: sorted(
+        worldObject.leaves
+          .filter(pinnedLeaf)
+          .map((leaf) => cardKey(leaf.connectionId, leaf.tabId)),
+      ),
+      board: sorted(
+        [...board.tabByKey.keys()].filter((key) => state.pins!.tabs[key]),
+      ),
+      cli: sorted(
+        listed.connections.flatMap((connection) =>
+          connection.workspaces.flatMap((room) =>
+            room.tabs
+              .filter((tab) => tab.pinned)
+              .map((tab) => cardKey(connection.connection_id, tab.tab_id)),
+          ),
+        ),
+      ),
+    },
+    rooms: {
+      service: sorted(reply.pins.rooms),
+      replica: sorted(state.pins!.rooms),
+      spaces: sorted(
+        ids.flatMap((id) =>
+          [...pinnedRoomIds(state, id)].map((room) => cardKey(id, room)),
+        ),
+      ),
+      cli: sorted(
+        listed.connections.flatMap((connection) =>
+          connection.workspaces
+            .filter((room) => room.pinned)
+            .map((room) =>
+              cardKey(connection.connection_id, room.workspace_id),
+            ),
+        ),
+      ),
+    },
+  };
+}
+
+test("pins: one pin per tab and room shows alike in every view and the CLI, kept once per endpoint", async () => {
+  const world = service();
+  const replica = browser(world.reply);
+  const agree = async (tabs: string[], rooms: string[]) => {
+    const seen = await pinsInEveryView(world, replica);
+    for (const [view, keys] of Object.entries(seen.tabs))
+      expect([view, keys]).toEqual([view, tabs]);
+    for (const [view, keys] of Object.entries(seen.rooms))
+      expect([view, keys]).toEqual([view, rooms]);
+  };
+  await agree([], []);
+  const pin = (
+    id: string,
+    connection: string,
+    entity: { kind: "tab"; tab_id: string } | { kind: "room"; room_id: string },
+    expected: string,
+    value: string,
+  ) =>
+    world.world.worldCommands.submit({
+      id,
+      entity: { ...entity, connection_id: connection, generation: 1 },
+      field: "pinned",
+      expected,
+      value,
+    } as never);
+
+  // A Herdr tab's and a room's pin are World's own: the commit settles them.
+  expect(
+    await pin(
+      "p-1",
+      "tui-default",
+      { kind: "tab", tab_id: "w1:t1" },
+      "false",
+      "true",
+    ),
+  ).toMatchObject({ state: "stored", observed: "true" });
+  expect(
+    await pin(
+      "p-2",
+      "tui-default",
+      { kind: "room", room_id: "w2" },
+      "false",
+      "true",
+    ),
+  ).toMatchObject({ state: "stored" });
+  // Both views of the shared socket show it; the second Herdr does not.
+  await agree(
+    ["tui-default:w1:t1", "tui-profile:w1:t1"],
+    ["tui-default:w2", "tui-profile:w2"],
+  );
+  // Kept once, under the endpoint's anchor, never written to a runtime.
+  const { endpoints } = (
+    (await world.reply()) as {
+      host_grouping: { endpoints: { views: string[]; anchor: string }[] };
+    }
+  ).host_grouping;
+  const { anchor } = endpoints.find((each) =>
+    each.views.includes("tui-default"),
+  )!;
+  expect(Object.keys(world.board.get().layout.desk_pins).sort()).toEqual([
+    `${anchor}:w1:t1`,
+    `${anchor}:w2`,
+  ]);
+  expect(world.writes).toEqual([]);
+
+  // The other view unpins it; a stale view's "unpinned" is refused.
+  await expect(
+    pin("p-3", "tui-profile", { kind: "room", room_id: "w2" }, "false", "true"),
+  ).rejects.toThrow("pin changed since you looked");
+  expect(
+    await pin(
+      "p-4",
+      "tui-profile",
+      { kind: "tab", tab_id: "w1:t1" },
+      "true",
+      "false",
+    ),
+  ).toMatchObject({ state: "stored", observed: "false" });
+  await agree([], ["tui-default:w2", "tui-profile:w2"]);
+
+  // History: each accepted pin, with its outcome.
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    "Pinned tab",
+    "Pinned room",
+    "Unpinned tab",
+  ]);
 });

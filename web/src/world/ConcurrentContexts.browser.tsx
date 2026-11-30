@@ -48,7 +48,7 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { projectWorldTree } from "./treeProjection";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import {

@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -38,7 +38,10 @@ import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import type { Pane } from "./types";
 import { removeTemporaryWorkspaceSafely } from "./worktreeLifecycle";
 import { registerTerminalConnectionDisposer } from "./terminalConnection";
-import { __resetTabPinsForTests, setTabPinned } from "./tabPins";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeState,
+} from "./world/runtimeStore";
 
 describe("upstream actions retain their World owner", () => {
   async function withOwners(
@@ -93,7 +96,6 @@ describe("upstream actions retain their World owner", () => {
     } finally {
       bridge.connection = connection;
       __storeTesting.replaceState(previous);
-      __resetTabPinsForTests();
       if (storage) Object.defineProperty(globalThis, "localStorage", storage);
       else Reflect.deleteProperty(globalThis, "localStorage");
     }
@@ -202,21 +204,37 @@ describe("upstream actions retain their World owner", () => {
 
   test("a pin protects only its owning host's tab and last pane", async () => {
     await withOwners(async (calls) => {
-      setTabPinned("beta", "same-tab", true);
-      const beta = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
+      // World publishes beta's tab pinned; alpha shows the same tab ID.
+      const shown = (connectionId: string) => ({
+        connectionId,
+        snapshot: { workspaces: [], tabs: [{ tab_id: "same-tab" }], panes: [] },
       });
-      const alpha = operationalStore({
-        connectionId: "alpha",
-        runtimeGeneration: 1,
-      });
-      expect(beta.guardTabClose("same-tab")).toBe(false);
-      expect(beta.guardPaneClose("same-pane")).toBe(false);
-      expect(alpha.guardTabClose("same-tab")).toBe(true);
-      await beta.closeTab("same-tab");
-      await beta.closePane("same-pane");
-      expect(calls).toEqual([]);
+      const state = {
+        status: "ready",
+        connections: [shown("alpha"), shown("beta")],
+        pins: { tabs: { "beta:same-tab": { rank: null } }, rooms: [] },
+      } as unknown as WorldRuntimeState;
+      const pinned = spyOn(worldRuntimeStore, "get").mockImplementation(
+        () => state,
+      );
+      try {
+        const beta = operationalStore({
+          connectionId: "beta",
+          runtimeGeneration: 1,
+        });
+        const alpha = operationalStore({
+          connectionId: "alpha",
+          runtimeGeneration: 1,
+        });
+        expect(beta.guardTabClose("same-tab")).toBe(false);
+        expect(beta.guardPaneClose("same-pane")).toBe(false);
+        expect(alpha.guardTabClose("same-tab")).toBe(true);
+        await beta.closeTab("same-tab");
+        await beta.closePane("same-pane");
+        expect(calls).toEqual([]);
+      } finally {
+        pinned.mockRestore();
+      }
     });
   });
 

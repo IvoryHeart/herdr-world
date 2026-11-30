@@ -171,6 +171,23 @@ count; no view SHALL decide who needs you or count it itself.
 - **WHEN** the host a question was asked from goes offline or returns with a new generation
 - **THEN** the question stays in the set, unplaced, and that host's blocked agents leave it until it answers
 
+### Requirement: One pin per tab and room
+
+Each tab and room SHALL have one pin, published by World. A herdr-core tab's pin
+SHALL be its runtime's own pin label; a Herdr TUI tab's pin and every room's pin
+SHALL be World's own. Every view and the CLI SHALL show this pin and change it only
+through a World command. Pins a browser kept before SHALL be sent through World
+once and removed only after World accepts them. The Bin SHALL decide whether a tab
+keeps its last agent from World's pin, not from the view.
+
+#### Scenario: Pin a tab in one view
+- **WHEN** a tab is pinned in Desk, Board, Town or Spaces
+- **THEN** every view and `herdr-world ls --json` show it pinned from the next revision
+
+#### Scenario: A browser's old pins
+- **WHEN** a browser still holds tab or room pins from before World held them
+- **THEN** World pins them once and the browser's keys are removed; a refused pin keeps its key
+
 ### Requirement: Pending, refused and uncertain commands
 
 Between a command and its observation, the browser that sent it SHALL show the

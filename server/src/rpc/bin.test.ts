@@ -19,6 +19,8 @@ function fixture() {
     /** Other panes of the workspace. */
     others: [] as Record<string, string>[],
     reads: 0,
+    /** World's published pins, by tab; an unread tab is absent. */
+    pinned: new Map([["t1", false]]),
   };
   const registry = new WorldBinRegistry({
     epoch: "run",
@@ -54,7 +56,12 @@ function fixture() {
         errors.push(error instanceof Error ? error.message : String(error));
       },
       services: {
-        bin: { registry, lease },
+        bin: {
+          registry,
+          lease,
+          tabPinned: (id: string, tab: string) =>
+            id === "studio" ? host.pinned.get(tab) : undefined,
+        },
       },
     } as unknown as BridgeRpcContext);
   const add = (extra: Record<string, unknown> = {}) =>
@@ -164,9 +171,11 @@ test("a Town's route report is taken for those waiting", async () => {
   });
 });
 
-test("a pinned tab's last agent is refused; one with another pane is held", async () => {
+test("a tab World publishes pinned keeps its last agent; one with another pane is held", async () => {
   const f = fixture();
-  await f.add({ preserve_tab: true });
+  f.host.pinned.set("t1", true);
+  // The view's own claim is never the rule: World's pin is.
+  await f.add({ preserve_tab: false });
   expect(f.errors).toEqual([
     "A pinned tab keeps its last agent; unpin its desk first",
   ]);
@@ -174,7 +183,7 @@ test("a pinned tab's last agent is refused; one with another pane is held", asyn
   f.host.others = [
     { pane_id: "p9", tab_id: "t2", terminal_id: "t9", workspace_id: "w1" },
   ];
-  await f.add({ preserve_tab: true });
+  await f.add();
   expect(f.errors).toHaveLength(2);
   f.host.others.push({
     pane_id: "p2",
@@ -182,12 +191,27 @@ test("a pinned tab's last agent is refused; one with another pane is held", asyn
     terminal_id: "term-2",
     workspace_id: "w1",
   });
-  await f.add({ preserve_tab: true });
+  await f.add();
   expect(f.errors).toHaveLength(2);
   expect(f.registry.list().entries[0]!.preserve_tab).toBe(true);
   // With p1 held, p2 is now the tab's last pane.
-  await f.add({ pane_id: "p2", terminal_id: "term-2", preserve_tab: true });
+  await f.add({ pane_id: "p2", terminal_id: "term-2" });
   expect(f.errors).toHaveLength(3);
+});
+
+test("an unpinned tab's agent is held to close even if a view says pinned; a tab World has not published is refused", async () => {
+  const f = fixture();
+  await f.add({ preserve_tab: true });
+  expect(f.errors).toEqual([]);
+  expect(f.registry.list().entries[0]!.preserve_tab).toBe(false);
+  // The runtime admits the pane, but World's newest publication lacks its tab.
+  f.host.others = [
+    { pane_id: "p2", tab_id: "t1", terminal_id: "term-2", workspace_id: "w1" },
+  ];
+  f.host.pinned.delete("t1");
+  await f.add({ pane_id: "p2", terminal_id: "term-2" });
+  expect(f.errors).toEqual(["World has not seen that agent's tab; look again"]);
+  expect(f.registry.list().entries).toHaveLength(1);
 });
 
 test("every bridge-global verb, the bin's included, is admitted for the browser as dispatch routes it", async () => {

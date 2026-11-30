@@ -1,5 +1,7 @@
 // Install before any dependency can capture React's scheduler/timer ports.
 import { clock } from "./testing/installTestClock";
+import { withTestClock } from "./testing/testClock";
+import { worldRuntimeStore } from "./runtimeStore";
 import "./board/board.settings";
 import { registryEntry, type SettingsHost } from "../settings/registry";
 import {
@@ -306,9 +308,75 @@ const binState = () => ({
     next_measured: false,
   },
 });
+/**
+ * World's pins as the fake service publishes them in `world.snapshot`, with
+ * its revision; `world.command` pins a tab here and commits it (stored).
+ */
+const servicePins: { tabs: Record<string, { rank: null }>; rooms: string[] } = {
+  tabs: {},
+  rooms: [],
+};
+let serviceRevision = 1;
+/** Only the pin scenario reads World's publication; the rest stay as they were. */
+let publishingWorld = false;
+const ZERO = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
+/** The fixture hosts as World publishes them: rooms and tabs, no panes. */
+const publishedWorld = () => ({
+  revision: serviceRevision,
+  observed_at: 1,
+  connections: world.hosts.map((host, index) => ({
+    connection_id: host.nativeId,
+    label: host.label,
+    source: "test",
+    is_default: index === 0,
+    state: "ready",
+    generation: 1,
+    snapshot_generation: 1,
+    stale: false,
+    actionable: true,
+    snapshot: {
+      workspaces: host.spaces.map((space) => ({
+        workspace_id: space.nativeId,
+        label: space.label,
+      })),
+      tabs: host.spaces.flatMap((space) =>
+        space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
+      ),
+      panes: [],
+      agents: [],
+      coverage: {
+        workspaces: host.spaces.length,
+        tabs: host.spaces.reduce(
+          (total, space) => total + space.tabs.length,
+          0,
+        ),
+        panes: 0,
+        agent_panes: 0,
+        status: ZERO,
+        by_workspace: [],
+      },
+    },
+  })),
+  pins: structuredClone(servicePins),
+});
+const pinCommand = (params: Record<string, unknown>) => {
+  const entity = params.entity as {
+    kind: string;
+    connection_id: string;
+    tab_id: string;
+  };
+  const key = `${entity.connection_id}:${entity.tab_id}`;
+  if (params.value === "true") servicePins.tabs[key] = { rank: null };
+  else delete servicePins.tabs[key];
+  serviceRevision++;
+  return { ...params, state: "stored", observed: params.value };
+};
 const originalAskCall = bridge.call.bind(bridge);
 bridge.call = (async (method: string, params?: Record<string, unknown>) => {
   if (method === "world.asks.get") return structuredClone(askLedger);
+  if (publishingWorld && method === "world.snapshot") return publishedWorld();
+  if (publishingWorld && method === "world.command")
+    return pinCommand(params ?? {});
   if (method.startsWith("world.bin.")) {
     binCalls.push(method);
     if (method === "world.bin.add") binAdds.push(params ?? {});
@@ -2403,7 +2471,14 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
           () => !saved.layout.colors?.[tabKey],
           "Default colour clears it",
         );
-        // Pin: the card stays where it is through Tidy, with a badge.
+        // Pin: the tab's one pin, through World; the card stays where it is
+        // through Tidy, with a badge.
+        publishingWorld = true;
+        await withTestClock(clock, worldRuntimeStore.refresh());
+        check(
+          worldRuntimeStore.get().status === "ready",
+          `World's fixture publication is read: ${worldRuntimeStore.get().error}`,
+        );
         const pinButton = () =>
           host.querySelector<HTMLButtonElement>(
             '[aria-label="Colour of review"] .board-pin-toggle',
@@ -2411,8 +2486,8 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         check(!card(tabKey)!.querySelector(".board-pin"), "no badge unpinned");
         pinButton().click();
         await waitFor(
-          () => Boolean(saved.layout.pinned[tabKey]),
-          "the pin is saved",
+          () => Boolean(servicePins.tabs[tabKey]),
+          "World pins the tab",
         );
         check(
           Boolean(
@@ -2466,10 +2541,14 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
             `a pinned card dropped far away returns to its shelf (${Math.round(now.x - pinnedAt.x)}, ${Math.round(now.y - pinnedAt.y)})`,
           );
         }
+        check(
+          !Object.prototype.hasOwnProperty.call(saved.layout.pinned, tabKey),
+          "Board keeps no copy of the tab's pin",
+        );
         pinButton().click();
         await waitFor(
-          () => !saved.layout.pinned[tabKey],
-          "Unpin removes the pin",
+          () => !servicePins.tabs[tabKey],
+          "Unpin removes World's pin",
         );
         check(!card(tabKey)!.querySelector(".board-pin"), "unpinned, no badge");
         await rest();
@@ -2486,7 +2565,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         currentBoardCardPins().toggle!(tabKey);
         await waitFor(
           () =>
-            Boolean(saved.layout.pinned[tabKey]) &&
+            Boolean(servicePins.tabs[tabKey]) &&
             currentBoardCardPins().pinned.has(tabKey) &&
             Boolean(card(tabKey)!.querySelector(".board-pin")),
           "the window header pins the card",
@@ -2494,7 +2573,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         currentBoardCardPins().toggle!(tabKey);
         await waitFor(
           () =>
-            !saved.layout.pinned[tabKey] &&
+            !servicePins.tabs[tabKey] &&
             !currentBoardCardPins().pinned.has(tabKey),
           "the window header unpins it",
         );

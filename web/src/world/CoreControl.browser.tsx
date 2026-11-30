@@ -527,7 +527,7 @@ async function run() {
     ) as WorldLeafObject;
     check(builder?.coreControl === true, "the builder is under core control");
     // Confirmed once: the bin gets exactly the confirmed set.
-    const held = putInBin(builder, "town", false);
+    const held = putInBin(builder, "town");
     await advance();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     check(
@@ -552,7 +552,7 @@ async function run() {
       `the bin carries the confirmation: ${JSON.stringify(add?.params)}`,
     );
     // Open again for the captures.
-    void putInBin(builder, "town", false);
+    void putInBin(builder, "town");
     await advance();
     return;
   }

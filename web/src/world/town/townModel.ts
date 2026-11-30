@@ -16,7 +16,7 @@ import {
   type TerminalColorTarget,
   type TerminalColors,
 } from "../terminalColor";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import type { TownInput } from "./townLayout";
 import { NO_ROOM_SPOTS, type TownRoomSpots } from "./townRoomPlace";
 import { townBuildingOf } from "./townBuildings";

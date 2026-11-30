@@ -14,6 +14,7 @@ import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
 import { worldRuntimeStore } from "./runtimeStore";
+import { worldRoomPinned, worldTabPinned } from "./worldPins";
 import {
   inProgress,
   parseWorldCommands,
@@ -34,51 +35,74 @@ const newId = () =>
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 type Noun = "room" | "tab" | "agent";
-const TITLE: Record<Noun, string> = {
-  room: "Room rename failed",
-  tab: "Tab rename failed",
-  agent: "Agent rename failed",
-};
+type Field = WorldCommand["field"];
+const capital = (noun: Noun) => noun[0]!.toUpperCase() + noun.slice(1);
+const title = (noun: Noun, field: Field, value: string) =>
+  field === "name"
+    ? `${capital(noun)} rename failed`
+    : `${capital(noun)} was not ${value === "true" ? "pinned" : "unpinned"}`;
+const verb = (field: Field, value: string) =>
+  field === "name" ? "rename" : value === "true" ? "pin" : "unpin";
+const done = (field: Field, value: string) =>
+  field === "name" ? "renamed" : value === "true" ? "pinned" : "unpinned";
 
 /** Why World did not make the change, or null when it did (or still may). */
-function outcomeFailure(outcome: WorldCommand | null, noun: Noun) {
+function outcomeFailure(
+  outcome: WorldCommand | null,
+  noun: Noun,
+  field: Field,
+  value: string,
+) {
   if (!outcome) return "World restarted before it saw the result; look again.";
   if (inProgress(outcome)) return null;
   if (outcome.state === "refused" || outcome.state === "failed")
-    return outcome.detail ?? `World did not rename the ${noun}.`;
+    return outcome.detail ?? `World did not ${verb(field, value)} the ${noun}.`;
   if (outcome.state === "uncertain")
     return (
-      outcome.detail ?? `World could not tell whether the ${noun} was renamed.`
+      outcome.detail ??
+      `World could not tell whether the ${noun} was ${done(field, value)}.`
     );
   if (outcome.observed !== outcome.value)
-    return outcome.detail ?? `The ${noun} shows another name.`;
+    return (
+      outcome.detail ??
+      (field === "name"
+        ? `The ${noun} shows another name.`
+        : `The ${noun} was not ${done(field, value)}.`)
+    );
   return null;
 }
 
-/** Tell the person when World did not make the change they asked for. */
-function reportOutcome(outcome: WorldCommand | null, noun: Noun) {
-  const detail = outcomeFailure(outcome, noun);
-  if (detail) store.notify({ kind: "error", message: TITLE[noun], detail });
-}
-
 /**
- * Rename a room, tab or agent through World. `expected` is the name the
- * person saw; World refuses if it changed since. Answers why World refused
- * at once, or null; a later outcome is reported as a notice. `inline`
- * waits for World's outcome and answers why it did not rename, or null,
- * to the caller instead of a notice.
+ * Change a room's, tab's or agent's field through World. `expected` is the
+ * value the person saw; World refuses if it changed since. Answers why
+ * World refused at once, or null; a later outcome is reported as a notice.
+ * `inline` waits for World's outcome and answers why it did not change, or
+ * null, to the caller instead of a notice.
  */
-async function renameThroughWorld(
+async function commandThroughWorld(
   entity: WorldCommandEntity,
+  field: Field,
   expected: string,
   value: string,
   inline = false,
 ): Promise<string | null> {
   const noun = entity.kind;
+  const failure = (answer: WorldCommand | null) =>
+    outcomeFailure(answer, noun, field, value);
+  const notify = (detail: string) =>
+    store.notify({
+      kind: "error",
+      message: title(noun, field, value),
+      detail,
+    });
+  const reportOutcome = (answer: WorldCommand | null) => {
+    const detail = failure(answer);
+    if (detail) notify(detail);
+  };
   const command: WorldCommand = {
     id: newId(),
     entity,
-    field: "name",
+    field,
     expected,
     value,
     state: "accepted",
@@ -87,9 +111,7 @@ async function renameThroughWorld(
     string | null
   >();
   const held = worldRuntimeStore.holdPending(command, (answer) =>
-    inline
-      ? outcome(outcomeFailure(answer, noun))
-      : reportOutcome(answer, noun),
+    inline ? outcome(failure(answer)) : reportOutcome(answer),
   );
   let reply: unknown;
   try {
@@ -107,21 +129,28 @@ async function renameThroughWorld(
   } catch (cause) {
     held.release();
     const detail = cause instanceof Error ? cause.message : String(cause);
-    if (!inline) store.notify({ kind: "error", message: TITLE[noun], detail });
+    if (!inline) notify(detail);
     return detail;
   }
   const [answer] = parseWorldCommands([reply]);
   if (answer?.state === "stored" || (answer && inProgress(answer))) {
     // Held until a publication carries the outcome, so no view shows the
-    // old name in between.
+    // old value in between.
     held.answered();
     return inline && answer.state !== "stored" ? settled : null;
   }
-  // Refused before anything changed: show the observed name again.
+  // Refused before anything changed: show the observed value again.
   held.release();
-  if (!inline) reportOutcome(answer ?? null, noun);
-  return outcomeFailure(answer ?? null, noun);
+  if (!inline) reportOutcome(answer ?? null);
+  return failure(answer ?? null);
 }
+
+const renameThroughWorld = (
+  entity: WorldCommandEntity,
+  expected: string,
+  value: string,
+  inline = false,
+) => commandThroughWorld(entity, "name", expected, value, inline);
 
 /**
  * Rename a room through World. `expected` is the name the person saw; World
@@ -165,7 +194,12 @@ export async function renameTabThroughWorld(
   const tab = connection?.snapshot?.tabs.find((each) => each.tab_id === tabId);
   if (!connection || !tab) {
     const detail = "World has not seen that tab; look again.";
-    if (!inline) store.notify({ kind: "error", message: TITLE.tab, detail });
+    if (!inline)
+      store.notify({
+        kind: "error",
+        message: title("tab", "name", ""),
+        detail,
+      });
     return detail;
   }
   return renameThroughWorld(
@@ -232,4 +266,54 @@ export function installRuntimeGroupingControl() {
     set: (value) =>
       void setRuntimeGroupingThroughWorld(published() ?? null, value),
   });
+}
+
+/**
+ * Pin or unpin a tab or room through World (world-one-object 6.1, 6.2):
+ * the one pin every view shows. The generation and the pin it is changed
+ * from are the ones every view shows now.
+ */
+export function pinThroughWorld(
+  target:
+    | { kind: "tab"; connectionId: string; tabId: string }
+    | { kind: "room"; connectionId: string; roomId: string },
+  pinned: boolean,
+) {
+  const connection = shown(target.connectionId);
+  const snapshot = connection?.snapshot;
+  const seen =
+    target.kind === "tab"
+      ? snapshot?.tabs.some((tab) => tab.tab_id === target.tabId)
+      : snapshot?.workspaces.some(
+          (room) => room.workspace_id === target.roomId,
+        );
+  const value = String(pinned);
+  if (!connection || !seen) {
+    const detail = `World has not seen that ${target.kind}; look again.`;
+    store.notify({
+      kind: "error",
+      message: title(target.kind, "pinned", value),
+      detail,
+    });
+    return Promise.resolve(detail);
+  }
+  const entity: WorldCommandEntity =
+    target.kind === "tab"
+      ? {
+          kind: "tab",
+          connection_id: target.connectionId,
+          generation: connection.generation,
+          tab_id: target.tabId,
+        }
+      : {
+          kind: "room",
+          connection_id: target.connectionId,
+          generation: connection.generation,
+          room_id: target.roomId,
+        };
+  const shownPinned =
+    target.kind === "tab"
+      ? worldTabPinned(target.connectionId, target.tabId)
+      : worldRoomPinned(target.connectionId, target.roomId);
+  return commandThroughWorld(entity, "pinned", String(shownPinned), value);
 }

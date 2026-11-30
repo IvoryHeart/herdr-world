@@ -4,6 +4,7 @@ import type { WorldHost } from "../../../shared/hosts";
 
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import type { WorldNeedsYou } from "../../../shared/needsYou";
+import type { WorldPins } from "../../../shared/worldPins";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -110,6 +111,8 @@ export type WorldSnapshotResult = {
   host_grouping?: HostGrouping;
   /** Who needs you under this revision (shared/needsYou.ts). */
   needs_you?: WorldNeedsYou;
+  /** Each pinned tab and room under this revision (shared/worldPins.ts). */
+  pins?: WorldPins;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

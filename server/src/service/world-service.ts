@@ -4,6 +4,7 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
+import { savedDeskPins } from "./world-pins";
 import { composeAgentRecords, composeFocusedActivity } from "./world-agents";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
@@ -234,10 +235,18 @@ async function compose(
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
   const appearance = () => features!.get(appearanceKey);
-  const publishBoardChanged = revisionPublisher(
+  const publishBoardRevision = revisionPublisher(
     "world_board_changed",
     "world-board",
   );
+  /** World republishes once its publication is composed (below). */
+  let republishPins = () => {};
+  const deskPins = savedDeskPins(board);
+  // A Board commit that changes a pin republishes World (world-pins.ts).
+  const publishBoardChanged = (revision: number) => {
+    publishBoardRevision(revision);
+    if (deskPins.refresh()) republishPins();
+  };
   const { boardElements, bindBoardRecipients, remapLayout } = composeBoardData({
     board,
     publish: publishBoardChanged,
@@ -310,6 +319,11 @@ async function compose(
     readSettings: () => settings.read(),
   });
   const coreCallers = coreCallerSource(() => coreRpc);
+  // Until World first publishes, no tab is known (the Bin refuses).
+  let worldTabPinned: (
+    connectionId: string,
+    tabId: string,
+  ) => boolean | undefined = () => undefined;
   /** The agent bin: reversible holding, a scheduled bus, then a durable fenced close. */
   const bin = createBinService({
     core: () => core.manager, // herdr-core closes are native kills
@@ -325,6 +339,8 @@ async function compose(
     info: (message) => logger.info(message),
     retiring: (entries) =>
       features!.get(apartmentsKey).apartments.retire(entries),
+    // World's one pin (composed below; the bin is reached only after).
+    tabPinned: (connectionId, tabId) => worldTabPinned(connectionId, tabId),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);
@@ -488,8 +504,13 @@ async function compose(
     log: (message) => logger.warn(message),
     profiles: () => connectionProfiles,
     agentStore: () => storage.agents,
+    board,
+    publishBoard: publishBoardChanged,
+    deskPins: deskPins.saved,
   });
+  worldTabPinned = publication.tabPinned;
   republishAsks = publication.publishWorld;
+  republishPins = publication.publishWorld;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [

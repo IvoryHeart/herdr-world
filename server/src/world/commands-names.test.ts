@@ -97,6 +97,7 @@ test("a plain Herdr tab settles by the read after the acknowledgement", async ()
       connectionId: "alpha",
       generation: 1,
       epoch: at,
+      panes: [],
       rooms: [],
       tabs: [{ tab_id: "tab1", label }],
     });

@@ -3,7 +3,9 @@ import { WorldRuntimeStore, type WorldRuntimeConnection } from "./runtimeStore";
 import {
   parseWorldCommands,
   pendingNames,
+  pendingPins,
   presentPending,
+  presentPins,
   type WorldCommand,
 } from "./worldReplica";
 
@@ -310,5 +312,66 @@ describe("World replica", () => {
       ]),
     );
     expect(name()).toBe("Theirs");
+  });
+});
+
+describe("pins in the replica", () => {
+  const connection = {
+    connectionId: "host-a",
+    generation: 1,
+    snapshot: {
+      workspaces: [{ workspace_id: "shared" }],
+      tabs: [{ workspace_id: "shared", tab_id: "t1" }],
+      panes: [],
+    },
+  } as unknown as WorldRuntimeConnection;
+  const pin = (over: Partial<WorldCommand> = {}) =>
+    command({ field: "pinned", expected: "false", value: "true", ...over });
+  const tab = {
+    kind: "tab",
+    connection_id: "host-a",
+    generation: 1,
+    tab_id: "t1",
+  } as WorldCommand["entity"];
+
+  test("a pin command is read back; an agent is never pinned", () => {
+    expect(parseWorldCommands([pin({ entity: tab })])).toHaveLength(1);
+    expect(
+      parseWorldCommands([
+        pin({
+          entity: {
+            kind: "agent",
+            connection_id: "host-a",
+            generation: 1,
+            agent_id: "a1",
+          } as WorldCommand["entity"],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("pending pins show over World's until it settles them, and names stay apart", () => {
+    const published = { tabs: {}, rooms: [] };
+    const fromElsewhere = [pin({ id: "a", state: "sent" })];
+    const pending = pendingPins([pin({ id: "b", entity: tab })], fromElsewhere);
+    expect(pendingNames([], fromElsewhere).size).toBe(0);
+    const shown = presentPins(published, [connection], pending);
+    expect(shown).toEqual({
+      tabs: { "host-a:t1": { rank: null } },
+      rooms: ["host-a:shared"],
+    });
+    // The same pending values give the same object.
+    expect(presentPins(published, [connection], pending)).toBe(shown);
+    // Once World publishes them, the published pins show as they are.
+    const settled = {
+      tabs: { "host-a:t1": { rank: 2 } },
+      rooms: ["host-a:shared"],
+    };
+    expect(presentPins(settled, [connection], pending)).toBe(settled);
+    // An unpin in flight hides the pin; another generation's never lands.
+    const unpin = pendingPins([pin({ entity: tab, value: "false" })], []);
+    expect(presentPins(settled, [connection], unpin).tabs).toEqual({});
+    const later = { ...connection, generation: 2 } as WorldRuntimeConnection;
+    expect(presentPins(settled, [later], unpin)).toBe(settled);
   });
 });

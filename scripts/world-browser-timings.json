@@ -39,9 +39,6 @@
       "core control: the launcher starts in core and the bin names what ends (bin)": 2.197357,
       "core control: the launcher starts in core and the bin names what ends (launcher)": 2.966206
     },
-    "web/src/world/CoreSharedState.browser.test.ts": {
-      "core agents: seen and the one pin round-trip with Herdr's apps from Town's and Board's peeks": 5.611518
-    },
     "web/src/world/CoreTerminalWatch.browser.test.ts": {
       "a core Terminal tab holds its fitted size while open, draws an app's grid readably, and takes the first key": 5.568817
     },
@@ -410,7 +407,6 @@
     "ComposerTypingStyle.browser": 2.528776,
     "ConcurrentContexts": 32.409961,
     "CoreControl.browser": 46.692705,
-    "CoreSharedState.browser": 5.611518,
     "CoreTerminalWatch.browser": 5.568817,
     "CoreViewOnly.browser": 1.629111,
     "DeskView.browser": 13.989945,

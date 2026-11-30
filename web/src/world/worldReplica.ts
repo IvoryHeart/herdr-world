@@ -7,6 +7,8 @@
  */
 
 import type { WorldRuntimeConnection } from "./runtimeStore";
+import { cardKey, tabCardKey } from "../../../shared/terminalColor";
+import type { WorldPins } from "../../../shared/worldPins";
 
 /** A room, tab or agent on its own connection and runtime generation. */
 export type WorldCommandEntity =
@@ -30,10 +32,13 @@ type WorldCommandState =
   | "failed"
   | "uncertain";
 
+/** What a command changes: a name, or a tab's or room's pin. */
+type WorldCommandField = "name" | "pinned";
+
 export type WorldCommand = {
   id: string;
   entity: WorldCommandEntity;
-  field: "name";
+  field: WorldCommandField;
   expected: string;
   value: string;
   state: WorldCommandState;
@@ -75,7 +80,8 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
       typeof entity.connection_id !== "string" ||
       !Number.isSafeInteger(entity.generation) ||
       typeof entity[idField] !== "string" ||
-      command.field !== "name" ||
+      (command.field !== "name" &&
+        !(command.field === "pinned" && entity.kind !== "agent")) ||
       typeof command.expected !== "string" ||
       typeof command.value !== "string" ||
       typeof command.state !== "string"
@@ -90,7 +96,7 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
           generation: entity.generation as number,
           [idField]: entity[idField],
         } as WorldCommandEntity,
-        field: "name",
+        field: command.field,
         expected: command.expected,
         value: command.value,
         state: command.state as WorldCommandState,
@@ -145,11 +151,91 @@ export function pendingNames(
 ): Map<string, string> {
   const names = new Map<string, string>();
   for (const command of published)
-    if (inProgress(command))
+    if (command.field === "name" && inProgress(command))
       names.set(entityKey(command.entity), command.value);
   for (const command of local)
-    names.set(entityKey(command.entity), command.value);
+    if (command.field === "name")
+      names.set(entityKey(command.entity), command.value);
   return names;
+}
+
+/**
+ * Pending pins of tabs and rooms, as `pendingNames` holds names: this
+ * browser's own commands, then every pin World publishes in progress.
+ */
+export function pendingPins(
+  local: Iterable<WorldCommand>,
+  published: readonly WorldCommand[],
+): Map<string, { entity: WorldCommandEntity; pinned: boolean }> {
+  const pins = new Map<
+    string,
+    { entity: WorldCommandEntity; pinned: boolean }
+  >();
+  const hold = (command: WorldCommand) =>
+    pins.set(entityKey(command.entity), {
+      entity: command.entity,
+      pinned: command.value === "true",
+    });
+  for (const command of published)
+    if (command.field === "pinned" && inProgress(command)) hold(command);
+  for (const command of local) if (command.field === "pinned") hold(command);
+  return pins;
+}
+
+const presentedPins = new WeakMap<
+  WorldPins,
+  { key: string; pins: WorldPins }
+>();
+
+/**
+ * World's pins with pending ones shown in place, under the card keys the
+ * published connections give them. The same published pins and pending
+ * values give the same object.
+ */
+export function presentPins(
+  published: WorldPins,
+  connections: readonly WorldRuntimeConnection[],
+  pending: ReturnType<typeof pendingPins>,
+): WorldPins {
+  if (pending.size === 0) return published;
+  const changes: (readonly ["tab" | "room", string, boolean])[] = [];
+  for (const { entity, pinned } of pending.values()) {
+    if (entity.kind === "agent") continue;
+    const connection = connections.find(
+      (each) =>
+        each.connectionId === entity.connection_id &&
+        each.generation === entity.generation,
+    );
+    const snapshot = connection?.snapshot;
+    if (!snapshot) continue;
+    const workspaceIds = new Set(
+      snapshot.workspaces.map((workspace) => workspace.workspace_id),
+    );
+    if (entity.kind === "room") {
+      const key = cardKey(entity.connection_id, entity.room_id);
+      if (published.rooms.includes(key) !== pinned)
+        changes.push(["room", key, pinned]);
+    } else {
+      const key = tabCardKey(entity.connection_id, entity.tab_id, workspaceIds);
+      if (Boolean(published.tabs[key]) !== pinned)
+        changes.push(["tab", key, pinned]);
+    }
+  }
+  if (changes.length === 0) return published;
+  const key = JSON.stringify(changes);
+  const held = presentedPins.get(published);
+  if (held?.key === key) return held.pins;
+  const tabs = { ...published.tabs };
+  const rooms = new Set(published.rooms);
+  for (const [kind, card, pinned] of changes)
+    if (kind === "room") {
+      if (pinned) rooms.add(card);
+      else rooms.delete(card);
+    } else if (pinned) tabs[card] = { rank: null };
+    else delete tabs[card];
+  const pins = { tabs, rooms: [...rooms] };
+  presentedPins.set(published, { key, pins });
+  return pins;
 }
 
 const presented = new WeakMap<

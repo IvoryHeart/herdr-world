@@ -23,12 +23,8 @@ import {
   Plus,
 } from "lucide-react";
 import { LazyWorktreeLifecycleDialog } from "./LazyWorktreeLifecycleDialog";
-import {
-  WORKSPACE_PINS_STORAGE_KEY,
-  parseWorkspacePins,
-  serializeWorkspacePins,
-  setWorkspacePinned,
-} from "../workspacePins";
+import { pinThroughWorld } from "../world/worldCommands";
+import { useWorldRoomPins } from "../world/worldPins";
 import {
   COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   parseCollapsedWorktreeGroups,
@@ -267,16 +263,9 @@ export function WorkspaceTree({
     setCreateOpen(false);
     setLifecycleWorkspaceId(null);
   }, [s.activeConnectionId, s.connectionGeneration]);
-  const pinsStorageKey = connectionStorageKey(
-    s.activeConnectionId,
-    WORKSPACE_PINS_STORAGE_KEY,
-  );
   const collapsedGroupsStorageKey = connectionStorageKey(
     s.activeConnectionId,
     COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
-  );
-  const [pinnedWorkspaceKeys, setPinnedWorkspaceKeys] = useState<string[]>(() =>
-    parseWorkspacePins(worldLocalStorage.getItem(pinsStorageKey)),
   );
   const [collapsedWorktreeGroupKeys, setCollapsedWorktreeGroupKeys] = useState<
     string[]
@@ -285,7 +274,7 @@ export function WorkspaceTree({
       worldLocalStorage.getItem(collapsedGroupsStorageKey),
     ),
   );
-  const pinnedWorkspaceSet = new Set(pinnedWorkspaceKeys);
+  const pinnedWorkspaceSet = useWorldRoomPins(s.activeConnectionId);
   const collapsedWorktreeGroupSet = new Set(collapsedWorktreeGroupKeys);
   const activePaneId = activePaneIdForSnapshot(s) ?? null;
   const agentsByWorkspace = useMemo(
@@ -373,12 +362,6 @@ export function WorkspaceTree({
   }, [agentOrderStorageKey, agentPaneOrder]);
   useEffect(() => {
     worldLocalStorage.setItem(
-      pinsStorageKey,
-      serializeWorkspacePins(pinnedWorkspaceKeys),
-    );
-  }, [pinnedWorkspaceKeys, pinsStorageKey]);
-  useEffect(() => {
-    worldLocalStorage.setItem(
       collapsedGroupsStorageKey,
       serializeCollapsedWorktreeGroups(collapsedWorktreeGroupKeys),
     );
@@ -392,13 +375,6 @@ export function WorkspaceTree({
       return;
     }
     lastPrunedWorkspaceRefresh.current = s.lastRefresh;
-    setPinnedWorkspaceKeys((current) => {
-      const next = pruneClosedWorkspacePreferenceKeys(
-        current,
-        session.workspaces,
-      );
-      return stringArraysEqual(current, next) ? current : next;
-    });
     setCollapsedWorktreeGroupKeys((current) => {
       const next = pruneClosedWorkspacePreferenceKeys(
         current,
@@ -409,11 +385,6 @@ export function WorkspaceTree({
   }, [s.lastRefresh, s.status, session.workspaces]);
   useEffect(() => {
     return subscribeLocalStorage((key) => {
-      if (key === pinsStorageKey || key === null) {
-        setPinnedWorkspaceKeys(
-          parseWorkspacePins(worldLocalStorage.getItem(pinsStorageKey)),
-        );
-      }
       if (key === collapsedGroupsStorageKey || key === null) {
         setCollapsedWorktreeGroupKeys(
           parseCollapsedWorktreeGroups(
@@ -446,11 +417,16 @@ export function WorkspaceTree({
         );
       }
     });
-  }, [agentOrderStorageKey, collapsedGroupsStorageKey, pinsStorageKey]);
+  }, [agentOrderStorageKey, collapsedGroupsStorageKey]);
 
   const updatePinnedWorkspace = (workspace: Workspace, pinned: boolean) => {
-    setPinnedWorkspaceKeys((current) =>
-      setWorkspacePinned(current, workspace, pinned),
+    void pinThroughWorld(
+      {
+        kind: "room",
+        connectionId: s.activeConnectionId,
+        roomId: workspace.workspace_id,
+      },
+      pinned,
     );
     if (!pinned && workspace.worktree?.is_linked_worktree) {
       const parent = worktreeCreationSource(s.workspaces, workspace);

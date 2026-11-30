@@ -6,7 +6,6 @@ import {
   resolveWorktreeOpenSource,
   worktreeCreationSource,
 } from "./worktree";
-import { workspacePinKey } from "./workspacePins";
 
 function workspace(worktree?: Workspace["worktree"]): Workspace {
   return {
@@ -181,7 +180,7 @@ describe("workspace worktree hierarchy", () => {
     const first = { ...workspace(), workspace_id: "w1", number: 1 };
     const second = { ...workspace(), workspace_id: "w2", number: 2 };
     const third = { ...workspace(), workspace_id: "w3", number: 3 };
-    const pins = new Set([workspacePinKey(third)]);
+    const pins = new Set([third.workspace_id]);
 
     expect(
       buildWorkspaceHierarchy([first, second, third], pins).topLevel,
@@ -199,7 +198,7 @@ describe("workspace worktree hierarchy", () => {
       workspace_id: "w2",
       number: 2,
     };
-    const pins = new Set([workspacePinKey(second)]);
+    const pins = new Set([second.workspace_id]);
 
     expect(buildWorkspaceHierarchy([first, second], pins).topLevel).toEqual([
       second,
@@ -230,7 +229,7 @@ describe("workspace worktree hierarchy", () => {
       workspace_id: "w4",
       number: 4,
     };
-    const pins = new Set([workspacePinKey(pinnedLinked)]);
+    const pins = new Set([pinnedLinked.workspace_id]);
     const hierarchy = buildWorkspaceHierarchy(
       [ordinary, main, firstLinked, pinnedLinked],
       pins,
@@ -255,7 +254,7 @@ describe("workspace worktree hierarchy", () => {
 
     const pinnedHierarchy = buildWorkspaceHierarchy(
       [main, linked],
-      new Set([workspacePinKey(linked)]),
+      new Set([linked.workspace_id]),
     );
     expect(pinnedHierarchy.topLevel).toEqual([linked, main]);
     expect(pinnedHierarchy.childrenByParent.size).toBe(0);

@@ -71,7 +71,7 @@ import type { TownTarget } from "./townTargets";
 import type { TerminalColors } from "../terminalColor";
 import type { Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import { useWorldSources } from "../worldSources";
 import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import {

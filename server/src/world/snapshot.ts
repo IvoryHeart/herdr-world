@@ -99,6 +99,8 @@ export type AdmittedRead = {
   rooms: readonly Record<string, unknown>[];
   /** The read's tab rows, as the runtime listed them. */
   tabs: readonly Record<string, unknown>[];
+  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
+  panes: readonly Record<string, unknown>[];
 };
 
 type RawHostSnapshot = readonly [unknown, unknown, unknown, unknown];
@@ -652,6 +654,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             epoch: work.invalidationVersion,
             rooms,
             tabs: records(raw[1], "tabs"),
+            panes: records(raw[2], "panes"),
           }) === true;
         if (changed || settled) this.revision += 1;
         if (work.late && changed) {

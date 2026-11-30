@@ -42,7 +42,8 @@ import {
 import { TASK_NOTIFICATION_ACTIVATE_EVENT } from "../taskNotifications";
 import type { Pane, Tab, Workspace } from "../types";
 import { writeHostsFilter } from "./hostsFilter";
-import { parseWorldSnapshotResult, worldRuntimeStore } from "./runtimeStore";
+import { worldRuntimeStore } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import {
   TOWN_IDLE_WORK_CEILINGS,
   workViolations,

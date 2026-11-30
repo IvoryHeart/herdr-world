@@ -4,10 +4,7 @@ import {
   observationBase,
   sameObservationHost,
 } from "./observationBase";
-import {
-  type HostGrouping,
-  parseHostGrouping,
-} from "../../../shared/hostGrouping";
+import type { HostGrouping } from "../../../shared/hostGrouping";
 import { useSyncExternalStore } from "react";
 import {
   type BridgeControlMsg,
@@ -29,15 +26,21 @@ import { DEVTOOLS } from "./devtools/flag";
 import { countWorldWork } from "./devtools/renderer";
 import {
   inProgress,
-  parseWorldCommands,
-  parseWorldUiSettings,
   pendingNames,
+  pendingPins,
   presentPending,
+  presentPins,
   type WorldCommand,
   type WorldUiSettings,
 } from "./worldReplica";
-import { CONNECTION_STATES, parseConnection, record } from "./runtimeDecode";
-import { parseWorldNeedsYou, type WorldNeedsYou } from "./worldNeedsYou";
+import {
+  CONNECTION_STATES,
+  parseConnection,
+  parseWorldSnapshotResult,
+  record,
+} from "./runtimeDecode";
+import type { WorldNeedsYou } from "./worldNeedsYou";
+import type { WorldPins } from "../../../shared/worldPins";
 
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
@@ -133,6 +136,11 @@ export type WorldRuntimeState = {
   hostGrouping?: HostGrouping;
   /** Who needs you, as World derived it under this revision (worldNeedsYou.ts). */
   needsYou?: WorldNeedsYou;
+  /**
+   * Pinned tabs and rooms as World published them, with pending pins shown
+   * (shared/worldPins.ts, worldReplica.ts).
+   */
+  pins?: WorldPins;
   error: string | null;
 };
 
@@ -158,55 +166,6 @@ const INITIAL_STATE: WorldRuntimeState = {
   connections: [],
   error: null,
 };
-
-export function parseWorldSnapshotResult(
-  value: unknown,
-): Omit<WorldRuntimeState, "status" | "error"> | null {
-  const item = record(value);
-  if (
-    !item ||
-    !Number.isSafeInteger(item.revision) ||
-    (item.revision as number) < 0 ||
-    typeof item.observed_at !== "number" ||
-    !Number.isFinite(item.observed_at) ||
-    !Array.isArray(item.connections)
-  ) {
-    return null;
-  }
-  const seen = new Set<string>();
-  const connections: WorldRuntimeConnection[] = [];
-  // The same-origin service has already bounded the managed catalogue. A
-  // renderer cap here would discard selection and descendant information.
-  for (const value of item.connections) {
-    const connection = parseConnection(value);
-    if (!connection || seen.has(connection.connectionId)) continue;
-    seen.add(connection.connectionId);
-    connections.push(connection);
-  }
-  const uiSettings = parseWorldUiSettings(item.ui_settings);
-  const hostGrouping = parseHostGrouping(item.host_grouping);
-  const needsYou = parseWorldNeedsYou(item.needs_you);
-  return {
-    ...(typeof item.service_incarnation === "string"
-      ? { serviceIncarnation: item.service_incarnation }
-      : {}),
-    revision: item.revision as number,
-    observedAt: item.observed_at,
-    connections,
-    ...(Array.isArray(item.hosts)
-      ? {
-          hosts: item.hosts.flatMap((host) => {
-            const value = record(host);
-            return value ? [value] : [];
-          }),
-        }
-      : {}),
-    ...(uiSettings ? { uiSettings } : {}),
-    ...(hostGrouping ? { hostGrouping } : {}),
-    ...(needsYou ? { needsYou } : {}),
-    commands: parseWorldCommands(item.commands),
-  };
-}
 
 /** Decode bounded owners in separate tasks; partial admission is never published. */
 async function prepareWorldSnapshotResult(
@@ -279,6 +238,8 @@ export class WorldRuntimeStore {
   private visibleViewScope: readonly string[] | null = null;
   /** Connections exactly as World published them (observation base). */
   private published: WorldRuntimeConnection[] = [];
+  /** Pins exactly as World published them (pending ones go over them). */
+  private publishedPins: WorldPins | undefined;
   /**
    * This browser's commands until World publishes their outcome; `after` is
    * the first request that began once World answered the command.
@@ -339,13 +300,30 @@ export class WorldRuntimeStore {
     );
   }
 
+  private presentedPins(
+    connections: readonly WorldRuntimeConnection[],
+    commands: readonly WorldCommand[] | undefined,
+  ) {
+    if (!this.publishedPins) return undefined;
+    return presentPins(
+      this.publishedPins,
+      connections,
+      pendingPins(
+        [...this.local.values()].map(({ command }) => command),
+        commands ?? [],
+      ),
+    );
+  }
+
   private present() {
     const connections = this.presented(this.published, this.state.commands);
+    const pins = this.presentedPins(this.published, this.state.commands);
     if (
       connections.length !== this.state.connections.length ||
-      connections.some((c, i) => c !== this.state.connections[i])
+      connections.some((c, i) => c !== this.state.connections[i]) ||
+      pins !== this.state.pins
     )
-      this.set({ ...this.state, connections });
+      this.set({ ...this.state, connections, ...(pins ? { pins } : {}) });
   }
 
   /**
@@ -717,6 +695,12 @@ export class WorldRuntimeStore {
     this.published = parsed.connections;
     this.adoptedRevision = parsed.revision;
     const connections = this.presented(parsed.connections, parsed.commands);
+    this.publishedPins = parsed.pins;
+    let pins = this.presentedPins(parsed.connections, parsed.commands);
+    // The same pins keep their object, so views reading them do not rerender.
+    if (JSON.stringify(pins) === JSON.stringify(this.state.pins))
+      pins = this.state.pins;
+    parsed = { ...parsed, pins };
     // The same grouping keeps its object, so views reading it do not rerender.
     if (
       parsed.hostGrouping &&
@@ -737,6 +721,7 @@ export class WorldRuntimeStore {
       JSON.stringify(parsed.hosts) === JSON.stringify(this.state.hosts) &&
       parsed.hostGrouping === this.state.hostGrouping &&
       parsed.needsYou === this.state.needsYou &&
+      parsed.pins === this.state.pins &&
       JSON.stringify(parsed.commands) === JSON.stringify(this.state.commands)
     ) {
       if (

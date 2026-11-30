@@ -15,7 +15,7 @@ import type { Relation } from "../../../../../shared/relations";
 import type { HerdrOfficeProjection } from "../../herdrOfficeProjection";
 import type { TerminalPlace } from "../../relations";
 import type { TerminalColor, TerminalColors } from "../../terminalColor";
-import type { DeskPins } from "../../useDeskPins";
+import type { DeskPins } from "../../deskPins";
 import {
   sameTownBadges,
   townDeskBadges,

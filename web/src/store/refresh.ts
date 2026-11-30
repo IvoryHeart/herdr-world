@@ -19,7 +19,6 @@ import { recordObservedRecency } from "../agentRecency";
 import { forgetTerminalRelayViewportsExcept } from "../terminalResize";
 import { forgetTabLayoutsExcept, rememberTabLayout } from "../tabLayout";
 import { trackTaskCompletions, notifyCompletedTasks } from "./notifications";
-import { forgetClosedTabPins } from "../tabPins";
 import { type State, type StoreConnectionLease } from "./types";
 import { parseEndpointAvailability } from "../endpointAvailability";
 import {
@@ -182,10 +181,6 @@ async function refreshNow(
 
     const navigationMode =
       wsRes?.navigation_mode === "browser-local" ? "browser-local" : "shared";
-    forgetClosedTabPins(
-      lease.connectionId,
-      new Set(tabs.map((tab) => tab.tab_id)),
-    );
     const next: Partial<State> = {
       serverRuntimeGeneration: lease.generation,
       navigationMode,

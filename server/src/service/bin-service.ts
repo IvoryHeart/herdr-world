@@ -44,6 +44,11 @@ export function createBinService(deps: {
   info?(message: string): void;
   /** herdr-core connections, whose closes are native kills. */
   core?: () => ConnectionManager<CoreConnectionRuntime> | null;
+  /**
+   * Whether World publishes the tab pinned (a pinned tab keeps its last
+   * pane); undefined while World has not published it.
+   */
+  tabPinned(connectionId: string, tabId: string): boolean | undefined;
   /** The bus has left with these riders: they are being retired. */
   retiring?: (
     entries: readonly import("../../../shared/bin").BinEntry[],
@@ -101,6 +106,7 @@ export function createBinService(deps: {
   return {
     registry,
     lease,
+    tabPinned: deps.tabPinned,
     coreLease: (id: string) => {
       const manager = deps.core?.();
       return manager?.has(id) ? manager.readyRuntimeLease(id) : null;

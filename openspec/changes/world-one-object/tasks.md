@@ -5,8 +5,9 @@
 - [x] 1.2 Design-stage Quint model of the write path, now maintained as
   [`quint/world-write-path.qnt`](../../../quint/world-write-path.qnt) (task 4.3).
 
-Each later step is one PR of about 300 changed lines, excluding tests. Each leaves
-`main` working and moves at least one fact fully onto the World path: derived on the
+The steps up to 5.1 landed as separate PRs. The remaining steps land as one
+integration PR on `feature/owo`, one commit per task. Each leaves the branch working
+and moves at least one fact fully onto the World path: derived on the
 service, read by every view and the CLI from World, written through a World command,
 and recorded in history. Each step deletes the view code it replaces and adds its
 fact to the cross-view test created in step 2, which checks one snapshot against
@@ -87,11 +88,28 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 6. Pins
 
-- [ ] 6.1 One pin per entity (the `world-single-model` decision), following the
+- [x] 6.1 One pin per entity (the `world-single-model` decision), following the
   runtime's native pin where it has one (core favourite). Desk pins, Board card pins
   and Spaces tab pins read it; the browser's `tabPins.v1` is uploaded once and retired.
   Delete Board's favourite-copying effect and the Bin's mixed keep rule.
-- [ ] 6.2 Room pins: `workspacePins.v1` the same way.
+  Delivered: the service publishes `pins` in `world.snapshot` (`shared/worldPins.ts`,
+  `server/src/service/world-pins.ts`), keyed by card key. A core tab's pin is its
+  shared `herdr.pinned` label; a Herdr TUI tab's is World's own, in Board
+  `layout.desk_pins` under the anchored key. Every view pins through `world.command`
+  (`pinned`): a TUI pin settles `stored`, a core pin by the next admitted read.
+  Town's desks, Board's tab cards, Spaces' tab bar, phone sheet and close guards,
+  and `herdr-world ls --json` read the published pin; the replica shows a pending
+  pin over it. `tabPins.v1` and Board's own tab-card pins are pinned through World
+  once, then retired (kept while World refuses). Board's favourite-copying effect
+  and the view's keep rule are deleted: the Bin asks the service whether the tab is
+  pinned and ignores the view's `preserve_tab`. Town's rank of pinned desks stays
+  Town's own layout. Pins are fact 7 of the cross-view test.
+- [x] 6.2 Room pins: `workspacePins.v1` the same way.
+  Delivered: a room's pin is World's own, in the same store under the room's card
+  key, published in `pins.rooms` and changed by `world.command`. Spaces' room list,
+  menus and worktree grouping read it; `workspacePins.v1` is pinned through World
+  once, then retired. A Board workspace card "pinned in place" stays Board
+  placement (task 9). Room pins are part of fact 7 of the cross-view test.
 
 ## 7. Status, attention and counts
 

@@ -177,7 +177,12 @@
   Core's pin is shared with Herdr apps. Pinning a desk pins its agents (or
   terminals if none are agents); unpinning clears every terminal in the tab.
   Pinned desks and cards go first; offline hosts show their last pins and
-  refuse changes. TUI pins and **Mark reviewed** stay World-only.
+  refuse changes. TUI tab pins, room pins and **Mark reviewed** stay World-only.
+  Each tab and room has one pin, published by World: Town's desk, Board's card,
+  Spaces' tab bar, room list and phone sheet, close guards, the Bin and
+  `herdr-world ls --json` all read it, and every view pins through
+  `world.command`. Pins this browser kept before (`tabPins.v1`,
+  `workspacePins.v1`) are pinned through World once and then removed.
 - **Core files, changes and worktrees.** Files and Changes follow the
   program's current folder and Git worktree, using World's tools on that
   connection's Unix host. A replaced program asks you to refresh. A core

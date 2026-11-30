@@ -39,6 +39,20 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
   `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
   `web/src/world/testing/needsYouFixture.ts`
+- `shared/worldPins.ts` (one pin per tab and room, as card keys: World's own in
+  Board `layout.desk_pins` for Herdr TUI tabs and every room, a core tab's from its
+  shared `herdr.pinned` label; parsed and bounded), `server/src/service/world-pins.ts`
+  (publishes `pins` in each `world.snapshot`, checks and sends `pinned` commands:
+  a Herdr tab or room pin is stored, a core tab pin is the label write settled by
+  the next admitted read); the Bin's keep rule asks the service
+  (`tabPinned` in `world-commands.ts`, read by `server/src/rpc/bin.ts`), never the
+  view; browser side `web/src/world/worldPins.ts` (sets and hooks every view reads;
+  the one-time upload and retirement of `tabPins.v1` and `workspacePins.v1`),
+  `web/src/world/deskPins.ts` (Town's desk pins and `leafPinnedBy`, pure),
+  `web/src/world/useDeskPins.ts` (hooks; Town's own pin rank stays
+  `saveDeskPinOrder`); Board's tab cards follow the published pin
+  (`followWorldPins` in `BoardView.tsx`) and its old tab-card pins are pinned
+  through World once
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
@@ -59,8 +73,9 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/verbs/evidence.ts` (command evidence stages)
 - `server/src/world/world-ledger.ts` (history entries)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
-  `server/src/world/world-cli-ls.ts` (`ls` with the published groups and each
-  desk's and pane's published `name`),
+  `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
+  desk's and pane's published `name`, and `pinned` on each pinned room and tab in
+  `--json`),
   `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
   agents by name)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
@@ -73,7 +88,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
-  rename, "Group runtimes")
+  rename, `pinThroughWorld`, "Group runtimes")
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)

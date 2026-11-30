@@ -7,7 +7,7 @@ import { presentTestFrame } from "./testing/testClock";
 // navigator from a parsed World observation, as the service sends it.
 import { createRoot } from "react-dom/client";
 import { initializeLayoutPreferences } from "../layoutPreferences";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { WorldNavigator } from "./WorldNavigator";
 import { buildWorldObject } from "./worldObject";
 import "../styles/tokens.css";

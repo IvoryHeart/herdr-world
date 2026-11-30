@@ -123,11 +123,10 @@ test("actions take the service's reply, and report its refusal", async () => {
       ...entry("a"),
       label: "Agent a",
       view: "town",
-      preserve_tab: true,
     }),
   ).toBeNull();
   expect(f.calls[0]![0]).toBe("world.bin.add");
-  expect(f.calls[0]![1]).toMatchObject({ pane_id: "p-a", preserve_tab: true });
+  expect(f.calls[0]![1]).toMatchObject({ pane_id: "p-a" });
   expect(f.store.get().entries).toHaveLength(1);
   f.replies.push(new Error("invalid bin target"), state());
   expect(await f.store.restore("a")).toBe("invalid bin target");
@@ -287,7 +286,7 @@ test("Town's one countdown: until the bus is back, from its route at its speed",
   }
 });
 
-test("a pinned desk or a tab pinned in Spaces keeps its tab's last pane", () => {
+test("the bin request names the pane on its connection and generation, never a pin", () => {
   const leaf = {
     connectionId: "studio",
     generation: 3,
@@ -297,16 +296,13 @@ test("a pinned desk or a tab pinned in Spaces keeps its tab's last pane", () => 
     terminalId: "term-1",
     label: "Agent",
   } as WorldLeafObject;
-  const request = (desk: boolean, tabs: string[]) =>
-    binAddRequest(leaf, "town", desk, new Set(tabs));
-  expect(request(false, [])).toMatchObject({
+  const request = binAddRequest(leaf, "town");
+  expect(request).toMatchObject({
     connection_id: "studio",
     connection_generation: 3,
     tab_id: "w:t1",
     pane_id: "p1",
-    preserve_tab: false,
   });
-  expect(request(true, []).preserve_tab).toBe(true);
-  expect(request(false, ["w:t1"]).preserve_tab).toBe(true);
-  expect(request(false, ["w:t2"]).preserve_tab).toBe(false);
+  // World decides whether the tab keeps its last pane (rpc/bin.ts).
+  expect("preserve_tab" in request).toBe(false);
 });

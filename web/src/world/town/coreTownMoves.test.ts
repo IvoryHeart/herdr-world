@@ -12,7 +12,7 @@ import { canHandoffDesk } from "./townMoveEligibility";
 import { townModelFromProjection } from "./townModel";
 import { townMoveActions } from "./townMoveActions";
 import { sharedBoardStore, type BoardOp } from "../board/boardDocument";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import { townDeskColorTarget } from "./townModel";
 import { terminalColorKey } from "../terminalColor";
 

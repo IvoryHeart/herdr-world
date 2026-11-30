@@ -2,21 +2,12 @@ import { expect, jest, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { worldLocalStorage } from "../browserStorage";
 import { connectionStorageKey } from "../connectionStorage";
 import { __storeTesting, store } from "../store";
-import {
-  __resetTabPinsForTests,
-  setTabPinned,
-  TAB_PINS_STORAGE_KEY,
-  tabPinsFor,
-  useTabPins,
-} from "../tabPins";
 import {
   AGENT_LIST_PREFERENCES_STORAGE_KEY,
   AGENT_ORDER_STORAGE_KEY,
 } from "../agentOrder";
-import { WORKSPACE_PINS_STORAGE_KEY } from "../workspacePins";
 import { COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY } from "../workspaceTreeCollapse";
 import {
   AGENT_LIST_SCOPE_STORAGE_KEY,
@@ -24,6 +15,7 @@ import {
 } from "../workspaceAgentLayout";
 import type { ConnectionAgentSessions } from "../useAllServerAgentSessions";
 import { fakeWorldAggregate } from "../world/testing/fakeWorldAggregate";
+import { worldRuntimeStore } from "../world/runtimeStore";
 import { WorkspaceTree } from "./WorkspaceTree";
 import {
   WorkspaceColorContext,
@@ -73,13 +65,11 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    const pinsKey = connectionStorageKey("alpha", WORKSPACE_PINS_STORAGE_KEY);
     const collapseKey = connectionStorageKey(
       "alpha",
       COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
     );
     const orderKey = connectionStorageKey("alpha", AGENT_ORDER_STORAGE_KEY);
-    const tabPinsKey = connectionStorageKey("alpha", TAB_PINS_STORAGE_KEY);
     const emit = async (
       key: string | null,
       storageArea = browser.localStorage,
@@ -100,11 +90,16 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
     const activeLayout = () =>
       container.querySelector(".workspace-agent-layout-control .is-active")
         ?.textContent;
-    function Pins() {
-      return createElement("output", null, [...useTabPins("alpha")].join(","));
-    }
+    // World publishes the room's pin; the tree only shows it.
+    const pinnedState = {
+      ...worldRuntimeStore.get(),
+      pins: { tabs: {}, rooms: ["alpha:w1"] },
+    };
+    const pinned = spyOn(worldRuntimeStore, "get").mockImplementation(
+      () => pinnedState,
+    );
+    mocks.push(pinned);
     try {
-      __resetTabPinsForTests();
       __storeTesting.replaceState({
         ...previousState,
         activeConnectionId: "alpha",
@@ -131,17 +126,15 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
         })),
       });
       await act(async () =>
-        root.render(
-          createElement(
-            "div",
-            null,
-            createElement(WorkspaceTree),
-            createElement(Pins),
-          ),
-        ),
+        root.render(createElement("div", null, createElement(WorkspaceTree))),
       );
       expect(activeLayout()).toBe("Nested");
-      await write(pinsKey, '["workspace:w1"]');
+      expect(container.querySelector(".tree-row.is-pinned")).not.toBeNull();
+      // Browser storage holds no pin: a stale legacy key does not unpin it.
+      await write(
+        connectionStorageKey("alpha", "workspacePins.v1"),
+        '["workspace:w2"]',
+      );
       expect(container.querySelector(".tree-row.is-pinned")).not.toBeNull();
       await write(collapseKey, '["workspace:w1"]');
       expect(
@@ -178,38 +171,13 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
       );
       expect(activeLayout()).toBe("Separate");
 
-      const setItem = browser.localStorage.setItem;
-      browser.localStorage.setItem = () => {
-        throw new Error("storage full");
-      };
-      await act(async () => setTabPinned("beta", "unsaved", true));
-      browser.localStorage.setItem = setItem;
-      await write(tabPinsKey, '["remote"]');
-      expect(container.querySelector("output")?.textContent).toBe("remote");
-      expect([...tabPinsFor("beta")]).toEqual(["unsaved"]);
-      await emit(
-        `herdr-world:foundation-v2:${tabPinsKey}`,
-        browser.sessionStorage,
-      );
-      expect([...tabPinsFor("beta")]).toEqual(["unsaved"]);
-      await write(
-        connectionStorageKey("gamma", TAB_PINS_STORAGE_KEY),
-        '["other"]',
-      );
-      expect([...tabPinsFor("beta")]).toEqual(["unsaved"]);
-
-      worldLocalStorage.removeItem(tabPinsKey);
-      await emit(`herdr-world:foundation-v2:${tabPinsKey}`);
-      expect(container.querySelector("output")?.textContent).toBe("");
       browser.localStorage.clear();
       await emit(null);
       expect(activeLayout()).toBe("Nested");
-      expect(container.querySelector(".tree-row.is-pinned")).toBeNull();
       expect(
         container.querySelector(".tree-row")?.getAttribute("aria-expanded"),
       ).toBe("true");
       expect(container.querySelectorAll(".agent-row").length).toBe(2);
-      expect(tabPinsFor("beta").size).toBe(0);
 
       jest.useFakeTimers();
       let snapshots: ConnectionAgentSessions[] = ["alpha", "beta"].map(
@@ -255,6 +223,7 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
       );
       // World feeds All servers from its aggregate observation, not a poll.
       let worldError: string | null = null;
+      pinned.mockRestore();
       const aggregate = fakeWorldAggregate(() => ({
         sessions: snapshots,
         error: worldError,
@@ -440,7 +409,6 @@ if (process.env.HERDR_WORLD_WORKSPACE_STORAGE_DOM_TEST !== "1") {
       for (const mock of mocks) mock.mockRestore();
       container.remove();
       __storeTesting.replaceState(previousState);
-      __resetTabPinsForTests();
       for (const [key, descriptor] of originals) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
         else delete (globalThis as Record<string, unknown>)[key];

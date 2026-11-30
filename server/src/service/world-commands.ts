@@ -17,6 +17,8 @@ import type { AgentsPort } from "../storage/agent-store";
 import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
+import { createWorldPins } from "./world-pins";
+import type { BoardDocument, BoardOp } from "../world/board-store";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
@@ -24,10 +26,18 @@ import {
   type SettingCommandRecord,
 } from "../world/setting-commands";
 import {
+  endpointAnchors,
   publishedHostGrouping,
   RUNTIME_GROUPING_SETTING_KEY,
   type GroupingProfile,
 } from "../../../shared/hostGrouping";
+import {
+  publishedPins,
+  type PinsConnection,
+  type SavedPins,
+  type WorldPins,
+} from "../../../shared/worldPins";
+import { tabCardKey } from "../../../shared/terminalColor";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 
@@ -67,8 +77,16 @@ export function composeWorldPublication(
       "world-invalidation",
     );
   };
+  /** Each endpoint view's anchor in the newest publication (pins follow it). */
+  let anchors: ReadonlyMap<string, string> = new Map();
+  /** The newest publication's pins and the connections they were read from. */
+  let newest: {
+    pins: WorldPins;
+    connections: readonly PinsConnection[];
+  } | null = null;
   const worldCommands = composeWorldCommands({
     ...deps,
+    anchors: () => anchors,
     publish: publishWorld,
   });
   // Settings and commands are published with topology, under its revision.
@@ -79,35 +97,36 @@ export function composeWorldPublication(
       ui_settings: await uiSettings("bridge.ui_settings.get", {}),
       commands: worldCommands.published(),
     }),
-    derive:
-      profiles || asks
-        ? (published, connections) => ({
-            ...(profiles
-              ? {
-                  host_grouping: publishedHostGrouping(
-                    {
-                      connections: profiles().list(),
-                      core: profiles().coreList(),
-                    },
-                    (published.ui_settings as { ui?: Record<string, unknown> })
-                      ?.ui?.[RUNTIME_GROUPING_SETTING_KEY],
-                    connections,
-                  ),
-                }
-              : {}),
-            // Who needs you, from the questions and the connections this
-            // reply carries (shared/needsYou.ts).
-            ...(asks
-              ? {
-                  needs_you: needsYou(
-                    asks(),
-                    connections,
-                    askSessionFingerprint,
-                  ),
-                }
-              : {}),
-          })
-        : undefined,
+    derive: (published, connections) => {
+      const grouping = profiles
+        ? publishedHostGrouping(
+            {
+              connections: profiles().list(),
+              core: profiles().coreList(),
+            },
+            (published.ui_settings as { ui?: Record<string, unknown> })?.ui?.[
+              RUNTIME_GROUPING_SETTING_KEY
+            ],
+            connections,
+          )
+        : undefined;
+      anchors = endpointAnchors(grouping);
+      return {
+        ...(grouping ? { host_grouping: grouping } : {}),
+        // Who needs you, from the questions and the connections this
+        // reply carries (shared/needsYou.ts).
+        ...(asks
+          ? {
+              needs_you: needsYou(asks(), connections, askSessionFingerprint),
+            }
+          : {}),
+        // One pin per tab and room (shared/worldPins.ts).
+        pins: (newest = {
+          pins: publishedPins(connections, deps.deskPins(), anchors),
+          connections,
+        }).pins,
+      };
+    },
     ...(deps.agents
       ? { attribute: (connections) => deps.agents!.publish(connections) }
       : {}),
@@ -150,12 +169,31 @@ export function composeWorldPublication(
     void recordRuntimeRename(deps.ledger(), change, deps.now()).catch((error) =>
       deps.log(`World rename history not recorded: ${error}`),
     );
+  /**
+   * Whether World's newest publication shows the tab pinned (the Bin's keep
+   * rule); undefined while World has not published that tab.
+   */
+  const tabPinned = (connectionId: string, tabId: string) => {
+    const snapshot = newest?.connections.find(
+      (each) => each.connection_id === connectionId,
+    )?.snapshot;
+    if (!snapshot?.tabs.some((tab) => tab.tab_id === tabId)) return undefined;
+    const workspaceIds = new Set(
+      snapshot.workspaces.flatMap((room) =>
+        typeof room.workspace_id === "string" ? [room.workspace_id] : [],
+      ),
+    );
+    return Boolean(
+      newest!.pins.tabs[tabCardKey(connectionId, tabId, workspaceIds)],
+    );
+  };
   return {
     uiSettings,
     publishWorld,
     worldCommands,
     settingCommands,
     runtimeRenamed,
+    tabPinned,
   };
 }
 
@@ -234,6 +272,16 @@ export function composeWorldCommands(deps: {
   log(message: string): void;
   /** World's agent records, for agent and single-agent tab renames. */
   agentStore?: () => AgentsPort | undefined;
+  /** World's Board document: Herdr tab and room pins (world-pins.ts). */
+  board(): {
+    get(): BoardDocument;
+    patch(ops: BoardOp[]): BoardDocument | Promise<BoardDocument>;
+  };
+  publishBoard(revision: number): void;
+  /** Each endpoint view's anchor in the newest publication. */
+  anchors?(): ReadonlyMap<string, string>;
+  /** World's saved pins (world-pins.ts `savedDeskPins`). */
+  deskPins(): SavedPins;
 }) {
   let records: Promise<void> = Promise.resolve();
   const herdr = (id: string) => deps.connectionManager.has(id);
@@ -245,12 +293,23 @@ export function composeWorldCommands(deps: {
     agents: deps.agentStore ?? (() => undefined),
     log: deps.log,
   });
+  const pins = createWorldPins({
+    core: deps.core,
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    anchors: () => deps.anchors?.() ?? new Map(),
+    isCore: (id) => !herdr(id) && core(id),
+  });
   const commands = new WorldCommands({
     now: deps.now,
     runtime: (id) => (herdr(id) ? "herdr" : core(id) ? "herdr-core" : null),
     rooms: (id, generation) => deps.snapshots.rooms(id, generation),
     named: (entity) => renames.named(entity),
+    pinned: (entity) => pins.pinned(entity),
+    observedPin: (entity, read) => pins.observedPin(entity, read),
     async send(command: WorldCommandInput) {
+      if (command.field === "pinned") return pins.send(command);
       if (command.entity.kind !== "room") return renames.send(command);
       const { connection_id: id, generation, room_id } = command.entity;
       if (herdr(id)) {
@@ -331,7 +390,30 @@ const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
 
+function pinSummary(command: PublishedCommand) {
+  const noun = command.entity.kind;
+  const verb = command.value === "true" ? "Pin" : "Unpin";
+  const reason = command.detail ? `: ${command.detail}` : "";
+  switch (command.state) {
+    case "accepted":
+    case "sent":
+      return `${verb}ning ${noun}`;
+    case "observed":
+    case "stored":
+      return command.observed === command.value
+        ? `${verb}ned ${noun}`
+        : `${verb} ${noun} did not hold${reason}`;
+    case "refused":
+      return `${verb} ${noun} refused${reason}`;
+    case "failed":
+      return `${verb} ${noun} failed${reason}`;
+    case "uncertain":
+      return `${verb} ${noun} uncertain${reason}`;
+  }
+}
+
 function summary(command: PublishedCommand) {
+  if (command.field === "pinned") return pinSummary(command);
   const { expected, value, observed, detail } = command;
   const noun = command.entity.kind;
   const Noun = noun[0]!.toUpperCase() + noun.slice(1);
@@ -366,7 +448,7 @@ async function recordRename(ledger: LedgerStore, command: PublishedCommand) {
       id,
       at: existing?.at ?? command.at,
       actor: { label: "World", verified: false },
-      command: `${command.entity.kind} rename`,
+      command: `${command.entity.kind} ${command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : "rename"}`,
       summary: summary(command),
       undo: null,
       world_command: command,

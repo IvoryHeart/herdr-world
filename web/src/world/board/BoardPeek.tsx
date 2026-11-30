@@ -170,7 +170,6 @@ export function BoardPeek({
             className="board-peek-icon board-peek-pin"
             target={coreShared}
             disabled={leaf.stale}
-            notify={(message) => notify("error", message)}
           />
         ) : null}
         {canOpenRoomShell(leaf) ? (

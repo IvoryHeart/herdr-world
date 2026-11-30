@@ -57,7 +57,8 @@ import {
   targetOf,
 } from "./board/boardAnchors";
 import { publishBoardCardPins } from "./board/boardCardPins";
-import { coreCardPinChanges, setCoreTabPinned, useCorePins } from "./corePins";
+import { useWorldPins, worldPins } from "./worldPins";
+import { pinThroughWorld } from "./worldCommands";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -67,6 +68,7 @@ import {
   type BoardEnd,
   type BoardNote,
   type BoardOp,
+  type BoardPoint,
   type BoardString,
   CARD_COLORS,
   type CardColor,
@@ -188,7 +190,7 @@ import {
   type TerminalRef,
 } from "../../../shared/relations";
 import { aimAtBin } from "./bin/binDrop";
-import { putAgentInBin } from "./bin/WorldBin";
+import { putInBin } from "./bin/WorldBin";
 import { BoardRoomName } from "./board/BoardRoomName";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import {
@@ -618,10 +620,15 @@ export default function BoardView({
   const renderKeysRef = useRef<Set<string> | null>(null);
   const selectedKeysRef = useRef<ReadonlySet<string>>(new Set());
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  /** Cards pinned in place (layout.pinned), for their badge and the bar. */
+  /**
+   * Pinned cards, for their badge and the bar: a tab card is pinned exactly
+   * when World pins its tab (world/worldPins.ts); a workspace card pinned
+   * in place is Board's own placement (layout.pinned).
+   */
   const [pinnedKeys, setPinnedKeys] = useState<ReadonlySet<string>>(new Set());
-  /** A herdr-core tab card is pinned exactly when its agents' label is. */
-  const corePins = useCorePins();
+  /** Board tab pins from before World held pins, until World accepts them. */
+  const legacyTabPins = useRef(new Map<string, BoardPoint>());
+  const pins = useWorldPins();
   const togglePinRef = useRef<(key: string) => void>(() => {});
   // A phone's full-screen terminal pins its card from its header.
   useEffect(() => {
@@ -732,7 +739,7 @@ export default function BoardView({
       setToast({ text: viewOnly ?? "Only an agent can go in the bin" });
       return;
     }
-    for (const pane of agents) void putAgentInBin(pane.leaf, "board", world);
+    for (const pane of agents) void putInBin(pane.leaf, "board");
   };
   const paneMoves = useBoardPaneMoves({
     model,
@@ -1102,26 +1109,55 @@ export default function BoardView({
       }
       setCollapsed(new Set(saved.layout.folded));
       setPinnedKeys(new Set(layout.current.pinned.keys()));
+      // Tab cards pinned on Board before World held pins are pinned through
+      // World once. Board's saves keep each one until World accepts it, so
+      // a refused pin is tried again on the next load; then it is retired.
+      const legacy = model.tabs.filter(
+        (tab) =>
+          Object.prototype.hasOwnProperty.call(saved.layout.pinned, tab.key) &&
+          !worldPins().tabs[tab.key],
+      );
+      for (const tab of legacy) {
+        legacyTabPins.current.set(tab.key, saved.layout.pinned[tab.key]!);
+        void pinThroughWorld(
+          { kind: "tab", connectionId: tab.hostKey, tabId: tab.nativeId },
+          true,
+        ).then((refused) => {
+          if (refused) return;
+          legacyTabPins.current.delete(tab.key);
+          scheduleSave();
+        });
+      }
+      followWorldPins(model);
       fit(true);
     }
     invalidate("change");
     // The layout is read through refs; only saved state starts this.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
-  // Pins made or removed in Herdr's apps: a core card pinned there takes
-  // its workspace's first places; one unpinned there takes free space.
+  /**
+   * Tab cards follow World's pins, wherever they were made (Town, Spaces,
+   * Herdr's apps, another browser): a card pinned there takes its
+   * workspace's first places; one unpinned there takes free space.
+   */
+  const followWorldPins = (m: BoardModel) => {
+    const now = worldPins();
+    const pin: string[] = [];
+    const unpin: string[] = [];
+    for (const tab of m.tabs) {
+      if (!cards.current.has(tab.key)) continue;
+      const want = Boolean(now.tabs[tab.key]);
+      if (want !== layout.current.pinned.has(tab.key))
+        (want ? pin : unpin).push(tab.key);
+    }
+    if (pin.length || unpin.length) setCardPins(pin, unpin, m);
+  };
   useLayoutEffect(() => {
     if (!loaded.current) return;
-    const { pin, unpin } = coreCardPinChanges(
-      layout.current.pinned,
-      corePins,
-      (key) => cards.current.has(key),
-    );
-    if (!pin.length && !unpin.length) return;
-    setCardPins(pin, unpin, model);
-    // The layout is read through refs; saved layouts, labels and cards start it.
+    followWorldPins(model);
+    // The layout is read through refs; saved layouts, pins and cards start it.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved, corePins, model]);
+  }, [saved, pins, model]);
 
   /** Save the layout shortly after it changes; never before it has loaded. */
   const scheduleSave = () => {
@@ -1130,10 +1166,19 @@ export default function BoardView({
     savePending.current = true;
     saveTimer.current = window.setTimeout(() => {
       const l = layout.current;
+      // A tab card's pin is World's (followWorldPins); only workspace
+      // cards' places are Board's to save, with tab pins World has not yet
+      // accepted from before it held them.
+      const tabKeys = latest.current.model.tabByKey;
       const sent = {
         anchors: Object.fromEntries(l.anchors),
         offsets: Object.fromEntries(l.offsets),
-        pinned: Object.fromEntries(l.pinned),
+        pinned: {
+          ...Object.fromEntries(legacyTabPins.current),
+          ...Object.fromEntries(
+            [...l.pinned].filter(([key]) => !tabKeys.has(key)),
+          ),
+        },
         folded: [...latest.current.collapsed],
       };
       // Its own save comes back unchanged and must not move anything.
@@ -3541,10 +3586,13 @@ export default function BoardView({
   };
   const togglePin = (key: string) => {
     if (!cards.current.has(key)) return;
-    const core = corePins.get(key);
-    if (core) {
-      // Herdr's apps share this pin; the card follows when the label does.
-      void setCoreTabPinned(core, !core.pinned);
+    const tab = model.tabByKey.get(key);
+    if (tab) {
+      // The tab's one pin, through World; the card follows its publication.
+      void pinThroughWorld(
+        { kind: "tab", connectionId: tab.hostKey, tabId: tab.nativeId },
+        !worldPins().tabs[key],
+      );
       return;
     }
     if (layout.current.pinned.has(key)) setCardPins([], [key], model);
@@ -4534,7 +4582,6 @@ export default function BoardView({
         {workOpen ? (
           <WorkLens
             world={world}
-            store={boardStore}
             anchor={() => workButtonRef.current}
             onClose={() => setWorkOpen(false)}
             onSelectAgent={(id) => {

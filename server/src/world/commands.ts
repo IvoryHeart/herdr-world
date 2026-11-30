@@ -27,10 +27,16 @@ export type WorldCommandEntity =
       agent_id: string;
     };
 
+/**
+ * A rename (`name`) or a pin (`pinned`, tasks 6.1 and 6.2: a tab or room,
+ * its values "true" or "false"; shared/worldPins.ts).
+ */
+type WorldCommandField = "name" | "pinned";
+
 export type WorldCommandInput = {
   id: string;
   entity: WorldCommandEntity;
-  field: "name";
+  field: WorldCommandField;
   /** The value the caller saw; World refuses if it changed since. */
   expected: string;
   value: string;
@@ -73,6 +79,18 @@ export type WorldCommandPorts = {
   named?(
     entity: Exclude<WorldCommandEntity, { kind: "room" }>,
   ): string | null | undefined | WorldCommandRefused;
+  /**
+   * Whether World publishes the tab or room pinned now ("true" or "false"),
+   * undefined when it is gone, or a refusal when World cannot tell.
+   */
+  pinned?(
+    entity: Exclude<WorldCommandEntity, { kind: "agent" }>,
+  ): "true" | "false" | undefined | WorldCommandRefused;
+  /** A runtime pin as an admitted read shows it (a herdr-core tab's label). */
+  observedPin?(
+    entity: Exclude<WorldCommandEntity, { kind: "agent" }>,
+    read: AdmittedRead,
+  ): "true" | "false" | null;
   /**
    * Send on the entity's own connection and generation; resolves at the
    * acknowledgement, or with "stored" when World's own store committed the
@@ -157,11 +175,32 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
     !entityId ||
     !Number.isSafeInteger(entity.generation) ||
     (entity.generation as number) < 0 ||
-    input.field !== "name" ||
+    (input.field !== "name" && input.field !== "pinned") ||
     typeof input.expected !== "string" ||
     typeof input.value !== "string"
   )
     throw new Error("invalid World command");
+  const ownEntity = {
+    kind,
+    connection_id: connectionId,
+    generation: entity.generation as number,
+    [idField]: entityId,
+  } as WorldCommandEntity;
+  if (input.field === "pinned") {
+    if (
+      kind === "agent" ||
+      !PIN_VALUES.has(input.expected) ||
+      !PIN_VALUES.has(input.value)
+    )
+      throw new Error("invalid World pin command");
+    return {
+      id,
+      entity: ownEntity,
+      field: "pinned",
+      expected: input.expected,
+      value: input.value,
+    };
+  }
   const noun = NOUN[kind as keyof typeof NOUN];
   const limit =
     kind === "room" ? WORLD_COMMAND_LIMITS.value : WORLD_COMMAND_LIMITS.name;
@@ -173,17 +212,14 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
     );
   return {
     id,
-    entity: {
-      kind,
-      connection_id: connectionId,
-      generation: entity.generation as number,
-      [idField]: entityId,
-    } as WorldCommandEntity,
+    entity: ownEntity,
     field: "name",
     expected: input.expected,
     value,
   };
 }
+
+const PIN_VALUES = new Set(["true", "false"]);
 
 const roomLabel = (
   rooms: readonly Record<string, unknown>[],
@@ -241,21 +277,28 @@ export class WorldCommands {
     if (!runtime)
       throw new WorldCommandRefused("World does not manage that host.");
     const noun = NOUN[input.entity.kind];
-    const label = this.currentName(input.entity);
+    const label =
+      input.field === "pinned"
+        ? this.currentPin(input.entity)
+        : this.currentName(input.entity);
     if (label === undefined)
       throw new WorldCommandRefused(`That ${noun} no longer exists.`);
     // Compare-and-set against the newest value World knows: a command still
-    // in progress on the same room, else what World observed.
+    // in progress on the same entity and field, else what World observed.
     const inFlight = [...this.entries.values()]
       .filter(
         (entry) =>
-          !SETTLED.has(entry.state) && sameEntity(entry.entity, input.entity),
+          !SETTLED.has(entry.state) &&
+          entry.field === input.field &&
+          sameEntity(entry.entity, input.entity),
       )
       .at(-1);
     const current = inFlight ? inFlight.value : (label ?? "");
     if (input.expected !== current)
       throw new WorldCommandRefused(
-        `The ${noun}'s name changed since you looked; look again and retry.`,
+        input.field === "pinned"
+          ? `The ${noun}'s pin changed since you looked; look again and retry.`
+          : `The ${noun}'s name changed since you looked; look again and retry.`,
       );
     const entry: Entry = {
       ...input,
@@ -322,18 +365,21 @@ export class WorldCommands {
         continue;
       }
       if (entry.ackEpoch === undefined || read.epoch < entry.ackEpoch) continue;
+      const pin = entry.field === "pinned";
       const observed =
-        (entry.entity.kind === "room"
-          ? roomLabel(read.rooms, entry.entity.room_id)
-          : entry.entity.kind === "tab"
-            ? tabLabel(read.tabs, entry.entity.tab_id)
-            : undefined) ?? null;
+        (pin && entry.entity.kind !== "agent"
+          ? this.ports.observedPin?.(entry.entity, read)
+          : entry.entity.kind === "room"
+            ? roomLabel(read.rooms, entry.entity.room_id)
+            : entry.entity.kind === "tab"
+              ? tabLabel(read.tabs, entry.entity.tab_id)
+              : undefined) ?? null;
       const noun = NOUN[entry.entity.kind];
       const applied = observed === entry.value;
       this.settle(
         entry,
         applied
-          ? entry.runtime === "herdr-core"
+          ? entry.runtime === "herdr-core" && !pin
             ? "stored"
             : "observed"
           : entry.sendError
@@ -348,7 +394,9 @@ export class WorldCommands {
                   entry.sendError ??
                   (observed === null
                     ? `The ${noun} no longer exists.`
-                    : `The ${noun} shows another name.`),
+                    : pin
+                      ? `The ${noun}'s pin did not change.`
+                      : `The ${noun} shows another name.`),
               }),
         },
       );
@@ -370,6 +418,14 @@ export class WorldCommands {
     const named = this.ports.named?.(entity);
     if (named instanceof WorldCommandRefused) throw named;
     return named;
+  }
+
+  /** Whether World publishes the tab or room pinned now. */
+  private currentPin(entity: WorldCommandEntity): string | undefined {
+    if (entity.kind === "agent") return undefined;
+    const pinned = this.ports.pinned?.(entity);
+    if (pinned instanceof WorldCommandRefused) throw pinned;
+    return pinned;
   }
 
   private settle(

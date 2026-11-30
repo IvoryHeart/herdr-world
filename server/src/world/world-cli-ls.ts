@@ -1,4 +1,5 @@
 import { publishedStatus } from "../../../shared/agentStatus";
+import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
@@ -6,6 +7,7 @@ import type { WorldSnapshotResult } from "./snapshot";
  * holds; and the hosts (machines) World published, the ones every view
  * lists, with how many Town buildings "Group runtimes" draws. A pane World
  * says needs you is marked, and World's count of what needs you is shown.
+ * A room or tab World publishes pinned is marked (shared/worldPins.ts).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -16,39 +18,54 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         : [],
     ),
   );
-  const connections = snapshot.connections.map((connection) => ({
-    connection_id: connection.connection_id,
-    connection_generation: connection.generation,
-    label: connection.label,
-    generation: connection.generation,
-    current: connection.actionable && !connection.stale,
-    workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
-      workspace_id: ws.workspace_id,
-      label: ws.label,
-      tabs: (connection.snapshot?.tabs ?? [])
-        .filter((tab) => tab.workspace_id === ws.workspace_id)
-        .map((tab) => ({
-          tab_id: tab.tab_id,
-          label: tab.label,
-          // World's one name and status for each desk and pane
-          // (shared/worldNames.ts, shared/agentStatus.ts).
-          name: tab.name,
-          panes: (connection.snapshot?.panes ?? [])
-            .filter((pane) => pane.tab_id === tab.tab_id)
-            .map((pane) => ({
-              pane_id: pane.pane_id,
-              name: pane.name,
-              ...(pane.agent ? { agent: pane.agent } : {}),
-              status: publishedStatus(pane.status, connection.stale),
-              ...(needed.has(
-                JSON.stringify([connection.connection_id, pane.pane_id]),
-              )
-                ? { needs_you: true }
-                : {}),
-            })),
-        })),
-    })),
-  }));
+  const pins = snapshot.pins;
+  const connections = snapshot.connections.map((connection) => {
+    const id = connection.connection_id;
+    const workspaceIds = new Set(
+      (connection.snapshot?.workspaces ?? []).map((ws) =>
+        String(ws.workspace_id),
+      ),
+    );
+    return {
+      connection_id: connection.connection_id,
+      connection_generation: connection.generation,
+      label: connection.label,
+      generation: connection.generation,
+      current: connection.actionable && !connection.stale,
+      workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
+        workspace_id: ws.workspace_id,
+        label: ws.label,
+        ...(pins?.rooms.includes(cardKey(id, String(ws.workspace_id)))
+          ? { pinned: true }
+          : {}),
+        tabs: (connection.snapshot?.tabs ?? [])
+          .filter((tab) => tab.workspace_id === ws.workspace_id)
+          .map((tab) => ({
+            tab_id: tab.tab_id,
+            label: tab.label,
+            // World's one name and status for each desk and pane
+            // (shared/worldNames.ts, shared/agentStatus.ts).
+            name: tab.name,
+            ...(pins?.tabs[tabCardKey(id, String(tab.tab_id), workspaceIds)]
+              ? { pinned: true }
+              : {}),
+            panes: (connection.snapshot?.panes ?? [])
+              .filter((pane) => pane.tab_id === tab.tab_id)
+              .map((pane) => ({
+                pane_id: pane.pane_id,
+                name: pane.name,
+                ...(pane.agent ? { agent: pane.agent } : {}),
+                status: publishedStatus(pane.status, connection.stale),
+                ...(needed.has(
+                  JSON.stringify([connection.connection_id, pane.pane_id]),
+                )
+                  ? { needs_you: true }
+                  : {}),
+              })),
+          })),
+      })),
+    };
+  });
   // The hosts (machines) every view lists, as World published them, each
   // runtime with the Town building "Group runtimes" draws it in.
   const grouping = snapshot.host_grouping;
