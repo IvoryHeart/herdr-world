@@ -45,6 +45,8 @@ import {
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { buildWorldObject } from "../../../web/src/world/worldObject";
+import type { Pane } from "../../../web/src/types";
+import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
@@ -859,6 +861,8 @@ for (const harness of harnessSessionFixtures)
     store.close();
   });
 
+const SPACES_ROW_TITLE = "../../../web/src/world/testing/spacesRowTitle.ts";
+
 // Fact 3. names (world-one-object task 5.1): World names each agent,
 // terminal and desk once; every view shows that name and none derives one.
 test("names: one snapshot shows the same agent, terminal and desk names in every view and the CLI", async () => {
@@ -948,17 +952,26 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
     ];
   expect(sorted(board)).toEqual(want);
 
-  // Spaces (the navigator): the topology its tree is drawn from.
+  // Spaces (the navigator): its tab chips and the rows it renders.
+  // The row is React, which the service package does not resolve: the web
+  // test-support module renders it from the web package.
+  const { spacesRowTitle: spacesRow } = (await import(
+    join(import.meta.dir, SPACES_ROW_TITLE)
+  )) as { spacesRowTitle: (connectionId: string, pane: Pane) => string };
   const spaces: Names = {};
   for (const host of projectWorldTree(worldObject).hosts)
-    for (const space of host.spaces)
-      for (const tab of space.source.tabs)
-        spaces[`${host.source.connectionId}/${tab.tab_id}`] = [
-          tab.name,
-          space.children
-            .filter((leaf) => leaf.tabId === tab.tab_id)
-            .map((leaf) => leaf.pane.name!),
+    for (const space of host.spaces) {
+      const panes = space.children.map((leaf) => leaf.pane);
+      for (const chip of workspaceTabChips(space.source.tabs, panes).get(
+        space.source.workspace.workspace_id,
+      ) ?? [])
+        spaces[`${host.source.connectionId}/${chip.tabId}`] = [
+          chip.label,
+          panes
+            .filter((pane) => pane.tab_id === chip.tabId)
+            .map((pane) => spacesRow(host.source.connectionId, pane)),
         ];
+    }
   expect(sorted(spaces)).toEqual(want);
 
   // Desk: each leaf's name, and its desk's in its place.

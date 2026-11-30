@@ -8,7 +8,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "./herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 import { officePresentationKey } from "./officeSelection";
 import { townModelFromProjection } from "./town/townModel";
 import { layoutTown, TOWN_SHAPES } from "./town/townLayout";

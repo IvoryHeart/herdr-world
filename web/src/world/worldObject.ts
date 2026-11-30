@@ -721,10 +721,8 @@ function* constructHost(
     yield 1;
   }
   const hostLabel = boundedLabel(connection.label, "Host");
-  const allPanes = connection.snapshot?.panes ?? [];
-  const allAgents = connection.snapshot?.agents ?? [];
   for (const published of connection.snapshot?.tabs ?? []) {
-    const tab = namedTab(published, allPanes, allAgents);
+    const tab = namedTab(published);
     const tabs = tabsByWorkspace.get(tab.workspace_id) ?? [];
     tabs.push(tab);
     tabsByWorkspace.set(tab.workspace_id, tabs);
@@ -831,7 +829,7 @@ function* constructHost(
       const lastActivityAt = isAgent
         ? agentActivityAt(pane, agentMetadata)
         : null;
-      const name = namedPane(pane, allAgents);
+      const name = namedPane(pane);
       const child: WorldLeafObject = {
         name,
         id: worldObjectId(

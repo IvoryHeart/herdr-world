@@ -5,7 +5,7 @@ import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
 import type { TownCenterAction } from "./TownCenterMenu";
 import { townLensReadout, townLensTargets, withLensAction } from "./TownLenses";
 import {

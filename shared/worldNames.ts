@@ -60,7 +60,10 @@ function givenName(pane: Row, agents: readonly object[]) {
   );
 }
 
-/** A pane's one name (see the order above). */
+/**
+ * A pane's one name (see the order above).
+ * @internal withNames applies it; exported for its unit test.
+ */
 export function paneName(row: object, agents: readonly object[]): string {
   const pane = row as Row;
   if (!isAgent(pane))
@@ -79,7 +82,10 @@ export function paneName(row: object, agents: readonly object[]): string {
   );
 }
 
-/** A tab's one name (see the order above); `rows` may be every pane. */
+/**
+ * A tab's one name (see the order above); `rows` may be every pane.
+ * @internal withNames applies it; exported for its unit test.
+ */
 export function tabName(
   row: object,
   rows: readonly object[],

@@ -67,6 +67,7 @@ import { runSharedInspectorChecks } from "./testing/sharedInspectorBrowser";
 import { worldInspectorWindowId } from "./worldTerminalPresentation";
 import type { BoardDocument, BoardOp } from "./board/boardDocument";
 import { interestKey } from "../../../shared/interest";
+import { withNames } from "../../../shared/worldNames";
 import {
   WORKSPACE_INSPECTOR_REQUEST_EVENT,
   WORKSPACE_INSPECTOR_CLOSE_EVENT,
@@ -471,13 +472,14 @@ let client: ConnectionClient = {
             snapshot_generation: runtimeGeneration,
             stale,
             actionable: !stale,
-            snapshot: {
+            // Named as the service names world.snapshot rows.
+            snapshot: withNames({
               workspaces: [currentWorkspace()],
               tabs: omitTopology ? [] : currentTabs(),
               panes: omitTopology ? [] : currentPanes(),
               agents,
               coverage: currentWorldCoverage(),
-            },
+            }),
           },
         ],
       };
@@ -1492,7 +1494,8 @@ async function run() {
   }
   const floatingPreferenceNavigatorRow = () =>
     [...document.querySelectorAll<HTMLElement>(".sidebar .agent-row")].find(
-      (row) => row.getAttribute("aria-label")?.startsWith("claude pane"),
+      (row) =>
+        row.getAttribute("aria-label")?.startsWith("Reviewer · claude pane"),
     );
   const arrangeWindows = async (label: string) => {
     await settleWindowLayout();
@@ -3337,7 +3340,9 @@ async function run() {
     );
     const reviewerNavigatorRow = [
       ...document.querySelectorAll<HTMLElement>(".sidebar .agent-row"),
-    ].find((row) => row.getAttribute("aria-label")?.startsWith("claude pane"));
+    ].find((row) =>
+      row.getAttribute("aria-label")?.startsWith("Reviewer · claude pane"),
+    );
     check(
       Boolean(reviewerNavigatorRow),
       "shared navigator omitted the Reviewer agent",
@@ -5062,12 +5067,12 @@ async function run() {
     await until(
       () =>
         document
-          // The replacement agent keeps the native tab name in its header.
+          // The replacement agent's header shows its one published name.
           .querySelector(
             '[aria-label="Reviewer Next Inspector"] .workspace-inspector-checkout',
           )
           ?.getAttribute("title")
-          ?.startsWith(`${tabs[1]!.label} · `) &&
+          ?.startsWith("Reviewer Next · ") &&
         document
           .querySelector(".world-managed-window.is-active .workspace-inspector")
           ?.getAttribute("data-view") === "terminal",
@@ -5637,7 +5642,7 @@ async function run() {
             '[aria-label="Reviewer Next Inspector"] .workspace-inspector-checkout',
           )
           ?.getAttribute("title")
-          ?.startsWith(`${tabs[1]!.label} · `) === true &&
+          ?.startsWith("Reviewer Next · ") === true &&
         Math.abs(afterSiblingBounds.left - splitBuilderBounds.left) <= 2 &&
         Math.abs(afterSiblingBounds.top - splitBuilderBounds.top) <= 2,
       "sibling focus moved or docked its floating Inspector",

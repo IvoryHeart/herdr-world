@@ -33,7 +33,7 @@ import {
   visualInspectorTerminalActive,
 } from "./WorldFoundationApp";
 import { resolveTerminalWindowArrangement } from "./terminalWindowArrangement";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import { worldPathNeedsCanonical } from "./worldViewRouting";
 import {

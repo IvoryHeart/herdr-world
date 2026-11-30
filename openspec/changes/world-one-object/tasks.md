@@ -64,9 +64,11 @@ Town, Desk, Board, Spaces and the CLI.
   runtimes; the agent record's name is its seat's. Nothing is stored. Town, Desk,
   Board, the Inspector, Needs you, Code, Memory, search and `herdr-world ls` (JSON
   and human) show it; the eight rules, the two desk-label fallbacks and Inspector's
-  `name-harness` format are deleted. Spaces' terminal and Inspector paths read the
-  replica's published name (`useWorldPanes`); Spaces' tree rows keep their legacy
-  title until step 10. Names are fact 3 of the cross-view test.
+  `name-harness` format are deleted. Spaces' terminal, Inspector, tree rows and tab
+  chips read the published name (`useWorldPanes`); the browser derives none, and test
+  fixtures that stand in for the service are named by its rule in test support
+  (`web/src/world/testing/publishedNames.ts`). Names are fact 3 of the cross-view
+  test, which renders the Spaces row itself.
 - [ ] 5.2 Tab and agent renames go through the record and its runtime mirror
   (`world-agent-identity` task 8.2). Delete the direct `tab.rename` calls in
   `web/src/store.ts`, `web/src/store/operations.ts` and `web/src/world/BoardView.tsx`.

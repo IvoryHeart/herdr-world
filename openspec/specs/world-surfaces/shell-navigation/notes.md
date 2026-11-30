@@ -33,6 +33,7 @@
 - `web/src/world/useHostGroups.ts`
 - `web/src/world/navigatorGroups.ts`
 - `web/src/world/WorldNavigator.tsx`
+- Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
 - `web/src/worldHosts.ts`
 - `web/src/store/uiSettings.ts`
 - `server/src/bridge/settings-rpc.ts`
@@ -40,6 +41,7 @@
 **Tests:**
 
 - `web/src/world/WorldFoundationApp.test.ts`
+- Spaces names: `web/src/components/WorkspaceAgentRows.test.ts`, `web/src/components/WorkspaceTree.servers.test.ts`; fixtures stand in for World's publication through `web/src/world/testing/publishedNames.ts` and `web/src/world/testing/fakeWorldAggregate.ts`
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`
 - One search: `web/src/world/worldFinder.test.ts`, `web/src/world/viewSearchShortcut.dom.test.ts`, `web/src/world/worldSearchMatches.test.ts`, `web/src/world/HostsFilter.browser.tsx`, `web/src/world/WorldTerminalHandoff.browser.tsx`

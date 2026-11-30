@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { countedWorldWork } from "./testing/countedWorldWork";
+import { publishedNames } from "./testing/publishedNames";
 import { workViolations } from "./testing/workCeilings";
 import {
   buildWorldObject,
@@ -530,7 +531,12 @@ describe("WorldObject", () => {
       },
     };
 
-    const [agent, terminal] = buildWorldObject([source], "local").leaves;
+    // The fixture stands in for World's publication, so it is named as the
+    // service names it; the browser itself names nothing.
+    const [agent, terminal] = buildWorldObject(
+      publishedNames([source]),
+      "local",
+    ).leaves;
 
     expect(agent).toMatchObject({
       agentLabel: "Codex Reviewer",

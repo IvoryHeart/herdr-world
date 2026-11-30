@@ -75,42 +75,44 @@ function title(markup: string): string {
   return label.textContent;
 }
 
-test("agent titles preserve escaped labels and nested pane IDs as text", () => {
-  const label = `<review> & "quoted" 'work'`;
-  expect(title(renderRow(pane(), [tab(label)]))).toBe(`${label} · Alice`);
-  expect(title(renderRow(pane(), [tab(label)], { showPaneId: true }))).toBe(
-    `${label} · Alice · p1`,
+test("agent titles preserve escaped names and nested pane IDs as text", () => {
+  const name = `<review> & "quoted" 'work'`;
+  expect(title(renderRow(pane({ name })))).toBe(`${name} · Alice`);
+  expect(title(renderRow(pane({ name }), [], { showPaneId: true }))).toBe(
+    `${name} · Alice · p1`,
   );
 });
 
-test("nested rows prioritize tab names and deduplicate the directory", () => {
-  expect(title(renderRow(pane(), [tab(" Alice ")]))).toBe("Alice");
-  expect(title(renderRow(pane(), [tab("Planning")]))).toBe("Planning · Alice");
+test("nested rows show World's published name, never the runtime fields", () => {
+  // The service named this agent scout; Herdr's own fields and the tab
+  // label are not names Spaces reads.
+  const named = pane({ name: "scout", agent_name: "other", cwd: "/p/project" });
+  expect(title(renderRow(named, [tab("Implementation")]))).toBe(
+    "scout · project",
+  );
+  // An unnamed claude: World published its harness.
+  const unnamed = pane({ name: "claude", cwd: "/p/project" });
+  expect(title(renderRow(unnamed, [tab("Implementation")]))).toBe(
+    "claude · project",
+  );
+  expect(title(renderRow(pane({ name: "Alice" })))).toBe("Alice");
   expect(
     title(
-      renderRow(pane({ foreground_cwd: "C:\\projects\\Infra\\" }), [
-        tab("Planning"),
-      ]),
+      renderRow(pane({ name: "Planning", foreground_cwd: "C:\\p\\Infra\\" })),
     ),
   ).toBe("Planning · Infra");
-  expect(
-    title(renderRow(pane(), [tab("Wrong", "t1", "w2"), tab("Alice")])),
-  ).toBe("Alice");
 });
 
-test.each([undefined, "", "   ", "1", "Tab 12"])(
-  "missing/default tab name %s falls back to the directory, then the agent",
-  (label) => {
-    const tabs = label === undefined ? [] : [tab(label)];
-    expect(title(renderRow(pane(), tabs))).toBe("Alice");
-    expect(title(renderRow(pane({ cwd: undefined }), tabs))).toBe("claude");
-    expect(
-      title(renderRow(pane({ cwd: undefined, agent: undefined }), tabs)),
-    ).toBe("Agent");
-  },
-);
+test("a row World has not named reads Agent, never a derived name", () => {
+  expect(title(renderRow(pane({ agent_name: "otter" }), [tab("Desk")]))).toBe(
+    "Agent · Alice",
+  );
+  expect(title(renderRow(pane({ cwd: undefined, agent: undefined })))).toBe(
+    "Terminal",
+  );
+});
 
-test("only agents with actual icons lose their redundant text name", () => {
+test("only agents with actual icons lose their redundant harness text", () => {
   for (const agent of [
     "claude",
     "Claude Code.exe",
@@ -118,66 +120,51 @@ test("only agents with actual icons lose their redundant text name", () => {
     "github_copilot",
     "qoderclicn",
   ]) {
-    expect(title(renderRow(pane({ agent }), [tab("Alice")]))).toBe("Alice");
+    expect(title(renderRow(pane({ agent, name: "Alice" })))).toBe("Alice");
   }
   for (const agent of ["custom-agent", "omp", "droid", "hermes"]) {
-    expect(title(renderRow(pane({ agent }), [tab("Alice")]))).toBe(
+    expect(title(renderRow(pane({ agent, name: "Alice" })))).toBe(
       `Alice · ${agent}`,
     );
-    expect(title(renderRow(pane({ agent, cwd: undefined }), []))).toBe(agent);
+    expect(title(renderRow(pane({ agent, name: agent, cwd: undefined })))).toBe(
+      agent,
+    );
   }
 });
 
 test("pane IDs appear only for same-tab agents or ambiguous workspace titles", () => {
-  const first = pane();
-  const second = pane({ pane_id: "w1:p2", tab_id: "t2" });
-  expect(
-    nestedAgentPaneIds([first, second], [tab("Alice"), tab("Infra", "t2")]),
-  ).toEqual(new Set());
-  expect(nestedAgentPaneIds([first], [])).toEqual(new Set());
-  expect(nestedAgentPaneIds([], [])).toEqual(new Set());
+  const nameOf = (row: Pane) => row.name ?? "Agent";
+  const first = pane({ name: "Alice" });
+  const second = pane({ pane_id: "w1:p2", tab_id: "t2", name: "Infra" });
+  expect(nestedAgentPaneIds([first, second], nameOf)).toEqual(new Set());
+  expect(nestedAgentPaneIds([first], nameOf)).toEqual(new Set());
+  expect(nestedAgentPaneIds([], nameOf)).toEqual(new Set());
   const both = new Set([first.pane_id, second.pane_id]);
   expect(
     nestedAgentPaneIds(
       [first, { ...second, tab_id: "t1", cwd: "/other" }],
-      [tab("Alice")],
+      nameOf,
     ),
   ).toEqual(both);
+  const twin = { ...second, name: "Alice" };
+  expect(nestedAgentPaneIds([first, twin], nameOf)).toEqual(both);
   expect(
-    nestedAgentPaneIds([first, second], [tab("Alice"), tab("Alice", "t2")]),
-  ).toEqual(both);
-  expect(
-    nestedAgentPaneIds([first, second], [tab("Tab 1"), tab("2", "t2")]),
-  ).toEqual(both);
-  expect(
-    nestedAgentPaneIds(
-      [first, second],
-      [tab("Wrong", "t1", "w2"), tab("Alice", "t2")],
-    ),
-  ).toEqual(both);
-  expect(
-    nestedAgentPaneIds([first, { ...second, cwd: "/elsewhere/Alice" }], []),
-  ).toEqual(both);
-  expect(
-    nestedAgentPaneIds(
-      [first, { ...second, cwd: "/elsewhere/Bob" }],
-      [tab("Planning"), tab("Planning", "t2")],
-    ),
+    nestedAgentPaneIds([first, { ...twin, cwd: "/elsewhere/Bob" }], nameOf),
   ).toEqual(new Set());
   expect(
-    nestedAgentPaneIds([first, { ...second, agent: "custom-agent" }], []),
+    nestedAgentPaneIds([first, { ...twin, agent: "custom-agent" }], nameOf),
   ).toEqual(new Set());
-  const ids = nestedAgentPaneIds([first, second], []);
+  const ids = nestedAgentPaneIds([first, twin], nameOf);
   expect(
     title(renderRow(first, [], { showPaneId: ids.has(first.pane_id) })),
   ).toBe("Alice · p1");
   expect(
-    title(renderRow(second, [], { showPaneId: ids.has(second.pane_id) })),
+    title(renderRow(twin, [], { showPaneId: ids.has(twin.pane_id) })),
   ).toBe("Alice · p2");
 });
 
 test("nested details preserve names, pane IDs, full paths, default tabs and status", () => {
-  const target = pane({ foreground_cwd: "/active/Alice" });
+  const target = pane({ foreground_cwd: "/active/Alice", name: "claude" });
   const markup = renderRow(target, [tab("Tab 1")]);
   const details =
     "claude pane w1:p1, tab Tab 1, status working, /active/Alice, /projects/Alice";
@@ -186,12 +173,12 @@ test("nested details preserve names, pane IDs, full paths, default tabs and stat
   expect(markup).toContain("agent-status-icon-dot is-working");
   expect(markup).toContain('agent-row-status">working</span>');
   expect(markup).toContain('role="treeitem"');
-  expect(title(markup)).toBe("Alice");
+  expect(title(markup)).toBe("claude · Alice");
   expect(renderRow(target)).toContain("tab t1");
 });
 
 test("standalone Agents rows retain their title, subtitle and details", () => {
-  const markup = renderRow(pane(), [tab("Alice")], {
+  const markup = renderRow(pane({ name: "claude" }), [tab("Alice")], {
     variant: "standalone",
     workspaceLabel: "Workspace",
     showPaneId: true,
@@ -206,7 +193,7 @@ test("standalone Agents rows retain their title, subtitle and details", () => {
 });
 
 test("server summaries use the source tab label instead of a matching local ID", () => {
-  const markup = renderRow(pane(), [tab("Local tab")], {
+  const markup = renderRow(pane({ name: "claude" }), [tab("Local tab")], {
     variant: "standalone",
     workspaceLabel: "Remote workspace",
     tabLabel: "Remote tab",
