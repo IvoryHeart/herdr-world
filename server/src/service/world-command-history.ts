@@ -2,8 +2,9 @@
  * The history of World commands (openspec world-one-object task 4.3): one
  * record per command in the ledger's change history, created at acceptance
  * and replaced in place as its state changes, with the caller who asked for
- * it. A CLI caller's colour, status or look goes through World's commands
- * here (world-agent-identity task 8.2), recorded under that caller.
+ * it. A CLI caller's colour, status or look (world-agent-identity task
+ * 8.2) and desk order (world-one-object 9.2) go through World's commands
+ * here, recorded under that caller.
  */
 
 import {
@@ -98,8 +99,34 @@ function placementSummary(command: PublishedCommand) {
   }
 }
 
+/** A host's room order or a room's desk order (task 9.2). */
+function orderSummary(command: PublishedCommand) {
+  const change =
+    command.entity.kind === "host"
+      ? "the host's rooms"
+      : `room ${command.entity.kind === "room" ? command.entity.room_id : ""}'s desks`;
+  const reason = command.detail ? `: ${command.detail}` : "";
+  switch (command.state) {
+    case "accepted":
+    case "sent":
+      return `Reordering ${change}`;
+    case "observed":
+    case "stored":
+      return command.observed === command.value
+        ? `Reordered ${change}`
+        : `Reordering ${change} did not hold${reason}`;
+    case "refused":
+      return `Reordering ${change} refused${reason}`;
+    case "failed":
+      return `Reordering ${change} failed${reason}`;
+    case "uncertain":
+      return `Reordering ${change} uncertain${reason}`;
+  }
+}
+
 function summary(command: PublishedCommand) {
   if (command.field === "placement") return placementSummary(command);
+  if (command.field === "order") return orderSummary(command);
   if (command.field === "pinned") return pinSummary(command);
   const what = APPEARANCE_NOUN[command.field];
   if (what) return appearanceSummary(command, what);
@@ -142,7 +169,7 @@ async function recordCommand(
       id,
       at: existing?.at ?? command.at,
       actor: existing?.actor ?? actor ?? WORLD,
-      command: `${command.entity.kind} ${command.field === "placement" ? "move" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
+      command: `${command.entity.kind} ${command.field === "placement" ? "move" : command.field === "order" ? "order" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
       summary: summary(command),
       undo: null,
       world_command: command,
@@ -153,12 +180,18 @@ async function recordCommand(
   });
 }
 
-/** A colour, status or look a caller asks World for (`herdr-world colour`). */
+/**
+ * A colour, status or look a caller asks World for (`herdr-world colour`),
+ * or an order (`town desk move`, world-one-object 9.2).
+ */
 export type AppearanceRequest = {
   entity: WorldCommandEntity;
-  field: AppearanceField;
+  field: AppearanceField | "order";
   value: string;
-  /** The value it replaces; absent: World's own value now. */
+  /**
+   * The value it replaces; absent: World's own value now (an order always
+   * names the one the caller saw).
+   */
   expected?: string;
 };
 
@@ -195,6 +228,8 @@ export function createCommandHistory(deps: {
     const noun = request.entity.kind;
     let expected = request.expected;
     if (expected === undefined) {
+      if (request.field === "order")
+        throw new WorldCommandRefused("Name the order you saw.");
       const own = deps.own(request.entity, request.field);
       if (own instanceof WorldCommandRefused) throw own;
       if (own === undefined)

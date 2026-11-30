@@ -249,8 +249,6 @@ export function operationalStore(
       store.movePaneToTab(paneId, tabId, client),
     movePaneBeside: (source: string, target: string, side: PaneSide) =>
       store.movePaneBeside(source, target, side, client),
-    moveTab: (tabId: string, insertIndex: number) =>
-      store.moveTab(tabId, insertIndex, client),
     movePane: (paneId: string, direction: "left" | "right" | "up" | "down") =>
       swapPanePositions({ pane_id: paneId, direction }, client),
     swapPanes: (sourcePaneId: string, targetPaneId: string) => {
@@ -500,11 +498,6 @@ export function operationalStore(
       call("workspace.close", { workspace_id: workspaceId }),
     closeWorkspaceOrThrow: (workspaceId: string) =>
       request("workspace.close", { workspace_id: workspaceId }),
-    moveWorkspace: (workspaceId: string, insertIndex: number) =>
-      call("workspace.move", {
-        workspace_id: workspaceId,
-        insert_index: insertIndex,
-      }),
     closeTab: (tabId: string) => {
       const reason = tabCloseBlockReason(
         tabId,

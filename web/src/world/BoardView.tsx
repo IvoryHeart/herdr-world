@@ -699,7 +699,6 @@ export default function BoardView({
   const herdr = useBoardHerdrActions({
     model,
     selectedId,
-    boardStore,
     boardRef,
     notify: (_kind, text) => setToast({ text }),
     onOpen,

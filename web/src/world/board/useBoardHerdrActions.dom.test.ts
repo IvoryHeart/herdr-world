@@ -1,34 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
-import { boardBarPane, swappedRoomSpots } from "./useBoardHerdrActions";
+import { boardBarPane } from "./useBoardHerdrActions";
 import { fixtureHost, fixtureWorld } from "./boardFixture";
 import { projectBoard } from "./boardModel";
-
-test("Town's saved spots swap for a Herdr step only when Town placed both rooms", () => {
-  const pins = {
-    "local:w1": { x: 2, y: 3 },
-    "local:w2": { x: 20, y: 3 },
-    "local:w3": { x: 2, y: 14 },
-    "other:w1": { x: 9, y: 9 },
-  };
-  const host = ["local:w1", "local:w2", "local:w3"];
-  // Only this host's spots are saved again (room.place replaces a host's).
-  expect(swappedRoomSpots(pins, host, "local:w2", "local:w1")).toEqual({
-    "local:w1": { x: 20, y: 3 },
-    "local:w2": { x: 2, y: 3 },
-    "local:w3": { x: 2, y: 14 },
-  });
-  // Town stacks unplaced rooms in Herdr's order: nothing to save.
-  expect(swappedRoomSpots({}, host, "local:w2", "local:w1")).toBeNull();
-  expect(
-    swappedRoomSpots(
-      { "local:w1": { x: 2, y: 3 } },
-      host,
-      "local:w2",
-      "local:w1",
-    ),
-  ).toBeNull();
-});
 
 test("a tab's bar acts on the selected pane, else on its first agent", () => {
   const model = projectBoard(
@@ -91,27 +65,19 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
     const { bridge } = await import("../../api");
     const { WorldDeskStore } = await import("../deskStateStore");
     const { useBoardHerdrActions } = await import("./useBoardHerdrActions");
+    const { worldRuntimeStore } = await import("../runtimeStore");
     const { boardKey } = await import("./boardModel");
 
-    const calls: [string, string, unknown][] = [];
-    bridge.connection = ((connectionId: string, generation: number) => ({
-      connectionId,
-      generation,
-      serverRuntimeGeneration: generation,
-      isCurrent: () => true,
-      acceptsServerGeneration: () => true,
-      call: async (method: string, params: unknown) => {
-        calls.push([`${connectionId}@${generation}`, method, params]);
-        if (method === "workspace.list")
-          return {
-            workspaces: [
-              { workspace_id: "w1", number: 1 },
-              { workspace_id: "w2", number: 2 },
-            ],
-          };
-        return { type: "ok" };
-      },
-    })) as unknown as typeof bridge.connection;
+    // World's commands: each is recorded and observed as asked.
+    const commands: Record<string, unknown>[] = [];
+    spyOn(bridge, "call").mockImplementation((async (
+      method: string,
+      params: Record<string, unknown>,
+    ) => {
+      if (method !== "world.command") throw new Error(method);
+      commands.push(params);
+      return { ...params, state: "observed", observed: params.value };
+    }) as typeof bridge.call);
 
     const world = fixtureWorld([
       fixtureHost("local", [
@@ -175,23 +141,6 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
       onControl: () => () => {},
       onStatus: () => () => {},
     });
-    const patches: unknown[] = [];
-    const boardStore = {
-      get: () => ({
-        document: {
-          layout: {
-            room_pins: {
-              "local:w1": { x: 2, y: 3 },
-              "local:w2": { x: 20, y: 3 },
-            },
-          },
-        },
-      }),
-      patch: async (ops: unknown[]) => {
-        patches.push(...ops);
-        return null;
-      },
-    } as never;
     const notices: string[] = [];
 
     function Harness({ keys }: { keys: string[] }) {
@@ -199,7 +148,6 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
       const herdr = useBoardHerdrActions({
         model,
         selectedId: null,
-        boardStore,
         boardRef,
         notify: (_kind, text) => notices.push(text),
         onOpen: () => {},
@@ -269,18 +217,36 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
       "Alpha",
     );
 
-    // Later: Herdr moves the room on its own host and generation, and Town's
-    // saved spots swap so its buildings read in the same order.
+    // Later: one order command for the room's own host and generation, from
+    // the order World publishes; World moves the rooms in Herdr and their
+    // Town spots with them (world-one-object 9.2).
+    const published = spyOn(worldRuntimeStore, "get").mockReturnValue({
+      status: "ready",
+      connections: [
+        {
+          connectionId: "local",
+          generation: 1,
+          snapshot: {
+            workspaces: [
+              { workspace_id: "w1", number: 1 },
+              { workspace_id: "w2", number: 2 },
+            ],
+            tabs: [],
+            panes: [],
+          },
+        },
+      ],
+    } as never);
     await press(alpha, "Later ›");
-    expect(calls).toEqual([
-      ["local@1", "workspace.list", {}],
-      ["local@1", "workspace.move", { workspace_id: "w2", insert_index: 0 }],
-    ]);
-    expect(patches).toEqual([
+    published.mockRestore();
+    expect(commands).toEqual([
       {
-        op: "room.place",
-        connection_id: "local",
-        spots: { "local:w1": { x: 20, y: 3 }, "local:w2": { x: 2, y: 3 } },
+        id: expect.any(String),
+        entity: { kind: "host", connection_id: "local", generation: 1 },
+        field: "order",
+        expected: JSON.stringify(["w1", "w2"]),
+        value: JSON.stringify(["w2", "w1"]),
+        options: { spots_follow: true },
       },
     ]);
     expect(notices[notices.length - 1]).toContain(

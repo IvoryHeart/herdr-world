@@ -16,6 +16,13 @@
 
 import { APPEARANCE_LIMITS, AVATAR_CHOICES } from "../../../shared/appearance";
 import { TERMINAL_COLOR_NAMES } from "../../../shared/terminalColor";
+import {
+  decodeOrder,
+  encodeOrder,
+  roomOrder,
+  sameMembers,
+  tabOrder,
+} from "../../../shared/worldOrder";
 import type { AdmittedRead } from "./snapshot";
 
 /** A host, room, tab or agent on its own connection and runtime generation. */
@@ -36,6 +43,12 @@ export type WorldCommandEntity =
       pane_id: string;
     };
 
+/** A host (its rooms) or a room (its tabs) World can order (task 9.2). */
+export type OrderedEntity = Extract<
+  WorldCommandEntity,
+  { kind: "host" | "room" }
+>;
+
 /** A tab (a desk) or a pane (an agent) World can place (task 9.1). */
 export type PlacedEntity = Extract<
   WorldCommandEntity,
@@ -46,9 +59,16 @@ export type PlacedEntity = Extract<
  * A rename (`name`), a pin (`pinned`, tasks 6.1 and 6.2: a tab or room,
  * its values "true" or "false"; shared/worldPins.ts), or a colour, status
  * or look (world-agent-identity task 8.2: a host's, room's or tab's
- * `colour`, a tab's `status_text`, an agent's `look`; "" clears it).
+ * `colour`, a tab's `status_text`, an agent's `look`; "" clears it), a
+ * desk's or agent pane's `placement` (task 9.1), or a host's room order or
+ * a room's tab order (`order`, task 9.2: whole orders, shared/worldOrder.ts).
  */
-type WorldCommandField = "name" | "pinned" | AppearanceField | "placement";
+type WorldCommandField =
+  | "name"
+  | "pinned"
+  | AppearanceField
+  | "placement"
+  | "order";
 
 /** The fields World's own store keeps (colour, status text and look). */
 export type AppearanceField = "colour" | "status_text" | "look";
@@ -74,7 +94,12 @@ export type WorldCommandInput = {
    * A placement's choices (task 9.1): a move may close the room it leaves,
    * and a desk showing its room's colour keeps following it.
    */
-  options?: { allow_close_room?: boolean; inherited_color?: boolean };
+  options?: {
+    allow_close_room?: boolean;
+    inherited_color?: boolean;
+    /** A room order's Town spots follow it (task 9.2: Board's steps). */
+    spots_follow?: boolean;
+  };
 };
 
 type WorldCommandState =
@@ -158,6 +183,11 @@ export type WorldCommandPorts = {
    * undefined when it is gone, or a refusal when World cannot tell.
    */
   placed?(entity: PlacedEntity): string | undefined | WorldCommandRefused;
+  /**
+   * A host's room order or a room's tab order as World publishes it now
+   * (encoded), undefined when it is gone, or a refusal.
+   */
+  ordered?(entity: OrderedEntity): string | undefined | WorldCommandRefused;
   /** A runtime pin as an admitted read shows it (a herdr-core tab's label). */
   observedPin?(
     entity: Extract<WorldCommandEntity, { kind: "room" | "tab" }>,
@@ -192,6 +222,8 @@ export const WORLD_COMMAND_LIMITS = {
   /** A command World has not seen settle by then is uncertain. */
   settleMs: 30_000,
   value: 128,
+  /** An encoded order (shared/worldOrder.ts bounds its IDs). */
+  order: 16_384,
   /** A tab's status text (shared/appearance.ts bounds it the same). */
   status: APPEARANCE_LIMITS.status,
   /** A tab's or agent's name (shared/worldNames.ts bounds it the same). */
@@ -224,6 +256,7 @@ const FIELD_NOUN: Record<WorldCommandField, string> = {
   status_text: "status",
   look: "look",
   placement: "place",
+  order: "order",
 };
 
 const SETTLED = new Set<WorldCommandState>([
@@ -273,9 +306,13 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
     (input.field !== "name" &&
       input.field !== "pinned" &&
       input.field !== "placement" &&
+      input.field !== "order" &&
       !Object.hasOwn(APPEARANCE_FIELDS, String(input.field))) ||
     typeof input.expected !== "string" ||
-    input.expected.length > WORLD_COMMAND_LIMITS.value * 2 ||
+    input.expected.length >
+      (input.field === "order"
+        ? WORLD_COMMAND_LIMITS.order
+        : WORLD_COMMAND_LIMITS.value * 2) ||
     typeof input.value !== "string"
   )
     throw new Error("invalid World command");
@@ -305,6 +342,31 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
           ? { inherited_color: true }
           : {}),
       },
+    };
+  }
+  if (input.field === "order") {
+    const options = (input.options ?? {}) as Record<string, unknown>;
+    const expected = decodeOrder(input.expected);
+    const value =
+      input.value.length <= WORLD_COMMAND_LIMITS.order
+        ? decodeOrder(input.value)
+        : undefined;
+    if (
+      (kind !== "host" && kind !== "room") ||
+      !expected ||
+      !value ||
+      !sameMembers(expected, value)
+    )
+      throw new Error("invalid World order command");
+    return {
+      id,
+      entity: ownEntity,
+      field: "order",
+      expected: encodeOrder(expected),
+      value: encodeOrder(value),
+      ...(kind === "host" && options.spots_follow === true
+        ? { options: { spots_follow: true } }
+        : {}),
     };
   }
   if (kind === "pane") throw new Error("invalid World command");
@@ -409,6 +471,18 @@ const placedIn = (
   return typeof place === "string" ? place : undefined;
 };
 
+/** A host's room order or a room's tab order as a read shows it. */
+const orderIn = (
+  read: AdmittedRead,
+  entity: WorldCommandEntity,
+): string | undefined =>
+  entity.kind === "host"
+    ? encodeOrder(roomOrder(read.rooms))
+    : entity.kind === "room" &&
+        read.rooms.some((room) => room.workspace_id === entity.room_id)
+      ? encodeOrder(tabOrder(read.tabs, entity.room_id))
+      : undefined;
+
 /** The entity's own ID within its connection. */
 const entityId = (entity: WorldCommandEntity) =>
   entity.kind === "host"
@@ -461,13 +535,15 @@ export class WorldCommands {
       throw new WorldCommandRefused("World does not manage that host.");
     const noun = NOUN[input.entity.kind];
     const label =
-      input.field === "placement"
-        ? this.currentPlacement(input.entity)
-        : input.field === "pinned"
-          ? this.currentPin(input.entity)
-          : input.field === "name"
-            ? this.currentName(input.entity)
-            : this.currentOwn(input.entity, input.field);
+      input.field === "order"
+        ? this.currentOrder(input.entity)
+        : input.field === "placement"
+          ? this.currentPlacement(input.entity)
+          : input.field === "pinned"
+            ? this.currentPin(input.entity)
+            : input.field === "name"
+              ? this.currentName(input.entity)
+              : this.currentOwn(input.entity, input.field);
     if (label === undefined)
       throw new WorldCommandRefused(`That ${noun} no longer exists.`);
     // Compare-and-set against the newest value World knows: a command still
@@ -561,18 +637,22 @@ export class WorldCommands {
       if (entry.ackEpoch === undefined || read.epoch < entry.ackEpoch) continue;
       const pin = entry.field === "pinned";
       const placement = entry.field === "placement";
+      const order = entry.field === "order";
       const observed =
-        (placement
-          ? placedIn(read, entry)
-          : pin && (entry.entity.kind === "room" || entry.entity.kind === "tab")
-            ? this.ports.observedPin?.(entry.entity, read)
-            : pin
-              ? undefined
-              : entry.entity.kind === "room"
-                ? roomLabel(read.rooms, entry.entity.room_id)
-                : entry.entity.kind === "tab"
-                  ? tabLabel(read.tabs, entry.entity.tab_id)
-                  : undefined) ?? null;
+        (order
+          ? orderIn(read, entry.entity)
+          : placement
+            ? placedIn(read, entry)
+            : pin &&
+                (entry.entity.kind === "room" || entry.entity.kind === "tab")
+              ? this.ports.observedPin?.(entry.entity, read)
+              : pin
+                ? undefined
+                : entry.entity.kind === "room"
+                  ? roomLabel(read.rooms, entry.entity.room_id)
+                  : entry.entity.kind === "tab"
+                    ? tabLabel(read.tabs, entry.entity.tab_id)
+                    : undefined) ?? null;
       const noun = NOUN[entry.entity.kind];
       const applied = observed === entry.value;
       this.settle(
@@ -597,7 +677,9 @@ export class WorldCommands {
                       ? `The ${noun}'s pin did not change.`
                       : placement
                         ? `The ${noun} is not where it was moved.`
-                        : `The ${noun} shows another name.`),
+                        : order
+                          ? `The ${noun}'s order is not the one asked for.`
+                          : `The ${noun} shows another name.`),
               }),
         },
       );
@@ -628,6 +710,14 @@ export class WorldCommands {
     const placed = this.ports.placed?.(entity);
     if (placed instanceof WorldCommandRefused) throw placed;
     return placed;
+  }
+
+  /** The host's room order or the room's tab order World publishes now. */
+  private currentOrder(entity: WorldCommandEntity): string | undefined {
+    if (entity.kind !== "host" && entity.kind !== "room") return undefined;
+    const ordered = this.ports.ordered?.(entity);
+    if (ordered instanceof WorldCommandRefused) throw ordered;
+    return ordered;
   }
 
   /** Whether World publishes the tab or room pinned now. */

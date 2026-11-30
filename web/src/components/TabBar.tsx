@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { Bot, MessageSquareText, PanelRight, Pin } from "lucide-react";
 import { requestAgentLaunch } from "../world/agentProfiles";
 import { renameTabThroughWorld } from "../world/worldCommands";
+import { reorderSpacesTab } from "../world/herdrOrder";
 import type { Tab } from "../types";
 import {
   orderTabsForDisplay,
@@ -179,7 +180,9 @@ export function TabBar({
         .filter((tab) => tab.workspace_id === focusedWs?.workspace_id)
         .map((tab) => tab.tab_id);
       const insertIndex = tabMoveInsertIndex(herdrOrder, tabId, groupOrder);
-      if (insertIndex !== null) void store.moveTab(tabId, insertIndex);
+      // World moves it (an order World command); the strip follows World.
+      if (insertIndex !== null)
+        void reorderSpacesTab(s.activeConnectionId, tabId, insertIndex);
     },
   });
   const stripScroll = useTabStripScroll({

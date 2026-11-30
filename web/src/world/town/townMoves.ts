@@ -12,10 +12,7 @@ import {
   type PlacedEntity,
   type PlacementOutcome,
 } from "../worldCommands";
-import { deskReorderIndex } from "../../../../shared/tabOrder";
-export { deskReorderIndex };
 import {
-  herdrWorkspaceOrderMoves,
   requestTabReorder,
   requestWorkspaceOrder,
   type HerdrOrderOutcome,
@@ -88,7 +85,7 @@ const sameOwner = (
 const moveTimeoutMs = 90_000;
 
 /** Core derives unpinned app desk order from terminal addresses, not tab.move. */
-function coreOrderRefusal(): TownMoveOutcome {
+function coreOrderRefusal(): HerdrOrderOutcome {
   return {
     status: "refused",
     reason: "unsupported",
@@ -233,14 +230,14 @@ export async function requestDeskMove(
 
 /**
  * Reorder a desk within its room: it takes `onto`'s slot, as a tab dragged
- * onto another in Spaces, or goes last when `onto` is null. Herdr's order
- * moves (herdrOrder.ts); Town shows no order of its own: desks move when
- * Herdr's new order arrives.
+ * onto another in Spaces, or goes last when `onto` is null, through a
+ * World order command (herdrOrder.ts); Town shows no order of its own: desks
+ * move when World publishes the new order.
  */
 export async function requestDeskReorder(
   desk: OfficeDesk,
   onto: OfficeDesk | null,
-): Promise<TownMoveOutcome> {
+): Promise<HerdrOrderOutcome> {
   if (
     onto &&
     (!sameOwner(desk.tabRef, onto.tabRef) || desk.roomKey !== onto.roomKey)
@@ -260,13 +257,10 @@ export async function requestDeskReorder(
 
 export type TownRoomMoveOutcome = HerdrOrderOutcome;
 
-/** Herdr's workspace order for a building's rooms (herdrOrder.ts). */
-export const townRoomOrderMoves = herdrWorkspaceOrderMoves;
-
 /**
  * Put a building's rooms (Herdr workspaces, in reading order) in that order
- * in Herdr, so Spaces lists them as Town shows them, on the rooms' exact
- * connection and runtime generation.
+ * in Herdr through World, so Spaces lists them as Town shows them, on the
+ * rooms' exact connection and runtime generation.
  */
 export async function requestRoomOrder(
   rooms: readonly OfficeRoom[],

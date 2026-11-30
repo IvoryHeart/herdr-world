@@ -650,3 +650,136 @@ describe("World moves", () => {
     });
   });
 });
+
+/** Room and desk order (world-one-object 9.2) on one Herdr host. */
+function orders(send: (command: WorldCommandInput) => Promise<void>) {
+  let epoch = 0;
+  const recorded: PublishedCommand[] = [];
+  /** World's published order: the host's rooms, room w1's desks. */
+  const published = { rooms: ["w1", "w2"], desks: ["t1", "t2", "t3"] };
+  const commands = new WorldCommands({
+    now: () => 1_000,
+    runtime: (id) => (id === "alpha" ? "herdr" : null),
+    rooms: () => [],
+    ordered: (entity) =>
+      JSON.stringify(
+        entity.kind === "host" ? published.rooms : published.desks,
+      ),
+    send,
+    acknowledged: () => ++epoch,
+    publish: () => {},
+    record: async (command) => void recorded.push(command),
+    after: () => () => {},
+  });
+  const host = { kind: "host", connection_id: "alpha", generation: 1 } as const;
+  return {
+    commands,
+    recorded,
+    host,
+    rooms: (value: string[], expected = published.rooms) => ({
+      id: "order-rooms",
+      entity: host,
+      field: "order" as const,
+      expected: JSON.stringify(expected),
+      value: JSON.stringify(value),
+    }),
+    read: (rooms: string[]) =>
+      commands.admittedRead({
+        connectionId: "alpha",
+        generation: 1,
+        epoch,
+        rooms: rooms.map((workspace_id, index) => ({
+          workspace_id,
+          number: index + 1,
+        })),
+        tabs: [],
+        panes: [],
+      }),
+  };
+}
+
+describe("World orders", () => {
+  const entity = { kind: "host", connection_id: "alpha", generation: 1 };
+  const order = {
+    id: "o",
+    entity,
+    field: "order",
+    expected: '["w1","w2"]',
+    value: '["w2","w1"]',
+  };
+
+  test("an order is a whole order of the same rooms or desks, on a host or room only", () => {
+    expect(
+      parseWorldCommand({ ...order, options: { spots_follow: true, x: 1 } }),
+    ).toEqual({ ...order, options: { spots_follow: true } } as never);
+    // A room's desks: spots never follow.
+    const room = { ...entity, kind: "room", room_id: "w1" };
+    expect(
+      parseWorldCommand({
+        ...order,
+        entity: room,
+        options: { spots_follow: true },
+      }),
+    ).toEqual({ ...order, entity: room } as never);
+    for (const bad of [
+      { value: '["w2","w3"]' },
+      { value: '["w2","w2"]' },
+      { expected: "w1" },
+      { entity: { ...entity, kind: "tab", tab_id: "t1" } },
+    ])
+      expect(() => parseWorldCommand({ ...order, ...bad })).toThrow(
+        "invalid World order command",
+      );
+    expect(() =>
+      parseWorldCommand({
+        ...order,
+        value: JSON.stringify(
+          Array.from({ length: 300 }, (_, n) => `w${n}`.padEnd(200, "x")),
+        ),
+      }),
+    ).toThrow("invalid World");
+  });
+
+  test("compares the order the view showed, and settles on the read that shows the new one", async () => {
+    const sent: WorldCommandInput[] = [];
+    const h = orders(async (command) => void sent.push(command));
+    await expect(
+      h.commands.submit(h.rooms(["w2", "w1"], ["w2", "w1"])),
+    ).rejects.toThrow("The host's order changed since you looked");
+    expect(h.recorded).toEqual([]);
+    expect(await h.commands.submit(h.rooms(["w2", "w1"]))).toMatchObject({
+      state: "sent",
+    });
+    expect(sent).toHaveLength(1);
+    // The first read after Herdr took the moves settles it with its order.
+    expect(h.read(["w2", "w1"])).toBe(true);
+    expect(h.commands.published()[0]).toMatchObject({
+      state: "observed",
+      observed: '["w2","w1"]',
+      value: '["w2","w1"]',
+    });
+  });
+
+  test("a read showing another order settles it as not applied", async () => {
+    const h = orders(async () => {});
+    await h.commands.submit(h.rooms(["w2", "w1"]));
+    h.read(["w1", "w2"]);
+    expect(h.commands.published()[0]).toMatchObject({
+      state: "observed",
+      observed: '["w1","w2"]',
+    });
+  });
+
+  test("the service's refusal is the command's outcome", async () => {
+    const h = orders(async () => {
+      throw new WorldCommandRefused(
+        "The host's rooms changed since you looked; look again and retry.",
+      );
+    });
+    expect(await h.commands.submit(h.rooms(["w2", "w1"]))).toMatchObject({
+      state: "refused",
+      detail:
+        "The host's rooms changed since you looked; look again and retry.",
+    });
+  });
+});

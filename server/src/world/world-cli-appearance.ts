@@ -2,7 +2,7 @@
  * The CLI's colour changes through World's commands (openspec
  * world-agent-identity task 8.2): `herdr-world colour` and `board card
  * colour` submit one World command each, and undoing one submits the value
- * it replaced.
+ * it replaced. `town desk move` submits a desk order (world-one-object 9.2).
  */
 
 import {
@@ -43,6 +43,36 @@ export async function throughWorld(
   deps.publishLedger(deps.ledger.get().revision);
   if (outcome.command.state !== "stored")
     refused(outcome.command.detail ?? "World did not make the change");
+  return outcome.change;
+}
+
+/**
+ * A desk order for the caller (world-one-object 9.2): World checks the order
+ * the caller saw, records the change under the caller and moves the desk on
+ * its host's own connection and generation; the reply is its record once
+ * Herdr took the move. World settles it with the next read.
+ */
+export async function orderThroughWorld(
+  deps: WorldCliDeps,
+  request: Parameters<NonNullable<WorldCliDeps["appearance"]>>[0],
+  actor: CliActor,
+) {
+  if (!deps.appearance)
+    throw new CliError("unavailable", "World's commands are unavailable");
+  let outcome: Awaited<ReturnType<NonNullable<WorldCliDeps["appearance"]>>>;
+  try {
+    outcome = await deps.appearance(request, actor);
+  } catch (error) {
+    if (error instanceof WorldCommandRefused) return refused(error.message);
+    throw error;
+  }
+  deps.publishLedger(deps.ledger.get().revision);
+  const { state, detail, result } = outcome.command;
+  // Herdr could not be read: nothing moved, and not the caller's fault.
+  if (state === "refused" && result?.reason === "unavailable")
+    throw new CliError("unavailable", detail ?? "Herdr is unavailable");
+  if (state === "refused" || state === "failed" || state === "uncertain")
+    refused(detail ?? "World did not move the desk");
   return outcome.change;
 }
 

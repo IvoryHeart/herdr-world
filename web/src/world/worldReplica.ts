@@ -46,12 +46,14 @@ type WorldCommandState =
 /**
  * What a command changes: a name, a tab's or room's pin, a host's, room's
  * or tab's colour, a tab's status text, an agent's look, or where a desk
- * (its room) or an agent pane (its tab) is.
+ * (its room) or an agent pane (its tab) is, or a host's room order or a
+ * room's desk order (an encoded whole order, shared/worldOrder.ts).
  */
 type WorldCommandField =
   | "name"
   | "pinned"
   | "placement"
+  | "order"
   | AppearanceCommandField;
 type AppearanceCommandField = "colour" | "status_text" | "look";
 
@@ -63,6 +65,7 @@ const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
   status_text: ["tab"],
   look: ["agent"],
   placement: ["tab", "pane"],
+  order: ["host", "room"],
 };
 
 export type WorldCommand = {

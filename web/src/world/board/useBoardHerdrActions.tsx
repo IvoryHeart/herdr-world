@@ -35,9 +35,7 @@ import { townPaneIdentity } from "../town/townChat";
 import { endpointAnchors } from "../../../../shared/hostGrouping";
 import { worldRuntimeStore } from "../runtimeStore";
 import type { WorldLeafObject } from "../worldObject";
-import type { BoardDocumentStore } from "./boardDocument";
 import {
-  boardKey,
   type BoardModel,
   type BoardPane,
   type BoardTab,
@@ -87,28 +85,6 @@ export function boardBarPane(
 }
 
 /**
- * Town's saved spots for a host's rooms with two rooms' spots swapped, so
- * Town's reading order follows Herdr's after a step; null when Town has
- * not placed both rooms (it then stacks them in Herdr's order).
- */
-export function swappedRoomSpots(
-  pins: Readonly<Record<string, { x: number; y: number }>> | undefined,
-  hostWorkspaceKeys: readonly string[],
-  a: string,
-  b: string,
-): Record<string, { x: number; y: number }> | null {
-  if (!pins?.[a] || !pins[b]) return null;
-  const spots = Object.fromEntries(
-    hostWorkspaceKeys
-      .filter((key) => pins[key])
-      .map((key) => [key, { ...pins[key]! }]),
-  );
-  spots[a] = { ...pins[b] };
-  spots[b] = { ...pins[a] };
-  return spots;
-}
-
-/**
  * Mark reviewed for an agent's finished work, shown while it waits for
  * review as Town and Needs you count it: done, or idle after a turn the
  * service saw end. It reads the reviewed record itself, so the service's
@@ -151,7 +127,6 @@ function BoardMarkReviewed({
 export function useBoardHerdrActions({
   model,
   selectedId,
-  boardStore,
   boardRef,
   notify,
   onOpen,
@@ -160,7 +135,6 @@ export function useBoardHerdrActions({
 }: {
   model: BoardModel;
   selectedId: string | null;
-  boardStore: BoardDocumentStore;
   boardRef: RefObject<HTMLDivElement | null>;
   notify: Notify;
   /** Open a pane as the user opens it: an agent's Chat, else its terminal. */
@@ -283,6 +257,7 @@ export function useBoardHerdrActions({
   };
   const stepRoom = (space: BoardWorkspace, step: -1 | 1) =>
     run(space.label, async () => {
+      // World moves the rooms' Town spots with them (spots_follow).
       const outcome = await requestWorkspaceStep(
         { connectionId: space.connectionId, generation: space.generation },
         space.nativeId,
@@ -290,22 +265,6 @@ export function useBoardHerdrActions({
       );
       if (outcome.status !== "moved")
         return `${space.label} not moved: ${outcome.message}`;
-      const host = model.hostByKey.get(space.hostKey);
-      const spots = outcome.neighbor
-        ? swappedRoomSpots(
-            boardStore.get().document?.layout.room_pins,
-            host?.workspaceKeys ?? [],
-            space.key,
-            boardKey(space.connectionId, outcome.neighbor),
-          )
-        : null;
-      const conflict = spots
-        ? await boardStore.patch([
-            { op: "room.place", connection_id: space.connectionId, spots },
-          ])
-        : null;
-      if (conflict)
-        return `${space.label} moved in Herdr, but Town may show the old order: ${conflict}`;
       notify(
         "ok",
         `Moved “${space.label}” ${STEP_WORD[step]} in Herdr. ${FOLLOW}`,

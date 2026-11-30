@@ -22,6 +22,12 @@ import { provideRuntimeGroupingControl } from "./runtimeGrouping";
 import { worldRuntimeStore } from "./runtimeStore";
 import { worldRoomPinned, worldTabPinned } from "./worldPins";
 import {
+  decodeOrder,
+  encodeOrder,
+  roomOrder,
+  tabOrder,
+} from "../../../shared/worldOrder";
+import {
   inProgress,
   parseWorldCommands,
   type WorldCommand,
@@ -504,44 +510,26 @@ export type PlacementOutcome =
   | { command: null; replied: boolean; detail: string };
 
 /**
- * Move a desk to a room, or an agent pane to a desk, through World. World
- * records the move before its first step and publishes its state; every
- * view, this one included, follows that published command until it
- * settles, not the reply. `value` is the room's or desk's ID on the same
- * connection and generation; World compares `shown` with where it is.
+ * Send a command that takes several steps and follow it to its end as World
+ * publishes it: every view, this one included, follows the published
+ * command until it settles, not the reply.
  */
-export async function placeThroughWorld(
-  entity: PlacedEntity,
-  value: string,
-  options: { allow_close_room?: boolean; inherited_color?: boolean } = {},
-  /** The room or desk the view shows it in; World refuses if it moved since. */
-  shown?: string,
+async function followThroughWorld(
+  command: WorldCommand,
+  options: Record<string, unknown>,
+  /** Why there is no end when World restarted before it saw one. */
+  lost = "World restarted before it saw the result; look again.",
 ): Promise<PlacementOutcome> {
-  const noun = entity.kind === "tab" ? "desk" : "agent";
-  const expected = placeShown(entity, shown);
-  if (expected === undefined)
-    return {
-      command: null,
-      replied: false,
-      detail: `World does not show that ${noun} now; look again.`,
-    };
-  const command: WorldCommand = {
-    id: newId(),
-    entity,
-    field: "placement",
-    expected,
-    value,
-    state: "accepted",
-  };
   const { promise: published, resolve } =
     Promise.withResolvers<WorldCommand | null>();
   const held = worldRuntimeStore.holdPending(command, resolve);
   let replied = false;
-  let detail = "World restarted before it saw where it went; look again.";
+  let detail = lost;
   try {
+    const { id, entity, field, expected, value } = command;
     const reply = await bridge.call(
       "world.command",
-      { id: command.id, entity, field: "placement", expected, value, options },
+      { id, entity, field, expected, value, options },
       90_000,
     );
     replied = true;
@@ -558,4 +546,119 @@ export async function placeThroughWorld(
   held.answered();
   const outcome = await published;
   return outcome ? { command: outcome } : { command: null, replied, detail };
+}
+
+/**
+ * Move a desk to a room, or an agent pane to a desk, through World. World
+ * records the move before its first step and publishes its state.
+ * `value` is the room's or desk's ID on the same connection and generation;
+ * World compares `shown` with where it is.
+ */
+export async function placeThroughWorld(
+  entity: PlacedEntity,
+  value: string,
+  options: { allow_close_room?: boolean; inherited_color?: boolean } = {},
+  /** The room or desk the view shows it in; World refuses if it moved since. */
+  shown?: string,
+): Promise<PlacementOutcome> {
+  const noun = entity.kind === "tab" ? "desk" : "agent";
+  const expected = placeShown(entity, shown);
+  if (expected === undefined)
+    return {
+      command: null,
+      replied: false,
+      detail: `World does not show that ${noun} now; look again.`,
+    };
+  return followThroughWorld(
+    {
+      id: newId(),
+      entity,
+      field: "placement",
+      expected,
+      value,
+      state: "accepted",
+    },
+    options,
+    "World restarted before it saw where it went; look again.",
+  );
+}
+
+/** A host (its rooms) or a room (its desks) World orders (world-one-object 9.2). */
+export type OrderedEntity = Extract<
+  WorldCommandEntity,
+  { kind: "host" | "room" }
+>;
+
+/**
+ * A host's room order or a room's desk order as World shows it: an order
+ * still in progress, else the published one of its connection and
+ * generation. Undefined when World does not show it.
+ */
+export function orderShown(entity: OrderedEntity): string[] | undefined {
+  const pending = worldRuntimeStore.pendingValue(entity, "order");
+  if (pending !== undefined) return decodeOrder(pending);
+  const snapshot = worldRuntimeStore
+    .get()
+    .connections.find(
+      (connection) =>
+        connection.connectionId === entity.connection_id &&
+        connection.generation === entity.generation,
+    )?.snapshot;
+  if (!snapshot) return undefined;
+  if (entity.kind === "host") return roomOrder(snapshot.workspaces);
+  if (!snapshot.workspaces.some((room) => room.workspace_id === entity.room_id))
+    return undefined;
+  return tabOrder(snapshot.tabs, entity.room_id);
+}
+
+export type OrderOutcome =
+  | { status: "moved" }
+  | { status: "refused"; reason: string; message: string };
+
+/**
+ * Change a host's room order or a room's desk order through World.
+ * `reorder` turns the order World shows into the one asked for (undefined
+ * when it cannot); World refuses if the order changed since, moves what has
+ * to move on the entity's own connection and generation, and resolves when
+ * it saw the new order or why not. `spots_follow` moves the rooms' Town
+ * spots with them (Board's room steps).
+ */
+export async function orderThroughWorld(
+  entity: OrderedEntity,
+  reorder: (order: readonly string[]) => readonly string[] | undefined,
+  options: { spots_follow?: boolean } = {},
+): Promise<OrderOutcome> {
+  const noun = entity.kind === "host" ? "host's rooms" : "room's desks";
+  const shown = orderShown(entity);
+  const target = shown && reorder(shown);
+  if (!shown || !target)
+    return {
+      status: "refused",
+      reason: "changed",
+      message: `World does not show the ${noun} in that order now; look again.`,
+    };
+  const expected = encodeOrder(shown);
+  const value = encodeOrder(target);
+  if (value === expected) return { status: "moved" };
+  const outcome = await followThroughWorld(
+    { id: newId(), entity, field: "order", expected, value, state: "accepted" },
+    options.spots_follow && entity.kind === "host"
+      ? { spots_follow: true }
+      : {},
+  );
+  const { command } = outcome;
+  if (!command)
+    return { status: "refused", reason: "world", message: outcome.detail };
+  if (
+    (command.state === "observed" || command.state === "stored") &&
+    command.observed === command.value
+  )
+    return { status: "moved" };
+  return {
+    status: "refused",
+    reason: command.state === "refused" ? "world" : command.state,
+    message:
+      command.detail ??
+      `World could not tell whether the ${noun} were reordered.`,
+  };
 }

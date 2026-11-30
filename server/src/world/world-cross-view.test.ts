@@ -50,6 +50,7 @@ import { townLookOf } from "../../../web/src/world/agentProfiles";
 import { townLookFor } from "../../../web/src/world/town/townSprites";
 import { AVATAR_CHOICES } from "../../../shared/appearance";
 import { terminalKey } from "../../../shared/relations";
+import { orderInsert } from "../../../shared/worldOrder";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
@@ -259,6 +260,8 @@ function service(
     string,
     { workspace_id: string; tab_id: string; pane_id: string }
   >();
+  /** The room order `workspace.move` left, by connection. */
+  const roomOrders = new Map<string, string[]>();
   let now = 1_000;
   const lease = (id: string) => {
     const generation = live.get(id);
@@ -276,11 +279,15 @@ function service(
           pane_id: `${home}:p1`,
         }),
       }));
-    // Herdr closes a room when its last desk leaves.
+    // Herdr closes a room when its last desk leaves; rooms show in the
+    // order `workspace.move` left them, numbered as Herdr numbers them.
     const workspacesNow = () =>
-      homes.filter(({ workspace_id }) =>
-        desks().some((desk) => desk.workspace_id === workspace_id),
-      );
+      (roomOrders.get(id) ?? homes.map((room) => room.workspace_id))
+        .map((room) => homes.find((each) => each.workspace_id === room)!)
+        .filter(({ workspace_id }) =>
+          desks().some((desk) => desk.workspace_id === workspace_id),
+        )
+        .map((room, index) => ({ ...room, number: index + 1 }));
     return {
       connectionId: id,
       generation,
@@ -291,6 +298,20 @@ function service(
           async call(method: string, params?: Record<string, unknown>) {
             const workspaces = workspacesNow();
             if (method === "workspace.list") return { workspaces };
+            if (method === "workspace.move") {
+              const room = String(params?.workspace_id);
+              const next = orderInsert(
+                workspaces.map((each) => each.workspace_id),
+                room,
+                Number(params?.insert_index),
+              );
+              if (!next) throw new Error("workspace not found");
+              writes.push(
+                `${id} workspace.move ${room} ${String(params?.insert_index)}`,
+              );
+              roomOrders.set(id, next);
+              return {};
+            }
             if (method === "layout.export") {
               const desk = desks().find(
                 (each) => each.tab_id === params?.tab_id,
@@ -1433,6 +1454,90 @@ test("moves: one World command moves a desk; every view and the CLI show it in i
   expect(history.map((change) => [change.command, change.summary])).toEqual([
     ["tab move", "Moved desk to room w2"],
   ]);
+});
+
+// Fact 13. order (world-one-object task 9.2): one order command reorders a
+// host's rooms on its own connection and generation; the published snapshot,
+// Town, Spaces and the CLI show the new order, a stale order is refused and
+// World's history records the change.
+test("order: one World command reorders a host's rooms; every view and the CLI show the new order", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs", "Ops"] },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  const orders = async () => {
+    await replica.refresh();
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        snapshot?: { workspaces: { workspace_id: string; number?: number }[] };
+      }[];
+    };
+    const tui = reply.connections.find((each) => each.connection_id === "tui");
+    const published = [...(tui?.snapshot?.workspaces ?? [])]
+      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
+      .map((room) => room.workspace_id);
+    const worldObject = buildWorldObject(replica.get().connections);
+    const town = projectWorldOffice(worldObject, 0)
+      .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
+      .map((room) => room.workspaceRef.nativeId);
+    const spaces = projectWorldTree(worldObject)
+      .hosts.flatMap((host) => host.spaces)
+      .filter((space) => space.source.connectionId === "tui")
+      .map((space) => space.source.workspace.workspace_id);
+    const listed = await world.cli(["ls"]);
+    const cli = ["Web", "Docs", "Ops"]
+      .map((label, index) => ({
+        room: `w${index + 1}`,
+        at: listed.indexOf(`    ${label}\n`),
+      }))
+      .sort((a, b) => a.at - b.at)
+      .map((each) => each.room);
+    return { published, town, spaces, cli };
+  };
+  for (const [view, order] of Object.entries(await orders()))
+    expect([view, order]).toEqual([view, ["w1", "w2", "w3"]]);
+
+  const host = { kind: "host" as const, connection_id: "tui", generation: 1 };
+  // The view sends the order it shows; a stale one is refused, nothing moves.
+  await expect(
+    world.world.worldCommands.submit({
+      id: "o-0",
+      entity: host,
+      field: "order",
+      expected: JSON.stringify(["w2", "w1", "w3"]),
+      value: JSON.stringify(["w3", "w2", "w1"]),
+    }),
+  ).rejects.toThrow("changed since you looked");
+  expect(world.writes).toEqual([]);
+
+  const answer = await world.world.worldCommands.submit({
+    id: "o-1",
+    entity: host,
+    field: "order",
+    expected: JSON.stringify(["w1", "w2", "w3"]),
+    value: JSON.stringify(["w3", "w1", "w2"]),
+  });
+  expect(answer).toMatchObject({ state: "sent" });
+  // It ran on that connection alone.
+  expect(world.writes).toEqual(["tui workspace.move w3 0"]);
+  world.snapshots.invalidate("tui");
+
+  for (const [view, order] of Object.entries(await orders()))
+    expect([view, order]).toEqual([view, ["w3", "w1", "w2"]]);
+  const settled = (await world.reply()) as {
+    commands?: { id: string; state: string; observed?: string }[];
+  };
+  expect(settled.commands?.find((each) => each.id === "o-1")).toMatchObject({
+    state: "observed",
+    observed: JSON.stringify(["w3", "w1", "w2"]),
+  });
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toHaveLength(1);
 });
 
 /**

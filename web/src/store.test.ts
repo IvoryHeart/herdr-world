@@ -101,54 +101,19 @@ describe("upstream actions retain their World owner", () => {
     }
   }
 
-  test("tab reorder and pane movement on an inactive host never use the focused host", async () => {
+  // Tab order moves through World on its own connection and generation
+  // (world-one-object 9.2, server/src/service/world-order.test.ts).
+  test("pane movement on an inactive host never uses the focused host", async () => {
     await withOwners(async (calls) => {
       const beta = operationalStore({
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
-      expect(
-        calls.filter(
-          (item) => item.method === "tab.move" || item.method === "pane.swap",
-        ),
-      ).toEqual([
-        { host: "beta", method: "tab.move" },
+      expect(calls.filter((item) => item.method === "pane.swap")).toEqual([
         { host: "beta", method: "pane.swap" },
       ]);
       expect(store.get().activeConnectionId).toBe("alpha");
-    });
-  });
-
-  test("a tab reorder on a host Spaces has not observed lets Herdr answer", async () => {
-    await withOwners(async (calls) => {
-      const snapshot = store.get();
-      const beta = (lastRefresh: number) =>
-        __storeTesting.replaceState({
-          ...snapshot,
-          sessionsByConnectionId: {
-            ...snapshot.sessionsByConnectionId,
-            beta: {
-              ...snapshot.sessionsByConnectionId.beta!,
-              tabMoveSupported: false,
-              lastRefresh,
-            },
-          },
-        });
-      const owner = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
-      });
-      // Town reorders desks on any host: an unobserved host is asked.
-      beta(0);
-      await owner.moveTab("same-tab", 0);
-      // A host observed without tab.move is refused locally, as in Spaces.
-      beta(1);
-      await owner.moveTab("same-tab", 0);
-      expect(calls.filter((item) => item.method === "tab.move")).toEqual([
-        { host: "beta", method: "tab.move" },
-      ]);
     });
   });
 
@@ -252,7 +217,6 @@ describe("upstream actions retain their World owner", () => {
             item.id === "beta" ? { ...item, generation: 2 } : item,
           ),
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
       expect(calls).toEqual([]);
     });
@@ -1257,10 +1221,7 @@ describe("independent qualified operational sessions", () => {
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      for (const pending of [
-        () => owned.moveWorkspace("same-workspace", 0),
-        () => owned.closeWorkspace("same-workspace"),
-      ]) {
+      for (const pending of [() => owned.closeWorkspace("same-workspace")]) {
         expect(await pending()).toBeUndefined();
         expect(owned.get().error).toBe("Synthetic workspace command failed");
         expect(store.get().notice).toMatchObject({
@@ -1326,17 +1287,14 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       await owned.openWorktree("same-workspace", "/synthetic/checkout");
-      await owned.moveWorkspace("same-workspace", 0);
       await owned.closeTab("same-tab");
       expect(
         calls
           .filter((call) =>
-            ["worktree.open", "workspace.move", "tab.close"].includes(
-              call.method,
-            ),
+            ["worktree.open", "tab.close"].includes(call.method),
           )
           .map((call) => call.host),
-      ).toEqual(["beta", "beta", "beta"]);
+      ).toEqual(["beta", "beta"]);
       expect(store.get().activeConnectionId).toBe("alpha");
       const snapshot = store.get();
       __storeTesting.replaceState({
@@ -1349,9 +1307,6 @@ describe("independent qualified operational sessions", () => {
       await expect(
         owned.openWorktree("same-workspace", "/synthetic/checkout"),
       ).rejects.toThrow();
-      await expect(
-        owned.moveWorkspace("same-workspace", 1),
-      ).resolves.toBeUndefined();
       await expect(owned.closeTab("same-tab")).resolves.toBeUndefined();
       expect(calls.length).toBe(count);
       expect(store.get().activeConnectionId).toBe("alpha");

@@ -37,6 +37,7 @@ import type {
 } from "./commands";
 import {
   isAppearanceCommand,
+  orderThroughWorld,
   throughWorld,
   undoThroughWorld,
 } from "./world-cli-appearance";
@@ -47,7 +48,7 @@ import {
   type RelationGroup,
   type TerminalRef,
 } from "../../../shared/relations";
-import { deskReorderIndex } from "../../../shared/tabOrder";
+import { encodeOrder, orderOnto, tabOrder } from "../../../shared/worldOrder";
 import {
   cardKey,
   tabCardKey,
@@ -131,13 +132,13 @@ export type WorldCliDeps = {
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
   publishBoard(revision: number): void;
   /**
-   * A colour, status or look through World's commands, recorded under the
-   * caller (service/world-command-history.ts); absent: unavailable.
+   * A colour, status, look or desk order through World's commands, recorded
+   * under the caller (service/world-command-history.ts); absent: unavailable.
    */
   appearance?(
     request: {
       entity: WorldCommandEntity;
-      field: AppearanceField;
+      field: AppearanceField | "order";
       value: string;
       expected?: string;
     },
@@ -742,33 +743,34 @@ export function createWorldCli(deps: WorldCliDeps) {
               : onto.kind === "pane"
                 ? onto.tab_id
                 : usage("--onto a tab or pane");
-        const listed = (await topology.host.call("tab.list", {})) as {
-          tabs?: { tab_id: string; workspace_id: string }[];
-        };
-        const tabs = listed?.tabs ?? [];
-        const workspace = tabs.find(
-          (tab) => tab.tab_id === tabId,
-        )?.workspace_id;
-        const order = tabs
-          .filter((tab) => tab.workspace_id === workspace)
-          .map((tab) => tab.tab_id);
+        // The order World publishes, changed through World (world-one-object
+        // 9.2): World checks it is still the order, records the change under
+        // the caller and moves the tab on its own host and generation.
+        const room = target.workspace_id;
+        const order = tabOrder(topology.tabs, room);
         if (ontoTab !== null && !order.includes(ontoTab))
           refused("desks reorder only within one room");
-        const insert = deskReorderIndex(order, tabId, ontoTab);
-        if (insert === undefined) notFound(`tab ${tabId} changed; try again`);
+        const next = orderOnto(order, tabId, ontoTab);
+        if (!next) notFound(`tab ${tabId} changed; try again`);
+        const expected = encodeOrder(order);
+        const value = encodeOrder(next!);
+        if (value === expected)
+          return record(actor, command, `left ${tabId} in place`, null);
         recheck();
-        if (insert !== null)
-          await topology.host.call("tab.move", {
-            tab_id: tabId,
-            insert_index: insert,
-          });
-        return record(
+        return orderThroughWorld(
+          deps,
+          {
+            entity: {
+              kind: "room",
+              connection_id: topology.host.connection_id,
+              generation: topology.host.generation,
+              room_id: room,
+            },
+            field: "order",
+            expected,
+            value,
+          },
           actor,
-          command,
-          insert === null
-            ? `left ${tabId} in place`
-            : `moved ${tabId} ${ontoTab ? `into ${ontoTab}'s place` : "last"} (Herdr)`,
-          null,
         );
       }
       case "result": {

@@ -22,6 +22,7 @@ import { WorldLedger, type CliActor } from "./world-ledger";
 import { WorldCommands } from "./commands";
 import { createWorldColours } from "../service/world-colours";
 import { createCommandHistory } from "../service/world-command-history";
+import { createWorldOrder } from "../service/world-order";
 
 const resultOf = (reply: WorldCliResponse) =>
   (reply as { result?: unknown }).result;
@@ -128,7 +129,12 @@ function setup(
     now: () => 1_000,
   });
   const published = { board: 0, ledger: 0, asks: 0 };
-  const world = worldCommands(board, ledger, () => (published.board += 1));
+  const world = worldCommands(
+    board,
+    ledger,
+    () => (published.board += 1),
+    (options.hosts ?? []).find((each) => each.connection_id === "studio"),
+  );
   const cli = createWorldCli({
     appearance: world.appearance,
     board,
@@ -170,14 +176,16 @@ function setup(
 }
 
 /**
- * World's colour commands over the test's Board and ledger
+ * World's colour and order commands over the test's Board and ledger
  * (service/world-commands.ts composes the same parts), reading "studio"
- * as the snapshot fixture shows it.
+ * as the snapshot fixture shows it; an order runs on the host fake.
  */
 function worldCommands(
   board: BoardStore,
   ledger: WorldLedger,
   publishBoard: () => void,
+  /** The "studio" host the order runs on (default: the plain fake). */
+  studio: CliHost = host(),
 ) {
   const topology = (id: string, generation: number) =>
     id === "studio" && generation === 2
@@ -193,6 +201,25 @@ function worldCommands(
     publishBoard,
     agents: () => undefined,
   });
+  const tui = studio;
+  const order = createWorldOrder({
+    connectionManager: {
+      has: (connection: string) => connection === "studio",
+      readyRuntimeLease: (connection: string) =>
+        connection === "studio"
+          ? {
+              generation: 2,
+              runtime: {
+                tui: { call: (m: string, p: never) => tui.call(m, p) },
+              },
+              isCurrent: () => true,
+            }
+          : undefined,
+    } as never,
+    snapshots: { topology } as never,
+    board: () => board,
+    publishBoard,
+  });
   let id = 0;
   const history = createCommandHistory({
     ledger: () => ledger,
@@ -206,7 +233,9 @@ function worldCommands(
     rooms: (connection, generation) =>
       topology(connection, generation)?.rooms ?? null,
     own: (entity, field) => colours.own(entity, field),
-    send: (command) => colours.send(command),
+    ordered: (entity) => order.ordered(entity),
+    send: (command) =>
+      command.field === "order" ? order.send(command) : colours.send(command),
     acknowledged: () => 0,
     publish: () => {},
     record: history.record,
@@ -528,22 +557,47 @@ describe("Board and colour changes", () => {
 });
 
 describe("Herdr changes", () => {
-  test("a desk move needs --herdr, goes through tab.move and cannot be undone", async () => {
+  test("a desk move needs --herdr, goes through World's order command and cannot be undone", async () => {
     const { ledger, run } = setup();
     expect(
       await run("town desk move", { target: "tab:w1:t2", onto: "tab:w1:t1" }),
     ).toMatchObject({ ok: false, code: "refused" });
     expect(calls.some((call) => call.method === "tab.move")).toBe(false);
+    // Already there: nothing sent.
+    expect(
+      await run("town desk move", {
+        target: "tab:w1:t2",
+        last: true,
+        herdr: true,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(calls.some((call) => call.method === "tab.list")).toBe(false);
     await run("town desk move", {
       target: "tab:w1:t2",
       onto: "tab:w1:t1",
       herdr: true,
     });
-    expect(calls.find((call) => call.method === "tab.move")?.params).toEqual({
-      tab_id: "w1:t2",
-      insert_index: 0,
+    // World checks Herdr's order again, then moves the tab on its host.
+    expect(
+      calls
+        .filter((call) => call.method.startsWith("tab."))
+        .map(({ method, params }) => [method, params]),
+    ).toEqual([
+      ["tab.list", {}],
+      ["tab.move", { tab_id: "w1:t2", insert_index: 0 }],
+    ]);
+    // One World command, recorded under the caller.
+    const change = ledger.get().changes.at(-1)!;
+    expect(change).toMatchObject({
+      command: "room order",
+      actor: { pane_id: "w1:p1" },
+      world_command: {
+        entity: { kind: "room", connection_id: "studio", room_id: "w1" },
+        field: "order",
+        expected: JSON.stringify(["w1:t1", "w1:t2"]),
+        value: JSON.stringify(["w1:t2", "w1:t1"]),
+      },
     });
-    const change = ledger.get().changes[0]!;
     expect(change.undo).toBeNull();
     expect(await run("undo", { id: change.id })).toMatchObject({
       ok: false,

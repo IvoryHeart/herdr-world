@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { LazyWorktreeLifecycleDialog } from "./LazyWorktreeLifecycleDialog";
 import { pinThroughWorld } from "../world/worldCommands";
+import { reorderSpacesRoom } from "../world/herdrOrder";
 import { useWorldRoomPins } from "../world/worldPins";
 import {
   COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
@@ -505,7 +506,8 @@ export function WorkspaceTree({
     if (from < insertIndex ? insertIndex - 1 === from : insertIndex === from) {
       return;
     }
-    void store.moveWorkspace(draggedId, insertIndex);
+    // World moves it (an order World command); the list follows World.
+    void reorderSpacesRoom(s.activeConnectionId, draggedId, insertIndex);
   };
   const onAgentDragStart = (pane: Pane, e: React.DragEvent<HTMLDivElement>) => {
     clearWorkspaceDrag();
