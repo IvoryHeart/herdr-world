@@ -38,6 +38,9 @@ import {
   type WorldPins,
 } from "../../../shared/worldPins";
 import { tabCardKey } from "../../../shared/terminalColor";
+import { resolveWorldAppearance } from "../../../shared/worldAppearance";
+import type { ProfilesDocument } from "../agent/profile-store";
+import { appearanceInputs, boardAppearanceOf } from "./world-appearance";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 
@@ -62,6 +65,10 @@ export function composeWorldPublication(
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
     /** The open questions, World's own and its siblings' (`needs_you`). */
     asks?(): readonly NeedsYouAsk[];
+    /** The Board rows colours and looks resolve from (`savedBoardRows`). */
+    boardAppearance?(): ReturnType<typeof boardAppearanceOf>;
+    /** World's agent profiles and their assignments. */
+    agentProfiles?(): Pick<ProfilesDocument, "profiles" | "assignments">;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -92,6 +99,8 @@ export function composeWorldPublication(
   // Settings and commands are published with topology, under its revision.
   const profiles = deps.profiles;
   const asks = deps.asks;
+  const boardAppearance =
+    deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
   deps.snapshots.publishWith({
     values: async () => ({
       ui_settings: await uiSettings("bridge.ui_settings.get", {}),
@@ -125,6 +134,12 @@ export function composeWorldPublication(
           pins: publishedPins(connections, deps.deskPins(), anchors),
           connections,
         }).pins,
+        // Every colour and look, by the one resolver
+        // (shared/worldAppearance.ts).
+        appearance: resolveWorldAppearance(
+          appearanceInputs(boardAppearance(), deps.agentProfiles?.() ?? null),
+          connections,
+        ),
       };
     },
     ...(deps.agents

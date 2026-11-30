@@ -53,6 +53,12 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `saveDeskPinOrder`); Board's tab cards follow the published pin
   (`followWorldPins` in `BoardView.tsx`) and its old tab-card pins are pinned
   through World once
+- `shared/worldAppearance.ts` (one colour and look per agent and place:
+  `world-commands.ts` publishes it as `appearance`, republished when a Board save or
+  profile change alters it; `server/src/service/world-appearance.ts` reads the saved
+  Board rows and profiles; the browser replica keeps unchanged parts' objects;
+  Town, Board and Spaces look values up, Apartments lists each resident's
+  `shown_look`)
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves

@@ -1,36 +1,34 @@
 import { expect, test } from "bun:test";
 import { createTownLookResolver } from "./townAppearance";
-import { avatarLook } from "../../../../shared/appearance";
 import { STARTER_PROFILES } from "../../../../shared/agentProfile";
-import { townLookOf, type ProfilesDocument } from "../agentProfiles";
+import type { TerminalAppearance } from "../../../../shared/worldAppearance";
+import { townLookOf } from "../agentProfiles";
 import type { OfficeAgent } from "../herdrOfficeProjection";
-test("pane look is stable between frames and reset restores profile defaults", () => {
-  const profile = structuredClone(STARTER_PROFILES[0]!);
-  const document = {
-    version: 1,
-    revision: 1,
-    profiles: [profile],
-    assignments: [
-      {
-        connection_id: "alpha",
-        terminal_id: "terminal-1",
-        profile_id: profile.id,
-      },
-    ],
-  } as ProfilesDocument;
+import { townLookFor } from "./townSprites";
+
+test("Town draws the look World published, stable between frames, else the default for its key", () => {
+  const profile = STARTER_PROFILES[0]!;
   const agent = {
     currentTerminalRef: { connectionId: "alpha", nativeId: "terminal-1" },
-    appearance: { avatar: "builder" },
   } as OfficeAgent;
-  const resolve = createTownLookResolver(() => document),
-    chosen = resolve(agent, "agent-1");
-  expect(chosen).toEqual(townLookOf(avatarLook("builder")!));
-  expect(resolve(agent, "agent-1")).toBe(chosen);
-  agent.appearance = undefined;
-  expect(resolve(agent, "agent-1")).toEqual(townLookOf(profile.look));
-  const before = resolve(agent, "agent-1");
-  profile.look.shirt = "#123456";
-  document.revision += 1;
-  expect(resolve(agent, "agent-1")).not.toBe(before);
-  expect(resolve(agent, "agent-1").shirt).toBe("#123456");
+  let looks: Record<string, TerminalAppearance> = {
+    "alpha\u0000terminal-1": {
+      colour: null,
+      look: profile.look,
+      profile_id: profile.id,
+    },
+  };
+  const resolve = createTownLookResolver(() => looks),
+    shown = resolve(agent, "agent-1");
+  expect(shown).toEqual(townLookOf(profile.look));
+  expect(resolve(agent, "agent-1")).toBe(shown);
+  // A new publication with the same look keeps the drawn look.
+  looks = { "alpha\u0000terminal-1": { ...looks["alpha\u0000terminal-1"]! } };
+  expect(resolve(agent, "agent-1")).toBe(shown);
+  // World published none: the default for the agent's key.
+  looks = {
+    "alpha\u0000terminal-1": { colour: null, look: null, profile_id: null },
+  };
+  expect(resolve(agent, "agent-1")).toEqual(townLookFor("agent-1"));
+  expect(resolve(undefined, "agent-2")).toEqual(townLookFor("agent-2"));
 });

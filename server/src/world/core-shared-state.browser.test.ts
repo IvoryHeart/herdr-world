@@ -22,7 +22,7 @@ import { BoardStore } from "./board-store";
 import { WorldLedger } from "./world-ledger";
 import { createGuiSettingsStore } from "../config/gui-settings";
 import { composeWorldPublication } from "../service/world-commands";
-import { savedDeskPins } from "../service/world-pins";
+import { savedBoardRows } from "../service/world-appearance";
 import {
   BROWSER_STARTUP_TIMEOUT_MS,
   stopChrome,
@@ -77,7 +77,7 @@ async function coreWorld(root: string) {
   );
   invalidate = (id) => snapshots.invalidate(id);
   const board = new BoardStore(join(root, "board.json"));
-  const deskPins = savedDeskPins(() => board);
+  const deskPins = savedBoardRows(() => board);
   let now = 1_000;
   const ledger = new WorldLedger(join(root, "ledger.json"), {
     persist: false,

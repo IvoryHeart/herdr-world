@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   applyAppearance,
+  appearanceColors,
   appearanceFor,
   appearanceKey,
 } from "../../../shared/appearance";
@@ -10,12 +11,22 @@ import {
   type BoardDocument,
 } from "./board/boardDocument";
 import { fixtureHost, fixtureWorld } from "./board/boardFixture";
-import { worldWithAppearance, visibleAppearanceColors } from "./appearance";
+import { runtimeAppearanceTargets, worldWithAppearance } from "./appearance";
 import { projectBoard } from "./board/boardModel";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { townDeskColors } from "./town/townModel";
 import { resolveTerminalByKeys } from "./terminalColor";
 import type { BridgeControlMsg } from "../api";
+import type { WorldRuntimeConnection } from "./runtimeStore";
+
+/** The colours still bound to their occupants, as World publishes them. */
+const visibleAppearanceColors = (
+  document: BoardDocument | null,
+  connections: readonly WorldRuntimeConnection[],
+) =>
+  document?.appearance
+    ? appearanceColors(document, runtimeAppearanceTargets(connections))
+    : (document?.layout.colors ?? {});
 const empty = (): BoardDocument => ({
   version: 1,
   revision: 0,

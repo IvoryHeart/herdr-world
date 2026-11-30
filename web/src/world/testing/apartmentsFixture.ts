@@ -6,6 +6,7 @@ import type {
   ApartmentState,
 } from "../../../../shared/apartments";
 import { EMPTY_APARTMENTS } from "../../../../shared/apartments";
+import { residentShownLook } from "../../../../shared/worldAppearance";
 import type { ApartmentsClient } from "../apartments/apartmentsStore";
 
 /** Synthetic Apartments residents and an in-memory client, for tests. */
@@ -195,7 +196,16 @@ export function fixtureApartmentsClient(
   };
   return {
     async call(method, params = {}) {
-      if (method === "world.apartments.list") return state;
+      // As World lists them: each with the look it resolved, here with no
+      // profiles loaded (residentShownLook, shared/worldAppearance.ts).
+      if (method === "world.apartments.list")
+        return {
+          ...state,
+          residents: state.residents.map((resident) => ({
+            ...resident,
+            shown_look: residentShownLook(resident, []),
+          })),
+        };
       if (method === "world.apartments.evict") {
         const ids = new Set(params.ids as string[]);
         state = {

@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
-import { joinGroup, relationsOf } from "../../../shared/relations";
+import {
+  joinGroup,
+  relationsOf,
+  withInheritedColors,
+} from "../../../shared/relations";
 import { resolveTerminalColor } from "../../../shared/terminalColor";
 import {
   anyRelation,
   terminalsAreGrouped,
   relationObservations,
   relationsDeriver,
-  runtimeRelationInputs,
   terminalPlaces,
-  withInheritedColors,
 } from "./relations";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 
@@ -118,15 +120,20 @@ test("a cached host is observed but not current", () => {
   expect(observation?.panes[1]?.tokens).toEqual({ spawned_by: "w1:p1" });
 });
 
+const inputsOf = (connections: WorldRuntimeConnection[]) => ({
+  observations: relationObservations(connections),
+  places: terminalPlaces(connections),
+});
+
 test("the derived relations keep their identity until something relevant changes", () => {
   const derive = relationsDeriver();
   const doc = { spawns: [], groups: [] };
-  const first = derive(doc, runtimeRelationInputs([connection()]));
+  const first = derive(doc, inputsOf([connection()]));
   // A new snapshot with the same relations and places.
-  expect(derive({ ...doc }, runtimeRelationInputs([connection()]))).toBe(first);
+  expect(derive({ ...doc }, inputsOf([connection()]))).toBe(first);
   const moved = connection();
   moved.snapshot!.panes[1]!.tab_id = "w1:t9";
-  expect(derive(doc, runtimeRelationInputs([moved]))).not.toBe(first);
+  expect(derive(doc, inputsOf([moved]))).not.toBe(first);
 });
 
 test("Pod-only state neither scans terminal topology nor enables the magnetic Ungroup action", () => {

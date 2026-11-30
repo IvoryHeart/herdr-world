@@ -432,9 +432,8 @@ output run alongside. Dev-only counters in the production modules
 release builds) supply the World counts; construction is counted in units, not
 in its time-bounded slices. `world.sync-build` counts a `buildWorldObject` that
 render had to build because preparation had not (preparation builds the
-focused host's variant, so a refresh needs none), and `colors.derive` counts
-terminal-colour derivations (once per colour hook per changed input, never per
-render). Unit tests read the same counters through
+focused host's variant, so a refresh needs none). Terminal colours are World's
+published ones, so the browser derives none. Unit tests read the same counters through
 [testing/countedWorldWork.ts](testing/countedWorldWork.ts). A change that does
 more work per event fails there.
 Raise a ceiling only in a reviewed change that explains the new work.

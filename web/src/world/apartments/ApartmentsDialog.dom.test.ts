@@ -180,8 +180,9 @@ if (process.env.APARTMENTS_DOM !== "1") {
         title: avatar.title,
       };
     });
-    // No profiles are loaded here: a resident whose look was not kept gets
-    // World's default (residentLook.test.ts covers profile and harness).
+    // World listed them with no profiles loaded: a resident whose look was
+    // not kept gets World's default (server/src/service/apartments-service.test.ts
+    // covers profile and harness).
     expect(avatars).toEqual([
       {
         name: "ada",

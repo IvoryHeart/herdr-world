@@ -41,6 +41,10 @@ import {
 } from "./runtimeDecode";
 import type { WorldNeedsYou } from "./worldNeedsYou";
 import type { WorldPins } from "../../../shared/worldPins";
+import {
+  keepAppearance,
+  type WorldAppearance,
+} from "../../../shared/worldAppearance";
 
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
@@ -141,6 +145,11 @@ export type WorldRuntimeState = {
    * (shared/worldPins.ts, worldReplica.ts).
    */
   pins?: WorldPins;
+  /**
+   * Every colour and agent look as World resolved them under this revision
+   * (shared/worldAppearance.ts); views look them up, never resolve them.
+   */
+  appearance?: WorldAppearance;
   error: string | null;
 };
 
@@ -710,6 +719,10 @@ export class WorldRuntimeStore {
       parsed = { ...parsed, hostGrouping: this.state.hostGrouping };
     if (JSON.stringify(parsed.needsYou) === JSON.stringify(this.state.needsYou))
       parsed = { ...parsed, needsYou: this.state.needsYou };
+    parsed = {
+      ...parsed,
+      appearance: keepAppearance(this.state.appearance, parsed.appearance),
+    };
     // Nothing shown changed: views are not asked to render again, but the
     // replica still records the revision it now holds.
     if (
@@ -722,6 +735,7 @@ export class WorldRuntimeStore {
       parsed.hostGrouping === this.state.hostGrouping &&
       parsed.needsYou === this.state.needsYou &&
       parsed.pins === this.state.pins &&
+      parsed.appearance === this.state.appearance &&
       JSON.stringify(parsed.commands) === JSON.stringify(this.state.commands)
     ) {
       if (

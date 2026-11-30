@@ -113,10 +113,19 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
 
 ## 8. One record in every view
 
-- [ ] 8.1 One shared colour and look resolver over agent and place records (own,
+- [x] 8.1 One shared colour and look resolver over agent and place records (own,
   tab place, inherited, room, room default; a chosen colour beats inheritance), used
   by the service, Town (replacing `townAppearance`'s own derivation), Board,
   Spaces and Apartments.
+  Delivered: `shared/worldAppearance.ts` resolves once per publication on the
+  service and `world.snapshot` carries it as `appearance` (each chosen and
+  inherited colour by key, and each terminal's colour, look and profile). It
+  reads the rows that still own each value (the Board's colours, avatars and
+  spawn claims, and World's profile assignment, else the pane's World tokens);
+  the records hold copies (7.2, 7.3) and become the owner with 8.2. Town's
+  looks, Board's and Spaces' colours read the published values; Apartments
+  records the same resolution on move-in and lists each resident's shown look
+  (`residentLook.ts` deleted).
 - [ ] 8.2 Agent operations `agent.set` and `agent.place`; the colour, look and
   status pickers in every view, `herdr-world colour` and `board card colour`
   write through them. Rename writes the record, then the runtime's name, and an

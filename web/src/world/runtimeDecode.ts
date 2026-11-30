@@ -3,6 +3,7 @@ import type { ConnectionLifecycleState } from "../api";
 import type { Pane, Tab, Workspace } from "../types";
 import { parseHostGrouping } from "../../../shared/hostGrouping";
 import { parseWorldPins } from "../../../shared/worldPins";
+import { parseWorldAppearance } from "../../../shared/worldAppearance";
 import { parseWorldNeedsYou } from "./worldNeedsYou";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
@@ -243,6 +244,7 @@ export function parseWorldSnapshotResult(
   const hostGrouping = parseHostGrouping(item.host_grouping);
   const needsYou = parseWorldNeedsYou(item.needs_you);
   const pins = parseWorldPins(item.pins);
+  const appearance = parseWorldAppearance(item.appearance);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -262,6 +264,7 @@ export function parseWorldSnapshotResult(
     ...(hostGrouping ? { hostGrouping } : {}),
     ...(needsYou ? { needsYou } : {}),
     ...(pins ? { pins } : {}),
+    ...(appearance ? { appearance } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }

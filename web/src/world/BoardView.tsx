@@ -1,7 +1,8 @@
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { visibleAppearanceColors, saveAppearance } from "./appearance";
+import { saveAppearance } from "./appearance";
+import { useTerminalColors } from "./useTerminalColors";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { useWorldAsks } from "./worldAsks";
 import { agentStateWord } from "./agentMarks";
@@ -198,7 +199,6 @@ import {
   terminalsAreGrouped,
   ungroupTerminals,
   useRelations,
-  withInheritedColors,
 } from "./relations";
 
 /**
@@ -355,7 +355,6 @@ function startLabel(kind: string) {
 }
 /** Until the host answers, the kinds every Herdr World release has offered. */
 const FALLBACK_KINDS = ["claude", "codex"];
-const NO_CARD_COLORS: Readonly<Record<string, CardColor>> = {};
 async function checkAnchorThroughService(host: BoardHost, anchor: BoardAnchor) {
   return (await bridge
     .connection(host.connectionId, host.generation)
@@ -3470,26 +3469,15 @@ export default function BoardView({
   });
 
   /**
-   * Colours the user chose. A tab is a terminal and always has its terminal
-   * colour (terminalColor.ts): its own, its workspace's, or the default.
+   * The colours World published (useTerminalColors): the chosen ones still
+   * shown, and each spawned tab's inherited one. A tab is a terminal and
+   * always has its terminal colour (terminalColor.ts): its own, its parent's,
+   * its workspace's, or the default.
    */
-  const cardColors = useMemo(
-    () =>
-      saved
-        ? visibleAppearanceColors(
-            saved,
-            world.hosts.map((host) => host.connection),
-          )
-        : NO_CARD_COLORS,
-    [saved, world.hosts],
-  );
-  const shownColors = useMemo(
-    () => withInheritedColors(cardColors, related.relations, related.places),
-    [cardColors, related],
-  );
+  const cardColors: Readonly<Record<string, CardColor>> = useTerminalColors();
   // The one rule Town and Spaces use too (shared/terminalColor.ts).
   const tabColor = (tab: BoardTab) =>
-    resolveTerminalByKeys(shownColors, tab.key, tab.workspaceKey).color;
+    resolveTerminalByKeys(cardColors, tab.key, tab.workspaceKey).color;
   /** The workspace or tab whose colour the bar changes. */
   const colorKey =
     [...selectedKeys].find((key) => model.tabByKey.has(key)) ??

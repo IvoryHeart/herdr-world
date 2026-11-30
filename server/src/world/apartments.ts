@@ -11,6 +11,8 @@ import {
   apartmentUsageAgentIds,
 } from "../../../shared/apartments";
 import type { BinEntry } from "../../../shared/bin";
+import type { AgentProfile } from "../../../shared/agentProfile";
+import { residentShownLook } from "../../../shared/worldAppearance";
 import { readTerminalSettings } from "../agent/terminal-tokens";
 import { analyticsAgentId } from "../usage/activity";
 import type { ApartmentMoveIn, ApartmentsPort } from "../storage/apartments";
@@ -190,6 +192,11 @@ export class WorldApartments {
     private readonly deps: {
       port: ApartmentsPort | undefined;
       now(): number;
+      /**
+       * The profiles a resident's look falls back to when its own was not
+       * kept (residentShownLook, shared/worldAppearance.ts).
+       */
+      profiles?(): readonly AgentProfile[];
       /** The host's label and runtime, as Town shows it. */
       host(connectionId: string): {
         label: string;
@@ -238,12 +245,18 @@ export class WorldApartments {
   /** Residents not running now: one whose session runs again is hidden. */
   list(): ApartmentState {
     const live = this.liveSessions();
+    const profiles = this.deps.profiles?.() ?? [];
     return {
       revision: this.revision,
-      residents: (this.deps.port?.list() ?? []).filter((resident) => {
-        const key = apartmentSessionKey(resident);
-        return !key || !live.has(key);
-      }),
+      residents: (this.deps.port?.list() ?? [])
+        .filter((resident) => {
+          const key = apartmentSessionKey(resident);
+          return !key || !live.has(key);
+        })
+        .map((resident) => ({
+          ...resident,
+          shown_look: residentShownLook(resident, profiles),
+        })),
       capacity: APARTMENT_CAPACITY,
     };
   }

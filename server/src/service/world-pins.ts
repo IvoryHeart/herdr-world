@@ -27,11 +27,7 @@ import {
 } from "../world/commands";
 import type { AdmittedRead } from "../world/snapshot";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
-import {
-  anchoredKey,
-  coreTabPinned,
-  type SavedPins,
-} from "../../../shared/worldPins";
+import { anchoredKey, coreTabPinned } from "../../../shared/worldPins";
 
 type Row = Record<string, unknown>;
 type PinEntity = Exclude<WorldCommandEntity, { kind: "agent" }>;
@@ -158,25 +154,4 @@ export function createWorldPins(deps: {
   }
 
   return { pinned, observedPin, send };
-}
-
-/**
- * World's saved pins for each publication without reading the whole Board
- * document every time: `refresh` after a Board commit reports whether they
- * changed, so World republishes only then.
- */
-export function savedDeskPins(board: () => { get(): BoardDocument }) {
-  let current: { pins: SavedPins; fingerprint: string } | null = null;
-  const load = () => {
-    const pins = board().get().layout.desk_pins;
-    return { pins, fingerprint: JSON.stringify(pins) };
-  };
-  return {
-    saved: () => (current ??= load()).pins,
-    refresh() {
-      const before = current?.fingerprint;
-      current = load();
-      return current.fingerprint !== before;
-    },
-  };
 }

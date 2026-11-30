@@ -9,6 +9,7 @@ import {
   type AppearanceTarget,
   type AppearanceFields,
 } from "../../../shared/appearance";
+import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import { bridge } from "../api";
 import { sharedAsksStore, type WorldAsk } from "./worldAsks";
 import { fixturePullRequest as detailedPr } from "./testing/pullRequestFixture";
@@ -317,8 +318,48 @@ const servicePins: { tabs: Record<string, { rank: null }>; rooms: string[] } = {
   rooms: [],
 };
 let serviceRevision = 1;
-/** Only the pin scenario reads World's publication; the rest stay as they were. */
+/**
+ * Only the colour and pin scenarios read World's publication; the rest stay
+ * as they were.
+ */
 let publishingWorld = false;
+/** The colours World resolves from the saved Board, as it publishes them. */
+const publishedAppearance = () =>
+  resolveWorldAppearance(
+    { board: saved, profileOf: () => null },
+    world.hosts.map((host) => ({
+      connection_id: host.nativeId,
+      state: "ready",
+      generation: 1,
+      snapshot_generation: 1,
+      snapshot: {
+        workspaces: host.spaces.map((space) => ({
+          workspace_id: space.nativeId,
+        })),
+        tabs: host.spaces.flatMap((space) =>
+          space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
+        ),
+        panes: host.spaces.flatMap((space) =>
+          space.children.map((leaf) => ({ ...leaf.pane })),
+        ),
+      },
+    })),
+  );
+/** The Board changed: World republishes, as the service does on a save. */
+const boardSaved = async () => {
+  if (!publishingWorld) return;
+  serviceRevision++;
+  await withTestClock(clock, worldRuntimeStore.refresh());
+};
+/** From here on the Board reads World's publication. */
+const publishWorld = async () => {
+  publishingWorld = true;
+  await boardSaved();
+  check(
+    worldRuntimeStore.get().status === "ready",
+    `World's fixture publication is read: ${worldRuntimeStore.get().error}`,
+  );
+};
 const ZERO = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 /** The fixture hosts as World publishes them: rooms and tabs, no panes. */
 const publishedWorld = () => ({
@@ -358,6 +399,7 @@ const publishedWorld = () => ({
     },
   })),
   pins: structuredClone(servicePins),
+  appearance: publishedAppearance(),
 });
 const pinCommand = (params: Record<string, unknown>) => {
   const entity = params.entity as {
@@ -476,6 +518,7 @@ function apply(ops: BoardOp[]) {
   }
   next.revision = saved.revision + 1;
   saved = next;
+  void boardSaved();
   return { document: structuredClone(saved) };
 }
 /** How many of the next board writes the fake service rejects. */
@@ -500,6 +543,7 @@ function applyRequest(
     params?.fields as AppearanceFields,
   );
   saved = { ...next, revision: next.revision + 1 };
+  void boardSaved();
   return { document: structuredClone(saved) };
 }
 const newStore = () =>
@@ -829,6 +873,7 @@ async function fresh() {
   // failed after keeping one must not show it to the next.
   __boardDraftsTesting.clear();
   saved = emptyDocument();
+  await boardSaved();
   failingWrites = 0;
   holdNextWrite = null;
   replacedBy = null;
@@ -2324,6 +2369,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
   [
     "a host's colour tints its zone and is saved under the host",
     async () => {
+      await publishWorld();
       const label = host.querySelector<HTMLElement>(
         ".board-zone-label[data-host]",
       )!;
@@ -2367,6 +2413,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
   [
     "colours",
     async () => {
+      await publishWorld();
       // Colours: the user picks a tab or workspace colour; status keeps its own.
       {
         const tabKey = "studio:w1:t2";
@@ -2473,12 +2520,6 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         );
         // Pin: the tab's one pin, through World; the card stays where it is
         // through Tidy, with a badge.
-        publishingWorld = true;
-        await withTestClock(clock, worldRuntimeStore.refresh());
-        check(
-          worldRuntimeStore.get().status === "ready",
-          `World's fixture publication is read: ${worldRuntimeStore.get().error}`,
-        );
         const pinButton = () =>
           host.querySelector<HTMLButtonElement>(
             '[aria-label="Colour of review"] .board-pin-toggle',

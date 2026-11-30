@@ -2,7 +2,6 @@ import { presentWorldRooms } from "./worldPresentation";
 import { useEffect, useRef } from "react";
 import {
   appearanceFor,
-  appearanceColors,
   type AppearanceTarget,
   type AppearanceFields,
 } from "../../../shared/appearance";
@@ -82,14 +81,6 @@ export function runtimeAppearanceTargets(
       ];
     });
   });
-}
-export function visibleAppearanceColors(
-  document: BoardDocument | null,
-  connections: readonly WorldRuntimeConnection[],
-) {
-  return document?.appearance
-    ? appearanceColors(document, runtimeAppearanceTargets(connections))
-    : (document?.layout.colors ?? {});
 }
 export function leafAppearance(
   document: Pick<BoardDocument, "appearance"> | null,

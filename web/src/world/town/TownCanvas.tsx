@@ -50,6 +50,7 @@ import {
 } from "./TownCenterMenu";
 import { withBuildingsAction } from "./townCenterBuildings";
 import { TownScene } from "./scene/townScene";
+import { useRedrawOnPublishedLooks } from "./townAppearance";
 import { holdTownReflowOnInput } from "./townSceneInput";
 import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 import { TownSceneDiff } from "./scene/townSceneDiff";
@@ -95,8 +96,7 @@ import "./townTeams.css";
 import { TownEdgeOverlay, TownPulseRing } from "./TownEdgeLayer";
 import { useTownEdgeNav, type TownNeedsYouOrder } from "./useTownEdgeNav";
 import { TownLensBoard, TownLensLayer, useTownLenses } from "./TownLenses";
-import { setTownRealWeather } from "./townWeather";
-import { unavailableWeather } from "../../../../shared/weather";
+import { useTownRealWeather } from "./townWeather";
 import type { OfficeAgent } from "../officeProjectionTypes";
 
 export type { PlaceColorChoice, TownRoomActions } from "./townRoomActions";
@@ -242,11 +242,7 @@ export function TownCanvas({
   );
   const captureHolding = useRef(false);
   const sources = useWorldSources();
-  // Town's sky reads the real weather from here (townWeather.ts).
-  useEffect(
-    () => setTownRealWeather(sources.weather ?? unavailableWeather("disabled")),
-    [sources.weather],
-  );
+  useTownRealWeather(sources.weather);
   // The town's shape follows its container, measured on every resize, and
   // the Rooms per row setting.
   const [shape, fitShape] = useTownShape();
@@ -258,6 +254,7 @@ export function TownCanvas({
     () => new TownScene(townBrowserClock, () => wakeReflow((n) => n + 1)),
   );
   useEffect(() => () => scene.dispose(), [scene]);
+  useRedrawOnPublishedLooks(() => rendererRef.current?.invalidate("look"));
   // A join request derives the scene again, to seat the desk.
   useSyncExternalStore(
     joinSeats.subscribe,

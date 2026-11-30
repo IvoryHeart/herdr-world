@@ -5,6 +5,7 @@ import type { WorldHost } from "../../../shared/hosts";
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 import type { WorldNeedsYou } from "../../../shared/needsYou";
 import type { WorldPins } from "../../../shared/worldPins";
+import type { WorldAppearance } from "../../../shared/worldAppearance";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -113,6 +114,8 @@ export type WorldSnapshotResult = {
   needs_you?: WorldNeedsYou;
   /** Each pinned tab and room under this revision (shared/worldPins.ts). */
   pins?: WorldPins;
+  /** Each colour and agent look under this revision (shared/worldAppearance.ts). */
+  appearance?: WorldAppearance;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

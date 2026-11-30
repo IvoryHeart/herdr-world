@@ -45,7 +45,6 @@ import {
   setTerminalColor,
   usePlaceColorChoices,
   useTerminalColors,
-  useWorldColorSource,
 } from "./useTerminalColors";
 import { useRelations } from "./relations";
 import {
@@ -407,11 +406,7 @@ export default function TownView({
     [office, calls, townSummary.summary.asks],
   );
   const whereOfAgent = (key: string) => townLocation(agentByKey.get(key));
-  // Colours and team walls read the same World, so they agree on each relation.
-  const terminalColors = useTerminalColors(
-    undefined,
-    useWorldColorSource(world),
-  );
+  const terminalColors = useTerminalColors();
   const relations = useRelations(world);
   const placeChoices = usePlaceColorChoices();
   /** A room's or building's colour for the shared picker (see placeColor). */

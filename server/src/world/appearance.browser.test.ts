@@ -8,7 +8,7 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BoardStore } from "./board-store";
-import { savedDeskPins } from "../service/world-pins";
+import { savedBoardRows } from "../service/world-appearance";
 import { handleAppearanceRpc } from "../features/appearance/rpc";
 import { createGuiSettingsStore } from "../config/gui-settings";
 import { composeWorldPublication } from "../service/world-commands";
@@ -149,7 +149,7 @@ test.skipIf(!chrome)(
       persist: false,
       now: () => now,
     });
-    const deskPins = savedDeskPins(() => board);
+    const deskPins = savedBoardRows(() => board);
     const world = composeWorldPublication({
       now: () => (now += 1),
       connectionManager,

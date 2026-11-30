@@ -6,7 +6,7 @@ import {
   publishedPins,
   type PinsConnection,
 } from "../../../shared/worldPins";
-import { createWorldPins, savedDeskPins } from "./world-pins";
+import { createWorldPins } from "./world-pins";
 
 // Synthetic hosts, rooms and terminals only.
 type Row = Record<string, unknown>;
@@ -377,17 +377,4 @@ describe("a pin through World", () => {
     ).toBeUndefined();
     expect(h.patches).toEqual([]);
   });
-});
-
-test("World republishes only when its saved pins change", async () => {
-  let document = { layout: { desk_pins: {} as Record<string, unknown> } };
-  const saved = savedDeskPins(() => ({ get: () => document as never }));
-  expect(saved.saved()).toEqual({});
-  expect(saved.refresh()).toBe(false);
-  document = { layout: { desk_pins: { "tui:t1": { cell: null } } } };
-  expect(saved.refresh()).toBe(true);
-  expect(saved.saved() as Record<string, unknown>).toEqual({
-    "tui:t1": { cell: null },
-  });
-  expect(saved.refresh()).toBe(false);
 });

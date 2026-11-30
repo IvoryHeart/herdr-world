@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   relationsOf,
   terminalKey,
-  withInheritedColors,
   type Relation,
   type RelationObservation,
   type RelationsDocument,
@@ -24,7 +23,7 @@ import type { WorldObject } from "./worldObject";
  * where each terminal is now, so the views can draw them together.
  */
 
-export const NO_RELATIONS: RelationsDocument = { spawns: [], groups: [] };
+const NO_RELATIONS: RelationsDocument = { spawns: [], groups: [] };
 
 /** A live snapshot of the connection's current runtime, as the service reads it. */
 function currentConnection(connection: WorldRuntimeConnection) {
@@ -84,28 +83,16 @@ export function terminalPlaces(
   return places;
 }
 
-export { withInheritedColors };
-
 type Derived = {
   relations: Relation[];
   places: Map<string, TerminalPlace>;
 };
 
 /** What relations are derived from: observations and every terminal's place. */
-export type RelationInputs = {
+type RelationInputs = {
   observations: readonly RelationObservation[];
   places: ReadonlyMap<string, TerminalPlace>;
 };
-
-/** From World's runtime connections (the app's colour seam). */
-export function runtimeRelationInputs(
-  connections: readonly WorldRuntimeConnection[],
-): RelationInputs {
-  return {
-    observations: relationObservations(connections),
-    places: terminalPlaces(connections),
-  };
-}
 
 /** From a World object, as a view shows it: its hosts and their panes. */
 export function worldRelationInputs(
@@ -145,6 +132,7 @@ export function worldRelationInputs(
 }
 
 /**
+ * @internal Exported for its unit test.
  * Relations and the places of related terminals. The result is replaced only
  * when a relation, its evidence or a related terminal's place changes, so a
  * snapshot or a note edit that changes neither re-renders nothing.
@@ -193,6 +181,7 @@ export function relationsDeriver() {
 }
 
 /**
+ * @internal Exported for its unit test.
  * Whether there is anything to derive: a saved claim or group with two
  * terminals still listed. A view draws a relation, and a child inherits a
  * colour, only between listed terminals. The service saves a claim for every

@@ -15,7 +15,11 @@ import { TERMINAL_COMPOSER_REQUEST_EVENT } from "../terminalComposerRequest";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Pane, Tab, Workspace } from "../../types";
-import type { WorldRuntimeConnection } from "../runtimeStore";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeConnection,
+} from "../runtimeStore";
+import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import type { WorldObject } from "../worldObject";
 import { publishedWorldObject } from "../testing/publishedNames";
 import TownView from "../TownView";
@@ -714,7 +718,41 @@ const binState = () =>
       next_measured: false,
     },
   };
+/**
+ * World's colours for the shown hosts and the saved Board, as the service
+ * publishes them in `world.snapshot`. This fixture has no service: it answers
+ * that read with the colours alone and republishes after each Board change.
+ */
+let appearanceRevision = 1;
+const publishedAppearance = () =>
+  resolveWorldAppearance(
+    { board: boardDocument, profileOf: () => null },
+    shownConnections.map((connection) => ({
+      connection_id: connection.connectionId,
+      state: connection.state,
+      generation: connection.generation,
+      snapshot_generation: connection.snapshotGeneration,
+      stale: connection.stale,
+      actionable: connection.actionable,
+      snapshot: connection.snapshot && {
+        workspaces: connection.snapshot.workspaces.map((row) => ({ ...row })),
+        tabs: connection.snapshot.tabs.map((row) => ({ ...row })),
+        panes: connection.snapshot.panes.map((row) => ({ ...row })),
+      },
+    })),
+  );
+const publishAppearance = () => {
+  appearanceRevision++;
+  return withTestClock(clock, worldRuntimeStore.refresh());
+};
 worldBridge.call = async (method, params) => {
+  if (method === "world.snapshot")
+    return {
+      revision: appearanceRevision,
+      observed_at: 1,
+      connections: [],
+      appearance: publishedAppearance(),
+    };
   if (method === "world.core.move") {
     moves.push({ method, params: { ...params } });
     return {
@@ -820,6 +858,7 @@ worldBridge.call = async (method, params) => {
             : groups;
     }
     boardDocument = { ...boardDocument, revision: boardDocument.revision + 1 };
+    void publishAppearance();
     for (const listener of boardListeners)
       listener({
         type: "world_board_changed",
@@ -1191,6 +1230,9 @@ function worldFor(connections: WorldRuntimeConnection[]) {
   }
   shownConnections = connections;
   publishAsked();
+  // Chosen colours (`?colors=demo`, or picked earlier) show on these hosts.
+  if (Object.keys(boardDocument.layout.colors ?? {}).length)
+    void publishAppearance();
   return world;
 }
 

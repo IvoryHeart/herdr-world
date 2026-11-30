@@ -4,7 +4,7 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
-import { savedDeskPins } from "./world-pins";
+import { savedBoardRows } from "./world-appearance";
 import { composeAgentRecords, composeFocusedActivity } from "./world-agents";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
@@ -228,8 +228,6 @@ async function compose(
   const readyConnectionGenerations = new Map<string, number>();
   let worldSnapshots: ObservedSnapshots | null = null;
   let worldUsage: ComposedWorldUsage | null = null;
-  /** World republishes once its publication is composed (below). */
-  let republishAsks = () => {};
   let features: ReturnType<typeof composeFeatures> | undefined = undefined;
   const board = () => storage.board();
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
@@ -240,12 +238,12 @@ async function compose(
     "world-board",
   );
   /** World republishes once its publication is composed (below). */
-  let republishPins = () => {};
-  const deskPins = savedDeskPins(board);
-  // A Board commit that changes a pin republishes World (world-pins.ts).
+  let republishWorld = () => {};
+  const boardRows = savedBoardRows(board);
+  // A Board commit that changes a pin, colour or look republishes World.
   const publishBoardChanged = (revision: number) => {
     publishBoardRevision(revision);
-    if (deskPins.refresh()) republishPins();
+    if (boardRows.refresh()) republishWorld();
   };
   const { boardElements, bindBoardRecipients, remapLayout } = composeBoardData({
     board,
@@ -295,7 +293,7 @@ async function compose(
       broadcast(line, "world-ledger");
       // The open questions changed: World republishes who needs you.
       const notice = JSON.parse(line) as { control?: { asks?: unknown } };
-      if (notice.control?.asks === true) republishAsks();
+      if (notice.control?.asks === true) republishWorld();
     },
   });
   // The bin is made below; a core runtime seen before then holds nothing.
@@ -506,11 +504,12 @@ async function compose(
     agentStore: () => storage.agents,
     board,
     publishBoard: publishBoardChanged,
-    deskPins: deskPins.saved,
+    deskPins: boardRows.saved,
+    boardAppearance: boardRows.appearance,
+    agentProfiles: () => storage.profiles().get(),
   });
   worldTabPinned = publication.tabPinned;
-  republishAsks = publication.publishWorld;
-  republishPins = publication.publishWorld;
+  republishWorld = publication.publishWorld;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -777,7 +776,7 @@ async function compose(
     terminalSettings: () => appearance().terminalSettings(),
     publishBoardChanged,
     publishProfilesChanged: (revision) =>
-      appearance().publishProfilesChanged(revision),
+      void (appearance().publishProfilesChanged(revision), republishWorld()),
     publishWorldInvalidation,
     safeSend,
     snapshotAdmission,

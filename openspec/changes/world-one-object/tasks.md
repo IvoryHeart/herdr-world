@@ -197,9 +197,14 @@ Needs the agent records of `world-agent-identity` (tasks 3 and 6), place identit
 plus the core's durable ID), and the copies of tasks 7.2 and 7.3 onto agents and
 places.
 
-- [ ] 3.1 The shared colour and look resolver (`world-agent-identity` task 8.1) runs on
+- [x] 3.1 The shared colour and look resolver (`world-agent-identity` task 8.1) runs on
   the service. `world.snapshot` carries each agent's, place's and room's resolved
   colour and look.
+  Delivered: `appearance` in `world.snapshot`: each agent's colour, look and
+  profile by terminal, and each place's chosen and inherited colour by key; a
+  room or host without one shows its default by the shared rule
+  (`shared/terminalColor.ts`). The browser replica keeps unchanged parts'
+  objects. Cross-view test: fact 8.
 - [ ] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
   Delete Board's own resolution and colour target building
   (`web/src/world/BoardView.tsx`), Town's look rule

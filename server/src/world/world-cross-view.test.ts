@@ -19,7 +19,7 @@ import { readPlaces } from "../storage/place-store";
 import { Database } from "bun:sqlite";
 import { composeWorldPublication } from "../service/world-commands";
 import { BoardStore } from "./board-store";
-import { savedDeskPins } from "../service/world-pins";
+import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { createWorldCli } from "./world-cli";
@@ -39,6 +39,16 @@ import {
   groupBoardZones,
   projectBoard,
 } from "../../../web/src/world/board/boardModel";
+import {
+  resolveTerminalByKeys,
+  terminalColor,
+} from "../../../web/src/world/terminalColor";
+import { townDeskColors } from "../../../web/src/world/town/townModel";
+import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
+import { townLookOf } from "../../../web/src/world/agentProfiles";
+import { townLookFor } from "../../../web/src/world/town/townSprites";
+import { AVATAR_CHOICES } from "../../../shared/appearance";
+import { terminalKey } from "../../../shared/relations";
 import { otherHostSummaries } from "../../../web/src/world/deskOtherHostsModel";
 import { projectWorldOffice } from "../../../web/src/world/herdrOfficeProjection";
 import { navigatorHostGroups } from "../../../web/src/world/navigatorGroups";
@@ -68,7 +78,7 @@ import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
-// 5. status, 6. needs you, 7. pins. A host is a machine, always:
+// 5. status, 6. needs you, 7. pins, 8. colours and looks. A host is a machine, always:
 // every host list and count shows World's published machines; "Group
 // runtimes" changes only Town's buildings.
 //
@@ -397,12 +407,13 @@ function service(
   const settings = createGuiSettingsStore(join(root, "settings.json"));
   const notices: number[] = [];
   const board = new BoardStore(join(root, "board.json"));
-  const deskPins = savedDeskPins(() => board);
+  const deskPins = savedBoardRows(() => board);
   const world = composeWorldPublication({
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
     deskPins: deskPins.saved,
+    boardAppearance: deskPins.appearance,
     // Herdr connections take a rename on their own lease (tab.rename).
     connectionManager: {
       has: (id: string) => catalogue.some((each) => each.id === id),
@@ -445,6 +456,10 @@ function service(
     world,
     /** World's Board document (its own pins). */
     board,
+    /** The Board changed outside a command: World republishes (board.patch). */
+    boardChanged() {
+      if (deskPins.refresh()) world.publishWorld();
+    },
     /** Every runtime write World made, in order. */
     writes,
     /** Someone renames a tab in Herdr itself; Herdr's event invalidates. */
@@ -1831,4 +1846,103 @@ test("agent copies: an upgrade copies each agent's own Board values onto it, and
   } finally {
     db.close();
   }
+});
+
+// Fact 8. colours and looks (world-agent-identity 8.1, world-one-object
+// 3.1): World resolves each tab's colour (own, else inherited, else its
+// room's, else the default) and each agent's look once and publishes them
+// as `appearance`; Town, Board and Spaces look them up, none derives them.
+test("colours and looks: one published appearance shows alike in Town, Board and Spaces", async () => {
+  const world = service(twoMachines);
+  const replica = browser(world.reply);
+  world.board.patch([
+    { op: "card.color", key: cardKey("tui", "w1:t1"), color: "red" },
+    { op: "card.color", key: cardKey("core", "w1"), color: "blue" },
+    {
+      op: "appearance.set",
+      target: {
+        connection_id: "box",
+        kind: "pane",
+        native_id: "w1:p1",
+        witness: ["box-w1"],
+      },
+      fields: { avatar: "builder" },
+    },
+  ]);
+  world.boardChanged();
+  const reply = await world.reply();
+  await replica.refresh();
+  const state = replica.get();
+  // The replica holds the published object as it is.
+  expect(state.appearance).toEqual(reply.appearance!);
+  const colours = state.appearance!.colours;
+  const worldObject = buildWorldObject(state.connections);
+  const office = projectWorldOffice(worldObject, 0);
+  const shown = reply.appearance!.terminals;
+  const published = Object.fromEntries(
+    ["tui", "core", "box"].map((id) => [
+      `${id}/w1:t1`,
+      shown[terminalKey({ connection_id: id, terminal_id: `${id}-w1` })]!
+        .colour,
+    ]),
+  );
+  expect(published).toMatchObject({ "tui/w1:t1": "red", "core/w1:t1": "blue" });
+
+  const deskColours = townDeskColors(office, colours);
+  const town = Object.fromEntries(
+    office.rooms.flatMap((room) =>
+      room.desks.map((desk) => [
+        `${desk.tabRef.connectionId}/${desk.tabRef.nativeId}`,
+        deskColours.get(desk.key),
+      ]),
+    ),
+  );
+  const board = Object.fromEntries(
+    projectBoard(worldObject).tabs.map((tab) => [
+      `${tab.panes[0]!.leaf.connectionId}/${tab.nativeId}`,
+      resolveTerminalByKeys(colours, tab.key, tab.workspaceKey).color,
+    ]),
+  );
+  const spaces = Object.fromEntries(
+    state.connections.flatMap((connection) => {
+      const snapshot = connection.snapshot!;
+      const ids = new Set(
+        snapshot.workspaces.map((room) => String(room.workspace_id)),
+      );
+      return snapshot.tabs.map((tab) => [
+        `${connection.connectionId}/${String(tab.tab_id)}`,
+        terminalColor(colours, {
+          connectionId: connection.connectionId,
+          workspaceId: String(tab.workspace_id),
+          tabId: String(tab.tab_id),
+          workspaceIds: ids,
+        }),
+      ]);
+    }),
+  );
+  for (const [view, seen] of Object.entries({ town, board, spaces }))
+    expect([view, seen] as unknown[]).toEqual([view, published]);
+
+  // Town draws the look World published: the avatar on box, else the
+  // default for the agent's key.
+  const lookOf = createTownLookResolver(() => state.appearance!.terminals);
+  const agents = [
+    ...office.rooms.flatMap((room) => room.roomAgents),
+    ...office.receptions.flatMap((reception) => reception.waitingAgents),
+    ...office.barAgents,
+  ];
+  expect(agents).toHaveLength(3);
+  const looks = Object.fromEntries(
+    agents.map((agent) => [
+      agent.currentTerminalRef.connectionId,
+      lookOf(agent, agent.key),
+    ]),
+  );
+  const builder = AVATAR_CHOICES.find((choice) => choice.id === "builder")!;
+  expect(looks.box).toEqual(townLookOf(builder.look));
+  const tui = agents.find(
+    (agent) => agent.currentTerminalRef.connectionId === "tui",
+  )!;
+  expect(looks.tui).toEqual(townLookFor(tui.key));
+  expect(world.writes).toEqual([]);
 });
