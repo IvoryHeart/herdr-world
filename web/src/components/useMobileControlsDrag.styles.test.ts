@@ -37,6 +37,9 @@ test("built mobile controls translate only the outer pills or compact stack", as
   </body></html>`);
     try {
       const { document, getComputedStyle } = browser.window;
+      const app = document.querySelector<HTMLElement>(".app")!;
+      app.style.setProperty("--mobile-controls-drag-x", "37px");
+      app.style.setProperty("--mobile-controls-drag-y", "19px");
       const style = document.createElement("style");
       style.textContent = String(css.source);
       document.head.append(style);
@@ -51,10 +54,10 @@ test("built mobile controls translate only the outer pills or compact stack", as
       for (const pill of pills) {
         const translate = getComputedStyle(pill).getPropertyValue("translate");
         if (compact) expect(translate).toBe("none");
-        else expect(translate).toContain("--mobile-controls-drag-x");
+        else expect(translate).toBe("37px 19px");
       }
       const translate = getComputedStyle(stack).getPropertyValue("translate");
-      if (compact) expect(translate).toContain("--mobile-controls-drag-x");
+      if (compact) expect(translate).toBe("37px");
       else expect(translate).toBe("none");
     } finally {
       browser.window.close();

@@ -89,6 +89,15 @@ test("empty, malformed and raw HTML inputs are safe and deterministic", () => {
   expect(markdownToSpeech("&#65; &#x1f600; &amp;#65; &amp;lt;")).toBe(
     "A 😀 &#65; &lt;",
   );
+  expect(markdownToSpeech("&#x110000; &#99999999; &amp;#99999999;")).toBe(
+    "&#99999999;",
+  );
+  expect(markdownToSpeech("`&#99999999;` and \\&#99999999;")).toBe(
+    "&#99999999; and &#99999999;",
+  );
+  expect(markdownToSpeech("&#0; &#xD800; &#x10ffff;")).toBe(
+    "\uFFFD \uFFFD \u{10ffff}",
+  );
 });
 
 test("long responses remain intact and chunks prefer paragraph and sentence boundaries", () => {
