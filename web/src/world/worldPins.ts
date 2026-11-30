@@ -197,11 +197,44 @@ type PinTarget =
   | { kind: "tab"; connectionId: string; tabId: string }
   | { kind: "room"; connectionId: string; roomId: string };
 type Pin = (target: PinTarget, pinned: boolean) => Promise<string | null>;
-type PinStorage = Pick<Storage, "getItem" | "removeItem">;
+type PinStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 /**
- * Pin one connection's browser pins through World, then retire its browser
- * keys. A pin World refused stays in the browser for the next load.
+ * Whether a connection's published snapshot holds every room, tab and pane
+ * the host reported (its coverage counts), so an ID it lacks is gone rather
+ * than left out by World's bounded publication.
+ */
+export function publishesEverything(connection: WorldRuntimeConnection) {
+  const snapshot = connection.snapshot;
+  const coverage = snapshot?.coverage;
+  return Boolean(
+    snapshot &&
+      coverage &&
+      coverage.workspaces === snapshot.workspaces.length &&
+      coverage.tabs === snapshot.tabs.length &&
+      coverage.panes === snapshot.panes.length,
+  );
+}
+
+/**
+ * Keep the saved entries World could not see in a browser key, or remove
+ * the key once none is left or the snapshot shows they are gone.
+ */
+function retire(
+  storage: PinStorage,
+  key: string,
+  unseen: readonly string[],
+  complete: boolean,
+) {
+  if (complete || !unseen.length) storage.removeItem(key);
+  else storage.setItem(key, JSON.stringify(unseen));
+}
+
+/**
+ * Pin one connection's browser pins through World, then retire what it
+ * uploaded. A pin World refused stays in the browser for the next load, and
+ * so does a saved pin whose tab or room the bounded publication left out:
+ * it is dropped only when the snapshot publishes everything and lacks it.
  * @internal exported for tests
  */
 export async function uploadConnectionPins(
@@ -210,10 +243,14 @@ export async function uploadConnectionPins(
   storage: PinStorage,
 ) {
   const id = connection.connectionId;
-  const found = legacyPins(connection, worldPins(), {
-    tabs: storage.getItem(connectionStorageKey(id, LEGACY_TAB_PINS_KEY)),
-    rooms: storage.getItem(connectionStorageKey(id, LEGACY_ROOM_PINS_KEY)),
-  });
+  const tabsKey = connectionStorageKey(id, LEGACY_TAB_PINS_KEY);
+  const roomsKey = connectionStorageKey(id, LEGACY_ROOM_PINS_KEY);
+  const saved = {
+    tabs: storage.getItem(tabsKey),
+    rooms: storage.getItem(roomsKey),
+  };
+  if (saved.tabs === null && saved.rooms === null) return;
+  const found = legacyPins(connection, worldPins(), saved);
   const failures = await Promise.all([
     ...found.tabs.map((tabId) =>
       pin({ kind: "tab", connectionId: id, tabId }, true),
@@ -223,8 +260,25 @@ export async function uploadConnectionPins(
     ),
   ]);
   if (failures.some(Boolean)) return;
-  storage.removeItem(connectionStorageKey(id, LEGACY_TAB_PINS_KEY));
-  storage.removeItem(connectionStorageKey(id, LEGACY_ROOM_PINS_KEY));
+  const tabs = new Set(connection.snapshot?.tabs.map((tab) => tab.tab_id));
+  const rooms = new Set(
+    connection.snapshot?.workspaces.map((room) => workspacePreferenceKey(room)),
+  );
+  const complete = publishesEverything(connection);
+  if (saved.tabs !== null)
+    retire(
+      storage,
+      tabsKey,
+      strings(saved.tabs).filter((tabId) => !tabs.has(tabId)),
+      complete,
+    );
+  if (saved.rooms !== null)
+    retire(
+      storage,
+      roomsKey,
+      strings(saved.rooms).filter((room) => !rooms.has(room)),
+      complete,
+    );
 }
 
 /**

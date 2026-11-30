@@ -64,6 +64,7 @@ describe("pins this browser kept before World held them", () => {
       items,
       getItem: (key: string) => items.get(key) ?? null,
       removeItem: (key: string) => void items.delete(key),
+      setItem: (key: string, value: string) => void items.set(key, value),
     };
   };
   const tabsKey = connectionStorageKey("host-a", LEGACY_TAB_PINS_KEY);
@@ -128,6 +129,49 @@ describe("pins this browser kept before World held them", () => {
       refused,
     );
     expect(refused.items.has(tabsKey)).toBe(true);
+  });
+
+  test("a saved pin the bounded publication left out stays until World shows its tab or publishes everything", async () => {
+    restores.push(
+      spyOn(worldRuntimeStore, "get").mockImplementation(() =>
+        state({ tabs: {}, rooms: [] }),
+      ),
+    );
+    // t9 and room w9 are on the host but World published only part of it.
+    const bounded = {
+      ...connection,
+      snapshot: {
+        ...connection.snapshot,
+        coverage: { workspaces: 3, tabs: 3, panes: 0 },
+      },
+    } as unknown as WorldRuntimeConnection;
+    const saved = storage({
+      [tabsKey]: JSON.stringify(["t1", "t9"]),
+      [roomsKey]: JSON.stringify(["workspace:w9"]),
+    });
+    const sent: unknown[] = [];
+    const pin = async (target: unknown) => {
+      sent.push(target);
+      return null;
+    };
+    await uploadConnectionPins(bounded, pin, saved);
+    expect(sent).toEqual([
+      { kind: "tab", connectionId: "host-a", tabId: "t1" },
+    ]);
+    expect(saved.items.get(tabsKey)).toBe('["t9"]');
+    expect(saved.items.get(roomsKey)).toBe('["workspace:w9"]');
+
+    // Everything published and t9/w9 absent: they are gone, the keys retire.
+    const complete = {
+      ...connection,
+      snapshot: {
+        ...connection.snapshot,
+        coverage: { workspaces: 2, tabs: 2, panes: 0 },
+      },
+    } as unknown as WorldRuntimeConnection;
+    await uploadConnectionPins(complete, pin, saved);
+    expect(sent).toHaveLength(1);
+    expect(saved.items.size).toBe(0);
   });
 
   test("each live connection is uploaded once per page load", () => {

@@ -100,8 +100,16 @@ test("a browser's legacy order is uploaded once unless World keeps one, then rem
     removeItem: (name: string) => void saved.delete(name),
   };
   const live = new Set(["w1:p1", "w1:p2"]);
+  // Published in part: "gone" may be a pane World left out, so the order waits.
+  const waiting = world(["lab/p9"]);
+  await uploadConnectionAgentOrder("studio", live, false, storage);
+  expect(waiting.commands).toEqual([]);
+  expect(saved.get(key)).toBe('["w1:p2","gone","w1:p1"]');
+  restores.splice(0).forEach((each) => each.mockRestore());
+
+  // Published in full: "gone" is gone.
   const { commands } = world(["lab/p9"]);
-  await uploadConnectionAgentOrder("studio", live, storage);
+  await uploadConnectionAgentOrder("studio", live, true, storage);
   // Only panes the connection still has; the other connection's kept.
   expect(commands).toEqual([
     command(["lab/p9"], ["lab/p9", "studio/w1:p2", "studio/w1:p1"]),
@@ -112,7 +120,7 @@ test("a browser's legacy order is uploaded once unless World keeps one, then rem
   // World already keeps this connection's order: it wins, nothing is sent.
   saved.set(key, '["w1:p1","w1:p2"]');
   const kept = world(["studio/w1:p2"]);
-  await uploadConnectionAgentOrder("studio", live, storage);
+  await uploadConnectionAgentOrder("studio", live, false, storage);
   expect(kept.commands).toEqual([]);
   expect(saved.has(key)).toBe(false);
   restores.splice(0).forEach((each) => each.mockRestore());
@@ -120,7 +128,7 @@ test("a browser's legacy order is uploaded once unless World keeps one, then rem
   // An upload World did not store stays for the next load.
   saved.set(key, '["w1:p1"]');
   const refused = world(undefined, () => ({ state: "failed" }));
-  await uploadConnectionAgentOrder("studio", live, storage);
+  await uploadConnectionAgentOrder("studio", live, false, storage);
   expect(refused.commands).toHaveLength(1);
   expect(saved.get(key)).toBe('["w1:p1"]');
 });

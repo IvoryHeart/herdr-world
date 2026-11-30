@@ -24,6 +24,7 @@ import { connectionStorageKey } from "../connectionStorage";
 import { store } from "../store";
 import { worldRuntimeStore } from "./runtimeStore";
 import { newId } from "./worldCommands";
+import { publishesEverything } from "./worldPins";
 
 /** The order sent and not yet published, and the settings revision it follows. */
 let pending: { order: string[]; after: number | null } | null = null;
@@ -152,18 +153,23 @@ type OrderStorage = Pick<Storage, "getItem" | "removeItem">;
 /**
  * Upload one connection's browser order through World, unless World already
  * keeps an order for that connection, then remove the browser's copy. An
- * order World did not store stays for the next load.
+ * order World did not store stays for the next load, and so does an order
+ * naming a pane the bounded publication left out (`complete` false): its
+ * place in the order is unknown until World publishes every pane.
  * @internal exported for tests
  */
 export async function uploadConnectionAgentOrder(
   connectionId: string,
   paneIds: ReadonlySet<string>,
+  complete: boolean,
   storage: OrderStorage,
 ) {
   const key = connectionStorageKey(connectionId, AGENT_ORDER_STORAGE_KEY);
   const raw = storage.getItem(key);
   if (raw === null) return;
-  const saved = parseAgentOrder(raw).filter((pane) => paneIds.has(pane));
+  const all = parseAgentOrder(raw);
+  const saved = all.filter((pane) => paneIds.has(pane));
+  if (!complete && saved.length < all.length) return;
   const expected = shownOrder();
   if (saved.length && !agentOrderOf(expected, connectionId).length) {
     const order = withAgentOrder(expected, connectionId, saved);
@@ -197,7 +203,12 @@ export function uploadLegacyAgentOrder(
           connection.snapshot.panes.map((pane) => pane.pane_id),
         );
         queue = queue.then(() =>
-          uploadConnectionAgentOrder(connection.connectionId, panes, storage),
+          uploadConnectionAgentOrder(
+            connection.connectionId,
+            panes,
+            publishesEverything(connection),
+            storage,
+          ),
         );
       }
   };
