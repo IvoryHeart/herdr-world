@@ -292,7 +292,20 @@ function snapshot() {
                   ...(id === "beta" && resourceWorkspaceOpen
                     ? [resourceWorkspace]
                     : []),
+                  ...(observedPendingWorkspace
+                    ? [
+                        {
+                          ...workspace,
+                          workspace_id: "unobserved",
+                          focused: false,
+                        },
+                      ]
+                    : []),
                 ],
+                // World publishes each host's navigation and admitted layouts;
+                // Spaces reads them from here, not from the runtime.
+                navigation: { mode: coldHost ? "browser-local" : "shared" },
+                layouts: [layout],
                 tabs: fixtureTabs,
                 panes: dense && id === "beta" ? densePanes : fixturePanes,
                 // Beta's agent is the Town master, by its Herdr name.

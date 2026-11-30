@@ -392,7 +392,6 @@ export class Bridge {
         params,
         timeoutMs,
         legacyActiveLease,
-        options?.focusedObservation === true,
         options?.lane ?? "interactive",
       );
     };
@@ -405,7 +404,7 @@ export class Bridge {
           return send(method, params, timeoutMs, options);
         return this.backgroundLanes.run(
           connectionId,
-          `${transportEpoch}:${generation}:${serverRuntimeGeneration}:${options.focusedObservation === true}`,
+          `${transportEpoch}:${generation}:${serverRuntimeGeneration}`,
           method,
           params,
           () => send(method, params, timeoutMs, options),
@@ -1015,7 +1014,6 @@ export class Bridge {
     params: Record<string, unknown>,
     timeoutMs: number | null,
     legacyActiveLease = false,
-    focusedObservation = false,
     lane: RpcLane = "interactive",
   ): Promise<any> {
     const ws = this.ws;
@@ -1072,14 +1070,6 @@ export class Bridge {
             method,
             params,
             ...(lane === "background" ? { lane } : {}),
-            ...(focusedObservation &&
-            connectionId !== null &&
-            this._hello?.capabilities.world_shared_acquisition === true &&
-            ["workspace.list", "tab.list", "pane.list", "agent.list"].includes(
-              method,
-            )
-              ? { focused_observation: true }
-              : {}),
             ...(connectionId === null &&
             method === "world.snapshot" &&
             this._hello?.capabilities.world_snapshot_chunks === true
@@ -1122,7 +1112,6 @@ export class Bridge {
     params: Record<string, unknown>,
     timeoutMs: number | null,
     legacyActiveLease = false,
-    focusedObservation = false,
     lane: RpcLane = "interactive",
   ): Promise<any> {
     if (isBridgeGlobalMethod(method)) {
@@ -1138,7 +1127,6 @@ export class Bridge {
       params,
       timeoutMs,
       legacyActiveLease,
-      focusedObservation,
       lane,
     );
   }
@@ -1203,7 +1191,6 @@ export class Bridge {
         params,
         timeoutMs,
         true,
-        options?.focusedObservation === true,
         options?.lane ?? "interactive",
       );
     };

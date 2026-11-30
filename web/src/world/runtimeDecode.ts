@@ -1,7 +1,7 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
-import type { Pane, Tab, Workspace } from "../types";
+import type { Pane, PaneLayout, Tab, Workspace } from "../types";
 import { parseHostGrouping } from "../../../shared/hostGrouping";
 import { parseWorldPins } from "../../../shared/worldPins";
 import {
@@ -15,6 +15,7 @@ import { parseWorldNeedsYou } from "./worldNeedsYou";
 import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
+  WorldRuntimeNavigation,
   WorldRuntimeState,
   WorldRuntimeCoverage,
   WorldRuntimeStatusCounts,
@@ -160,6 +161,37 @@ function parseWatchAdmission(
   };
 }
 
+/** Navigation and split geometry World publishes for a Herdr TUI host. */
+function parseHostFacts(snapshot: Record<string, unknown>): {
+  navigation?: WorldRuntimeNavigation;
+  layouts?: PaneLayout[];
+} {
+  const navigation = record(snapshot.navigation);
+  const layouts = records<PaneLayout>(snapshot.layouts).filter(
+    (layout) =>
+      typeof layout.tab_id === "string" &&
+      typeof layout.workspace_id === "string" &&
+      Array.isArray(layout.panes) &&
+      Array.isArray(layout.splits) &&
+      !!record(layout.area),
+  );
+  return {
+    ...(navigation
+      ? {
+          navigation: {
+            mode:
+              navigation.mode === "browser-local" ? "browser-local" : "shared",
+            tabMoveSupported: navigation.tab_move_supported === true,
+            ...(navigation.endpoint_availability !== undefined
+              ? { endpointAvailability: navigation.endpoint_availability }
+              : {}),
+          },
+        }
+      : {}),
+    ...(layouts.length ? { layouts } : {}),
+  };
+}
+
 export function parseConnection(value: unknown): WorldRuntimeConnection | null {
   const item = record(value);
   if (
@@ -217,6 +249,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
           agents: records<Record<string, unknown>>(rawSnapshot.agents),
           coverage: coverage!,
           ...(watchAdmission ? { watchAdmission } : {}),
+          ...parseHostFacts(rawSnapshot),
         }
       : null,
   };

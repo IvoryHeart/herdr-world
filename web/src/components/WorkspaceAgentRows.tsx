@@ -12,7 +12,7 @@ import {
   useOperationalStore,
   useStoreSelector,
 } from "../store";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import type { Pane } from "../types";
 import { agentClass, basename, shortId } from "../utils";
 import {

@@ -446,26 +446,23 @@ This is a partial-response measurement, not a maximum payload size. Each fully
 observed host still has its existing 512-workspace, 2,048-tab and 4,096-pane/agent
 record caps, so payload size grows with actual topology across the 64-profile limit.
 
-The service also supports explicit focused interest through
-`world.focused.observe`: each socket replaces up to 64 connection/generation
-owners, and an empty declaration releases them. One observer per held runtime
-reads the enriched workspace, tab, pane and agent lists 5 seconds after the
-previous read settles. Only successful replies to list requests marked
-`focused_observation: true` record what that socket received. An observation
-sends `world_focused_changed` to holders whose received lists differ, excluding
-agent activity timestamps and pane scroll positions. Last release, socket close,
-service stop and runtime retirement fence pending results. Profile changes,
-connection state/generation changes and browser count changes publish
-`world_connections_changed` with a service-local revision.
+World reads every ready host once for all views and publishes it in
+`world.snapshot`: the four enriched lists, navigation facts and the geometry of
+split and active tabs. Pane scroll positions are not published, so terminal
+output never advances the revision. While at least one browser is connected,
+the host watch re-reads every ready host 5 seconds after the previous read
+settles and broadcasts `world_invalidated` only when the revision advanced;
+successful runtime writes broadcast their own. Browsers read no runtime lists
+and declare no interest. Profile changes, connection state/generation changes
+and browser count changes publish `world_connections_changed` with a
+service-local revision.
 
-Session-file activity is cached separately from live agent status for at most
-one observation period. Concurrent list readers share a pending activity read;
-the observer refreshes that reading and pushes a changed, session-qualified
-`world_agent_activity` map only to current holders. Last release discards the
-cache, and lease retirement or release during a read prevents publication.
-Browser connection partitions keep the maximum activity timestamp per pane,
-terminal, agent and session. A late list or layout reply cannot undo a push;
-status agreement gates only the native state sequence. Replaced sessions and
+Session-file activity is cached separately from live agent status for under
+5 seconds. World's host reads and the agent list share a pending activity read;
+a newer runtime generation discards the old generation's readings, and lease
+retirement during a read prevents publication. Browser connection partitions
+keep the maximum activity timestamp per pane, terminal, agent and session, so a
+late read cannot lower a newer one; status agreement gates only the native state sequence. Replaced sessions and
 runtime generations do not inherit unrelated identities' activity. Read-only
 maxima live outside runtime admission state, so restarting World and resetting
 its generation counters does not lower the same external agent session's recency.

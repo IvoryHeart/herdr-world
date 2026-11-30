@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import { withTestTimings } from "../../shared/testing/timings";
 import { bridge, UncertainRequestError, type ConnectionClient } from "./api";
 import {
@@ -14,6 +15,8 @@ import {
   connectionSnapshot,
   endpointCreationReason,
 } from "./store";
+
+afterAll(serveWorldFromRuntimeFakes());
 
 const previous = store.get();
 const originalConnection = bridge.connection;

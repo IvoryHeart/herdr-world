@@ -12,7 +12,11 @@ import { jsonDeepEqual } from "./sessions";
 import type { BridgeStatus, State } from "./types";
 import { parseCoreConnections } from "../coreConnections";
 import { scheduleRefresh } from "./refresh";
-import { sharedAcquisitionEnabled } from "./focusedInterest";
+
+/** The service publishes its host catalogue and pushes its changes. */
+export const sharedAcquisitionEnabled = () =>
+  state.status === "connected" &&
+  bridge.hello?.capabilities.world_shared_acquisition === true;
 
 async function readBridgeStatus(): Promise<boolean> {
   if (state.connectionPaused || state.status !== "connected") return false;

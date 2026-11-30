@@ -10,6 +10,10 @@ import {
 } from "./testing/simulatedWorld";
 import { storeReaches } from "./testing/storeSignals";
 import { hostFixture } from "./testing/syntheticHosts";
+import { servePublishedWorld } from "./testing/worldService";
+
+// Spaces shows the simulated service's published World.
+afterAll(servePublishedWorld());
 const clock = new ManualClock(),
   page = new SimulatedDocument();
 const world = new SimulatedWorld([hostFixture("alpha", 7)]);
@@ -48,16 +52,17 @@ test("a failed initial catalogue recovers through failure retries without a brow
     () => store.get().catalogueReady && store.get().panes.length > 0,
     "bootstrap catalogue admits and loads the owner",
   );
-  expect(world.declarations[world.declarations.length - 1]?.owners).toEqual([
-    { connection_id: "alpha", connection_generation: 7 },
-  ]);
+  // Spaces shows the host as World publishes it, under its runtime generation.
+  expect(store.get().serverRuntimeGeneration).toBe(7);
   const since = world.calls.length;
   await clock.advance(15000);
   expect(
     world
       .callsSince(since)
       .filter((call) =>
-        ["bridge.status", "workspace.list"].includes(call.method),
+        ["bridge.status", "world.snapshot", "workspace.list"].includes(
+          call.method,
+        ),
       ),
   ).toEqual([]);
 });

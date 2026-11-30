@@ -6,6 +6,7 @@ import type {
   WorldSnapshotCoverage,
   WorldConnectionSnapshot,
   WorldSnapshot,
+  WorldHostFacts,
 } from "./snapshot-types";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
@@ -231,5 +232,85 @@ export function topologyCoverage(
       workspace_id,
       ...counts,
     })),
+  };
+}
+
+/** A host's navigation, and the geometry of the tabs this snapshot publishes. */
+export function publishedHostFacts(
+  facts: WorldHostFacts | undefined,
+  tabs: readonly Record<string, unknown>[],
+): Pick<WorldSnapshot, "navigation" | "layouts"> {
+  const published = new Set(tabs.map((tab) => nativeId(tab.tab_id)));
+  const layouts = facts?.layouts?.filter((layout) => {
+    const tabId = nativeId(layout.tab_id);
+    return tabId !== null && published.has(tabId);
+  });
+  return {
+    ...(facts?.navigation ? { navigation: facts.navigation } : {}),
+    ...(layouts?.length ? { layouts } : {}),
+  };
+}
+
+/**
+ * Resolve the watchlist against a read: each watched terminal matches one
+ * pane in one room and tab, is missing, or is unresolved (ambiguous).
+ */
+export function matchWatchedPanes(
+  watched: readonly { terminal_id: unknown }[],
+  allWorkspaces: readonly Record<string, unknown>[],
+  allTabs: readonly Record<string, unknown>[],
+  allPanes: readonly Record<string, unknown>[],
+) {
+  const workspacesById = new Map<string, Record<string, unknown>[]>();
+  const tabsById = new Map<string, Record<string, unknown>[]>();
+  for (const workspace of allWorkspaces) {
+    const id = nativeId(workspace.workspace_id);
+    if (id)
+      workspacesById.set(id, [...(workspacesById.get(id) ?? []), workspace]);
+  }
+  for (const tab of allTabs) {
+    const id = nativeId(tab.tab_id);
+    if (id) tabsById.set(id, [...(tabsById.get(id) ?? []), tab]);
+  }
+  const matchedWatchedPanes = new Set<Record<string, unknown>>();
+  const watchedWorkspaceIds = new Set<string>();
+  const watchedTabIds = new Set<string>();
+  let missing = 0;
+  let unresolved = 0;
+  for (const watch of watched) {
+    const candidates = allPanes.filter(
+      (pane) => pane.terminal_id === watch.terminal_id,
+    );
+    if (candidates.length === 0) {
+      missing += 1;
+      continue;
+    }
+    const pane = candidates.length === 1 ? candidates[0] : null;
+    const workspaceId = pane && nativeId(pane.workspace_id);
+    const tabId = pane && nativeId(pane.tab_id);
+    const workspace = workspaceId ? workspacesById.get(workspaceId) : undefined;
+    const tab = tabId ? tabsById.get(tabId) : undefined;
+    if (
+      !pane ||
+      !nativeId(pane.pane_id) ||
+      !workspaceId ||
+      !tabId ||
+      workspace?.length !== 1 ||
+      tab?.length !== 1 ||
+      tab[0].workspace_id !== workspaceId
+    ) {
+      unresolved += 1;
+      continue;
+    }
+    matchedWatchedPanes.add(pane);
+    watchedWorkspaceIds.add(workspaceId);
+    watchedTabIds.add(tabId);
+  }
+  return {
+    matchedWatchedPanes,
+    watchedWorkspaceIds,
+    watchedTabIds,
+    missing,
+    unresolved,
   };
 }

@@ -1,13 +1,8 @@
 import {
-  applyGitStatusPush,
-  gitStatusPushesDuringRefresh,
-} from "./store/refresh";
-import { changedCoreHosts, refreshBridgeStatus } from "./store/catalogue";
-import {
-  holdFocusedOwner,
-  refreshHeldOwners,
+  changedCoreHosts,
+  refreshBridgeStatus,
   sharedAcquisitionEnabled,
-} from "./store/focusedInterest";
+} from "./store/catalogue";
 import {
   focusTaskNotification,
   notificationPaneMatches,
@@ -89,8 +84,11 @@ import {
   type HerdrEventMsg,
 } from "./api";
 import {
+  holdFocusedOwner,
+  refreshHeldOwners,
   scheduleRefresh,
   refreshNow,
+  refreshAfterCurrent,
   clearPendingFocusWorkspace,
   settlePendingFocusWorkspace,
   focusActionChains,
@@ -105,7 +103,6 @@ import {
   clearTerminalRelayViewports,
   terminalRelayViewportForTab,
 } from "./terminalResize";
-import { retainTabLayoutOwners } from "./tabLayout";
 import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import { publishLastStepCompletion } from "./lastStepCompletionStore";
 import {
@@ -306,9 +303,6 @@ function setForConnection(
     );
     state = {
       ...state,
-      ...(patch.agentActivityHistory && {
-        agentActivityHistory: patch.agentActivityHistory,
-      }),
       sessionsByConnectionId: {
         ...state.sessionsByConnectionId,
         [lease.connectionId]: updated,
@@ -489,7 +483,6 @@ export function applyConnectionCatalog(
   const nextActive = connections.find(
     (connection) => connection.id === state.activeConnectionId,
   );
-  retainTabLayoutOwners(connections);
   const reconciliation = reconcileConnectionCatalogSessions(state, connections);
   for (const previous of state.connections) {
     const next = connections.find((candidate) => candidate.id === previous.id);
@@ -849,13 +842,6 @@ function handleHerdrEvent(event: HerdrEventMsg) {
       if (notification) notifyHerdrTask(event.connection_id, notification);
       return;
     }
-    if (event.event === "workspace.git_status") {
-      applyGitStatusPush(
-        captureConnectionLease(event.connection_id),
-        event.data,
-      );
-      return;
-    }
     if (
       event.event === "workspace.last_step_completed" &&
       typeof event.data.workspace_id === "string"
@@ -1106,7 +1092,7 @@ export const store = {
     });
   },
 
-  refresh: refreshNow,
+  refresh: () => refreshAfterCurrent(),
   holdFocusedOwner,
 
   /** Refresh bridge-global profile/status metadata without changing selection. */
@@ -2767,7 +2753,6 @@ export const __storeTesting = {
     stopPolling();
     initialConnectionSelectionPending = true;
     refreshingConnectionKeys.clear();
-    gitStatusPushesDuringRefresh.clear();
     queuedConnectionKeys.clear();
 
     taskCompletionTracker.clear();

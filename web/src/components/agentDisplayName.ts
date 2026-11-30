@@ -1,5 +1,5 @@
 import type { Pane, Workspace } from "../types";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import type { WorkspaceInspectorContext } from "../workspaceResource";
 
 /**

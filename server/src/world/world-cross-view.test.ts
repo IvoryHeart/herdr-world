@@ -20,6 +20,8 @@ import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
+import { AgentActivityCache } from "./agent-activity-cache";
+import { hostReader } from "./host-read";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -182,6 +184,11 @@ type Fixture = {
    * (`sessions/<pid>.json`), for agents Herdr reports no conversation for.
    */
   processes?: Record<string, string>;
+  /**
+   * World reads each Herdr TUI host as the service does (host-read.ts):
+   * its lists, navigation facts and the geometry of its active tabs.
+   */
+  hostRead?: boolean;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -271,6 +278,7 @@ function service(
     statuses,
     spawnedBy,
     processes,
+    hostRead,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
@@ -285,6 +293,8 @@ function service(
   const writes: string[] = [];
   /** Each `pane.process_info` read, and the claim reads still running. */
   const processReads: string[] = [];
+  /** Each `pane.layout` read World made, by `connection pane`. */
+  const layoutReads: string[] = [];
   /**
    * Where a move took each room's own desk (one pane each), by
    * `connection/home workspace`, as Herdr reports it after `pane.move`.
@@ -320,17 +330,58 @@ function service(
         .filter(({ workspace_id }) =>
           desks().some((desk) => desk.workspace_id === workspace_id),
         )
-        .map((room, index) => ({ ...room, number: index + 1 }));
+        .map((room, index) => ({
+          ...room,
+          number: index + 1,
+          ...(hostRead ? { active_tab_id: `${room.workspace_id}:t1` } : {}),
+        }));
     return {
       connectionId: id,
       generation,
       isCurrent: () => live.get(id) === generation,
       runtime: {
         tabAutoRenamer: { markManualRename: () => {} },
+        // A host with no local session or Git enrichment to stub.
+        ...(hostRead
+          ? {
+              remotePlatform: "windows",
+              terminalBridge: {
+                navigationMode: async () => "browser-local",
+                tabMoveSupported: async () => true,
+                endpointAvailability: () => ({
+                  [`${id}-w1`]: { methods: ["attach"] },
+                }),
+              },
+            }
+          : {}),
         ...herdrRuntimeFixture({
           async call(method: string, params?: Record<string, unknown>) {
             const workspaces = workspacesNow();
             if (method === "workspace.list") return { workspaces };
+            if (method === "pane.layout") {
+              layoutReads.push(`${id} ${String(params?.pane_id)}`);
+              const desk = desks().find(
+                (each) => each.pane_id === params?.pane_id,
+              );
+              if (!desk) throw new Error("pane not found");
+              return {
+                layout: {
+                  workspace_id: desk.workspace_id,
+                  tab_id: desk.tab_id,
+                  zoomed: false,
+                  area: { x: 0, y: 0, width: 80, height: 24 },
+                  focused_pane_id: desk.pane_id,
+                  panes: [
+                    {
+                      pane_id: desk.pane_id,
+                      focused: true,
+                      rect: { x: 0, y: 0, width: 80, height: 24 },
+                    },
+                  ],
+                  splits: [],
+                },
+              };
+            }
             if (method === "workspace.move") {
               const room = String(params?.workspace_id);
               const next = orderInsert(
@@ -513,6 +564,7 @@ function service(
       },
     },
     observedConnections: {
+      has: (id: string) => live.has(id),
       readyRuntimeLease: (id: string) => {
         const generation = live.get(id);
         return generation === undefined
@@ -564,6 +616,15 @@ function service(
       records.observeComplete(args[0], args[1], args[2], args[4]);
     },
   );
+  if (hostRead)
+    snapshots.readWith(
+      hostReader({
+        tui: (id) => catalogue.some((each) => each.id === id),
+        activity: new AgentActivityCache({
+          clock: { now: () => now, monotonic: () => now },
+        }),
+      }) as never,
+    );
   const ledger = new WorldLedger(join(root, "ledger.json"), {
     persist: false,
     now: () => now,
@@ -659,6 +720,8 @@ function service(
     writes,
     /** Every process read World made, in order. */
     processReads,
+    /** Every geometry read World made, in order. */
+    layoutReads,
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
     /** The History panel's methods (world-cli-service.ts world.history.*). */
@@ -2025,6 +2088,65 @@ test("status: one snapshot shows the same status in every view and the CLI, and 
     "core/w1:p1": "blocked",
     "box/w1:p1": "done",
   });
+});
+
+// Spaces on the replica (world-one-object task 10.1): World reads each
+// Herdr TUI host's navigation facts and the geometry of its active tabs
+// once and publishes them; every browser's replica (which Spaces shows)
+// reads the same values, and no browser reads the runtime. Activity alone
+// reuses the geometry; a runtime event reads it again.
+test("spaces: World publishes navigation and geometry once; every browser reads the same", async () => {
+  const world = service({ ...twoMachines, hostRead: true });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const published = () =>
+    replicas.map((replica) =>
+      Object.fromEntries(
+        replica.get().connections.map((host) => [
+          host.connectionId,
+          {
+            navigation: host.snapshot?.navigation ?? null,
+            layouts: (host.snapshot?.layouts ?? []).map(
+              (layout) => `${layout.tab_id} ${layout.area.width}`,
+            ),
+          },
+        ]),
+      ),
+    );
+  const tuiHost = (id: string) => ({
+    navigation: {
+      mode: "browser-local" as const,
+      tabMoveSupported: true,
+      endpointAvailability: { [`${id}-w1`]: { methods: ["attach"] } },
+    },
+    layouts: ["w1:t1 80"],
+  });
+  const want = {
+    tui: tuiHost("tui"),
+    box: tuiHost("box"),
+    // herdr-core publishes its own facts; it has no Herdr navigation.
+    core: { navigation: null, layouts: [] as string[] },
+  };
+  for (const replica of replicas) await replica.refresh();
+  expect(published()).toEqual([want, want]);
+  // One read per host served both browsers.
+  expect([...world.layoutReads].sort()).toEqual(["box w1:p1", "tui w1:p1"]);
+
+  // Activity alone: World keeps the geometry it read.
+  world.snapshots.invalidate("tui", "activity");
+  for (const replica of replicas) await replica.refresh();
+  expect(published()).toEqual([want, want]);
+  expect(world.layoutReads).toHaveLength(2);
+
+  // A runtime event: World reads that host's geometry again.
+  world.status("tui", "busy");
+  for (const replica of replicas) await replica.refresh();
+  expect(published()).toEqual([want, want]);
+  expect(world.layoutReads.filter((read) => read === "tui w1:p1")).toHaveLength(
+    2,
+  );
+  expect(world.layoutReads.filter((read) => read === "box w1:p1")).toHaveLength(
+    1,
+  );
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one

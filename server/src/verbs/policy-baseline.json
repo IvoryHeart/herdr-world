@@ -272,7 +272,6 @@
   "rpc:world.focus.end": "allow deny deny deny deny deny",
   "rpc:world.focus.get": "allow deny deny deny deny deny",
   "rpc:world.focus.start": "allow deny deny deny deny deny",
-  "rpc:world.focused.observe": "allow deny deny deny deny deny",
   "rpc:world.history.clear": "allow deny deny deny deny deny",
   "rpc:world.history.get": "allow deny deny deny deny deny",
   "rpc:world.history.undo": "allow deny deny deny deny deny",

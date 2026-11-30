@@ -31,7 +31,8 @@ import {
   assertQualifiedLeaseCurrent,
   qualifiedLeaseIsCurrent,
 } from "./operations";
-import { provisionalTabLayout, tabLayoutFor } from "../tabLayout";
+import { provisionalTabLayout } from "../tabLayout";
+import { publishedTabLayout } from "../visibleTabLayout";
 import { type Pane, type Tab, type Workspace } from "../types";
 
 function browserSelectionIsCurrent(
@@ -325,9 +326,9 @@ function navigateBrowser(
     leaseSnapshot(lease).layout?.tab_id === activeTabId
       ? leaseSnapshot(lease).layout
       : provisionalTabLayout(
-          tabLayoutFor(
+          publishedTabLayout(
             leaseSnapshot(lease).activeConnectionId,
-            leaseSnapshot(lease).connectionGeneration,
+            leaseSnapshot(lease).serverRuntimeGeneration,
             activeTabId,
           ),
           leaseSnapshot(lease).panes,

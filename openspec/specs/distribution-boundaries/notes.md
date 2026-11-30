@@ -107,7 +107,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
 - `scripts/file-size-ratchet.ts`, `scripts/file-size-ratchet.test.ts` (proposed integration sizes, unchanged ceilings, immutable PR merge-parent targets despite stale stacked metadata, working edits and conflict rejection)
 - `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
-- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
+- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts`, `scripts/check-privacy-identity.test.ts` (commit identities, Roamgate exemptions), `scripts/check-privacy-metadata.test.ts` (commit messages, PR titles and bodies, pre-push hook), shared `scripts/check-privacy.fixture.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
 - `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
 - `scripts/release-publication.test.ts`
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)

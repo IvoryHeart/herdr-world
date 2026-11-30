@@ -221,8 +221,27 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 10. Spaces on the replica
 
-- [ ] 10.1 Spaces reads rooms, tabs, panes, agents and git status from the replica;
+- [x] 10.1 Spaces reads rooms, tabs, panes, agents and git status from the replica;
   delete its own refresh (`web/src/store/refresh.ts`).
+  Delivered: `world.snapshot` carries every host's full topology, git status,
+  activity and navigation facts, and the geometry of split and active tabs
+  (`server/src/world/host-read.ts`); pane scroll is left out, so output never
+  advances the revision. `refresh.ts` no longer reads a runtime: it projects the
+  replica's host into the active and Inspector-held store slots. The browser's
+  focused interest (`focusedInterest.ts`), the service's focused acquisition and
+  its `world_agent_activity` pushes are deleted; World's host watch
+  (`server/src/world/host-watch.ts`) re-reads every ready host every five seconds
+  while a browser is connected and announces only a changed revision, and runtime
+  writes announce their own. Geometry covers every admitted split or active tab
+  up to the 2,048-tab bound; views keep no layout of their own and draw an unread
+  tab provisionally. Session activity is the service's per-session maximum
+  (`server/src/world/agent-activity-cache.ts`); browsers keep no recency history,
+  and Git status reaches Spaces only through the publication. The per-space
+  8-tab/16-pane numbers are reservations within the 512-room, 2,048-tab and
+  4,096-pane caps, so no bound changed; a host at those caps publishes in full and
+  an unchanged host is confirmed without its snapshot. Requirement delta:
+  `specs/runtime-federation/spec.md`. Cross-view fact "spaces". The direct list reads left outside Spaces (the
+  worktree dialog and `herdrOrder.ts`) move with 14.1.
 - [ ] 10.2 PR summaries, changed-file counts and usage come from the service; retire
   `pullRequestSummaries:v1` and Town's separate usage cache.
 

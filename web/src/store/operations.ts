@@ -20,7 +20,6 @@ import {
 } from "./refresh";
 import { type ConnectionClient, bridge } from "../api";
 import { type PaneLayout, type Workspace } from "../types";
-import { rememberTabLayout } from "../tabLayout";
 import {
   projectBrowserLayout,
   browserPaneInDirection,
@@ -118,7 +117,6 @@ function swapPanePositions(
       const swap = result?.swap ?? result;
       const layout = swap?.layout as PaneLayout | undefined;
       // Swapping preserves pane IDs, so keep any newer user selection.
-      rememberTabLayout(lease.connectionId, lease.generation, layout ?? null);
       const snapshot = leaseSnapshot(lease);
       if (layout && snapshot.layout?.tab_id === layout.tab_id)
         setForConnection(lease, {

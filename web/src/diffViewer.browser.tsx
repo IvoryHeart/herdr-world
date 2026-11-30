@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { bridge, type ConnectionClient } from "./api";
 import { worldLocalStorage } from "./browserStorage";
 import { __storeTesting, store } from "./store";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import { detectShortcutPlatform } from "./shortcutBindings";
 import type { GitDiffEntry, GitDiffFile, Workspace } from "./types";
 import { DiffContentView } from "./components/DiffContentView";
@@ -148,6 +149,8 @@ async function run() {
   const previousState = store.get();
   const originalConnection = bridge.connection;
   bridge.connection = () => client;
+  // World reads this fake host as it reads a runtime (refresh goes through World).
+  serveWorldFromRuntimeFakes();
   __storeTesting.replaceState({
     ...previousState,
     activeConnectionId: client.connectionId,

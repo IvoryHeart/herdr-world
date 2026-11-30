@@ -232,6 +232,32 @@ function coverage(host: string) {
     })),
   };
 }
+function endpointAvailability(host: string) {
+  return Object.fromEntries(
+    runtime
+      .get(host)!
+      .panes.map((pane) => [pane.terminal_id, { methods, capabilities: [] }]),
+  );
+}
+function layoutOf(host: string, pane: Pane) {
+  return {
+    workspace_id: pane.workspace_id,
+    tab_id: pane.tab_id,
+    zoomed: pane.tab_id === zoomedTabId,
+    area: { x: 0, y: 0, width: 100, height: 30 },
+    focused_pane_id: pane.pane_id,
+    panes: runtime
+      .get(host)!
+      .panes.filter((item) => item.tab_id === pane.tab_id)
+      .map((item) => ({
+        pane_id: item.pane_id,
+        focused: item.pane_id === pane.pane_id,
+        rect: { x: 0, y: 0, width: 100, height: 30 },
+      })),
+    splits: [],
+  };
+}
+/** World's published host: its lists, navigation and active tabs' geometry. */
 function worldSnapshot() {
   return {
     revision: ++revision,
@@ -252,6 +278,17 @@ function worldSnapshot() {
         panes: runtime.get(host)!.panes,
         agents: [],
         coverage: coverage(host),
+        navigation: {
+          mode: "browser-local",
+          tab_move_supported: false,
+          endpoint_availability: endpointAvailability(host),
+        },
+        layouts: runtime.get(host)!.workspaces.flatMap((workspace) => {
+          const pane = runtime
+            .get(host)!
+            .panes.find((pane) => pane.tab_id === workspace.active_tab_id);
+          return pane ? [layoutOf(host, pane)] : [];
+        }),
       },
     })),
   };
@@ -322,12 +359,7 @@ for (const host of hosts) {
         return {
           navigation_mode: "browser-local",
           workspaces: workspaces(host),
-          endpoint_availability: Object.fromEntries(
-            r.panes.map((pane) => [
-              pane.terminal_id,
-              { methods, capabilities: [] },
-            ]),
-          ),
+          endpoint_availability: endpointAvailability(host),
         };
       if (method === "workspace.path") {
         // The host resolves ~ and lists the folders inside.
@@ -363,23 +395,7 @@ for (const host of hosts) {
           r.panes.find((pane) => pane.pane_id === params.pane_id) ??
           r.panes.find((pane) => pane.pane_id === r.selectedPaneId) ??
           r.panes[0]!;
-        return {
-          layout: {
-            workspace_id: pane.workspace_id,
-            tab_id: pane.tab_id,
-            zoomed: pane.tab_id === zoomedTabId,
-            area: { x: 0, y: 0, width: 100, height: 30 },
-            focused_pane_id: pane.pane_id,
-            panes: r.panes
-              .filter((item) => item.tab_id === pane.tab_id)
-              .map((item) => ({
-                pane_id: item.pane_id,
-                focused: item.pane_id === pane.pane_id,
-                rect: { x: 0, y: 0, width: 100, height: 30 },
-              })),
-            splits: [],
-          },
-        };
+        return { layout: layoutOf(host, pane) };
       }
       if (method === "terminal.attach") {
         const id = String(params.terminal_id);
@@ -1300,7 +1316,7 @@ async function run() {
     ] as const) {
       for (const kind of ["tab", "workspace"] as const) {
         await view(from);
-        await store.focusWorkspace("a");
+        await withTestClock<unknown>(fixtureTime, store.focusWorkspace("a"));
         const gate = Promise.withResolvers<void>();
         heldMutation = gate.promise;
         const before = created;
@@ -1350,14 +1366,14 @@ async function run() {
     };
     alpha.panes.push(sibling);
     await withTestClock(fixtureTime, store.refresh());
-    await store.focusPane(first.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(first.pane_id));
     await until(
       () => alpha.attached.has(first.terminal_id),
       "split source pane attached",
     );
     // Start with the source hidden: its new attachment must wait for the ACK,
     // independently of the selected mobile/zoomed pane.
-    await store.focusPane(sibling.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(sibling.pane_id));
     zoomedTabId = first.tab_id;
     await withTestClock(fixtureTime, store.refresh());
     await until(
@@ -1393,9 +1409,9 @@ async function run() {
     ).length;
     zoomedTabId = null;
     await withTestClock(fixtureTime, store.refresh());
-    await store.focusPane(first.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(first.pane_id));
     await until(() => visiblePane(first.pane_id), "preparing source visible");
-    await store.focusPane(sibling.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(sibling.pane_id));
     await until(
       () =>
         visiblePane(sibling.pane_id) && alpha.attached.has(sibling.terminal_id),

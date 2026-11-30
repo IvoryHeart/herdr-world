@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import { ChevronDown, EllipsisVertical, Pin, SquareStack } from "lucide-react";
 import { useStoreSelector } from "../store";
 import type { Pane, Tab } from "../types";

@@ -1,5 +1,5 @@
 /**
- * A simulated World service for focused-store tests. The real Bridge and store
+ * A simulated World service for Spaces store tests. The real Bridge and store
  * run against it through a fake WebSocket, on a manual clock, so a test sees
  * exactly which requests the browser makes and when.
  */
@@ -131,14 +131,13 @@ export type RecordedCall = {
   connectionId: string | null;
   generation: number | null;
   params: Record<string, unknown>;
-  /** The frame marks it as part of the browser's focused re-list. */
-  focusedObservation: boolean;
 };
 
 type Frame = Record<string, unknown>;
 
-/** The requests a browser makes to observe a host or the catalogue. */
+/** The requests a browser makes to observe World, a host or the catalogue. */
 export const OBSERVATION_METHODS = new Set([
+  "world.snapshot",
   "workspace.list",
   "tab.list",
   "pane.list",
@@ -149,28 +148,50 @@ export const OBSERVATION_METHODS = new Set([
 ]);
 
 /**
- * Advertised by a service that observes focused hosts and watches Desk targets
- * for its browsers (shared acquisition).
+ * Advertised by a service that watches Desk targets for its browsers and
+ * publishes catalogue changes (shared acquisition).
  */
 export const SHARED_ACQUISITION_CAPABILITY = "world_shared_acquisition";
 
-/** The four lists of a focused re-list. */
-export const LIST_METHODS = new Set([
-  "workspace.list",
-  "tab.list",
-  "pane.list",
-  "agent.list",
-]);
+const AGENT_STATUSES = ["working", "idle", "blocked", "done"] as const;
+
+/** World's per-host counts, as `world.snapshot` publishes them. */
+function coverageOf(host: SimulatedHost) {
+  const status = (panes: Pane[]) => {
+    const counts = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
+    for (const pane of panes) {
+      const value = pane.agent_status as (typeof AGENT_STATUSES)[number];
+      counts[AGENT_STATUSES.includes(value) ? value : "unknown"] += 1;
+    }
+    return counts;
+  };
+  const agents = host.panes.filter((pane) => pane.agent);
+  return {
+    workspaces: host.workspaces.length,
+    tabs: host.tabs.length,
+    panes: host.panes.length,
+    agent_panes: agents.length,
+    status: status(agents),
+    by_workspace: host.workspaces.map((workspace) => {
+      const inside = (item: { workspace_id: string }) =>
+        item.workspace_id === workspace.workspace_id;
+      return {
+        workspace_id: workspace.workspace_id,
+        tabs: host.tabs.filter(inside).length,
+        panes: host.panes.filter(inside).length,
+        agent_panes: agents.filter(inside).length,
+        status: status(agents.filter(inside)),
+      };
+    }),
+  };
+}
 
 export class SimulatedWorld {
   readonly hosts = new Map<string, SimulatedHost>();
   readonly calls: RecordedCall[] = [];
-  /** Every `world.focused.observe` declaration, in arrival order. */
-  readonly declarations: Frame[] = [];
   clients = 1;
   readonly defaultConnectionId: string;
   private readonly sockets = new Set<SimulatedSocket>();
-  private readonly held = new Map<SimulatedSocket, Frame[]>();
   private readonly failures = new Map<string, number>();
   private readonly waiters: {
     method: string;
@@ -226,7 +247,6 @@ export class SimulatedWorld {
 
   detach(socket: SimulatedSocket) {
     this.sockets.delete(socket);
-    this.held.delete(socket);
   }
 
   catalogue() {
@@ -276,41 +296,15 @@ export class SimulatedWorld {
     this.broadcast({ control });
   }
 
-  /** The observer found a change: notify the sockets that hold the owner. */
-  notifyFocused(connectionId: string, generation?: number) {
-    const owner = this.owner(connectionId, generation);
-    this.toHolders(owner, {
-      type: "world_focused_changed",
-      connection_id: owner.connection_id,
-      connection_generation: owner.connection_generation,
+  /** World read a host again: every browser refreshes its replica. */
+  invalidate(connectionId: string, generation?: number) {
+    this.broadcast({
+      control: {
+        type: "world_invalidated",
+        connection_id: connectionId,
+        connection_generation: generation ?? this.host(connectionId).generation,
+      },
     });
-  }
-
-  /** The owner's whole recency map, as `world_agent_activity` carries it. */
-  activity(connectionId: string, generation?: number): Frame {
-    const host = this.host(connectionId);
-    return {
-      type: "world_agent_activity",
-      connection_id: connectionId,
-      connection_generation: generation ?? host.generation,
-      agents: host.panes
-        .filter((pane) => host.activity.has(pane.pane_id))
-        .map((pane) => ({
-          pane_id: pane.pane_id,
-          terminal_id: pane.terminal_id,
-          agent: pane.agent,
-          session: pane.agent_session?.value ?? null,
-          last_activity_at: host.activity.get(pane.pane_id),
-        })),
-    };
-  }
-
-  /** The observer read new activity: push it to the owner's holders. */
-  pushActivity(connectionId: string, generation?: number) {
-    this.toHolders(
-      this.owner(connectionId, generation),
-      this.activity(connectionId, generation),
-    );
   }
 
   /** A frame already in flight to every socket, whatever it now holds. */
@@ -322,27 +316,70 @@ export class SimulatedWorld {
     return ++this.revision;
   }
 
-  private owner(connectionId: string, generation?: number) {
-    return {
-      connection_id: connectionId,
-      connection_generation: generation ?? this.host(connectionId).generation,
-    };
+  /** The agents of a host as World reads them, recency included. */
+  private agents(host: SimulatedHost) {
+    return host.panes
+      .filter((pane) => pane.agent)
+      .map((pane) => ({
+        pane_id: pane.pane_id,
+        terminal_id: pane.terminal_id,
+        agent: pane.agent,
+        agent_status: pane.agent_status,
+        agent_session: pane.agent_session,
+        ...(host.activity.has(pane.pane_id)
+          ? { last_activity_at: host.activity.get(pane.pane_id) }
+          : {}),
+      }));
   }
 
-  private toHolders(
-    owner: { connection_id: string; connection_generation: number },
-    control: Frame,
-  ) {
-    for (const [socket, owners] of this.held) {
-      if (
-        owners.some(
-          (held) =>
-            held.connection_id === owner.connection_id &&
-            held.connection_generation === owner.connection_generation,
-        )
-      )
-        socket.deliver({ control });
-    }
+  /** The object World publishes: every host as it reads it now. */
+  private published() {
+    return {
+      revision: this.nextRevision(),
+      observed_at: this.revision,
+      connections: [...this.hosts.values()].map((host) => {
+        const failure = `${host.id} world.snapshot`;
+        const failures = this.failures.get(failure) ?? 0;
+        if (failures > 0) this.failures.set(failure, failures - 1);
+        const tabIds = new Set(host.tabs.map((tab) => tab.tab_id));
+        return {
+          connection_id: host.id,
+          label: `Synthetic ${host.id}`,
+          source: "test",
+          is_default: host.id === this.defaultConnectionId,
+          state: "ready",
+          generation: host.generation,
+          snapshot_generation: failures > 0 ? null : host.generation,
+          stale: false,
+          actionable: true,
+          ...(failures > 0
+            ? { snapshot_error: "simulated World read failure" }
+            : {}),
+          snapshot:
+            failures > 0
+              ? null
+              : {
+                  workspaces: structuredClone(host.workspaces),
+                  tabs: structuredClone(host.tabs),
+                  panes: structuredClone(host.panes),
+                  agents: structuredClone(this.agents(host)),
+                  coverage: coverageOf(host),
+                  navigation: {
+                    mode: "shared",
+                    tab_move_supported: true,
+                    endpoint_availability: structuredClone(
+                      host.endpointAvailability,
+                    ),
+                  },
+                  layouts: structuredClone(
+                    [...host.layouts.values()].filter((layout) =>
+                      tabIds.has(layout.tab_id),
+                    ),
+                  ),
+                },
+        };
+      }),
+    };
   }
 
   private broadcast(frame: Frame) {
@@ -364,7 +401,6 @@ export class SimulatedWorld {
       connectionId,
       generation,
       params,
-      focusedObservation: frame.focused_observation === true,
     };
     this.calls.push(call);
     const identity =
@@ -375,7 +411,7 @@ export class SimulatedWorld {
     try {
       const result =
         connectionId === null
-          ? this.global(socket, frame.method, params)
+          ? this.global(frame.method)
           : this.scoped(connectionId, generation, frame.method, params);
       reply = { id, ...identity, result };
     } catch (error) {
@@ -392,11 +428,7 @@ export class SimulatedWorld {
     }
   }
 
-  private global(
-    socket: SimulatedSocket,
-    method: string,
-    params: Frame,
-  ): unknown {
+  private global(method: string): unknown {
     if (method === "connections.list")
       return {
         default_connection_id: this.defaultConnectionId,
@@ -410,15 +442,7 @@ export class SimulatedWorld {
         connections: this.catalogue(),
       };
     if (method === "bridge.ping") return { ok: true };
-    if (method === "world.focused.observe") {
-      if (!Array.isArray(params.owners))
-        throw new Error("owners must be an array");
-      // A declaration replaces this socket's previous one. Recency arrives
-      // only once the observer has read it; there is no placeholder map.
-      this.declarations.push(params);
-      this.held.set(socket, params.owners as Frame[]);
-      return { ok: true };
-    }
+    if (method === "world.snapshot") return this.published();
     throw new Error(`unknown bridge-global method: ${method}`);
   }
 
@@ -447,21 +471,7 @@ export class SimulatedWorld {
     if (method === "tab.list")
       return { tabs: structuredClone(host.tabs), tab_move_supported: true };
     if (method === "pane.list") return { panes: structuredClone(host.panes) };
-    if (method === "agent.list")
-      return {
-        agents: host.panes
-          .filter((pane) => pane.agent)
-          .map((pane) => ({
-            pane_id: pane.pane_id,
-            terminal_id: pane.terminal_id,
-            agent: pane.agent,
-            agent_status: pane.agent_status,
-            agent_session: pane.agent_session,
-            ...(host.activity.has(pane.pane_id)
-              ? { last_activity_at: host.activity.get(pane.pane_id) }
-              : {}),
-          })),
-      };
+    if (method === "agent.list") return { agents: this.agents(host) };
     if (method === "pane.layout") {
       const pane = host.panes.find((item) => item.pane_id === params.pane_id);
       const layout = pane ? host.layouts.get(pane.tab_id) : undefined;

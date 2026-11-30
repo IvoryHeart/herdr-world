@@ -1,4 +1,4 @@
-import { describe, expect, jest, spyOn, test } from "bun:test";
+import { describe, expect, jest, spyOn, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -42,6 +42,10 @@ import {
   worldRuntimeStore,
   type WorldRuntimeState,
 } from "./world/runtimeStore";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
+
+// World reads each host on its fake runtime client, as the service does.
+afterAll(serveWorldFromRuntimeFakes());
 
 describe("upstream actions retain their World owner", () => {
   async function withOwners(
@@ -3970,7 +3974,9 @@ describe("basic Herdr 0.9 compatibility", () => {
 });
 
 describe("agent activity refresh", () => {
-  test("reloads recency and retains its maximum when metadata is older or unavailable", async () => {
+  // World keeps each session's maximum (server agent-activity-cache.ts); Spaces
+  // shows what World publishes and keeps no activity history of its own.
+  test("reloads recency and shows the activity World publishes, older or unavailable included", async () => {
     const originalConnection = bridge.connection;
     const snapshot = partitionState();
     let sequence = 42;
@@ -4006,7 +4012,7 @@ describe("agent activity refresh", () => {
       await store.refresh();
       expect(store.get().panes[0]?.state_change_seq).toBe(42);
       expect(store.get().panes[0]?.last_activity_at).toBe(1234);
-      __storeTesting.replaceState(snapshot); // Fresh browser snapshot has no activity history.
+      __storeTesting.replaceState(snapshot); // A fresh browser shows the same.
       await store.refresh();
       expect(store.get().panes[0]?.state_change_seq).toBe(42);
       expect(store.get().panes[0]?.last_activity_at).toBe(1234);
@@ -4017,15 +4023,13 @@ describe("agent activity refresh", () => {
       activity = 2345;
       await store.refresh();
       expect(store.get().panes[0]?.last_activity_at).toBe(2345);
-      activity = 1234;
+      activity = 1234; // This stand-in World publishes its reading as is.
       await store.refresh();
-      expect(store.get().panes[0]?.last_activity_at).toBe(2345);
+      expect(store.get().panes[0]?.last_activity_at).toBe(1234);
       unavailable = true;
       await store.refresh();
       expect(store.get().error).toBeNull();
-      expect(store.get().panes).toEqual(
-        snapshot.panes.map((pane) => ({ ...pane, last_activity_at: 2345 })),
-      );
+      expect(store.get().panes).toEqual(snapshot.panes);
     } finally {
       bridge.connection = originalConnection;
       __storeTesting.replaceState(partitionState());

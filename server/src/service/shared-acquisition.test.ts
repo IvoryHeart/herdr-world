@@ -20,14 +20,13 @@ import {
 } from "../../../web/src/store/testing/syntheticHosts";
 import { configureServerLogger } from "../utils/logger";
 
+/** Runtime reads; Spaces makes none, World reads every host. */
 const focused = new Set([
   "workspace.list",
   "tab.list",
   "pane.list",
   "agent.list",
   "pane.layout",
-  "bridge.status",
-  "connections.list",
 ]);
 const observations = (state: any, since: number, owner?: string) =>
   state.requests
@@ -38,7 +37,7 @@ const observations = (state: any, since: number, owner?: string) =>
         (owner === undefined || request.connection_id === owner),
     );
 
-test("composed shared acquisition: real Bridge/store and second socket over two runtimes", async () => {
+test("composed World publication: real Bridge/store and second socket over two runtimes", async () => {
   configureServerLogger("error");
   const top = mkdtempSync(join(tmpdir(), "world-shared-acquisition-")),
     root = join(top, "data");
@@ -84,6 +83,7 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     },
   );
   const browser = new StoreBrowser();
+  let browserClosed = false;
   let second: SocketBrowser | undefined;
   let unblock: (() => void) | undefined, observing: Promise<void> | undefined;
   const owner = (id: string) => ({
@@ -137,51 +137,47 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
       true,
     );
     await wait(["state", "bridgeStatus", "clients"], 2);
-    await second.call("world.focused.observe", {
-      owners: [owner("alpha"), owner("beta")],
-    });
-    await Promise.all([
-      second.relist(owner("alpha")),
-      second.relist(owner("beta")),
-    ]);
-    state = await browser.command("refresh", { id: "alpha" });
-    state = await browser.command("refresh", { id: "beta" });
-    await browser.command("fence");
-    expect(
-      second.controls.filter((frame) => frame.type === "world_agent_activity"),
-    ).toEqual([]);
+    const announcements = (from: number) =>
+      second!.controls
+        .slice(from)
+        .filter((frame) => frame.type === "world_invalidated");
+    const announced = () =>
+      second!.next((frame) => frame.type === "world_invalidated");
 
-    // Both real sockets hold both hosts; one physical activity read per host.
+    // Both browsers show one publication: every host with its navigation and
+    // the active tab's geometry, read by World, never by a browser.
+    const published = (
+      (await second.call("world.snapshot", {})).connections as any[]
+    ).find((host) => host.connection_id === "alpha");
+    expect(state.alpha.layout).not.toBeNull();
+    expect(
+      published.snapshot.layouts.find(
+        (layout: any) => layout.tab_id === state.alpha.layout.tab_id,
+      ),
+    ).toEqual(state.alpha.layout);
+
+    // While browsers are connected, World re-reads its hosts: one physical
+    // activity read per host however many browsers read, and nothing is
+    // announced when nothing changed.
     const stats = [alpha.stats, beta.stats];
     const since = state.requests.length,
       frames = second.controls.length;
     await clock.advance(5000);
-    await second.fence();
-    state = await browser.command("fence");
+    await second.call("world.snapshot", {});
+    state = await browser.command("refresh", { id: "alpha" });
     expect([alpha.stats - stats[0]!, beta.stats - stats[1]!]).toEqual([1, 1]);
-    expect(
-      second.controls
-        .slice(frames)
-        .filter((frame) => frame.type === "world_focused_changed"),
-    ).toEqual([]);
+    expect(announcements(frames)).toEqual([]);
     expect(observations(state, since)).toEqual([]);
 
-    // Session-file activity arrives through the composed cache/observer wire,
-    // updates both holders and never turns into a browser topology re-list.
-    const activity = second.next(
-      (frame) =>
-        frame.type === "world_agent_activity" &&
-        frame.connection_id === "alpha",
-    );
+    // Session-file activity has no runtime event: World's read finds it,
+    // announces one revision, and a browser's next read shows it.
+    const activity = announced();
     alpha.model.activity.set("p-alpha-a", 3500);
     const activityStats = alpha.stats;
     await clock.advance(5000);
-    const reading = await activity;
-    expect(
-      reading.agents.find((agent: any) => agent.pane_id === "p-alpha-a")
-        .last_activity_at,
-    ).toBe(3500);
-    state = await wait(["alpha", "panes", 1, "last_activity_at"], 3500);
+    await activity;
+    state = await browser.command("refresh", { id: "alpha" });
+    expect(state.alpha.panes[1].last_activity_at).toBe(3500);
     expect(alpha.stats - activityStats).toBe(1);
     expect(idleFirst(state)).toBe("p-alpha-a");
     expect(observations(state, since)).toEqual([]);
@@ -190,22 +186,14 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     state = await browser.command("advance", { ms: 60000 });
     expect(observations(state, idleAt)).toEqual([]);
 
-    // Terminal output alone is excluded from the real observer's comparison.
+    // Terminal output alone changes no published fact.
     Object.assign(alpha.pane("shell"), { scroll: { offset: 12 } });
-    const outputFrames = second.controls.length,
-      outputRequests = state.requests.length;
+    const outputFrames = second.controls.length;
     await clock.advance(5000);
-    await second.fence();
-    state = await browser.command("fence");
-    expect(
-      second.controls
-        .slice(outputFrames)
-        .filter((frame) => frame.type === "world_focused_changed"),
-    ).toEqual([]);
-    expect(observations(state, outputRequests)).toEqual([]);
+    expect(announcements(outputFrames)).toEqual([]);
 
-    // An unmarked caller has already seen the quiet commit, but cannot consume
-    // either holder's focused notice. Only alpha's store is re-listed.
+    // Git status and endpoint availability change without an event; World's
+    // read announces them and Spaces shows them.
     alpha.model.workspaces[0]!.worktree!.git_status = gitStatus(
       "feature",
       true,
@@ -214,43 +202,16 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
       methods: ["pane.scroll"],
       capabilities: [],
     };
-    await second.call("workspace.list", {}, owner("alpha"));
-    const quietNotice = second.next(
-      (frame) =>
-        frame.type === "world_focused_changed" &&
-        frame.connection_id === "alpha",
-    );
-    const quietSince = state.requests.length;
+    const quiet = announced();
     await clock.advance(5000);
-    await quietNotice;
-    await browser.command("flush");
-    state = await wait(
-      ["alpha", "workspaces", 0, "worktree", "git_status", "branch"],
+    await quiet;
+    state = await browser.command("refresh", { id: "alpha" });
+    expect(state.alpha.workspaces[0].worktree.git_status.branch).toBe(
       "feature",
     );
     expect(state.alpha.endpointAvailability["term-alpha-b"].methods).toEqual([
       "pane.scroll",
     ]);
-    expect(observations(state, quietSince, "beta")).toEqual([]);
-    const marked = state.requests
-      .slice(quietSince)
-      .filter((request: any) =>
-        ["workspace.list", "tab.list", "pane.list", "agent.list"].includes(
-          request.method,
-        ),
-      );
-    expect(
-      marked.map((request: any) => [
-        request.method,
-        request.focused_observation,
-      ]),
-    ).toEqual([
-      ["workspace.list", true],
-      ["tab.list", true],
-      ["pane.list", true],
-      ["agent.list", true],
-    ]);
-    await second.relist(owner("alpha"));
 
     // Real forwarded events keep status, inactive navigation and completions.
     state = await browser.command("navigation", {
@@ -284,18 +245,6 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     await wait(["beta", "panes", 1, "focused"], true);
     state = await browser.command("refresh", { id: "beta" });
     expect(navigation(state)).toEqual(beforeNavigation);
-    await second.relist(owner("beta"));
-    const eventFrames = second.controls.length,
-      eventSince = state.requests.length;
-    await clock.advance(5000);
-    await second.fence();
-    state = await browser.command("fence");
-    expect(
-      second.controls
-        .slice(eventFrames)
-        .filter((frame) => frame.type === "world_focused_changed"),
-    ).toEqual([]);
-    expect(observations(state, eventSince)).toEqual([]);
 
     beta.pane("task").agent_status = "idle";
     beta.emit("pane.agent_status_changed", {
@@ -335,42 +284,37 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     );
     expect(observations(state, attachmentSince)).toEqual([]);
     alpha.model.endpointAvailability["term-alpha-a"] = advertisement;
-    await browser.command("refresh", { id: "alpha" });
-    await second.relist(owner("alpha"));
 
-    // A failed browser event re-list retries through the real RPC error reply,
-    // not a simulator and not a successful periodic poll.
+    // A failed World read of a host keeps what Spaces shows; World reads the
+    // host again on the next request and Spaces never reads it itself.
+    const shownPanes = state.alpha.panes.length,
+      failedSince = state.requests.length;
     alpha.failNext.add("workspace.list");
     alpha.emit("pane.updated", { pane: alpha.pane("a") });
     await browser.command("flush");
-    await wait(["alpha", "error"], "synthetic transient read failure");
-    state = await browser.command("snapshot");
-    const retrySince = state.requests.length;
-    await browser.command("advance", { ms: 5000 });
-    state = await wait(["alpha", "error"], null);
-    await browser.command("advance", { ms: 15000 });
-    state = await browser.command("snapshot");
-    expect(
-      observations(state, retrySince).filter(
-        (request: any) => request.method === "workspace.list",
-      ),
-    ).toHaveLength(1);
+    state = await browser.command("refresh", { id: "alpha" });
+    expect(alpha.failNext.has("workspace.list")).toBe(false);
+    expect(state.alpha.error).toBeNull();
+    expect(state.alpha.panes).toHaveLength(shownPanes);
+    expect(observations(state, failedSince)).toEqual([]);
 
-    // Whole declarations hide only one browser; the second continues alone.
+    // A hidden page reads nothing; showing it again refreshes every host it
+    // shows, the Inspector's included.
     await browser.command("visible", { visible: false });
     const hidden = await browser.command("snapshot"),
       hiddenSince = hidden.requests.length;
-    const changed = second.next(
-      (frame) =>
-        frame.type === "world_agent_activity" && frame.connection_id === "beta",
-    );
     beta.model.activity.set("p-beta-a", 6000);
+    beta.model.workspaces[0]!.worktree!.git_status = gitStatus("shown", true);
+    const changed = announced();
     await clock.advance(5000);
     await changed;
     state = await browser.command("fence");
     expect(state.beta.panes[1].last_activity_at).not.toBe(6000);
-    expect(observations(state, hiddenSince)).toEqual([]);
-    beta.model.workspaces[0]!.worktree!.git_status = gitStatus("shown", true);
+    expect(
+      state.requests
+        .slice(hiddenSince)
+        .filter((request: any) => request.method === "world.snapshot"),
+    ).toEqual([]);
     await browser.command("visible", { visible: true });
     await wait(
       ["beta", "workspaces", 0, "worktree", "git_status", "branch"],
@@ -443,8 +387,8 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     await clock.advance(4000);
     expect([alpha.screens, alpha.turns]).toEqual(deskReads);
 
-    // Retire a generation with an observer in flight, then admit the replacement
-    // from the catalogue. Neither the old result nor late controls can publish.
+    // Retire a generation while World's read of it is in flight, then admit
+    // the replacement from the catalogue. The old read never publishes.
     const oldOwner = owner("alpha"),
       gate = Promise.withResolvers<void>(),
       arrived = Promise.withResolvers<void>();
@@ -468,53 +412,45 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
     );
     state = await wait(["alpha", "panes", 5, "pane_id"], added.pane_id);
     expect(state.completions.alpha).toBe(0);
-    const retiredAt = state.controls.length;
     gate.resolve();
     await observing;
     observing = undefined;
-    state = await browser.command("fence");
-    expect(
-      state.controls
-        .slice(retiredAt)
-        .filter(
-          (frame: any) =>
-            frame.connection_id === "alpha" &&
-            frame.connection_generation === oldOwner.connection_generation &&
-            ["world_focused_changed", "world_agent_activity"].includes(
-              frame.type,
-            ),
-        ),
-    ).toEqual([]);
+    state = await browser.command("refresh", { id: "alpha" });
+    expect(state.alpha.panes[5].pane_id).toBe(added.pane_id);
+    expect(state.alpha.panes[1].last_activity_at).toBe(3500);
+    // A late notice for the old generation causes no read of it.
     const staleSince = state.requests.length;
-    alpha.frame({ type: "world_focused_changed", ...oldOwner });
-    alpha.frame({
-      type: "world_agent_activity",
-      ...oldOwner,
-      agents: [
-        {
-          pane_id: "p-alpha-a",
-          terminal_id: "term-alpha-a",
-          agent: "claude",
-          session: "s-alpha-a",
-          last_activity_at: 99000,
-        },
-      ],
-    });
+    alpha.frame({ type: "world_invalidated", ...oldOwner });
     await browser.command("flush");
     state = await browser.command("fence");
-    expect(state.alpha.panes[1].last_activity_at).toBe(3500);
     expect(
-      observations(state, staleSince).filter(
-        (request: any) =>
-          request.connection_generation === oldOwner.connection_generation,
+      state.requests
+        .slice(staleSince)
+        .filter(
+          (request: any) =>
+            request.connection_generation === oldOwner.connection_generation,
+        ),
+    ).toEqual([]);
+    // Spaces never read a runtime list; World read every host.
+    expect(
+      state.requests.filter((request: any) =>
+        [
+          "workspace.list",
+          "tab.list",
+          "pane.list",
+          "agent.list",
+          "pane.layout",
+        ].includes(request.method),
       ),
     ).toEqual([]);
 
-    // Socket cleanup updates the real count. Last release stops acquisition.
+    // Socket cleanup updates the real count. With no browser connected,
+    // World reads no host.
     await second.close();
     second = undefined;
     await wait(["state", "bridgeStatus", "clients"], 1);
-    await browser.command("visible", { visible: false });
+    await browser.close();
+    browserClosed = true;
     const released = [
       alpha.calls.length,
       beta.calls.length,
@@ -531,7 +467,11 @@ test("composed shared acquisition: real Bridge/store and second socket over two 
   } finally {
     unblock?.();
     try {
-      await Promise.all([observing, browser.close(), second?.close()]);
+      await Promise.all([
+        observing,
+        browserClosed ? undefined : browser.close(),
+        second?.close(),
+      ]);
     } finally {
       try {
         await started.service.stop();
