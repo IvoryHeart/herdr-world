@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { bridge, type ConnectionClient } from "../api";
 import { __storeTesting, store } from "../store";
 import { connectionStorageKey } from "../connectionStorage";
-import { WORKSPACE_PINS_STORAGE_KEY } from "../workspacePins";
 import { COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY } from "../workspaceTreeCollapse";
 import {
   AGENT_LIST_SCOPE_STORAGE_KEY,
@@ -16,6 +15,7 @@ import { fakeWorldAggregate } from "../world/testing/fakeWorldAggregate";
 import { WorkspaceTree } from "./WorkspaceTree";
 import { TREE_DEPTH_INDENT } from "./treeIndent";
 import type { Pane } from "../types";
+import type { WorldPins } from "../../../shared/worldPins";
 
 function snapshot(id: string): ConnectionAgentSessions {
   const worktree = {
@@ -172,7 +172,11 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
     try {
       jest.useFakeTimers();
       // World feeds All servers from its aggregate observation, not a poll.
-      const aggregate = fakeWorldAggregate(() => ({ sessions: snapshots }));
+      const published: { pins?: WorldPins } = {};
+      const aggregate = fakeWorldAggregate(() => ({
+        sessions: snapshots,
+        ...published,
+      }));
       const summary = aggregate.get;
       mocks.push(aggregate.subscribe);
       const navigate = spyOn(store, "focusWorkspaceSource").mockResolvedValue(
@@ -364,10 +368,9 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
           `herdr-world:foundation-v2:${connectionStorageKey("beta", COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY)}`,
         ),
       ).toContain("workspace:w2");
-      await write(
-        connectionStorageKey("beta", WORKSPACE_PINS_STORAGE_KEY),
-        '["workspace:w1"]',
-      );
+      // World publishes beta's room pin; the tree only shows it.
+      published.pins = { tabs: {}, rooms: ["beta:w1"] };
+      await act(async () => aggregate.publish());
       expect(workspace("beta", "beta w1").classList.contains("is-pinned")).toBe(
         true,
       );

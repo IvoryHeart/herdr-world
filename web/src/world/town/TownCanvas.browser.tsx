@@ -20,6 +20,11 @@ import {
   type WorldRuntimeConnection,
 } from "../runtimeStore";
 import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
+import {
+  hostColorKey,
+  type TerminalColorName,
+  workspaceColorKey,
+} from "../../../../shared/terminalColor";
 import type { WorldObject } from "../worldObject";
 import { publishedWorldObject } from "../testing/publishedNames";
 import TownView from "../TownView";
@@ -723,22 +728,37 @@ const binState = () =>
  * that read with the colours alone and republishes after each Board change.
  */
 let appearanceRevision = 1;
+/** The shown hosts as `world.snapshot` lists them. */
+const publishedConnections = () =>
+  shownConnections.map((connection) => ({
+    connection_id: connection.connectionId,
+    label: connection.label,
+    source: connection.source,
+    is_default: connection.isDefault,
+    state: connection.state,
+    generation: connection.generation,
+    snapshot_generation: connection.snapshotGeneration,
+    stale: connection.stale,
+    actionable: connection.actionable,
+    snapshot: connection.snapshot && {
+      workspaces: connection.snapshot.workspaces.map((row) => ({ ...row })),
+      tabs: connection.snapshot.tabs.map((row) => ({ ...row })),
+      panes: connection.snapshot.panes.map((row) => ({ ...row })),
+      agents: [],
+      coverage: {
+        workspaces: connection.snapshot.workspaces.length,
+        tabs: connection.snapshot.tabs.length,
+        panes: connection.snapshot.panes.length,
+        agent_panes: 0,
+        status: { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 },
+        by_workspace: [],
+      },
+    },
+  }));
 const publishedAppearance = () =>
   resolveWorldAppearance(
     { board: boardDocument, profileOf: () => null },
-    shownConnections.map((connection) => ({
-      connection_id: connection.connectionId,
-      state: connection.state,
-      generation: connection.generation,
-      snapshot_generation: connection.snapshotGeneration,
-      stale: connection.stale,
-      actionable: connection.actionable,
-      snapshot: connection.snapshot && {
-        workspaces: connection.snapshot.workspaces.map((row) => ({ ...row })),
-        tabs: connection.snapshot.tabs.map((row) => ({ ...row })),
-        panes: connection.snapshot.panes.map((row) => ({ ...row })),
-      },
-    })),
+    publishedConnections(),
   );
 const publishAppearance = () => {
   appearanceRevision++;
@@ -749,13 +769,30 @@ worldBridge.call = async (method, params) => {
     return {
       revision: appearanceRevision,
       observed_at: 1,
-      connections: [],
+      connections: publishedConnections(),
       appearance: publishedAppearance(),
       ...publishedRelationsAndTeams(
         boardDocument.relations,
         connectionObservations(shownConnections),
       ),
     };
+  if (method === "world.command" && params?.field === "colour") {
+    // A room's or building's colour through World (world-agent-identity
+    // 8.2): World's own store commits it, and the commit is its observation.
+    const entity = params.entity as Record<string, string>;
+    if (entity.kind !== "room" && entity.kind !== "host")
+      return { ...params, state: "refused", detail: "Not in this fixture." };
+    const key =
+      entity.kind === "host"
+        ? hostColorKey(entity.connection_id!)
+        : workspaceColorKey(entity.connection_id!, entity.room_id!);
+    const colors = (boardDocument.layout.colors ??= {});
+    if (params.value) colors[key] = params.value as TerminalColorName;
+    else delete colors[key];
+    boardDocument = { ...boardDocument, revision: boardDocument.revision + 1 };
+    void publishAppearance();
+    return { ...params, state: "stored", observed: params.value, at: 1 };
+  }
   if (method === "world.command" && params?.field === "placement") {
     // A desk's or agent's move through World (world-one-object 9.1), recorded
     // as the request it stands for. This fixture has no service, so World
@@ -1258,14 +1295,9 @@ function worldFor(connections: WorldRuntimeConnection[]) {
   }
   shownConnections = connections;
   publishAsked();
-  // Chosen colours (`?colors=demo`, or picked earlier) and saved relations
-  // show on these hosts: World republishes them for the new topology.
-  if (
-    Object.keys(boardDocument.layout.colors ?? {}).length ||
-    boardDocument.relations?.spawns.length ||
-    boardDocument.relations?.groups.length
-  )
-    void publishAppearance();
+  // World republishes the new topology with its colours (`?colors=demo`, or
+  // picked earlier) and saved relations, so a command finds what it shows.
+  void publishAppearance();
   return world;
 }
 

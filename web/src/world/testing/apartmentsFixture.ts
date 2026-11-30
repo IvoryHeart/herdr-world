@@ -1,4 +1,7 @@
-import { STARTER_PROFILES } from "../../../../shared/agentProfile";
+import {
+  type AgentProfile,
+  STARTER_PROFILES,
+} from "../../../../shared/agentProfile";
 import type {
   ApartmentAppearance,
   ApartmentMoveOut,
@@ -17,8 +20,8 @@ const starterLook = (id: string) =>
   STARTER_PROFILES.find((profile) => profile.id === id)!.look;
 
 /**
- * One resident per way the Apartments window finds an avatar
- * (apartments/residentLook.ts), by name.
+ * One resident per way World finds a resident's avatar (residentShownLook,
+ * shared/worldAppearance.ts), by name.
  */
 const LOOKS: Record<string, ApartmentAppearance | null> = {
   // Launched from the Builder profile: its look, kept at move-in.
@@ -188,6 +191,8 @@ export function fixtureLoglessResident(now: number): ApartmentResident {
 export function fixtureApartmentsClient(
   now: number,
   extra: readonly ApartmentResident[] = [],
+  /** The profiles World resolves looks with; none by default. */
+  profiles: readonly AgentProfile[] = [],
 ): ApartmentsClient {
   let state: ApartmentState = {
     ...EMPTY_APARTMENTS,
@@ -196,14 +201,14 @@ export function fixtureApartmentsClient(
   };
   return {
     async call(method, params = {}) {
-      // As World lists them: each with the look it resolved, here with no
-      // profiles loaded (residentShownLook, shared/worldAppearance.ts).
+      // As World lists them: each with the look it resolved from these
+      // profiles (residentShownLook, shared/worldAppearance.ts).
       if (method === "world.apartments.list")
         return {
           ...state,
           residents: state.residents.map((resident) => ({
             ...resident,
-            shown_look: residentShownLook(resident, []),
+            shown_look: residentShownLook(resident, profiles),
           })),
         };
       if (method === "world.apartments.evict") {

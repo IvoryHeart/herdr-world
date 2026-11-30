@@ -855,6 +855,8 @@ describe("rooms are Herdr's shared app layout", () => {
       status_message: "Run tests?",
       // Shared with Herdr's apps: the turn to mark seen (no seen label yet).
       turn: 0,
+      // The core's own name for its desk, the `where` caption's tab part.
+      where_tab: "x",
     });
     expect(topology.agents[0]).toEqual({
       pane_id: "t1",
