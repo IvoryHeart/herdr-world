@@ -227,7 +227,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           )
         : null;
     let focusAdmitted = false;
-    const existing = inspectorConversations.find(
+    const existing = inspectorConversationsRef.current.find(
       (conversation) =>
         worldInspectorWindowId(conversation) ===
         worldInspectorWindowIdForNode(next),
@@ -752,7 +752,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     if (signal?.aborted) {
       throw new Error("Inspector activation was superseded");
     }
-    const existing = inspectorConversations.find(
+    const existing = inspectorConversationsRef.current.find(
       (conversation) =>
         worldInspectorWindowId(conversation) ===
         worldInspectorWindowIdForNode(node),

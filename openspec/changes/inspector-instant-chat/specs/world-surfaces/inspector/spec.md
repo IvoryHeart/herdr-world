@@ -9,6 +9,21 @@ World SHALL paint an admitted agent window from its published observation withou
 - **WHEN** an agent is opened while its runtime focus queue or session read is pending
 - **THEN** its named window paints before those operations complete and remains usable
 
+#### Scenario: Repeated activation before a frame commits
+
+- **WHEN** the same qualified tab is activated twice before the browser commits its presentation
+- **THEN** both activations reuse one admitted window and its focus state converges after background work settles
+
+#### Scenario: Chat becomes readable before native focus completes
+
+- **WHEN** the admitted window automatically changes from Terminal to its requested Chat as the conversation becomes readable
+- **THEN** the same activation's qualified native focus continues; the automatic presentation update is not a superseding user selection
+
+#### Scenario: A background terminal has a deferred keyboard focus callback
+
+- **WHEN** another window becomes active before a terminal's deferred keyboard focus runs
+- **THEN** the background terminal does not reclaim keyboard focus or raise its window; a window with pending native focus likewise cannot use automatic terminal focus to replace its activation
+
 #### Scenario: Background focus fails or is superseded
 
 - **WHEN** focus fails after presentation

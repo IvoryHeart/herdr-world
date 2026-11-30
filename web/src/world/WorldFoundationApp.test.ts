@@ -75,6 +75,32 @@ function inspectorConversation(index: number): WorldInspectorConversation {
 }
 
 describe("independent multi-host Inspector leases", () => {
+  test("unchanged observations preserve both pending and settled focus without rerendering", () => {
+    const observed = inspectorConversation(1);
+    for (const focusPending of [true, false]) {
+      const current = {
+        ...observed,
+        focusPending,
+        focusedListAdmissionAt: 10,
+      };
+      expect(reconcileWorldInspectorConversation(current, observed)).toBe(
+        current,
+      );
+      for (const replacement of [
+        { paneId: "replacement-pane" },
+        { terminalId: "replacement-terminal" },
+        { runtimeGeneration: current.runtimeGeneration + 1 },
+      ]) {
+        expect(
+          reconcileWorldInspectorConversation(current, {
+            ...observed,
+            ...replacement,
+          }).focusPending,
+        ).toBeUndefined();
+      }
+    }
+  });
+
   test("observations preserve opening focus intent and focus-neutral previews", () => {
     const intent = { focus: () => false, cancel() {} };
     const current = { ...inspectorConversation(1), chatFocusIntent: intent };

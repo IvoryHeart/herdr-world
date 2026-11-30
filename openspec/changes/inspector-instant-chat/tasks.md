@@ -15,3 +15,8 @@
 
 - [x] 3.1 Reproduce and fix pending-focus cleanup on supersession and abort, protecting newer same-window activations and the focused-list retirement fence.
 - [x] 3.2 Verify both supersession boundaries and sibling-focus failures with the shared controller at desktop and phone widths; update notes and rerun scoped checks.
+
+## 4. CI repair
+
+- [x] 4.1 Reproduce and fix duplicate admission within one render, preserve settled focus reconciliation, and keep automatic Chat readiness from cancelling native focus.
+- [x] 4.2 Verify the failing handoff scenarios and desktop/phone batched activations, remove obsolete native-clock debt, and record scoped regression evidence.

@@ -82,17 +82,11 @@ import { townPortrait } from "./town/townSprites";
 import { useAgentContextFill } from "./agentContextFill";
 import {
   loadedWorkspaceInspector,
+  loadWorkspaceInspector,
   registerWorkspaceInspectorLoader,
-  workspaceInspectorLoaded,
 } from "./inspectorPreload";
 
-const loadWorkspaceInspector = () =>
-  import("../components/WorkspaceInspectorHost").then((module) => {
-    workspaceInspectorLoaded(module.WorkspaceInspectorHost);
-    return module;
-  });
 registerWorkspaceInspectorLoader(loadWorkspaceInspector);
-
 const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
   loadWorkspaceInspector().then((module) => ({
     default: module.WorkspaceInspectorHost,
@@ -177,7 +171,10 @@ function InspectorResources({
   floating: boolean;
   terminalActive: boolean;
   embedded?: boolean;
-  onChange(change: Partial<WorldInspectorConversation>): void;
+  onChange(
+    change: Partial<WorldInspectorConversation>,
+    options?: { preserveFocus: boolean },
+  ): void;
   onClose(): void;
   onDockOut?(): void;
   onDockIn?(): void;
@@ -351,7 +348,10 @@ function InspectorResources({
             reply.session_fingerprint === conversation.agentSessionFingerprint)
         ) {
           current = false;
-          updateChatOpening({ view: "history", awaitChatSession: undefined });
+          updateChatOpening(
+            { view: "history", awaitChatSession: undefined },
+            { preserveFocus: true },
+          );
         }
       } catch {
         /* Stay on Terminal; manual Chat owns its error presentation. */

@@ -1,3 +1,4 @@
+import { useTerminalAutoFocus } from "./useTerminalAutoFocus";
 import type { TerminalWorkspaceFileRequest } from "../sourceFileLinks";
 import { useTerminalChatFocus } from "./useTerminalChatFocus";
 import { TerminalPaneToolbar } from "./TerminalPaneToolbar";
@@ -134,8 +135,6 @@ import {
   TerminalFileResolutionCache,
 } from "../terminalFileLinks";
 import {
-  terminalFocusBlockedByOverlay,
-  terminalOutputFocusBlockedBySelection,
   terminalPointerShouldBlurInput,
   terminalTouchInputAction,
   watchTerminalOverlayPointer,
@@ -241,6 +240,7 @@ export type { TerminalWorkspaceFileRequest } from "../sourceFileLinks";
 export function TerminalView({
   paneId,
   visible = true,
+  autoFocus = true,
   mobileInputTarget,
   onActivateTerminalSurface,
   terminalTheme,
@@ -257,6 +257,7 @@ export function TerminalView({
 }: {
   paneId?: string;
   visible?: boolean;
+  autoFocus?: boolean;
   mobileInputTarget?: HTMLElement | null;
   onActivateTerminalSurface?: () => void;
   terminalTheme: ITheme;
@@ -787,64 +788,15 @@ export function TerminalView({
   };
   const preparePathInsertionRef = useRef(preparePathInsertion);
   preparePathInsertionRef.current = preparePathInsertion;
-  // Output frames must not clear text the user is selecting in an overlay;
-  // activating a pane always reclaims keyboard focus.
-  const focusTerminalSoon = useCallback(
-    (reason?: "output") => {
-      if (
-        chatShownRef.current ||
-        !isActivePaneRef.current ||
-        composerEditingRef.current ||
-        touchSelectionRef.current?.active === true
-      )
-        return;
-      if (shouldAvoidVirtualKeyboard()) return;
-      requestAnimationFrame(() => {
-        window.setTimeout(() => {
-          if (
-            !connectionClient.isCurrent() ||
-            !isActivePaneRef.current ||
-            composerEditingRef.current ||
-            touchSelectionRef.current?.active === true ||
-            shouldAvoidVirtualKeyboard()
-          )
-            return;
-          const term = termRef.current;
-          const bounds = container?.getBoundingClientRect();
-          if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
-          const active = document.activeElement;
-          const activeElement = active instanceof HTMLElement ? active : null;
-          const activeIsTerminalInput = !!activeElement?.closest(".xterm");
-          const focusedOwner = activeElement?.closest<HTMLElement>(
-            "[data-terminal-owner]",
-          )?.dataset.terminalOwner;
-          if (
-            activeIsTerminalInput &&
-            focusedOwner &&
-            focusedOwner !== connectionClient.connectionId
-          )
-            return;
-          if (
-            reason === "output" &&
-            activeIsTerminalInput &&
-            !container?.contains(activeElement)
-          )
-            return;
-          if (!term || (isEditableElement(active) && !activeIsTerminalInput))
-            return;
-          // Streaming frames must not steal focus from an open popover, dialog,
-          // or menu: moving focus out of an overlay dismisses it.
-          if (terminalFocusBlockedByOverlay(activeElement, document)) return;
-          if (
-            reason === "output" &&
-            terminalOutputFocusBlockedBySelection(document)
-          )
-            return;
-          term.focus();
-        }, 0);
-      });
-    },
-    [connectionClient, container],
+  const focusTerminalSoon = useTerminalAutoFocus(
+    connectionClient,
+    container,
+    autoFocus,
+    isActivePaneRef,
+    chatShownRef,
+    composerEditingRef,
+    touchSelectionRef,
+    termRef,
   );
   const { chatLayerRef, paneToolbarRef, focusChatSoon } = useTerminalChatFocus(
     connectionClient,
@@ -906,10 +858,10 @@ export function TerminalView({
     [terminalIdentity],
   );
   useEffect(() => {
-    if (!isActivePane) return;
+    if (!autoFocus || !isActivePane) return;
     if (chatShown) focusChatSoon();
     else focusTerminalSoon();
-  }, [focusChatSoon, focusTerminalSoon, isActivePane, chatShown]);
+  }, [autoFocus, focusChatSoon, focusTerminalSoon, isActivePane, chatShown]);
   useEffect(() => watchTerminalOverlayPointer(document), []);
   useEffect(() => {
     const rememberTerminalFocus = () => {

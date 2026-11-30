@@ -421,6 +421,30 @@ try {
       );
     }
 
+    // A click/double-click can activate the same tab twice before React commits.
+    // Both entry paths must reuse the synchronously admitted window.
+    for (const path of ["floating", "selection"]) {
+      flushSync(() => reset!());
+      const activations: Promise<unknown>[] = [];
+      flushSync(() => {
+        const activate = () =>
+          path === "floating" ? openFloating!("p") : selectPane!("p");
+        activations.push(
+          activate().catch(() => {}),
+          activate(),
+        );
+      });
+      if (presented.length !== 1)
+        throw new Error(`Repeated ${path} activation duplicated a tab window`);
+      await Promise.all(activations);
+      await observeCondition(
+        () => presented.length === 1 && !presented[0]?.focusPending,
+        `Repeated ${path} activation settled in one window`,
+      );
+      if (presented[0]?.focusError)
+        throw new Error(`Repeated ${path} activation kept a superseded error`);
+    }
+
     // Both existing-window entry paths must report a sibling's failure in
     // the newly admitted pane, rather than matching the previous selection.
     for (const path of ["floating", "selection"]) {

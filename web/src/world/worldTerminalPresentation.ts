@@ -75,6 +75,7 @@ export type WorldTerminalPresentation = Pick<
   terminalId: string;
   portal: Element | null;
   endpointReadiness?: boolean;
+  autoFocus?: boolean;
   /** Source terminals stay attached independently of the visible split pane. */
   retainedPanes?: readonly { paneId: string; terminalId: string }[];
   presentationKind?: "spaces";
@@ -187,8 +188,8 @@ export function reconcileWorldInspectorConversation(
     ...(samePane && !sessionReplaced && current.fileIntent
       ? { fileIntent: current.fileIntent }
       : {}),
-    ...(samePane && !sessionReplaced && current.focusPending
-      ? { focusPending: true }
+    ...(samePane && !sessionReplaced && current.focusPending !== undefined
+      ? { focusPending: current.focusPending }
       : {}),
     ...(samePane && current.focusError
       ? { focusError: current.focusError }

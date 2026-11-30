@@ -198,6 +198,7 @@ export function TabTerminalPaneLayout({
   unavailableMessage,
   panes,
   selectedPaneId,
+  autoFocus = true,
   connectionId,
   connectionGeneration,
   onFocusPane: suppliedFocusPane,
@@ -218,6 +219,7 @@ export function TabTerminalPaneLayout({
   unavailableMessage?: string;
   panes: readonly Pane[];
   selectedPaneId: string | null;
+  autoFocus?: boolean;
   connectionId: string;
   connectionGeneration: number;
   onFocusPane?: (paneId: string) => void;
@@ -475,6 +477,7 @@ export function TabTerminalPaneLayout({
             <TerminalView
               paneId={pane.pane_id}
               visible={shown}
+              autoFocus={autoFocus}
               terminalTheme={terminalTheme}
               terminalFontFamily={terminalFontFamily}
               terminalFontScale={terminalFontScale}

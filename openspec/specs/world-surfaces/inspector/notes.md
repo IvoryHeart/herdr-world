@@ -11,7 +11,7 @@
 
 Windows paint from the published observation before the existing qualified runtime focus chain. Errors appear inside the originating window; a closed window or superseded selection cannot receive a delayed result. For testing only, open `?inspectorFocusFailure=1` and then an agent: the parameter is removed immediately and that activation shows a synthetic focus failure. Reopening retries normally.
 
-Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane.
+Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane. Repeated activations before the browser commits a frame reuse the admitted tab window. Unchanged observations preserve both pending and settled focus state, so reconciliation converges without reopening or duplicating a window. Automatically showing the requested Chat once it becomes readable preserves that activation's pending native focus. Pending and background windows cannot reclaim keyboard focus through delayed terminal callbacks.
 
 A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store.
 
@@ -22,8 +22,8 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/inspectorOpening.ts` — admits native focus only after paint and keeps delayed failures with the presentation intent.
 - `web/src/world/InspectorPaneSelector.tsx` — qualified membership shared by both runtime projections.
 - `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`
-- `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`
-- `web/src/world/useWorldInspectorWindows.ts`
+- `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`, `web/src/world/inspectorPreload.ts`
+- `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
@@ -43,6 +43,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/InspectorInstantOpen.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
 - `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
+- `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`

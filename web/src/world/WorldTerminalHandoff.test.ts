@@ -177,6 +177,43 @@ test
             name: "created-opener-clock-and-completion",
             setup(builder) {
               builder.onLoad(
+                { filter: /useWorldInspectorController\.ts$/ },
+                async (args) => {
+                  let source = await Bun.file(args.path).text();
+                  for (const [name, after] of [
+                    [
+                      "applySelection",
+                      "  /**\n   * A window opened in the background",
+                    ],
+                    [
+                      "openFloatingInspector",
+                      "  // Preview an agent in the Desk's reading pane",
+                    ],
+                  ]) {
+                    const declaration = `const ${name} = async (`;
+                    if (
+                      source.split(declaration).length !== 2 ||
+                      source.split(after).length !== 2
+                    )
+                      throw new Error(
+                        `Inspector activation boundary changed: ${name}`,
+                      );
+                    source = source
+                      .replace(declaration, `const ${name}Impl = async (`)
+                      .replace(
+                        after,
+                        `  const ${name} = trackInspectorActivation(${name}Impl);\n${after}`,
+                      );
+                  }
+                  return {
+                    contents:
+                      'import { trackInspectorActivation } from "./testing/handoffAdmissionClock";\n' +
+                      source,
+                    loader: "ts",
+                  };
+                },
+              );
+              builder.onLoad(
                 { filter: /createdTerminalAdmission\.ts$/ },
                 async (args) => {
                   const source = await Bun.file(args.path).text();

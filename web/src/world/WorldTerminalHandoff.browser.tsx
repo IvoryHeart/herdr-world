@@ -5,6 +5,7 @@ import { observeCondition } from "./testing/browserEvents";
 import { installTownMasterFixture } from "./testing/townMasterFixture";
 import {
   admissionClock,
+  inspectorActivationsSettled,
   nextCreatedOpenerCompletion,
 } from "./testing/handoffAdmissionClock";
 
@@ -802,6 +803,20 @@ async function openAgent(label: string) {
       ),
     `${label} window on ${opensOn(label) === "history" ? "Chat" : "its terminal"}`,
   );
+  // Presentation precedes focus. Later lifecycle checks need the native
+  // selection to complete before this helper deliberately changes the view.
+  await withTestClock(clock, inspectorActivationsSettled());
+  await until(
+    () =>
+      calls
+        .slice(before)
+        .some(
+          ({ method, params }) =>
+            method === "tab.focus" &&
+            params.tab_id === (label === "Builder" ? "work" : "review"),
+        ),
+    `${label} native tab focus completed`,
+  );
   // Terminal is shown until Chat is readable and can claim its viewport then.
   // Once Chat is shown, its hidden terminal must preserve the Herdr pane size.
   const terminalId = `${label.toLowerCase()}-terminal`;
@@ -1334,15 +1349,20 @@ async function run() {
     "browser-local Town seat creation omitted its exact parked source",
   );
   // Rendering/lifecycle: a launcher-created seat owns one real Inspector and
-  // terminal renderer. Admission retries are covered headlessly on test time.
+  // terminal renderer before native focus completes. The qualified World
+  // observation admits presentation; focus is background work (#1519).
+  // Admission retries are covered headlessly on test time.
   await withTestClock(clock, worldRuntimeStore.refresh());
   await withTestClock(clock, browserLocalFocusEntered.promise);
   await settleWindowLayout();
   check(
-    ![...document.querySelectorAll(".workspace-inspector-agent-identity")].some(
+    [...document.querySelectorAll(".workspace-inspector-agent-identity")].some(
       (identity) => identity.getAttribute("data-kind") === "terminal",
-    ),
-    "pending browser-local focus rendered an unadmitted terminal Inspector",
+    ) &&
+      document.querySelector(
+        '.world-managed-window.is-active .terminal-shell[data-pane-id="created-pane-3"]',
+      ) !== null,
+    "the observed created seat did not render its own Inspector before native focus",
   );
   browserLocalFocusGate.resolve();
   delayedPaneGet = null;
@@ -2027,14 +2047,21 @@ async function run() {
     priorLayout.resolve();
     await priorRefresh;
     await until(
-      () => inspectorPane() === "builder-second-pane",
+      () =>
+        inspectorPane() === "builder-second-pane" &&
+        store.get().selectedPaneId === "builder-second-pane" &&
+        store.get().layout?.tab_id === "work",
       "Next-tab presents the remembered second pane instead of list order",
     );
     shortcut("previous", "9");
     await until(
-      () => inspectorPane() === "reviewer-pane",
+      () =>
+        inspectorPane() === "reviewer-pane" &&
+        store.get().selectedPaneId === "reviewer-pane" &&
+        store.get().layout?.tab_id === "review",
       "Previous-tab presents Reviewer terminal",
     );
+    await withTestClock(clock, inspectorActivationsSettled());
     omitNextOperationalTabPanes = "work";
     await withTestClock(clock, store.refresh());
     check(
@@ -2043,12 +2070,18 @@ async function run() {
     );
     shortcut("next", "8");
     await until(
-      () => inspectorPane() === "builder-second-pane",
+      () =>
+        inspectorPane() === "builder-second-pane" &&
+        store.get().selectedPaneId === "builder-second-pane" &&
+        store.get().layout?.tab_id === "work",
       "Next-tab refreshes an unobserved destination tab and presents its terminal",
     );
     shortcut("previous", "9");
     await until(
-      () => inspectorPane() === "reviewer-pane",
+      () =>
+        inspectorPane() === "reviewer-pane" &&
+        store.get().selectedPaneId === "reviewer-pane" &&
+        store.get().layout?.tab_id === "review",
       "cold-tab shortcut cleanup",
     );
     panes.splice(
@@ -2336,6 +2369,12 @@ async function run() {
         notificationSessionId === "replacement-session",
       "notification priority refresh replaced agent session",
     );
+    // The notification may validly focus before this refresh replaces the
+    // session. From this replacement observation onward no focus is allowed.
+    const selectionBeforeReplacement = store.get().selectedPaneId;
+    const focusBeforeReplacement = calls.filter(({ method }) =>
+      ["workspace.focus", "tab.focus"].includes(method),
+    ).length;
     // The notification checks the session again once the priority refresh
     // lands. Restoring the fake's session before that read would admit the
     // notification late and open the Reviewer's Chat over later steps.
@@ -2343,10 +2382,20 @@ async function run() {
       () => replacedSessionReads > replacedReadsBefore,
       "notification read the replaced agent session",
     );
-    await advance();
+    await until(
+      () => document.querySelector('.workspace-inspector [role="alert"]'),
+      "replacement session focus failure inside the admitted window",
+    );
+    await withTestClock(clock, inspectorActivationsSettled());
     check(
-      !document.querySelector(".workspace-inspector"),
-      "notification opened a replacement agent session",
+      document
+        .querySelector('.workspace-inspector [role="alert"]')
+        ?.textContent?.includes("Could not focus this agent") === true &&
+        store.get().selectedPaneId === selectionBeforeReplacement &&
+        calls.filter(({ method }) =>
+          ["workspace.focus", "tab.focus"].includes(method),
+        ).length === focusBeforeReplacement,
+      `notification focused a replacement agent session or hid its failure: ${JSON.stringify({ alert: document.querySelector('.workspace-inspector [role="alert"]')?.textContent, selectedBefore: selectionBeforeReplacement, selectedAfter: store.get().selectedPaneId, focusBefore: focusBeforeReplacement, focusAfter: calls.filter(({ method }) => ["workspace.focus", "tab.focus"].includes(method)).length })}`,
     );
     notificationSessionId = "reviewer-session";
     flushSync(() => floatingPreferenceNavigatorRow()?.click());
@@ -3350,8 +3399,8 @@ async function run() {
     flushSync(() => reviewerNavigatorRow?.click());
     await advance();
     check(
-      !reviewerInspectorActive(),
-      "shared navigator admitted Reviewer before its exact focus completed",
+      reviewerInspectorActive(),
+      "shared navigator did not present Reviewer while exact focus was pending",
     );
     check(
       store.get().selectedPaneId === "builder-pane",
@@ -3449,6 +3498,21 @@ async function run() {
     );
     await withTestClock(clock, worldRuntimeStore.refresh());
     await withTestClock(clock, sharedFocusEntered.promise);
+    await settleWindowLayout();
+    check(
+      priorInspector?.isConnected === true &&
+        document.querySelector(
+          '.world-managed-window.is-active .terminal-shell[data-pane-id="created-pane-3"]',
+        ) !== null,
+      "created Inspector did not paint before its pending focus",
+    );
+    // The window already exists now. Returning to the prior one is a newer
+    // user selection that the cancelled opener must never replace later.
+    const reviewerFocusBeforeCancellation = calls.filter(
+      ({ method, params }) =>
+        method === "tab.focus" && params.tab_id === "review",
+    ).length;
+    flushSync(() => reviewerNavigatorRow?.click());
     await admissionClock.advance(CREATED_PANE_ADMISSION_TIMEOUT_MS);
     check(
       store.get().notice?.message === "Tab created, but Inspector focus failed",
@@ -3457,6 +3521,16 @@ async function run() {
     sharedFocusGate.resolve();
     delayedPaneGet = null;
     await withTestClock(clock, sharedFocusCompleted);
+    await withTestClock(clock, inspectorActivationsSettled());
+    await until(
+      () =>
+        reviewerInspectorActive() &&
+        calls.filter(
+          ({ method, params }) =>
+            method === "tab.focus" && params.tab_id === "review",
+        ).length > reviewerFocusBeforeCancellation,
+      "newer Reviewer activation completed after created focus cancellation",
+    );
     await settleWindowLayout();
     check(
       priorInspector?.isConnected === true &&
@@ -3466,6 +3540,11 @@ async function run() {
       "late cancelled opener replaced the rendered prior Inspector or took its focus",
     );
     store.clearNotice();
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Terminal created- Inspector"] [aria-label="Close Inspector window"]',
+      )
+      ?.click();
     await settleWindowLayout();
     await until(() => agentTarget("Builder"), "Builder desk target");
     await openAgent("Builder");
@@ -3488,14 +3567,21 @@ async function run() {
       () => rejectedPaneGets === rejectedBeforeNavigator + 1,
       "rejected shared navigator focus",
     );
-    await advance();
+    await withTestClock(clock, inspectorActivationsSettled());
+    await until(
+      () =>
+        document.querySelector(
+          '.world-managed-window.is-active [role="alert"]',
+        ),
+      "rejected navigator focus stays visible inside its admitted window",
+    );
     check(
-      document
-        .querySelector(
-          ".world-managed-window.is-active .workspace-inspector-agent-identity",
-        )
-        ?.textContent?.includes("Builder") === true,
-      "rejected navigator focus replaced the admitted Builder Inspector",
+      reviewerInspectorActive() &&
+        document.querySelector('[aria-label="Builder Inspector"]') !== null &&
+        document
+          .querySelector('.world-managed-window.is-active [role="alert"]')
+          ?.textContent?.includes("Could not focus this agent") === true,
+      "rejected navigator focus hid its failure or removed the prior Builder Inspector",
     );
     check(
       store.get().selectedPaneId === "builder-pane",
@@ -4110,11 +4196,13 @@ async function run() {
             ".world-managed-window.is-active .workspace-inspector-agent-identity",
           )
           ?.textContent?.includes("Builder") &&
+        store.get().selectedPaneId === "builder-pane" &&
         terminalInput(
           document.querySelector(".world-managed-window.is-active") ?? document,
         ),
       "Builder Board Inspector replacement",
     );
+    await withTestClock(clock, inspectorActivationsSettled());
     // Chat cannot read the Builder's harness, so Board opens its terminal.
     check(
       document
