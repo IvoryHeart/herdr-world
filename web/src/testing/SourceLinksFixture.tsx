@@ -8,8 +8,7 @@ import "../styles/tokens.css";
 import "../styles/base.css";
 import "../world/world-inspector.css";
 
-import { RangerSourceFiles } from "../components/RangerSourceFiles";
-import { MarkdownPreview } from "../components/markdown";
+import { RangerAnswer } from "../components/RangerSourceFiles";
 import { INSPECTOR_TERMINAL_FILE_EVENT } from "../world/inspectorTerminalHandoff";
 import { worldInspectorWindowId } from "../world/worldTerminalPresentation";
 import type { SourceFileLink } from "../sourceFileLinks";
@@ -209,23 +208,24 @@ export function mountSourceLinksFixture(
         </button>
         <div data-testid="ranger-links">
           <strong>Ranger answer</strong>
-          <RangerSourceFiles
-            sources={[
-              {
-                id: "fixture",
-                title: "Example repo",
-                kind: "history",
-                connection_id: "box",
-                runtime_generation: data.generation,
-                workspace_id: data.pane.workspace_id,
-                pane_id: data.pane.pane_id,
-                read_at: message.sent_at,
-              },
-            ]}
+          <RangerAnswer
+            message={{
+              text: message.text,
+              sources: [
+                {
+                  id: "fixture",
+                  title: "Example repo",
+                  kind: "history",
+                  connection_id: "box",
+                  runtime_generation: data.generation,
+                  workspace_id: data.pane.workspace_id,
+                  pane_id: data.pane.pane_id,
+                  read_at: message.sent_at,
+                },
+              ],
+            }}
             onOpen={(_source, file) => openRanger(file)}
-          >
-            <MarkdownPreview text={message.text} />
-          </RangerSourceFiles>
+          />
         </div>
         <details>
           <summary>Terminal links</summary>

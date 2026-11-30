@@ -59,7 +59,7 @@ export function parseSourceFileLink(
   };
 }
 
-/** Resolve only inside the already admitted root; never choose another checkout. */
+/** Resolve only inside the already admitted root; never choose another checkout. @internal */
 export function sourceFileWithinWorktree(
   root: string,
   link: SourceFileLink,

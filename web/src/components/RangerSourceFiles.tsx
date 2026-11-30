@@ -11,7 +11,7 @@ import {
 } from "../sourceFileLinks";
 
 /** A reply's observed sources own its links; never infer a host from current focus. */
-export function RangerSourceFiles({
+function RangerSourceFiles({
   sources,
   onOpen,
   children,

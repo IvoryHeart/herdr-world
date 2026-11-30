@@ -579,9 +579,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const afterReplacement = calls.length;
     await act(async () => retired?.("/project/demo/src/main.ts:12"));
     expect(calls.length).toBe(afterReplacement);
-    const { RangerSourceFiles } = await import(
-      "./components/RangerSourceFiles"
-    );
+    const { RangerAnswer } = await import("./components/RangerSourceFiles");
     const rangerOpens: unknown[] = [];
     const source = {
       id: "first",
@@ -597,12 +595,12 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     ) =>
       act(async () =>
         root.render(
-          h(RangerSourceFiles, {
-            sources,
-            onOpen: (origin, file) => rangerOpens.push({ origin, file }),
-            children: h(MarkdownPreview, {
+          h(RangerAnswer, {
+            message: {
               text: "[source](/project/reference/main.ts:12)",
-            }),
+              sources,
+            },
+            onOpen: (origin, file) => rangerOpens.push({ origin, file }),
           }),
         ),
       );
