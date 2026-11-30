@@ -82,7 +82,6 @@ import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
-import { memoryKey } from "../features/memory/register";
 import { FocusedAcquisition } from "../world/focused-acquisition";
 import { readFocusedLists } from "../world/focused-lists";
 import { AgentActivityCache } from "../world/agent-activity-cache";
@@ -259,12 +258,12 @@ async function compose(
     ledger: () => storage.ledger(),
   });
   const worldCli = createWorldCliService({
+    features: (key) => features!.get(key),
     elements: boardElements,
     peers: askPeers.peers,
     homeName: askPeers.homeName,
     askRuntimes: askPeers.askRuntimes,
     ownerAlertConnection: ownerAlert,
-    memory: () => features!.get(memoryKey),
     core: () => coreCallers,
     board,
     ledger: () => storage.ledger(),

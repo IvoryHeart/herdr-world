@@ -2,6 +2,8 @@ import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
 import type { MemoryAction } from "../../../shared/memory";
 import { runMemoryCli } from "./world-cli-memory";
+import { featureCliHandlers } from "../features/cli-catalog";
+import type { FeatureApis } from "../features/cli-contract";
 import { StorageOutcomeUnknown } from "../storage/world-protocol";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
 import { commandEvidence } from "../verbs/evidence";
@@ -84,6 +86,7 @@ import {
  * Nothing here merges, deletes Herdr objects or reaches outside World.
  */
 export type WorldCliDeps = {
+  features?: FeatureApis;
   memory?(
     action: MemoryAction,
     params: Record<string, unknown>,
@@ -484,7 +487,10 @@ const BOARD_COMMANDS = new Set<WorldCliCommand>([
   "colour reset",
 ]);
 
-export function createWorldCli(deps: WorldCliDeps) {
+export function createWorldCli(
+  deps: WorldCliDeps,
+  handlers = featureCliHandlers,
+) {
   const now = deps.now ?? Date.now;
   // Outcome bookkeeping may finish an admitted effect; it grants no new effect.
   const completion: Pick<WorldCliDeps, "ledger" | "publishLedger"> = {
@@ -618,6 +624,20 @@ export function createWorldCli(deps: WorldCliDeps) {
     host: CliHost | undefined,
     recheck: () => void,
   ): Promise<unknown> {
+    const handler = handlers.get(command);
+    if (handler) {
+      if (!deps.features)
+        throw new CliError("unavailable", "Feature APIs are unavailable");
+      return handler({
+        params,
+        actor,
+        recheck,
+        get: (key) => {
+          recheck();
+          return deps.features!(key);
+        },
+      });
+    }
     if (command.startsWith("memory "))
       return runMemoryCli(deps.memory, command, params, recheck);
     if (command === "ask" || command.startsWith("ask "))

@@ -1,0 +1,520 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`full help and ordered command inventory retain the pre-feature baseline 1`] = `
+"Herdr World — Web and PWA client for Herdr
+
+Usage: herdr-world [options]              run the server
+       herdr-world <command> [arguments]  manage an installation
+
+Commands:
+  service      install and manage the Herdr World user service
+  herdr        install, start and check the local Herdr server
+  integration  install, remove or check the World skill for an agent harness
+  stamp        record that one agent's pane spawned another
+  doctor       diagnose the installation and suggest fixes
+  url          print login URLs, optionally as a QR code
+  config       show or change the service configuration
+  auth         show or rotate login credentials and sign out browsers
+  connections  list hosts, discover runtimes and edit connections
+  weather      set one location and read optional Open-Meteo weather
+  push         send a test Web Push notification to enrolled devices
+  shipyard     read releases, waiting changes and local World instances
+  update       update herdr-world to the latest release
+  rollback     restore the executable replaced by the last update
+  usage        read local effort, token, cost and pull request analytics
+  memory       inspect and explicitly manage harness memory on one connection
+  group        list Groups and edit World-owned Teams and Pods
+  pod          group alias for kind Pod
+  team         group alias for kind Team
+  board        agents: Board cards and registry elements
+  town         agents: reorder Town desks (Herdr tab order)
+  colour       agents: set or reset a tab or workspace colour
+  ask          agents: ask the owner or list your questions in World
+  result       agents: report a task result
+  spawned-by   agents: record the pane that spawned this one
+  whoami       agents: show who World thinks is calling
+  ls           agents: list hosts, rooms, desks and agents
+  history      agents: show recorded World changes
+  undo         agents: undo a recorded World-side change
+  completion   print a bash, zsh or fish completion script
+
+Run \`herdr-world <command> --help\` or \`herdr-world help <command>\` for details.
+Agents: run \`herdr-world --skill\` for the World CLI guide.
+
+Options (flags override env vars; HERDR_WORLD_*):
+  --host <addr>              listen address        (env HOST,            default 127.0.0.1)
+  --port <n>                 listen port           (env PORT,            default 8787)
+  --password <pw>            fixed login password, 8..1024 characters
+                             (env HERDR_WORLD_PASSWORD; otherwise a token is generated)
+  (env HERDR_WORLD_PIN)         optional 6..12 digit convenience login; private networks only
+  --tls-cert <path>          PEM certificate chain (env HERDR_WORLD_TLS_CERT; requires --tls-key)
+  --tls-key <path>           PEM private key       (env HERDR_WORLD_TLS_KEY; requires --tls-cert)
+  --socket-path <path>       control socket        (env HERDR_SOCKET_PATH)
+  --client-socket-path <p>   render socket         (env HERDR_CLIENT_SOCKET_PATH)
+  --ssh-host <user@host>     remote Herdr over SSH (env HERDR_SSH_HOST)
+  --session <name>           named herdr session   (env HERDR_SESSION)
+  --public-dir <path>        static assets dir     (env PUBLIC_DIR,      default: embedded)
+  --public-origin <origin>   exact reverse-proxy origin (env HERDR_WORLD_PUBLIC_ORIGIN)
+  --log-level <level>        error|warn|info|debug  (env HERDR_WORLD_LOG_LEVEL, default: info)
+  --notification-source <s>  herdr|status: task alerts follow Herdr notifications or
+                             World's own status tracker (env HERDR_WORLD_NOTIFICATION_SOURCE, default: herdr)
+  --profile                  capture server CPU samples (env HERDR_WORLD_PROFILE=1)
+  --profile-duration <secs>   capture for 1..300 seconds (env HERDR_WORLD_PROFILE_DURATION, default: 30)
+  --profile-dir <path>        output parent directory (env HERDR_WORLD_PROFILE_DIR, default: World data dir/profiles)
+  --open                     open browser on start (env OPEN_BROWSER=1)
+  -V, --version              show version
+  -h, --help                 show this help
+"
+`;
+
+exports[`full help and ordered command inventory retain the pre-feature baseline 2`] = `
+[
+  {
+    "actions": [
+      "install",
+      "status",
+      "restart",
+      "reload",
+      "uninstall",
+      "logs",
+    ],
+    "flags": [
+      "--force",
+      "--follow",
+      "--lines",
+    ],
+    "name": "service",
+    "summary": "install and manage the Herdr World user service",
+  },
+  {
+    "actions": [
+      "setup",
+      "status",
+    ],
+    "flags": undefined,
+    "name": "herdr",
+    "summary": "install, start and check the local Herdr server",
+  },
+  {
+    "actions": [
+      "install",
+      "uninstall",
+      "status",
+      "sync",
+    ],
+    "flags": undefined,
+    "name": "integration",
+    "summary": "install, remove or check the World skill for an agent harness",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--session",
+      "--ssh-host",
+      "--socket-path",
+      "--client-socket-path",
+    ],
+    "name": "stamp",
+    "summary": "record that one agent's pane spawned another",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--offline",
+      "--json",
+    ],
+    "name": "doctor",
+    "summary": "diagnose the installation and suggest fixes",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--qr",
+      "--address",
+      "--json",
+    ],
+    "name": "url",
+    "summary": "print login URLs, optionally as a QR code",
+  },
+  {
+    "actions": [
+      "show",
+      "get",
+      "set",
+      "unset",
+      "edit",
+      "path",
+    ],
+    "flags": [
+      "--reveal",
+      "--json",
+      "--restart",
+    ],
+    "name": "config",
+    "summary": "show or change the service configuration",
+  },
+  {
+    "actions": [
+      "show",
+      "rotate",
+      "revoke-sessions",
+    ],
+    "flags": [
+      "--reveal",
+      "--json",
+      "--no-restart",
+    ],
+    "name": "auth",
+    "summary": "show or rotate login credentials and sign out browsers",
+  },
+  {
+    "actions": [
+      "list",
+      "test",
+      "add",
+      "discover",
+      "remove",
+      "set-default",
+    ],
+    "flags": [
+      "--json",
+      "--ssh",
+      "--control-socket",
+      "--client-socket",
+      "--label",
+      "--auto-connect",
+      "--default",
+      "--restart",
+      "--remote-control-socket",
+      "--remote-client-socket",
+      "--windows",
+      "--herdr-path",
+      "--session",
+      "--local",
+    ],
+    "name": "connections",
+    "summary": "list hosts, discover runtimes and edit connections",
+  },
+  {
+    "actions": [
+      "location",
+      "on",
+      "off",
+    ],
+    "flags": [
+      "--json",
+    ],
+    "name": "weather",
+    "summary": "set one location and read optional Open-Meteo weather",
+  },
+  {
+    "actions": [
+      "test",
+    ],
+    "flags": [
+      "--json",
+    ],
+    "name": "push",
+    "summary": "send a test Web Push notification to enrolled devices",
+  },
+  {
+    "actions": [
+      "list",
+      "show",
+      "demo",
+    ],
+    "flags": [
+      "--json",
+      "--refresh",
+      "--scenario",
+    ],
+    "name": "shipyard",
+    "summary": "read releases, waiting changes and local World instances",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--check",
+      "--json",
+    ],
+    "name": "update",
+    "summary": "update herdr-world to the latest release",
+  },
+  {
+    "actions": undefined,
+    "flags": undefined,
+    "name": "rollback",
+    "summary": "restore the executable replaced by the last update",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--window",
+      "--group-by",
+      "--connection",
+      "--generation",
+      "--pane",
+      "--room",
+      "--project",
+      "--fixture",
+    ],
+    "name": "usage",
+    "summary": "read local effort, token, cost and pull request analytics",
+  },
+  {
+    "actions": [
+      "list",
+      "search",
+      "read",
+      "create",
+      "update",
+      "delete",
+      "demo",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+      "--generation",
+      "--workspace",
+      "--agent",
+      "--harness",
+      "--source",
+      "--path",
+      "--file",
+      "--revision",
+      "--user-action",
+      "--yes",
+    ],
+    "name": "memory",
+    "summary": "inspect and explicitly manage harness memory on one connection",
+  },
+  {
+    "actions": [
+      "create",
+      "add",
+      "remove",
+      "lead",
+      "reviewers",
+      "now",
+      "list",
+      "show",
+      "delete",
+      "promote",
+      "import",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "group",
+    "summary": "list Groups and edit World-owned Teams and Pods",
+  },
+  {
+    "actions": [
+      "create",
+      "add",
+      "remove",
+      "lead",
+      "reviewers",
+      "now",
+      "list",
+      "show",
+      "delete",
+      "promote",
+      "import",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "pod",
+    "summary": "group alias for kind Pod",
+  },
+  {
+    "actions": [
+      "create",
+      "add",
+      "remove",
+      "lead",
+      "reviewers",
+      "now",
+      "list",
+      "show",
+      "delete",
+      "promote",
+      "import",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "team",
+    "summary": "group alias for kind Team",
+  },
+  {
+    "actions": [
+      "card",
+      "element",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "board",
+    "summary": "agents: Board cards and registry elements",
+  },
+  {
+    "actions": [
+      "desk",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "town",
+    "summary": "agents: reorder Town desks (Herdr tab order)",
+  },
+  {
+    "actions": [
+      "set",
+      "reset",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "colour",
+    "summary": "agents: set or reset a tab or workspace colour",
+  },
+  {
+    "actions": [
+      "ls",
+      "get",
+      "answer",
+      "withdraw",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "ask",
+    "summary": "agents: ask the owner or list your questions in World",
+  },
+  {
+    "actions": [
+      "ls",
+    ],
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "result",
+    "summary": "agents: report a task result",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "spawned-by",
+    "summary": "agents: record the pane that spawned this one",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "whoami",
+    "summary": "agents: show who World thinks is calling",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "ls",
+    "summary": "agents: list hosts, rooms, desks and agents",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "history",
+    "summary": "agents: show recorded World changes",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
+    "name": "undo",
+    "summary": "agents: undo a recorded World-side change",
+  },
+  {
+    "actions": [
+      "bash",
+      "zsh",
+      "fish",
+    ],
+    "flags": undefined,
+    "name": "completion",
+    "summary": "print a bash, zsh or fish completion script",
+  },
+]
+`;
+
+exports[`full help and ordered command inventory retain the pre-feature baseline 3`] = `
+[
+  "memory list",
+  "memory search",
+  "memory read",
+  "memory create",
+  "memory update",
+  "memory delete",
+  "group create",
+  "group add",
+  "group remove",
+  "group lead",
+  "group reviewers",
+  "group now",
+  "group list",
+  "group show",
+  "group delete",
+  "group promote",
+  "group import",
+  "whoami",
+  "ls",
+  "usage",
+  "history",
+  "undo",
+  "board element types",
+  "board element list",
+  "board element put",
+  "board element delete",
+  "board element read",
+  "board card move",
+  "board card pin",
+  "board card unpin",
+  "board card group",
+  "board card ungroup",
+  "colour set",
+  "colour reset",
+  "town desk move",
+  "ask",
+  "ask ls",
+  "ask get",
+  "ask acknowledge",
+  "ask answer",
+  "ask withdraw",
+  "result",
+  "result ls",
+  "spawned-by",
+]
+`;
