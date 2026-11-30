@@ -9,6 +9,7 @@ import { registeredVerb } from "./registry";
 function setup() {
   const ws = {} as ServerWebSocket<unknown>;
   const replies: Record<string, any>[] = [];
+  const invalidated: [string, number][] = [];
   const calls: string[] = [];
   let acquisitions = 0;
   const clients = new Set([ws]);
@@ -49,12 +50,13 @@ function setup() {
         };
       },
     },
-    focusedAcquisition: { recordReply: () => {} },
     safeSend: (_ws: unknown, payload: string) => {
       replies.push(JSON.parse(payload));
       return true;
     },
     markRpcError: () => {},
+    publishWorldInvalidation: (id: string, generation: number) =>
+      invalidated.push([id, generation]),
   } as unknown as RpcServices;
   const dispatch = createRpcDispatcher(
     services,
@@ -63,6 +65,7 @@ function setup() {
   return {
     calls,
     replies,
+    invalidated,
     clients,
     ws,
     acquisitions: () => acquisitions,
@@ -119,6 +122,8 @@ test("RPC dispatch distinguishes acknowledged native effects from uncertain inpu
   const sent = setup();
   await sent.run("workspace.rename", { workspace_id: "w1", label: "Example" });
   expect(sent.calls).toEqual(["workspace.rename"]);
+  // World's next read of the host starts after the acknowledged write.
+  expect(sent.invalidated).toEqual([["example", 3]]);
   expect(sent.replies.at(-1)?.command_evidence).toEqual({
     stage: "sent",
     connection_id: "example",

@@ -1,8 +1,9 @@
 /**
  * T2: parity for replacing the 5 s focused poll (openspec/changes/
- * shared-acquisition). The real Bridge and focused store run against a
- * simulated World service with two ready hosts: "alpha" is active and "beta"
- * is loaded as an Inspector's host. Timers fire only when a test runs them.
+ * shared-acquisition), now on World's published object (OWO 10.1). The real
+ * Bridge and Spaces store run against a simulated World service with two
+ * ready hosts: "alpha" is active and "beta" is loaded as an Inspector's host.
+ * Spaces reads `world.snapshot`; timers fire only when a test runs them.
  *
  * Waits await completion signals registered before their trigger: a store
  * emission that meets a named condition, a completed re-list
@@ -24,7 +25,6 @@ import {
 } from "./refresh";
 import {
   installSimulatedBrowser,
-  LIST_METHODS,
   ManualClock,
   OBSERVATION_METHODS,
   settles,
@@ -32,6 +32,7 @@ import {
   SimulatedWorld,
 } from "./testing/simulatedWorld";
 import { relisted, storeReaches } from "./testing/storeSignals";
+import { servePublishedWorld } from "./testing/worldService";
 import {
   agentPane,
   gitStatus,
@@ -50,6 +51,7 @@ const world = new SimulatedWorld([
 type Notice = NonNullable<ReturnType<typeof store.get>["notice"]>;
 const notices: Notice[] = [];
 let restoreBrowser = () => {};
+const restoreWorld = servePublishedWorld();
 
 function paneOf(connectionId: string, paneId: string) {
   return store
@@ -87,12 +89,6 @@ function observations(since: number, connectionId?: string) {
     .map((call) => `${call.connectionId ?? "bridge"} ${call.method}`);
 }
 
-/** The owners this browser last declared; none before its first declaration. */
-function lastDeclaredOwners(): unknown[] {
-  const owners = world.declarations[world.declarations.length - 1]?.owners;
-  return Array.isArray(owners) ? owners : [];
-}
-
 beforeAll(async () => {
   clock.install();
   restoreBrowser = installSimulatedBrowser(world, page);
@@ -119,10 +115,11 @@ afterAll(() => {
   bridge.disconnect("simulated World test finished");
   clock.uninstall();
   restoreBrowser();
+  restoreWorld();
 });
 
-test("both hosts load; the active host's first re-list carries its recency", async () => {
-  // No recency push has been sent, so this order comes from agent.list.
+test("both hosts load; the active host's first read carries its recency", async () => {
+  // This order comes from the agents World publishes with their recency.
   await storeReaches(
     () => idleOrder("alpha").join() === "p-alpha-b,p-alpha-a,p-alpha-status",
     "the active host's idle agents are ordered by recency",
@@ -139,7 +136,7 @@ test("control frames reach the bridge's control handlers", () => {
   const stop = bridge.onControl((control) => received.push(control));
   // No generation in the catalogue matches, so the store must ignore it.
   const control = {
-    type: "world_focused_changed",
+    type: "world_invalidated",
     connection_id: "alpha",
     connection_generation: 999,
   } as const;
@@ -211,23 +208,6 @@ test("this browser's own attachment updates availability at once", () => {
   world.host("alpha").endpointAvailability["term-alpha-a"] = advertisement;
 });
 
-test("list calls from other callers stay unmarked", async () => {
-  // The worktree dialog and Town moves list a host this way. Their replies must
-  // not update the service's record of what the focused store received (D1).
-  const since = world.calls.length;
-  const client = bridge.connection("alpha", 7);
-  await client.call("workspace.list", {});
-  await client.call("tab.list", {});
-  expect(
-    world
-      .callsSince(since, "alpha")
-      .map((call) => [call.method, call.focusedObservation]),
-  ).toEqual([
-    ["workspace.list", false],
-    ["tab.list", false],
-  ]);
-});
-
 test("layout.updated re-reads the active tab's layout", async () => {
   const host = world.host("alpha");
   const wider = layoutFor("alpha", "t-alpha", host.panes, 120);
@@ -266,8 +246,8 @@ test("showing the page re-lists the active host and fetches the catalogue", asyn
   await settles(status, "the catalogue is fetched");
 });
 
-test("a failed re-list is retried within one period", async () => {
-  world.failNext("alpha", "pane.list");
+test("a host World could not read shows the failure until it reads again", async () => {
+  world.failNext("alpha", "world.snapshot");
   world.host("alpha").tabs[0]!.label = "Renamed tab";
   const failed = storeReaches(
     () => store.getConnection("alpha").error !== null,
@@ -284,9 +264,13 @@ test("a failed re-list is retried within one period", async () => {
     () =>
       store.getConnection("alpha").tabs[0]?.label === "Renamed tab" &&
       store.getConnection("alpha").error === null,
-    "the retried re-list succeeds",
+    "the next read succeeds",
   );
-  await clock.advance(PERIOD_MS);
+  world.event("alpha", "tab.renamed", {
+    tab_id: "t-alpha",
+    workspace_id: "w-alpha",
+    label: "Renamed tab",
+  });
   await clock.flushTimeouts();
   await retried;
 });
@@ -298,80 +282,17 @@ test("no browser timer re-lists a host or fetches the catalogue", async () => {
   expect(observations(since)).toEqual([]);
 });
 
-test("the focused re-list marks its four list calls", async () => {
-  // Only marked replies update the service's record of what this browser
-  // received; other callers of the same methods leave it alone (design D1).
-  const since = world.calls.length;
-  const done = relisted("alpha");
-  world.event("alpha", "pane.updated", {
-    pane: world
-      .host("alpha")
-      .panes.find((pane) => pane.pane_id === "p-alpha-b"),
-  });
-  await clock.flushTimeouts();
-  await done;
-  const lists = world
-    .callsSince(since, "alpha")
-    .filter((call) => LIST_METHODS.has(call.method));
-  expect(lists.map((call) => call.method).sort()).toEqual([
-    "agent.list",
-    "pane.list",
-    "tab.list",
-    "workspace.list",
-  ]);
-  expect(lists.filter((call) => !call.focusedObservation)).toEqual([]);
-});
-
-test("recency moves without a status change, with no re-list", async () => {
-  const since = world.calls.length;
-  const activityOf = (paneId: string) =>
-    paneOf("alpha", paneId)?.last_activity_at;
-  world.host("alpha").activity.set("p-alpha-a", 3_000);
-  world.pushActivity("alpha");
-  await storeReaches(
-    () => activityOf("p-alpha-a") === 3_000,
-    "the pushed recency applies",
-  );
-  expect(idleOrder("alpha")[0]).toBe("p-alpha-a");
-  expect(observations(since)).toEqual([]);
-
-  // Two frames the browser must ignore: another session's entry, and a late
-  // push for a retired generation. Then one it applies.
-  const later = {
-    pane_id: "p-alpha-b",
-    terminal_id: "term-alpha-b",
-    agent: "codex",
-    last_activity_at: 9_000,
-  };
-  world.deliverToAll({
-    ...world.activity("alpha"),
-    agents: [{ ...later, session: "s-another-session" }],
-  });
-  world.deliverToAll({
-    ...world.activity("alpha", 6),
-    agents: [{ ...later, session: "s-alpha-b" }],
-  });
-  world.host("alpha").activity.set("p-alpha-a", 3_500);
-  world.pushActivity("alpha");
-  await storeReaches(
-    () => activityOf("p-alpha-a") === 3_500,
-    "the following push applies",
-  );
-  expect(activityOf("p-alpha-b")).toBe(2_000);
-});
-
-test("a focused change notice re-lists that host only", async () => {
-  const since = world.calls.length;
+test("recency, Git status and attachments arrive with World's next publication", async () => {
   const host = world.host("alpha");
+  host.activity.set("p-alpha-a", 3_000);
   host.workspaces[0]!.worktree!.git_status = gitStatus("feature", true);
   host.endpointAvailability["term-alpha-b"] = {
     methods: ["pane.scroll"],
     capabilities: [],
   };
-  const done = relisted("alpha");
-  world.notifyFocused("alpha");
-  await clock.flushTimeouts();
-  await done;
+  await store.refresh();
+  expect(paneOf("alpha", "p-alpha-a")?.last_activity_at).toBe(3_000);
+  expect(idleOrder("alpha")[0]).toBe("p-alpha-a");
   expect(
     store.getConnection("alpha").workspaces[0]?.worktree?.git_status?.branch,
   ).toBe("feature");
@@ -379,7 +300,6 @@ test("a focused change notice re-lists that host only", async () => {
     methods: ["pane.scroll"],
     capabilities: [],
   });
-  expect(observations(since, "beta")).toEqual([]);
 });
 
 test("another browser connecting updates the browser count", async () => {
@@ -395,24 +315,6 @@ test("another browser connecting updates the browser count", async () => {
     () => store.get().bridgeStatus?.clients === 2,
     "the browser count changes",
   );
-});
-
-test("hiding the page releases interest; showing it declares again", async () => {
-  const alpha = { connection_id: "alpha", connection_generation: 7 };
-  try {
-    expect(lastDeclaredOwners()).toContainEqual(alpha);
-    const released = world.nextCall("world.focused.observe");
-    page.setVisibility("hidden");
-    await settles(released, "the hidden page releases its interest");
-    expect(lastDeclaredOwners()).toEqual([]);
-    const declared = world.nextCall("world.focused.observe");
-    page.setVisibility("visible");
-    await clock.flushTimeouts();
-    await settles(declared, "the shown page declares again");
-    expect(lastDeclaredOwners()).toContainEqual(alpha);
-  } finally {
-    page.visibilityState = "visible";
-  }
 });
 
 test("a runtime replaced elsewhere is repaired by the catalogue notice", async () => {
@@ -446,38 +348,16 @@ test("a runtime replaced elsewhere is repaired by the catalogue notice", async (
       .slice(noticesBefore)
       .filter((notice) => notice.actionPaneId === "p-alpha-task"),
   ).toEqual([]);
-  expect(lastDeclaredOwners()).toContainEqual({
-    connection_id: "alpha",
-    connection_generation: 8,
-  });
 
-  // Late generation-7 frames change nothing and cause no generation-7 call.
+  // A late generation-7 notice causes no generation-7 call.
   const since = world.calls.length;
   world.deliverToAll({
-    type: "world_focused_changed",
+    type: "world_invalidated",
     connection_id: "alpha",
     connection_generation: 7,
   });
-  world.deliverToAll({
-    ...world.activity("alpha", 7),
-    agents: [
-      {
-        pane_id: "p-alpha-b",
-        terminal_id: "term-alpha-b",
-        agent: "codex",
-        session: "s-alpha-b",
-        last_activity_at: 9_000,
-      },
-    ],
-  });
-  host.activity.set("p-alpha-a", 4_000);
-  world.pushActivity("alpha");
-  await clock.flushTimeouts();
-  await storeReaches(
-    () => paneOf("alpha", "p-alpha-a")?.last_activity_at === 4_000,
-    "generation 8's push applies",
-  );
-  expect(paneOf("alpha", "p-alpha-b")?.last_activity_at).not.toBe(9_000);
+  await store.refresh();
+  expect(store.get().serverRuntimeGeneration).toBe(8);
   expect(
     world.callsSince(since, "alpha").filter((call) => call.generation === 7),
   ).toEqual([]);

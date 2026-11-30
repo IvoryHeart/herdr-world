@@ -79,18 +79,20 @@ The Chrome fixture uses the actual service handler/document store with synthetic
 Herdr responses and a test event stream; existing bridge/transport consumers
 retain responsibility for WebSocket and live Herdr behavior.
 
-## Focused acquisition and Inspector interest
+## World publication and Inspector holds
 
-[Focused interest](../store/focusedInterest.ts) declares the visible active host
-and one reference per Inspector window through `store.holdFocusedOwner`.
+Spaces shows only the host World publishes in `world.snapshot`; the browser
+reads no runtime lists. [Refresh](../store/refresh.ts) projects the published
+host into the active store slot and, through `store.holdFocusedOwner`, into the
+slot of each host an Inspector window shows.
 [useFocusedInspectorInterest](useFocusedInspectorInterest.ts) tracks window
-identity across filter/focus changes and releases on close. Each admitted window
-re-lists its owner after admission, including a preview of an already-closed tab;
-the controller's existing fresh-list evidence removes that window.
-[Controls](../store/controls.ts) qualify focused notices before scheduling a
-re-list. [Catalogue acquisition](../store/catalogue.ts) coalesces global notices
-and retries failed reads without a standing successful timer. Hidden pages keep
-Herdr event refreshes; return-to-page observes every held owner.
+identity across filter/focus changes and releases on close; an admitted window
+reads World again, including a preview of an already-closed tab, and the
+controller's absence evidence removes that window. The replica re-reads on
+`world_invalidated` (announced by World's host watch only when the revision
+advanced) and on its 15-second fallback. [Catalogue acquisition](../store/catalogue.ts)
+coalesces global notices and retries failed reads without a standing
+successful timer. Return-to-page reads World again for every held host.
 
 ## Code
 

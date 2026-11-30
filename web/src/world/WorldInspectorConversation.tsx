@@ -1,7 +1,8 @@
 import { watchConversation } from "../conversationWatch";
 import { harnessLabel } from "./agentProfiles";
 import { WorldLoader } from "./WorldLoader";
-import { useCoreRuntimeConnection, worldRuntimeStore } from "./runtimeStore";
+import { useCoreRuntimeConnection } from "./runtimeHooks";
+import { worldRuntimeStore } from "./runtimeStore";
 import { useCoreSeen } from "./coreSeen";
 import { coreSharedOf } from "./coreShared";
 import { useEffectCallback } from "../useEffectCallback";

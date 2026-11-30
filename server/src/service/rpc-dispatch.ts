@@ -36,11 +36,11 @@ import { handleGitRpc } from "../rpc/git";
 import { handleLauncherRpc } from "../rpc/launcher";
 import { handleWorldRpc } from "../rpc/world";
 import { inspectRuntimeWorkspacePath } from "../workspace/path";
-import { readFocusedList } from "../world/focused-lists";
 import {
-  FOCUSED_METHODS,
-  type FocusedMethod,
-} from "../world/focused-acquisition";
+  HOST_LIST_METHODS,
+  readHostList,
+  type HostListMethod,
+} from "../world/host-read";
 
 /** Composer input sent through Herdr's pane API rather than terminal.input. */
 const PANE_INPUT_METHODS = new Set([
@@ -257,29 +257,22 @@ async function handleRpc(
     message: Record<string, unknown>,
     context: string,
   ): boolean => {
-    if (Object.hasOwn(message, "result") && !message.error)
+    if (Object.hasOwn(message, "result") && !message.error) {
       checkVerbResult(verb, message.result);
+      // The next World read must start after this write (the epoch fence),
+      // not answer from a host read taken before it.
+      if (
+        route.scope === "connection" &&
+        route.isCurrent() &&
+        TOPOLOGY_WRITES.test(method) &&
+        verb.recovery !== "read"
+      )
+        services.publishWorldInvalidation(route.connectionId, route.generation);
+    }
     message = { ...message, command_evidence: evidence.get() };
     const sent = replyPublisher
       ? replyPublisher.send(message, context)
       : safeSend(ws, encode(message), context);
-    if (
-      sent &&
-      route.scope === "connection" &&
-      route.isCurrent() &&
-      !message.error &&
-      Object.hasOwn(message, "result")
-    )
-      services.focusedAcquisition.recordReply(
-        ws,
-        {
-          connection_id: route.connectionId,
-          connection_generation: route.generation,
-        },
-        method,
-        message.result,
-        req.focused_observation === true,
-      );
     return sent;
   };
   const sendError = (context: string, error: unknown) => {
@@ -474,10 +467,10 @@ async function handleRpc(
   }
   try {
     recheck();
-    if (FOCUSED_METHODS.includes(method as FocusedMethod)) {
-      const result = await readFocusedList(
+    if (HOST_LIST_METHODS.includes(method as HostListMethod)) {
+      const result = await readHostList(
         connection,
-        method as FocusedMethod,
+        method as HostListMethod,
         params ?? {},
       );
       sendReply({ id, result }, method);
@@ -540,6 +533,10 @@ async function handleRpc(
     sendError(`${method}-error`, e);
   }
 }
+
+/** Browser runtime writes that change what World publishes for the host. */
+const TOPOLOGY_WRITES =
+  /^(workspace\.(create|close|focus|move|rename)|tab\.(create|close|focus|move|next|previous|rename)|pane\.(close|focus|focus_direction|move|resize|split|swap|zoom)|launcher\.start|worktree\.(create|open|remove))$/;
 
 /**
  * A connection method naming a herdr-core connection (P4: Files, Git and an

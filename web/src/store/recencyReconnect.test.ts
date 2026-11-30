@@ -5,12 +5,12 @@ import { store } from "../store";
 import {
   installSimulatedBrowser,
   ManualClock,
-  settles,
   SimulatedDocument,
   SimulatedWorld,
 } from "./testing/simulatedWorld";
 import { hostFixture } from "./testing/syntheticHosts";
 import { relisted, storeReaches } from "./testing/storeSignals";
+import { servePublishedWorld } from "./testing/worldService";
 
 const clock = new ManualClock(),
   page = new SimulatedDocument();
@@ -25,6 +25,7 @@ const order = () =>
     "attention",
   ).map((pane) => pane.pane_id);
 let restore = () => {};
+const restoreWorld = servePublishedWorld();
 beforeAll(async () => {
   clock.install();
   restore = installSimulatedBrowser(world, page);
@@ -35,6 +36,7 @@ afterAll(() => {
   bridge.disconnect("recency reconnect test complete");
   clock.uninstall();
   restore();
+  restoreWorld();
 });
 
 async function reconnect(generation: number) {
@@ -55,17 +57,15 @@ async function reconnect(generation: number) {
 }
 
 test("the exact session keeps its maximum and ordering across reconnect and service counter reset", async () => {
-  let pushed = storeReaches(() => time() === 9000, "first maximum arrives");
   world.host("alpha").activity.set("p-alpha-a", 9000);
-  world.deliverToAll(world.activity("alpha"));
-  await pushed;
+  await store.refresh();
+  expect(time()).toBe(9000);
   world.host("alpha").activity.set("p-alpha-a", 1000);
   await reconnect(7);
   expect(time()).toBe(9000);
-  pushed = storeReaches(() => time() === 12000, "second maximum arrives");
   world.host("alpha").activity.set("p-alpha-a", 12000);
-  world.deliverToAll(world.activity("alpha"));
-  await pushed;
+  await store.refresh();
+  expect(time()).toBe(12000);
   for (const unavailable of [false, true]) {
     await reconnect(9);
     if (unavailable) world.host("alpha").activity.delete("p-alpha-a");
@@ -73,34 +73,5 @@ test("the exact session keeps its maximum and ordering across reconnect and serv
     await reconnect(1);
     expect(time()).toBe(12000);
     expect(order()[0]).toBe("p-alpha-a");
-  }
-  const dispatched = Promise.withResolvers<void>();
-  const stop = bridge.onControl((control) => {
-    if (
-      control.type === "world_agent_activity" &&
-      control.connection_generation === 9
-    )
-      dispatched.resolve();
-  });
-  try {
-    world.deliverToAll({
-      ...world.activity("alpha", 9),
-      agents: [
-        {
-          pane_id: "p-alpha-a",
-          terminal_id: "term-alpha-a",
-          agent: "codex",
-          session: "s-alpha-a",
-          last_activity_at: 99999,
-        },
-      ],
-    });
-    await settles(
-      dispatched.promise,
-      "obsolete generation frame is dispatched",
-    );
-    expect(time()).toBe(12000);
-  } finally {
-    stop();
   }
 });

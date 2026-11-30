@@ -11,7 +11,7 @@
     "server/src/workspace/git-diff.ts": 1340,
     "site/styles.css": 2208,
     "web/src/App.tsx": 5015,
-    "web/src/api.ts": 1322,
+    "web/src/api.ts": 1309,
     "web/src/components/AssistantPanel.css": 1410,
     "web/src/components/AssistantPanel.tsx": 2792,
     "web/src/components/CommandCombobox.tsx": 1451,

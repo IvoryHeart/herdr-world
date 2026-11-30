@@ -1,0 +1,251 @@
+import type { OperationOptions } from "../adapters/runtime-ports";
+import { readRuntimeSnapshot } from "../adapters/runtime-ports";
+import type { LegacyConnectionRuntime } from "../connections/runtime";
+import type { AgentActivityCache, ActivityOwner } from "./agent-activity-cache";
+import type { HostReader, RawHostSnapshot } from "./snapshot-types";
+import type { WorldHostNavigation } from "./snapshot-types";
+
+export const HOST_LIST_METHODS = [
+  "workspace.list",
+  "tab.list",
+  "pane.list",
+  "agent.list",
+] as const;
+export type HostListMethod = (typeof HOST_LIST_METHODS)[number];
+
+const READ: OperationOptions = { timeoutMs: 5_000 };
+/** Tabs whose geometry one host read publishes. */
+const MAX_LAYOUTS = 512;
+const LAYOUT_READS = 4;
+
+export type HostActivity = {
+  cache: AgentActivityCache;
+  owner: ActivityOwner;
+  isCurrent(): boolean;
+};
+
+/**
+ * One enriched Herdr TUI list: rooms with their worktree parent, Git status
+ * and navigation facts, tabs with whether they move, agents with session
+ * activity. World's host read and the list RPCs share it.
+ */
+export async function readHostList(
+  connection: LegacyConnectionRuntime,
+  method: HostListMethod,
+  params: Record<string, unknown> = {},
+  activity?: HostActivity,
+  options?: OperationOptions,
+): Promise<any> {
+  const read = () => {
+    switch (method) {
+      case "workspace.list":
+        return connection.operations.listWorkspaces(params, options);
+      case "tab.list":
+        return connection.operations.listTabs(params, options);
+      case "pane.list":
+        return connection.operations.listTerminals(params, options);
+      case "agent.list":
+        return connection.operations.listAgents(params, options);
+    }
+  };
+  if (method === "agent.list" && activity) {
+    const raw = await read();
+    return activity.cache.enrich(
+      activity.owner,
+      raw,
+      () =>
+        connection.remotePlatform === "windows"
+          ? Promise.resolve(raw)
+          : connection.agentSessions.enrichActivity(raw),
+      activity.isCurrent,
+    );
+  }
+  if (method === "agent.list" && connection.remotePlatform !== "windows")
+    return connection.agentSessions.listWithActivity(params);
+  let result: any = await read();
+  if (method === "workspace.list") {
+    if (connection.remotePlatform !== "windows") {
+      result = await connection.worktreeParents.enrichWorkspaceList(result);
+      result = await connection.status.enrichWorkspacesWithGitStatus(result);
+    }
+    result = {
+      ...result,
+      navigation_mode: await connection.terminalBridge.navigationMode(),
+      tab_move_supported: await connection.terminalBridge.tabMoveSupported(),
+      endpoint_availability: connection.terminalBridge.endpointAvailability(),
+    };
+  }
+  if (method === "tab.list")
+    result = {
+      ...result,
+      tab_move_supported: await connection.terminalBridge.tabMoveSupported(),
+    };
+  return result;
+}
+
+type Row = Record<string, unknown>;
+const rows = (value: unknown, key: string): Row[] => {
+  const list = (value as Row | null)?.[key];
+  return Array.isArray(list)
+    ? list.filter((row): row is Row => !!row && typeof row === "object")
+    : [];
+};
+
+/**
+ * A pane's scroll position changes with terminal output and has its own
+ * source (the terminal stream); World does not publish it, so output alone
+ * never announces a revision.
+ */
+function withoutScroll(value: unknown): unknown {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !Array.isArray((value as Row).panes)
+  )
+    return value;
+  return {
+    ...(value as Row),
+    panes: ((value as Row).panes as unknown[]).map((pane) => {
+      if (!pane || typeof pane !== "object" || !("scroll" in pane)) return pane;
+      const rest: Row = { ...(pane as Row) };
+      delete rest.scroll;
+      return rest;
+    }),
+  };
+}
+
+function navigationOf(workspaces: Row): WorldHostNavigation {
+  return {
+    mode:
+      workspaces.navigation_mode === "browser-local"
+        ? "browser-local"
+        : "shared",
+    tab_move_supported: workspaces.tab_move_supported === true,
+    ...(workspaces.endpoint_availability !== undefined
+      ? { endpoint_availability: workspaces.endpoint_availability }
+      : {}),
+  };
+}
+
+/**
+ * `pane.layout` for every tab with more than one pane and every room's active
+ * tab: the geometry views draw and size terminals with. Geometry changes only
+ * with an event, so without one the previous read's layout is kept while the
+ * tab still has the same panes.
+ */
+async function readLayouts(
+  connection: LegacyConnectionRuntime,
+  workspaces: readonly Row[],
+  panes: readonly Row[],
+  previous: RawHostSnapshot | null,
+): Promise<Row[]> {
+  const byTab = new Map<string, string[]>();
+  for (const pane of panes) {
+    if (typeof pane.tab_id !== "string" || typeof pane.pane_id !== "string")
+      continue;
+    byTab.set(pane.tab_id, [...(byTab.get(pane.tab_id) ?? []), pane.pane_id]);
+  }
+  const active = new Set(
+    workspaces.flatMap((workspace) =>
+      typeof workspace.active_tab_id === "string"
+        ? [workspace.active_tab_id]
+        : [],
+    ),
+  );
+  // Active tabs first: they are the ones a view is showing.
+  const split = [...byTab]
+    .filter(([tabId, ids]) => ids.length > 1 || active.has(tabId))
+    .sort(([a], [b]) => Number(active.has(b)) - Number(active.has(a)));
+  const kept = new Map<string, Row>();
+  for (const layout of previous?.[4]?.layouts ?? []) {
+    const ids = byTab.get(String(layout.tab_id));
+    const listed = Array.isArray(layout.panes)
+      ? layout.panes.map((pane: Row) => pane?.pane_id)
+      : [];
+    if (
+      ids &&
+      ids.length === listed.length &&
+      ids.every((id) => listed.includes(id))
+    )
+      kept.set(String(layout.tab_id), layout);
+  }
+  const wanted = split.slice(0, MAX_LAYOUTS);
+  const results = new Array<Row | null>(wanted.length).fill(null);
+  let next = 0;
+  const worker = async () => {
+    while (next < wanted.length) {
+      const index = next++;
+      const [tabId, paneIds] = wanted[index]!;
+      const reused = kept.get(tabId);
+      if (reused) {
+        results[index] = reused;
+        continue;
+      }
+      try {
+        const reply = (await connection.operations.terminalLayout(
+          { pane_id: paneIds[0]! },
+          READ,
+        )) as { layout?: Row };
+        // A pane may have moved since the list; keep only its own tab.
+        if (reply?.layout?.tab_id === tabId) results[index] = reply.layout;
+      } catch {
+        // Unread geometry is drawn provisionally, as before its first read.
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(LAYOUT_READS, wanted.length) }, worker),
+  );
+  return results.filter((layout): layout is Row => layout !== null);
+}
+
+/**
+ * World's host read: a Herdr TUI host is read with the enriched lists, its
+ * navigation facts and split geometry; any other runtime with its lists.
+ */
+export function hostReader<Runtime extends { operations: unknown }>(deps: {
+  tui(connectionId: string): boolean;
+  activity: AgentActivityCache;
+}): HostReader<Runtime> {
+  return async (lease, previous) => {
+    if (!deps.tui(lease.connectionId))
+      return readRuntimeSnapshot(
+        lease.runtime.operations as Parameters<typeof readRuntimeSnapshot>[0],
+      );
+    const connection = lease.runtime as unknown as LegacyConnectionRuntime;
+    deps.activity.retain(lease.connectionId, lease.generation);
+    const activity: HostActivity = {
+      cache: deps.activity,
+      owner: {
+        connection_id: lease.connectionId,
+        connection_generation: lease.generation,
+      },
+      isCurrent: lease.isCurrent,
+    };
+    // A failed sibling must settle too before another observation can start.
+    const results = await Promise.allSettled(
+      HOST_LIST_METHODS.map((method) =>
+        readHostList(connection, method, {}, activity, READ),
+      ),
+    );
+    const [workspaces, tabs, panes, agents] = results;
+    if (workspaces!.status === "rejected") throw workspaces!.reason;
+    if (tabs!.status === "rejected") throw tabs!.reason;
+    if (panes!.status === "rejected") throw panes!.reason;
+    return [
+      workspaces!.value,
+      tabs!.value,
+      withoutScroll(panes!.value),
+      agents!.status === "fulfilled" ? agents!.value : null,
+      {
+        navigation: navigationOf(workspaces!.value ?? {}),
+        layouts: await readLayouts(
+          connection,
+          rows(workspaces!.value, "workspaces"),
+          rows(panes!.value, "panes"),
+          previous,
+        ),
+      },
+    ];
+  };
+}

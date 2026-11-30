@@ -1,9 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient } from "../api";
 import { __storeTesting, emptyServerSessionState, store } from "../store";
 import { refreshNow } from "./refresh";
 import type { Workspace } from "../types";
 import { gitStatus } from "./testing/syntheticHosts";
+import { serveWorldFromRuntimeFakes } from "./testing/worldService";
+
+// World reads each host on its fake runtime client, as the service does.
+afterAll(serveWorldFromRuntimeFakes());
 
 test("git status pushes retain inactive-host ownership and win over an overlapping older catalogue", async () => {
   const previous = store.get();

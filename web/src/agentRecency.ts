@@ -7,6 +7,7 @@ import {
 } from "../../shared/agentActivity";
 import type { Pane } from "./types";
 
+/** @internal */
 export function withCachedRecency(
   panes: readonly Pane[],
   activity: AgentActivityMap,
@@ -47,7 +48,7 @@ export function observedRecency(
 export type AgentActivityHistory = Record<string, AgentActivityMap>;
 
 /** Read-only session history survives service counters; it never admits a runtime. */
-export function rememberedRecency(
+function rememberedRecency(
   connectionId: string,
   current: AgentActivityMap,
   history: AgentActivityHistory = {},

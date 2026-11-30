@@ -1,4 +1,4 @@
-import { describe, expect, jest, spyOn, test } from "bun:test";
+import { describe, expect, jest, spyOn, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -42,6 +42,10 @@ import {
   worldRuntimeStore,
   type WorldRuntimeState,
 } from "./world/runtimeStore";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
+
+// World reads each host on its fake runtime client, as the service does.
+afterAll(serveWorldFromRuntimeFakes());
 
 describe("upstream actions retain their World owner", () => {
   async function withOwners(

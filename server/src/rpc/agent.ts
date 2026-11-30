@@ -4,7 +4,7 @@ import {
 } from "../agent/conversation-rpc";
 import { dispatchAgentSessionLink } from "../connections/rpc-routing";
 import type { ConnectionRpcContext } from "./context";
-import { readFocusedList } from "../world/focused-lists";
+import { readHostList } from "../world/host-read";
 
 /** Agent sessions, conversations, quests and history on one connection. */
 export function handleAgentRpc(
@@ -48,7 +48,7 @@ async function dispatchAgentRpc(
   } = connection.agentSessions;
   if (method === "agent.list") {
     try {
-      const result = await readFocusedList(
+      const result = await readHostList(
         connection,
         "agent.list",
         params ?? {},

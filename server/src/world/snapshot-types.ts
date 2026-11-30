@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from "../connections/types";
+import type { ConnectionId, ConnectionStatus } from "../connections/types";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
 
@@ -37,6 +37,50 @@ export type WorldSnapshotCoverage = {
   by_workspace: WorldWorkspaceCoverage[];
 };
 
+/**
+ * How a host's views navigate it, as its runtime reports (Herdr TUI only):
+ * shared focus or each browser's own, whether tabs move between rooms, and
+ * which terminal endpoints the host advertises.
+ */
+export type WorldHostNavigation = {
+  mode: "shared" | "browser-local";
+  tab_move_supported: boolean;
+  endpoint_availability?: unknown;
+};
+
+/** Facts a host read adds beside its four lists (`HostReader`). */
+export type WorldHostFacts = {
+  navigation?: WorldHostNavigation;
+  /** `pane.layout` of each split tab and each room's active tab. */
+  layouts?: Record<string, unknown>[];
+};
+
+export type RuntimeLease<Runtime> = {
+  connectionId: ConnectionId;
+  generation: number;
+  runtime: Runtime;
+  isCurrent(): boolean;
+};
+
+/** Workspaces, tabs, panes and agents as listed, then the host's own facts. */
+export type RawHostSnapshot = readonly [
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  WorldHostFacts?,
+];
+
+/**
+ * Reads one host. `previous` is this generation's newest admitted read when
+ * no change event arrived since (only activity), so a reader may reuse facts
+ * such as split geometry that only change with an event.
+ */
+export type HostReader<Runtime> = (
+  lease: RuntimeLease<Runtime>,
+  previous: RawHostSnapshot | null,
+) => Promise<RawHostSnapshot>;
+
 export type WorldSnapshot = {
   workspaces: Record<string, unknown>[];
   tabs: Record<string, unknown>[];
@@ -44,6 +88,10 @@ export type WorldSnapshot = {
   agents: Record<string, unknown>[];
   coverage: WorldSnapshotCoverage;
   watch_admission: WorldWatchAdmission;
+  /** Present when the host read reports it (Herdr TUI). */
+  navigation?: WorldHostNavigation;
+  /** Geometry of each published split tab and each room's active tab. */
+  layouts?: Record<string, unknown>[];
 };
 
 export type WorldWatchAdmission = {

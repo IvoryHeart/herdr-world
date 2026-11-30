@@ -570,7 +570,6 @@ export const rpcVerbs = [
   ),
   rpc("world.float.hide", "reconcilable", "world", object({ stream: text })),
   rpc("world.float.stop", "reconcilable", "world", object({ stream: text })),
-  rpc("world.focused.observe", "reconcilable", "world"),
   // Installed web IDEs for the Code view and their World-owned servers.
   rpc("world.ide.status", "read", "world"),
   rpc("world.ide.enable", "reconcilable", "world", object({ provider: text })),

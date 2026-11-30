@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { endAgentThroughWorld, sameAgentThroughWorld } from "./worldCommands";
-import { useWorldPanes } from "./runtimeStore";
+import { useWorldPanes } from "./runtimeHooks";
 
 /**
  * The agent-settings popover's identity choices (world-agent-identity 9.1),

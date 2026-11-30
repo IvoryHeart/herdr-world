@@ -14,7 +14,7 @@ import {
   type ConnectionLifecycleState,
   type ConnectionStatus,
 } from "../api";
-import type { Pane, Tab, Workspace } from "../types";
+import type { Pane, PaneLayout, Tab, Workspace } from "../types";
 import { prepareWorldBoard } from "./board/boardModel";
 import { prepareWorldOffice } from "./herdrOfficeProjection";
 import {
@@ -93,6 +93,16 @@ export type WorldRuntimeSnapshot = {
   agents: Record<string, unknown>[];
   coverage?: WorldRuntimeCoverage;
   watchAdmission?: WorldRuntimeWatchAdmission;
+  /** How the host navigates, as World reads it from a Herdr TUI host. */
+  navigation?: WorldRuntimeNavigation;
+  /** The geometry of each published tab with more than one pane. */
+  layouts?: PaneLayout[];
+};
+
+export type WorldRuntimeNavigation = {
+  mode: "shared" | "browser-local";
+  tabMoveSupported: boolean;
+  endpointAvailability?: unknown;
 };
 
 export type WorldRuntimeWatchAdmission = {
@@ -272,6 +282,8 @@ export class WorldRuntimeStore {
     }
   >();
   private requestSeq = 0;
+  /** The newest request whose read has settled, adopted or not. */
+  private settledSeq = 0;
   /** The newest publication adopted, even one that changed nothing shown. */
   private adoptedRevision = -1;
 
@@ -536,6 +548,18 @@ export class WorldRuntimeStore {
     }
   }
 
+  /**
+   * Settles once a World read that began after this call has settled, so a
+   * view that just wrote sees a publication taken after its write. Throws
+   * when that read failed.
+   */
+  async refreshAfterNow(): Promise<void> {
+    const target = this.requestSeq + 1;
+    while (this.settledSeq < target) await this.refresh();
+    if (this.state.status === "error")
+      throw new Error(this.state.error ?? "World snapshot refresh failed");
+  }
+
   async refresh() {
     if (this.refreshInFlight) {
       this.refreshQueued = true;
@@ -546,8 +570,10 @@ export class WorldRuntimeStore {
       this.set({ ...this.state, status: "loading", error: null });
     }
     const request = this.performRefresh(observationEpoch);
+    const seq = this.requestSeq;
     this.refreshInFlight = request;
     await request;
+    this.settledSeq = Math.max(this.settledSeq, seq);
     if (this.refreshInFlight !== request) return;
     this.refreshInFlight = null;
     if (this.refreshQueued) {
@@ -940,54 +966,5 @@ export function useWorldRuntime(): WorldRuntimeState {
     worldRuntimeStore.subscribe,
     worldRuntimeStore.get,
     worldRuntimeStore.get,
-  );
-}
-
-/**
- * A herdr-core connection as World last observed it, or null for any other
- * connection (a Herdr one re-renders nothing here). Windows of core agents
- * read their rooms and terminals from it: core has no Herdr session.
- */
-export function useCoreRuntimeConnection(
-  connectionId: string,
-): WorldRuntimeConnection | null {
-  const select = () =>
-    worldRuntimeStore
-      .get()
-      .connections.find(
-        (connection) =>
-          connection.connectionId === connectionId &&
-          connection.runtime === "herdr-core",
-      ) ?? null;
-  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
-}
-
-/**
- * A connection's panes as World publishes them, each with its one `name`
- * (shared/worldNames.ts). Views that hold a runtime's own pane rows (Spaces)
- * read names here instead of naming panes themselves.
- */
-export function useWorldPanes(
-  connectionId: string | null | undefined,
-): readonly Pane[] | undefined {
-  const select = () =>
-    connectionId
-      ? worldRuntimeStore
-          .get()
-          .connections.find(
-            (connection) => connection.connectionId === connectionId,
-          )?.snapshot?.panes
-      : undefined;
-  return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
-}
-
-/** A pane's published name: its own row's, else World's row for its terminal. */
-export function worldPaneName(
-  panes: readonly Pane[] | undefined,
-  pane: Pick<Pane, "terminal_id" | "name">,
-): string | undefined {
-  return (
-    pane.name ??
-    panes?.find((row) => row.terminal_id === pane.terminal_id)?.name
   );
 }

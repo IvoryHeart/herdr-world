@@ -5,7 +5,9 @@ import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
 import { savedBoardRows } from "./world-appearance";
-import { composeAgentRecords, composeFocusedActivity } from "./world-agents";
+import { composeAgentRecords } from "./world-agents";
+import { AgentActivityCache } from "../world/agent-activity-cache";
+import { watchPublishedHosts, type HostWatch } from "../world/host-watch";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
@@ -39,10 +41,7 @@ import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
 import { coreCallerSource } from "../herdr-core/ask-caller";
 import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
-import {
-  createLegacyRoutingLogger,
-  serializeHerdrEventEnvelope,
-} from "../connections/protocol";
+import { createLegacyRoutingLogger } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { bindListenerBeforeConnectionStart } from "../connections/startup";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
@@ -84,7 +83,7 @@ import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
 import { memoryKey } from "../features/memory/register";
-import { createBrowserClients, summarizeHerdrEvent } from "./clients";
+import { createBrowserClients, relayHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
@@ -140,6 +139,7 @@ async function compose(
   const townMoveQueues = new Map<string, ReturnType<typeof createMoveQueue>>();
   const moveSettle = createMoveSettle();
   let publishFocusChanged: (revision: number) => void = () => {};
+  const watch: { hosts?: HostWatch } = {};
   const focus = await startSettingsFocus({
     clock,
     scheduler,
@@ -163,6 +163,7 @@ async function compose(
   let worldIde: IdeService | null = null;
   function publishConnectionsChanged() {
     if (stopping) return;
+    watch.hosts?.reconcile();
     // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
@@ -179,11 +180,7 @@ async function compose(
     logger,
     clock,
     forEachRuntime: (visit) => connectionManager.forEachCurrentRuntime(visit),
-    sockets: () => [
-      focusedAcquisition,
-      ...(features?.acquisitions ?? []),
-      core.pages,
-    ],
+    sockets: () => [...(features?.acquisitions ?? []), core.pages],
     countChanged: publishConnectionsChanged,
   });
   const { clients, safeSend, broadcast, clientLabel, markRpcError } = browsers;
@@ -359,7 +356,11 @@ async function compose(
     incarnation: serviceIncarnation,
     publisher: revisionPublisher,
     desk: desk.service,
-    lease: (connectionId) => connectionManager.readyRuntimeLease(connectionId),
+    // A connection removed while its marks work was queued has no lease.
+    lease: (id) =>
+      connectionManager.has(id)
+        ? connectionManager.readyRuntimeLease(id)
+        : null,
     now: () => clock.now(),
     invalidate: publishWorldInvalidation,
     logger,
@@ -391,7 +392,6 @@ async function compose(
     connectionBootstrap.defaultConnectionId,
     (status) => {
       features?.connectionStatus(status);
-      focusedAcquisition.reconcile();
       for (const acquisition of features?.acquisitions ?? [])
         acquisition.reconcile();
       publishConnectionsChanged();
@@ -443,12 +443,8 @@ async function compose(
     core.manager,
     () => connectionProfiles.hosts.list(),
   );
-  const { agentActivity, focusedAcquisition } = composeFocusedActivity({
-    clock,
-    scheduler,
-    connectionManager,
-    safeSend,
-  });
+  // Session-file activity, shared by World's host reads and agent.list.
+  const agentActivity = new AgentActivityCache({ clock });
   const agentRecords = composeAgentRecords({
     storage,
     connectionManager,
@@ -487,6 +483,18 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
+  watch.hosts = watchPublishedHosts({
+    scheduler: deps.scheduler,
+    watching: () => !stopping && clients.size > 0,
+    hosts: connectionManager,
+    activity: agentActivity,
+    snapshots: worldSnapshots,
+    announce: (revision) =>
+      broadcast(
+        JSON.stringify({ control: { type: "world_invalidated", revision } }),
+        "world-invalidation",
+      ),
+  });
   const publication = composeWorldPublication({
     agents: agentRecords,
     asks: () => worldCli.openAsks(),
@@ -639,23 +647,13 @@ async function compose(
                   agentRecords.placeClosed(eventIdentity.id, kind, id),
               },
             );
-            logger.debug("Herdr event", {
-              connection: eventIdentity.id,
-              detail: summarizeHerdrEvent(event),
-            });
-            try {
-              const line = serializeHerdrEventEnvelope(
-                eventIdentity.id,
-                event,
-                context.generation,
-              );
-              broadcast(line, "event");
-            } catch (error) {
-              logger.warn("dropped invalid Herdr event", {
-                connection: eventIdentity.id,
-                error: sanitizeConnectionError(error),
-              });
-            }
+            relayHerdrEvent(
+              logger,
+              broadcast,
+              eventIdentity.id,
+              event,
+              context.generation,
+            );
           },
           onTransportExit: profileConfig.sshHost
             ? (error) => {
@@ -774,7 +772,6 @@ async function compose(
       profiles: () => connectionProfiles,
       fixture: core.fixture,
     }),
-    focusedAcquisition,
     agentActivity,
     deskWatches: desk.watches,
     conversationWatchers: browsers.conversationWatchers,
@@ -965,11 +962,11 @@ async function compose(
   async function stopService() {
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
+    watch.hosts?.stop();
     worldSources.weather.close();
     shipyard.stop();
     askPeers.stop();
     const featuresStopped = features!.stop("quiesce");
-    focusedAcquisition.stop();
     for (const acquisition of features!.acquisitions) acquisition.stop();
     connectionProfiles.stopSupervision();
     webPush.stop();

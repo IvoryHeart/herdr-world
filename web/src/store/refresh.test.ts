@@ -1,30 +1,30 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { bridge, type ConnectionClient } from "../api";
 import {
   emptyBrowserNavigation,
   selectBrowserTarget,
 } from "../browserNavigation";
-import { __storeTesting, emptyServerSessionState, set, store } from "../store";
+import { __storeTesting, emptyServerSessionState, store } from "../store";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
+import type { WorldRuntimeConnection } from "../world/runtimeStore";
+import { readWorldWith } from "./refresh";
 
-async function withStaleLayout(
+/**
+ * Spaces in browser-local navigation: this browser shows tab "second" while
+ * its room's active tab is "first". World publishes the geometry it read;
+ * the browser never reads the runtime itself.
+ */
+async function withPublishedHost(
   run: (fixture: {
-    calls: string[];
-    pending: Map<number, () => void>;
-    turn(): Promise<void>;
-    retry(): Promise<void>;
-    recover(): void;
-    publications(): number;
+    runtimeCalls: string[];
+    publish(
+      host: Partial<WorldRuntimeConnection> & { layouts?: PaneLayout[] },
+    ): void;
   }) => Promise<void>,
 ) {
   const previous = store.get();
   const originalConnection = bridge.connection;
-  const realSetTimeout = globalThis.setTimeout;
-  const realClearTimeout = globalThis.clearTimeout;
-  const pending = new Map<number, () => void>();
-  let timerId = -1;
-  let correct = false;
-  const calls: string[] = [];
+  const runtimeCalls: string[] = [];
   const workspace: Workspace = {
     workspace_id: "shared",
     number: 1,
@@ -52,21 +52,6 @@ async function withStaleLayout(
     agent_status: "idle",
     revision: 1,
   }));
-  const layout = (id: string): PaneLayout => ({
-    workspace_id: "shared",
-    tab_id: id,
-    zoomed: false,
-    area: { x: 0, y: 0, width: 80, height: 24 },
-    focused_pane_id: id,
-    panes: [
-      {
-        pane_id: id,
-        focused: true,
-        rect: { x: 0, y: 0, width: 80, height: 24 },
-      },
-    ],
-    splits: [],
-  });
   const session = {
     ...emptyServerSessionState(7),
     navigationMode: "browser-local" as const,
@@ -89,15 +74,17 @@ async function withStaleLayout(
     connectionPaused: false,
     activeConnectionId: "alpha",
     connectionGeneration: 7,
-    connections: ["alpha", "beta"].map((id) => ({
-      id,
-      label: `Synthetic ${id}`,
-      source: "test",
-      is_default: id === "alpha",
-      state: "ready",
-      generation: 7,
-    })),
-    sessionsByConnectionId: { alpha: session, beta: session },
+    connections: [
+      {
+        id: "alpha",
+        label: "Synthetic alpha",
+        source: "test",
+        is_default: true,
+        state: "ready",
+        generation: 7,
+      },
+    ],
+    sessionsByConnectionId: { alpha: session },
   });
   bridge.connection = ((
     connectionId: string = "alpha",
@@ -107,145 +94,102 @@ async function withStaleLayout(
       connectionId,
       generation,
       serverRuntimeGeneration: generation,
-      isCurrent: () =>
-        store
-          .get()
-          .connections.some(
-            (owner) =>
-              owner.id === connectionId &&
-              owner.generation === generation &&
-              owner.state === "ready",
-          ),
+      isCurrent: () => true,
       acceptsServerGeneration: (value) => value === generation,
       call: async (method) => {
-        if (method === "workspace.list")
-          return { workspaces: [workspace], navigation_mode: "browser-local" };
-        if (method === "tab.list") return { tabs };
-        if (method === "pane.list") return { panes };
-        if (method === "pane.layout") {
-          calls.push(connectionId);
-          // Bound the broken implementation too: a third eager retry fails
-          // instead of starving the test runner in an endless microtask loop.
-          if (!correct && calls.length > 2)
-            throw new Error("eager stale-layout retry");
-          return { layout: layout(correct ? "second" : "first") };
-        }
+        runtimeCalls.push(method);
         return {};
       },
     }) satisfies ConnectionClient) as typeof bridge.connection;
-  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
-    callback: (...args: unknown[]) => void,
-    delay?: number,
-    ...args: unknown[]
-  ) => {
-    if (delay !== 80) return realSetTimeout(callback, delay, ...args);
-    const id = timerId--;
-    pending.set(id, () => {
-      if (typeof callback === "function") callback(...args);
-    });
-    return id as unknown as ReturnType<typeof setTimeout>;
-  }) as typeof setTimeout);
-  const clear = spyOn(globalThis, "clearTimeout").mockImplementation((id) => {
-    if (!pending.delete(Number(id))) realClearTimeout(id as unknown as number);
-  });
-  const time = spyOn(performance, "now").mockReturnValue(100);
-  const turn = () => new Promise<void>((resolve) => realSetTimeout(resolve, 0));
-  let publications = 0;
-  const unsubscribe = store.subscribe(() => publications++);
+  let host: WorldRuntimeConnection = {
+    connectionId: "alpha",
+    label: "Synthetic alpha",
+    source: "test",
+    isDefault: true,
+    state: "ready",
+    generation: 7,
+    snapshotGeneration: 7,
+    stale: false,
+    actionable: true,
+    snapshot: null,
+  };
+  readWorldWith(async () => [host]);
   try {
     await run({
-      calls,
-      pending,
-      turn,
-      recover: () => {
-        correct = true;
-      },
-      publications: () => publications,
-      retry: async () => {
-        expect(pending.size).toBe(1);
-        const [id, callback] = pending.entries().next().value!;
-        pending.delete(id);
-        callback();
-        await turn();
+      runtimeCalls,
+      publish: ({ layouts, ...change }) => {
+        host = {
+          ...host,
+          ...change,
+          snapshot: {
+            workspaces: [workspace],
+            tabs,
+            panes,
+            agents: [],
+            coverage: undefined as never,
+            navigation: { mode: "browser-local", tabMoveSupported: true },
+            ...(layouts ? { layouts } : {}),
+          },
+        };
       },
     });
   } finally {
-    unsubscribe();
+    readWorldWith(null);
     __storeTesting.replaceState(previous);
     bridge.connection = originalConnection;
-    timers.mockRestore();
-    clear.mockRestore();
-    time.mockRestore();
   }
 }
 
-test.each(["scheduled", "explicit"])(
-  "repeated stale layouts yield and recover through %s refreshes",
-  async (refresh) => {
-    await withStaleLayout(
-      async ({ calls, pending, publications, retry, turn, recover }) => {
-        await store.refresh();
-        await turn();
-        expect(calls).toEqual(["alpha"]);
-        expect(publications()).toBe(1);
-        expect(store.get().layout).toBeNull();
-        expect(store.get().selectedPaneId).toBe("second");
-        if (refresh === "scheduled") await retry();
-        else {
-          await store.refresh();
-          await turn();
-        }
-        expect(calls).toEqual(["alpha", "alpha"]);
-        expect(publications()).toBe(2);
-        expect(store.get().layout).toBeNull();
-        expect(pending.size).toBe(1);
-        recover();
-        await retry();
-        expect(calls).toEqual(["alpha", "alpha", "alpha"]);
-        expect(store.get().layout?.tab_id).toBe("second");
-        expect(store.get().selectedPaneId).toBe("second");
-        expect(pending.size).toBe(0);
-      },
-    );
-  },
-);
+const layout = (id: string, width = 80): PaneLayout => ({
+  workspace_id: "shared",
+  tab_id: id,
+  zoomed: false,
+  area: { x: 0, y: 0, width, height: 24 },
+  focused_pane_id: id,
+  panes: [
+    {
+      pane_id: id,
+      focused: true,
+      rect: { x: 0, y: 0, width, height: 24 },
+    },
+  ],
+  splits: [],
+});
 
-test.each(["focus switch", "runtime retirement"])(
-  "a deferred stale-layout retry respects %s",
-  async (transition) => {
-    await withStaleLayout(async ({ calls, pending, retry, turn, recover }) => {
-      await store.refresh();
-      await turn();
-      expect(calls).toEqual(["alpha"]);
-      if (transition === "focus switch") {
-        const active = spyOn(bridge, "setActiveConnection").mockReturnValue(8);
-        try {
-          expect(store.selectConnection("beta")).toBe(true);
-        } finally {
-          active.mockRestore();
-        }
-      } else {
-        set({
-          connections: store
-            .get()
-            .connections.map((owner) =>
-              owner.id === "alpha" ? { ...owner, generation: 8 } : owner,
-            ),
-        });
-      }
-      const activeLayout = store.get().layout;
-      recover();
-      await retry();
-      if (transition === "focus switch") {
-        expect(calls).toEqual(["alpha", "alpha"]);
-        expect(store.get().activeConnectionId).toBe("beta");
-        expect(store.get().layout).toBe(activeLayout);
-        expect(store.getConnection("alpha").layout?.tab_id).toBe("second");
-      } else {
-        expect(calls).toEqual(["alpha"]);
-        expect(store.get().layout).toBeNull();
-      }
-      expect(pending.size).toBe(0);
+test("a browser-shown tab never takes another tab's published geometry", async () => {
+  await withPublishedHost(async ({ runtimeCalls, publish }) => {
+    // World publishes the room's active tab only.
+    publish({ layouts: [layout("first")] });
+    await store.refresh();
+    expect(store.get().selectedPaneId).toBe("second");
+    expect(store.get().layout?.tab_id).toBe("second");
+    // A single pane World has no geometry for is drawn provisionally.
+    expect(store.get().layout?.area.width).toBe(1);
+    // Once World publishes the shown tab, Spaces shows that geometry.
+    publish({ layouts: [layout("first"), layout("second", 120)] });
+    await store.refresh();
+    expect(store.get().layout).toEqual(layout("second", 120));
+    // It is kept while a later read leaves the tab out.
+    publish({ layouts: [layout("first")] });
+    await store.refresh();
+    expect(store.get().layout).toEqual(layout("second", 120));
+    // The browser read no runtime: World read the host for every view.
+    expect(runtimeCalls).toEqual([]);
+  });
+});
+
+test("a host World publishes for another runtime generation is not shown", async () => {
+  await withPublishedHost(async ({ runtimeCalls, publish }) => {
+    publish({
+      generation: 8,
+      snapshotGeneration: 8,
+      layouts: [layout("second")],
     });
-  },
-);
+    const before = store.get();
+    await store.refresh();
+    expect(store.get().error).toBe("World does not publish this host");
+    expect(store.get().layout).toBe(before.layout);
+    expect(store.get().workspaces).toBe(before.workspaces);
+    expect(runtimeCalls).toEqual([]);
+  });
+});

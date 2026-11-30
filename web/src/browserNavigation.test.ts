@@ -1,4 +1,13 @@
-import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  jest,
+  spyOn,
+  test,
+} from "bun:test";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -12,6 +21,8 @@ import { TerminalView } from "./components/TerminalView";
 import type { EndpointAvailability } from "./endpointAvailability";
 import { terminalThemeFor } from "./terminalThemes";
 import type { Pane, PaneLayout, Tab, Workspace } from "./types";
+
+afterAll(serveWorldFromRuntimeFakes());
 
 // Queued store work (promise chains) finishes within these turns.
 const flushMicrotasks = async () => {
@@ -729,14 +740,20 @@ describe("store browser-local navigation", () => {
       await store.refresh();
       await store.focusTab("b1");
       // A third pane appears in the tab while it is not being shown, so the
-      // remembered rects no longer describe it.
+      // remembered rects no longer describe it, and World's read of the
+      // changed geometry fails this time.
       topology.panes.push({
         ...topology.panes[0],
         pane_id: "a1r",
         terminal_id: "a1r-terminal",
         focused: false,
       });
+      control.actionWait = (method) =>
+        method === "pane.layout"
+          ? Promise.reject(new Error("Layout unavailable"))
+          : Promise.resolve();
       await store.refresh();
+      control.actionWait = undefined;
 
       let release!: () => void;
       control.layoutWait = new Promise<void>((resolve) => {
@@ -754,25 +771,27 @@ describe("store browser-local navigation", () => {
     });
   });
 
-  test("failed layout requests stop loading and a successful retry restores the terminal", async () => {
+  test("a failed geometry read draws the terminal provisionally until World reads it", async () => {
     await withBrowserStore(async (_calls, _topology, control) => {
       control.actionWait = (method) =>
         method === "pane.layout"
           ? Promise.reject(new Error("Layout unavailable"))
           : Promise.resolve();
       await store.focusWorkspace("b");
-      expect(store.get().layout).toBeNull();
-      expect(store.get().error).toBe("Layout unavailable");
+      // World publishes the host without that tab's geometry; Spaces keeps
+      // the terminal on screen instead of failing or spinning.
+      expect(store.get().error).toBeNull();
+      expect(store.get().layout?.tab_id).toBe("b1");
+      expect(store.get().layout?.area.width).toBe(1);
       expect(terminalNavigationLoading(store.get())).toBe(false);
-      const failed = renderTerminalSnapshot();
-      expect(failed).toContain('role="alert"');
-      expect(failed).toContain("Layout unavailable");
-      expect(failed).toContain("Retry");
-      expect(failed).not.toContain("Loading terminal");
+      const provisional = renderTerminalSnapshot();
+      expect(provisional).toContain('class="terminal-view"');
+      expect(provisional).not.toContain("Loading terminal");
       control.actionWait = undefined;
       await store.refresh();
       expect(store.get().error).toBeNull();
       expect(store.get().layout?.tab_id).toBe("b1");
+      expect(store.get().layout?.area.width).toBe(100);
       expect(renderTerminalSnapshot()).toContain('class="terminal-view"');
     });
   });
@@ -1523,18 +1542,21 @@ for (const transition of [
         const release = Promise.withResolvers<void>();
         const queuedEntered = Promise.withResolvers<void>();
         const queuedRelease = Promise.withResolvers<void>();
-        let layoutCalls = 0;
+        // World reads every split and active tab's geometry in one read, so
+        // reads are told apart by their workspace.list.
+        let reads = 0;
         control.actionWait = async (method) => {
+          if (method === "workspace.list") reads++;
           if (
             method === "workspace.list" &&
             updateDuring === method &&
-            layoutCalls === 0
+            reads === 1
           ) {
             listEntered.resolve();
             await listRelease.promise;
           }
           if (method !== "pane.layout") return;
-          if (++layoutCalls === 1) {
+          if (reads === 1) {
             entered.resolve();
             await release.promise;
           } else {

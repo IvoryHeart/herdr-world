@@ -1,13 +1,8 @@
 import {
-  applyGitStatusPush,
-  gitStatusPushesDuringRefresh,
-} from "./store/refresh";
-import { changedCoreHosts, refreshBridgeStatus } from "./store/catalogue";
-import {
-  holdFocusedOwner,
-  refreshHeldOwners,
+  changedCoreHosts,
+  refreshBridgeStatus,
   sharedAcquisitionEnabled,
-} from "./store/focusedInterest";
+} from "./store/catalogue";
 import {
   focusTaskNotification,
   notificationPaneMatches,
@@ -89,8 +84,13 @@ import {
   type HerdrEventMsg,
 } from "./api";
 import {
+  applyGitStatusPush,
+  gitStatusPushesDuringRefresh,
+  holdFocusedOwner,
+  refreshHeldOwners,
   scheduleRefresh,
   refreshNow,
+  refreshAfterCurrent,
   clearPendingFocusWorkspace,
   settlePendingFocusWorkspace,
   focusActionChains,
@@ -1106,7 +1106,7 @@ export const store = {
     });
   },
 
-  refresh: refreshNow,
+  refresh: () => refreshAfterCurrent(),
   holdFocusedOwner,
 
   /** Refresh bridge-global profile/status metadata without changing selection. */

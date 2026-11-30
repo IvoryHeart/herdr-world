@@ -1,4 +1,5 @@
-import { describe, expect, jest, mock, test } from "bun:test";
+import { afterAll, describe, expect, jest, mock, test } from "bun:test";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import {
@@ -18,6 +19,8 @@ import {
   TASK_NOTIFICATIONS_KEY,
   TASK_NOTIFICATION_PREFERENCES_KEY,
 } from "./store/notifications";
+
+afterAll(serveWorldFromRuntimeFakes());
 
 const origin = "https://herdr-world.example";
 const target = {

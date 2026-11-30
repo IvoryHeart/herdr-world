@@ -12,7 +12,6 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { bridge } from "../../api";
 import { store } from "../../store";
-import { startFocusedInterest } from "../../store/focusedInterest";
 import { worldRuntimeStore } from "../runtimeStore";
 import {
   useWorldInspectorController,
@@ -173,29 +172,41 @@ export async function runSharedInspectorChecks(
             ["workspace.focus", "tab.focus", "pane.focus"].includes(method)
           )
             focusCalls++;
-          const result = await client.call(method, params, timeout, options);
-          if (!closed || id !== closed.owner) return result;
-          if (method === "tab.list") {
-            absentReads++;
-            return {
-              ...result,
-              tabs: result.tabs.filter(
-                (tab: { tab_id: string }) => tab.tab_id !== closed!.tab,
-              ),
-            };
-          }
-          if (method === "pane.list")
-            return {
-              ...result,
-              panes: result.panes.filter(
-                (pane: { tab_id: string }) => pane.tab_id !== closed!.tab,
-              ),
-            };
-          return result;
+          return client.call(method, params, timeout, options);
         },
       };
     }) as typeof bridge.connection;
-    startFocusedInterest();
+    // World stops publishing the closed tab; Spaces and the aggregate read
+    // only that publication.
+    const assistantCall = bridge.call;
+    bridge.call = ((method: string, ...rest: any[]) => {
+      const reply = (assistantCall as any).call(bridge, method, ...rest);
+      if (method !== "world.snapshot" || !closed) return reply;
+      const gone = closed;
+      return reply.then((result: any) => {
+        if (!Array.isArray(result?.connections)) return result;
+        return {
+          ...result,
+          connections: result.connections.map((host: any) => {
+            if (host?.connection_id !== gone.owner || !host.snapshot)
+              return host;
+            absentReads++;
+            return {
+              ...host,
+              snapshot: {
+                ...host.snapshot,
+                tabs: host.snapshot.tabs.filter(
+                  (tab: { tab_id: string }) => tab.tab_id !== gone.tab,
+                ),
+                panes: host.snapshot.panes.filter(
+                  (pane: { tab_id: string }) => pane.tab_id !== gone.tab,
+                ),
+              },
+            };
+          }),
+        };
+      });
+    }) as typeof bridge.call;
     const ready = reaches(() => true);
     flushSync(() => root.render(<Probe />));
     await ready;
@@ -321,7 +332,7 @@ export async function runSharedInspectorChecks(
     await removed;
     check(
       absentReads > 0,
-      "admitting the preview starts a fresh qualified focused read",
+      "admitting the preview starts a fresh World read of its host",
     );
     check(
       mount.querySelector('[data-shared-inspectors="0"]') !== null,

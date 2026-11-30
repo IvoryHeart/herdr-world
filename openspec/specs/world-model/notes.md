@@ -17,6 +17,15 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
 - `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
+- `server/src/world/host-read.ts` (World's host read: each Herdr TUI host's four
+  enriched lists, its navigation facts and the geometry of split and active tabs,
+  reused until an event; pane scroll is not published) and
+  `server/src/world/host-watch.ts` (while a browser is connected, re-reads every
+  ready host every five seconds and announces `world_invalidated` only when the
+  revision advanced). Spaces shows the published host:
+  `web/src/store/refresh.ts` projects it from the replica into the active and
+  Inspector-held store slots and reads no runtime list; store tests serve
+  `world.snapshot` through `web/src/store/testing/worldService.ts`
 - `server/src/world/observation-writes.ts` (the observation stage: each admitted host
   read records the spawn claims it witnessed, binds a legacy tab colour and proposes
   absent appearance for a fresh listing to confirm; `world.snapshot` itself writes

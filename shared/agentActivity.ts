@@ -51,6 +51,7 @@ export function activityKey(value: AgentActivityIdentity): string {
   ]);
 }
 
+/** @internal */
 export function activityEntries(
   value: unknown,
   wire = false,

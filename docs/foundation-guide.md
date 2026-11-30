@@ -205,41 +205,30 @@ preferences; [styles](../web/src/styles/) hold shared design tokens and base
 styles. Follow imports from the owning row before editing a similarly named
 component.
 
-The service's [focused acquisition owner](../server/src/world/focused-acquisition.ts)
-counts socket interest by connection and runtime generation and uses the injected
-scheduler for one observer per held runtime. The
-[shared list reader](../server/src/world/focused-lists.ts) keeps browser replies
-and observer enrichment identical; the dispatcher records only delivered, marked
-focused replies. [Direct tests](../server/src/service/focused-acquisition.test.ts)
-exercise two sockets through that dispatcher, including unmarked callers and
-failed sends. [Registry tests](../server/src/world/focused-acquisition.test.ts)
-cover bounded interest traces and in-flight retirement. The service advertises
-`world_shared_acquisition`; only older services retain the focused browser timer.
+World reads every host once for all views. The
+[host reader](../server/src/world/host-read.ts) reads each ready host's enriched
+lists, navigation facts and the geometry of split and active tabs, and
+[`world.snapshot`](../server/src/world/snapshot.ts) publishes them; pane scroll
+is left out, so terminal output never advances the revision. The
+[host watch](../server/src/world/host-watch.ts) re-reads every ready host every
+five seconds while a browser is connected and announces `world_invalidated`
+only when the revision advanced; successful runtime writes announce their own.
+Browsers read no runtime lists: Spaces projects the host World publishes into
+its store slot ([refresh](../web/src/store/refresh.ts)), and an
+[Inspector hold](../web/src/world/useFocusedInspectorInterest.ts) only chooses
+which other host's slot Spaces fills, so filter/focus changes cannot retarget it.
 The [activity cache](../server/src/world/agent-activity-cache.ts) shares bounded
-session-file readings without caching live agent status. Its publication and
-release paths use the same interest and lease fences. The browser's
-[recency merge](../web/src/agentRecency.ts) runs after layout acquisition, retaining
-any newer [activity push](../web/src/store/controls.ts) in its qualified
-connection partition. [Shared activity identities](../shared/agentActivity.ts)
-keep sessions from lending timestamps to replacements. Read-only maxima are keyed
-by complete identity outside runtime admission state, and survive a World restart
-that resets the service generation counter. The
-[focused interest controller](../web/src/store/focusedInterest.ts) declares the
-visible active host and independently held Inspector owners, releases them on
-hide and retries failed declarations without a standing successful timer. The
-[Inspector hook](../web/src/world/useFocusedInspectorInterest.ts) holds each
-window through the store, so filter/focus changes cannot retarget it. New holds
-and return-to-page refresh every eligible owner. The
+session-file readings without caching live agent status. The browser's
+[recency merge](../web/src/agentRecency.ts) keeps the maximum time per qualified
+identity; [shared activity identities](../shared/agentActivity.ts) keep sessions
+from lending timestamps to replacements, and read-only maxima survive a World
+restart that resets the service generation counter. The
 [catalogue coordinator](../web/src/store/catalogue.ts) coalesces notices into one
-fetch and one successor, with failure-only retries including bootstrap. Failed
-held re-lists use the same visibility/owner fences. The current hello gates
-declarations, notices and activity controls. The
-[restart regressions](../web/src/store/recencyReconnect.test.ts),
-[capability regressions](../web/src/store/recencyCapability.test.ts) and original
-[recency/hide T2 cases](../web/src/store/pollReplacement.test.ts) cover those paths.
-The [cache/observer consumer](../server/src/service/agent-activity.test.ts) and
+fetch and one successor, with failure-only retries including bootstrap. The
+[restart regressions](../web/src/store/recencyReconnect.test.ts), original
+[recency/hide T2 cases](../web/src/store/pollReplacement.test.ts) and
 [real Bridge/store race tests](../web/src/store/agentActivity.test.ts) cover those
-boundaries.
+paths.
 
 The [composed acquisition case](../server/src/service/shared-acquisition.test.ts)
 connects the real service to a real Bridge/store in a Worker plus a second native

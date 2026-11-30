@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import type { Pane, PaneLayout, Workspace } from "../types";
 import { useVisibleTabLayoutState } from "../visibleTabLayout";
 import { inspectorAgentContext } from "./agentDisplayName";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import "./InspectorPaneMap.css";
 
