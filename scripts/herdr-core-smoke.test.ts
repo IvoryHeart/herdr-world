@@ -164,7 +164,15 @@ linux(
         return fixture.download(url);
       },
       runTests: (_binary, suites) => {
-        expect(suites).toHaveLength(6);
+        expect(suites.map((path) => basename(path))).toEqual([
+          "app-layout.live.test.ts",
+          "core.live.test.ts",
+          "delivery.live.test.ts",
+          "harnesses.live.test.ts",
+          "operations.live.test.ts",
+          "windows.live.test.ts",
+          "worktrees.live.test.ts",
+        ]);
         return 0;
       },
     });
