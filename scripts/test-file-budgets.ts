@@ -86,13 +86,30 @@ export function parseTimings(text: string): Timings {
   return value;
 }
 
-/** @internal One current attempt, sum disjoint batches, max retries/stability passes. */
+/** @internal Newest attempt per shard, sum disjoint batches, max retries/stability passes. */
 export function reportTimings(
   reports: Map<string, string>,
 ): Record<string, number> {
+  const newest = new Map<string, number>();
+  const sources = [...reports].map(([path, xml]) => {
+    const artifact = path
+      .split("/")
+      .map(
+        (part) =>
+          /^(unit-evidence-[1-4])-([1-9]\d*)$/.exec(part) ??
+          /^((?:world|web)-browser-\d+)-attempt-([1-9]\d*)$/.exec(part),
+      )
+      .find((match) => match !== null);
+    const shard = artifact?.[1] ?? path;
+    const attempt = Number(artifact?.[2] ?? 0);
+    newest.set(shard, Math.max(newest.get(shard) ?? 0, attempt));
+    return { path, xml, shard, attempt };
+  });
   const batches = new Map<string, Record<string, number>>();
   const identities = new Set<string>();
-  for (const [path, xml] of reports) {
+  for (const { path, xml, shard, attempt } of sources) {
+    // Discard the whole older artifact, including batches/retries absent from the rerun.
+    if (attempt !== newest.get(shard)) continue;
     const name = basename(path);
     if (
       !/^(?:unit-[1-4]-of-4|web-browser-[12]-of-2-batch-\d+|world-shard-[1-6]-of-6(?:-pass-[1-3])?-worker-\d+-file-\d+)\.xml(?:\.retry-\d+\.xml)?$/.test(

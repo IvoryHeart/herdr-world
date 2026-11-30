@@ -198,114 +198,239 @@ test("missing, truncated and duplicate evidence fails instead of hiding a slow f
   ).toThrow("Duplicate");
 });
 
-test("real CLI rejects new slow JUnit even with fast committed history and publishes refresh data", () => {
-  const root = mkdtempSync(join(tmpdir(), "test-budgets-"));
-  const script = join(import.meta.dir, "check-test-budgets.ts");
-  try {
-    const git = (...args: string[]) => {
-      const child = Bun.spawnSync(["git", "-C", root, ...args], {
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      expect(child.exitCode).toBe(0);
-    };
-    git("init", "--quiet");
-    mkdirSync(join(root, "scripts"));
-    mkdirSync(join(root, "reports"));
-    writeFileSync(
-      join(root, "scripts/test-file-budgets.json"),
-      JSON.stringify(policy()),
-    );
-    writeFileSync(
-      join(root, "scripts/test-file-timings.json"),
-      JSON.stringify({
-        version: 1,
-        sourceRuns: [
-          "https://github.com/IvoryHeart/herdr-world/actions/runs/42",
-        ],
-        files: { [unit]: 1 },
-      }),
-    );
-    git("add", ".");
-    git(
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "baseline",
-    );
-    writeFileSync(join(root, unit), "// New test\n");
-    writeFileSync(join(root, "reports/unit-1-of-4.xml"), xml(unit, 21));
-    const run = Bun.spawnSync(
-      [
-        process.execPath,
-        script,
-        "--reports",
-        "reports",
-        "--write",
-        "observed.json",
-        "--run-url",
-        "https://github.com/IvoryHeart/herdr-world/actions/runs/43",
-      ],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          HERDR_WORLD_RATCHET_TARGET: "HEAD",
-          HERDR_CI_SELECTION: JSON.stringify({
-            unit: [unit],
-            web: [],
-            world: [],
-          }),
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr.toString()).toContain(
-      "21000 ms exceeds unit budget 20000 ms",
-    );
-    expect(
-      JSON.parse(readFileSync(join(root, "observed.json"), "utf8")).files[unit],
-    ).toBe(21_000);
-    expect(
-      JSON.parse(
-        readFileSync(join(root, "scripts/test-file-budgets.json"), "utf8"),
-      ),
-    ).toEqual(policy());
-    writeFileSync(
-      join(root, "reports/unit-1-of-4.xml"),
-      xml("scripts/another.test.ts", 1),
-    );
-    const missing = Bun.spawnSync(
-      [process.execPath, script, "--reports", "reports"],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          HERDR_WORLD_RATCHET_TARGET: "HEAD",
-          HERDR_CI_SELECTION: JSON.stringify({
-            unit: [unit],
-            web: [],
-            world: [],
-          }),
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    expect(missing.exitCode).toBe(1);
-    expect(missing.stderr.toString()).toContain(
-      `${unit}: missing current-run JUnit timing`,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+test("unit reruns use the newest numeric attempt per shard without reviving old retries", () => {
+  const other = "scripts/other.test.ts";
+  const reports = new Map([
+    ["runner-evidence/unit-evidence-1-10/unit-1-of-4.xml", xml(unit, 3)],
+    ["runner-evidence/unit-evidence-1-2/unit-1-of-4.xml", xml(unit, 21)],
+    [
+      "runner-evidence/unit-evidence-1-2/unit-1-of-4.xml.retry-0.xml",
+      xml("scripts/stale.test.ts", 30),
+    ],
+    ["runner-evidence/unit-evidence-1-1/unit-1-of-4.xml", "truncated"],
+    ["runner-evidence/unit-evidence-2-1/unit-2-of-4.xml", xml(other, 4)],
+  ]);
+  const expected = { [unit]: 3000, [other]: 4000 };
+  expect(reportTimings(reports)).toEqual(expected);
+  expect(reportTimings(new Map([...reports].reverse()))).toEqual(expected);
 });
+
+test.each([false, true])(
+  "browser reruns keep each shard's newest attempt, including earlier passed shards (all rerun: %s)",
+  (all) => {
+    const web = "web/src/Scene.test.ts";
+    const reports = new Map([
+      [
+        "browser-evidence/web-browser-1-attempt-1/web-browser-1-of-2-batch-1.xml",
+        xml(web, 30),
+      ],
+      [
+        "browser-evidence/web-browser-1-attempt-1/web-browser-1-of-2-batch-2.xml",
+        xml(web, 30),
+      ],
+      [
+        "browser-evidence/web-browser-1-attempt-2/web-browser-1-of-2-batch-1.xml",
+        xml(web, 2),
+      ],
+      [
+        "browser-evidence/web-browser-1-attempt-2/web-browser-1-of-2-batch-1.xml.retry-0.xml",
+        xml(web, 5),
+      ],
+      [
+        "browser-evidence/web-browser-2-attempt-1/web-browser-2-of-2-batch-1.xml",
+        xml(web, 3),
+      ],
+      [
+        "browser-evidence/world-browser-1-attempt-1/world-shard-1-of-6-pass-1-worker-1-file-1.xml",
+        xml(browserFile, 30),
+      ],
+      [
+        "browser-evidence/world-browser-1-attempt-1/world-shard-1-of-6-pass-2-worker-1-file-1.xml",
+        xml(browserFile, 30),
+      ],
+      [
+        "browser-evidence/world-browser-1-attempt-2/world-shard-1-of-6-pass-1-worker-1-file-1.xml",
+        xml(browserFile, 7),
+      ],
+      [
+        "browser-evidence/world-browser-2-attempt-1/world-shard-2-of-6-pass-1-worker-1-file-1.xml",
+        xml(browserFile, 8),
+      ],
+    ]);
+    if (all) {
+      reports.set(
+        "browser-evidence/web-browser-2-attempt-2/web-browser-2-of-2-batch-1.xml",
+        xml(web, 4),
+      );
+      reports.set(
+        "browser-evidence/world-browser-2-attempt-2/world-shard-2-of-6-pass-1-worker-1-file-1.xml",
+        xml(browserFile, 9),
+      );
+    }
+    const expected = {
+      [web]: all ? 9000 : 8000,
+      [browserFile]: all ? 16_000 : 15_000,
+    };
+    expect(reportTimings(reports)).toEqual(expected);
+    expect(reportTimings(new Map([...reports].reverse()))).toEqual(expected);
+  },
+);
+
+test("the newest attempt must still supply valid, unique reports", () => {
+  expect(() =>
+    reportTimings(
+      new Map([
+        ["unit-evidence-1-1/unit-1-of-4.xml", xml(unit, 1)],
+        ["unit-evidence-1-2/unit-1-of-4.xml", "truncated"],
+      ]),
+    ),
+  ).toThrow();
+  expect(() =>
+    reportTimings(
+      new Map([
+        ["a/unit-evidence-1-2/unit-1-of-4.xml", xml(unit, 1)],
+        ["b/unit-evidence-1-2/unit-1-of-4.xml", xml(unit, 1)],
+      ]),
+    ),
+  ).toThrow("Duplicate");
+});
+
+test.each([false, true])(
+  "real CLI enforces current JUnit with fast committed history and publishes refresh data (rerun: %s)",
+  (rerun) => {
+    const root = mkdtempSync(join(tmpdir(), "test-budgets-"));
+    const script = join(import.meta.dir, "check-test-budgets.ts");
+    try {
+      const git = (...args: string[]) => {
+        const child = Bun.spawnSync(["git", "-C", root, ...args], {
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(child.exitCode).toBe(0);
+      };
+      git("init", "--quiet");
+      mkdirSync(join(root, "scripts"));
+      const reports = join(root, "reports");
+      const current = rerun ? join(reports, "unit-evidence-1-2") : reports;
+      mkdirSync(current, { recursive: true });
+      const earlier = join(reports, "unit-evidence-1-1");
+      if (rerun) {
+        mkdirSync(earlier);
+        writeFileSync(join(earlier, "unit-1-of-4.xml"), xml(unit, 1));
+      }
+      writeFileSync(
+        join(root, "scripts/test-file-budgets.json"),
+        JSON.stringify(policy()),
+      );
+      writeFileSync(
+        join(root, "scripts/test-file-timings.json"),
+        JSON.stringify({
+          version: 1,
+          sourceRuns: [
+            "https://github.com/IvoryHeart/herdr-world/actions/runs/42",
+          ],
+          files: { [unit]: 1 },
+        }),
+      );
+      git("add", ".");
+      git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--quiet",
+        "-m",
+        "baseline",
+      );
+      writeFileSync(join(root, unit), "// New test\n");
+      mkdirSync(join(root, "web/src/world"), { recursive: true });
+      writeFileSync(join(root, browserFile), "// Changed browser test\n");
+      const browserReports = join(reports, "world-browser-1-attempt-1");
+      mkdirSync(browserReports);
+      writeFileSync(
+        join(browserReports, "world-shard-1-of-6-worker-1-file-1.xml"),
+        xml(browserFile, 7),
+      );
+      writeFileSync(join(current, "unit-1-of-4.xml"), xml(unit, 21));
+      const run = Bun.spawnSync(
+        [
+          process.execPath,
+          script,
+          "--reports",
+          "reports",
+          "--write",
+          "observed.json",
+          "--run-url",
+          "https://github.com/IvoryHeart/herdr-world/actions/runs/43",
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            HERDR_WORLD_RATCHET_TARGET: "HEAD",
+            HERDR_CI_SELECTION: JSON.stringify({
+              unit: [unit],
+              web: [],
+              world: [browserFile],
+            }),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr.toString()).toContain(
+        "21000 ms exceeds unit budget 20000 ms",
+      );
+      expect(run.stderr.toString()).not.toContain(
+        "missing current-run JUnit timing",
+      );
+      expect(
+        JSON.parse(readFileSync(join(root, "observed.json"), "utf8")).files[
+          unit
+        ],
+      ).toBe(21_000);
+      expect(
+        JSON.parse(readFileSync(join(root, "observed.json"), "utf8")).files[
+          browserFile
+        ],
+      ).toBe(7000);
+      expect(
+        JSON.parse(
+          readFileSync(join(root, "scripts/test-file-budgets.json"), "utf8"),
+        ),
+      ).toEqual(policy());
+      writeFileSync(
+        join(current, "unit-1-of-4.xml"),
+        xml("scripts/another.test.ts", 1),
+      );
+      const missing = Bun.spawnSync(
+        [process.execPath, script, "--reports", "reports"],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            HERDR_WORLD_RATCHET_TARGET: "HEAD",
+            HERDR_CI_SELECTION: JSON.stringify({
+              unit: [unit],
+              web: [],
+              world: [browserFile],
+            }),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr.toString()).toContain(
+        `${unit}: missing current-run JUnit timing`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("workflow gates current JUnit and static checks without adding a PR runner", () => {
   const ci = Bun.YAML.parse(
@@ -315,6 +440,13 @@ test("workflow gates current JUnit and static checks without adding a PR runner"
     ),
   ) as any;
   const steps = ci.jobs.delivery.steps;
+  const browserDownload = steps.find(
+    (step: any) => step.name === "Download browser JUnit for file budgets",
+  );
+  expect(browserDownload.with.pattern).toBe(
+    "{world-browser,web-browser}-*-attempt-*",
+  );
+  expect(browserDownload.with["merge-multiple"]).not.toBe(true);
   const guard = steps.find((step: any) =>
     step.run?.includes("bun scripts/check-test-budgets.ts"),
   );

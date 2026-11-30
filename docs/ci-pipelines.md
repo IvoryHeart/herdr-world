@@ -623,9 +623,12 @@ Unchanged legacy slow files do not fail unrelated PRs. A file absent from the
 observations is measured on its first PR run; missing current-run evidence for
 a selected changed file fails Delivery instead of silently exempting it.
 
-The existing Delivery runner downloads this attempt's unit/web/World JUnit and
-checks changed files against their **current** measurements, so stale or missing
-committed observations cannot hide a newly slow test. File suite times include
+The existing Delivery runner downloads unit/web/World JUnit from this run and
+uses the newest available attempt per shard. Failed-job reruns retain earlier
+attempts for shards that passed and did not rerun; older artifacts of rerun shards
+are discarded in full. It checks changed files against these **current**
+measurements, so stale or missing committed observations cannot hide a newly
+slow test. File suite times include
 setup. Disjoint browser batches sum across shards; retries use the slower sample
 for that invocation and stability passes use the slower complete pass. Existing
 120-second parent-owned file deadlines remain independent and unchanged. The
@@ -636,14 +639,14 @@ The `test-file-timings-<attempt>` artifact contains a refreshed table, including
 previously measured files outside the run's selection. Commit that JSON as
 `scripts/test-file-timings.json` when refreshing observations. Alternatively,
 download unit-evidence, web-browser and world-browser artifacts from **one**
-completed CI attempt, then run:
+completed CI run, keeping each artifact in its own named directory, then run:
 
 ```bash
 bun scripts/check-test-budgets.ts --reports <downloaded-artifacts> --refresh --run-url https://github.com/IvoryHeart/herdr-world/actions/runs/<run-id>
 ```
 
-Never combine attempts in one refresh. Partial selections update only observed
-files. Refreshing measurements never changes a budget. Initial observations
+Never combine different CI runs in one refresh. Partial selections update only
+observed files. Refreshing measurements never changes a budget. Initial observations
 come from runs 46323474254 and 46324292221; unobserved files still receive first-run
 enforcement. An optimizing change to an historically slow file can refresh from
 its new CI artifact before the next push.
