@@ -1,6 +1,7 @@
 import { verificationGroups } from "./ci-model-plan";
 import { expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -55,7 +56,7 @@ type WorkflowJob = {
       platform?: string[];
       shard?: number[] | string;
       arch?: string[];
-      suite?: string[];
+      suite?: string[] | string;
       suites?: string[];
       order?: string[];
       group?: string | string[];
@@ -73,7 +74,10 @@ const workflow = Bun.YAML.parse(
     pull_request: { types: string[] };
     push: { branches: string[] };
     workflow_dispatch: {
-      inputs: Record<string, { type: string; default: unknown }>;
+      inputs: Record<
+        string,
+        { type: string; default: unknown; options?: string[] }
+      >;
     };
   };
   permissions: { actions: string };
@@ -618,7 +622,28 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
     "baseline-first",
     "candidate-first",
   ]);
-  expect(job.strategy?.matrix?.suite).toEqual([
+  const suiteInput = workflow.on.workflow_dispatch.inputs.diagnostics_suite;
+  expect(suiteInput).toMatchObject({ type: "choice", default: "default" });
+  expect(suiteInput.options).toEqual([
+    "default",
+    "HostsFilter.creation",
+    "BoardView",
+    "useSpacesTabWindowArrangement.browser",
+    "TownCanvas",
+  ]);
+  const selectSuites = new Function(
+    "inputs",
+    "fromJSON",
+    "format",
+    `return (${String(job.strategy?.matrix?.suite).slice(3, -2)});`,
+  );
+  const select = (suite: unknown) =>
+    selectSuites(
+      { diagnostics_suite: suite },
+      JSON.parse,
+      (pattern: string, value: string) => pattern.replaceAll("{0}", value),
+    );
+  expect(select(suiteInput.default)).toEqual([
     "HostsFilter.creation",
     "BoardView",
     "useSpacesTabWindowArrangement.browser",
@@ -626,6 +651,28 @@ test("browser lifecycle comparisons are opt-in and retain both revisions' eviden
   const comparison = job.steps.find(
     (step) => step.name === "Compare revisions on the same runner",
   )!;
+  const suitePath = new Function(
+    "matrix",
+    `return (${comparison.env!.DIAGNOSTIC_SUITE.slice(3, -2)});`,
+  );
+  for (const suite of suiteInput.options!.filter(
+    (item) => item !== "default",
+  )) {
+    expect(select(suite)).toEqual([suite]);
+    // Matrix labels become artifact names; paths are resolved separately.
+    expect(suite).toMatch(/^[A-Za-z0-9_.-]+$/);
+    const path = suitePath({ suite });
+    expect(path).toBe(suite === "TownCanvas" ? "town/TownCanvas" : suite);
+    expect(
+      existsSync(new URL(`../web/src/world/${path}.test.ts`, import.meta.url)),
+    ).toBe(true);
+  }
+  expect(comparison.run).toContain(
+    'export HERDR_WORLD_TEST_PHASES="$HERDR_BROWSER_DIAGNOSTICS_DIR/phases.jsonl"',
+  );
+  expect(comparison.run).toContain('"web/src/world/$DIAGNOSTIC_SUITE.test.ts"');
+  expect(comparison.run).toContain("casePhasesTable");
+  expect(comparison.run).toContain('>> "$GITHUB_STEP_SUMMARY"');
   expect(comparison.run).toContain('revisions="baseline candidate"');
   expect(comparison.run).toContain('revisions="candidate baseline"');
   expect(comparison.run).toContain("--parallel=1 --max-concurrency=1");

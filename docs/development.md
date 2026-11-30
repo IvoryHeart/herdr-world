@@ -506,6 +506,17 @@ Runner-owned browser diagnostics retain `HERDR_DIAGNOSTIC_CHROME`,
 `HERDR_BROWSER_DIAGNOSTICS_DIR` and `HERDR_BROWSER_DIAGNOSTICS_MODE`, including
 through nested runners, so CI's Chrome adapter can launch and write its artifacts.
 
+For a targeted hosted comparison, dispatch the `CI` workflow on the candidate
+branch with `browser_diagnostics=true`, `diagnostics_baseline=main`,
+`diagnostics_suite=TownCanvas` and `diagnostics_mode=lifecycle`. `TownCanvas` is
+the artifact label for `web/src/world/town/TownCanvas.test.ts`; both revision
+orders run and retain their test logs, Chrome lifecycle records and per-case
+phase JSON, with phase tables in the job summary. Use a branch/tag name or commit
+for the baseline (`main`, rather than `origin/main`). The `default` suite choice
+keeps the existing HostsFilter.creation, BoardView and
+useSpacesTabWindowArrangement.browser comparisons; each can also be selected
+individually. Keep suite labels slash-free for artifact names.
+
 The preload guards Bun and Node process calls, fetch, WebSocket and socket
 connections. Shell children also receive guarded service, SSH and download
 commands; source Bun children carry the preload. A tripwire names the refused
