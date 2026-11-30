@@ -31,8 +31,7 @@ import {
   type UploadProgress,
 } from "../terminalImageUpload";
 import { PaneDragHandle } from "./PaneMoveMenu";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
-import { MobileTerminalIdentity } from "./MobileControls";
+import { MobileMessageLabel, MobileTerminalIdentity } from "./MobileControls";
 import { useSystemBack } from "../systemBack";
 import {
   focusTerminalEndpoint,
@@ -295,8 +294,6 @@ export function TerminalView({
     }),
     shallowEqual,
   );
-  // The agent's one name, as World publishes it (shared/worldNames.ts).
-  const worldPanes = useWorldPanes(s.activeConnectionId);
   const terminalIdentity = useMemo<TerminalConnectionIdentity>(
     () => ({
       connectionId: s.activeConnectionId,
@@ -4022,11 +4019,7 @@ export function TerminalView({
                   (target ?? composer)?.focus({ preventScroll: true });
                 }}
               >
-                <span className="terminal-mobile-message-label">
-                  {pane.agent && worldPaneName(worldPanes, pane)
-                    ? `Message ${worldPaneName(worldPanes, pane)}…`
-                    : "Type into the terminal…"}
-                </span>
+                <MobileMessageLabel pane={pane} />
               </button>
               <button
                 type="button"

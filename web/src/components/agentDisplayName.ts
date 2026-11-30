@@ -1,4 +1,5 @@
 import type { Pane, Workspace } from "../types";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import type { WorkspaceInspectorContext } from "../workspaceResource";
 
 /**
@@ -24,4 +25,15 @@ export function inspectorAgentContext(
       ? { taskSummary: pane.task_summary.trim() }
       : {}),
   };
+}
+
+/** A Spaces pane's Inspector context, named by World for its connection. */
+export function usePaneAgentContext(
+  pane: Pane | undefined,
+  workspace: Workspace | undefined,
+  connection: { connectionId: string | null | undefined },
+): WorkspaceInspectorContext | null {
+  const panes = useWorldPanes(connection.connectionId);
+  const name = pane ? worldPaneName(panes, pane) : undefined;
+  return inspectorAgentContext(pane, workspace, name);
 }

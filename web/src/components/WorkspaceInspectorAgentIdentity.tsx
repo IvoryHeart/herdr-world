@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 /**
  * The agent's identity in the window bar. Its icon sits on its terminal
  * colour, carries its state as a badge and opens the agent's settings; the
- * name reads "<name>-<harness>" (otter-claude), shortened in the middle.
+ * name is its one name as World publishes it, shortened in the middle.
  */
 export function WorkspaceInspectorAgentIdentity({
   context,

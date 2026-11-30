@@ -124,6 +124,20 @@ export function usePublishMobileControls(controls: MobileControls | null) {
 }
 
 /**
+ * The phone Message bar's label, with the agent's one name as World publishes
+ * it (shared/worldNames.ts). Its own component, like MobileTerminalIdentity.
+ */
+export function MobileMessageLabel({ pane }: { pane: Pane }) {
+  const connectionId = useStoreSelector((state) => state.activeConnectionId);
+  const name = worldPaneName(useWorldPanes(connectionId), pane);
+  return (
+    <span className="terminal-mobile-message-label">
+      {pane.agent && name ? `Message ${name}…` : "Type into the terminal…"}
+    </span>
+  );
+}
+
+/**
  * The visible, active terminal names itself for the app bar. A separate
  * component, so its updates never re-render the terminal mid-gesture.
  */

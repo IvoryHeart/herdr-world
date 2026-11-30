@@ -71,8 +71,7 @@ import {
   type WorkspaceInspectorContext,
 } from "../workspaceResource";
 import { WorkspaceInspectorAgentIdentity } from "./WorkspaceInspectorAgentIdentity";
-import { inspectorAgentContext } from "./agentDisplayName";
-import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
+import { usePaneAgentContext } from "./agentDisplayName";
 import { InspectorChat } from "./InspectorChat";
 import type { ChatFocusIntent } from "../chatFocus";
 import { AgentCheckoutPanel } from "./AgentCheckoutPanel";
@@ -375,14 +374,8 @@ export function WorkspaceInspectorHost({
   const historyAvailable =
     availableViews.includes("history") && paneHasAgentHistory(historyPane);
   const terminalAvailable = availableViews.includes("terminal");
-  const worldPanes = useWorldPanes(connectionClient.connectionId);
-  const agentContext =
-    context ??
-    inspectorAgentContext(
-      historyPane,
-      workspace,
-      historyPane ? worldPaneName(worldPanes, historyPane) : undefined,
-    );
+  const agent = usePaneAgentContext(historyPane, workspace, connectionClient);
+  const agentContext = context ?? agent;
   const detailAvailable =
     state.view === "files"
       ? !!fileSelection.entry
