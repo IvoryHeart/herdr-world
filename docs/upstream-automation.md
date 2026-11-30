@@ -72,6 +72,9 @@ require human approval. An agent's positive verdict on these changes becomes a
 comment. Other positive verdicts can approve and queue normal auto-merge, subject
 to all existing required reviews/checks. No ruleset bypass or `--admin` is used.
 Final merges must retain upstream ancestry; do not squash or rebase sync PRs.
+Merge a sync PR only with a merge commit; "Squash and merge" is never used for one.
+After a squashed sync, `UPSTREAM.md` still keeps the source record, and the next
+sync's merge commit brings that source in as its second parent, restoring ancestry.
 
 ## Parity and adoption decisions
 
