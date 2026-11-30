@@ -242,8 +242,26 @@ Town, Desk, Board, Spaces and the CLI.
   an unchanged host is confirmed without its snapshot. Requirement delta:
   `specs/runtime-federation/spec.md`. Cross-view fact "spaces". The direct list reads left outside Spaces (the
   worktree dialog and `herdrOrder.ts`) move with 14.1.
-- [ ] 10.2 PR summaries, changed-file counts and usage come from the service; retire
+- [x] 10.2 PR summaries, changed-file counts and usage come from the service; retire
   `pullRequestSummaries:v1` and Town's separate usage cache.
+  Delivered: each `world.snapshot` carries `pull_requests`
+  (`shared/worldPullRequests.ts`): World's pull request watch
+  (`server/src/world/pull-request-watch.ts`) looks up each worktree room's pull
+  or merge request on that room's own connection and generation, when its branch
+  first appears or changes and then every minute while a browser is connected; a
+  failed lookup keeps the last one found, marked stale, and only a changed pull
+  request advances the revision. Spaces' badges and menus read the published ones
+  (`web/src/world/worldPullRequests.ts`); `web/src/pullRequestCache.ts`, its
+  `pullRequestSummaries:v1` key and the browser's sidebar poll are deleted. Git
+  status publishes `changed` (distinct changed files) and the tab bar, rows and
+  Inspector read it instead of counting. Usage stays a service read rather than a
+  snapshot field (it changes every turn, and a revision resends the object): every
+  usage view, Town's places included, reads through one shared
+  `ServiceUsageRead` per request (`web/src/world/usage/usageStore.ts`), and Town's
+  own usage cache is deleted. Cross-view fact "pull requests". Known limits: the
+  worktree dialogs still ask for one room's pull request on demand (no copy kept)
+  until 14.1; the groups window's work items come from World's sources, not room
+  pull requests.
 
 ## 11. Creation and launch
 

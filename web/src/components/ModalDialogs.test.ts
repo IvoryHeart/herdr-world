@@ -17,6 +17,7 @@ import type {
   PullRequestStatus,
   PullRequestSummary,
 } from "../../../shared/pullRequest";
+import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 
 if (process.env.HERDR_WORLD_DIALOG_EFFECT_DOM_TEST !== "1") {
   test("dialog effect regressions in an isolated runtime", async () => {
@@ -88,11 +89,13 @@ async function registerDomTests() {
   const { WorktreeOpenDialog } = await import("./WorktreeOpenDialog");
   const { WorktreeLifecycleDialog } = await import("./WorktreeLifecycleDialog");
   const { WorktreeLocationDialog } = await import("./WorktreeLocationDialog");
-  const {
-    forgetPullRequestLookups,
-    useWorktreePullRequests,
-    useWorkspacePullRequests,
-  } = await import("../useWorktreePullRequests");
+  const { useWorktreePullRequests } = await import(
+    "../useWorktreePullRequests"
+  );
+  const { worldRuntimeStore } = await import("../world/runtimeStore");
+  const { nextPullRequest, parseWorldPullRequests } = await import(
+    "../../../shared/worldPullRequests"
+  );
   const { bridge } = await import("../api");
   const { __storeTesting, store } = await import("../store");
   const { WorkspaceTree } = await import("./WorkspaceTree");
@@ -100,10 +103,6 @@ async function registerDomTests() {
   const { WorkspaceInspectorLocation } = await import(
     "./WorkspaceInspectorLocation"
   );
-  const { readPullRequestCache, PULL_REQUEST_CACHE_KEY } = await import(
-    "../pullRequestCache"
-  );
-  const { worldLocalStorage } = await import("../browserStorage");
   let listCalls = 0;
   let pathAnswers = 0;
   const pathChecked = async (from: number) => {
@@ -167,7 +166,6 @@ async function registerDomTests() {
   afterEach(async () => {
     if (root) await act(async () => root?.unmount());
     root = null;
-    forgetPullRequestLookups();
     document.body.replaceChildren();
     await browser.happyDOM.whenAsyncComplete();
   });
@@ -608,21 +606,36 @@ async function registerDomTests() {
         unstaged: 0,
         untracked: 0,
         conflicted: 0,
+        changed: 1,
         dirty: true,
       },
     },
   };
+  /** One room's pull request as World publishes it (world-one-object 10.2). */
+  const roomReview = (
+    summary: WorldPullRequest["summary"],
+    workspace = sidebarWorkspace,
+  ): WorldPullRequest => ({
+    connection_id: client.connectionId,
+    generation: 1,
+    workspace_id: workspace.workspace_id,
+    branch: workspace.worktree!.git_status!.branch!,
+    summary,
+  });
+  const realRuntimeGet = worldRuntimeStore.get;
+  /** The browser replica holds these published pull requests. */
+  const publishRoomReviews = (
+    pullRequests: WorldPullRequest[],
+    runtime = spyOn(worldRuntimeStore, "get"),
+  ) => {
+    const state = { ...realRuntimeGet(), pullRequests };
+    return runtime.mockImplementation(() => state);
+  };
 
   test("sidebar preserves workspace names beside PR/MR badges and opens the selected request", async () => {
     const previousState = store.get();
-    let status = mergedStatus;
-    const call = spyOn(client, "call").mockImplementation(
-      async (method, params) => {
-        expect(method).toBe("git.pull_request");
-        expect(params?.summary).toBe(true);
-        return status;
-      },
-    );
+    let status: PullRequestStatus = mergedStatus;
+    const runtime = publishRoomReviews([]);
     const open = spyOn(window, "open").mockReturnValue(null);
     const container = document.createElement("div");
     document.body.append(container);
@@ -630,6 +643,12 @@ async function registerDomTests() {
     let revision = 0;
     const render = async (workspace = sidebarWorkspace) =>
       act(async () => {
+        // World publishes the room's pull request; the browser decodes it
+        // as untrusted input and shows only a usable one.
+        publishRoomReviews(
+          parseWorldPullRequests([roomReview(status as never)])!,
+          runtime,
+        );
         __storeTesting.replaceState({
           ...previousState,
           status: "connected",
@@ -753,683 +772,338 @@ async function registerDomTests() {
     } finally {
       await act(async () => root!.unmount());
       root = null;
-      call.mockRestore();
+      runtime.mockRestore();
       open.mockRestore();
       __storeTesting.replaceState(previousState);
     }
   });
 
-  test("sidebar reviews poll after completion, ignore ordinary metadata updates, and clear stale associations", async () => {
+  test("worktree reviews recover when the same client becomes ready after reconnect", async () => {
+    const previousState = store.get();
+    let generation = 1;
+    let ready = true;
     let calls = 0;
-    let pending: Array<(status: PullRequestStatus) => void> = [];
-    const reviewClient = {
+    const replies: Array<(status: PullRequestStatus) => void> = [];
+    const reviewClient = (capturedGeneration: number): ConnectionClient => ({
       ...client,
-      call: async (_method: string, params?: Record<string, unknown>) => {
-        expect(params?.latest).toBe(true);
-        expect(params?.summary).toBe(true);
+      generation: capturedGeneration,
+      // World scopes summaries by runtime generation: this reconnect is a
+      // new runtime, as upstream's transport-scoped case assumed.
+      serverRuntimeGeneration: capturedGeneration,
+      isCurrent: () => ready && capturedGeneration === generation,
+      call: async (method) => {
+        expect(method).toBe("git.pull_request");
         calls++;
-        return new Promise<PullRequestStatus>((resolve) =>
-          pending.push(resolve),
-        );
-      },
-    };
-    function Reviews({
-      workspaces,
-      client,
-    }: {
-      workspaces: Workspace[];
-      client: ConnectionClient;
-    }) {
-      return h(
-        "pre",
-        null,
-        JSON.stringify(useWorkspacePullRequests(client, workspaces)),
-      );
-    }
-    const container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    const render = (workspace = sidebarWorkspace, client = reviewClient) =>
-      act(async () =>
-        root!.render(h(Reviews, { workspaces: [workspace], client })),
-      );
-    const flushTasks = () =>
-      act(async () => {
-        const replies = pending;
-        pending = [];
-        replies.forEach((resolve) => resolve(mergedStatus));
-      });
-    jest.useFakeTimers();
-    try {
-      await render();
-      expect(calls).toBe(1);
-      await act(async () => jest.advanceTimersByTime(120_000));
-      expect(calls).toBe(1);
-      await flushTasks();
-      expect(container.textContent).toContain("merged");
-      await render({
-        ...sidebarWorkspace,
-        label: "Renamed",
-        worktree: {
-          ...sidebarWorkspace.worktree!,
-          git_status: {
-            ...sidebarWorkspace.worktree!.git_status!,
-            unstaged: 4,
-          },
-        },
-      });
-      expect(calls).toBe(1);
-      await act(async () => jest.advanceTimersByTime(60_000));
-      expect(calls).toBe(2);
-      const changedBranch = {
-        ...sidebarWorkspace,
-        worktree: {
-          ...sidebarWorkspace.worktree!,
-          git_status: {
-            ...sidebarWorkspace.worktree!.git_status!,
-            branch: "other",
-          },
-        },
-      };
-      await render(changedBranch);
-      expect(container.textContent).toBe("{}");
-      await flushTasks();
-      expect(container.textContent).toBe("{}");
-      expect(calls).toBe(3);
-      await flushTasks();
-      expect(container.textContent).toContain("merged");
-      await render({
-        ...changedBranch,
-        worktree: { ...changedBranch.worktree, repo_key: "other-repo" },
-      });
-      expect(container.textContent).toBe("{}");
-      await render(sidebarWorkspace, { ...reviewClient, generation: 2 });
-      await flushTasks();
-      expect(container.textContent).toBe("{}");
-      await render({ ...sidebarWorkspace, worktree: undefined });
-      await flushTasks();
-      expect(container.textContent).toBe("{}");
-      const lastCalls = calls;
-      await act(async () => jest.advanceTimersByTime(120_000));
-      expect(calls).toBe(lastCalls);
-    } finally {
-      await act(async () => root!.unmount());
-      root = null;
-      jest.useRealTimers();
-    }
-  });
-
-  test.each(["workspace", "worktree"] as const)(
-    "%s reviews recover when the same client becomes ready after reconnect",
-    async (kind) => {
-      const previousState = store.get();
-      let generation = 1;
-      let ready = true;
-      let calls = 0;
-      const replies: Array<(status: PullRequestStatus) => void> = [];
-      const reviewClient = (capturedGeneration: number): ConnectionClient => ({
-        ...client,
-        generation: capturedGeneration,
-        // World scopes summaries by runtime generation: this reconnect is a
-        // new runtime, as upstream's transport-scoped case assumed.
-        serverRuntimeGeneration: capturedGeneration,
-        isCurrent: () => ready && capturedGeneration === generation,
-        call: async (method) => {
-          expect(method).toBe("git.pull_request");
-          calls++;
-          return new Promise((resolve) => replies.push(resolve));
-        },
-      });
-      const workspaces = [sidebarWorkspace];
-      const list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
-      function Reviews({ client }: { client: ConnectionClient }) {
-        const workspaceReviews = useWorkspacePullRequests(
-          client,
-          kind === "workspace" ? workspaces : [],
-        );
-        const worktreeReviews = useWorktreePullRequests(
-          client,
-          "workspace",
-          kind === "worktree" ? list : null,
-          0,
-        );
-        return h(
-          "pre",
-          null,
-          JSON.stringify({
-            ...workspaceReviews,
-            ...worktreeReviews,
-          }),
-        );
-      }
-      const container = document.createElement("div");
-      document.body.append(container);
-      root = createRoot(container);
-      const render = (client: ConnectionClient) =>
-        act(async () => root!.render(h(Reviews, { client })));
-      const flushTasks = () => act(async () => replies.shift()!(mergedStatus));
-      jest.useFakeTimers();
-      try {
-        __storeTesting.replaceState({
-          ...previousState,
-          status: "connected",
-          connectionPaused: false,
-          // No catalogue entry: summaries scope to this client's runtime only.
-          connections: [],
-        });
-        await render(reviewClient(generation));
-        await flushTasks();
-        expect(container.textContent).toContain("merged");
-
-        generation++;
-        ready = false;
-        __storeTesting.markTerminalReattachPending();
-        const reconnected = reviewClient(generation);
-        await render(reconnected);
-        expect(container.textContent).toBe("{}");
-        await act(async () => jest.advanceTimersByTime(120_000));
-        expect(calls).toBe(1);
-
-        // Catalog recovery publishes a store update without changing the
-        // client object, workspace metadata, or target associations.
-        await act(async () => {
-          ready = true;
-          __storeTesting.applyCatalog(
-            previousState.connections,
-            previousState.defaultConnectionId,
-          );
-          __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
-        });
-        expect(calls).toBe(2);
-        await flushTasks();
-        expect(container.textContent).toContain("merged");
-
-        await act(async () => jest.advanceTimersByTime(60_000));
-        expect(calls).toBe(kind === "workspace" ? 3 : 2);
-        if (kind === "workspace") await flushTasks();
-      } finally {
-        await act(async () => root!.unmount());
-        root = null;
-        __storeTesting.replaceState(previousState);
-        jest.useRealTimers();
-      }
-    },
-  );
-
-  test.each(["workspace", "worktree"] as const)(
-    "%s reviews restore persisted summaries, survive reconnect and invalidate definitive misses",
-    async (kind) => {
-      const previousState = store.get();
-      // World's harness catalogues the test connection, so earlier cases
-      // persist summaries too; this case counts only its own.
-      worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
-      let ready = true;
-      let generation = 1;
-      let calls = 0;
-      let refresh = 0;
-      const replies: Array<(status: PullRequestStatus) => void> = [];
-      const makeClient = (captured: number): ConnectionClient => ({
-        ...client,
-        generation: captured,
-        // A reconnect here is a new runtime generation, World's summary scope.
-        serverRuntimeGeneration: captured,
-        isCurrent: () => ready && generation === captured,
-        call: async () => {
-          calls++;
-          return new Promise((resolve) => replies.push(resolve));
-        },
-      });
-      let activeClient = makeClient(generation);
-      let workspace = sidebarWorkspace;
-      let list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
-      function Reviews({ refresh }: { refresh: number }) {
-        const workspaceReviews = useWorkspacePullRequests(
-          activeClient,
-          kind === "workspace" ? [workspace] : [],
-        );
-        const worktreeReviews = useWorktreePullRequests(
-          activeClient,
-          "workspace",
-          kind === "worktree" ? list : null,
-          refresh,
-        );
-        return h(
-          "pre",
-          null,
-          JSON.stringify({ ...workspaceReviews, ...worktreeReviews }),
-        );
-      }
-      const container = document.createElement("div");
-      document.body.append(container);
-      root = createRoot(container);
-      let mount = 0;
-      const render = () =>
-        act(async () => root!.render(h(Reviews, { key: mount, refresh })));
-      const flushTasks = (status = mergedStatus) =>
-        act(async () => replies.shift()!(status));
-      const shown = () =>
-        Object.values(
-          JSON.parse(container.textContent!) as Record<
-            string,
-            PullRequestSummary
-          >,
-        )[0];
-      const requestRefresh = async () => {
-        if (kind === "workspace")
-          await act(async () => jest.advanceTimersByTime(60_000));
-        else {
-          refresh++;
-          await render();
-        }
-      };
-      jest.useFakeTimers();
-      try {
-        __storeTesting.replaceState({
-          ...previousState,
-          status: "connected",
-          connectionPaused: false,
-          connections: [
-            {
-              id: client.connectionId,
-              label: "Test",
-              source: "local",
-              type: "local",
-              control_socket_path: "/tmp/review.sock",
-              is_default: true,
-              state: "ready",
-              generation: 1,
-            },
-          ],
-        });
-        await render();
-        await flushTasks();
-        expect(readPullRequestCache().size).toBe(1);
-        mount++;
-        await render();
-        expect(shown().request?.state).toBe("merged");
-        expect(shown().stale?.failedAt).toBeUndefined();
-        expect(shown().stale?.message).toContain("Refreshing");
-
-        // Even on the same client, an unmounted consumer cannot replace disk
-        // state after its replacement has already refreshed the summary.
-        const unmountedReply = replies.shift()!;
-        mount++;
-        await render();
-        await flushTasks();
-        await act(async () =>
-          unmountedReply({
-            ...mergedStatus,
-            request: { ...mergedStatus.request!, state: "closed" },
-          }),
-        );
-        expect(
-          [...readPullRequestCache().values()][0].status.request?.state,
-        ).toBe("merged");
-        await requestRefresh();
-        const beforeReconnect = calls;
-
-        generation++;
-        ready = false;
-        activeClient = makeClient(generation);
-        __storeTesting.markTerminalReattachPending();
-        for (const field of ["branch", "path", "repo"] as const) {
-          workspace = {
-            ...sidebarWorkspace,
-            worktree: {
-              ...sidebarWorkspace.worktree!,
-              repo_key: field === "repo" ? "other" : "repo",
-              checkout_path: field === "path" ? "/other" : "/repo/topic-0",
-              git_status: {
-                ...sidebarWorkspace.worktree!.git_status!,
-                branch: field === "branch" ? "other" : "topic-0",
-              },
-            },
-          };
-          list = {
-            ...reviewList,
-            source: {
-              ...reviewList.source,
-              repo_key: workspace.worktree!.repo_key,
-            },
-            worktrees: [
-              {
-                ...reviewList.worktrees[0],
-                path: workspace.worktree!.checkout_path,
-                branch: workspace.worktree!.git_status!.branch,
-              },
-            ],
-          };
-          mount++;
-          await render();
-          expect(container.textContent).toBe("{}");
-        }
-        workspace = sidebarWorkspace;
-        list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
-        mount++;
-        await render();
-        expect(shown().request?.state).toBe("merged");
-        expect(shown().stale?.message).toContain("connection");
-        expect(calls).toBe(beforeReconnect);
-        // An old connection must not overwrite either the screen or disk.
-        await flushTasks({
-          ...mergedStatus,
-          request: { ...mergedStatus.request!, state: "closed" },
-        });
-        expect(
-          [...readPullRequestCache().values()][0].status.request?.state,
-        ).toBe("merged");
-        await act(async () => {
-          ready = true;
-          __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
-        });
-        expect(calls).toBe(beforeReconnect + 1);
-        for (const state of [
-          "unauthenticated",
-          "missing_cli",
-          "unsupported",
-          "error",
-        ] as const) {
-          await flushTasks({
-            ...mergedStatus,
-            state,
-            request: undefined,
-            retryable: state === "unsupported" || state === "error",
-            message: "Temporarily unavailable",
-          });
-          expect(shown().request?.state).toBe("merged");
-          expect(shown().stale?.failedAt).toBeString();
-          expect(readPullRequestCache().size).toBe(1);
-          await requestRefresh();
-        }
-        await flushTasks({
-          ...mergedStatus,
-          request: { ...mergedStatus.request!, state: "open" },
-        });
-        expect(shown().request?.state).toBe("open");
-        expect(shown().stale).toBeUndefined();
-        await requestRefresh();
-        await flushTasks({
-          ...mergedStatus,
-          state: "no_match",
-          request: undefined,
-        });
-        expect(shown().request).toBeUndefined();
-        expect(readPullRequestCache().size).toBe(0);
-        mount++;
-        await render();
-        expect(container.textContent).toBe("{}");
-      } finally {
-        await act(async () => root!.unmount());
-        root = null;
-        worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
-        __storeTesting.replaceState(previousState);
-        jest.useRealTimers();
-      }
-    },
-  );
-
-  test.each(["pending", "failed"] as const)(
-    "sidebar does not restore another branch when its query is %s and Git status disappears",
-    async (phase) => {
-      const previousState = store.get();
-      const replies: Array<(status: PullRequestStatus) => void> = [];
-      const reviewClient: ConnectionClient = {
-        ...client,
-        call: async () => new Promise((resolve) => replies.push(resolve)),
-      };
-      function Reviews({ branch, error }: { branch?: string; error?: string }) {
-        return h(
-          "pre",
-          null,
-          JSON.stringify(
-            useWorkspacePullRequests(reviewClient, [
-              {
-                ...sidebarWorkspace,
-                worktree: {
-                  ...sidebarWorkspace.worktree!,
-                  git_status: {
-                    ...sidebarWorkspace.worktree!.git_status!,
-                    branch,
-                    error,
-                  },
-                },
-              },
-            ]),
-          ),
-        );
-      }
-      const container = document.createElement("div");
-      document.body.append(container);
-      root = createRoot(container);
-      let mount = 0;
-      const render = (branch?: string, error?: string) =>
-        act(async () =>
-          root!.render(h(Reviews, { key: mount, branch, error })),
-        );
-      const flushTasks = (status: PullRequestStatus) =>
-        act(async () => replies.shift()!(status));
-      try {
-        __storeTesting.replaceState({
-          ...previousState,
-          connections: [
-            {
-              id: client.connectionId,
-              label: "Test",
-              source: "local",
-              is_default: true,
-              state: "ready",
-              generation: 1,
-            },
-          ],
-        });
-        await render("topic-0");
-        await flushTasks(mergedStatus);
-        expect(readPullRequestCache().size).toBe(1);
-        await render("other");
-        expect(container.textContent).toBe("{}");
-        if (phase === "failed")
-          await flushTasks({
-            ...mergedStatus,
-            state: "error",
-            retryable: true,
-            request: undefined,
-          });
-        await render(undefined, "Git temporarily unavailable");
-        expect(container.textContent).not.toContain('"request"');
-        // A late reply for B must not be mistaken for a verified current branch.
-        if (phase === "pending") await flushTasks(mergedStatus);
-        expect(container.textContent).not.toContain('"request"');
-        // A fresh mount with no branch information cannot identify disk's A cache.
-        mount++;
-        await render(undefined, "Git temporarily unavailable");
-        expect(container.textContent).toBe("{}");
-        await render("other");
-        expect(replies).toHaveLength(1);
-        await flushTasks({
-          ...mergedStatus,
-          request: { ...mergedStatus.request!, number: 2, source: "other" },
-        });
-        await render(undefined, "Git temporarily unavailable");
-        expect(container.textContent).toContain('"number":2');
-        expect(container.textContent).toContain("Git branch");
-      } finally {
-        await act(async () => root!.unmount());
-        root = null;
-        worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
-        __storeTesting.replaceState(previousState);
-      }
-    },
-  );
-
-  test("sidebar reviews shown again after another connection reuse a recent lookup", async () => {
-    const asked: Array<{ lane?: string }> = [];
-    const makeClient = (
-      connectionId: string,
-      generation: number,
-    ): ConnectionClient => ({
-      ...client,
-      connectionId,
-      generation,
-      call: async (_method, _params, _timeout, options) => {
-        asked.push({ lane: options?.lane });
-        return mergedStatus;
+        return new Promise((resolve) => replies.push(resolve));
       },
     });
+    const list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
     function Reviews({ client }: { client: ConnectionClient }) {
-      return h(
-        "pre",
-        null,
-        JSON.stringify(useWorkspacePullRequests(client, [sidebarWorkspace])),
+      const worktreeReviews = useWorktreePullRequests(
+        client,
+        "workspace",
+        list,
+        0,
       );
+      return h("pre", null, JSON.stringify(worktreeReviews));
     }
     const container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
     const render = (client: ConnectionClient) =>
       act(async () => root!.render(h(Reviews, { client })));
-    const previousState = store.get();
-    const connection = (id: string) => ({
-      id,
-      label: id,
-      source: "local" as const,
-      is_default: id === "dialog-test",
-      state: "ready" as const,
-      generation: 1,
-    });
+    const flushTasks = () => act(async () => replies.shift()!(mergedStatus));
+    jest.useFakeTimers();
     try {
       __storeTesting.replaceState({
         ...previousState,
-        connections: [
-          connection("dialog-test"),
-          connection("other-connection"),
-        ],
+        status: "connected",
+        connectionPaused: false,
+        // No catalogue entry: summaries scope to this client's runtime only.
+        connections: [],
       });
-      await render(makeClient("dialog-test", 1));
-      expect(asked).toEqual([{ lane: "background" }]);
-      // Another connection, then this one again: its badge is not asked twice.
-      await render(makeClient("other-connection", 2));
-      expect(asked).toHaveLength(2);
-      await render(makeClient("dialog-test", 3));
-      expect(asked).toHaveLength(2);
-      expect(container.textContent).toContain('"request"');
-      // A reconnect of the connection shown asks again. In World a reconnect
-      // is a new runtime generation, which also scopes the summaries.
-      await render({
-        ...makeClient("dialog-test", 4),
-        serverRuntimeGeneration: 2,
+      await render(reviewClient(generation));
+      await flushTasks();
+      expect(container.textContent).toContain("merged");
+
+      generation++;
+      ready = false;
+      __storeTesting.markTerminalReattachPending();
+      const reconnected = reviewClient(generation);
+      await render(reconnected);
+      expect(container.textContent).toBe("{}");
+      await act(async () => jest.advanceTimersByTime(120_000));
+      expect(calls).toBe(1);
+
+      // Catalog recovery publishes a store update without changing the
+      // client object, workspace metadata, or target associations.
+      await act(async () => {
+        ready = true;
+        __storeTesting.applyCatalog(
+          previousState.connections,
+          previousState.defaultConnectionId,
+        );
+        __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
       });
-      expect(asked).toHaveLength(3);
+      expect(calls).toBe(2);
+      await flushTasks();
+      expect(container.textContent).toContain("merged");
+
+      await act(async () => jest.advanceTimersByTime(60_000));
+      expect(calls).toBe(2);
     } finally {
+      await act(async () => root!.unmount());
+      root = null;
       __storeTesting.replaceState(previousState);
-      worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
+      jest.useRealTimers();
     }
   });
 
-  test.each(["workspace", "worktree"] as const)(
-    "%s detached reviews require a new successful lookup after reconnect",
-    async (kind) => {
-      const previousState = store.get();
-      // World's harness catalogues the test connection, so an earlier case's
-      // late lookup may have persisted a summary; count only this case's.
-      worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
-      let generation = 1;
-      let ready = true;
-      const replies: Array<(status: PullRequestStatus) => void> = [];
-      const makeClient = (captured: number): ConnectionClient => ({
-        ...client,
-        generation: captured,
-        // A reconnect here is a new runtime generation, World's summary scope.
-        serverRuntimeGeneration: captured,
-        isCurrent: () => ready && captured === generation,
-        call: async () => new Promise((resolve) => replies.push(resolve)),
-      });
-      const workspace = {
-        ...sidebarWorkspace,
-        worktree: {
-          ...sidebarWorkspace.worktree!,
-          git_status: {
-            ...sidebarWorkspace.worktree!.git_status!,
-            branch: "detached",
+  test("worktree reviews survive reconnect and invalidate definitive misses", async () => {
+    const previousState = store.get();
+    let ready = true;
+    let generation = 1;
+    let calls = 0;
+    let refresh = 0;
+    const replies: Array<(status: PullRequestStatus) => void> = [];
+    const makeClient = (captured: number): ConnectionClient => ({
+      ...client,
+      generation: captured,
+      // A reconnect here is a new runtime generation, World's summary scope.
+      serverRuntimeGeneration: captured,
+      isCurrent: () => ready && generation === captured,
+      call: async () => {
+        calls++;
+        return new Promise((resolve) => replies.push(resolve));
+      },
+    });
+    let activeClient = makeClient(generation);
+    let list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
+    function Reviews({ refresh }: { refresh: number }) {
+      const worktreeReviews = useWorktreePullRequests(
+        activeClient,
+        "workspace",
+        list,
+        refresh,
+      );
+      return h("pre", null, JSON.stringify(worktreeReviews));
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    let mount = 0;
+    const render = () =>
+      act(async () => root!.render(h(Reviews, { key: mount, refresh })));
+    const flushTasks = (status = mergedStatus) =>
+      act(async () => replies.shift()!(status));
+    const shown = () =>
+      Object.values(
+        JSON.parse(container.textContent!) as Record<
+          string,
+          PullRequestSummary
+        >,
+      )[0];
+    const requestRefresh = async () => {
+      refresh++;
+      await render();
+    };
+    jest.useFakeTimers();
+    try {
+      __storeTesting.replaceState({
+        ...previousState,
+        status: "connected",
+        connectionPaused: false,
+        connections: [
+          {
+            id: client.connectionId,
+            label: "Test",
+            source: "local",
+            type: "local",
+            control_socket_path: "/tmp/review.sock",
+            is_default: true,
+            state: "ready",
+            generation: 1,
           },
-        },
-      };
-      const list = {
-        ...reviewList,
-        worktrees: [{ ...reviewList.worktrees[0], branch: undefined }],
-      };
-      function Reviews({ client }: { client: ConnectionClient }) {
-        const workspaceReviews = useWorkspacePullRequests(
-          client,
-          kind === "workspace" ? [workspace] : [],
-        );
-        const worktreeReviews = useWorktreePullRequests(
-          client,
-          "workspace",
-          kind === "worktree" ? list : null,
-          0,
-        );
-        return h(
-          "pre",
-          null,
-          JSON.stringify({ ...workspaceReviews, ...worktreeReviews }),
-        );
-      }
-      const container = document.createElement("div");
-      document.body.append(container);
-      root = createRoot(container);
-      const render = (client: ConnectionClient) =>
-        act(async () => root!.render(h(Reviews, { client })));
-      const flushTasks = (status: PullRequestStatus) =>
-        act(async () => replies.shift()!(status));
-      try {
-        __storeTesting.replaceState({
-          ...previousState,
-          status: "connected",
-          connectionPaused: false,
-          connections: [
+        ],
+      });
+      await render();
+      await flushTasks();
+      expect(shown().request?.state).toBe("merged");
+      expect(shown().stale).toBeUndefined();
+      await requestRefresh();
+      const beforeReconnect = calls;
+
+      generation++;
+      ready = false;
+      activeClient = makeClient(generation);
+      __storeTesting.markTerminalReattachPending();
+      for (const field of ["branch", "path", "repo"] as const) {
+        const workspace = {
+          ...sidebarWorkspace,
+          worktree: {
+            ...sidebarWorkspace.worktree!,
+            repo_key: field === "repo" ? "other" : "repo",
+            checkout_path: field === "path" ? "/other" : "/repo/topic-0",
+            git_status: {
+              ...sidebarWorkspace.worktree!.git_status!,
+              branch: field === "branch" ? "other" : "topic-0",
+            },
+          },
+        };
+        list = {
+          ...reviewList,
+          source: {
+            ...reviewList.source,
+            repo_key: workspace.worktree!.repo_key,
+          },
+          worktrees: [
             {
-              id: client.connectionId,
-              label: "Test",
-              source: "local",
-              is_default: true,
-              state: "ready",
-              generation: 1,
+              ...reviewList.worktrees[0],
+              path: workspace.worktree!.checkout_path,
+              branch: workspace.worktree!.git_status!.branch,
             },
           ],
-        });
-        await render(makeClient(generation));
-        await flushTasks({ ...mergedStatus, rebasing: true });
-        expect(container.textContent).toContain('"request"');
-        expect(readPullRequestCache().size).toBe(0);
-        generation++;
-        ready = false;
-        __storeTesting.markTerminalReattachPending();
-        await render(makeClient(generation));
+        };
+        await render();
         expect(container.textContent).toBe("{}");
-        await act(async () => {
-          ready = true;
-          __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
-        });
-        expect(container.textContent).toBe("{}");
+      }
+      list = { ...reviewList, worktrees: [reviewList.worktrees[0]] };
+      await render();
+      expect(shown().request?.state).toBe("merged");
+      expect(shown().stale?.message).toContain("connection");
+      expect(calls).toBe(beforeReconnect);
+      // An old connection's late reply must not overwrite the screen.
+      await flushTasks({
+        ...mergedStatus,
+        request: { ...mergedStatus.request!, state: "closed" },
+      });
+      expect(shown().request?.state).toBe("merged");
+      await act(async () => {
+        ready = true;
+        __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
+      });
+      expect(calls).toBe(beforeReconnect + 1);
+      for (const state of [
+        "unauthenticated",
+        "missing_cli",
+        "unsupported",
+        "error",
+      ] as const) {
         await flushTasks({
           ...mergedStatus,
-          state: "error",
-          retryable: true,
+          state,
           request: undefined,
+          retryable: state === "unsupported" || state === "error",
+          message: "Temporarily unavailable",
         });
-        expect(container.textContent).not.toContain('"request"');
-        generation++;
-        await render(makeClient(generation));
-        await flushTasks({ ...mergedStatus, rebasing: true });
-        expect(container.textContent).toContain('"request"');
-      } finally {
-        await act(async () => root!.unmount());
-        root = null;
-        worldLocalStorage.removeItem(PULL_REQUEST_CACHE_KEY);
-        __storeTesting.replaceState(previousState);
+        expect(shown().request?.state).toBe("merged");
+        expect(shown().stale?.failedAt).toBeString();
+        await requestRefresh();
       }
-    },
-  );
+      await flushTasks({
+        ...mergedStatus,
+        request: { ...mergedStatus.request!, state: "open" },
+      });
+      expect(shown().request?.state).toBe("open");
+      expect(shown().stale).toBeUndefined();
+      await requestRefresh();
+      await flushTasks({
+        ...mergedStatus,
+        state: "no_match",
+        request: undefined,
+      });
+      expect(shown().request).toBeUndefined();
+      // Nothing is kept in the browser: a new mount starts empty.
+      mount++;
+      await render();
+      expect(container.textContent).toBe("{}");
+    } finally {
+      await act(async () => root!.unmount());
+      root = null;
+      __storeTesting.replaceState(previousState);
+      jest.useRealTimers();
+    }
+  });
+
+  test("worktree detached reviews require a new successful lookup after reconnect", async () => {
+    const previousState = store.get();
+    let generation = 1;
+    let ready = true;
+    const replies: Array<(status: PullRequestStatus) => void> = [];
+    const makeClient = (captured: number): ConnectionClient => ({
+      ...client,
+      generation: captured,
+      // A reconnect here is a new runtime generation, World's summary scope.
+      serverRuntimeGeneration: captured,
+      isCurrent: () => ready && captured === generation,
+      call: async () => new Promise((resolve) => replies.push(resolve)),
+    });
+    const list = {
+      ...reviewList,
+      worktrees: [{ ...reviewList.worktrees[0], branch: undefined }],
+    };
+    function Reviews({ client }: { client: ConnectionClient }) {
+      const worktreeReviews = useWorktreePullRequests(
+        client,
+        "workspace",
+        list,
+        0,
+      );
+      return h("pre", null, JSON.stringify(worktreeReviews));
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const render = (client: ConnectionClient) =>
+      act(async () => root!.render(h(Reviews, { client })));
+    const flushTasks = (status: PullRequestStatus) =>
+      act(async () => replies.shift()!(status));
+    try {
+      __storeTesting.replaceState({
+        ...previousState,
+        status: "connected",
+        connectionPaused: false,
+        connections: [
+          {
+            id: client.connectionId,
+            label: "Test",
+            source: "local",
+            is_default: true,
+            state: "ready",
+            generation: 1,
+          },
+        ],
+      });
+      await render(makeClient(generation));
+      await flushTasks({ ...mergedStatus, rebasing: true });
+      expect(container.textContent).toContain('"request"');
+      generation++;
+      ready = false;
+      __storeTesting.markTerminalReattachPending();
+      await render(makeClient(generation));
+      expect(container.textContent).toBe("{}");
+      await act(async () => {
+        ready = true;
+        __storeTesting.rearmTerminalAttachmentsAfterCatalog(true);
+      });
+      expect(container.textContent).toBe("{}");
+      await flushTasks({
+        ...mergedStatus,
+        state: "error",
+        retryable: true,
+        request: undefined,
+      });
+      expect(container.textContent).not.toContain('"request"');
+      generation++;
+      await render(makeClient(generation));
+      await flushTasks({ ...mergedStatus, rebasing: true });
+      expect(container.textContent).toContain('"request"');
+    } finally {
+      await act(async () => root!.unmount());
+      root = null;
+      __storeTesting.replaceState(previousState);
+    }
+  });
 
   test.each(["worktree dialog", "inspector"] as const)(
     "%s waits for routing and resumes without remounting",
@@ -1494,230 +1168,6 @@ async function registerDomTests() {
     },
   );
 
-  test("sidebar reviews reconcile targets independently and keep the last success across transient failures", async () => {
-    const requests: Array<{
-      params: Record<string, unknown>;
-      resolve: (status: PullRequestStatus) => void;
-      reject: (error: Error) => void;
-    }> = [];
-    const reviewClient = {
-      ...client,
-      call: async (_method: string, params?: Record<string, unknown>) =>
-        new Promise<PullRequestStatus>((resolve, reject) =>
-          requests.push({ params: params!, resolve, reject }),
-        ),
-    };
-    const other: Workspace = {
-      ...sidebarWorkspace,
-      workspace_id: "other-workspace",
-      worktree: {
-        ...sidebarWorkspace.worktree!,
-        checkout_path: "/repo/other",
-      },
-    };
-    const withBranch = (
-      workspace: Workspace,
-      branch?: string,
-      error?: string,
-    ) => ({
-      ...workspace,
-      worktree: {
-        ...workspace.worktree!,
-        git_status: { ...workspace.worktree!.git_status!, branch, error },
-      },
-    });
-    function Reviews({ workspaces }: { workspaces: Workspace[] }) {
-      return h(
-        "pre",
-        null,
-        JSON.stringify(useWorkspacePullRequests(reviewClient, workspaces)),
-      );
-    }
-    const container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    const render = (workspaces: Workspace[]) =>
-      act(async () => root!.render(h(Reviews, { workspaces })));
-    const shown = () =>
-      JSON.parse(container.textContent!) as Record<string, PullRequestSummary>;
-    const flushTasks = (
-      status: (params: Record<string, unknown>) => PullRequestStatus | Error,
-    ) =>
-      act(async () => {
-        for (const request of requests.splice(0)) {
-          const value = status(request.params);
-          if (value instanceof Error) request.reject(value);
-          else request.resolve(value);
-        }
-      });
-    jest.useFakeTimers();
-    try {
-      await render([sidebarWorkspace, other]);
-      await flushTasks(() => mergedStatus);
-      expect(Object.keys(shown())).toEqual([
-        "other-workspace",
-        "review-workspace",
-      ]);
-
-      // A branch change requests only that target and leaves the other alone.
-      await render([withBranch(sidebarWorkspace, "next"), other]);
-      expect(Object.keys(shown())).toEqual(["other-workspace"]);
-      expect(requests.map((request) => request.params.branch)).toEqual([
-        "next",
-      ]);
-      // An obsolete reply for the old branch never reappears.
-      await render([sidebarWorkspace, other]);
-      await flushTasks(() => ({
-        ...mergedStatus,
-        request: { ...mergedStatus.request!, state: "open" },
-      }));
-      expect(shown()["review-workspace"].request?.state).toBe("merged");
-      expect(requests.map((request) => request.params.branch)).toEqual([
-        "topic-0",
-      ]);
-      await flushTasks(() => mergedStatus);
-
-      // A transient Git status error keeps the last success marked stale.
-      await render([
-        withBranch(sidebarWorkspace, undefined, "git failed"),
-        other,
-      ]);
-      expect(Object.keys(shown())).toHaveLength(2);
-      expect(shown()["review-workspace"].stale?.message).toContain(
-        "Git branch",
-      );
-      await render([sidebarWorkspace, other]);
-      expect(Object.keys(shown())).toHaveLength(2);
-      await flushTasks(() => mergedStatus);
-
-      // A poll keeps summaries while pending; failures keep the last success.
-      await act(async () => jest.advanceTimersByTime(60_000));
-      expect(requests).toHaveLength(2);
-      expect(Object.keys(shown())).toHaveLength(2);
-      await flushTasks((params) =>
-        params.workspace_id === "review-workspace"
-          ? new Error("Connection failed")
-          : {
-              ...mergedStatus,
-              state: "error",
-              retryable: true,
-              message: "Provider unavailable",
-              refreshedAt: "2026-10-02T00:00:00Z",
-            },
-      );
-      for (const id of ["review-workspace", "other-workspace"]) {
-        expect(shown()[id]).toMatchObject({
-          state: "ready",
-          refreshedAt: mergedStatus.refreshedAt,
-          request: { state: "merged" },
-        });
-        expect(shown()[id].stale?.failedAt).toBeString();
-      }
-      expect(shown()["other-workspace"].stale?.message).toBe(
-        "Provider unavailable",
-      );
-
-      // Authoritative results and recoveries replace the stale fallback.
-      await act(async () => jest.advanceTimersByTime(60_000));
-      await flushTasks((params) =>
-        params.workspace_id === "review-workspace"
-          ? { ...mergedStatus, refreshedAt: "2026-10-03T00:00:00Z" }
-          : { ...mergedStatus, state: "detached", request: undefined },
-      );
-      expect(shown()["review-workspace"].stale).toBeUndefined();
-      expect(shown()["review-workspace"].refreshedAt).toBe(
-        "2026-10-03T00:00:00Z",
-      );
-      expect(shown()["other-workspace"]).toMatchObject({ state: "detached" });
-      await act(async () => jest.advanceTimersByTime(60_000));
-      await flushTasks(() => ({
-        ...mergedStatus,
-        state: "error",
-        retryable: true,
-        request: undefined,
-      }));
-      // No success remains for the authoritative result to fall back to.
-      expect(shown()["other-workspace"]).toMatchObject({ state: "error" });
-      expect(shown()["other-workspace"].request).toBeUndefined();
-    } finally {
-      await act(async () => root!.unmount());
-      root = null;
-      jest.useRealTimers();
-    }
-  });
-
-  test("sidebar polling is not postponed by other targets changing", async () => {
-    const requests: Array<{
-      params: Record<string, unknown>;
-      resolve: (status: PullRequestStatus) => void;
-    }> = [];
-    const reviewClient = {
-      ...client,
-      call: async (_method: string, params?: Record<string, unknown>) =>
-        new Promise<PullRequestStatus>((resolve) =>
-          requests.push({ params: params!, resolve }),
-        ),
-    };
-    const other: Workspace = {
-      ...sidebarWorkspace,
-      workspace_id: "other-workspace",
-      worktree: { ...sidebarWorkspace.worktree!, checkout_path: "/repo/other" },
-    };
-    function Reviews({ workspaces }: { workspaces: Workspace[] }) {
-      return h(
-        "pre",
-        null,
-        JSON.stringify(useWorkspacePullRequests(reviewClient, workspaces)),
-      );
-    }
-    const container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    const render = (branch: string) =>
-      act(async () =>
-        root!.render(
-          h(Reviews, {
-            workspaces: [
-              sidebarWorkspace,
-              {
-                ...other,
-                worktree: {
-                  ...other.worktree!,
-                  git_status: { ...other.worktree!.git_status!, branch },
-                },
-              },
-            ],
-          }),
-        ),
-      );
-    const flushTasks = () =>
-      act(async () =>
-        requests.splice(0).forEach(({ resolve }) => resolve(mergedStatus)),
-      );
-    jest.useFakeTimers();
-    try {
-      await render("b0");
-      await flushTasks();
-      // A branch change 30s in requests only that workspace and must not
-      // push back the 60s round for both.
-      await act(async () => jest.advanceTimersByTime(30_000));
-      await render("b1");
-      expect(requests.map(({ params }) => params.workspace_id)).toEqual([
-        "other-workspace",
-      ]);
-      await flushTasks();
-      await act(async () => jest.advanceTimersByTime(30_000));
-      expect(requests.map(({ params }) => params.workspace_id).sort()).toEqual([
-        "other-workspace",
-        "review-workspace",
-      ]);
-    } finally {
-      await act(async () => root!.unmount());
-      root = null;
-      jest.useRealTimers();
-    }
-  });
-
   test("worktree reviews are requested again when a closed dialog reopens", async () => {
     let calls = 0;
     const replies: Array<(status: PullRequestStatus) => void> = [];
@@ -1764,15 +1214,11 @@ async function registerDomTests() {
 
   test("sidebar badges and the open action survive a failed refresh", async () => {
     const previousState = store.get();
-    let fail = false;
-    const call = spyOn(client, "call").mockImplementation(async () => {
-      if (fail) throw new Error("Connection failed");
-      return mergedStatus;
-    });
     const container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    jest.useFakeTimers();
+    const ready = nextPullRequest(null, mergedStatus)!;
+    const runtime = publishRoomReviews([roomReview(ready)]);
     try {
       await act(async () => {
         __storeTesting.replaceState({
@@ -1787,8 +1233,17 @@ async function registerDomTests() {
       const badge = () =>
         container.querySelector(".tree-row > .workspace-review");
       expect(badge()?.hasAttribute("data-stale")).toBe(false);
-      fail = true;
-      await act(async () => jest.advanceTimersByTime(60_000));
+      // World's next lookup failed: it publishes the last one, marked stale.
+      const failed = nextPullRequest(ready, {
+        state: "error",
+        retryable: true,
+        message: "PR/MR status request failed. Check the connection.",
+        refreshedAt: "2026-10-02T00:00:00Z",
+      })!;
+      await act(async () => {
+        publishRoomReviews([roomReview(failed)], runtime);
+        root!.render(h(WorkspaceTree));
+      });
       expect(badge()?.textContent).toBe("#1");
       expect(badge()?.hasAttribute("data-stale")).toBe(true);
       expect(badge()?.getAttribute("aria-label")).toContain("refresh failed");
@@ -1809,8 +1264,7 @@ async function registerDomTests() {
     } finally {
       await act(async () => root!.unmount());
       root = null;
-      jest.useRealTimers();
-      call.mockRestore();
+      runtime.mockRestore();
       __storeTesting.replaceState(previousState);
     }
   });
@@ -2347,6 +1801,7 @@ async function registerDomTests() {
           unstaged: 0,
           untracked: 0,
           conflicted: 0,
+          changed: 0,
           dirty: false,
         },
       },

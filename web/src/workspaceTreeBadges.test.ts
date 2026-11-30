@@ -22,6 +22,7 @@ function workspace({
     unstaged: 0,
     untracked: 0,
     conflicted: 0,
+    changed: 0,
     dirty: false,
   };
   return {

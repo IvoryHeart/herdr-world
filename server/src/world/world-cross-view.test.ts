@@ -22,6 +22,7 @@ import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { AgentActivityCache } from "./agent-activity-cache";
 import { hostReader } from "./host-read";
+import { PullRequestWatch } from "./pull-request-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -88,6 +89,7 @@ import {
   isTownMaster,
   profileOf,
 } from "../../../shared/worldProfiles";
+import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
 import { senderOf } from "../../../web/src/chimes/chimeCenter";
 import { profileLinkFor } from "../../../web/src/world/profileLink";
 import { claimLegacyTownMaster } from "../rpc/world";
@@ -189,6 +191,11 @@ type Fixture = {
    * its lists, navigation facts and the geometry of its active tabs.
    */
   hostRead?: boolean;
+  /**
+   * Each connection's first room is a Git worktree on this branch, with
+   * three changed files; World looks up its pull request (10.2).
+   */
+  branches?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -279,6 +286,7 @@ function service(
     spawnedBy,
     processes,
     hostRead,
+    branches,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
@@ -334,6 +342,13 @@ function service(
           ...room,
           number: index + 1,
           ...(hostRead ? { active_tab_id: `${room.workspace_id}:t1` } : {}),
+          ...(branches?.[id] && room.workspace_id === "w1"
+            ? {
+                worktree: {
+                  git_status: { branch: branches[id], changed: 3 },
+                },
+              }
+            : {}),
         }));
     return {
       connectionId: id,
@@ -639,7 +654,44 @@ function service(
   };
   const board = new BoardStore(join(root, "board.json"));
   const deskPins = savedBoardRows(() => board);
+  /** Each pull request lookup World made, by `connection generation room branch`. */
+  const pullRequestReads: string[] = [];
+  /** The lookups World has scheduled and not yet run. */
+  const pullRequestTimers: (() => unknown)[] = [];
+  const pullRequests = new PullRequestWatch({
+    scheduler: {
+      schedule(callback: () => unknown) {
+        pullRequestTimers.push(callback);
+        return { cancel: () => {} };
+      },
+    } as never,
+    now: () => now,
+    watching: () => true,
+    async read(target) {
+      pullRequestReads.push(
+        `${target.connection_id} ${target.generation} ${target.workspace_id} ${target.branch}`,
+      );
+      return {
+        state: "ready",
+        provider: "github",
+        refreshedAt: new Date(now).toISOString(),
+        request: {
+          id: `PR_${target.connection_id}`,
+          number: 7,
+          title: `Ship ${target.branch}`,
+          author: "synthetic-author",
+          source: target.branch,
+          target: "main",
+          state: "open",
+          draft: false,
+          url: `https://forge.example.test/${target.connection_id}/pull/7`,
+        },
+      };
+    },
+    publish: () => world.publishWorld(),
+  });
   const world = composeWorldPublication({
+    ...(branches ? { pullRequests } : {}),
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
@@ -722,6 +774,12 @@ function service(
     processReads,
     /** Every geometry read World made, in order. */
     layoutReads,
+    /** Every pull request lookup World made, in order. */
+    pullRequestReads,
+    /** World's due pull request lookups run and land. */
+    async lookUpPullRequests() {
+      for (const timer of pullRequestTimers.splice(0)) await timer();
+    },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
     /** The History panel's methods (world-cli-service.ts world.history.*). */
@@ -2147,6 +2205,93 @@ test("spaces: World publishes navigation and geometry once; every browser reads 
   expect(world.layoutReads.filter((read) => read === "box w1:p1")).toHaveLength(
     1,
   );
+});
+
+// Pull requests and changed files on the replica (world-one-object task
+// 10.2): World looks up each worktree room's pull request once, on that
+// room's own connection and generation, and publishes it with the room's
+// changed-file count; every browser's replica (which Spaces' badges and
+// menus read) shows the same, and no browser looks one up or keeps a copy.
+test("pull requests: World publishes each room's pull request and changed files once; every browser reads the same", async () => {
+  const world = service({
+    ...twoMachines,
+    branches: { tui: "feature/web", core: "feature/lab" },
+  });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const published = () =>
+    replicas.map((replica) => {
+      const state = replica.get();
+      return Object.fromEntries(
+        state.connections.map((host) => [
+          host.connectionId,
+          {
+            badges: Object.fromEntries(
+              Object.entries(
+                pullRequestsByRoom(
+                  state.pullRequests,
+                  host.connectionId,
+                  host.generation ?? 0,
+                ),
+              ).map(([room, summary]) => [
+                room,
+                summary.state === "ready"
+                  ? `#${summary.request?.number} ${summary.request?.title}`
+                  : summary.state,
+              ]),
+            ),
+            changed: (host.snapshot?.workspaces ?? []).flatMap((room) => {
+              const changed = (
+                room.worktree as { git_status?: { changed?: number } } | null
+              )?.git_status?.changed;
+              return changed === undefined
+                ? []
+                : [`${room.workspace_id} ${changed}`];
+            }),
+          },
+        ]),
+      );
+    });
+  for (const replica of replicas) await replica.refresh();
+  // The rooms are published at once; their pull requests once found.
+  const unread = {
+    tui: { badges: {}, changed: ["w1 3"] },
+    core: { badges: {}, changed: ["w1 3"] },
+    box: { badges: {}, changed: [] as string[] },
+  };
+  expect(published()).toEqual([unread, unread]);
+
+  await world.lookUpPullRequests();
+  // One lookup per worktree room, on its own connection and generation.
+  expect([...world.pullRequestReads].sort()).toEqual([
+    "core 1 w1 feature/lab",
+    "tui 1 w1 feature/web",
+  ]);
+  for (const replica of replicas) await replica.refresh();
+  const want = {
+    tui: { badges: { w1: "#7 Ship feature/web" }, changed: ["w1 3"] },
+    core: { badges: { w1: "#7 Ship feature/lab" }, changed: ["w1 3"] },
+    box: { badges: {}, changed: [] as string[] },
+  };
+  expect(published()).toEqual([want, want]);
+
+  // Another read of the same rooms looks nothing up again.
+  world.status("tui", "busy");
+  for (const replica of replicas) await replica.refresh();
+  await world.lookUpPullRequests();
+  expect(published()).toEqual([want, want]);
+  expect(world.pullRequestReads).toHaveLength(2);
+
+  // A new generation inherits nothing: its room is looked up afresh.
+  world.reconnect("tui", 2);
+  for (const replica of replicas) await replica.refresh();
+  expect(published().map((hosts) => hosts.tui)).toEqual([
+    { badges: {}, changed: ["w1 3"] },
+    { badges: {}, changed: ["w1 3"] },
+  ]);
+  await world.lookUpPullRequests();
+  for (const replica of replicas) await replica.refresh();
+  expect(published()).toEqual([want, want]);
+  expect(world.pullRequestReads.at(-1)).toBe("tui 2 w1 feature/web");
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one

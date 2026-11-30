@@ -3,7 +3,11 @@ import { worldLocalStorage } from "../browserStorage";
 import { shallowEqual, useOperationalStore, useStoreSelector } from "../store";
 import type { Pane, Tab, Workspace } from "../types";
 import { projectBrowserNavigation } from "../browserNavigation";
-import { useWorkspacePullRequests } from "../useWorktreePullRequests";
+import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
+import {
+  useWorldPullRequests,
+  useWorldRoomPullRequests,
+} from "../world/worldPullRequests";
 import { shortId } from "../utils";
 import {
   terminalComposerCloseWarning,
@@ -197,7 +201,11 @@ export function WorkspaceTree({
   const connectedServerCount = s.connections.filter(
     (connection) => connection.state === "ready",
   ).length;
-  const reviews = useWorkspacePullRequests(connectionClient, s.workspaces);
+  const reviews = useWorldRoomPullRequests(
+    s.activeConnectionId,
+    s.serverRuntimeGeneration,
+  );
+  const allReviews = useWorldPullRequests();
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [agentMenu, setAgentMenu] = useState<AgentMenuState | null>(null);
   const [pendingClosePane, setPendingClosePane] = useState<Pane | null>(null);
@@ -634,7 +642,11 @@ export function WorkspaceTree({
                   snapshot={snapshot}
                   layout={agentLayout}
                   activePaneId={activePaneId}
-                  reviews={current ? reviews : {}}
+                  reviews={pullRequestsByRoom(
+                    allReviews,
+                    connection.id,
+                    connection.generation,
+                  )}
                   pinnedKeys={current ? pinnedWorkspaceSet : undefined}
                   collapsedKeys={
                     current ? collapsedWorktreeGroupSet : undefined

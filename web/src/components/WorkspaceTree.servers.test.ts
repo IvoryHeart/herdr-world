@@ -32,6 +32,7 @@ function snapshot(id: string): ConnectionAgentSessions {
       unstaged: 1,
       untracked: 1,
       conflicted: 0,
+      changed: 2,
       dirty: true,
     },
   };

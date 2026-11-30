@@ -11,6 +11,7 @@ export function gitStatus(branch: string, dirty = false) {
     unstaged: dirty ? 1 : 0,
     untracked: 0,
     conflicted: 0,
+    changed: dirty ? 1 : 0,
     dirty,
   };
 }

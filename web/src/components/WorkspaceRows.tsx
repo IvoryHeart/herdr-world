@@ -71,7 +71,7 @@ const LONG_PRESS_MOVE_PX = 10;
 export const EMPTY_AGENT_PANES_BY_WORKSPACE = new Map<string, Pane[]>();
 
 function gitChangedCount(status: GitStatusSummary) {
-  return status.staged + status.unstaged + status.untracked + status.conflicted;
+  return status.changed;
 }
 
 function gitStatusTitle(status?: GitStatusSummary) {

@@ -207,6 +207,7 @@ const workspaceBase: Workspace = {
       unstaged: 3,
       untracked: 2,
       conflicted: 0,
+      changed: 7,
       dirty: true,
     },
   },

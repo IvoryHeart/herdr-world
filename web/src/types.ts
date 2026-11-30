@@ -24,6 +24,8 @@ export interface GitStatusSummary {
   unstaged: number;
   untracked: number;
   conflicted: number;
+  /** Files with any change, each counted once; World counts them. */
+  changed: number;
   dirty: boolean;
   error?: string;
 }

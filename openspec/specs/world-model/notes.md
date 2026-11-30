@@ -30,6 +30,15 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   the published geometry (`web/src/visibleTabLayout.ts` `publishedTabLayout`) and
   keep no layout, recency or Git status of their own; store tests serve
   `world.snapshot` through `web/src/store/testing/worldService.ts`
+- `server/src/world/pull-request-watch.ts` (each room's pull request, 10.2: looked
+  up on the room's own connection and generation when its branch first appears or
+  changes and then every minute while a browser is connected; a failed lookup keeps
+  the last one found, marked stale; only a changed pull request advances the
+  revision) and `shared/worldPullRequests.ts` (`pull_requests` in each
+  `world.snapshot`, bounded and parsed); Spaces' badges and menus read them through
+  `web/src/world/worldPullRequests.ts`. The changed-file count is Git status's
+  `changed` (`server/src/workspace/status.ts`); no view counts files. The worktree
+  dialogs still ask for one room's pull request on demand, keeping no copy, until 14.1
 - `server/src/world/observation-writes.ts` (the observation stage: each admitted host
   read records the spawn claims it witnessed, binds a legacy tab colour and proposes
   absent appearance for a fresh listing to confirm; `world.snapshot` itself writes

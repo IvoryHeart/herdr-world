@@ -1243,9 +1243,7 @@
     },
     "web/src/useWorktreePullRequests.ts": {
       "counts": {
-        "Date.now": 2,
-        "new Date": 1,
-        "setTimeout": 1
+        "new Date": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1600,7 +1598,6 @@
     },
     "web/src/world/town/townPlaceUsage.ts": {
       "counts": {
-        "Date.now": 2,
         "setInterval": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -1653,7 +1650,6 @@
     },
     "web/src/world/usage/usageStore.ts": {
       "counts": {
-        "Date.now": 1,
         "setInterval": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
