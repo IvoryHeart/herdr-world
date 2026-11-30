@@ -522,17 +522,19 @@ async function runAdapters() {
         ?.textContent?.includes("Destination"),
     "phone publisher did not retarget the moved pane",
   );
-  // World publishes the move too: the moved pane's terminal now shows its
-  // destination tab's status.
-  await untilWorld(
-    () =>
-      terminalAppearance(
-        worldRuntimeStore.get().appearance?.terminals ?? null,
-        "alpha",
-        "terminal-2",
-      )?.status === "Destination status",
-    "World did not publish the moved pane in its destination tab",
-  );
+  // World publishes the move too: the moved pane's agent keeps its own
+  // status in the destination tab, and the tab's other terminal keeps the
+  // tab's (world-agent-identity 8.2, "Appearance follows the agent across a
+  // native move").
+  await untilWorld(() => {
+    const terminals = worldRuntimeStore.get().appearance?.terminals ?? null;
+    return (
+      terminalAppearance(terminals, "alpha", "terminal-2")?.status ===
+        "Desktop Spaces status" &&
+      terminalAppearance(terminals, "alpha", "terminal-3")?.status ===
+        "Destination status"
+    );
+  }, "World did not publish the moved pane in its destination tab");
   const stale = document.querySelector(".terminal-appearance-editor");
   check(
     !stale,
@@ -560,7 +562,7 @@ async function runAdapters() {
   check(
     document.querySelector<HTMLInputElement>(
       'input[aria-label="Tab status message"]',
-    )?.value === "Destination status",
+    )?.value === "Desktop Spaces status",
     "source status draft crossed into destination tab",
   );
   input("Tab status message", "Destination status updated");

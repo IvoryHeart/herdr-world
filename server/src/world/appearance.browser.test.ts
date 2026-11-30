@@ -150,7 +150,11 @@ test.skipIf(!chrome)(
     });
     const deskPins = savedBoardRows(() => board);
     // Synthetic agents seated on the two panes: an avatar is an agent's look.
-    const seats = [1, 2].map((number) => ({
+    const seats: {
+      id: string;
+      seat: { connection_id: string; terminal_id: string };
+      appearance?: Record<string, string | null>;
+    }[] = [1, 2].map((number) => ({
       id: `agent-${number}`,
       seat: { connection_id: "alpha", terminal_id: `terminal-${number}` },
     }));
@@ -161,7 +165,21 @@ test.skipIf(!chrome)(
       return agent ? { ...pane, agent_id: agent.id } : pane;
     };
     const world = composeWorldPublication({
-      agentStore: () => ({ list: () => seats }) as never,
+      // The agents port's list and appearance write (agent-store.ts): a
+      // colour, status or look command is each seated agent's own fact.
+      agentStore: () =>
+        ({
+          list: () => structuredClone(seats),
+          appearance: async (
+            agent: string,
+            field: string,
+            value: string | null,
+          ) => {
+            const record = seats.find((each) => each.id === agent)!;
+            record.appearance = { ...record.appearance, [field]: value };
+            return [structuredClone(record)];
+          },
+        }) as never,
       agents: {
         publish: (connections) => ({
           agents: [],
