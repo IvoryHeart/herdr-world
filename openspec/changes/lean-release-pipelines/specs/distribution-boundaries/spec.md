@@ -66,17 +66,67 @@ A release SHALL publish only bytes that pass fresh installer starts on Linux/mac
 - **WHEN** a release candidate is built, checked or published
 - **THEN** Only the tag run and advisory nightly SHALL build native candidates. The standard immutable Actions artifact SHALL seal every tested publication file within that source run, and only after every contract job (packages, walks, fresh installs, npm and Homebrew checks, audit) succeeded; a cancelled or skipped contract job is not success. The seal SHALL record each contract job's result, and publication from retained bytes SHALL accept only a seal from the same run that records every contract job as succeeded. Required PR checks SHALL run on Linux only and retry a failed test step once inside its job.
 
+#### Scenario: Local browser-free unit capacity
+- **WHEN** the local delivery gate runs its unit lane, explicitly excluding browser suites and has no explicit parallelism override
+- **THEN** it retains the shared runner's default of at most eight file workers, bounded by available CPUs, until native-pressure and complete mixed-delivery acceptance justify an increase
+- **AND** explicit CLI or environment parallelism overrides, case concurrency, test inventory and deadlines remain binding
+
 #### Scenario: Queued PR validates its combined commit
 - **WHEN** an owner-approved PR joins main's merge queue and GitHub requests merge-group checks
 - **THEN** CI runs fresh Linux static, dependency, unit, browser and behavioral checks on the queue's combined commit with current main
 - **AND** the required aggregate reports exactly `Delivery checks` on that commit without reusing a passing PR result
 - **AND** GitHub merges only after the queue checks and review requirements pass; side workflows add no required queue report
 
+#### Scenario: Documentation site uses a reviewed browser
+- **WHEN** Pages tests or renders the documentation site's film on a hosted runner
+- **THEN** it uses the repository's checksum-verified browser pin rather than the runner image's browser, retaining sandboxing and refusing explicit version mismatches
+- **AND** a reviewed pin change selects the workflow and invalidates rendered media from the previous pin
+
+#### Scenario: A reused PR result reaches squash main
+- **WHEN** a passing full PR run is reused by a later green run after a base update and the tested tree is squash-merged
+- **THEN** the reused proof retains the origin run and attempt, and main validates the origin's successful Delivery proof and identical immutable checkout tree even when the origin is outside recent-run discovery
+- **AND** missing, malformed, failed, cancelled, wrong-workflow, changed-attempt or different-tree origins cannot authorize reuse, nor can an older success hide a newer failed verdict on that tree
+- **AND** resolving a named origin verifies the complete intervening CI history across discovery pages and event/branch filters; missing, unavailable or incomplete intervals keep main held, including gaps in the immutable per-workflow run-number sequence
+- **AND** main verifies the complete unfiltered workflow suffix from the newest available run through its candidate, including verdicts after an alias or fresh scoped/full run on any branch; unavailable or incomplete history keeps main held
+- **AND** machine proof records remain bounded and complete regardless of the number of selected tests
+
+#### Scenario: A PR reuses fresh same-tree proof
+- **WHEN** an opened, synchronize or reopened PR event finds fresh full or scoped proof for its merge tree
+- **THEN** it verifies the complete unfiltered newest-to-candidate CI suffix, including later cross-branch runs, rather than trusting branch-filtered discovery
+- **AND** a newer failed, cancelled or timed-out run with missing scope or execution evidence cannot be skipped unless verified evidence proves that it tested no code or a different tree
+- **AND** unavailable, lagged or incomplete history, including missing workflow sequence numbers, refuses reuse and requires fresh applicable PR validation; main remains held under the same missing-evidence conditions
+
+#### Scenario: A base update changes the tested tree
+- **WHEN** updating a PR's base changes its merge tree after a passing full run
+- **THEN** the new PR tree requires fresh applicable validation rather than reusing the different-tree origin
+- **AND** squash-main may consume that new green scoped proof only for its identical immutable tree
+
+#### Scenario: An explicit unfiltered run recovers main evidence
+- **WHEN** main holds because immutable PR evidence is unavailable and a full CI dispatch on main succeeds
+- **THEN** a later evidence report may consume that run only for the identical checkout tree and successful current attempt
+- **AND** the original held run remains failed until its evidence report is explicitly rerun; a failed or incomplete recovery remains red
+
 #### Scenario: Model evidence reuse
 - **WHEN** a PR model has unchanged model, adapter, replay, production dependency, seed and tool inputs compared with complete passing evidence saved by a main push
 - **THEN** the model lane reuses that evidence with its original source and resource receipts; a changed input, invalid receipt or cache miss runs the affected model checks afresh
 - **AND** split checks require every expected part before canonical acceptance, retaining all bounds, witnesses, negative controls, replay and sensitivity checks
 - **AND** only the model CI lane uses the owner-approved four-CPU envelope; its hard memory, no-swap, OOM and cancellation controls remain enforced
+
+#### Scenario: Work-conserving World case dispatch
+- **WHEN** a World scene slot finishes while invocations assigned to another logical queue remain pending
+- **THEN** the free slot admits pending work without waiting for that queue's running case, within the existing scene concurrency limit
+- **AND** each invocation retains its original logical worker and index for unique receipt names and its exact-name or unknown-case-complement selector
+- **AND** assertion failures remain fatal while subsequent cases continue; a crash retires its logical queue and other admitted work drains before reporting the error
+
+#### Scenario: Model diagnostic placement
+- **WHEN** model validation requires the intentional failing-candidate diagnostic
+- **THEN** model group two runs it once after its model work, including complete model-cache hits, with locked tooling and the verified checker installed
+- **AND** group one retains maintained type and tooling-notice checks, every diagnostic failure remains fatal, and no additional runner or model/diagnostic overlap is introduced
+
+#### Scenario: Split host-order sensitivity
+- **WHEN** CI distributes space-admission checks across runner groups
+- **THEN** canonical acceptance requires the original base checks and all five disjoint host-order sensitivity checks, each exploring 5,103 configurations with positive replay and mutation detection
+- **AND** the local canonical command remains unfiltered; missing, duplicate, incomplete or newer failed part evidence cannot be replaced by older success
 
 #### Scenario: A channel or agent fails
 - **WHEN** a Windows archive cannot launch, a running service upgrade loses health or data, an agent fails to start or list, or the shipped security audit fails

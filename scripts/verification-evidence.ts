@@ -20,7 +20,18 @@ export type VerificationManifest = {
   execution?: {
     workers: number;
     elapsedMs: number;
-    cases: { model: string; elapsedMs: number; maxRSSBytes?: number }[];
+    cases: {
+      model: string;
+      elapsedMs: number;
+      maxRSSBytes?: number;
+      /** A local pass reused because the model's content key is unchanged. */
+      reused?: {
+        hash: string;
+        elapsedMs: number;
+        savedAt: string;
+        sourceRevision: string;
+      };
+    }[];
     resources: {
       availableCPUs: number;
       totalMemoryBytes: number;

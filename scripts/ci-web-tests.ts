@@ -5,6 +5,22 @@ import type { ValidationSelection } from "./validation-scope";
 
 type TestBatch = { files: string[]; pattern?: string };
 
+/** Spread the long table's disjoint batches across both existing web runners. */
+export function webShardBatches(files: string[], shard: string): TestBatch[] {
+  assert(/^[12]\/2$/.test(shard), "Invalid web shard");
+  const index = Number(shard[0]) - 1;
+  const uiScale = "web/src/uiScale.test.ts";
+  const others = files.filter(
+    (file, position) => file !== uiScale && position % 2 === index,
+  );
+  return [
+    ...(others.length ? [{ files: others }] : []),
+    ...webTestBatches(files.includes(uiScale) ? [uiScale] : []).filter(
+      (_, position) => position % 2 === index,
+    ),
+  ];
+}
+
 /** @internal Bound web tables without changing unit selection or file deadlines. */
 export function webTestBatches(files: string[]): TestBatch[] {
   const uiScale = "web/src/uiScale.test.ts";
@@ -38,7 +54,7 @@ if (import.meta.main) {
   const selection = JSON.parse(
     process.env.HERDR_CI_SELECTION,
   ) as ValidationSelection;
-  const batches = webTestBatches(selectedCITests(selection, "web", shard));
+  const batches = webShardBatches(selectedCITests(selection, "web"), shard);
   mkdirSync(".agents/delivery", { recursive: true });
   if (!batches.length) {
     console.info("web: no affected suites");

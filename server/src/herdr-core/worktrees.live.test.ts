@@ -27,6 +27,7 @@ import type { CoreKillConfirmation } from "./kill-plan";
 import { launchCore, planCoreKill } from "./operations";
 import { ScratchCore, scratchCoreBinary } from "./testing/scratch-core";
 import { localCoreTransport } from "./transport";
+import { coreFolderWorkspaceId } from "./room-identity";
 import {
   createCoreWorktree,
   openCoreWorktree,
@@ -145,11 +146,28 @@ describe("a core agent's files and worktrees on a real herdr-core", () => {
       git(repo, "add", ".");
       git(repo, "commit", "-q", "-m", "init");
       const w = await connected(scratchCore.stateDir, root);
-      // An agent core started in the repository (a shell stands in for it).
+      // A native, credential-free harness remains in the foreground and
+      // proves that agent input was consumed, rather than merely PTY-echoed.
+      const executable = join(scratchCore.root, "claude");
+      const compile = Bun.spawnSync(["cc", "-x", "c", "-", "-o", executable], {
+        stdin: Buffer.from(`#include <stdio.h>
+#include <string.h>
+int main(void) {
+  setvbuf(stdout, NULL, _IONBF, 0);
+  printf("\\033]7501;state=idle:app=claude-code\\033\\\\");
+  puts("agent ready");
+  char line[4096];
+  while (fgets(line, sizeof(line), stdin)) {
+    if (strcmp(line, "answer\\n") == 0) puts("core_answer_accepted");
+  }
+  return 0;
+}`),
+      });
+      expect(compile.exitCode).toBe(0);
       const agent = await w
         .lease()
         .runtime.run(CoreOperationFence.admit(w.lease()), {
-          argv: ["/bin/sh", "-c", "printf 'agent ready\\n'; exec sleep 600"],
+          argv: [executable],
           cwd: repo,
           labels: {},
           keep: false,
@@ -171,9 +189,10 @@ describe("a core agent's files and worktrees on a real herdr-core", () => {
         host: null,
         readSettings: async () => settings,
       });
-      // Files of the agent's room, through World's helpers.
+      const workspaceId = coreFolderWorkspaceId(repo);
+      // Files of the agent's folder room, through World's helpers.
       const files = (await host.files.listWorkspaceFiles({
-        workspace_id: "hc:unplaced",
+        workspace_id: workspaceId,
       })) as { entries?: Array<{ name: string }> };
       expect(files.entries?.map((e) => e.name)).toContain("README.md");
       // Its worktree, from core's live foreground cwd.
@@ -205,7 +224,7 @@ describe("a core agent's files and worktrees on a real herdr-core", () => {
       // A worktree as World's room; a shell started there runs in it.
       const deps = { topology: w.topology, host };
       const created = await createCoreWorktree(w.lease(), deps, {
-        workspaceId: "hc:unplaced",
+        workspaceId,
         branch: "live-feature",
       });
       expect(existsSync(join(created.checkout_path, "README.md"))).toBe(true);
@@ -227,30 +246,40 @@ describe("a core agent's files and worktrees on a real herdr-core", () => {
       expect(
         JSON.parse(await scratchCore.hc("get", address, "--json")),
       ).toMatchObject({ cwd: created.checkout_path });
-      // The same native path delivers asks and Ranger prompts for any
-      // harness. A scratch shell proves paste+Enter reaches core, without
-      // installing or authorizing any real harness.
+      // Agent delivery must refuse a shell. Preserve that guard while the
+      // worktree shell still proves launch and cwd above.
       await until(() =>
         Boolean(w.lease().runtime.core.terminal(address)?.foreground),
       );
-      const dimensions = JSON.parse(
-        await scratchCore.hc("get", address, "--json"),
-      );
       const fence = CoreOperationFence.admit(w.lease(), address);
-      await w
-        .lease()
-        .runtime.send(fence, "printf core_answer_accepted", async () => true);
+      await expect(
+        w.lease().runtime.send(fence, "answer", async () => true),
+      ).rejects.toThrow("agent_not_ready");
+      const shellScreen = await host.operations.readTerminal({
+        pane_id: address,
+      });
+      expect(String((shellScreen.read as { text: string }).text)).not.toContain(
+        "answer",
+      );
+      // Asks and Ranger prompts use this same native agent path. The
+      // stand-in prints a different marker only after consuming the message.
+      const dimensions = JSON.parse(
+        await scratchCore.hc("get", agent.address, "--json"),
+      );
+      const agentFence = CoreOperationFence.admit(w.lease(), agent.address);
+      await w.lease().runtime.send(agentFence, "answer", async () => true);
       await until(async () =>
         String(
           (
-            (await host.operations.readTerminal({ pane_id: address })).read as {
+            (await host.operations.readTerminal({ pane_id: agent.address }))
+              .read as {
               text?: string;
             }
           )?.text ?? "",
         ).includes("core_answer_accepted"),
       );
       const afterRead = JSON.parse(
-        await scratchCore.hc("get", address, "--json"),
+        await scratchCore.hc("get", agent.address, "--json"),
       );
       expect([afterRead.cols, afterRead.rows]).toEqual([
         dimensions.cols,
@@ -260,7 +289,7 @@ describe("a core agent's files and worktrees on a real herdr-core", () => {
       const elsewhere = join(root, "elsewhere");
       git(repo, "worktree", "add", "-q", "-b", "live-fix", elsewhere);
       const opened = await openCoreWorktree(w.lease(), deps, {
-        workspaceId: "hc:unplaced",
+        workspaceId,
         path: elsewhere,
       });
       expect(opened).toMatchObject({ label: "live-fix" });

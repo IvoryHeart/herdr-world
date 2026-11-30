@@ -69,13 +69,15 @@ export type ProcessOptions = {
 export async function runVerificationMetadata(
   command: string[],
   options: Omit<ProcessOptions, "timeoutMs"> = {},
+  ports = systemVerificationProcessPorts,
 ) {
   const label = command.join(" ");
   try {
-    const result = await runVerificationProcess(command, {
-      ...options,
-      timeoutMs: 30_000,
-    });
+    const result = await runVerificationProcess(
+      command,
+      { ...options, timeoutMs: 30_000 },
+      ports,
+    );
     if (result.code !== 0)
       throw new Error(`exit ${result.code}: ${result.stderr.trim()}`);
     return result;

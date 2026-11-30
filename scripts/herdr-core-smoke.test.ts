@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { smokeLatestCore } from "./herdr-core-smoke";
+import { smokeCoreRelease } from "./herdr-core-smoke";
 
 const roots: string[] = [];
 const linux = process.platform === "linux" ? test : test.skip;
@@ -58,7 +58,7 @@ linux.each([0, 7])(
     const fixture = release();
     const reportPath = join(fixture.root, "report.json");
     let extracted = "";
-    const exitCode = await smokeLatestCore({
+    const exitCode = await smokeCoreRelease({
       download: fixture.download,
       reportPath,
       runTests: (binary, suites) => {
@@ -96,7 +96,7 @@ linux("checksum mismatch never extracts or runs a release", async () => {
   for (const asset of Object.values(fixture.manifest.targets))
     asset.sha256 = "0".repeat(64);
   await expect(
-    smokeLatestCore({
+    smokeCoreRelease({
       download: fixture.download,
       runTests: () => {
         throw new Error("must not run");
@@ -118,7 +118,7 @@ linux(
       async () => Response.json({ version: "9.9.9", targets: {} }),
     ]) {
       await expect(
-        smokeLatestCore({
+        smokeCoreRelease({
           download,
           runTests: () => {
             throw new Error("must not run");
@@ -136,7 +136,7 @@ linux(
     const reportPath = join(fixture.root, "report.json");
     let binary = "";
     await expect(
-      smokeLatestCore({
+      smokeCoreRelease({
         download: fixture.download,
         reportPath,
         runTests: (path) => {
@@ -147,6 +147,58 @@ linux(
     ).rejects.toThrow("runner failed");
     expect(existsSync(binary)).toBe(false);
     expect(JSON.parse(readFileSync(reportPath, "utf8")).result).toBe("failed");
+  },
+);
+
+linux(
+  "a pinned PR release uses its manifest and runs every live suite",
+  async () => {
+    const fixture = release();
+    await smokeCoreRelease({
+      version: "9.9.9",
+      download: async (url) => {
+        if (url.endsWith("/manifest.json")) {
+          fixture.requests.push(url);
+          return Response.json(fixture.manifest);
+        }
+        return fixture.download(url);
+      },
+      runTests: (_binary, suites) => {
+        expect(suites).toHaveLength(6);
+        return 0;
+      },
+    });
+    expect(fixture.requests).toEqual([
+      "https://releases.herdr.dev/core/9.9.9/manifest.json",
+      fixture.manifest.targets["linux-x86_64"]!.url,
+    ]);
+  },
+);
+
+linux(
+  "a pin never accepts a different release or falls back to latest",
+  async () => {
+    const fixture = release();
+    const requests: string[] = [];
+    await expect(
+      smokeCoreRelease({
+        version: "8.8.8",
+        download: async (url) => {
+          requests.push(url);
+          return Response.json(fixture.manifest);
+        },
+        runTests: () => {
+          throw new Error("must not run");
+        },
+      }),
+    ).rejects.toThrow("release manifest version mismatch");
+    expect(requests).toEqual([
+      "https://releases.herdr.dev/core/8.8.8/manifest.json",
+    ]);
+    await expect(
+      smokeCoreRelease({ version: "../latest", download: fixture.download }),
+    ).rejects.toThrow("invalid core release version");
+    expect(fixture.requests).toEqual([]);
   },
 );
 

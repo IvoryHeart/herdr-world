@@ -1,3 +1,4 @@
+import { createRequestId } from "./requestId";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   isAssistantSnapshot,
@@ -535,7 +536,7 @@ export async function sendAssistant(
     mode,
   ]);
   if (submission?.key !== key)
-    submission = { key, requestId: crypto.randomUUID() };
+    submission = { key, requestId: createRequestId() };
   remember(ownRequests, submission.requestId);
   sending = true;
   try {

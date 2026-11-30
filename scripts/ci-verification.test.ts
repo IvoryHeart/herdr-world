@@ -1,4 +1,8 @@
 import { verificationJobs, modelPartScope } from "./ci-model-plan";
+import {
+  spaceAdmissionOrders,
+  spaceAdmissionPart,
+} from "../quint/space-admission-parts";
 import { lockedQuintVersion } from "./verification-setup";
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -150,7 +154,21 @@ async function fixture(
               log: "check.log",
             },
           ],
-          results: [{ name: record.model, controls: [] }],
+          results: [
+            {
+              name: record.model,
+              controls: [],
+              sensitivity:
+                record.model === "space-admission"
+                  ? spaceAdmissionPart(
+                      verificationJobs[shard.index - 1]!.part,
+                    ).orders.map((index) => ({
+                      order: spaceAdmissionOrders[index],
+                      configurations: 5103,
+                    }))
+                  : [],
+            },
+          ],
           complete: true,
         };
         await mkdir(resolve(root, record.path, ".."), { recursive: true });
@@ -192,6 +210,12 @@ test("distributed acceptance requires every model, current source/tools and ever
       complete.results.map((r: { name: string }) => r.name).sort(),
     ).toEqual([...verificationModels].sort());
     expect(complete.ciShards).toHaveLength(verificationJobs.length);
+    const space = complete.results.find(
+      (result: { name: string }) => result.name === "space-admission",
+    );
+    expect(
+      space.sensitivity.map((item: { order: number[] }) => item.order),
+    ).toEqual(spaceAdmissionOrders);
     const control = complete.commands.find(
       (command: { label: string }) =>
         command.label === "herdr-core-runtime:controls-1:synthetic-check",
@@ -278,5 +302,52 @@ test("late cancellation invalidates distributed publication after mandatory acco
       }),
     ).rejects.toBe(reason);
     expect(JSON.parse(await readFile(output, "utf8")).complete).toBe(false);
+  });
+});
+
+test("partial model reruns retain untouched successes and reject newer incomplete parts and duplicate old receipts", () => {
+  const original = headers();
+  const newer = { ...original[0]!, attempt: attempt + 1 };
+  for (const rows of [
+    [...original, newer],
+    [newer, ...original],
+  ]) {
+    const selected = selectVerificationShards(rows, run, attempt + 1);
+    expect(selected[0]).toBe(newer);
+    expect(selected.slice(1)).toEqual(original.slice(1));
+    expect(() =>
+      selectVerificationShards(
+        rows.map((row) => (row === newer ? { ...row, complete: false } : row)),
+        run,
+        attempt + 1,
+      ),
+    ).toThrow("Incomplete verification shard");
+    expect(() =>
+      selectVerificationShards([...rows, original[0]!], run, attempt + 1),
+    ).toThrow("Duplicate shard evidence");
+  }
+});
+
+test("split host-order acceptance rejects omissions, duplication and smaller exploration", async () => {
+  await fixture(async (root, manifests) => {
+    const entry = [...manifests].find(
+      ([, manifest]) => manifest.scope?.part === "orders-1",
+    )!;
+    const [path, manifest] = entry;
+    const result = manifest.results[0] as {
+      sensitivity: { order: number[]; configurations: number }[];
+    };
+    const original = structuredClone(result.sensitivity);
+    for (const invalid of [
+      original.slice(1),
+      [original[0]!, original[0]!, original[2]!],
+      original.map((item) => ({ ...item, configurations: 5102 })),
+    ]) {
+      result.sensitivity = invalid;
+      await writeFile(resolve(root, path), JSON.stringify(manifest));
+      await expect(
+        aggregateCIShards(root, new AbortController().signal),
+      ).rejects.toThrow();
+    }
   });
 });

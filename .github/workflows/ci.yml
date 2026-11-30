@@ -124,9 +124,11 @@ jobs:
         outputs:
             mode: ${{ steps.scope.outputs.mode || 'full' }}
             selection: ${{ steps.scope.outputs.selection }}
+            origin: ${{ steps.scope.outputs.origin }}
             world: ${{ steps.scope.outputs.world }}
             verification: ${{ steps.scope.outputs.verification }}
             unit_comparison: ${{ steps.unit-comparison.outputs.required }}
+            core_live: ${{ steps.core-live.outputs.required || 'false' }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
@@ -162,6 +164,12 @@ jobs:
               env:
                   UNIT_COMPARISON_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
               run: bun scripts/ci-unit-comparison.ts required
+            - name: Determine real-core PR acceptance requirement
+              id: core-live
+              env:
+                  CORE_LIVE_BASE: ${{ github.event.pull_request.base.sha }}
+                  CORE_LIVE_HEAD: ${{ github.event.pull_request.head.sha }}
+              run: bun scripts/ci-core-live.ts
             # A title, description or label change on a head whose latest
             # result is red keeps it red and starts no code job. Re-running
             # this job decides again, so it reuses that result once it passes.
@@ -243,6 +251,10 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   persist-credentials: false
+                  # Archive fixtures need merge order before units; static
+                  # ratchets reuse this history without historical blobs.
+                  fetch-depth: 0
+                  filter: blob:none
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
               with:
                   bun-version: "1.4.4"
@@ -265,9 +277,28 @@ jobs:
               id: stress
               if: github.event_name == 'workflow_dispatch' && inputs.unit_stress
               run: bun scripts/ci-unit-comparison.ts run ${{ matrix.shard }}/4 --exhaustive
-            - name: Fetch history for static ratchets
-              if: ${{ !cancelled() && matrix.group != '' }}
-              run: git fetch --filter=blob:none --unshallow origin
+            # Reuse one runner after unit work; full CI stays at 16 leaves.
+            # Daily/manual smoke still resolves latest independently of this pin.
+            - name: Run all live suites against pinned herdr-core 0.1.22
+              id: core-live
+              if: ${{ !cancelled() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true' }}
+              env:
+                  HERDR_CORE_SMOKE_REPORT: ${{ runner.temp }}/herdr-core-release.json
+              shell: bash
+              run: |
+                  set -o pipefail
+                  export HERDR_WORLD_PWSH="$(command -v pwsh)"
+                  bun scripts/herdr-core-smoke.ts --version=0.1.22 2>&1 | tee "$RUNNER_TEMP/herdr-core-live.log"
+            - name: Retain pinned core acceptance evidence
+              if: always() && matrix.shard == 1 && needs.validation-scope.outputs.core_live == 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: herdr-core-live-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: |
+                      ${{ runner.temp }}/herdr-core-release.json
+                      ${{ runner.temp }}/herdr-core-live.log
+                  if-no-files-found: error
+                  retention-days: 14
             - name: Run static repository checks
               id: static
               if: ${{ !cancelled() && matrix.group != '' }}
@@ -319,7 +350,7 @@ jobs:
             - name: Record independent lane results
               if: always()
               env:
-                  UNIT_RESULT: ${{ (steps.units.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.stress.outcome == 'failure') && 'failure' || (steps.units.outcome == 'cancelled' || steps.comparison.outcome == 'cancelled' || steps.stress.outcome == 'cancelled') && 'cancelled' || steps.units.outcome }}
+                  UNIT_RESULT: ${{ (steps.units.outcome == 'failure' || steps.comparison.outcome == 'failure' || steps.stress.outcome == 'failure' || steps.core-live.outcome == 'failure') && 'failure' || (steps.units.outcome == 'cancelled' || steps.comparison.outcome == 'cancelled' || steps.stress.outcome == 'cancelled' || steps.core-live.outcome == 'cancelled') && 'cancelled' || steps.units.outcome }}
                   STATIC_RESULT: ${{ steps.static.outcome || 'skipped' }}
                   SECURITY_RESULT: ${{ steps.security.outcome || 'skipped' }}
                   WEB_RESULT: ${{ steps.web.outcome || 'skipped' }}
@@ -383,6 +414,7 @@ jobs:
         needs: [validation-scope, static, unit-tests, world-browser, behavioral]
         env:
             HERDR_CI_SELECTION: ${{ needs.validation-scope.outputs.selection }}
+            HERDR_CI_ORIGIN: ${{ needs.validation-scope.outputs.origin }}
         if: always() && needs.validation-scope.result != 'skipped'
         runs-on: ubuntu-latest
         steps:

@@ -4,6 +4,7 @@ import {
   validationProofFromLog,
   sameValidationSelection,
   VALIDATION_PROOF_PREFIX,
+  validationProofLog,
 } from "./ci-validation-proof";
 import { selectValidation } from "./validation-scope";
 import { worldBrowserShards } from "./world-browser-suites";
@@ -86,4 +87,52 @@ test("scoped browser proofs accept every current shard and retain their order", 
     selection: { ...selection, worldShards: shards },
   };
   expect(validationProofFromLog(record(proof))).toEqual(proof);
+});
+
+test("bounded full proofs survive timestamped logs and reject incomplete or mixed records", () => {
+  const proof = {
+    mode: "reuse",
+    selection: {
+      ...selection,
+      unit: Array.from(
+        { length: 4000 },
+        (_, i) => `scripts/synthetic-${i}.test.ts`,
+      ),
+    },
+    origin: { runId: 123, attempt: 2 },
+  };
+  const lines = validationProofLog(proof).split("\n");
+  expect(lines.length).toBeGreaterThan(20);
+  expect(
+    Math.max(...lines.map((line) => Buffer.byteLength(line))),
+  ).toBeLessThan(4400);
+  expect(
+    validationProofFromLog(
+      lines.map((line) => `2026-11-28T12:00:00.1234567Z ${line}`).join("\n"),
+    ),
+  ).toEqual(proof);
+  for (const broken of [
+    lines.slice(1),
+    lines.slice(0, -1),
+    [...lines, lines[0]],
+    [...lines].reverse(),
+    [
+      lines[0],
+      ...validationProofLog({ ...proof, origin: { runId: 124, attempt: 2 } })
+        .split("\n")
+        .slice(1),
+    ],
+    [...lines, record(proof)],
+    [lines[0].replace('"index":0', '"index":1'), ...lines.slice(1)],
+  ])
+    expect(validationProofFromLog(broken.join("\n"))).toBeUndefined();
+  for (const origin of [
+    { runId: 0, attempt: 1 },
+    { runId: 1, attempt: 0 },
+    { runId: 1.5, attempt: 1 },
+    null,
+  ])
+    expect(
+      validationProofFromLog(record({ ...proof, origin })),
+    ).toBeUndefined();
 });

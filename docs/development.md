@@ -201,10 +201,12 @@ before `/usr/bin/time`, so queue delay is reported separately from lane work.
 `.agents/delivery/timings.md` records uptime/load, wall time, peak memory,
 slowest ten files/cases and browser launch/context/load/frame/wait/assertion
 phases. Repeat measurements whose load exceeds 8. `--fresh-models` forces a cold
-four-worker model run; ordinary local verification only reuses a complete passing
-receipt when the tracked source inventory, every source byte and tools match.
-Setup, type/notices checks and the diagnostic control still run. CI retains its
-finer per-model input keys and trusted-main admission rules.
+four-worker model run. Ordinary local verification reuses a complete passing
+receipt when the tracked source inventory, every source byte and tools match, and
+otherwise reuses each model whose CI content key is unchanged, running only the
+others. Setup, type/notices checks and the diagnostic control still run. The
+timings report lists only the models that ran. CI retains its trusted-main
+admission rules.
 
 ## Development tools
 
@@ -339,8 +341,13 @@ herdr-core release**. Its summary and 14-day artifact identify the resolved
 release, target, SHA-256, live suites and exit status; the log includes failures
 and measured latency/throughput. A red run flags drift or download failure; it
 never pins core, changes runtime permissions or certifies a release. This job is
-separate from ordinary unit/model checks, which need no live core. Installation
-CI also runs the [real container cases](#linux-installation-acceptance) under
+separate from ordinary unit/model checks, which need no live core. PRs changing
+`server/src/herdr-core/` (adapters, live suites or their fixtures) also run every
+live suite against checksum-verified core **0.1.22** under required **Delivery
+checks**. This runs after units on shard 1, keeping the full gate at 16 runner
+jobs; unrelated PRs run no live core. The `herdr-core-live-*` artifact retains
+the pinned release identity and log. Installation CI also runs the
+[real container cases](#linux-installation-acceptance) under
 required **Delivery checks**.
 
 GitHub enables manual dispatch and the schedule once the workflow exists on the
@@ -353,9 +360,11 @@ bun scripts/herdr-core-smoke.ts
 HERDR_WORLD_PWSH="$(command -v pwsh)" bun scripts/herdr-core-smoke.ts
 ```
 
-The runner always downloads `https://releases.herdr.dev/core/latest.json`, verifies
+By default the runner downloads `https://releases.herdr.dev/core/latest.json`, verifies
 the archive against its SHA-256, and runs every `server/src/herdr-core/*.live.test.ts`
-suite. It installs nothing. Live cores use isolated scratch HOME/XDG directories;
+suite. PR CI uses `--version=0.1.22` to fetch that release's `manifest.json`
+instead and refuses a mismatched release without falling back. It installs
+nothing. Live cores use isolated scratch HOME/XDG directories;
 the harness stops their processes and the runner removes the download. Without
 `HERDR_CORE_BIN`, ordinary test runs skip live-core cases. PowerShell-on-Linux
 checks exercise framing and pipe relay behavior; real Windows ACLs, local core
@@ -419,6 +428,11 @@ and `Host`. `web/src/features/FeatureHosts.tsx` names the slots and the props ea
 passes (`dialogs`: the world and a launched-terminal opener, mounted in the
 control plane's AgentDialogs), renders a slot's hosts by order then id, refuses a
 duplicate id, and fails typecheck when a discovered `Host` does not fit its slot.
+The `editors` slot keeps profile editing between sounds and the launcher. The
+`view` slot receives World's existing reading-pane callbacks and mounts only the
+selected feature; its ID, `label` and `Icon` supply routing and navigation. View
+mounts also own their reveal, bin-origin and greeting options. Feature settings
+register from their mount module through the same generated index.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.
@@ -445,6 +459,15 @@ before pushing: `HERDR_WORLD_PR_BODY=/tmp/pr-body.md git push`. The pre-push
 privacy step scans that body (or the existing PR's description) and the existing
 PR title; description policy runs in CI, and `check:pr-body` remains the explicit
 check before opening the PR.
+
+Privacy scans every introduced commit's file additions, including Roamgate files
+and values removed later in the branch, and all World commit messages and PR
+metadata. The owner-approved Roamgate message policy derives upstream history
+from the frozen source in the candidate's committed `UPSTREAM.md`, verified as
+an integration merge's second parent. Only messages reachable from that source
+are skipped; identical text in a World commit still fails. Generated dependency
+licences reuse only main's published email values and explicitly reviewed values
+from `scripts/privacy-allowlist.ts`; other values remain findings.
 
 The runner creates HOME and every XDG directory before launching Bun (a preload
 cannot change Bun's cached home), removes inherited runtime/account settings and
@@ -1120,3 +1143,19 @@ separately and writes `.agents/delivery/timings.md`. Build process-test assets
 before selecting only the unit lane. A per-file parent watchdog covers stopped
 fake clocks in both sequential and parallel Bun workers; see
 [CI execution](ci-pipelines.md#test-file-deadlines-and-fixture-time).
+
+### Synthetic pane-chat preview
+
+Open the worktree preview with `?paneChatFixture` to render the actual pane-chat
+components against a synthetic client. The parameter is removed immediately.
+Choose **question** to try the question buttons, **working** for activity,
+**missing** for the absent-transcript editor, or **send-error** and send text to
+see explicit retry/discard behavior. **Show the terminal** leaves the fixture.
+Every fixture RPC terminates in the page; no terminal receives input. Ordinary
+preview navigation remains available after reloading without the parameter.
+
+The pinned `@pierre/theming` patch bounds its optional Shiki registry. World's
+shared build filter retains only Pierre's existing light/dark diff appearances;
+the focused diff fixture exercises those themes with the actual 1.6 worker and
+curated grammar registry. On a dependency update, run those focused checks before
+replacing or removing the compatibility adaptation.

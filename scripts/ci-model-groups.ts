@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, appendFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { modelCache, modelCacheKey } from "./ci-model-cache";
+import { modelCache, prepareModelCacheKeys } from "./ci-model-cache";
 import {
   MODEL_GROUP_WORKERS,
   modelPartMemoryBytes,
@@ -36,14 +36,16 @@ export async function runModelGroup(
   root: string,
   group: number,
   signal: AbortSignal,
-  execute = (index: number, workerSignal: AbortSignal) =>
-    runVerificationShard(root, index, workerSignal),
+  execute?: (index: number, workerSignal: AbortSignal) => Promise<unknown>,
 ) {
+  const keys = execute ? undefined : prepareModelCacheKeys(root);
   return runVerificationPool(
     misses(root, group),
     MODEL_GROUP_WORKERS,
     signal,
-    execute,
+    execute ??
+      (async (index, workerSignal) =>
+        runVerificationShard(root, index, workerSignal, await keys!(index))),
     undefined,
     {
       weight: (index) => modelPartMemoryBytes(index) / 2 ** 20,
@@ -89,22 +91,24 @@ if (import.meta.main) {
   const indices = verificationGroup(group);
   const root = resolve(import.meta.dir, "..");
   if (action === "key") {
-    const keys = await Promise.all(
-      indices.map((index) => modelCacheKey(root, index)),
-    );
+    const key = prepareModelCacheKeys(root);
+    const keys = await Promise.all(indices.map((index) => key(index)));
     const hash = createHash("sha256")
       .update(JSON.stringify(keys.map((key) => key.hash)))
       .digest("hex");
     appendFileSync(process.env.GITHUB_OUTPUT!, `hash=${hash}\n`);
   } else if (action === "restore") {
-    for (const index of indices) await modelCache(root, "restore", index);
+    const key = prepareModelCacheKeys(root);
+    for (const index of indices)
+      await modelCache(root, "restore", index, await key(index));
     appendFileSync(
       process.env.GITHUB_OUTPUT!,
       `reused=${misses(root, group).length === 0}\n`,
     );
   } else if (action === "save") {
+    const key = prepareModelCacheKeys(root);
     for (const index of misses(root, group))
-      await modelCache(root, "save", index);
+      await modelCache(root, "save", index, await key(index));
   } else {
     assert(
       action === "run" || action === "execute",

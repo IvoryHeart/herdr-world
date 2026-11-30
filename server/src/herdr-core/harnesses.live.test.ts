@@ -45,7 +45,12 @@ for (const name of coreHarnessNames())
         expect(compile.exitCode).toBe(0);
         await core.start();
         w = await connectedLive(core.stateDir);
-        const room = await createCoreRoom(w.lease(), w.topology, "Harnesses");
+        const room = await createCoreRoom(
+          w.lease(),
+          w.topology,
+          "Harnesses",
+          core.root,
+        );
         const elapsed: number[] = [];
         {
           const path = join(core.root, harnessSpec(name).binary);
@@ -124,14 +129,15 @@ for (const name of coreHarnessNames())
           );
           const native = JSON.parse(await core.hc("get", "--json", address));
           expect(native.status.state).toBe(finished);
-          expect(native.labels["herdr.space"]).toBeTruthy();
-          expect(native.labels["herdr.tab"]).toBeTruthy();
+          expect(native.cwd).toBe(core.root);
+          expect(native.labels).toEqual({ "herdr.seen": "0" });
           expect(
             (await w.lease().runtime.operations.listTerminals()).panes,
           ).toEqual(
             expect.arrayContaining([
               expect.objectContaining({
                 pane_id: address,
+                workspace_id: room.workspace_id,
                 agent_status: "done",
               }),
             ]),

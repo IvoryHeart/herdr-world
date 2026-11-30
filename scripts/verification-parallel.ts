@@ -20,6 +20,13 @@ import {
 } from "./verification-diagnostics";
 import execution from "../tools/quint/execution.json";
 import { publishVerificationEvidence } from "./verification-publication";
+import {
+  localModelKeys,
+  reuseModel,
+  saveModel,
+  type LocalModelKey,
+} from "./verification-model-reuse";
+import { modelToolIdentity } from "./verification-model-key";
 
 type CaseEvidence = {
   model: string;
@@ -27,6 +34,12 @@ type CaseEvidence = {
   manifest: VerificationManifest;
   elapsedMs: number;
   maxRSSBytes?: number;
+  reused?: {
+    hash: string;
+    elapsedMs: number;
+    savedAt: string;
+    sourceRevision: string;
+  };
 };
 
 /** Earlier runs kept beside a new one; each holds hundreds of megabytes. */
@@ -139,6 +152,16 @@ export async function runParallelVerification(
     executeCase?: (model: string, signal: AbortSignal) => Promise<CaseEvidence>;
     readPeak?: () => Promise<string>;
     publish?: (path: string, data: string) => Promise<void>;
+    /**
+     * The local gate's per-model reuse. Every fresh pass is saved; with
+     * `reuse`, a model whose CI content key is unchanged is not run again and
+     * its last passing evidence is accounted instead. Omitted: no cache use.
+     */
+    modelCache?: {
+      reuse: boolean;
+      /** @internal Test seam: synthetic keys instead of CI's content keys. */
+      keys?: (files: string[]) => Promise<Map<string, LocalModelKey>>;
+    };
   } = {},
 ) {
   const began = performance.now();
@@ -152,16 +175,21 @@ export async function runParallelVerification(
     Number.isSafeInteger(execution.workerTimeoutMs) &&
       execution.workerTimeoutMs > 0 &&
       execution.workerTimeoutMs <= execution.runTimeoutMs &&
+      Number.isSafeInteger(execution.runTimeoutMs) &&
       execution.runTimeoutMs <= 15 * 60_000 &&
+      execution.runTimeoutMs <= execution.localRunTimeoutMs &&
+      Number.isSafeInteger(execution.localRunTimeoutMs) &&
+      execution.localRunTimeoutMs <= 60 * 60_000 &&
       execution.workerGraceMs >= 10_000,
     "Invalid verification execution deadlines",
   );
   const workers = Math.min(execution.workers, availableParallelism());
   const runs = resolve(root, ".agents/verification/runs");
   await pruneVerificationRuns(runs);
+  const startedAt = new Date().toISOString();
   const output = resolve(
     runs,
-    `${new Date().toISOString().replaceAll(":", "-")}-parallel-${randomUUID()}`,
+    `${startedAt.replaceAll(":", "-")}-parallel-${randomUUID()}`,
   );
   await mkdir(output, { recursive: true });
   const revision = await runVerificationMetadata(["git", "rev-parse", "HEAD"], {
@@ -172,9 +200,50 @@ export async function runParallelVerification(
     cwd: root,
     signal,
   });
-  const inputs = await fingerprintInputs(
-    root,
-    tracked.stdout.split("\0").filter(Boolean),
+  const trackedFiles = tracked.stdout.split("\0").filter(Boolean);
+  const inputs = await fingerprintInputs(root, trackedFiles);
+  const keys = !options.modelCache
+    ? new Map<string, LocalModelKey>()
+    : options.modelCache.keys
+      ? await options.modelCache.keys(trackedFiles)
+      : await localModelKeys(
+          root,
+          trackedFiles,
+          verificationModels,
+          modelToolIdentity(),
+        );
+  const remember = async (record: CaseEvidence) => {
+    const key = keys.get(record.model);
+    // A failed save only costs reuse next time, never this pass.
+    if (options.modelCache && key)
+      await saveModel(root, record, key, startedAt).catch((error) =>
+        console.info(
+          `${record.model}: not cached (${error instanceof Error ? error.message : "save failed"})`,
+        ),
+      );
+    return record;
+  };
+  const reusedRecords: CaseEvidence[] = [];
+  for (const model of verificationModels) {
+    const key = keys.get(model);
+    if (!options.modelCache?.reuse || !key) continue;
+    try {
+      reusedRecords.push(
+        await reuseModel(root, model, key, {
+          sourceRevision: revision.stdout.trim(),
+          sourceInputs: inputs,
+        }),
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        console.info(
+          `${model}: runs in full (${error instanceof Error ? error.message.split("\n")[0] : "cached result refused"})`,
+        );
+    }
+  }
+  const reusedModels = new Set(reusedRecords.map((record) => record.model));
+  const freshModels = verificationModels.filter(
+    (model) => !reusedModels.has(model),
   );
   const progress: {
     model: string;
@@ -196,12 +265,25 @@ export async function runParallelVerification(
     resolve(output, "manifest.json"),
     JSON.stringify(initial, null, 2),
   );
+  for (const record of reusedRecords)
+    progress.push({
+      model: record.model,
+      complete: true,
+      manifest: record.path,
+    });
   console.info(
-    `Quint: ${verificationModels.length} cases, ${workers} isolated workers`,
+    `Quint: ${verificationModels.length} cases, ${workers} isolated workers` +
+      (options.modelCache
+        ? `; ${reusedRecords.length} reused (inputs unchanged), ${freshModels.length} run`
+        : ""),
   );
+  for (const record of reusedRecords)
+    console.info(
+      `${record.model}: reused passing result of ${record.reused!.sourceRevision.slice(0, 12)} (${(record.reused!.elapsedMs / 1000).toFixed(1)}s then; model, adapter and covered code unchanged)`,
+    );
   try {
-    const records = await runVerificationPool(
-      verificationModels,
+    const fresh = await runVerificationPool(
+      freshModels,
       workers,
       signal,
       async (model, workerSignal) => {
@@ -212,7 +294,7 @@ export async function runParallelVerification(
           if (options.executeCase) {
             const record = await options.executeCase(model, workerSignal);
             status.complete = true;
-            return record;
+            return await remember(record);
           }
           const result = await runVerificationProcess(
             [process.execPath, resolve(root, "quint/run.ts"), "--case", model],
@@ -261,13 +343,13 @@ export async function runParallelVerification(
           console.info(
             `${model}: passed in ${(result.elapsedMs / 1000).toFixed(1)}s`,
           );
-          return {
+          return await remember({
             model,
             path,
             manifest,
             elapsedMs: result.elapsedMs,
             maxRSSBytes: result.maxRSSBytes,
-          };
+          });
         } catch (error) {
           throw Object.assign(
             new Error(
@@ -279,6 +361,11 @@ export async function runParallelVerification(
           await writeFile(resolve(output, `${model}-worker.log`), log);
         }
       },
+    );
+    const records = verificationModels.map(
+      (model) =>
+        fresh.find((record) => record.model === model) ??
+        reusedRecords.find((record) => record.model === model)!,
     );
     const manifest = await aggregateVerificationEvidence(
       root,
@@ -307,10 +394,11 @@ export async function runParallelVerification(
     manifest.execution = {
       workers,
       elapsedMs: Math.round(performance.now() - began),
-      cases: records.map(({ model, elapsedMs, maxRSSBytes }) => ({
+      cases: records.map(({ model, elapsedMs, maxRSSBytes, reused }) => ({
         model,
         elapsedMs,
         maxRSSBytes,
+        ...(reused ? { reused } : {}),
       })),
       resources: {
         availableCPUs: availableParallelism(),
@@ -326,7 +414,7 @@ export async function runParallelVerification(
     );
     signal.throwIfAborted();
     console.info(
-      `All ${verificationModels.length} canonical cases passed in ${(manifest.execution.elapsedMs / 1000).toFixed(1)}s; evidence: ${relative(root, output)}`,
+      `All ${verificationModels.length} canonical cases passed${reusedRecords.length ? ` (${reusedRecords.length} reused)` : ""} in ${(manifest.execution.elapsedMs / 1000).toFixed(1)}s; evidence: ${relative(root, output)}`,
     );
   } catch (error) {
     const model =
