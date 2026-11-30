@@ -69,6 +69,7 @@ function harness() {
       generation,
       epoch: at,
       rooms: rooms.get(id) ?? [],
+      tabs: [],
     });
   return {
     commands,

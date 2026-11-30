@@ -13,6 +13,8 @@ import {
   type WorldCommandInput,
 } from "../world/commands";
 import type { LedgerChange, LedgerStore } from "../world/world-ledger";
+import type { AgentsPort } from "../storage/agent-store";
+import { createWorldRenames } from "./world-rename";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
@@ -120,7 +122,48 @@ export function composeWorldPublication(
   void settingCommands
     .recover()
     .catch((error) => deps.log(`World setting history not settled: ${error}`));
-  return { uiSettings, publishWorld, worldCommands, settingCommands };
+  /** A name the runtime changed on its own: one history entry, its actor the runtime. */
+  const runtimeRenamed = (change: RuntimeRename) =>
+    void recordRuntimeRename(deps.ledger(), change, deps.now()).catch((error) =>
+      deps.log(`World rename history not recorded: ${error}`),
+    );
+  return {
+    uiSettings,
+    publishWorld,
+    worldCommands,
+    settingCommands,
+    runtimeRenamed,
+  };
+}
+
+type RuntimeRename = {
+  agent: string;
+  from: string;
+  to: string;
+  connectionId: string;
+  runtime: string;
+};
+
+async function recordRuntimeRename(
+  ledger: LedgerStore,
+  change: RuntimeRename,
+  at: number,
+) {
+  const id = await ledger.nextId("c");
+  await ledger.update((document) => {
+    document.changes.push({
+      id,
+      at,
+      actor: {
+        label: change.runtime === "herdr-core" ? "herdr-core" : "Herdr",
+        verified: false,
+        connection_id: change.connectionId,
+      },
+      command: "agent rename",
+      summary: `Renamed agent “${change.from}” to “${change.to}” in ${change.runtime === "herdr-core" ? "herdr-core" : "Herdr"}`,
+      undo: null,
+    });
+  });
 }
 
 /**
@@ -166,15 +209,26 @@ export function composeWorldCommands(deps: {
   /** Publish World's own values under a new revision to every browser. */
   publish(): void;
   log(message: string): void;
+  /** World's agent records, for agent and single-agent tab renames. */
+  agentStore?: () => AgentsPort | undefined;
 }) {
   let records: Promise<void> = Promise.resolve();
   const herdr = (id: string) => deps.connectionManager.has(id);
   const core = (id: string) => deps.core()?.manager.has(id) === true;
+  const renames = createWorldRenames({
+    connectionManager: deps.connectionManager,
+    core: deps.core,
+    snapshots: deps.snapshots,
+    agents: deps.agentStore ?? (() => undefined),
+    log: deps.log,
+  });
   const commands = new WorldCommands({
     now: deps.now,
     runtime: (id) => (herdr(id) ? "herdr" : core(id) ? "herdr-core" : null),
     rooms: (id, generation) => deps.snapshots.rooms(id, generation),
+    named: (entity) => renames.named(entity),
     async send(command: WorldCommandInput) {
+      if (command.entity.kind !== "room") return renames.send(command);
       const { connection_id: id, generation, room_id } = command.entity;
       if (herdr(id)) {
         const lease = deps.connectionManager.readyRuntimeLease(id);
@@ -214,9 +268,7 @@ export function composeWorldCommands(deps: {
     publish: deps.publish,
     record(command: PublishedCommand) {
       // One record per command, written in order: acceptance, then outcome.
-      const write = records.then(() =>
-        recordRoomRename(deps.ledger(), command),
-      );
+      const write = records.then(() => recordRename(deps.ledger(), command));
       records = write.catch(() => undefined);
       return write.catch((error) => {
         deps.log(`World command history not recorded: ${error}`);
@@ -236,7 +288,7 @@ export function composeWorldCommands(deps: {
         .ledger()
         .get()
         .changes.flatMap((change) =>
-          change.world_command?.entity.kind === "room" &&
+          isRenameCommand(change.world_command) &&
           !commandSettled(change.world_command)
             ? [change.world_command as PublishedCommand]
             : [],
@@ -251,24 +303,31 @@ export function composeWorldCommands(deps: {
 const recordOf = (changes: readonly LedgerChange[], commandId: string) =>
   changes.findLast((change) => change.world_command?.id === commandId);
 
+const RENAMED = new Set(["room", "tab", "agent"]);
+const isRenameCommand = (
+  command: LedgerChange["world_command"],
+): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
+
 function summary(command: PublishedCommand) {
   const { expected, value, observed, detail } = command;
+  const noun = command.entity.kind;
+  const Noun = noun[0]!.toUpperCase() + noun.slice(1);
   const reason = detail ? `: ${detail}` : "";
   switch (command.state) {
     case "accepted":
     case "sent":
-      return `Renaming room “${expected}” to “${value}”`;
+      return `Renaming ${noun} “${expected}” to “${value}”`;
     case "observed":
     case "stored":
       return observed === value
-        ? `Renamed room “${expected}” to “${value}”`
-        : `Room rename to “${value}” did not hold${reason}`;
+        ? `Renamed ${noun} “${expected}” to “${value}”`
+        : `${Noun} rename to “${value}” did not hold${reason}`;
     case "refused":
-      return `Room rename to “${value}” refused${reason}`;
+      return `${Noun} rename to “${value}” refused${reason}`;
     case "failed":
-      return `Room rename to “${value}” failed${reason}`;
+      return `${Noun} rename to “${value}” failed${reason}`;
     case "uncertain":
-      return `Room rename to “${value}” uncertain${reason}`;
+      return `${Noun} rename to “${value}” uncertain${reason}`;
   }
 }
 
@@ -276,10 +335,7 @@ function summary(command: PublishedCommand) {
  * The command's record in the ledger's existing change history, created at
  * acceptance and replaced in place as its state changes.
  */
-async function recordRoomRename(
-  ledger: LedgerStore,
-  command: PublishedCommand,
-) {
+async function recordRename(ledger: LedgerStore, command: PublishedCommand) {
   const existing = recordOf(ledger.get().changes, command.id);
   const id = existing?.id ?? (await ledger.nextId("c"));
   await ledger.update((document) => {
@@ -287,7 +343,7 @@ async function recordRoomRename(
       id,
       at: existing?.at ?? command.at,
       actor: { label: "World", verified: false },
-      command: "room rename",
+      command: `${command.entity.kind} rename`,
       summary: summary(command),
       undo: null,
       world_command: command,

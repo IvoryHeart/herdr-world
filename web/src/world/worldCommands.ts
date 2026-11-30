@@ -18,6 +18,7 @@ import {
   inProgress,
   parseWorldCommands,
   type WorldCommand,
+  type WorldCommandEntity,
 } from "./worldReplica";
 
 /** A room on its own connection and the generation it was observed in. */
@@ -32,49 +33,58 @@ const newId = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-const failure = (detail: string) =>
-  store.notify({ kind: "error", message: "Room rename failed", detail });
+type Noun = "room" | "tab" | "agent";
+const TITLE: Record<Noun, string> = {
+  room: "Room rename failed",
+  tab: "Tab rename failed",
+  agent: "Agent rename failed",
+};
+
+/** Why World did not make the change, or null when it did (or still may). */
+function outcomeFailure(outcome: WorldCommand | null, noun: Noun) {
+  if (!outcome) return "World restarted before it saw the result; look again.";
+  if (inProgress(outcome)) return null;
+  if (outcome.state === "refused" || outcome.state === "failed")
+    return outcome.detail ?? `World did not rename the ${noun}.`;
+  if (outcome.state === "uncertain")
+    return (
+      outcome.detail ?? `World could not tell whether the ${noun} was renamed.`
+    );
+  if (outcome.observed !== outcome.value)
+    return outcome.detail ?? `The ${noun} shows another name.`;
+  return null;
+}
 
 /** Tell the person when World did not make the change they asked for. */
-function reportOutcome(outcome: WorldCommand | null) {
-  if (!outcome) {
-    failure("World restarted before it saw the result; look again.");
-    return;
-  }
-  if (inProgress(outcome)) return;
-  if (outcome.state === "refused" || outcome.state === "failed")
-    failure(outcome.detail ?? "World did not rename the room.");
-  else if (outcome.state === "uncertain")
-    failure(
-      outcome.detail ?? "World could not tell whether the room was renamed.",
-    );
-  else if (outcome.observed !== outcome.value)
-    failure(outcome.detail ?? "The room shows another name.");
+function reportOutcome(outcome: WorldCommand | null, noun: Noun) {
+  const detail = outcomeFailure(outcome, noun);
+  if (detail) store.notify({ kind: "error", message: TITLE[noun], detail });
 }
 
 /**
- * Rename a room through World. `expected` is the name the person saw; World
- * refuses if the room's name changed since.
+ * Rename a room, tab or agent through World. `expected` is the name the
+ * person saw; World refuses if it changed since. Answers why World refused
+ * at once, or null; a later outcome is reported as a notice. `inline`
+ * leaves the refusal to the caller instead of a notice.
  */
-export async function renameRoomThroughWorld(
-  room: WorldCommandRoom,
+async function renameThroughWorld(
+  entity: WorldCommandEntity,
   expected: string,
   value: string,
-) {
+  inline = false,
+): Promise<string | null> {
+  const noun = entity.kind;
   const command: WorldCommand = {
     id: newId(),
-    entity: {
-      kind: "room",
-      connection_id: room.connectionId,
-      generation: room.generation,
-      room_id: room.workspaceId,
-    },
+    entity,
     field: "name",
     expected,
     value,
     state: "accepted",
   };
-  const held = worldRuntimeStore.holdPending(command, reportOutcome);
+  const held = worldRuntimeStore.holdPending(command, (outcome) =>
+    reportOutcome(outcome, noun),
+  );
   let reply: unknown;
   try {
     reply = await bridge.call(
@@ -90,17 +100,79 @@ export async function renameRoomThroughWorld(
     );
   } catch (cause) {
     held.release();
-    failure(cause instanceof Error ? cause.message : String(cause));
-    return;
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    if (!inline) store.notify({ kind: "error", message: TITLE[noun], detail });
+    return detail;
   }
   const [answer] = parseWorldCommands([reply]);
-  if (!answer || !inProgress(answer)) {
-    // Refused before anything changed: show the observed name again.
-    held.release();
-    reportOutcome(answer ?? null);
-    return;
+  if (answer?.state === "stored" || (answer && inProgress(answer))) {
+    // Held until a publication carries the outcome, so no view shows the
+    // old name in between.
+    held.answered();
+    return null;
   }
-  held.answered();
+  // Refused before anything changed: show the observed name again.
+  held.release();
+  if (!inline) reportOutcome(answer ?? null, noun);
+  return outcomeFailure(answer ?? null, noun);
+}
+
+/**
+ * Rename a room through World. `expected` is the name the person saw; World
+ * refuses if the room's name changed since.
+ */
+export function renameRoomThroughWorld(
+  room: WorldCommandRoom,
+  expected: string,
+  value: string,
+) {
+  return renameThroughWorld(
+    {
+      kind: "room",
+      connection_id: room.connectionId,
+      generation: room.generation,
+      room_id: room.workspaceId,
+    },
+    expected,
+    value,
+  );
+}
+
+/** The connection as every view shows it now (pending names included). */
+const shown = (connectionId: string) =>
+  worldRuntimeStore
+    .get()
+    .connections.find((each) => each.connectionId === connectionId);
+
+/**
+ * Rename a tab through World: the tab's agent when it seats exactly one,
+ * else the runtime's tab (world-one-object 5.2). The name and generation
+ * are the ones every view shows.
+ */
+export async function renameTabThroughWorld(
+  connectionId: string,
+  tabId: string,
+  value: string,
+  inline = false,
+) {
+  const connection = shown(connectionId);
+  const tab = connection?.snapshot?.tabs.find((each) => each.tab_id === tabId);
+  if (!connection || !tab) {
+    const detail = "World has not seen that tab; look again.";
+    if (!inline) store.notify({ kind: "error", message: TITLE.tab, detail });
+    return detail;
+  }
+  return renameThroughWorld(
+    {
+      kind: "tab",
+      connection_id: connectionId,
+      generation: connection.generation,
+      tab_id: tabId,
+    },
+    tab.name ?? tab.label,
+    value,
+    inline,
+  );
 }
 
 /**

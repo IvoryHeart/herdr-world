@@ -99,6 +99,8 @@ export interface Pane {
   workspace_id: string;
   tab_id: string;
   focused: boolean;
+  /** World's agent seated here (world-agent-identity), as World publishes it. */
+  agent_id?: string;
   cwd?: string;
   foreground_cwd?: string;
   agent?: string;

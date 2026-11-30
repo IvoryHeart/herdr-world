@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bot, MessageSquareText, PanelRight, Pin } from "lucide-react";
 import { requestAgentLaunch } from "../world/agentProfiles";
+import { renameTabThroughWorld } from "../world/worldCommands";
 import type { Tab } from "../types";
 import {
   orderTabsForDisplay,
@@ -364,7 +365,11 @@ export function TabBar({
         onSubmit={(label) => {
           const value = label.trim();
           if (pendingRenameTab && value) {
-            store.renameTab(pendingRenameTab.tab_id, value);
+            void renameTabThroughWorld(
+              store.get().activeConnectionId,
+              pendingRenameTab.tab_id,
+              value,
+            );
           }
           setPendingRenameTab(null);
         }}

@@ -9,11 +9,13 @@ import type { RpcServices } from "../../rpc/context";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
 import { worldRuntimeLease } from "../../world/runtime-lease";
 
-type Services = Pick<
-  RpcServices,
-  "board" | "publishBoardChanged" | "publishWorldInvalidation" | "coreControl"
-> & {
-  connectionManager: ReturnType<FeatureKernel["connections"]>;
+type Context = Omit<BridgeRpcContext, "services"> & {
+  services: Pick<
+    RpcServices,
+    "board" | "publishBoardChanged" | "coreControl"
+  > & {
+    connectionManager: ReturnType<FeatureKernel["connections"]>;
+  };
 };
 
 /** Exact-runtime admission for World metadata and native names. */
@@ -22,30 +24,16 @@ export async function handleAppearanceRpc(
   services: Services,
 ): Promise<void> {
   const { id, method, params, sendReply, sendError } = rpc;
-  const { board, publishBoardChanged, publishWorldInvalidation } = services;
+  const { board, publishBoardChanged } = rpc.services;
   try {
-    if (
-      method !== "world.appearance.patch" &&
-      method !== "world.appearance.rename"
-    )
+    // A tab's name changes only through a World command (world-one-object 5.2).
+    if (method !== "world.appearance.patch")
       throw new Error("unknown appearance operation");
     const target = parseAppearanceTarget(params);
     const generation = params?.connection_generation;
     if (!Number.isSafeInteger(generation) || Number(generation) < 0)
       throw new Error("invalid appearance runtime");
-    const fields =
-      method === "world.appearance.patch"
-        ? parseAppearanceFields(params?.fields, target.kind)
-        : null;
-    if (
-      method === "world.appearance.rename" &&
-      (target.kind !== "tab" ||
-        typeof params?.label !== "string" ||
-        !params.label.trim() ||
-        params.label.length > 160 ||
-        /[\u0000-\u001f\u007f-\u009f]/.test(params.label))
-    )
-      throw new Error("invalid tab name");
+    const fields = parseAppearanceFields(params?.fields, target.kind);
     const resolved = worldRuntimeLease(
       services,
       target.connection_id,
@@ -102,37 +90,15 @@ export async function handleAppearanceRpc(
       throw new Error("Appearance tab changed");
     if (!continuingAppearance(target, observed) || !current())
       throw new Error("Appearance target changed");
-    if (fields) {
-      const document = await board().patch(
-        planBoardPatch([params, observed, fields], () => {
-          if (!current() || !rpc.requestIsCurrent())
-            throw new Error("Appearance target changed");
-          return [{ op: "appearance.set", target: observed, fields }];
-        }),
-      );
-      publishBoardChanged(document.revision);
-      sendReply({ id, result: { document } }, method);
-    } else {
-      if (resolved.kind !== "tui")
-        throw new Error("Rename this core desk in its runtime.");
-      // This native operation never creates a World-owned shadow label.
-      resolved.lease.runtime.tabAutoRenamer.markManualRename(
-        target.native_id,
-        String(params?.label).trim(),
-      );
-      await resolved.lease.runtime.tui.call(
-        "tab.rename",
-        {
-          tab_id: target.native_id,
-          label: String(params?.label).trim(),
-        },
-        10_000,
-      );
-      if (!lease.isCurrent())
-        throw new Error("Tab runtime changed during rename");
-      publishWorldInvalidation(target.connection_id, lease.generation);
-      sendReply({ id, result: { renamed: true } }, method);
-    }
+    const document = await board().patch(
+      planBoardPatch([params, observed, fields], () => {
+        if (!current() || !rpc.requestIsCurrent())
+          throw new Error("Appearance target changed");
+        return [{ op: "appearance.set", target: observed, fields }];
+      }),
+    );
+    publishBoardChanged(document.revision);
+    sendReply({ id, result: { document } }, method);
   } catch (error) {
     sendError("world-appearance-error", error);
   }

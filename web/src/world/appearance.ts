@@ -7,7 +7,6 @@ import {
   type AppearanceFields,
 } from "../../../shared/appearance";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { bridge } from "../api";
 import {
   sharedBoardStore,
   useBoardDocument,
@@ -179,10 +178,4 @@ export async function saveAppearance(
   store: BoardDocumentStore = sharedBoardStore(),
 ): Promise<string | null> {
   return store.appearance(identity, fields);
-}
-export async function renameAppearanceTab(
-  identity: AppearanceIdentity,
-  label: string,
-): Promise<void> {
-  await bridge.call("world.appearance.rename", { ...identity, label });
 }

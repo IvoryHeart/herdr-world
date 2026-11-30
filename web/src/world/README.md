@@ -25,8 +25,8 @@ Inspector title bar, both native and arranged Spaces headers through
 [appearance button](TerminalAppearanceButton.tsx). Spaces selects the tab's selected
 pane, then its focused/first pane. Editor keys include the native tab ID so an
 unsaved draft cannot follow a pane into a different tab.
-Native tab labels come from Herdr; renaming uses qualified
-`world.appearance.rename`, with no saved shadow name. The [appearance adapter](appearance.ts)
+Native tab labels come from Herdr; renaming sends a tab `world.command`
+(`renameTabThroughWorld`), which renames a tab's one agent on its record. The [appearance adapter](appearance.ts)
 projects shared tab status and per-pane avatars into World, then Board, Town,
 Desk and Spaces consume those choices independently of runtime status badges.
 Town's [look resolver](town/townAppearance.ts) retains a stable per-agent look

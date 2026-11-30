@@ -30,7 +30,19 @@ export type AgentRecord = {
   conversation: string | null;
   /** Null when no terminal runs the agent now: away, or ended. */
   seat: AgentSeat | null;
+  /** The name a rename command gave it, if any (world-one-object 5.2). */
+  name?: AgentName | null;
 };
+
+/**
+ * A World-owned name with its runtime mirror: `mirror` is the runtime's own
+ * name for the seat when World last saw them agree (the Herdr tab label, the
+ * core `where` caption's tab part). A rename command stores the new name and
+ * keeps the old mirror until the runtime shows it, so a read from before the
+ * write never reverts it; a mirror that later changes on its own is a rename
+ * made in the runtime, and the record follows it.
+ */
+export type AgentName = { name: string; mirror: string | null };
 
 /** One harness occupant of a listed terminal. */
 export type AgentOccupant = {
@@ -41,6 +53,8 @@ export type AgentOccupant = {
   conversation: string | null;
   /** The source that named it, kept with the conversation's history entry. */
   source: string | null;
+  /** The runtime's own name for this seat, when it names this agent alone. */
+  runtime_name?: string | null;
 };
 
 /** One complete native listing of one connection, as it was read. */
@@ -142,6 +156,40 @@ export function resolveAgentObservation(
         conversation: occupant.conversation,
       });
   return changes;
+}
+
+/**
+ * Names a runtime changed on its own: a held agent with a stored name whose
+ * seat's runtime name now differs from the mirror World last saw agree. The
+ * record takes the runtime's name (the source wins). A runtime that reports
+ * no name for the seat changes nothing.
+ */
+export function observedNames(
+  agents: readonly AgentRecord[],
+  observation: AgentObservation,
+): { agent: string; name: AgentName }[] {
+  if (agentObservationAmbiguous(observation)) return [];
+  const renamed: { agent: string; name: AgentName }[] = [];
+  for (const agent of agents) {
+    if (
+      !held(agent) ||
+      !agent.name ||
+      agent.seat!.connection_id !== observation.connection_id
+    )
+      continue;
+    const runtime = occupantOf(agent, observation)?.runtime_name;
+    if (!runtime || runtime === agent.name.mirror) continue;
+    renamed.push({
+      agent: agent.id,
+      // The runtime's first name for the seat is where it starts, not a
+      // rename: World's stays. A later change is the runtime's rename.
+      name:
+        agent.name.mirror === null
+          ? { name: agent.name.name, mirror: runtime }
+          : { name: runtime, mirror: runtime },
+    });
+  }
+  return renamed;
 }
 
 /** The newest listing World holds for a connection, as a reply sees it. */

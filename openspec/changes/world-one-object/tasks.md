@@ -69,9 +69,21 @@ Town, Desk, Board, Spaces and the CLI.
   fixtures that stand in for the service are named by its rule in test support
   (`web/src/world/testing/publishedNames.ts`). Names are fact 3 of the cross-view
   test, which renders the Spaces row itself.
-- [ ] 5.2 Tab and agent renames go through the record and its runtime mirror
+- [x] 5.2 Tab and agent renames go through the record and its runtime mirror
   (`world-agent-identity` task 8.2). Delete the direct `tab.rename` calls in
   `web/src/store.ts`, `web/src/store/operations.ts` and `web/src/world/BoardView.tsx`.
+  Delivered: `world.command` takes `tab` and `agent` entities
+  (`server/src/service/world-rename.ts`). An agent, or a tab that seats one agent,
+  is renamed on its record (`name`, settled `stored`), then on its seat's runtime
+  name: `tab.rename` on that Herdr connection, or the core `where` caption. A
+  runtime name that changes later is a rename made in the runtime: the record
+  follows it and history names the runtime. Any other Herdr tab is renamed on Herdr
+  and settled by the next read; any other core tab is refused (Herdr's shared layout
+  names it). Tab bar, command bar and the appearance editor use
+  `renameTabThroughWorld`; `world.appearance.rename`, `store.renameTab` and Board's
+  rename after create are deleted (Board names the tab in `tab.create`). The
+  numbered "Tab N" label written right after a create stays part of creation (task
+  11.1). The CLI has no rename yet. Renames are fact 4 of the cross-view test.
 
 ## 6. Pins
 

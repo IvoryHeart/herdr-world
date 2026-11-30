@@ -93,6 +93,7 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   status pickers in every view, `herdr-world colour` and `board card colour`
   write through them. Rename writes the record, then the runtime's name, and an
   observed runtime rename updates the record.
+  The rename part is delivered with world-one-object task 5.2.
 - [ ] 8.3 Town desks and Desk records keyed by `agent_id`.
 - [ ] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
   runtimes setting (#1307) through its shared derivation. Cross-view test: one

@@ -4,7 +4,9 @@ import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
 import {
+  observedNames,
   resolveAgentObservation,
+  type AgentName,
   type AgentObservation,
   type AgentRecord,
 } from "../world/agent-resolver";
@@ -46,6 +48,21 @@ const text = (body: unknown) => {
   return body;
 };
 const optionalText = (body: unknown) => (body === null ? null : text(body));
+/** An agent's World-owned name: at most 100 characters, its mirror or null. */
+const NAME_LIMIT = 100;
+function agentName(body: unknown): AgentName {
+  const value = body as Record<string, unknown> | null;
+  const bounded = (each: unknown) =>
+    typeof each === "string" && each.trim() && each.length <= NAME_LIMIT;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !bounded(value.name) ||
+    (value.mirror !== null && !bounded(value.mirror))
+  )
+    throw new Error("expected an agent name");
+  return { name: value.name as string, mirror: value.mirror as string | null };
+}
 const observed = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
     feature: "agents",
@@ -89,6 +106,21 @@ export const agentFields = {
     ...observed("conversation.current", optionalText),
     source: "harness",
   },
+  /**
+   * The name a rename command gave it (world-one-object 5.2), with the
+   * runtime mirror World last saw agree. World-owned; a rename seen in the
+   * runtime updates it (the resolver), never a view.
+   */
+  name: declareData({
+    feature: "agents",
+    name: "name",
+    kind: "fact",
+    owner: "world",
+    validate: agentName,
+    limit: null,
+    lifetime: "native",
+    syncScope: ["world"],
+  }),
 } as const;
 type AgentField = keyof typeof agentFields;
 
@@ -96,7 +128,9 @@ export type AgentStoreOperation =
   /** A complete, current listing of one connection, read by `adapter`. */
   | { type: "observe"; adapter: string; observation: AgentObservation }
   /** The user's End: final, the record stays. */
-  | { type: "end"; agent: string };
+  | { type: "end"; agent: string }
+  /** A rename command's name for a live agent (the command executor). */
+  | { type: "rename"; agent: string; name: AgentName };
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
@@ -150,6 +184,7 @@ function readAgent(db: Database, id: string): AgentRecord | null {
     conversation:
       (facts.get("conversation.current") as string | null | undefined) ?? null,
     seat: row.ended_at === null ? seatOf(db, id) : null,
+    name: (facts.get("name") as AgentName | undefined) ?? null,
   };
 }
 
@@ -356,8 +391,13 @@ function observe(
   at: number,
 ): string[] {
   const { adapter, observation } = operation;
-  const changes = resolveAgentObservation(readAgents(db), observation);
-  if (!changes.length) return [];
+  const agents = readAgents(db);
+  const changes = resolveAgentObservation(agents, observation);
+  // A rename made in the runtime: the record follows its source.
+  const renamed = observedNames(agents, observation);
+  for (const each of renamed)
+    setAgentFact(db, each.agent, "name", "", each.name, at);
+  if (!changes.length) return renamed.map((each) => each.agent);
   const fence: BindingFence = {
     adapter,
     instance: observation.connection_id,
@@ -378,7 +418,7 @@ function observe(
         terminals: [each.terminal_id],
       })),
   });
-  const touched: string[] = [];
+  const touched: string[] = renamed.map((each) => each.agent);
   for (const change of changes) {
     if (change.type === "create") {
       const id = createAgent(
@@ -449,6 +489,14 @@ function observe(
   return touched;
 }
 
+/** A rename command's name; only a live (not ended) agent takes one. */
+function renameAgent(db: Database, agent: string, name: AgentName, at: number) {
+  const record = readAgent(db, agent);
+  if (!record || record.ended_at !== null)
+    throw new Error(`unknown agent: ${agent}`);
+  setAgentFact(db, agent, "name", "", name, at);
+}
+
 /** The single writer's entry: every operation is one transaction. */
 export function writeAgents(
   db: Database,
@@ -459,7 +507,10 @@ export function writeAgents(
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)
-      : (endAgent(db, stores, operation.agent, at), [operation.agent]);
+      : operation.type === "rename"
+        ? (renameAgent(db, operation.agent, operation.name, at),
+          [operation.agent])
+        : (endAgent(db, stores, operation.agent, at), [operation.agent]);
   return {
     changed: [...new Set(touched)].flatMap((id) => readAgent(db, id) ?? []),
   };
@@ -474,6 +525,8 @@ export type AgentsPort = {
     observation: AgentObservation,
   ): Promise<AgentRecord[]>;
   end(agent: string): Promise<AgentRecord[]>;
+  /** A rename command's name (the command executor only). */
+  rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
   close(): void;
 };
 
@@ -505,6 +558,7 @@ export function createAgentsPort(
     observe: (adapter, observation) =>
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),
+    rename: (agent, name) => write({ type: "rename", agent, name }),
     close: () => {
       closed = true;
     },

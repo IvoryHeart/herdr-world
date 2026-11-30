@@ -4,7 +4,7 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
-import { createAgentRecords } from "../world/agent-records";
+import { composeAgentRecords, composeFocusedActivity } from "./world-agents";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
@@ -83,9 +83,6 @@ import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
 import { memoryKey } from "../features/memory/register";
-import { FocusedAcquisition } from "../world/focused-acquisition";
-import { readFocusedLists } from "../world/focused-lists";
-import { AgentActivityCache } from "../world/agent-activity-cache";
 import { createBrowserClients, summarizeHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
@@ -427,55 +424,17 @@ async function compose(
     core.manager,
     () => connectionProfiles.hosts.list(),
   );
-  const agentActivity = new AgentActivityCache({
+  const { agentActivity, focusedAcquisition } = composeFocusedActivity({
     clock,
-    active: (owner) => focusedAcquisition.holdersFor(owner).size > 0,
-    changed(owner, agents) {
-      for (const socket of [...focusedAcquisition.holdersFor(owner)])
-        safeSend(
-          socket,
-          JSON.stringify({
-            control: { type: "world_agent_activity", ...owner, agents },
-          }),
-          "world-agent-activity",
-        );
-    },
-  });
-  const focusedAcquisition = new FocusedAcquisition<ServerWebSocket<unknown>>({
     scheduler,
-    released: (owner) => agentActivity.clear(owner),
-    lease(owner) {
-      const lease = connectionManager.readyRuntimeLease(owner.connection_id);
-      if (
-        !lease ||
-        lease.generation !== owner.connection_generation ||
-        !lease.isCurrent()
-      )
-        return null;
-      return {
-        isCurrent: lease.isCurrent,
-        read: () =>
-          readFocusedLists(lease.runtime, {
-            cache: agentActivity,
-            owner,
-            isCurrent: lease.isCurrent,
-            force: true,
-          }),
-      };
-    },
-    send: (socket, control) =>
-      safeSend(socket, JSON.stringify({ control }), "world-focused-changed"),
+    connectionManager,
+    safeSend,
   });
-  // World's agent records, resolved from each complete listing of either
-  // runtime and published beside topology (world-agent-identity).
-  const agentRecords = createAgentRecords({
-    port: () => storage.agents,
-    adapter: (id) => (connectionManager.has(id) ? "herdr" : "herdr-core"),
-    isCurrent: (id, generation) => {
-      const lease = observedConnections.readyRuntimeLease(id);
-      return !!lease && lease.generation === generation && lease.isCurrent();
-    },
-    publish: () => publication.publishWorld(),
+  const agentRecords = composeAgentRecords({
+    storage,
+    connectionManager,
+    observedConnections,
+    publication: () => publication,
     log: (message) => logger.warn(message),
   });
   worldSnapshots = new WorldSnapshotService(
@@ -495,8 +454,8 @@ async function compose(
         })(...args),
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
-      bin.registry.observeComplete(...args);
-      agentRecords.observeComplete(args[0], args[1], args[2]);
+      bin.registry.observeComplete(args[0], args[1], args[2], args[3]);
+      agentRecords.observeComplete(args[0], args[1], args[2], args[4]);
       features!
         .get(apartmentsKey)
         .complete(
@@ -520,6 +479,7 @@ async function compose(
     invalidate: (id, generation) => publishWorldInvalidation(id, generation),
     log: (message) => logger.warn(message),
     profiles: () => connectionProfiles,
+    agentStore: () => storage.agents,
   });
 
   const assistantContext = createRuntimeAssistantContext({

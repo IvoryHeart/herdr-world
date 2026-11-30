@@ -300,10 +300,9 @@ const CreateWorkspaceDialog = lazy(() =>
     default: m.CreateWorkspaceDialog,
   })),
 );
-/** A plain terminal tab through World's store, which refreshes the topology. */
 /**
- * Creating and naming are separate outcomes: a tab that was created but not
- * named is reported as created, so the user finds it instead of retrying.
+ * A plain terminal tab through World's store, which refreshes the topology.
+ * A name is given at creation, so nothing renames the tab afterwards.
  */
 export type CreateTabOutcome = { namingProblem?: string };
 async function createTabThroughStore(
@@ -311,25 +310,12 @@ async function createTabThroughStore(
   name?: string,
 ): Promise<CreateTabOutcome> {
   const { store } = await import("../store");
-  const result = (await store.createQualifiedTab(
+  await store.createQualifiedTab(
     { connectionId: space.connectionId, runtimeGeneration: space.generation },
     space.nativeId,
-    { numberedLabel: !name },
-  )) as { tab?: { tab_id?: unknown } } | undefined;
-  if (!name) return {};
-  const tabId = result?.tab?.tab_id;
-  if (typeof tabId !== "string")
-    return { namingProblem: "Herdr did not say which tab it created" };
-  try {
-    await bridge
-      .connection(space.connectionId, space.generation)
-      .call("tab.rename", { tab_id: tabId, label: name });
-    return {};
-  } catch (error) {
-    return {
-      namingProblem: error instanceof Error ? error.message : String(error),
-    };
-  }
+    name ? { label: name } : { numberedLabel: true },
+  );
+  return {};
 }
 /** A start choice is a kind the host supports or `profile:<id>`. */
 const PROFILE_CHOICE = "profile:";

@@ -505,8 +505,6 @@ export function operationalStore(
         workspace_id: workspaceId,
         insert_index: insertIndex,
       }),
-    renameTab: (tabId: string, label: string) =>
-      call("tab.rename", { tab_id: tabId, label }),
     closeTab: (tabId: string) => {
       const reason = tabCloseBlockReason(
         tabId,

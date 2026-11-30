@@ -10,8 +10,8 @@ import {
 } from "../../../shared/terminalColor";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { AppearanceAvatar } from "./AppearanceAvatar";
+import { renameTabThroughWorld } from "./worldCommands";
 import {
-  renameAppearanceTab,
   saveAppearance,
   useAppearanceDocument,
   type AppearanceIdentity,
@@ -102,9 +102,16 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
-              await renameAppearanceTab(tab, name);
+              // One rename for every view, through World (world-one-object 5.2).
+              const refused = await renameTabThroughWorld(
+                connectionId,
+                tabId,
+                name.trim(),
+                true,
+              );
+              if (refused) throw new Error(refused);
               setNameDraft(null);
-            }, "Native tab name saved");
+            }, "Tab name saved");
           }}
         >
           <label>
@@ -112,7 +119,7 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
             <input
               aria-label="Tab name"
               value={name}
-              maxLength={160}
+              maxLength={100}
               onChange={(event) => setNameDraft(event.target.value)}
             />
           </label>

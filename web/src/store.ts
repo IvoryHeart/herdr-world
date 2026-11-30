@@ -1270,7 +1270,12 @@ export const store = {
   createQualifiedTab(
     target: QualifiedRuntimeTarget,
     workspaceId: string,
-    options: { numberedLabel?: boolean; sourcePaneId?: string } = {},
+    options: {
+      numberedLabel?: boolean;
+      sourcePaneId?: string;
+      /** The new tab's name, given at creation (no rename follows). */
+      label?: string;
+    } = {},
   ) {
     const navigation = connectionSnapshot(
       state,
@@ -1298,6 +1303,7 @@ export const store = {
           result = await lease.client.call("tab.create", {
             workspace_id: workspaceId,
             focus: !prepared.browserLocal,
+            ...(options.label ? { label: options.label } : {}),
             ...(prepared.browserLocal
               ? {
                   browser_source: prepared.source,
@@ -1371,12 +1377,6 @@ export const store = {
       );
       return result;
     });
-  },
-
-  renameTab(tabId: string, label: string) {
-    return action((lease) =>
-      lease.client.call("tab.rename", { tab_id: tabId, label }),
-    );
   },
 
   /** Move a tab within its workspace (Herdr tab.move insert-before index). */

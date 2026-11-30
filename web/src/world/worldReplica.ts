@@ -8,12 +8,18 @@
 
 import type { WorldRuntimeConnection } from "./runtimeStore";
 
-type WorldCommandEntity = {
-  kind: "room";
-  connection_id: string;
-  generation: number;
-  room_id: string;
-};
+/** A room, tab or agent on its own connection and runtime generation. */
+export type WorldCommandEntity =
+  | { kind: "room"; connection_id: string; generation: number; room_id: string }
+  | { kind: "tab"; connection_id: string; generation: number; tab_id: string }
+  | {
+      kind: "agent";
+      connection_id: string;
+      generation: number;
+      agent_id: string;
+    };
+
+const ID_FIELD = { room: "room_id", tab: "tab_id", agent: "agent_id" } as const;
 
 type WorldCommandState =
   | "accepted"
@@ -57,14 +63,18 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
   return value.slice(0, 64).flatMap((item): WorldCommand[] => {
     const command = record(item);
     const entity = record(command?.entity);
+    const idField =
+      typeof entity?.kind === "string"
+        ? ID_FIELD[entity.kind as keyof typeof ID_FIELD]
+        : undefined;
     if (
       !command ||
       !entity ||
+      !idField ||
       typeof command.id !== "string" ||
-      entity.kind !== "room" ||
       typeof entity.connection_id !== "string" ||
       !Number.isSafeInteger(entity.generation) ||
-      typeof entity.room_id !== "string" ||
+      typeof entity[idField] !== "string" ||
       command.field !== "name" ||
       typeof command.expected !== "string" ||
       typeof command.value !== "string" ||
@@ -75,11 +85,11 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
       {
         id: command.id,
         entity: {
-          kind: "room",
+          kind: entity.kind,
           connection_id: entity.connection_id,
           generation: entity.generation as number,
-          room_id: entity.room_id,
-        },
+          [idField]: entity[idField],
+        } as WorldCommandEntity,
         field: "name",
         expected: command.expected,
         value: command.value,
@@ -102,13 +112,32 @@ export function parseWorldUiSettings(value: unknown): WorldUiSettings | null {
   return { ui, revision: settings.revision as number };
 }
 
-/** The room key a pending value applies to. */
+const entityId = (entity: WorldCommandEntity) =>
+  entity.kind === "room"
+    ? entity.room_id
+    : entity.kind === "tab"
+      ? entity.tab_id
+      : entity.agent_id;
+
+/** The key a pending value applies to: kind, connection, generation, ID. */
 const entityKey = (entity: WorldCommandEntity) =>
-  JSON.stringify([entity.connection_id, entity.generation, entity.room_id]);
+  pendingKey(
+    entity.kind,
+    entity.connection_id,
+    entity.generation,
+    entityId(entity),
+  );
+const pendingKey = (
+  kind: WorldCommandEntity["kind"],
+  connectionId: string,
+  generation: number,
+  id: string,
+) => JSON.stringify([kind, connectionId, generation, id]);
 
 /**
- * Pending room names: this browser's own commands until World publishes
- * their outcome, and every command World publishes as in progress.
+ * Pending names of rooms, tabs and agents: this browser's own commands
+ * until World publishes their outcome, and every command World publishes as
+ * in progress.
  */
 export function pendingNames(
   local: Iterable<WorldCommand>,
@@ -141,32 +170,57 @@ export function presentPending(
   return connections.map((connection) => {
     const snapshot = connection.snapshot;
     if (!snapshot) return connection;
-    const renames = snapshot.workspaces.flatMap((workspace) => {
-      const name = names.get(
-        JSON.stringify([
-          connection.connectionId,
-          connection.generation,
-          workspace.workspace_id,
-        ]),
-      );
-      return name !== undefined && name !== workspace.label
-        ? [[workspace.workspace_id, name] as const]
-        : [];
-    });
+    const pending = (kind: WorldCommandEntity["kind"], id: unknown) =>
+      typeof id === "string"
+        ? names.get(
+            pendingKey(
+              kind,
+              connection.connectionId,
+              connection.generation,
+              id,
+            ),
+          )
+        : undefined;
+    const renames: (readonly [string, string, string])[] = [];
+    for (const workspace of snapshot.workspaces) {
+      const name = pending("room", workspace.workspace_id);
+      if (name !== undefined && name !== workspace.label)
+        renames.push(["room", workspace.workspace_id, name]);
+    }
+    for (const tab of snapshot.tabs) {
+      const name = pending("tab", tab.tab_id);
+      if (name !== undefined && name !== tab.name)
+        renames.push(["tab", tab.tab_id, name]);
+    }
+    for (const pane of snapshot.panes) {
+      const name = pending("agent", pane.agent_id);
+      if (name !== undefined && name !== pane.name)
+        renames.push(["pane", pane.pane_id, name]);
+    }
     if (renames.length === 0) return connection;
     const key = JSON.stringify(renames);
     const held = presented.get(connection);
     if (held?.key === key) return held.connection;
-    const byId = new Map(renames);
+    const byId = new Map(
+      renames.map(([kind, id, name]) => [`${kind}:${id}`, name] as const),
+    );
+    const named = (kind: string, id: string) => byId.get(`${kind}:${id}`);
     const next: WorldRuntimeConnection = {
       ...connection,
       snapshot: {
         ...snapshot,
-        workspaces: snapshot.workspaces.map((workspace) =>
-          byId.has(workspace.workspace_id)
-            ? { ...workspace, label: byId.get(workspace.workspace_id)! }
-            : workspace,
-        ),
+        workspaces: snapshot.workspaces.map((workspace) => {
+          const label = named("room", workspace.workspace_id);
+          return label === undefined ? workspace : { ...workspace, label };
+        }),
+        tabs: snapshot.tabs.map((tab) => {
+          const name = named("tab", tab.tab_id);
+          return name === undefined ? tab : { ...tab, name };
+        }),
+        panes: snapshot.panes.map((pane) => {
+          const name = named("pane", pane.pane_id);
+          return name === undefined ? pane : { ...pane, name };
+        }),
       },
     };
     presented.set(connection, { key, connection: next });

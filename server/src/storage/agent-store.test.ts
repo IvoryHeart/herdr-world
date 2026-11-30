@@ -227,5 +227,8 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "observed",
     "observed",
     "observed",
+    // The agent's name: World's own, mirrored both ways (world-one-object 5.2).
+    "world",
   ]);
+  expect(Object.keys(agentFields).at(-1)).toBe("name");
 });

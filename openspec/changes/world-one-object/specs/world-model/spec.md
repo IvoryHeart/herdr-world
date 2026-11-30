@@ -110,6 +110,34 @@ observation.
 - **WHEN** someone renames the tab in the runtime after a World rename was acknowledged
 - **THEN** every view ends on the runtime's newest name
 
+### Requirement: Agent names go both ways
+
+A rename command SHALL make an agent's name World-owned and SHALL mirror it to the
+runtime's own name for its seat: the Herdr tab label when that tab seats only this
+agent, or the herdr-core `where` caption. Renaming a tab that seats exactly one
+agent SHALL rename that agent. A runtime name that changes after World last saw it
+agree SHALL be a rename made in the runtime: the record SHALL follow it, and history
+SHALL record it with the runtime as its actor.
+
+#### Scenario: Renamed in World
+- **WHEN** the user renames an agent, or the tab it alone sits in, in any view
+- **THEN** World stores the name, every view and the CLI show it, and World renames
+  that agent's seat on its own runtime connection
+
+#### Scenario: Renamed in Herdr
+- **WHEN** someone renames that agent's tab in Herdr afterwards
+- **THEN** the agent takes Herdr's name in every view and the CLI, and history names
+  Herdr as the actor
+
+### Requirement: Only a rename command writes a runtime name
+
+World SHALL write a runtime name only for an accepted rename command. Connecting,
+reading, previews and migrations SHALL write none.
+
+#### Scenario: Reading writes nothing
+- **WHEN** World connects to a runtime, reads it, or previews or migrates its data
+- **THEN** it writes no runtime name
+
 ### Requirement: Pending, refused and uncertain commands
 
 Between a command and its observation, the browser that sent it SHALL show the

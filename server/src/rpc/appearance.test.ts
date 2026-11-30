@@ -114,18 +114,20 @@ function fixture() {
   };
 }
 
-test("admitted field patches publish the shared revision and native rename is separate", async () => {
+test("admitted field patches publish the shared revision; a tab is renamed only by a World command", async () => {
   const f = fixture();
   await f.rpc();
-  await f.rpc("world.appearance.rename", {
-    ...identity,
-    label: "Native tab name",
-  });
   expect(f.errors).toEqual([]);
   expect(f.notifications).toEqual([1]);
-  expect(f.calls).toContain("tab.rename");
   expect(f.board.get().appearance).toBeDefined();
-  expect(JSON.stringify(f.board.get())).not.toContain("Native tab name");
+  // The old direct native rename is gone (world-one-object 5.2).
+  const verbs = composeFeatures(
+    testFeatureKernel({ connections: () => undefined as never }),
+    [feature],
+  ).rpc;
+  expect(verbs.has("world.appearance.patch")).toBe(true);
+  expect(verbs.has("world.appearance.rename")).toBe(false);
+  expect(f.calls).not.toContain("tab.rename");
 });
 test("wrong connection, generation, witness and colour alias cannot mutate", async () => {
   for (const patch of [
@@ -145,8 +147,8 @@ test("wrong connection, generation, witness and colour alias cannot mutate", asy
     expect(f.notifications).toEqual([]);
   }
 });
-test("runtime retirement during a read cannot authorize metadata or a rename", async () => {
-  for (const method of ["world.appearance.patch", "world.appearance.rename"]) {
+test("runtime retirement during a read cannot authorize metadata", async () => {
+  for (const method of ["world.appearance.patch"]) {
     const f = fixture();
     f.defer(f.retire);
     await f.rpc(method, {
@@ -173,8 +175,8 @@ test("replacement and native failure leave metadata unchanged", async () => {
   expect(failed.board.get().revision).toBe(0);
 });
 
-test("finite admission matrix checks both operations across connection, generation, witness and read retirement", async () => {
-  for (const method of ["world.appearance.patch", "world.appearance.rename"])
+test("finite admission matrix checks patches across connection, generation, witness and read retirement", async () => {
+  for (const method of ["world.appearance.patch"])
     for (const connection_id of ["alpha", "beta"])
       for (const connection_generation of [2, 3])
         for (const witness of [["terminal-1"], ["replacement"]])
@@ -202,11 +204,7 @@ test("finite admission matrix checks both operations across connection, generati
               witness[0] === "terminal-1" &&
               retireAt === null;
             expect(f.errors.length === 0).toBe(admitted);
-            expect(f.board.get().revision).toBe(
-              admitted && method === "world.appearance.patch" ? 1 : 0,
-            );
-            expect(f.calls.includes("tab.rename")).toBe(
-              admitted && method === "world.appearance.rename",
-            );
+            expect(f.board.get().revision).toBe(admitted ? 1 : 0);
+            expect(f.calls).not.toContain("tab.rename");
           }
 });

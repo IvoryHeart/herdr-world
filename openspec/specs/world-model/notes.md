@@ -36,7 +36,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   with `host_grouping` derived from the catalogue, setting and staleness;
   room rename on Herdr and core; each accepted
   command and its outcome recorded in
-  the ledger history, unsettled ones settled as uncertain after a restart)
+  the ledger history, unsettled ones settled as uncertain after a restart; a
+  runtime's own agent rename recorded with the runtime as actor)
+- `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
+  then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
+  `tab.rename`; a plain core tab refused; nothing written except on a command)
 - `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs)
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
@@ -56,8 +60,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   the published pane names)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
-- `web/src/world/worldCommands.ts` (browser side of World commands; room rename,
-  "Group runtimes")
+- `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
+  rename, "Group runtimes")
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)
@@ -67,7 +71,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
-  view and the CLI; facts so far: grouping, agents, names)
+  view and the CLI; facts so far: grouping, agents, names, renames)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

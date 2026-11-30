@@ -1240,7 +1240,7 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       for (const pending of [
-        () => owned.renameTab("same-tab", "Synthetic name"),
+        () => owned.moveWorkspace("same-workspace", 0),
         () => owned.closeWorkspace("same-workspace"),
       ]) {
         expect(await pending()).toBeUndefined();
@@ -1308,12 +1308,14 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       await owned.openWorktree("same-workspace", "/synthetic/checkout");
-      await owned.renameTab("same-tab", "Synthetic renamed");
+      await owned.moveWorkspace("same-workspace", 0);
       await owned.closeTab("same-tab");
       expect(
         calls
           .filter((call) =>
-            ["worktree.open", "tab.rename", "tab.close"].includes(call.method),
+            ["worktree.open", "workspace.move", "tab.close"].includes(
+              call.method,
+            ),
           )
           .map((call) => call.host),
       ).toEqual(["beta", "beta", "beta"]);
@@ -1330,7 +1332,7 @@ describe("independent qualified operational sessions", () => {
         owned.openWorktree("same-workspace", "/synthetic/checkout"),
       ).rejects.toThrow();
       await expect(
-        owned.renameTab("same-tab", "Replacement must stay intact"),
+        owned.moveWorkspace("same-workspace", 1),
       ).resolves.toBeUndefined();
       await expect(owned.closeTab("same-tab")).resolves.toBeUndefined();
       expect(calls.length).toBe(count);

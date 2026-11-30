@@ -5,6 +5,8 @@ import type {
   WorldAgentStatusCounts,
   WorldWorkspaceCoverage,
   WorldSnapshotCoverage,
+  WorldConnectionSnapshot,
+  WorldSnapshot,
 } from "./snapshot-types";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
@@ -99,6 +101,32 @@ export function boundedReservedRelevantRecords(
 
 export function runtimeOf(status: WorldRuntimeStatus) {
   return status.runtime === "herdr-core" ? { runtime: status.runtime } : {};
+}
+
+/**
+ * A connection World could not read now: the cached snapshot, marked stale
+ * and non-actionable, or none.
+ */
+export function fallbackConnection(
+  status: WorldRuntimeStatus,
+  cached: { generation: number; snapshot: WorldSnapshot } | undefined,
+  snapshotError?: string,
+): WorldConnectionSnapshot {
+  return {
+    connection_id: status.id,
+    label: status.label,
+    source: status.source,
+    ...runtimeOf(status),
+    is_default: status.is_default,
+    state: status.state,
+    generation: status.generation,
+    snapshot_generation: cached?.generation ?? null,
+    stale: Boolean(cached),
+    actionable: false,
+    ...(status.error ? { error: status.error } : {}),
+    ...(snapshotError ? { snapshot_error: snapshotError } : {}),
+    snapshot: cached?.snapshot ?? null,
+  };
 }
 
 function emptyStatusCounts(): WorldAgentStatusCounts {

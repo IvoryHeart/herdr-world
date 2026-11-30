@@ -51,9 +51,9 @@ if (process.env.HERDR_APPEARANCE_EDITOR_DOM_TEST !== "1") {
     mock.module("./appearance", () => ({
       useAppearanceDocument: () => shared.document,
       saveAppearance: async () => null,
-      renameAppearanceTab: async () => {
-        throw new Error("Synthetic native rename refused");
-      },
+    }));
+    mock.module("./worldCommands", () => ({
+      renameTabThroughWorld: async () => "Synthetic native rename refused",
     }));
     const { TerminalAppearanceEditor } = await import(
       "./TerminalAppearanceEditor"
