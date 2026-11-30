@@ -133,6 +133,21 @@ export async function legacyOutcomes(factory = createWorldCli) {
             }) as unknown as WorldSnapshotResult,
           publishBoard: () => {},
           publishLedger: () => {},
+          // The service's World command for a colour (world-command-history.ts):
+          // World's own store commits it, so it settles as stored.
+          appearance: async (request) => ({
+            command: {
+              id: "colour",
+              entity: request.entity,
+              field: request.field,
+              expected: request.expected ?? "",
+              value: request.value,
+              state: "stored",
+              observed: request.value,
+              at: 0,
+            },
+            change: undefined,
+          }),
           acknowledgeAnswer: async () => ({ acknowledged: true }),
           usage: async () => ({ version: 1 }),
         });
