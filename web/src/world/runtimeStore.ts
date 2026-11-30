@@ -146,10 +146,7 @@ export type WorldRuntimeState = {
    * (shared/worldPins.ts, worldReplica.ts).
    */
   pins?: WorldPins;
-  /**
-   * Every colour and agent look as World resolved them under this revision
-   * (shared/worldAppearance.ts); views look them up, never resolve them.
-   */
+  /** Colours and looks as World resolved them (shared/worldAppearance.ts). */
   appearance?: WorldAppearance;
   error: string | null;
 };
@@ -299,12 +296,8 @@ export class WorldRuntimeStore {
 
   /** The value a command in progress sets on the entity's field, if any. */
   pendingValue(entity: WorldCommand["entity"], field: WorldCommand["field"]) {
-    return pendingValue(
-      [...this.local.values()].map(({ command }) => command),
-      this.state.commands ?? [],
-      entity,
-      field,
-    );
+    const local = [...this.local.values()].map(({ command }) => command);
+    return pendingValue(local, this.state.commands ?? [], entity, field);
   }
 
   private presented(
