@@ -3007,7 +3007,13 @@ async function run() {
     return focusQualifiedTarget(target);
   };
   bridge.call = client.call;
-  installTownMasterFixture();
+  // World matches the retired name to beta's one agent of that name.
+  installTownMasterFixture({
+    legacy: (name) =>
+      coldMaster && name === "betamaster"
+        ? { connection_id: "beta", terminal_id: "shared" }
+        : null,
+  });
   __storeTesting.replaceState({
     ...store.get(),
     status: "connected",
