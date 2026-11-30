@@ -9,8 +9,8 @@ import {
   scanSource,
   TEST_FILE,
   timingSwitchesOutsideTests,
-  browserLaunchProblems,
 } from "./check-test-waits";
+import { browserLaunchProblems } from "./testing/browser-launch-guard";
 
 const lines = (text: string) => scanSource("a.test.ts", text).pauses;
 
@@ -46,6 +46,37 @@ test("only the shared helper launches a real Chrome process", () => {
         [
           "scripts/a.test.ts",
           "const source = 'Bun.spawn([chrome, \"--headless\"])';",
+        ],
+      ]),
+    ),
+  ).toEqual([]);
+});
+
+test("Chrome launch guard follows flag arrays through variables and spreads", () => {
+  for (const source of [
+    'const args = [chrome, "--headless=new"]; Bun.spawn(args);',
+    'const flags = ["--headless=new"]; Bun.spawn([chrome, ...flags]);',
+    'const flags = ["--headless=new"]; const args = [chrome, ...flags]; Bun.spawnSync(args);',
+  ])
+    expect(
+      browserLaunchProblems(new Map([["web/src/a.test.ts", source]])),
+    ).toHaveLength(1);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        [
+          "web/src/a.test.ts",
+          'const flags = ["--headless=new"]; launchTestBrowser([chrome, ...flags]);',
+        ],
+      ]),
+    ),
+  ).toEqual([]);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        [
+          "web/src/a.test.ts",
+          'const args = ["--headless"]; function fake(args) { Bun.spawn(args); } { const args = ["echo"]; Bun.spawn(args); }',
         ],
       ]),
     ),

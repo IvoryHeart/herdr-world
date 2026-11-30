@@ -1,25 +1,39 @@
 import { installTestClock } from "./testClock";
 import { injectClock } from "../../clock";
 import { injectTownRenderSurface } from "../town/townRenderSurface";
-import { frameRenderSurface } from "./townRenderSurface";
+import { demandRenderSurface, frameRenderSurface } from "./townRenderSurface";
 
 /**
  * Import first in a fixture that runs on test time (see testClock.ts). Its
  * page then has no CSS transitions or animations either: they run on real
  * time, and checks read the end state.
  */
-export const clock = installTestClock();
-// One visible raster per native frame, even when the injected clock steps
-// several scene frames. The renderer still acknowledges an actual draw.
+const presentations = new Set<() => void>();
+export const clock = installTestClock(window, performance, {
+  beforePresent: () => {
+    for (const run of presentations) run();
+  },
+});
+// Simulating elapsed time does not need a picture. Explicit frames and native
+// presentation checkpoints flush only the latest scene, with a real draw receipt.
+// Idle-draw contracts retain the synchronous production raster boundary.
 if (
   !new URLSearchParams(location.search)
     .get("operation")
     ?.startsWith("town-idle")
 )
   injectTownRenderSurface(() =>
-    frameRenderSurface(
-      (callback) => clock.real.requestAnimationFrame!(callback),
-      (id) => clock.real.cancelAnimationFrame!(id),
+    demandRenderSurface(
+      (run) => {
+        presentations.add(run);
+        return () => {
+          presentations.delete(run);
+        };
+      },
+      frameRenderSurface(
+        (run) => clock.real.requestAnimationFrame!(run),
+        (id) => clock.real.cancelAnimationFrame!(id),
+      ),
     ),
   );
 Object.assign(window, { __herdrTestStep: () => clock.frame() });

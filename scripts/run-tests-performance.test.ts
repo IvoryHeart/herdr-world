@@ -192,27 +192,70 @@ mock.module(${JSON.stringify(join(import.meta.dir, "../web/src/world/testing/bro
   },
 );
 
-test("unit runner preserves its default capacity and explicit overrides", async () => {
-  const root = mkdtempSync(join(tmpdir(), "local-unit-capacity-"));
-  try {
-    const fixture = join(root, "capacity.test.ts");
-    writeFileSync(
-      fixture,
-      'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
-    );
-    for (const [ci, excludeBrowser, args, override, delivery, count] of [
-      ["", "1", [], "", false, Math.min(availableParallelism(), 8)],
-      ["true", "1", [], "", false, Math.min(availableParallelism(), 8)],
-      ["", "0", [], "", false, Math.min(availableParallelism(), 8)],
-      ["", "1", ["--parallel=20"], "", false, 20],
-      ["", "1", ["--parallel=3"], "", false, 3],
-      ["", "1", [], "2", false, 2],
-      ["", "1", [], "", true, Math.min(availableParallelism(), 8)],
-      ["true", "1", [], "", true, Math.min(availableParallelism(), 8)],
-      ["", "1", ["--parallel=3"], "", true, 3],
-      ["", "1", [], "2", true, 2],
-    ] as const) {
-      const result = Bun.spawnSync(
+// Each independent runner journey gets its own fixture and unchanged case
+// deadline; ten isolated process startups must not share one timeout under load.
+test.each([
+  [
+    "local default",
+    "",
+    "1",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "CI default",
+    "true",
+    "1",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "browser default",
+    "",
+    "0",
+    [],
+    "",
+    false,
+    Math.min(availableParallelism(), 8),
+  ],
+  ["higher CLI capacity", "", "1", ["--parallel=20"], "", false, 20],
+  ["lower CLI capacity", "", "1", ["--parallel=3"], "", false, 3],
+  ["environment capacity", "", "1", [], "2", false, 2],
+  [
+    "local delivery",
+    "",
+    "1",
+    [],
+    "",
+    true,
+    Math.min(availableParallelism(), 8),
+  ],
+  [
+    "CI delivery",
+    "true",
+    "1",
+    [],
+    "",
+    true,
+    Math.min(availableParallelism(), 8),
+  ],
+  ["delivery CLI capacity", "", "1", ["--parallel=3"], "", true, 3],
+  ["delivery environment capacity", "", "1", [], "2", true, 2],
+] as const)(
+  "unit runner preserves its default capacity and explicit overrides: %s",
+  async (_name, ci, excludeBrowser, args, override, delivery, count) => {
+    const root = mkdtempSync(join(tmpdir(), "local-unit-capacity-"));
+    try {
+      const fixture = join(root, "capacity.test.ts");
+      writeFileSync(
+        fixture,
+        'import { expect, test } from "bun:test"; test("selected case runs", () => expect(1).toBe(1));',
+      );
+      const child = Bun.spawn(
         [
           process.execPath,
           join(import.meta.dir, "run-tests.ts"),
@@ -232,13 +275,18 @@ test("unit runner preserves its default capacity and explicit overrides", async 
           stderr: "pipe",
         },
       );
-      const log = result.stdout.toString() + result.stderr.toString();
-      expect(result.exitCode, log).toBe(0);
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      const log = stdout + stderr;
+      expect(code, log).toBe(0);
       expect(log).toContain(`--parallel=${count} `);
       expect(log).toContain("1 pass");
       expect(log).toContain("1 expect() calls");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  },
+);

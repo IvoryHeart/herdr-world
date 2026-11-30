@@ -25,6 +25,11 @@ on:
                 description: Baseline Git ref or commit for the browser comparison
                 type: string
                 default: main
+            diagnostics_suite:
+                description: Browser suite to compare (default keeps today's three suites)
+                type: choice
+                options: [default, HostsFilter.creation, BoardView, BoardView.followups, useSpacesTabWindowArrangement.browser, TownCanvas]
+                default: default
             diagnostics_mode:
                 description: Capture lifecycle events or only Chrome stderr
                 type: choice
@@ -52,7 +57,7 @@ jobs:
             fail-fast: false
             max-parallel: 3
             matrix:
-                suite: [HostsFilter.creation, BoardView, useSpacesTabWindowArrangement.browser]
+                suite: ${{ fromJSON(inputs.diagnostics_suite == 'default' && '["HostsFilter.creation","BoardView","useSpacesTabWindowArrangement.browser"]' || format('["{0}"]', inputs.diagnostics_suite)) }}
                 order: [baseline-first, candidate-first]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -72,16 +77,13 @@ jobs:
               working-directory: .agents/worktrees/browser-baseline
             - name: Compare revisions on the same runner
               env:
-                  DIAGNOSTIC_SUITE: ${{ matrix.suite }}
+                  DIAGNOSTIC_SUITE: ${{ matrix.suite == 'TownCanvas' && 'town/TownCanvas' || matrix.suite }}
                   DIAGNOSTIC_ORDER: ${{ matrix.order }}
                   HERDR_BROWSER_DIAGNOSTICS_MODE: ${{ inputs.diagnostics_mode }}
               run: |
-                  export HERDR_DIAGNOSTIC_CHROME="$(command -v google-chrome)"
-                  export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts"
                   export DIAGNOSTIC_ROOT="$RUNNER_TEMP/browser-diagnostics"
                   mkdir -p "$DIAGNOSTIC_ROOT"
                   {
-                    "$HERDR_DIAGNOSTIC_CHROME" --version
                     bun --version
                     getconf _NPROCESSORS_ONLN
                     df -h /dev/shm
@@ -95,14 +97,27 @@ jobs:
                     directory="$GITHUB_WORKSPACE"
                     if [ "$revision" = baseline ]; then directory="$directory/.agents/worktrees/browser-baseline"; fi
                     export HERDR_BROWSER_DIAGNOSTICS_DIR="$DIAGNOSTIC_ROOT/$revision"
+                    export HERDR_WORLD_TEST_PHASES="$HERDR_BROWSER_DIAGNOSTICS_DIR/phases.jsonl"
                     mkdir -p "$HERDR_BROWSER_DIAGNOSTICS_DIR"
-                    if (cd "$directory" && bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
+                    if (
+                      cd "$directory" &&
+                      unset CHROME_BIN &&
+                      : > "$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" &&
+                      GITHUB_ENV="$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" bun scripts/test-chrome.ts "$HOME/.cache/herdr-test-chrome" &&
+                      IFS= read -r chrome_selection < "$HERDR_BROWSER_DIAGNOSTICS_DIR/chrome.env" &&
+                      export HERDR_DIAGNOSTIC_CHROME="${chrome_selection#CHROME_BIN=}" &&
+                      printf 'Chrome executable: %s\n' "$HERDR_DIAGNOSTIC_CHROME" &&
+                      export CHROME_BIN="$GITHUB_WORKSPACE/scripts/browser-diagnostics.ts" &&
+                      "$CHROME_BIN" --version &&
+                      bun run test "web/src/world/$DIAGNOSTIC_SUITE.test.ts" --parallel=1 --max-concurrency=1
+                    ) > "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log" 2>&1; then
                       revision_result=0
                     else
                       revision_result=$?
                       result=1
                     fi
                     echo "$revision_result" > "$HERDR_BROWSER_DIAGNOSTICS_DIR/exit-code.txt"
+                    bun -e 'import { casePhasesTable, readCasePhases } from "./scripts/world-case-phases"; console.log(casePhasesTable(process.argv[1], readCasePhases(process.argv[2])))' "$DIAGNOSTIC_SUITE ($revision, $DIAGNOSTIC_ORDER)" "$HERDR_WORLD_TEST_PHASES" >> "$GITHUB_STEP_SUMMARY"
                     tail -25 "$HERDR_BROWSER_DIAGNOSTICS_DIR/tests.log"
                   done
                   exit "$result"

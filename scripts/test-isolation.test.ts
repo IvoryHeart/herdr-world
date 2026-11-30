@@ -412,7 +412,7 @@ test("diagnostics adapter launches", async () => {
   const files = readdirSync(${JSON.stringify(directory)});
   expect(files).toHaveLength(1);
   const events = readFileSync(join(${JSON.stringify(directory)}, files[0]!), "utf8").trim().split("\\n").map(line=>JSON.parse(line));
-  expect(events[0].data).toEqual({args:["--fixture-argument"], mode:${JSON.stringify(mode)}});
+  expect(events[0].data).toEqual({executable:${JSON.stringify(fakeChrome)}, args:["--fixture-argument"], mode:${JSON.stringify(mode)}});
   expect(events.at(-1).data.code).toBe(0);
 });`,
       {
