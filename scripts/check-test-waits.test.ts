@@ -9,8 +9,8 @@ import {
   scanSource,
   TEST_FILE,
   timingSwitchesOutsideTests,
-  browserLaunchProblems,
 } from "./check-test-waits";
+import { browserLaunchProblems } from "./testing/browser-launch-guard";
 
 const lines = (text: string) => scanSource("a.test.ts", text).pauses;
 

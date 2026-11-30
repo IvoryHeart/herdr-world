@@ -42,7 +42,6 @@ const SHORT_POLLS = "scripts/test-short-polls-allowlist.json";
 export const TEST_FILE =
   /(?:\.(?:test|spec|browser)\.[cm]?[jt]sx?|\.(?:fixture|cases|browserMock)\.[cm]?[jt]sx?|\/(?:testing|__tests__)\/.*\.[cm]?[jt]sx?)$/;
 
-export { browserLaunchProblems } from "./testing/browser-launch-guard";
 const RESOLVER = /^(?:resolve\w*|res|r|done|wake\w*|next|ok)$/;
 const LOOPS = new Set([
   "ForStatement",
