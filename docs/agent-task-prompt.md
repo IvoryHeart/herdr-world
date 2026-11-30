@@ -9,10 +9,12 @@ repeated here so a copied task prompt can apply it directly.
 > [criteria]. Follow `AGENTS.md` and invoke the repo-local `candidate-delivery`
 > skill for the candidate, verification and handoff. State whether this is PR
 > delivery or an explicitly local-only handoff.
-> For code, let the pre-push hook run the full check once. A Markdown-only
-> follow-up can use `check:docs` after a successful full gate on an ancestor;
-> CI uses documentation checks for Markdown-only PR diffs and reuses exact-head
-> full results for description edits. Do not run a duplicate full check before push.
+> During build and fix rounds, run focused affected tests, `bun run typecheck:quick`
+> and `bun run check:changed`; retain the pre-push formatting/privacy hook.
+> PR CI is the full gate. Do not run full delivery, browser or verification suites
+> locally unless the owner asks or CI cannot run the needed check. Reproduce only
+> a failing CI test during repairs. Repeat full timing evidence only when fixing
+> timing; mandated broader local measurements run once at the end.
 >
 > Do not regenerate Help pictures unless adding or changing a help entry;
 > then use `HELP_PICTURES_IDS="<id>" bun run help:pictures` and commit only

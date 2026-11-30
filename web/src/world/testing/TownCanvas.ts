@@ -3,7 +3,11 @@ import {
   type TestBrowser,
 } from "../../../../scripts/testing/browser-session";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { type TownCanvasCase, townCanvasCases } from "../town/TownCanvas.cases";
+import {
+  type TownCanvasCase,
+  townCanvasCases,
+  townCanvasPhase,
+} from "../town/TownCanvas.cases";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -66,6 +70,7 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
   test.skipIf(!chrome).each(townCanvasCases[group] as TownCanvasCase[])(
     "the Office town renders, queues blocked agents and zooms into rooms at %ipx by %ipx (%s, %ims zoom frames)",
     async (width, height, scale, flightFrameDelay) => {
+      const fixtureScale = townCanvasPhase(scale).scale;
       const phases = casePhases(
         `TownCanvas ${width}x${height} ${scale} ${flightFrameDelay}ms`,
       );
@@ -156,10 +161,11 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
           // frames at every sampled second, it took 109 s locally on two
           // cores and exceeded this guard on CI. It now samples without
           // drawn frames (#1183).
-          scale.startsWith("extended") ||
-            scale === "protected" ||
-            scale === "max" ||
-            ((scale === "typical" || scale === "bus") && width >= 1440)
+          fixtureScale === "extended" ||
+            fixtureScale === "protected" ||
+            fixtureScale === "max" ||
+            ((fixtureScale === "typical" || fixtureScale === "bus") &&
+              width >= 1440)
             ? LARGE_TOWN_FIXTURE_MS
             : 60_000,
         ).catch(async (error: Error) => {
