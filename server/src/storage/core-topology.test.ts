@@ -46,7 +46,41 @@ const doc = (revision: number, label = "Review") => ({
   ],
 });
 
-describe("World's layout of a core lives in its SQLite (M1)", () => {
+describe("retained legacy core import and schema-2 migration metadata", () => {
+  test("migration/provenance round trips without dropping legacy records or trimming IDs", () => {
+    const db = database();
+    try {
+      const value = {
+        ...doc(0),
+        app_migration: {
+          schema: 2 as const,
+          terminals: ["t1", "t1b"],
+          rooms: { r1: "shared" },
+          tabs: { b1: "shared-tab" },
+          created_spaces: ["world-r2"],
+          created_tabs: ["world-b2"],
+        },
+      };
+      const saved = writeCoreTopology(db, 0, value);
+      expect(readCoreTopologies(db)).toEqual([saved]);
+      expect(saved.rooms).toEqual(value.rooms);
+      expect(saved.app_migration).toEqual(value.app_migration);
+      for (const patch of [
+        { schema: 3 },
+        { terminals: ["t1", "t1"] },
+        { rooms: { r1: null } },
+        { created_tabs: null },
+      ])
+        expect(() =>
+          parseCoreTopology({
+            ...value,
+            app_migration: { ...value.app_migration, ...patch },
+          }),
+        ).toThrow("migration");
+    } finally {
+      db.close();
+    }
+  });
   test("native alphabet placement survives a durable round trip", () => {
     const db = database();
     try {

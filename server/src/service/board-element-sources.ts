@@ -6,6 +6,7 @@ import {
 import type { RpcServices } from "../rpc/context";
 import type { BoardProjectSource } from "../../../shared/boardElements";
 import { createBoardRecipientRecorder } from "./board-recipients";
+import { coreLayoutRemapper } from "../world/core-layout-remap";
 
 export function composeBoardData(deps: {
   board: RpcServices["board"];
@@ -24,6 +25,13 @@ export function composeBoardData(deps: {
       deps.board,
       deps.publish,
     ),
+    /** Board references follow a committed core layout import's new IDs. */
+    remapLayout: coreLayoutRemapper({
+      generation: (id) =>
+        deps.sources().coreControl?.manager.readyRuntimeLease(id)?.generation,
+      board: deps.board,
+      publish: deps.publish,
+    }),
   };
 }
 

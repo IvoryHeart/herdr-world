@@ -13,17 +13,33 @@
   `server/src/herdr-core/world-read-model.test.ts` (shared room/tab projection:
   app spaces, folder rooms, room IDs and refusals)
 - `server/src/herdr-core/app-layout.ts`, `server/src/herdr-core/app-layout.test.ts`
-  (read-only `herdr-app` observer: doc events, missed cuts, reconnects, fencing)
+  (`herdr-app` observer: doc events, missed cuts, reconnects, fencing)
+- `server/src/herdr-core/app-layout-edit.ts`, `server/src/herdr-core/app-layout-migration.ts`,
+  `server/src/herdr-core/app-layout-import-refs.ts`,
+  `server/src/herdr-core/app-layout-maintain.ts`, `server/src/herdr-core/app-layout-maintain.test.ts`
+  (upkeep on observed terminal adds/removals; no write on connect or read),
+  `server/src/herdr-core/connections.ts` (`importLayout`), `server/src/rpc/connections.ts`
+  (`connections.core_import_layout`, the per-core **Publish legacy layout** action),
+  `server/src/herdr-core/app-layout-edit.test.ts`, `server/src/herdr-core/app-layout-ordering.test.ts`,
+  `server/src/herdr-core/app-layout.live.test.ts` (raw JSON intents, CAS conflict
+  schedules, migration and isolated real-core readback)
+- `server/src/world/core-layout-remap.ts`, `server/src/world/core-layout-remap.test.ts`,
+  `server/src/world/board-store.ts`, `server/src/world/board-service-ops.ts`
+  (committed room/tab references and pins; service-only op), wired in
+  `server/src/service/board-element-sources.ts`
 - `web/src/world/CoreAppLayout.browser.tsx`,
   `web/src/world/CoreAppLayout.browser.test.ts` (standalone Town/Board consumer
   checks and five-viewport captures, without a World server)
 - `server/src/herdr-core/fixture.ts`, `web/src/coreFixture.ts`,
-  `web/src/components/CoreConnections.tsx` (`?coreFixture` shared-layout and
-  `no-layout` scenarios, external rename/move controls)
+  `web/src/components/CoreConnections.tsx` (core cards' **Publish legacy layout**; `?coreFixture` shared-layout and
+  `no-layout`, `migration` and `layout-conflict` scenarios, external edit controls)
+- `web/src/world/town/townOpen.ts`, `web/src/world/TownView.tsx` (an empty desk's
+  tap explains why it opens nothing)
 - `web/src/world/officeRoomActions.ts`, `web/src/world/town/TownRoomPlaque.tsx`,
   `web/src/world/board/useBoardHerdrActions.tsx` (room edit refusals from rows)
 - `server/src/herdr-core/mirror.ts`, `server/src/herdr-core/runtime.ts`,
-  `server/src/herdr-core/client.ts`, `server/src/herdr-core/observation-types.ts`
+  `server/src/herdr-core/client.ts`, `server/src/herdr-core/write-method.ts`,
+  `server/src/herdr-core/observation-types.ts`
   (observation, document events, framed RPC and shared response/event types)
 - `server/src/herdr-core/operations.ts`, `server/src/herdr-core/operations.test.ts`
   (launch placement)
@@ -74,8 +90,9 @@
 
 **Pitfalls:**
 
-- Core desk moves are refused until World writes Herdr's shared layout; labels
-  never place a terminal.
+- Core moves and explicit space renames edit the shared document. A conflict
+  rereads and reapplies only the original intent; unknown results are not replayed.
+  Labels remain compatibility output, never a second placement authority.
 
 ## Usage reference
 
@@ -180,7 +197,7 @@ The [shared-layout design](app-layout-design.md) records the owner's 2026-11-27
 decision: World is a peer of the desktop app, with no World arrangement of
 core rooms. The active
 [placement change](../../changes/core-app-placement-contract/proposal.md)
-tracks three PRs: the design, reading (this stage), then writes/migration.
+tracks three deliveries: design, reads, then writes/migration.
 
 World reads the machine-local `herdr-app` document with `doc.get` on each core
 connection and generation (`app-layout.ts`). It rereads on a local `doc` event,
@@ -211,10 +228,40 @@ Folder paths use the core host's syntax: Unix absolute paths, Windows drive
 roots and UNC shares keep their native spelling. World removes trailing
 separators while keeping roots absolute; its own OS never resolves these paths.
 
-Edits that need document writes are explained, not faked: renaming or closing
-an app space, Town and Board moves and adding a named space are refused with a
-reason until the write stage. A new agent launched into an app space starts in
-that space's folder and shows in its folder room until the app adopts it.
+World creates named spaces, launches agent tabs, moves desks/panes and explicitly
+renames/closes spaces in this document. A plain shell remains unplaced and not
+kept. Folder-derived rooms cannot be renamed; create a named shared space first.
+Every `doc.set` uses the version just read. Only definite conflicts are retried,
+with the original targets and programs, at most eight attempts within five seconds.
+Missing or changed targets refuse; an unknown result rereads without replay.
+Adoption sets `keep:true` before inserting a pane. Compatibility labels/captions
+follow committed placement; a later failure reports partial/uncertain placement
+and never restores a saved whole document.
+
+World never writes to a core on connect or on a read. **Hosts → Manage
+connections →** a connected core's **Publish legacy layout** imports, for that
+core only, missing legacy spaces/tabs (including empty ones) and labelled
+unadopted terminals, preserving existing app names/membership. Crew gets distinct
+desk tabs. Schema-2 migration acknowledgements/provenance and checkout metadata
+reuse `core_topology` and its existing limits, with no automatic trimming; its
+legacy names/tabs have no layout authority. Committed IDs carry room references,
+Board/Town pins and checkout metadata. Acknowledged import does not resurrect
+spaces later removed in the app. Reference remapping also recovers after commit
+before acknowledgement and on a second connection to the same durable core. Moving the last pane does not prune its foreign
+source container. Removing a checkout preserves an app-owned space.
+
+Upkeep runs only when core reports a terminal added or removed after World
+connected. A removed terminal (core answers `not_found`; addresses are never
+reused) leaves the document whoever created it, with any tab it left empty;
+spaces stay. A new live terminal whose `herdr.space`/`herdr.tab` labels name a
+place the document lacks is adopted there alone, so a `herdr.space=crew` desk
+joins **Crew**. Labels and `where` go only to terminals the same edit adopted;
+an existing `where` is never replaced and no placeholder name is written. An
+unnamed space keeps its folder, so Herdr names it from that folder: an agent
+launch into a folder or main room, and a room created with a blank name (it
+needs a name or a folder), write no space name. Only terminals the edit
+adopted get `keep`. Tapping a
+desk with no terminal says why instead of doing nothing.
 
 Preview: `?coreFixture` → **Manage connections** → **Fixture core** → **Start
 fixture core** shows the **web** space (reviewer, builder, tests, scout), the
@@ -226,13 +273,39 @@ separate folder rooms despite shared labels.
 `\\server.example\share\crew-2`; start it the same way and check both folder
 rooms in Town and Board. These are synthetic paths, not real Windows evidence.
 
+Write-stage previews (dispatcher starts an isolated preview; no owner runtime is
+connected by these testing switches):
+
+1. Open `/town?coreFixture=migration` → **Hosts → Manage connections → Fixture core
+   (testing) → Start fixture core**. Close the dialog and note the separate
+   **crew-1**/**crew-2** folder rooms: connecting wrote nothing. Reopen it and
+   click **Publish legacy layout** on the **Fixture core** connection card.
+   Town and Board now show **Crew** with distinct **crew-1** and **crew-2** desks,
+   plus migrated **Review** and **Empty** spaces. Clicking Publish again changes
+   no membership and restarts no programs.
+2. Open `/town?coreFixture=layout-conflict` → the same **Start fixture core**.
+   In Town drag the **research** desk from **web** into **docs**. The first write
+   races another editor: the desk moves and **Infra edited elsewhere** survives.
+   Open **web**'s room plaque, choose **Rename**, enter **Shared web**, and confirm.
+   Switch to **Board**: **Shared web** and the research desk under **docs** agree.
+   **Race next layout edit** arms another one-shot conflict without file edits.
+3. Use **Remove fixture** when finished. These fake-core previews cannot appear
+   in Herdr's actual phone app. The authorized owner/dispatcher separately tries
+   the same move and explicit rename on the reported real machine and records
+   before/after Town, Board and actual phone **Spaces** captures with matching
+   machine and committed space/tab IDs; verify Linux **Crew** has its desk tabs.
+
 Q8 remains open for real desktop/phone rendering and before/after Town, Board
 and phone evidence. Fixture pictures are not phone evidence. The standalone browser check can save
 synthetic before/after Town and Board PNGs plus draw/dimension receipts:
 
 ```sh
-CORE_APP_LAYOUT_CAPTURES="$PWD/.agents/captures/core-app-layout" \
-  CHROME_BIN=/path/to/chrome bun run test web/src/world/CoreAppLayout.browser.test.ts
+# Each viewport is a separate invocation under the two-minute file deadline.
+for viewport in phone mac-laptop linux-half linux-wide portrait; do
+  CORE_APP_LAYOUT_CAPTURE_VIEWPORT="$viewport" \
+    CORE_APP_LAYOUT_CAPTURES="$PWD/.agents/captures/core-app-layout" \
+    CHROME_BIN=/path/to/chrome bun run test web/src/world/CoreAppLayout.browser.test.ts || exit 1
+done
 ```
 
 It uses the shared capture helper at all five repository viewports; the phone
@@ -255,15 +328,15 @@ real timers and draw/revision checks remain enabled.
   record the remaining upstream boundaries.
 - **Views and rooms:** core supplies status. A harness that reports none stays
   **unknown**. Core agents have no quest controls or Town step bubbles; use
-  Chat or Terminal. **Spaces** is a Herdr TUI workspace view. Core rooms are the
-  Herdr app's shared spaces, then working folders; World cannot yet rename or
-  close them. Linked-machine core terminals are observations, not
-  directly controllable desks.
-- **Town moves on core:** dragging a core agent or desk to another room or
-  desk on the same core is refused with a reason, and nothing is sent: shared
-  placement needs writes to Herdr's app layout, which World does not make yet.
-  Label-only moves would not move anything in the app, so World never reports
-  them as placement. Move agents in the Herdr app; World follows its document.
+  Chat or Terminal. **Spaces** in World is a Herdr TUI workspace view. Herdr's
+  phone Spaces is a separate app reading the shared core document. Linked-machine
+  core terminals are observations, not directly controllable desks.
+- **Town moves on core:** move a desk or agent within the same core through
+  the shared document. Joining a folder room's desk (no shared space yet)
+  moves that desk's terminals into the same new space in the same write.
+  Opening the same checkout twice at once reuses one space. An
+  invalid/unavailable layout, changed target or missing
+  document/adoption method refuses with a reason, without runtime fallback.
 - **Move agents between runtimes:** drag a desk into a room of the other
   runtime (Herdr TUI ↔ herdr-core), or choose **Move to…** on its Town peek,
   in Town's **M** chooser (rooms marked "another runtime") or on its Board

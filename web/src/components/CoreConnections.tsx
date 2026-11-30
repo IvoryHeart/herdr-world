@@ -395,6 +395,25 @@ export function CoreConnectionCards({
                   Disconnect
                 </button>
               )}
+              {live && observed?.state === "live" ? (
+                <button
+                  type="button"
+                  disabled={!!pending}
+                  title="Adds World's own rooms and desks that Herdr's shared layout lacks. Nothing is removed or renamed."
+                  onClick={() =>
+                    act(
+                      `import-layout-${connection.id}`,
+                      "connections.core_import_layout",
+                      connection.id,
+                      "Legacy layout published.",
+                    )
+                  }
+                >
+                  {pending === `import-layout-${connection.id}`
+                    ? "Publishing..."
+                    : "Publish legacy layout"}
+                </button>
+              ) : null}
               {offersInstall(connection) && installing !== connection.id ? (
                 <button
                   type="button"
@@ -455,8 +474,11 @@ export function CoreFixturePanel({
       | "replace"
       | "lose-reply"
       | "logout"
+      | "arm-layout-conflict"
       | "rename-space"
-      | "move-scout",
+      | "move-scout"
+      | "crew-arrive"
+      | "crew-leave",
     success: string,
   ) => void;
 }) {
@@ -466,17 +488,21 @@ export function CoreFixturePanel({
         <div>
           <strong>Fixture core (testing)</strong>
           <span>
-            {coreFixtureScenario() === "alphabet"
-              ? "Alphabet scenario: reviewer is t1b, after t19. "
-              : coreFixtureScenario() === "first-run"
-                ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
-                : coreFixtureScenario() === "headless"
-                  ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
-                  : coreFixtureScenario() === "no-layout-windows"
-                    ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
-                    : coreFixtureScenario() === "no-layout"
-                      ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
-                      : ""}
+            {coreFixtureScenario() === "migration"
+              ? "Migration scenario: no shared document until you click Publish legacy layout on the fixture core's card. Crew desks and legacy rooms are imported without restarting programs. "
+              : coreFixtureScenario() === "layout-conflict"
+                ? "Conflict scenario: the next layout edit races an editor renaming infra. Both edits must survive. "
+                : coreFixtureScenario() === "alphabet"
+                  ? "Alphabet scenario: reviewer is t1b, after t19. "
+                  : coreFixtureScenario() === "first-run"
+                    ? "First-run scenario: checks that a fresh World discovers only core and saves it as the default. "
+                    : coreFixtureScenario() === "headless"
+                      ? "Headless scenario: builder (codex exec) and reviewer (claude -p) expose synthetic conversations through real open files. "
+                      : coreFixtureScenario() === "no-layout-windows"
+                        ? "Windows no-layout scenario: crew-1 uses a drive path and crew-2 a UNC share, in separate folder rooms despite matching crew labels. "
+                        : coreFixtureScenario() === "no-layout"
+                          ? "No-layout scenario: Herdr's shared layout is absent, so rooms are working folders; both crew agents carry the same crew labels. "
+                          : ""}
             A stand-in herdr-core inside this World service with synthetic
             agents and shells, placed by Herdr's shared app layout. Nothing is
             installed; the headless scenario runs only disposable transcript
@@ -567,6 +593,18 @@ export function CoreFixturePanel({
           type="button"
           disabled={!!pending}
           onClick={() =>
+            run(
+              "arm-layout-conflict",
+              "The next layout edit will race another editor; Infra edited elsewhere must survive.",
+            )
+          }
+        >
+          Race next layout edit
+        </button>
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
             run("turn", "Scout is working; it finishes in about 3 seconds.")
           }
         >
@@ -608,6 +646,27 @@ export function CoreFixturePanel({
           }
         >
           Herdr app: move scout
+        </button>
+      </div>
+      <span>
+        Core itself adds or removes a crew desk, as a dispatcher would:
+      </span>
+      <div className="connection-profile-actions">
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() =>
+            run("crew-arrive", "Core added a desk labelled for Crew.")
+          }
+        >
+          Core: add a crew desk
+        </button>
+        <button
+          type="button"
+          disabled={!!pending}
+          onClick={() => run("crew-leave", "Core removed a crew desk.")}
+        >
+          Core: remove a crew desk
         </button>
       </div>
     </section>

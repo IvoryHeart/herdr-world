@@ -2,10 +2,10 @@
 // placement now comes from herdr-app (app-layout.ts), then working folders.
 
 /**
- * Retained legacy membership for the later migration stage. The read path
- * ignores these tabs, labels and app-space hints; only folder/checkout
- * resource metadata still contributes to folder rooms. Nothing is trimmed
- * or adopted into herdr-app by the read stage.
+ * Retained legacy import input. The read path ignores these tabs and labels;
+ * app_migration acknowledges committed IDs and carries checkout/provenance
+ * metadata. Shared membership and names come only from herdr-app. Legacy
+ * records are retained without automatic trimming.
  */
 type CoreTopologyTab = {
   id: string;
@@ -40,6 +40,15 @@ export type CoreTopologyDocument = {
   core_id: string;
   revision: number;
   rooms: CoreTopologyRoom[];
+  /** Schema 2: acknowledged import and provenance only, never placement authority. */
+  app_migration?: {
+    schema: 2;
+    terminals: string[];
+    rooms: Record<string, string>;
+    tabs: Record<string, string>;
+    created_spaces: string[];
+    created_tabs: string[];
+  };
 };
 
 export const CORE_TOPOLOGY_LIMITS = Object.freeze({
@@ -61,4 +70,11 @@ export type CoreTopologyPort = {
     change: (current: CoreTopologyDocument) => CoreTopologyDocument | null,
   ): Promise<CoreTopologyDocument>;
   close(): void;
+};
+
+/** Qualified presentation references follow acknowledged shared app IDs. */
+export type CoreLayoutRemap = {
+  kind: "workspace" | "tab";
+  from: string;
+  to: string;
 };

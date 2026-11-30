@@ -1,9 +1,9 @@
 /**
  * Herdr's shared app layout (`herdr-app`, herdr-app `mirror.rs`/`layout.rs`):
  * the machine's spaces, their tabs and which terminals each tab shows. World
- * reads it with `doc.get` on the connection that observes the core and never
- * writes it in this stage. The raw JSON is kept beside a bounded projection,
- * so the write stage can edit the exact document it read.
+ * reads it with `doc.get` on the connection that observes the core. The raw
+ * JSON stays beside a bounded projection; app-layout-edit.ts applies
+ * versioned intents to the exact document it reads.
  *
  * A document that cannot be read, or whose known structure is malformed, is
  * unavailable, never absent: only a successful read of `null` is absent.

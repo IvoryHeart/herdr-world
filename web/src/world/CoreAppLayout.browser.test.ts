@@ -1,3 +1,6 @@
+/// <reference lib="es2022.object" />
+/// <reference lib="es2022.array" />
+// This Bun integration suite also executes the server CAS command adapter.
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +11,13 @@ import {
 } from "../../../scripts/testing/browser-session";
 import { ConnectionManager } from "../../../server/src/connections/manager";
 import { FakeCore } from "../../../server/src/herdr-core/testing/fake-core";
+import { memoryCoreTopologyPort } from "../../../server/src/storage/core-topology";
+import { migrateCoreAppLayout } from "../../../server/src/herdr-core/app-layout-migration";
+import {
+  createCoreRoom,
+  renameCoreRoom,
+} from "../../../server/src/herdr-core/operations";
+import { moveCore } from "../../../server/src/herdr-core/town-move";
 import { until } from "../../../server/src/herdr-core/testing/events";
 import { CoreObservationStore } from "../../../server/src/herdr-core/observations";
 import {
@@ -108,7 +118,7 @@ test.skipIf(!chrome)(
         argv: ["claude"],
         labels: {
           "herdr.space": "crew",
-          "herdr.tab": "main",
+          "herdr.tab": index > 1 ? name : "main",
           where: "crew / main",
         },
       });
@@ -295,7 +305,7 @@ test.skipIf(!chrome)(
         });
         receipts.set(key, saved);
         await writeFile(
-          join(captures, `${view}-${stage}.json`),
+          join(captures, `${view}-${stage}-${viewport.name}.json`),
           JSON.stringify(saved, null, 2),
         );
       };
@@ -312,7 +322,18 @@ test.skipIf(!chrome)(
         expect(backend.lease().generation).toBe(generation);
         await evaluate("window.__coreLayout.refresh()");
       };
-      for (const viewport of captures ? VIEWPORTS : [VIEWPORTS[1]]) {
+      const selectedViewport = Bun.env.CORE_APP_LAYOUT_CAPTURE_VIEWPORT;
+      if (
+        selectedViewport &&
+        !VIEWPORTS.some((v) => v.name === selectedViewport)
+      )
+        throw new Error("Unknown core layout capture viewport");
+      const viewports = captures
+        ? VIEWPORTS.filter(
+            (v) => !selectedViewport || v.name === selectedViewport,
+          )
+        : [VIEWPORTS[1]];
+      for (const viewport of viewports) {
         for (const view of ["town", "board"] as const) {
           await setDocument(document());
           await resizeCapture(command, viewport.width, viewport.height);
@@ -363,12 +384,61 @@ test.skipIf(!chrome)(
           const absent = (await labels()).join(" ");
           expect(absent).toContain("crew-1");
           expect(absent).toContain("crew-2");
+          // Write-stage consumer: absent-document migration publishes one
+          // Crew space with distinct desks; service moves/renames feed the
+          // very same snapshot as external edits, on this generation.
+          addresses.forEach((address, index) =>
+            backend.fake.label(address, {
+              "herdr.space": "crew",
+              "herdr.tab": index > 1 ? names[index]! : "main",
+            }),
+          );
+          await backend.settle();
+          const topology = memoryCoreTopologyPort();
+          await migrateCoreAppLayout(backend.lease(), topology);
+          await backend.settle();
+          await evaluate("window.__coreLayout.refresh()");
+          await save(view, "migrated", viewport);
+          expect((await labels()).join(" ")).toContain("Crew");
+          const crew = backend
+            .lease()
+            .runtime.appLayout.layout!.spaces.find((s) => s.id === "crew")!;
+          expect(crew.tabs.map((t) => t.id)).toContain("crew-1");
+          expect(crew.tabs.map((t) => t.id)).toContain("crew-2");
+          // Keep all original read-path assertions; this extra phase proves
+          // that a committed World edit reaches both rendered consumers.
+          const review = await createCoreRoom(
+            backend.lease(),
+            topology,
+            "Review",
+          );
+          expect(
+            await moveCore(backend.lease(), {
+              kind: "desk",
+              tab_id: "hc:space:crew:tab:crew-1",
+              workspace_id: review.workspace_id,
+            }),
+          ).toMatchObject({ status: "moved" });
+          await renameCoreRoom(
+            backend.lease(),
+            topology,
+            review.workspace_id,
+            "Shared review",
+          );
+          await backend.settle();
+          await evaluate("window.__coreLayout.refresh()");
+          await save(view, "world-edited", viewport);
+          expect((await labels()).join(" ")).toContain("Shared review");
+          expect(
+            (await backend.rows()).panes.find((p) => p.pane_id === addresses[2])
+              ?.workspace_id,
+          ).toBe(review.workspace_id);
           expect(await evaluate("window.__coreLayout.failures")).toEqual([]);
         }
       }
-      expect(
-        backend.fake.calls.filter((call) => call.method === "doc.set"),
-      ).toEqual([]);
+      expect(backend.fake.calls.some((call) => call.method === "doc.set")).toBe(
+        true,
+      );
     } finally {
       connection?.close();
       await stopChrome(child);

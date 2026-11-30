@@ -77,8 +77,11 @@ SHALL remain applicable.
 - **WHEN** a user drags a live core agent onto another desk in its room or
   another room, or moves its whole desk to another room on the same connection
 - **THEN** World commits the selected placement to the shared app document,
-  creating missing requested spaces/tabs and preserving existing app content,
-  then refreshes compatibility labels and output captions from that placement
+  creating missing requested spaces/tabs and preserving existing app content;
+  a destination desk or room the document does not hold yet (a folder or
+  unnamed room) joins the same new space with its terminals kept and adopted
+  in that write, so it never stays behind as a separate desk; it then
+  refreshes compatibility labels and output captions from that placement
 - **AND** running terminals retain their addresses, programs and unrelated
   labels; a one-agent move leaves unselected inherited children in their
   source room, and a desk move includes every observed terminal at the desk
@@ -287,14 +290,55 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** World edits the shared app layout
 - **THEN** on a definite version conflict World SHALL reread and reapply its intent, preserving
   concurrent edits; it SHALL NOT blindly overwrite or replay an ambiguous write.
-  World SHALL set `keep:true` on adopted terminals as the app does. World SHALL
+  Retries SHALL retain the original target evidence, refuse changed targets and
+  stop after eight attempts or a five-second injected deadline. World SHALL set
+  `keep:true` on adopted terminals before inserting their panes, as the app does. World SHALL
   NOT delete or rename a space/tab it did not create unless the owner requests
-  that specific change in World. Unknown provenance SHALL count as foreign.
+  that specific change in World, except that a terminal core reported removed
+  leaves the document with any tab it left empty. Unknown provenance SHALL
+  count as foreign. World SHALL write `herdr.space`, `herdr.tab` and `where`
+  labels only on terminals the same edit adopted, SHALL NOT replace an
+  existing `where` and SHALL NOT write a placeholder space name. A space World
+  creates without a name SHALL keep its folder, from which Herdr names it.
+
+#### Scenario: No write without an owner action or a terminal change
+
+- **WHEN** World connects to a core, reads its document or refreshes it
+- **THEN** World SHALL write nothing to that core: no document and no labels,
+  whether the core has no document or an app-owned layout
+- **AND** World SHALL write only for an owner action in World, or for a
+  terminal core reported added or removed after World connected
+
+#### Scenario: Removed terminals leave the layout
+
+- **WHEN** core reports a terminal removed and answers `not_found` for it
+  (core never reuses an address)
+- **THEN** World SHALL remove its pane from the document through a versioned
+  write, whoever created it, and remove a tab that removal left empty
+- **AND** World SHALL leave spaces and every other pane unchanged, and Town
+  SHALL no longer show that desk
+
+#### Scenario: A labelled new terminal joins its space
+
+- **WHEN** core reports a new live terminal whose `herdr.space` label names a
+  space and the document holds no pane for it
+- **THEN** World SHALL adopt only that terminal into that space and its
+  `herdr.tab` tab, creating them if missing, so a `herdr.space=crew` desk joins
+  Crew instead of a folder room
+- **AND** World SHALL refuse the adoption, writing nothing, when that tab ID
+  belongs to another space or the ID is used by another node
+
+#### Scenario: Empty desk
+
+- **WHEN** the owner taps a desk that shows no terminal
+- **THEN** Town SHALL say why: its terminal cannot be reached right now, or
+  the desk has no terminal because its tab is empty or its terminal ended
 
 #### Scenario: Migration preserves existing layout
 
-- **WHEN** World migrates legacy placement into the shared app layout
-- **THEN** migration SHALL preserve existing app membership/names, import
+- **WHEN** the owner publishes a core's legacy placement into the shared app
+  layout, an action for that one core in Manage connections
+- **THEN** migration SHALL never run by itself on connect and SHALL preserve existing app membership/names, import
   missing legacy World rooms and unadopted labelled terminals idempotently, and publish the
   requested Crew space with its desk tabs. Migration SHALL NOT recover names
   from `where`, restart terminals, or maintain another arrangement above the
@@ -315,12 +359,13 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** adoption or migration encounters an existing space/tab
 - **THEN** its name, identity and unrelated layout survive
 - **AND** only a specific owner rename/delete action can authorize such a change
-  to a foreign space/tab; moving its last pane does not prune it
+  to a foreign space/tab; moving its last pane does not prune it, and only a
+  terminal core reported removed takes its pane and emptied tab out
 
 #### Scenario: Linux core with no document
 
-- **WHEN** World runs the authorized initial writable migration for the
-  reported labelled crew desks
+- **WHEN** the owner publishes the legacy layout of a core with no document and
+  labelled crew desks
 - **THEN** it creates Crew with distinct desk tabs and kept terminals through
   a versioned write, without dispatcher changes
 - **AND** observations use the document, not World's legacy grouping
@@ -330,3 +375,20 @@ content at every level. Every write SHALL supply the version just read.
 - **WHEN** a document write times out or disconnects without a definite result
 - **THEN** World reports uncertainty and reconciles by reading, without replay
   or restoring an earlier document over another editor
+
+#### Scenario: Migration acknowledgement and committed references
+
+- **WHEN** the imported document has been read back on the admitted generation
+- **THEN** World SHALL acknowledge import and created-ID provenance in schema 2
+  of its existing `core_topology` storage, retain legacy records without automatic
+  trimming, and keep checkout metadata and unambiguous room/tab references and
+  pins attached to committed app IDs
+- **AND** a prior app adoption SHALL win over a legacy name or destination;
+  checkout removal SHALL preserve a foreign app space
+
+#### Scenario: Committed edit cannot be read back
+
+- **WHEN** an acknowledged document write cannot be observed at its committed
+  version or a caption update fails afterward
+- **THEN** World SHALL report partial placement, never claim the old layout was
+  restored and never overwrite another editor as compensation
