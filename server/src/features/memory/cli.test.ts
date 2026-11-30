@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseMemoryArgs, MEMORY_HELP } from "./memory";
-import { createTestCli, type TestCli } from "./test-context";
-import { parseWorldArgs, runWorldCommand } from "./world";
-import { runCli } from "./index";
-import { MEMORY_LIMITS } from "../../../shared/memory";
+import { parseMemoryArgs, MEMORY_HELP } from "./cli-args";
+import { createTestCli, type TestCli } from "../../cli/test-context";
+import { parseWorldArgs, runWorldCommand } from "../../cli/world";
+import { runCli } from "../../cli/index";
+import { MEMORY_LIMITS } from "../../../../shared/memory";
 
 const fixtures: TestCli[] = [];
 afterEach(() => {

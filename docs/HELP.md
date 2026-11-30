@@ -256,6 +256,7 @@ Chat shows an agent's conversation as messages. Write to it here instead of typi
 1. Open an agent from Town or Board; Chat opens first.
 2. Write in the box at the bottom and press Send.
 3. Press ⋮ for the agent's commands and keys.
+4. Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.
 
 Where: Chat, the box at the bottom of an agent's window. Since 0.2.7.
 

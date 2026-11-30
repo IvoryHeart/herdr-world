@@ -440,3 +440,45 @@ describe("workspace file handlers", () => {
     );
   });
 });
+
+test("file location metadata stays on the file's SSH host", async () => {
+  const processes: string[][] = [];
+  const encode = (value: string) => Buffer.from(value).toString("base64");
+  const files = createFileHandlers({
+    runBinaryProcessWithTimeout,
+    bindProcess: (argv) => argv,
+    runProcessWithInputTimeout,
+    ...herdrRuntimeFixture({
+      call: async () => ({ workspace: { cwd: "/remote/origin" } }),
+    } as any),
+    sshHost: () => "example-host",
+    shQuote,
+    runProcessWithCodeTimeout: async (argv) => {
+      processes.push(argv);
+      return {
+        code: 0,
+        stderr: "",
+        stdout:
+          processes.length === 1
+            ? `META\t${encode("/remote/origin")}\t5\t0\t${encode("/remote/reference/main.ts")}\n${encode("hello")}`
+            : "/remote/reference\nfeature\n",
+      };
+    },
+  });
+  const read = await files.readWorkspaceFile({
+    workspace_id: "workspace",
+    path: "/remote/reference/main.ts",
+  });
+  expect(read.text).toBe("hello");
+  expect(read.file_location).toEqual({
+    root: "/remote/reference",
+    label: "reference",
+    branch: "feature",
+  });
+  expect(processes.length).toBe(2);
+  for (const argv of processes) {
+    expect(argv[0]).toBe("ssh");
+    expect(argv).toContain("example-host");
+  }
+  expect(processes[1]!.join(" ")).toContain("git -C '/remote/reference'");
+});

@@ -1,9 +1,9 @@
 import { BOARD_ELEMENT_CLI_COMMANDS } from "./world-cli-elements";
-import { MEMORY_ACTIONS } from "../../../shared/memory";
 import { GROUP_CLI_COMMANDS } from "./world-cli-groups";
 import type { CliActor } from "./world-ledger";
 import type { Evidence } from "../verbs/types";
 import type { CliErrorCode } from "./world-cli-errors";
+import { featureCli, insertCliEntries } from "../features/cli-catalog";
 
 export type WorldCliRequest = {
   command: string;
@@ -33,12 +33,10 @@ export type WorldCliResponse = (
 };
 
 /** The commands the endpoint accepts, as the CLI spells them. */
-export const WORLD_CLI_COMMANDS = [
-  ...MEMORY_ACTIONS.map((action) => `memory ${action}` as const),
+const LEGACY_WORLD_CLI_COMMANDS = [
   ...GROUP_CLI_COMMANDS,
   "whoami",
   "ls",
-  "usage",
   "history",
   "undo",
   ...BOARD_ELEMENT_CLI_COMMANDS,
@@ -60,4 +58,13 @@ export const WORLD_CLI_COMMANDS = [
   "result ls",
   "spawned-by",
 ] as const;
-export type WorldCliCommand = (typeof WORLD_CLI_COMMANDS)[number];
+export const WORLD_CLI_COMMANDS = insertCliEntries<string>(
+  LEGACY_WORLD_CLI_COMMANDS,
+  featureCli.map((entry) => ({
+    before: entry.endpointBefore,
+    values: Object.keys(entry.handlers),
+  })),
+  (name) => name,
+);
+export type LegacyWorldCliCommand = (typeof LEGACY_WORLD_CLI_COMMANDS)[number];
+export type WorldCliCommand = LegacyWorldCliCommand | (string & {});

@@ -178,6 +178,8 @@ sandbox through the host's installed Chrome AppArmor profile when needed.
 Manual-clock Town fixtures step the real scene and camera on injected frames.
 Their raster port submits the latest state once per native frame and acknowledges
 only the actual draw; scene budgets and gap diagnostics still run every step.
+Scene/DOM-only waits use `clock.until(done, message, limit, { render: false })`: native layout frames still run, while raster work stays pending until
+an explicit `clock.frame()` or a capture wait. The default wait presents pixels.
 Production submits every requested raster immediately. Behaviour fixtures explicitly
 install `testing/installLightTownRenderer.ts`: the real scene, layout, camera,
 actors, semantic controls and World actions run behind `TownRendererHandle`, with
@@ -414,13 +416,37 @@ bun scripts/refresh-world-browser-timings.ts .agents/browser-timings https://git
 Refresh after browser journey splits and changes from #1419. The table records
 JUnit case seconds; runner setup is additional. Split-case estimates are labelled
 until CI supplies their first observations. Keep all assertions when splitting;
-each case must create its own browser profile and fixture state. World handoff
-cases select shell, windows, admission, resources, resume, authority or shared
-Inspector checks; the shared-creation cases select Chat, creation or retention.
+each case must create its own isolated CDP browser context and fixture state. The runner
+owns one Chrome process and profile for the job; fixtures use
+`scripts/testing/browser-session.ts` rather than spawning Chrome. Each context
+uses DPR 1. Request an exact CSS viewport with `launchTestBrowser`'s
+`viewport: { width, height }` option before navigation (including widths below
+headless Chrome's 500px window minimum); legacy `--window-size` remains an outer
+window size. Existing fixture CDP overrides remain valid. Keep the smallest viewport that
+covers the scenario; explicit phone, portrait and wide layout cases retain their
+coverage dimensions. World handoff cases select shell, windows, admission,
+resources, resume, authority or shared Inspector checks; the shared-creation cases select Chat, creation or retention.
+
+Behaviour-only Town fixtures inject `createLightTownRenderer` behind
+`TownRendererHandle`: World actions, scene/layout, camera, actors and DOM controls
+stay real, while Pixi textures and raster work are absent. The TownCanvas fixture
+classifies these journeys in `testing/townCanvasRendering.ts`; unclassified cases,
+visual/topology/capture checks, goldens and performance tests keep WebGL. A light
+renderer never certifies capture pixels. Navigation's delayed-setup proof holds
+the renderer port before initialization, so it also runs without a GPU context. The room-wall drag
+journey retains WebGL because it checks the renderer's visual drag feedback.
+Fixtures drive frames through `installTestClock`; neither the Pixi application
+nor its system ticker owns a native RAF loop, and system updates use the injected
+monotonic timestamp. Use `clock.frame()`/`clock.until()` for observable frame work
+and the existing capture barrier for an actual picture. Timer-only `clock.advance()`
+steps retain only the latest raster; an explicit frame, native presentation helper
+or `until()` presentation checkpoint requests it. Multiple requests before the
+next native frame coalesce; only the actual draw acknowledges capture. Per-case phase timings are retained in `.agents/delivery/` and the World job summary.
 
 Feature discovery uses committed `server/src/features/index.gen.ts` and
-`web/src/features/index.gen.ts` indexes. After adding or removing a feature's
-`register.ts` or `mount.tsx` under those roots, run `bun run features:generate`.
+`web/src/features/index.gen.ts` indexes, plus `server/src/features/cli.gen.ts`
+for CLI declarations. After adding or removing a feature's `register.ts`,
+`cli.ts` or `mount.tsx` under those roots, run `bun run features:generate`.
 Each sorted line exports one module namespace; colliding export names are refused.
 `bun run features:check` checks membership (ignoring order) in the static lane.
 The `testing/probe` features are inert fixtures: the server probe is invoked only
@@ -438,6 +464,10 @@ The `editors` slot keeps profile editing between sounds and the launcher. The
 selected feature; its ID, `label` and `Icon` supply routing and navigation. View
 mounts also own their reveal, bin-origin and greeting options. Feature settings
 register from their mount module through the same generated index.
+The `town` slot receives `world` and `aggregate` at the Town stage between the
+stage start and canvas. It renders hosts by order then id without a DOM wrapper;
+keep panels/signs in the feature folder and retain existing visual stacking.
+Runtime setup and Town Master are the first adopters; its shared greeting still opens in Board/Desk.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.
@@ -453,6 +483,24 @@ in reverse order per phase: `quiesce` fences work, `drain` precedes runtime stop
 and `close` precedes storage closure. Add a feature and regenerate the index
 without editing the service root, World RPC router or RPC context. Presence is
 the pilot; existing security and storage lifecycle owners remain in the root.
+
+A server feature's `cli.ts`, beside `verbs.ts`, exports `cli: readonly FeatureCli[]`
+from `server/src/features/cli-contract.ts`. Each entry supplies a `command` with
+the existing `CliCommand` parser/help/output contract and endpoint `handlers` keyed
+by verb name. Declare those CLI verbs in `register.ts`; admission still uses that
+registry. Optional `before` and `endpointBefore` anchors preserve existing inventory
+positions; new client commands default to before `completion`, new endpoints to
+the end. Unknown anchors, cycles and duplicate names fail. A handler receives
+`params`, `actor`, typed `get(featureKey)` and `recheck`; pass `recheck` to its API
+before each new effect, including after asynchronous preparation. The lazy getter
+uses the composed feature instance and rechecks admission. Memory and usage own
+both their client and endpoint implementations in their feature folders. Optional
+`agent` adapters provide parsing, local demo handling, offline fixture results and
+human formatting for `runWorldCommand`'s common transport/receipt path. Import the
+runner on invocation to avoid a cycle through generated CLI declarations.
+`scripts/features.test.ts` proves a synthetic API/CLI/Town addition changes only
+the generated indexes outside its folders; browser discovery checks the real Town
+host's DOM, toggle and cleanup through every build path.
 
 Use `bun run ci:health --days 3` for a read-only screen of recent CI and delivery
 numbers (`gh` authentication required). `--days` accepts 1–30 and `--repo owner/name`
@@ -482,6 +530,26 @@ Tests that need configuration must write synthetic fixtures under scratch.
 Runner-owned browser diagnostics retain `HERDR_DIAGNOSTIC_CHROME`,
 `HERDR_BROWSER_DIAGNOSTICS_DIR` and `HERDR_BROWSER_DIAGNOSTICS_MODE`, including
 through nested runners, so CI's Chrome adapter can launch and write its artifacts.
+
+For a targeted hosted comparison, dispatch the `CI` workflow on the candidate
+branch with `browser_diagnostics=true`, `diagnostics_baseline=main`,
+`diagnostics_suite=TownCanvas` and `diagnostics_mode=lifecycle`. `TownCanvas` is
+the artifact label for `web/src/world/town/TownCanvas.test.ts`; both revision
+orders run and retain their test logs, Chrome lifecycle records and per-case
+phase JSON, with phase tables in the job summary. Use a branch/tag name or commit
+for the baseline (`main`, rather than `origin/main`). The `default` suite choice
+keeps the existing HostsFilter.creation, BoardView and
+useSpacesTabWindowArrangement.browser comparisons; each can also be selected
+individually. Keep suite labels slash-free for artifact names.
+Select `diagnostics_suite=BoardView.followups` for the independent follow-ups
+journey, including `390x844px (followups-1)`; `BoardView` selects layout only.
+Each revision installs its own checksum-verified Chrome pin and wraps the exact
+executable written by that installer in the candidate's diagnostics adapter.
+The installer loads CI's AppArmor profile for that executable; selecting again
+through the local helper could switch to a different cache or sandbox profile.
+Each revision retains the selection in `chrome.env`, the executable and version
+in `tests.log`, and the executable in lifecycle launch events. The runner image's
+Chrome is never substituted.
 
 The preload guards Bun and Node process calls, fetch, WebSocket and socket
 connections. Shell children also receive guarded service, SSH and download
@@ -742,9 +810,14 @@ optional lifecycle jobs compare HostsFilter creation, Board and Spaces
 arrangement on the baseline and dispatched revision, alternating which runs
 first on each runner. Both checkouts install their own pinned dependencies, and
 both revisions run even if the first fails. Each browser records Chrome stderr,
-document readiness, load events, JavaScript exceptions, failed requests and exit
+document URL/readiness at attachment, navigation and DOM/load events, JavaScript
+exceptions, browser error logs, failed requests and exit
 signals in `browser-lifecycle-*` artifacts. These diagnostic runs use one file
 worker and one case at a time with each revision's assertions and deadline boundaries.
+Page records carry their CDP session and target IDs. Network records include the
+request ID, and failed loads retain the request URL even when another isolated
+page uses the same request ID. Document snapshots include Board progress when
+available; startup evidence does not depend on its initialization.
 
 ```bash
 gh workflow run ci.yml --ref agent/example-change \

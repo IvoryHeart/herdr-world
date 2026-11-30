@@ -1,9 +1,9 @@
-import { MemoryError, type MemoryAction } from "../../../shared/memory";
-import { CliError } from "./world-cli-errors";
-import type { WorldCliDeps } from "./world-cli";
+import { MemoryError, type MemoryAction } from "../../../../shared/memory";
+import { CliError } from "../../world/world-cli-errors";
+import type { MemoryService } from "../../memory/service";
 
 export async function runMemoryCli(
-  memory: WorldCliDeps["memory"],
+  memory: MemoryService["call"],
   command: string,
   params: Record<string, unknown>,
   recheck: () => void,

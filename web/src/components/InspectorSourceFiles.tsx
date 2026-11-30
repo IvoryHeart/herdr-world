@@ -10,7 +10,7 @@ import type { AgentWorktreeView } from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
   parseSourceFileLink,
-  sourceFileWithinWorktree,
+  sourceFileOnHost,
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
@@ -70,20 +70,23 @@ export function InspectorSourceFiles({
       );
       return;
     }
-    if (!target || !worktree?.selected || !source.onSelection) {
+    if ((worktree && (!target || !worktree.selected)) || !source.onSelection) {
       setNotice(
         "Choose a current agent worktree before opening this source link.",
       );
       return;
     }
     if (
-      target.subject.connectionId !== client.connectionId ||
-      target.subject.generation !== client.serverRuntimeGeneration ||
-      target.subject.paneId !== source.paneId ||
-      target.subject.sessionFingerprint !==
-        (source.sessionFingerprint ?? null) ||
-      target.candidateId !== worktree.selected.candidateId ||
-      JSON.stringify(client.agentWorktree) !== JSON.stringify(target)
+      worktree &&
+      target &&
+      worktree.selected &&
+      (target.subject.connectionId !== client.connectionId ||
+        target.subject.generation !== client.serverRuntimeGeneration ||
+        target.subject.paneId !== source.paneId ||
+        target.subject.sessionFingerprint !==
+          (source.sessionFingerprint ?? null) ||
+        target.candidateId !== worktree.selected.candidateId ||
+        JSON.stringify(client.agentWorktree) !== JSON.stringify(target))
     ) {
       setNotice(
         "This source link is unavailable for the current agent. Refresh or choose a worktree.",
@@ -91,11 +94,10 @@ export function InspectorSourceFiles({
       return;
     }
     const link =
-      parsed &&
-      sourceFileWithinWorktree(worktree.selected.canonicalRoot, parsed);
+      parsed && sourceFileOnHost(worktree?.selected?.canonicalRoot, parsed);
     if (!link) {
       setNotice(
-        "This source link is outside the selected worktree or has an unsupported location. Choose its worktree and try again.",
+        "This source link has an unsupported location or attempts to leave its relative root.",
       );
       return;
     }

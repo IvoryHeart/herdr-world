@@ -11,6 +11,7 @@ export const CHAT_HELP: readonly HelpEntry[] = [
       "Open an agent from Town or Board; Chat opens first.",
       "Write in the box at the bottom and press Send.",
       "Press ⋮ for the agent's commands and keys.",
+      "Click a file link in a reply to open Files at its line, including worktrees, ignored folders and sibling repos on that host. Check the repo/worktree label; a missing file offers its path and Copy.",
     ],
     place: "chat",
     where: "Chat, the box at the bottom of an agent's window",

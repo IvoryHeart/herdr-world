@@ -24,7 +24,7 @@ export function InspectorChat({
       focusIntent={focusIntent}
     />
   );
-  return sourceFiles?.worktree ? (
+  return sourceFiles ? (
     <InspectorSourceFiles source={sourceFiles}>{chat}</InspectorSourceFiles>
   ) : (
     chat

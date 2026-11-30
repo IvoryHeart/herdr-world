@@ -11,7 +11,9 @@
     "server/src/workspace/files.test.ts",
     "server/src/workspace/file-paths.test.ts",
     "server/src/workspace/local-files.test.ts",
-    "server/src/http/terminal-upload.test.ts"
+    "server/src/http/terminal-upload.test.ts",
+    "server/src/herdr-core/source-links.test.ts",
+    "server/src/herdr-core/source-links.browser.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/186",
   "technique": "alternative",
@@ -19,7 +21,7 @@
   "status": "alternative-evidence",
   "remaining": "Filesystem permissions, symlink/path and upload semantics require implementation/platform evidence; no universal filesystem or remote atomicity claim.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures.",
+  "evidenceDecision": "Real filesystem/upload/path tests exercise traversal, native cwd, publication and cancellation using owned synthetic fixtures. Host-file references preserve existing read authority and lease/cache admission. Real synthetic core/Git tests cover worktree and ignored content, sibling identity, absent paths and relative symlink escape; desktop/phone browser consumers cover Chat, Ranger and terminal line intent with the same host file handlers. Controlled deferred source reads and every individual host/session/generation mismatch exercise admission/publication without adding a new concurrent writer or recovery state. Full verification remains a CI check per the crew mandate.",
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],
@@ -27,7 +29,9 @@
       "server/src/workspace/files.test.ts",
       "server/src/workspace/file-paths.test.ts",
       "server/src/workspace/local-files.test.ts",
-      "server/src/http/terminal-upload.test.ts"
+      "server/src/http/terminal-upload.test.ts",
+      "server/src/herdr-core/source-links.test.ts",
+      "server/src/herdr-core/source-links.browser.test.ts"
     ],
     "checks": ["bun run check"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."
