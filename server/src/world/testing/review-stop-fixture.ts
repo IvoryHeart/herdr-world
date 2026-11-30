@@ -6,7 +6,6 @@ import { openWorldLedger } from "../../storage/world-storage";
 import { openWorldWriter } from "../../storage/world-writer";
 import { systemScheduler, type Scheduler } from "../../service/ports";
 import { handleDeskRpc } from "../../features/desk/rpc";
-import type { BridgeRpcContext } from "../../rpc/context";
 import { WorldDeskStore } from "../../../../web/src/world/deskStateStore";
 import {
   deskIdentity,
@@ -88,19 +87,24 @@ export async function reviewStopFixture(seed?: {
   const client = {
     async call(method: string, params?: Record<string, unknown>) {
       let result: unknown, failure: unknown;
-      await handleDeskRpc({
-        id: "review-test",
-        method,
-        params,
-        services: { persistentMarks: marks, worldDesk: registries.desk },
-        sendReply: (reply: { result: unknown }) => {
-          result = reply.result;
-          return true;
-        },
-        sendError: (_context: string, error: unknown) => {
-          failure = error;
-        },
-      } as unknown as BridgeRpcContext);
+      await handleDeskRpc(
+        {
+          id: "review-test",
+          method,
+          params,
+          sendReply: (reply: { result: unknown }) => {
+            result = reply.result;
+            return true;
+          },
+          sendError: (_context: string, error: unknown) => {
+            failure = error;
+          },
+        } as unknown as Parameters<typeof handleDeskRpc>[0],
+        {
+          persistentMarks: marks,
+          worldDesk: registries.desk,
+        } as unknown as Parameters<typeof handleDeskRpc>[1],
+      );
       if (failure) throw failure;
       return result;
     },

@@ -29,6 +29,11 @@ export type TownSceneState = {
   summonedKeys: ReadonlySet<string>;
   askingKeys?: ReadonlySet<string>;
   /**
+   * Node IDs of World's open terminal and agent windows: a seated agent you
+   * have open lights its desk and room at night (townLighting.ts).
+   */
+  openKeys?: ReadonlySet<string>;
+  /**
    * Working agents whose sessions have not moved (townQuietWork.ts): still
    * seated, typing stilled, an hourglass over their heads.
    */

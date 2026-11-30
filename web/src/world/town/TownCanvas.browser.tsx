@@ -41,6 +41,7 @@ import {
   type WorldPanelEntry,
 } from "../windows/WorldPanel";
 import { TOWN_SHAPES, townShapeFor } from "./townLayout";
+import { setTownDaylightMode, townDaylightMode } from "./townDaylight";
 import "../../components/TerminalView.css";
 import "../../components/MobileControls.css";
 import { requestTrace } from "../devtools/trace";
@@ -1253,6 +1254,12 @@ async function run() {
   const inspected: [string, string][] = [];
   /** Windows opened without focusing their pane (the docked Town master). */
   const unfocusedOpens: string[] = [];
+  /**
+   * While set, opened windows stay open as World's open windows, as the
+   * shell keeps them, until `setWindows` closes them (night lights, #1521).
+   */
+  let keepWindows = false;
+  let setWindows: (windows: { nodeId: string }[]) => void = () => {};
   function Harness() {
     const [launch, setLaunch] = useState<LaunchTarget | null>(null);
     useEffect(() => {
@@ -1271,9 +1278,19 @@ async function run() {
           )!.id
         : null,
     );
+    const [windows, setOpenWindows] = useState<{ nodeId: string }[]>([]);
     useEffect(() => {
       setWorld = set;
+      setWindows = setOpenWindows;
     }, []);
+    const keep = (nodeId: string) => {
+      if (keepWindows)
+        setOpenWindows((open) =>
+          open.some((entry) => entry.nodeId === nodeId)
+            ? open
+            : [...open, { nodeId }],
+        );
+    };
     return (
       <>
         {/* The shared Needs you counter, as the top bar shows it; kept out
@@ -1290,10 +1307,12 @@ async function run() {
           }}
           onOpenTerminal={async (id) => {
             opened.push(id);
+            keep(id);
           }}
-          floatingTerminals={[]}
+          floatingTerminals={windows}
           onOpenInspectorView={(id, view, focus = true) => {
             inspected.push([id, view]);
+            keep(id);
             if (!focus) unfocusedOpens.push(id);
           }}
         />
@@ -3123,6 +3142,157 @@ async function run() {
       deskReviews.length === reviewsBefore,
       "Terminal mode marked the finished agent reviewed",
     );
+
+    // At night, opening an idle agent lights its dark room at once, before
+    // it walks in, and closing its window puts the light out again (#1521).
+    {
+      const daylight = townDaylightMode();
+      setTownDaylightMode("night");
+      const roomLight = (key: string) =>
+        window.__HERDR_TOWN_RENDERER__!.roomLights[key] ?? 0;
+      await waitFor(
+        () =>
+          Object.values(window.__HERDR_TOWN_RENDERER__!.roomLights).some(
+            (light) => light > 0.3,
+          ),
+        "night did not light the rooms with work",
+      );
+      const rooms = [
+        ...host.querySelectorAll<HTMLElement>(
+          '.world-semantic-target[data-kind="room"]',
+        ),
+      ];
+      const desks = [
+        ...host.querySelectorAll<HTMLButtonElement>(
+          '.world-semantic-target[data-kind="desk"]',
+        ),
+      ];
+      const agents = [
+        ...host.querySelectorAll<HTMLButtonElement>(
+          '.world-semantic-target[data-kind="agent"]',
+        ),
+      ];
+      const idle = agents.flatMap((target) => {
+        const label = target.getAttribute("aria-label") ?? "";
+        const key = target.dataset.targetKey ?? "";
+        if (
+          !label.includes(", idle, desk ") ||
+          window.__HERDR_TOWN_RENDERER__!.summoned.includes(key)
+        )
+          return [];
+        const [, , deskName, roomName, hostName] = label.split(", ");
+        const roomKey = rooms.find(
+          (room) =>
+            room.getAttribute("aria-label") === `Room ${roomName}, ${hostName}`,
+        )?.dataset.targetKey;
+        const desk = desks.find((target) =>
+          target
+            .getAttribute("aria-label")
+            ?.toLowerCase()
+            .includes(`${deskName}, ${roomName}, ${hostName},`.toLowerCase()),
+        );
+        return roomKey && desk ? [{ key, roomKey }] : [];
+      })[0];
+      check(idle !== undefined, "no idle agent sits at a desk at night");
+      if (idle) {
+        // Quiet the room first: every agent in it goes idle, so only the
+        // opened agent can light it.
+        const [connectionId, , terminalId] = JSON.parse(idle.key) as string[];
+        const workspace = base.connections
+          .find((connection) => connection.connectionId === connectionId)
+          ?.snapshot?.panes.find(
+            (pane) => pane.terminal_id === terminalId,
+          )?.workspace_id;
+        const quietScene = base.connections.map((connection) => ({
+          ...connection,
+          snapshot: connection.snapshot && {
+            ...connection.snapshot,
+            panes: connection.snapshot.panes.map((pane) =>
+              connection.connectionId === connectionId &&
+              pane.workspace_id === workspace &&
+              pane.agent
+                ? { ...pane, agent_status: "idle" }
+                : pane,
+            ),
+          },
+        }));
+        setWorld(worldFor(quietScene));
+        await waitFor(
+          () => roomLight(idle.roomKey) === 0,
+          "a room of idle agents stayed lit at night",
+        );
+        const target = host.querySelector<HTMLButtonElement>(
+          `.world-semantic-target[data-kind="agent"][data-target-key="${CSS.escape(idle.key)}"]`,
+        );
+        check(target !== null, "the idle agent's target went away");
+        keepWindows = true;
+        opened.length = 0;
+        target?.click();
+        await waitFor(
+          () => opened.length === 1,
+          "tapping an idle agent did not open its terminal",
+        );
+        check(
+          opened[0] === idle.key,
+          `tapping idle agent ${idle.key} opened ${opened[0]}`,
+        );
+        const town = () => window.__HERDR_TOWN_RENDERER__!;
+        await waitFor(
+          () => roomLight(idle.roomKey) > 0,
+          "the opened idle agent's room stayed dark at night",
+        );
+        // Lit as the window opens, not when the agent reaches its desk.
+        check(
+          town().reducedMotion || !town().seated.includes(idle.key),
+          "the opened agent's room lit only once it sat down",
+        );
+        await waitFor(
+          () => window.__HERDR_TOWN_RENDERER__!.summoned.includes(idle.key),
+          "the opened idle agent did not walk to its desk",
+        );
+        await waitFor(
+          () => window.__HERDR_TOWN_RENDERER__!.seated.includes(idle.key),
+          "the opened idle agent did not sit at its desk",
+        );
+        check(
+          roomLight(idle.roomKey) > 0,
+          "the opened idle agent's room went dark as it sat down",
+        );
+        // Closed, the idle agent sits on in the dark.
+        setWindows([]);
+        await waitFor(
+          () => roomLight(idle.roomKey) === 0,
+          "the room stayed lit after its idle agent's window closed",
+        );
+        // Opened by another route (the command bar, Board, Desk or the
+        // Inspector), without a click in Town: lit too, and dark once closed.
+        setWindows([{ nodeId: idle.key }]);
+        await waitFor(
+          () => roomLight(idle.roomKey) > 0,
+          "a window opened outside Town left its agent's room dark",
+        );
+        setWindows([]);
+        await waitFor(
+          () => roomLight(idle.roomKey) === 0,
+          "the room stayed lit after that window closed",
+        );
+        setWorld(worldFor(base.connections));
+        await waitFor(
+          () =>
+            Boolean(
+              host.querySelector(
+                '.world-semantic-targets-overlay[aria-busy="false"]',
+              ),
+            ),
+          "Town did not settle after restoring the scene",
+        );
+      }
+      keepWindows = false;
+      setWindows([]);
+      setTownDaylightMode(daylight);
+      opened.length = 0;
+      await advance();
+    }
     writeOfficePreferences(worldLocalStorage, {
       ...readOfficePreferences(worldLocalStorage),
       townOpens: "chat",

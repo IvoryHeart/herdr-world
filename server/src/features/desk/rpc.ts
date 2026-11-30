@@ -1,36 +1,37 @@
 import { validDeskIdentity } from "../../../../shared/deskState";
 import { deskSessionFingerprint } from "../../world/desk-observation";
-import type { BridgeRpcContext, RpcServices } from "../../rpc/context";
-import type { FeatureKernel } from "../contract";
+import type { RpcServices } from "../../rpc/context";
+import type { FeatureKernel, FeatureRpcHandler } from "../contract";
 
-type Context = Omit<BridgeRpcContext, "services"> & {
-  services: Pick<
-    RpcServices,
-    "worldDesk" | "publishDeskChanged" | "deskWatches" | "persistentMarks"
-  > & {
-    connectionManager: ReturnType<FeatureKernel["connections"]>;
-  };
+type Services = Pick<
+  RpcServices,
+  "worldDesk" | "publishDeskChanged" | "deskWatches" | "persistentMarks"
+> & {
+  connectionManager: ReturnType<FeatureKernel["connections"]>;
 };
 
 /** Service-owned metadata only; this never sends input to an agent. */
-export async function handleDeskRpc(rpc: Context): Promise<void> {
+export async function handleDeskRpc(
+  rpc: Parameters<FeatureRpcHandler>[0],
+  services: Services,
+): Promise<void> {
   const { id, method, params, sendReply, sendError } = rpc;
   if (method === "world.desk.observe") {
     try {
-      rpc.services.deskWatches.declare(rpc.ws, params);
+      services.deskWatches.declare(rpc.ws, params);
       sendReply({ id, result: { ok: true } }, method);
     } catch (error) {
       sendError("world-desk-observe-error", error);
     }
     return;
   }
-  const { worldDesk, publishDeskChanged, connectionManager } = rpc.services;
+  const { worldDesk, publishDeskChanged, connectionManager } = services;
   const revision = worldDesk.list().revision;
   try {
-    if (method === "world.desk.get" && rpc.services.persistentMarks)
-      await rpc.services.persistentMarks.expire();
-    else if (!rpc.services.persistentMarks) worldDesk.expire(Date.now());
-    rpc.services.persistentMarks?.assertDeskAvailable();
+    if (method === "world.desk.get" && services.persistentMarks)
+      await services.persistentMarks.expire();
+    else if (!services.persistentMarks) worldDesk.expire(Date.now());
+    services.persistentMarks?.assertDeskAvailable();
     if (method !== "world.desk.get") {
       if (method !== "world.desk.review" && method !== "world.desk.open")
         throw new Error("unknown Desk operation");
@@ -41,31 +42,23 @@ export async function handleDeskRpc(rpc: Context): Promise<void> {
         reviewed?: unknown;
         stop_id?: unknown;
       };
-      if (rpc.services.persistentMarks) {
-        await rpc.services.persistentMarks.mutate(
-          identity,
-          (draft, pane, now) => {
+      if (services.persistentMarks) {
+        await services.persistentMarks.mutate(identity, (draft, pane, now) => {
+          if (
+            !pane.agent ||
+            deskSessionFingerprint(pane.agent_session) !==
+              identity.agent_session_fingerprint
+          )
+            throw new Error("Desk agent session changed");
+          if (method === "world.desk.review") {
             if (
-              !pane.agent ||
-              deskSessionFingerprint(pane.agent_session) !==
-                identity.agent_session_fingerprint
+              typeof mutation.reviewed !== "boolean" ||
+              typeof mutation.stop_id !== "string"
             )
-              throw new Error("Desk agent session changed");
-            if (method === "world.desk.review") {
-              if (
-                typeof mutation.reviewed !== "boolean" ||
-                typeof mutation.stop_id !== "string"
-              )
-                throw new Error("invalid Desk review mark");
-              draft.desk.mark(
-                identity,
-                mutation.stop_id,
-                mutation.reviewed,
-                now,
-              );
-            } else draft.desk.open(identity, now);
-          },
-        );
+              throw new Error("invalid Desk review mark");
+            draft.desk.mark(identity, mutation.stop_id, mutation.reviewed, now);
+          } else draft.desk.open(identity, now);
+        });
         sendReply({ id, result: worldDesk.list() }, "world-desk");
         return;
       }
@@ -113,7 +106,7 @@ export async function handleDeskRpc(rpc: Context): Promise<void> {
     sendError("world-desk-error", error);
   } finally {
     const next = worldDesk.list().revision;
-    if (!rpc.services.persistentMarks && next !== revision)
+    if (!services.persistentMarks && next !== revision)
       publishDeskChanged(next);
   }
 }

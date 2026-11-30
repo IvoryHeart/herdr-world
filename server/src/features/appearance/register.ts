@@ -27,7 +27,7 @@ export const feature = defineFeature({
       rpc: Object.fromEntries(
         appearanceVerbs.map(({ name }) => [
           name,
-          (rpc) => handleAppearanceRpc({ ...rpc, services }),
+          (rpc) => handleAppearanceRpc(rpc, services),
         ]),
       ),
       // Lazy services have no background resources; writes drain with the root.
