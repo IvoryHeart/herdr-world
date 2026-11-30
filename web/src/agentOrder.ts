@@ -107,7 +107,7 @@ export function parseAgentListPreferences(
  * A status word's place in World's one status order (shared/agentStatus.ts),
  * mapped by World's one rule.
  */
-export function agentAttentionPriority(status: string): number {
+function agentAttentionPriority(status: string): number {
   return STATUS_ORDER.indexOf(agentStatus(status));
 }
 

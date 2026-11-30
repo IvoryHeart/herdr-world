@@ -4,7 +4,6 @@ import type { WorldHost } from "../../../shared/hosts";
 
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
 
-export type { WorldAgentStatus };
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
 export type WorldSnapshotPriority = {
