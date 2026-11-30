@@ -298,3 +298,77 @@ test("a plain terminal asking a question lights its desk and reception", () => {
   expect(townLightPlan(layout, model).waiting).toEqual([]);
   expect(townLightPlan(layout, model, asking).waiting).toHaveLength(1);
 });
+
+test("an agent you have open lights its desk and room at once", () => {
+  const { model, layout } = scene(office({ room: ["idle"], quiet: ["idle"] }));
+  const room = roomOf(model, layout, "room");
+  const quiet = roomOf(model, layout, "quiet");
+  const deskKey = room.cells.find((cell) => cell.deskKey)!.deskKey!;
+  const device = model.desks.get(deskKey)!.paneDevices[0]!;
+  const open = new Set([device.nodeId]);
+  const lit = (
+    presence: ReturnType<typeof townPresence>,
+    windows: Set<string>,
+  ) => {
+    const plan = townLightPlan(layout, model, new Set(), presence, windows);
+    return {
+      room: plan.areas.some((area) => inside(room, area)),
+      quiet: plan.areas.some((area) => inside(quiet, area)),
+      desk: townDeskLight(model, deskKey, new Set(), presence, windows),
+      warm: plan.points.some(
+        (point) =>
+          point.color === TOWN_STATE_LIGHT.open &&
+          point.x >= room.x * T &&
+          point.x <= (room.x + room.w) * T &&
+          point.y >= room.y * T &&
+          point.y <= (room.y + room.h) * T,
+      ),
+    };
+  };
+  const opened = {
+    room: true,
+    quiet: false,
+    desk: "open" as const,
+    warm: true,
+  };
+  const dark = { room: false, quiet: false, desk: null, warm: false };
+  // The moment you open it, before it arrives (nobody seated yet): its room
+  // lights and its desk throws a warm light. The other room stays dark.
+  const before = townPresence([]);
+  expect(lit(before, new Set())).toEqual(dark);
+  expect(lit(before, open)).toEqual(opened);
+  // It walks in and sits: still lit.
+  const summoned = new TownActors();
+  summoned.sync(
+    townActorWorld(layout, model),
+    true,
+    new Set([device.agentKey!]),
+    new Set(),
+  );
+  const seated = townPresence(summoned.actors.values());
+  expect(seated.seated.has(device.agentKey!)).toBe(true);
+  expect(lit(seated, open)).toEqual(opened);
+  // Its window closed and it is still idle: dark again.
+  expect(lit(seated, new Set())).toEqual(dark);
+  // Opened where it stays at the bar (as from the command bar): lit too.
+  const atBar = townPresence(arrived(layout, model).actors.values());
+  expect(atBar.seated.has(device.agentKey!)).toBe(false);
+  expect(lit(atBar, open)).toEqual(opened);
+  expect(lit(atBar, new Set())).toEqual(dark);
+});
+
+test("an open window leaves a working agent's light as it was", () => {
+  const { model, layout } = scene(office({ room: ["working"] }));
+  const room = roomOf(model, layout, "room");
+  const deskKey = room.cells.find((cell) => cell.deskKey)!.deskKey!;
+  const device = model.desks.get(deskKey)!.paneDevices[0]!;
+  const presence = townPresence(arrived(layout, model).actors.values());
+  const open = new Set([device.nodeId]);
+  const closed = townLightPlan(layout, model, new Set(), presence);
+  const opened = townLightPlan(layout, model, new Set(), presence, open);
+  expect(opened).toEqual(closed);
+  expect(opened.areas.some((area) => inside(room, area))).toBe(true);
+  expect(townDeskLight(model, deskKey, new Set(), presence, open)).toBe(
+    "working",
+  );
+});
