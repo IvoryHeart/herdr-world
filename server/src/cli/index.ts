@@ -31,6 +31,8 @@ import { urlCommand } from "./url";
 import { worldCommands } from "./world";
 import { WORLD_SKILL } from "./world-skill";
 import { createShipyardCommand } from "./shipyard";
+import { featureCli, insertCliEntries } from "../features/cli-catalog";
+import type { FeatureCli } from "../features/cli-contract";
 
 // The existing command families keep their own parsers, help and exit codes;
 // the router only adds dispatch, discovery and completion metadata.
@@ -87,8 +89,12 @@ const stampCommand: CliCommand = {
   },
 };
 
-export function cliCommands(): CliCommand[] {
-  const commands: CliCommand[] = [
+export function cliCommands(
+  features: readonly FeatureCli[] = featureCli,
+): CliCommand[] {
+  if (features.some((entry) => entry.command.name === "help"))
+    throw new Error("Duplicate CLI entry: help");
+  let commands: CliCommand[] = [
     serviceCommand,
     herdrCommand,
     integrationCommand,
@@ -106,6 +112,14 @@ export function cliCommands(): CliCommand[] {
     ...worldCommands(),
   ];
   commands.push(createCompletionCommand(() => commands));
+  commands = insertCliEntries(
+    commands,
+    features.map((entry) => ({
+      before: entry.before ?? "completion",
+      values: [entry.command],
+    })),
+    (entry) => entry.name,
+  );
   return commands;
 }
 

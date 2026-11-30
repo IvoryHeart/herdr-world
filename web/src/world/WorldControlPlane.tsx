@@ -49,7 +49,7 @@ import { TownMasterGreetingHost } from "./TownMasterGreetingHost";
 import { launchedWorldLeaf } from "./worldTerminalPresentation";
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import WorldIntentProfile from "./WorldIntentProfile";
-import { WorldConnectionRequired } from "./WorldStatus";
+import { WorldConnectionRequired } from "../features/setup/WorldStatus";
 import { WindowFrame } from "./windows/WindowFrame";
 import {
   WorldPanelWindow,

@@ -13,8 +13,18 @@ export type TerminalFileLinkMenuState = {
   x: number;
   y: number;
   path: string;
+  line?: number;
   workspaceId: string;
 };
+
+export function terminalFileMenuState(
+  path: string,
+  workspaceId: string,
+  event: Pick<MouseEvent, "clientX" | "clientY">,
+  line?: number,
+): TerminalFileLinkMenuState {
+  return { path, workspaceId, line, x: event.clientX, y: event.clientY };
+}
 
 export function TerminalFileLinkMenu({
   state,
@@ -25,7 +35,7 @@ export function TerminalFileLinkMenu({
 }: {
   state: TerminalFileLinkMenuState;
   client: ConnectionClient;
-  onPreview: (path: string) => void;
+  onPreview: (path: string, line?: number) => void;
   onWorkspace: (path: string) => void;
   onClose: () => void;
 }) {
@@ -72,7 +82,7 @@ export function TerminalFileLinkMenu({
             {
               key: "preview",
               label: directory ? "Preview directory" : "Preview file",
-              action: () => onPreview(state.path),
+              action: () => onPreview(state.path, state.line),
             },
             ...(directory && !alreadyOpen
               ? [

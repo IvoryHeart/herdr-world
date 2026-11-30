@@ -155,7 +155,8 @@ export async function legacyOutcomes(factory = createWorldCli) {
             };
           },
           acknowledgeAnswer: async () => ({ acknowledged: true }),
-          usage: async () => ({ version: 1 }),
+          features: <T>() =>
+            ({ analytics: { get: async () => ({ version: 1 }) } }) as T,
         });
         const locate = () => [
           { pid: 200, ppid: 100, pgrp: 100 },

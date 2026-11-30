@@ -102,7 +102,7 @@ export const webBrowserSuites = [
   "server/src/world/core-shared-state.browser.test.ts",
   "web/src/uiScale.test.ts",
   "web/src/filePreviewNavigation.test.ts",
-  "web/src/sourceFileInspector.test.ts",
+  "server/src/herdr-core/source-links.browser.test.ts",
   "web/src/promptAnswers.test.ts",
   "web/src/chatMenus.test.ts",
   "web/src/mobileTerminal.test.ts",

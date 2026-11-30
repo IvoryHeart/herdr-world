@@ -61,7 +61,7 @@ test("generated web index runs in every browser build path", async () => {
       page = await connectCapture(child.devtoolsPort);
       await waitForPage(
         page.command,
-        "document.body?.textContent.includes('span:web-feature')",
+        "document.body?.textContent.includes('span:web-feature') && document.body.dataset.townSlot === 'passed'",
         label,
         45000,
       );
@@ -75,7 +75,8 @@ test("generated web index runs in every browser build path", async () => {
           45000,
         )
       ).result.value;
-      expect(html).toContain("<body>span:web-feature");
+      expect(html).toContain('data-town-slot="passed"');
+      expect(html).toContain("span:web-feature");
       console.info(`PASS ${label}: span:web-feature`);
     } finally {
       page?.close();

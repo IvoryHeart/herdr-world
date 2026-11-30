@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import {
   createWebPushService,
   taskPushPayload,
