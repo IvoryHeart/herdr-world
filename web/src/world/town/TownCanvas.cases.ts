@@ -8,18 +8,34 @@ export type TownCanvasCase = [
 // Synthetic viewports partitioned into independent journeys, retaining
 // every interaction and the reception filter cases (#501).
 export const townCanvasCases = {
+  // Each independent acceptance boundary owns a file and its original viewport.
   baseline: [
-    [1440, 900, "typical", 0],
-    [390, 900, "typical", 0],
-    // Keep the complete bus trip out of the general interaction deadline.
-    [1440, 900, "bus", 0],
-    [390, 900, "bus", 0],
     [390, 844, "recovery", 0],
     [1440, 900, "recovery", 0],
-    [1440, 900, "max", 0],
+  ],
+  bus: [
+    [1440, 900, "bus", 0],
+    [390, 900, "bus", 0],
+  ],
+  reception: [
     [390, 844, "reception", 0],
     [1440, 900, "reception", 0],
   ],
+  "desktop-summary": [[1440, 900, "typical-summary", 0]],
+  "desktop-peeks": [[1440, 900, "typical-peeks", 0]],
+  "desktop-activation": [[1440, 900, "typical-activation", 0]],
+  "desktop-moves": [[1440, 900, "typical-moves", 0]],
+  "desktop-reflow": [[1440, 900, "typical-reflow", 0]],
+  "phone-summary": [[390, 900, "typical-summary", 0]],
+  "phone-peeks": [[390, 900, "typical-peeks", 0]],
+  "phone-activation": [[390, 900, "typical-activation", 0]],
+  "phone-moves": [[390, 900, "typical-moves", 0]],
+  "phone-reflow": [[390, 900, "typical-reflow", 0]],
+  "max-summary": [[1440, 900, "max-summary", 0]],
+  "max-peeks": [[1440, 900, "max-peeks", 0]],
+  "max-activation": [[1440, 900, "max-activation", 0]],
+  "max-moves": [[1440, 900, "max-moves", 0]],
+  "max-reflow": [[1440, 900, "max-reflow", 0]],
   extended: (
     [
       [390, 844],
@@ -60,3 +76,23 @@ export const townCanvasCases = {
     [390, 844, "places", 0],
   ],
 } satisfies Record<string, TownCanvasCase[]>;
+
+/** Split only the long interaction journeys; other scale names stay intact. */
+export function townCanvasPhase(token: string) {
+  const split = /^(extended|typical|max)-(.+)$/.exec(token);
+  const scale = split?.[1] ?? token;
+  const phase = split?.[2] ?? "all";
+  if (
+    ![
+      "all",
+      "controls",
+      "summary",
+      "peeks",
+      "activation",
+      "moves",
+      "reflow",
+    ].includes(phase)
+  )
+    throw new Error("Unknown Town case phase");
+  return { scale, phase };
+}

@@ -2,8 +2,12 @@ import { expect, test } from "bun:test";
 import { balanceShards } from "./testing/balance-shards";
 import { worldBrowserSuites } from "./world-browser-suites";
 import models from "./verification-timings.json";
+import townTimings from "./world-browser-timings.json";
 import { verificationModels } from "../quint/models";
-import { townCanvasCases } from "../web/src/world/town/TownCanvas.cases";
+import {
+  townCanvasCases,
+  townCanvasPhase,
+} from "../web/src/world/town/TownCanvas.cases";
 
 test("longest-first assignment partitions cases deterministically by measured work", () => {
   expect(
@@ -37,11 +41,26 @@ test("every maintained model has a measured weight and each Town group is regist
 test("Town partitions retain the original cases plus reception, core desk and bus proofs", () => {
   const cases = Object.values(townCanvasCases).flat();
   const original = [
-    [1440, 900, "typical", 0],
-    [390, 900, "typical", 0],
+    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
+      1440,
+      900,
+      `typical-${phase}`,
+      0,
+    ]),
+    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
+      390,
+      900,
+      `typical-${phase}`,
+      0,
+    ]),
     [390, 844, "recovery", 0],
     [1440, 900, "recovery", 0],
-    [1440, 900, "max", 0],
+    ...["summary", "peeks", "activation", "moves", "reflow"].map((phase) => [
+      1440,
+      900,
+      `max-${phase}`,
+      0,
+    ]),
     [390, 844, "extended-controls", 0],
     [390, 844, "extended-moves", 0],
     [390, 844, "extended-reflow", 0],
@@ -83,4 +102,34 @@ test("Town partitions retain the original cases plus reception, core desk and bu
   expect(cases.map((item) => JSON.stringify(item)).sort()).toEqual(
     original.map((item) => JSON.stringify(item)).sort(),
   );
+});
+
+test("Town phase selection preserves topology and rejects missing interaction groups", () => {
+  for (const scale of ["typical", "max", "extended"])
+    for (const phase of [
+      "summary",
+      "peeks",
+      "activation",
+      "controls",
+      "moves",
+      "reflow",
+    ])
+      expect(townCanvasPhase(`${scale}-${phase}`)).toEqual({ scale, phase });
+  for (const scale of ["fold-protected", "bus", "reception", "typical", "max"])
+    expect(townCanvasPhase(scale)).toEqual({ scale, phase: "all" });
+  for (const token of ["typical-typo", "max-typo", "extended-typo"])
+    expect(() => townCanvasPhase(token)).toThrow("Unknown Town case phase");
+});
+
+test("Town timing rows follow every registered split without stale whole journeys", () => {
+  const timings = townTimings.cases as Record<string, Record<string, number>>;
+  for (const [group, cases] of Object.entries(townCanvasCases)) {
+    const suffix = group === "baseline" ? "" : `.${group}`;
+    const file = `web/src/world/town/TownCanvas${suffix}.test.ts`;
+    const names = cases.map(
+      ([width, height, scale, delay]) =>
+        `the Office town renders, queues blocked agents and zooms into rooms at ${width}px by ${height}px (${scale}, ${delay}ms zoom frames)`,
+    );
+    expect(Object.keys(timings[file] ?? {}).sort(), file).toEqual(names.sort());
+  }
 });

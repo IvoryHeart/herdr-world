@@ -1,4 +1,5 @@
 import { withTestClock } from "../testing/testClock";
+import { townCanvasPhase } from "./TownCanvas.cases";
 import { clock } from "../testing/installTestClock";
 import { installTownMasterFixture } from "../testing/townMasterFixture";
 import { checkSlowTownFlight } from "./townSlowFlight.browser";
@@ -82,12 +83,7 @@ import { WorldBin } from "../bin/WorldBin";
 const params = new URL(location.href).searchParams;
 const mode = params.get("mode") ?? "test";
 const scaleToken = params.get("scale") ?? "typical";
-const phase = scaleToken.startsWith("extended-")
-  ? scaleToken.slice("extended-".length)
-  : "all";
-const scale = phase === "all" ? scaleToken : "extended";
-if (!["all", "controls", "moves", "reflow"].includes(phase))
-  throw new Error("Unknown Town case phase");
+const { scale, phase } = townCanvasPhase(scaleToken);
 if (scale === "places") {
   // Synthetic residents and memory, so Apartments and the Library open.
   setApartmentsClient(fixtureApartmentsClient(Date.now()));
@@ -1658,7 +1654,11 @@ async function run() {
     await advance();
     return;
   }
-  if (scale === "typical" && mode === "test") {
+  if (
+    scale === "typical" &&
+    mode === "test" &&
+    (phase === "all" || phase === "summary")
+  ) {
     await checkTownCenter(host, check, waitFor);
   }
   if (scale === "places" && mode === "test") {
@@ -2402,11 +2402,12 @@ async function run() {
     return false;
   }
   if (
-    (phase === "moves" || phase === "reflow") &&
+    ["peeks", "activation", "moves", "reflow"].includes(phase) &&
     (await prepareExpandedFixture())
   )
     return;
-  if (phase === "all" || phase === "controls") {
+  const controls = phase === "all" || phase === "controls";
+  if (controls || phase === "summary") {
     {
       const chip = host.querySelector<HTMLButtonElement>(".town-board-chip")!;
       const board = host.querySelector<HTMLElement>(".town-board")!;
@@ -2797,7 +2798,8 @@ async function run() {
         blockedCount + sharedAsksStore().get().length,
       `Needs you should count ${blockedCount} waiting agents and the open questions`,
     );
-
+  }
+  if (controls || phase === "peeks") {
     // Tapping an agent opens its one window, World's Inspector, on Chat; no
     // peek card opens. The card is only a preview on hover.
     const entry = host.querySelector<HTMLButtonElement>(
@@ -3042,14 +3044,38 @@ async function run() {
       host.querySelector<HTMLButtonElement>(".town-peek-close")!.click();
       await advance();
     }
-
+  }
+  if (controls || phase === "activation") {
+    if (phase === "activation") {
+      // The preceding Summary journey consumed this ask before activation.
+      // Recreate that fixture state through its existing action, so an idle
+      // agent's summon is not invalidated by its outstanding question.
+      await sharedAsksStore().answer("q-synthetic-1", "Ship");
+      await waitFor(
+        () =>
+          sharedAsksStore().get().length === 0 &&
+          !host.querySelector(".town-reception-question"),
+        "activation fixture did not settle its preceding Summary answer",
+      );
+    }
+    // These independent cases start without the earlier peek's summons.
+    // A desk opens its runtime-focused pane; choose a waiting agent there,
+    // rather than relying on a secondary pane already summoned by a peek.
+    const focusedAgent = (target: HTMLElement) => {
+      const terminalId = JSON.parse(target.dataset.targetKey!)[2];
+      return base.agentPanes.some(
+        (pane) => pane.terminal_id === terminalId && pane.focused,
+      );
+    };
     // Tapping the desk of an agent waiting at reception opens its chat.
     const waitingAgent = [
       ...host.querySelectorAll<HTMLButtonElement>(
         '.world-semantic-target[data-kind="agent"]',
       ),
-    ].find((target) =>
-      target.getAttribute("aria-label")?.includes(", needs you, desk "),
+    ].find(
+      (target) =>
+        target.getAttribute("aria-label")?.includes(", needs you, desk ") &&
+        focusedAgent(target),
     );
     check(waitingAgent !== undefined, "no waiting agent has a target");
     const [, , deskName, roomName, hostName] = waitingAgent!
@@ -3077,12 +3103,17 @@ async function run() {
       host.querySelector(".town-peek") === null,
       "tapping a desk should open the window, not a card",
     );
+    const waitingKey = waitingAgent?.dataset.targetKey ?? "";
+    check(
+      inspected[0]?.[0] === waitingKey,
+      "the desk opened a different agent than its focused waiting pane",
+    );
     inspected.length = 0;
 
-    const waitingKey = waitingAgent?.dataset.targetKey ?? "";
     await waitFor(
       () => window.__HERDR_TOWN_RENDERER__!.summoned.includes(waitingKey),
-      "the tapped agent did not walk to its desk",
+      () =>
+        `the tapped agent did not walk to its desk (expected ${waitingKey}; opened ${JSON.stringify(inspected)}; summoned ${JSON.stringify(window.__HERDR_TOWN_RENDERER__!.summoned)})`,
     );
 
     // With Town opens set to Terminal, tapping a finished agent's table opens
@@ -3100,6 +3131,7 @@ async function run() {
     ].find(
       (target) =>
         target.getAttribute("aria-label")?.includes(", done, desk ") &&
+        focusedAgent(target) &&
         !window.__HERDR_TOWN_RENDERER__!.summoned.includes(
           target.dataset.targetKey ?? "",
         ),
@@ -3216,9 +3248,14 @@ async function run() {
             ),
           },
         }));
+        const quietSyncs = { ...window.__HERDR_TOWN_RENDERER__!.hostSyncs };
         setWorld(worldFor(quietScene));
         await waitFor(
-          () => roomLight(idle.roomKey) === 0,
+          () =>
+            roomLight(idle.roomKey) === 0 &&
+            Object.entries(window.__HERDR_TOWN_RENDERER__!.hostSyncs).some(
+              ([key, count]) => count > (quietSyncs[key] ?? 0),
+            ),
           "a room of idle agents stayed lit at night",
         );
         const target = host.querySelector<HTMLButtonElement>(
@@ -3248,7 +3285,8 @@ async function run() {
         );
         await waitFor(
           () => window.__HERDR_TOWN_RENDERER__!.summoned.includes(idle.key),
-          "the opened idle agent did not walk to its desk",
+          () =>
+            `the opened idle agent did not walk to its desk (expected ${idle.key}; opened ${JSON.stringify(opened)}; summoned ${JSON.stringify(window.__HERDR_TOWN_RENDERER__!.summoned)})`,
         );
         await waitFor(
           () => window.__HERDR_TOWN_RENDERER__!.seated.includes(idle.key),

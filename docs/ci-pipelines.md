@@ -631,7 +631,15 @@ measurements, so stale or missing committed observations cannot hide a newly
 slow test. File suite times include
 setup. Disjoint browser batches sum across shards; retries use the slower sample
 for that invocation and stability passes use the slower complete pass. Existing
-120-second parent-owned file deadlines remain independent and unchanged. The
+120-second parent-owned file deadlines remain independent and unchanged. Town
+interaction journeys keep their original desktop, phone and maximum topologies
+in independent summary, peek, activation, move and reflow files; bus, reception
+and recovery remain separate. Every group retains its assertions and fixture
+deadlines. Planner rows in `scripts/world-browser-timings.json` follow the split;
+new phase weights are explicitly marked as estimates until CI refreshes them.
+Audit JUnit suite wall times for the hard deadline: summing concurrent
+case durations overstates one invocation, while summing disjoint invocations
+remains the intentionally stricter file-budget check. The
 performance lane and live/native suites retain their separate acceptance; they
 are not quietly added to ordinary PR timing measurements.
 

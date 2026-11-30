@@ -282,6 +282,25 @@
     "web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts": {
       "the Library keeps drafts, hosts and searches to their owner": 1.607957
     },
+    "web/src/world/town/TownCanvas.bus.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (bus, 0ms zoom frames)": 9.088732,
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (bus, 0ms zoom frames)": 7.175784
+    },
+    "web/src/world/town/TownCanvas.desktop-activation.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-activation, 0ms zoom frames)": 13
+    },
+    "web/src/world/town/TownCanvas.desktop-moves.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-moves, 0ms zoom frames)": 9.70362
+    },
+    "web/src/world/town/TownCanvas.desktop-peeks.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-peeks, 0ms zoom frames)": 9.70362
+    },
+    "web/src/world/town/TownCanvas.desktop-reflow.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-reflow, 0ms zoom frames)": 9.70362
+    },
+    "web/src/world/town/TownCanvas.desktop-summary.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-summary, 0ms zoom frames)": 9.70362
+    },
     "web/src/world/town/TownCanvas.extended.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-controls, 0ms zoom frames)": 21.548131,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-moves, 0ms zoom frames)": 26.702247,
@@ -301,6 +320,21 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (fold-protected, 0ms zoom frames)": 4.302816,
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (fold, 0ms zoom frames)": 6.957615
     },
+    "web/src/world/town/TownCanvas.max-activation.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-activation, 0ms zoom frames)": 14
+    },
+    "web/src/world/town/TownCanvas.max-moves.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-moves, 0ms zoom frames)": 9.882815
+    },
+    "web/src/world/town/TownCanvas.max-peeks.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-peeks, 0ms zoom frames)": 9.882815
+    },
+    "web/src/world/town/TownCanvas.max-reflow.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-reflow, 0ms zoom frames)": 9.882815
+    },
+    "web/src/world/town/TownCanvas.max-summary.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-summary, 0ms zoom frames)": 9.882815
+    },
     "web/src/world/town/TownCanvas.navigation.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (core, 0ms zoom frames)": 5.43493,
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (navigation, 0ms zoom frames)": 10.251162,
@@ -313,22 +347,34 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (protected, 0ms zoom frames)": 3.778793,
       "the Office town renders, queues blocked agents and zooms into rooms at 412px by 915px (core, 0ms zoom frames)": 5.001511
     },
+    "web/src/world/town/TownCanvas.phone-activation.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-activation, 0ms zoom frames)": 11
+    },
+    "web/src/world/town/TownCanvas.phone-moves.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-moves, 0ms zoom frames)": 6.447501
+    },
+    "web/src/world/town/TownCanvas.phone-peeks.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-peeks, 0ms zoom frames)": 6.447501
+    },
+    "web/src/world/town/TownCanvas.phone-reflow.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-reflow, 0ms zoom frames)": 6.447501
+    },
+    "web/src/world/town/TownCanvas.phone-summary.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-summary, 0ms zoom frames)": 6.447501
+    },
     "web/src/world/town/TownCanvas.portrait.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended, 300ms zoom frames)": 35.25135,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)": 37.914345,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)": 37.914345,
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)": 37.914345
     },
-    "web/src/world/town/TownCanvas.test.ts": {
-      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (bus, 0ms zoom frames)": 9.088732,
-      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max, 0ms zoom frames)": 34.414075,
+    "web/src/world/town/TownCanvas.reception.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (reception, 0ms zoom frames)": 11.994675,
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (reception, 0ms zoom frames)": 6.958629
+    },
+    "web/src/world/town/TownCanvas.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (recovery, 0ms zoom frames)": 6.632093,
-      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical, 0ms zoom frames)": 33.518102,
-      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (reception, 0ms zoom frames)": 6.958629,
-      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (recovery, 0ms zoom frames)": 4.349935,
-      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (bus, 0ms zoom frames)": 7.175784,
-      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical, 0ms zoom frames)": 17.237506
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (recovery, 0ms zoom frames)": 4.349935
     },
     "web/src/world/town/TownFrameBudget.browser.test.ts": {
       "Town frame budget (composer): display-rate pans, bounded zoom restyles and composer quiet": 27.339457,
@@ -386,17 +432,34 @@
     "groups/GroupsWindow": 19.857446,
     "memory/MemoryLibrary.browser": 9.270601,
     "memory/MemoryLibraryLifecycle.browser": 1.607957,
+    "town/TownCanvas": 10.982028,
+    "town/TownCanvas.bus": 16.264516,
+    "town/TownCanvas.desktop-activation": 13,
+    "town/TownCanvas.desktop-moves": 9.70362,
+    "town/TownCanvas.desktop-peeks": 9.70362,
+    "town/TownCanvas.desktop-reflow": 9.70362,
+    "town/TownCanvas.desktop-summary": 9.70362,
     "town/TownCanvas.extended": 204.988276,
     "town/TownCanvas.fold": 48.585447,
+    "town/TownCanvas.max-activation": 14,
+    "town/TownCanvas.max-moves": 9.882815,
+    "town/TownCanvas.max-peeks": 9.882815,
+    "town/TownCanvas.max-reflow": 9.882815,
+    "town/TownCanvas.max-summary": 9.882815,
     "town/TownCanvas.navigation": 65.258218,
+    "town/TownCanvas.phone-activation": 11,
+    "town/TownCanvas.phone-moves": 6.447501,
+    "town/TownCanvas.phone-peeks": 6.447501,
+    "town/TownCanvas.phone-reflow": 6.447501,
+    "town/TownCanvas.phone-summary": 6.447501,
     "town/TownCanvas.portrait": 148.994385,
-    "town/TownCanvas": 131.369531,
+    "town/TownCanvas.reception": 18.953304,
     "town/TownFrameBudget.browser": 89.609117,
     "useSpacesTabWindowArrangement.browser": 3.098049,
     "windows/WindowFrame": 12.87183,
     "windows/WorldPanel": 1.719482
   },
-  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3–8 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates.",
+  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates.",
   "estimatedCases": {
     "web/src/world/WorldTerminalHandoff.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)",
@@ -432,10 +495,20 @@
       "Town frame budget (desk-pan): display-rate pans, bounded zoom restyles and composer quiet",
       "Town frame budget (composer): display-rate pans, bounded zoom restyles and composer quiet"
     ],
-    "web/src/world/town/TownCanvas.portrait.test.ts": [
-      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)",
-      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)",
-      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)"
+    "web/src/world/town/TownCanvas.desktop-activation.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-activation, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.desktop-moves.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-moves, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.desktop-peeks.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-peeks, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.desktop-reflow.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-reflow, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.desktop-summary.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-summary, 0ms zoom frames)"
     ],
     "web/src/world/town/TownCanvas.extended.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (extended-controls, 0ms zoom frames)",
@@ -447,6 +520,41 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-controls, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-moves, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (extended-reflow, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.max-activation.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-activation, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.max-moves.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-moves, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.max-peeks.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-peeks, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.max-reflow.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-reflow, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.max-summary.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-summary, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.phone-activation.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-activation, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.phone-moves.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-moves, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.phone-peeks.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-peeks, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.phone-reflow.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-reflow, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.phone-summary.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 900px (typical-summary, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownCanvas.portrait.test.ts": [
+      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)",
+      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)",
+      "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)"
     ]
   }
 }
