@@ -162,10 +162,47 @@ export function parseCoreTopology(value: unknown): CoreTopologyDocument {
       }),
     };
   });
+  let migration: CoreTopologyDocument["app_migration"];
+  if (doc.app_migration !== undefined) {
+    const m = doc.app_migration as Record<string, unknown>;
+    if (!m || m.schema !== 2) fail("migration schema");
+    const strings = (v: unknown): string[] => {
+      if (
+        !Array.isArray(v) ||
+        v.length > 16384 ||
+        v.some((x) => typeof x !== "string" || !x || x.length > 256) ||
+        new Set(v).size !== v.length
+      )
+        fail("migration identities");
+      return [...(v as string[])];
+    };
+    const mapping = (v: unknown): Record<string, string> => {
+      if (
+        !v ||
+        typeof v !== "object" ||
+        Array.isArray(v) ||
+        Object.entries(v).some(
+          ([k, x]) =>
+            k.length > 256 || typeof x !== "string" || !x || x.length > 256,
+        )
+      )
+        fail("migration mapping");
+      return { ...(v as Record<string, string>) };
+    };
+    migration = {
+      schema: 2,
+      terminals: strings(m.terminals),
+      rooms: mapping(m.rooms),
+      tabs: mapping(m.tabs),
+      created_spaces: strings(m.created_spaces),
+      created_tabs: strings(m.created_tabs),
+    };
+  }
   const result = {
     core_id: doc.core_id as string,
     revision: doc.revision as number,
     rooms: parsed,
+    ...(migration ? { app_migration: migration } : {}),
   };
   if (JSON.stringify(result).length > CORE_TOPOLOGY_LIMITS.bytes)
     fail("too large");

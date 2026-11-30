@@ -235,12 +235,11 @@ async function compose(
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
   const appearance = () => features!.get(appearanceKey);
-
   const publishBoardChanged = revisionPublisher(
     "world_board_changed",
     "world-board",
   );
-  const { boardElements, bindBoardRecipients } = composeBoardData({
+  const { boardElements, bindBoardRecipients, remapLayout } = composeBoardData({
     board,
     publish: publishBoardChanged,
     sources: () => ({ connectionManager, coreControl: coreRpc }),
@@ -299,6 +298,7 @@ async function compose(
     },
     profiles: () => connectionProfiles,
     topology: storage.coreTopology,
+    remapLayout,
     // Its pages are always this service's sockets.
     sendToPage: (ws, line) =>
       safeSend(ws as ServerWebSocket<unknown>, line, "core-terminal"),

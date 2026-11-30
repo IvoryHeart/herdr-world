@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import type { CoreHost } from "../herdr-core/host";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
-import { CORE_MOVE_REFUSAL } from "../herdr-core/town-move";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { BoardStore, emptyBoardDocument } from "../world/board-store";
 import { createMoveSettle } from "../world/move-settle";
@@ -362,10 +361,18 @@ test("world.core.move is refused with why, sends nothing to core and keeps the d
     { services },
   );
   expect(moved.reply?.result).toMatchObject({
-    status: "refused",
-    message: CORE_MOVE_REFUSAL,
+    status: "moved",
   });
-  expect(w.fake.calls.slice(before)).toEqual([]);
-  expect(board.get().layout.colors).toEqual({ [key]: "teal" });
-  expect(Object.keys(board.get().layout.desk_pins)).toEqual([key]);
+  expect(w.fake.calls.slice(before).some((c) => c.method === "doc.set")).toBe(
+    true,
+  );
+  const after = await w.rows();
+  const nextTab = String(after.panes.find((p) => p.pane_id === "t1")!.tab_id);
+  const nextKey = tabCardKey(
+    "box",
+    nextTab,
+    new Set(after.workspaces.map((w) => String(w.workspace_id))),
+  );
+  expect(board.get().layout.colors).toEqual({ [nextKey]: "teal" });
+  expect(Object.keys(board.get().layout.desk_pins)).toEqual([nextKey]);
 });

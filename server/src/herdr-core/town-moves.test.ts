@@ -1,4 +1,4 @@
-import { CORE_MOVE_REFUSAL, moveCore } from "./town-move";
+import { moveCore } from "./town-move";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import type { RpcServices } from "../rpc/context";
 import type { ServerWebSocket } from "bun";
@@ -66,7 +66,7 @@ async function sharedLayout() {
   return core;
 }
 
-test("Town's core moves are refused with why until World can edit the shared layout", async () => {
+test("Town moves core agents and desks through the shared layout", async () => {
   const core = await sharedLayout();
   const rows = await core.rows();
   const lease = core.lease();
@@ -141,16 +141,19 @@ test("Town's core moves are refused with why until World can edit the shared lay
     ),
   ];
   for (const outcome of outcomes)
-    expect(outcome).toMatchObject({
-      status: "refused",
-      reason: "unsupported",
-      message: CORE_MOVE_REFUSAL,
-    });
+    expect(outcome).toMatchObject({ status: "moved" });
   expect(requests).toEqual([]);
-  // Nothing reached core: no relabel stands in for a shared placement.
-  expect(core.fake.calls.slice(before)).toEqual([]);
+  expect(
+    core.fake.calls.slice(before).some((c) => c.method === "doc.set"),
+  ).toBe(true);
   await core.synchronize();
-  expect(await core.rows()).toEqual(rows);
+  const after = await core.rows();
+  expect(after.panes.find((p) => p.pane_id === "t1")!.workspace_id).toBe(
+    "hc:space:source",
+  );
+  expect(after.panes.find((p) => p.pane_id === "t3")!.workspace_id).toBe(
+    "hc:space:source",
+  );
 });
 
 test("a core move on a replaced connection is stale", async () => {
@@ -158,10 +161,77 @@ test("a core move on a replaced connection is stale", async () => {
   const lease = core.lease();
   expect(await moveCore({ ...lease, isCurrent: () => false })).toMatchObject({
     status: "refused",
-    reason: "stale",
+    reason: "desk_changed",
   });
   expect(await moveCore(lease)).toMatchObject({
     status: "refused",
-    reason: "unsupported",
+    reason: "desk_changed",
   });
+});
+
+test("joining a folder desk with no shared layout converts both desks", async () => {
+  const core = await coreWorld();
+  worlds.push(core);
+  const first = core.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
+  const second = core.fake.create({
+    argv: ["claude"],
+    cwd: "/srv/example/docs",
+  });
+  await core.connect();
+  await core.synchronize();
+  const before = await core.rows();
+  const target = before.panes.find((p) => p.pane_id === second)!;
+  expect(before.panes.find((p) => p.pane_id === first)!.workspace_id).not.toBe(
+    target.workspace_id,
+  );
+  const outcome = await moveCore(core.lease(), {
+    kind: "pane",
+    pane_id: first,
+    tab_id: String(target.tab_id),
+    workspace_id: String(target.workspace_id),
+  });
+  expect(outcome).toMatchObject({ status: "moved" });
+  const space = (core.fake.document("herdr-app").value as any).spaces;
+  expect(space).toHaveLength(1);
+  expect(space[0].folder).toBe("/srv/example/docs");
+  expect(space[0].tabs).toHaveLength(1);
+  expect(JSON.stringify(space[0].tabs[0])).toContain(first);
+  expect(JSON.stringify(space[0].tabs[0])).toContain(second);
+  expect(core.fake.terminal(first)!.keep).toBe(true);
+  expect(core.fake.terminal(second)!.keep).toBe(true);
+  await core.synchronize();
+  const after = await core.rows();
+  const joined = after.panes.filter((p) =>
+    [first, second].includes(String(p.pane_id)),
+  );
+  expect(new Set(joined.map((p) => p.tab_id)).size).toBe(1);
+  expect(outcome).toMatchObject({ tab_id: joined[0]!.tab_id });
+});
+
+test("a desk moved into a folder room joins that room's desk", async () => {
+  const core = await coreWorld();
+  worlds.push(core);
+  const first = core.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
+  const second = core.fake.create({
+    argv: ["claude"],
+    cwd: "/srv/example/docs",
+  });
+  await core.connect();
+  await core.synchronize();
+  const before = await core.rows();
+  const source = before.panes.find((p) => p.pane_id === first)!;
+  const target = before.panes.find((p) => p.pane_id === second)!;
+  const outcome = await moveCore(core.lease(), {
+    kind: "desk",
+    tab_id: String(source.tab_id),
+    workspace_id: String(target.workspace_id),
+  });
+  expect(outcome).toMatchObject({ status: "moved" });
+  await core.synchronize();
+  const after = await core.rows();
+  const moved = after.panes.find((p) => p.pane_id === first)!;
+  const resident = after.panes.find((p) => p.pane_id === second)!;
+  expect(moved.workspace_id).toBe(resident.workspace_id);
+  expect(moved.tab_id).not.toBe(resident.tab_id);
+  expect(core.fake.terminal(second)!.keep).toBe(true);
 });

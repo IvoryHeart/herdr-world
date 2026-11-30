@@ -16,6 +16,7 @@ import {
   type CoreTerminalRecord,
   CoreClient,
   CoreIncompatibleError,
+  CoreRpcError,
   type CoreRunRequest,
   type CoreServerStatus,
   CoreUnavailableError,
@@ -155,7 +156,18 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   readonly appLayout: {
     readonly state: CoreAppLayoutState;
     readonly layout: CoreAppLayout | null;
+    refresh(): Promise<void>;
   };
+  documentRead(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+  ): Promise<{ value: unknown; version: number }>;
+  documentWrite(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    value: unknown,
+    version: number,
+  ): Promise<{ version: number }>;
+  keep(fence: CoreOperationFence<CoreConnectionRuntime>): Promise<void>;
+  now(): number;
   /** World's layout of this core changed: re-read the read model. */
   layoutChanged(): void;
   /**
@@ -170,6 +182,14 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
   inspect(
     fence: CoreOperationFence<CoreConnectionRuntime>,
   ): Promise<CoreTerminalRecord>;
+  /**
+   * Core answers `not_found` for the address: the terminal was removed
+   * (core never reuses an address). Any other reply or error is not gone.
+   */
+  terminalGone(
+    fence: CoreOperationFence<CoreConnectionRuntime>,
+    address: string,
+  ): Promise<boolean>;
   /** Not checked at publication: the caller checks before following up. */
   run(
     fence: CoreOperationFence<CoreConnectionRuntime>,
@@ -817,6 +837,7 @@ export function createCoreConnectionRuntime(
     readScreen,
     layout,
     appLayout: {
+      refresh: () => appLayout.refresh(),
       get state() {
         return appLayout.state;
       },
@@ -825,10 +846,29 @@ export function createCoreConnectionRuntime(
       },
     },
     layoutChanged: () => readModelChanged(),
+    now,
+    documentRead: (fence) =>
+      write(fence, false, (current) => current.docGet(CORE_APP_DOCUMENT)),
+    documentWrite: (fence, value, version) =>
+      write(fence, false, (current) =>
+        current.docSet(CORE_APP_DOCUMENT, value, version),
+      ),
+    keep: (fence) =>
+      write(fence, true, async (current) => {
+        await current.keep(fence.occupant!.address);
+      }),
     offers: (method) => client?.offers(method) ?? false,
     inspect: (fence) =>
       write(fence, true, (current) =>
         current.getTerminal(fence.occupant!.address),
+      ),
+    terminalGone: (fence, address) =>
+      write(fence, false, (current) =>
+        current.getTerminal(address).then(
+          () => false,
+          (error) =>
+            error instanceof CoreRpcError && error.kind === "not_found",
+        ),
       ),
     // A started program exists whatever happens next: its record is returned
     // and the caller decides what it may still publish.

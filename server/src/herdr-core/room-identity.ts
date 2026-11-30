@@ -84,7 +84,9 @@ export function coreRoomOfWorkspace(
     return space ? { kind: "app", space } : null;
   }
   if (!workspaceId.startsWith(FOLDER_PREFIX)) return null;
-  const rooms = world?.rooms ?? [];
+  // Imported names/membership have no authority after acknowledgement.
+  // Checkout metadata is attached to its committed app ID by the projection.
+  const rooms = world?.app_migration ? [] : (world?.rooms ?? []);
   const folders = [
     ...rooms.map(legacyFolder),
     ...terminals.map((record) =>
