@@ -105,6 +105,26 @@ export function createWorldRenames(deps: {
     return agent.name?.name ?? text(pane.name);
   }
 
+  /**
+   * The name an automatic tab rename (Herdr's agent auto-rename) replaces:
+   * World's name for the tab, only while it is still the runtime's own name
+   * or the label the renamer saw. A name a person gave in World is refused.
+   */
+  function automaticExpected(
+    entity: Extract<NamedEntity, { kind: "tab" }>,
+    seen: string,
+  ) {
+    const current = named(entity);
+    if (current instanceof WorldCommandRefused) throw current;
+    if (current === undefined)
+      throw new WorldCommandRefused("That tab no longer exists.");
+    const tab = read(entity)?.tabs.find((row) => row.tab_id === entity.tab_id);
+    const value = current ?? "";
+    if (value !== seen && value !== (text(tab?.name) ?? ""))
+      throw new WorldCommandRefused("A person named this tab in World.");
+    return value;
+  }
+
   /** Record first, then the runtime's own name for the seat. */
   async function renameAgent(
     command: WorldCommandInput,
@@ -209,5 +229,5 @@ export function createWorldRenames(deps: {
     );
   }
 
-  return { named, send };
+  return { named, send, automaticExpected };
 }

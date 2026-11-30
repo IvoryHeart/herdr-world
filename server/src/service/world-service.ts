@@ -90,6 +90,7 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
+import type { WorldCommandEntity } from "../world/commands";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -238,6 +239,17 @@ async function compose(
   );
   /** World republishes once its publication is composed (below). */
   let republishWorld = () => {};
+  /**
+   * A tab name the Herdr TUI's agent auto-rename wants, sent as a World
+   * rename command (bound once the publication is composed, below).
+   */
+  let renameTabThroughWorld: (
+    tab: Extract<WorldCommandEntity, { kind: "tab" }>,
+    seen: string,
+    label: string,
+  ) => Promise<void> = async () => {
+    throw new Error("World is starting");
+  };
   const boardRows = savedBoardRows(board);
   // A Board commit that changes a pin, colour or look republishes World.
   const publishBoardChanged = (revision: number) => {
@@ -515,6 +527,7 @@ async function compose(
   });
   worldTabPinned = publication.tabPinned;
   republishWorld = publication.publishWorld;
+  renameTabThroughWorld = publication.autoRenameTab;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -598,6 +611,17 @@ async function compose(
           clientLabel,
           markRpcError,
           taskNotificationSource: config.taskNotificationSource,
+          renameTab: (tabId, expected, label) =>
+            renameTabThroughWorld(
+              {
+                kind: "tab",
+                connection_id: identity.id,
+                generation: context.generation,
+                tab_id: tabId,
+              },
+              expected,
+              label,
+            ),
           onTaskEvent: (event) => {
             if (context.isCurrent()) askPeers.observeAlert(event);
             webPush.notify(

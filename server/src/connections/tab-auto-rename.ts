@@ -26,7 +26,20 @@ interface HerdrTab {
   number?: number;
 }
 export interface TabAutoRenamerOptions {
+  /** Reads the runtime's tabs and panes; never writes to it. */
   herdr: { call: HerdrCall };
+  /**
+   * Rename the tab through World (a `name` World command with its history,
+   * openspec world-one-object 5.2): the renamer never writes a runtime name
+   * itself. `expected` is the label it saw; `guard` throws when the rename
+   * is no longer wanted.
+   */
+  rename: (
+    tabId: string,
+    expected: string,
+    label: string,
+    guard: () => void,
+  ) => Promise<void>;
   getAgentTitleForPane: (
     paneId: string,
     pane?: HerdrPane,
@@ -117,15 +130,10 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
         continue;
       pending.set(tab.tab_id, title);
       try {
-        await options.herdr.call(
-          "tab.rename",
-          { tab_id: tab.tab_id, label: title },
-          5000,
-          () => {
-            if (!current() || manualRenames.has(tab.tab_id))
-              throw new Error("Tab auto-rename cancelled");
-          },
-        );
+        await options.rename(tab.tab_id, live.label, title, () => {
+          if (!current() || manualRenames.has(tab.tab_id))
+            throw new Error("Tab auto-rename cancelled");
+        });
         // A failed RPC must remain retryable, and a manual rename must keep ownership.
         if (
           !disposed &&
@@ -181,6 +189,8 @@ export function createTabAutoRenamer(options: TabAutoRenamerOptions) {
     },
     settingsChanged,
     markManualRename(tabId: string, label?: string) {
+      // This renamer's own rename, sent through World.
+      if (label && pending.get(tabId) === label) return;
       // The GUI assigns new tabs a default "Tab N" label through tab.rename.
       if (
         label &&

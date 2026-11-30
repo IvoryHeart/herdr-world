@@ -113,7 +113,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   refused)
 - `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
   then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
-  `tab.rename`; a plain core tab refused; nothing written except on a command)
+  `tab.rename`; a plain core tab refused; nothing written except on a command;
+  `automaticExpected` lets Herdr's agent tab auto-rename
+  (`server/src/connections/tab-auto-rename.ts`) submit its names as World
+  rename commands under the actor "Agent tab auto-rename", refused when a
+  person named the tab in World)
 - `server/src/rpc/world.ts` (`world.snapshot`, `world.command`, World verbs;
   `world.town_master.set {legacy_name}` uploads a retired browser Town master
   name, matched on the service and never replacing a holder)

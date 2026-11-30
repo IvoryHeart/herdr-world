@@ -1443,6 +1443,34 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
   expect(undo).toMatchObject({ ok: false });
   await agree(desks(["Planner", ["Planner", "logs"]]));
   expect(world.writes).toEqual(["tui tab.rename Reviewer"]);
+
+  // Herdr's agent auto-rename names a tab only through a World rename
+  // command, under its own actor; a label it saw that World no longer
+  // shows is refused and writes nothing.
+  const tab = {
+    kind: "tab" as const,
+    connection_id: "tui",
+    generation: 1,
+    tab_id: "w1:t1",
+  };
+  await expect(
+    world.world.autoRenameTab(tab, "Tab 1", "Fix login"),
+  ).rejects.toThrow("A person named this tab in World.");
+  expect(world.writes).toEqual(["tui tab.rename Reviewer"]);
+  await world.world.autoRenameTab(tab, "Planner", "Fix login");
+  expect(world.writes).toEqual([
+    "tui tab.rename Reviewer",
+    "tui tab.rename Fix login",
+  ]);
+  await agree(desks(["Fix login", ["Fix login", "logs"]]));
+  const renamed = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+    actor?: { label: string };
+  }[];
+  expect(renamed.at(-1)).toMatchObject({
+    summary: "Renamed tab “Planner” to “Fix login”",
+    actor: { label: "Agent tab auto-rename" },
+  });
   store.close();
 });
 

@@ -138,6 +138,11 @@ reading, previews and migrations SHALL write none.
 - **WHEN** World connects to a runtime, reads it, or previews or migrates its data
 - **THEN** it writes no runtime name
 
+#### Scenario: An automatic tab name is a rename command
+- **WHEN** the agent tab auto-rename names a tab after its agent's title
+- **THEN** World sends it as a rename command recorded in its history
+- **AND** refuses it, writing nothing, when a person named that tab in World
+
 ### Requirement: One agent status
 
 The service SHALL map each runtime's status word to one of five states once per

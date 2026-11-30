@@ -11,6 +11,7 @@ import {
   WorldCommandRefused,
   WorldCommands,
   type PublishedCommand,
+  type WorldCommandEntity,
   type WorldCommandInput,
 } from "../world/commands";
 import type {
@@ -68,6 +69,8 @@ import { publishedGroups } from "../../../shared/worldGroups";
 import { groupSnapshotObservations } from "../world/group-observations";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
+/** How World's history names a rename Herdr's agent auto-rename asked for. */
+const AUTO_RENAME_ACTOR = "Agent tab auto-rename";
 
 /** Relations, groups and effective interest for one publication's connections. */
 function relationsAndGroups(
@@ -141,7 +144,11 @@ export function composeWorldPublication(
     pins: WorldPins;
     connections: readonly PinsConnection[];
   } | null = null;
-  const { commands: worldCommands, appearance } = composeWorldCommands({
+  const {
+    commands: worldCommands,
+    appearance,
+    automaticExpected,
+  } = composeWorldCommands({
     ...deps,
     anchors: () => anchors,
     publish: publishWorld,
@@ -299,6 +306,27 @@ export function composeWorldPublication(
     worldCommands,
     /** A CLI caller's colour, status or look, through World's commands. */
     appearance,
+    /**
+     * Rename a tab for Herdr's agent auto-rename: one World rename command
+     * under its own actor, from the name World shows (world-rename.ts).
+     */
+    async autoRenameTab(
+      entity: Extract<WorldCommandEntity, { kind: "tab" }>,
+      seen: string,
+      value: string,
+    ) {
+      const { command } = await appearance(
+        {
+          entity,
+          field: "name",
+          expected: automaticExpected(entity, seen),
+          value,
+        },
+        { label: AUTO_RENAME_ACTOR, verified: false },
+      );
+      if (command.state === "refused" || command.state === "failed")
+        throw new Error(command.detail ?? `Tab rename ${command.state}`);
+    },
     settingCommands,
     undoSetting,
     runtimeRenamed,
@@ -533,7 +561,11 @@ export function composeWorldCommands(deps: {
   } catch (error) {
     deps.log(`World commands not recovered: ${error}`);
   }
-  return { commands, appearance: history.change };
+  return {
+    commands,
+    appearance: history.change,
+    automaticExpected: renames.automaticExpected,
+  };
 }
 
 const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
