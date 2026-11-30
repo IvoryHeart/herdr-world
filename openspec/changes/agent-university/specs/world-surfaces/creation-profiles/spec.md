@@ -1,101 +1,167 @@
+## MODIFIED Requirements
+
+### Requirement: Agent profiles
+
+The World service SHALL keep agent profiles: a name, an agent kind (the
+harness), an optional model, reasoning effort and permission mode, a role,
+skills, MCP servers, tools, a starting brief, whether to send the brief once
+the agent is ready, an optional home room, an optional terminal colour and a
+Town look (skin, hair and its style, outfit, shirt and trouser colours,
+accessory).
+
+#### Scenario: Agent profiles acceptance rules
+
+- **WHEN** World configures profiles or prepares, dispatches and completes creation
+- **THEN** Profiles SHALL be bounded, validated and revisioned, committed through the
+  instance SQLite single writer as specified by Durable World-owned agent profiles
+  in [World storage](../../world-storage/spec.md), and shared by every authenticated
+  browser of the service. Legacy JSON is an import source, not the live store. A profile SHALL NOT hold credentials: text that looks like a key
+  or token SHALL be refused. Skills and MCP servers SHALL be names only. World SHALL seed editable starter profiles (Reviewer,
+  Builder, Designer, FirstMate) once; deleting one SHALL NOT bring it back.
+
+  The profile editor SHALL be the Town University's diploma, reachable from the
+  University, World settings, the Actions menu, the launcher, Board, Desk and
+  an agent's profile link in the Inspector; outside Town it SHALL open as a
+  window. The town center SHALL keep New agent but SHALL NOT offer profile
+  editing. The editor SHALL show a live preview of the look with Town's sprites
+  and the exact launch the profile maps to.
+
+  At launch World SHALL map a profile to its harness's own configuration: for
+  Claude Code an inline subagent definition (description, prompt, tools, model,
+  skills) selected as the session's agent, and its permission mode; for Codex
+  its model, approval policy, sandbox (writable when the tools include Edit or
+  Write), reasoning effort and the role as developer instructions; for any
+  other kind no model, effort or permission options, with the role sent ahead
+  of the first prompt. Skills and MCP servers SHALL be attached only as
+  specified by Skills and MCP servers attached per launch, and SHALL NOT be
+  named in a first prompt or developer instructions instead. An empty choice
+  SHALL leave the harness's default.
+
+  Profile definitions SHALL stay per World. A launched terminal's profile
+  assignment SHALL live in Herdr metadata and end with that terminal, as
+  specified by Per-terminal settings live with the terminal in the current
+  world-surfaces spec. Every World on that Herdr SHALL read the assignment,
+  resolving its ID against its own profiles; a missing profile SHALL show
+  the recorded name with the default look.
+
+#### Scenario: Edit a starter
+
+- **WHEN** the user changes the Builder starter's model and saves
+- **THEN** every browser of the service shows the change and Builder is still marked as a starter
+
+#### Scenario: A credential in a profile
+
+- **WHEN** the user saves a profile whose role contains an API key
+- **THEN** the service refuses the profile and nothing is written
+
+#### Scenario: Launch a Codex profile
+
+- **WHEN** the user starts the Reviewer profile (Codex, high effort, read-only tools)
+- **THEN** Codex starts with its approval policy, a read-only sandbox, high reasoning effort and the role as developer instructions, and no skill or server name appears in its instructions
+
+#### Scenario: Retire a profile with running agents
+
+- **WHEN** the user removes a profile while two agents launched from it are running
+- **THEN** the profile leaves the University and every hiring list, and both agents keep running with what they were launched with
+
 ## ADDED Requirements
 
 ### Requirement: Harness colleges
 
 For each supported harness on each ready host, World SHALL derive a college:
-whether the harness is installed and logged in, its models or efforts and
-permission modes, the skills available to it, and the MCP servers it has.
+its readiness, the models or efforts and permission modes World maps for it,
+the skills and MCP servers it can read there, and what it can attach per
+launch. Colleges SHALL be published in the World object for every view and the
+CLI and SHALL NOT mix hosts.
 
 #### Scenario: Harness colleges acceptance rules
 
 - **WHEN** World derives colleges for a host
-- **THEN** skills SHALL be discovered as today, and MCP servers through the
-  harness's own list command or, failing that, its own configuration files
-  in user and repository scope. Only a server's name, scope, transport and
-  status SHALL leave the host; commands, arguments, environment values and
-  headers SHALL NOT. Discovery SHALL be read-only, bounded and cached; a host
-  that cannot be read SHALL show its last result as stale and offer no actions
-  from it. Colleges SHALL be published in the World object for every view and
-  the CLI, and SHALL NOT mix hosts.
+- **THEN** discovery SHALL run on the host, read-only, bounded and cached, from
+  each harness's own folders, files or list command, and only for capabilities
+  the harness can attach. Only a skill's folder name and source, and an MCP
+  server's name, transport, scope and state SHALL leave the host; commands,
+  arguments, environment values, headers, URLs and skill contents SHALL NOT. A
+  skill in a folder several harnesses read SHALL appear in each of their
+  colleges, marked shared. A host that cannot be read SHALL show its last
+  result as stale and offer no actions from it.
 
 #### Scenario: Secrets stay on the host
 
 - **WHEN** a Claude MCP server is configured with a token in its environment
-- **THEN** the college lists the server's name, scope, transport and status, and the token never leaves the host
+- **THEN** the college lists the server's name, transport, scope and state, and the token never leaves the host
 
-### Requirement: Teach a skill at another college
+#### Scenario: Claude servers that cannot be re-declared
 
-The user SHALL be able to copy a skill from one harness's college to another
-harness's college on the same host.
+- **WHEN** Claude has a plugin MCP server and a claude.ai connector
+- **THEN** the college lists both as not attachable and no profile can name them
 
-#### Scenario: Teach a skill acceptance rules
+### Requirement: Skills and MCP servers attached per launch
 
-- **WHEN** the user confirms teaching a skill to another college
-- **THEN** World SHALL copy the skill folder into the destination harness's
-  user skills folder on that host, through a recorded World command. It SHALL
-  NOT overwrite an existing folder of that name or follow links outside the
-  source folder. It SHALL refuse with the reason when the destination harness
-  has no user skills folder, marking that harness planned for teaching. Only
-  the signed-in browser user SHALL be able to teach.
+For each supported harness World SHALL record whether its skills and its MCP
+servers are supported, planned or not built per launch, with the reason. A
+profile SHALL name only skills and servers its college supports and that its
+harness already has on the host; World SHALL NOT add servers from the
+integration vault.
 
-#### Scenario: Teach code-review to Codex
-
-- **WHEN** the user teaches code-review from the Claude college to the Codex college on a host where Codex lacks it
-- **THEN** the folder is copied into Codex's user skills folder and the Codex library shows code-review after the next discovery
-
-#### Scenario: The destination already has the skill
-
-- **WHEN** the Codex user skills folder already has a code-review folder
-- **THEN** World refuses and leaves both folders unchanged
-
-### Requirement: MCP servers on profiles
-
-A profile SHALL be able to name MCP servers, as it names skills: a bounded
-list of server names from its harness's college. Only servers the harness
-already has configured or available on the host SHALL be named; World SHALL
-NOT add servers from the integration vault to a launch. At launch World SHALL attach
-exactly the named skills and servers through the harness's own per-launch
-mechanism, without editing the user's harness configuration.
-
-#### Scenario: MCP servers on profiles acceptance rules
+#### Scenario: Attachment acceptance rules
 
 - **WHEN** World launches a profile that names skills or MCP servers
-- **THEN** World SHALL resolve the names on the destination host. A launch
-  whose host lacks a named skill or server, or where a named server needs
-  sign-in, SHALL be refused with the missing names, the host and the
-  harness's own guidance; World SHALL NOT start the agent without them.
-  Credentials SHALL NOT be stored in profiles or put on a command line. A
-  per-launch file SHALL be readable only by the user and removed when its
-  terminal ends. A harness whose per-launch MCP option is not confirmed
-  SHALL be marked planned: its profiles SHALL NOT name servers. Agents
-  already running SHALL keep what they were launched with when the profile
-  changes. The agent's window and the Inspector SHALL show the profile and
-  revision it was launched from, its skills and servers, and anything refused.
+- **THEN** World SHALL resolve the names on the destination host and attach
+  them through the harness's own per-launch options, without editing the
+  user's or the repository's configuration or replacing the harness's home.
+  Where the harness can exclude others, only the named ones SHALL be
+  available; where it cannot, the named ones SHALL be loaded and the editor
+  SHALL list the others as also on the host. A capability SHALL be marked
+  supported only after it is checked with that harness's pinned version. A
+  launch whose host lacks a named item, whose named server needs sign-in or
+  approval, or whose profile names something its college cannot attach SHALL
+  be refused with the names, the host and the next step; World SHALL NOT start
+  the agent without them. No definition, secret or host path SHALL pass through
+  the service or a browser or be put on a command line. A per-launch file on
+  the host SHALL be readable only by the user in a folder only the user can
+  open, deleted when its terminal ends, and swept at service start and host
+  connection. The agent's window and the Inspector SHALL show what it was
+  given once the launch receipt is stored; until then they SHALL show the
+  current profile marked as possibly changed since the start.
 
-#### Scenario: Only the chosen servers
+#### Scenario: Only the chosen servers on Claude
 
 - **WHEN** the Builder profile names github and playwright and the host's Claude also has linear
-- **THEN** Builder starts with github and playwright available and linear unavailable, and the user's Claude configuration files are unchanged
+- **THEN** Builder starts with github and playwright and without linear, and the user's Claude configuration files are unchanged
 
 #### Scenario: A missing server
 
 - **WHEN** the Reviewer profile names github and the destination host's Codex has no github server
 - **THEN** the launch is refused, naming github and the host, and no agent starts
 
-#### Scenario: A harness without a per-launch MCP option
+#### Scenario: A planned capability
 
-- **WHEN** a profile's harness is marked planned for MCP attachment
-- **THEN** its editor shows the harness's servers read-only and offers no server to name
+- **WHEN** a profile's harness has MCP attachment marked planned
+- **THEN** its editor shows the reason instead of a server list, and no server name is sent to the agent in any form
 
-### Requirement: The University is the home for profiles
+### Requirement: Teach a skill at another college
 
-Profiles SHALL be created, edited, copied and retired in the Town University.
-Settings, the launcher and Board SHALL open the same profile editor; the town
-center SHALL keep New agent and the Town master but stop offering profile
-editing. Hiring from the University, the town center, Board, Spaces and
-Actions SHALL use the one shared launch path.
+The user SHALL be able to copy a skill from one harness's college to another
+harness's college on the same host, into the destination harness's user skill
+folder from World's integration registry.
 
-#### Scenario: Retire a profile with running agents
+#### Scenario: Teach a skill acceptance rules
 
-- **WHEN** the user removes a profile while two agents launched from it are running
-- **THEN** the profile leaves the University and both agents keep running with what they were launched with
+- **WHEN** the user confirms teaching a skill to another college
+- **THEN** World SHALL copy the skill folder through a World command recorded
+  in history. It SHALL NOT overwrite an existing folder of that name or follow
+  links outside the source folder, and SHALL NOT offer teaching to a college
+  that already reads the skill through a shared folder. A harness without a
+  user skill folder in the registry SHALL be marked not built for teaching.
+  Only the signed-in browser user SHALL be able to teach.
+
+#### Scenario: Teach code-review to Claude
+
+- **WHEN** the user teaches code-review from the Codex college to the Claude college on a host where Claude lacks it
+- **THEN** the folder is copied into Claude's user skill folder and the Claude library shows code-review after the next discovery
+
+#### Scenario: The destination already has the skill
+
+- **WHEN** Claude's user skill folder already has a code-review folder
+- **THEN** World refuses and leaves both folders unchanged

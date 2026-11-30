@@ -1,25 +1,32 @@
 ## 1. Design (this change)
 
-- [x] 1.1 Proposal, design, requirement deltas, screens and prototype in `openspec/changes/agent-university/`.
-- [x] 1.2 Open questions answered: teaching a skill ships (D12); profiles name only servers the harness already has (D5).
+- [x] 1.1 Proposal, design, requirement deltas and screens in `openspec/changes/agent-university/`.
+- [x] 1.2 Open questions answered on 2026-11-29: teaching a skill ships (D12); profiles name only servers the harness already has (D6, Security).
 - [ ] 1.3 Design approved.
 
-## 2. Discovery and launch (after approval and the World storage design)
+## 2. Colleges and launch (after approval and the World storage design)
 
-- [ ] 2.1 Confirm each harness's per-launch MCP options against its pinned version and record them in `world-harness-integration`.
-- [ ] 2.2 MCP discovery per harness and host beside `server/src/agent/skills.ts`: names, scope, transport and status only; verify that no command, argument, environment value or header leaves the host.
-- [ ] 2.3 `mcp_servers` in the profile body with its bound and validation in `shared/agentProfile.ts`; list it in `server/src/storage/catalog.ts`.
-- [ ] 2.4 Launch attachment in `server/src/agent/profile-launch.ts` and refusal of missing skills and servers; verify with fake harness binaries that only the chosen servers are enabled and the user's configuration files are unchanged.
-- [ ] 2.5 Show what an agent was given on its window and in the Inspector.
-- [ ] 2.6 Teach a skill at another college as a World command; verify no overwrite, no link escape, refusal for a harness without a user skills folder, and the history entry.
+- [ ] 2.1 Check each supported cell of the D6 table with that harness's pinned version in isolation, and record the result in `world-harness-integration`; a failed check makes the cell planned.
+- [ ] 2.2 Per-harness skill readers replacing the flat `discoverSkills` list (D5); verify shared folders appear in each college that reads them.
+- [ ] 2.3 MCP readers for Claude (host-side file reader) and Codex (`codex mcp list --json`); verify that no command, argument, environment value, header or URL leaves the host.
+- [ ] 2.4 `mcp_servers` in the profile body with its bound and validation in `shared/agentProfile.ts`; list it in `server/src/storage/catalog.ts`.
+- [ ] 2.5 Claude attachment: skills in the inline definition, servers through the host-side per-launch file (D7) with its modes, deletion and sweep; verify with a fake harness that only the named servers are given and the user's files are unchanged.
+- [ ] 2.6 Codex attachment: `skills.config` and `mcp_servers` overrides; verify with a fake harness.
+- [ ] 2.7 Pi and omp skills-only launch mappings; remove "Use these skills when they apply" for every harness.
+- [ ] 2.8 Refusal before start for missing items, sign-in, approval and unattachable names, with next steps.
+- [ ] 2.9 Colleges in `world.snapshot` and a CLI read command; add them to the cross-view test.
+- [ ] 2.10 Launch receipt, once the storage design approves it; until then the "may have changed" note on the window and Inspector.
+- [ ] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link escape, no offer between shared folders, and not built for omp and muse.
 
 ## 3. Town
 
-- [ ] 3.1 The University building and its place on the town-center street, sized with the other civic buildings; sign and keyboard target.
-- [ ] 3.2 Hiring hall: agents, name-tag actions, hire card, **+ New agent**, paging, the walk out; verify that a failed or uncertain start leaves everyone in the hall.
-- [ ] 3.3 Colleges: growing the building, floors per harness and host, Library, Laboratory, Lecture hall, missing, logged-out and building-site floors.
-- [ ] 3.4 The diploma as the profile editor; Settings, launcher and Board open it; remove profile editing from the town center.
-- [ ] 3.5 Phone layout, reduced motion, frame budget and web asset budget.
+- [ ] 3.1 The University lot in the civic row between the town center and the library, wide and narrow (D2), with its sign and keyboard target; verify nothing but the library and observatory moves.
+- [ ] 3.2 The Hiring hall and hire card: agents, name-tag actions, warnings, refusal, paging, empty hall and the 64-profile limit.
+- [ ] 3.3 The walk out from the hall to the room, and its reduced-motion form.
+- [ ] 3.4 The building growing and folding, and floor states: logged out, not installed, stale, planned.
+- [ ] 3.5 Library, Laboratory and Lecture hall in each floor, with their DOM controls.
+- [ ] 3.6 The diploma as the profile editor from every entry point (D8); remove profile editing from the town center.
+- [ ] 3.7 Phone layout, keyboard order, frame budget and web asset budget.
 
 ## 4. Docs
 

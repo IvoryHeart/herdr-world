@@ -8,8 +8,9 @@ filling a form (#1418).
 
 ## What Changes
 
-- **A University in Town.** A civic building near the town center, about the
-  size of the Post office and Library. Pressing it opens it in place, inside
+- **A University in Town.** A civic building in the civic row between the
+  town center and the library; the library and observatory move right to make
+  room, on wide and narrow Towns. Pressing it opens it in place, inside
   Town: the front wall fades and the ground floor becomes the **Hiring hall**.
   It is the only Town place that does not use the place window frame.
 - **Hiring hall.** Every saved profile stands in the hall as an agent, in
@@ -20,27 +21,27 @@ filling a form (#1418).
   out through the gate (cap thrown) to its room. A **+ New agent** spot ends
   the row.
 - **Colleges upstairs.** **Up to the colleges** grows the building upward,
-  one floor per harness: the Claude college, the Codex college, and one for
-  every other harness World supports on that host. Each floor is cut away
+  one floor per supported harness on that host (claude, codex, kimi, grok, pi,
+  omp, muse, agy), showing logged-out, not-installed and stale states. Each floor is cut away
   into a Library (skills), a Laboratory (MCP servers) and a Lecture hall
   (models, efforts, permission modes, and the profiles of that harness as
   students). Pressing a student opens the profile as a diploma, the profile
   editor.
-- **MCP servers per profile.** A profile may name MCP servers from its
-  harness's laboratory, as it already names skills. At launch World attaches
-  exactly those through the harness's own per-launch mechanism, never by
-  editing the user's harness configuration, and refuses a launch whose host
-  lacks one. Only servers the harness already has are offered; World
-  does not add servers from its vault.
+- **Skills and MCP servers per launch.** A profile may name MCP servers, as it
+  names skills. Each harness's skills and servers are marked supported,
+  planned or not built per launch, with sources; only supported ones can be
+  named, and they are attached through the harness's own per-launch options,
+  never by editing its configuration and never as text in a prompt. A launch
+  whose host lacks a named item is refused. Only servers the harness already
+  has are offered; World does not add servers from its vault.
 - **Teach a skill at another college.** A book offers to copy that skill's
   folder to another harness's user skills folder on the same host, after a
   confirmation, never overwriting.
-- **Founding a college** means installing a harness. The top floor is a
-  building site that shows the harness's own install command, as **Log in**
-  does today.
-- The town center keeps **New agent** and the Town master. Profile editing
-  moves to the University. Settings, the launcher and Board open the same
-  editor in the University.
+- A harness that is not installed has a boarded floor with its install
+  guidance as text; World never runs an installer.
+- The town center keeps **New agent** and the Town master and stops offering
+  profile editing. The editor is reachable from the University, Settings, the
+  Actions menu, the launcher, Board, Desk and the Inspector's profile link.
 
 Step 1 (this change) is design only. No table, column, data file or code
 changes until the design is approved and the storage design for World as one
@@ -56,17 +57,18 @@ None.
 
 - `world-surfaces/town`: the University building, its Hiring hall and its
   colleges.
-- `world-surfaces/creation-profiles`: harness colleges (skills and MCP servers
-  per harness and host), MCP servers on profiles, launch attachment and
-  refusal, hiring from the University through the shared launcher.
+- `world-surfaces/creation-profiles`: `Agent profiles` gains MCP servers, the
+  University as the editor's home and attachment without prompt text; new
+  requirements for harness colleges, per-launch attachment and refusal, and
+  teaching a skill at another college.
 
 ## Impact
 
-Design, screens and an interactive prototype only:
-`openspec/changes/agent-university/`. Step 2 touches the Town renderer and
-places (`web/src/world/town/`), the profile editor
+Design and placeholder screens only: `openspec/changes/agent-university/`.
+Step 2 touches the Town lots, renderer and places (`web/src/world/town/`,
+including `townLots.ts`), the profile editor
 (`web/src/world/ProfileEditor.tsx`, `web/src/world/agentProfiles.ts`),
 `shared/agentProfile.ts` (an `mcp_servers` list in the profile body),
-`server/src/agent/` (MCP discovery beside `skills.ts`, launch attachment in
-`profile-launch.ts`) and the launcher RPCs. The `agent_profiles` table keeps
+`server/src/agent/` (per-harness skill and MCP readers replacing the flat
+list in `skills.ts`, launch attachment in `profile-launch.ts`) and the launcher RPCs. The `agent_profiles` table keeps
 its shape: the profile body is JSON.
