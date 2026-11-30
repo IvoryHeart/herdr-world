@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, resolve } from "node:path";
 import { parse } from "@babel/parser";
+import { browserLaunchProblems } from "./testing/browser-launch-guard";
 import { checkClockPorts } from "./check-clock-ports";
 import { webBrowserSuites, worldBrowserSuites } from "./world-browser-suites";
 import { inlineBrowserScripts } from "./testing/inline-browser-scripts";
@@ -41,44 +42,6 @@ const SHORT_POLLS = "scripts/test-short-polls-allowlist.json";
 export const TEST_FILE =
   /(?:\.(?:test|spec|browser)\.[cm]?[jt]sx?|\.(?:fixture|cases|browserMock)\.[cm]?[jt]sx?|\/(?:testing|__tests__)\/.*\.[cm]?[jt]sx?)$/;
 
-/** @internal Browser binaries are spawned at one maintained boundary. */
-export function browserLaunchProblems(files: Map<string, string>): string[] {
-  const problems: string[] = [];
-  for (const [path, source] of files) {
-    // This unit file executes shell fakes to verify quoting and startup refusal.
-    if (
-      [
-        "scripts/testing/browser-session.ts",
-        "scripts/test-chrome.test.ts",
-      ].includes(path) ||
-      !source.includes("--headless")
-    )
-      continue;
-    const ast = parse(source, {
-      sourceType: "unambiguous",
-      plugins: path.endsWith("x") ? ["typescript", "jsx"] : ["typescript"],
-    });
-    const inspect = (node: Node) => {
-      if (isCall(node, "Bun", /^spawn(?:Sync)?$/)) {
-        const args = (node.arguments as Node[])[0];
-        if (
-          args?.type === "ArrayExpression" &&
-          (args.elements as Node[]).some(
-            (arg) =>
-              arg?.type === "StringLiteral" &&
-              String(arg.value).startsWith("--headless"),
-          )
-        )
-          problems.push(
-            `${path}:${node.loc?.start.line}: launch Chrome through the shared browser-session helper`,
-          );
-      }
-      for (const child of children(node)) inspect(child);
-    };
-    inspect(ast.program as unknown as Node);
-  }
-  return problems;
-}
 const RESOLVER = /^(?:resolve\w*|res|r|done|wake\w*|next|ok)$/;
 const LOOPS = new Set([
   "ForStatement",

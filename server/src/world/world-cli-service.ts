@@ -26,6 +26,7 @@ import type { WorldSnapshotResult } from "./snapshot";
 import type { WorldSourcesSnapshot } from "../../../shared/worldSources";
 import { runGroupMove } from "./group-move";
 import type { TownMoveContext } from "./town-move";
+import type { FeatureApis } from "../features/cli-contract";
 
 /**
  * The agent CLI inside the running service: its ledger, the notices World's
@@ -37,8 +38,8 @@ import type { TownMoveContext } from "./town-move";
 type Lease = AnswerLease;
 
 export function createWorldCliService(deps: {
+  features?: FeatureApis;
   elements?: import("./board-element-service").BoardElementService;
-  memory?(): import("../memory/service").MemoryService;
   core?(): CoreAnswerConnections | CoreCallerSource | null;
   ledger(): LedgerStore;
   attention?(): WorldLedgerStorage["outbox"];
@@ -58,7 +59,6 @@ export function createWorldCliService(deps: {
     snapshot(params: Record<string, never>): Promise<WorldSnapshotResult>;
   } | null;
   sources?(): Promise<WorldSourcesSnapshot>;
-  usage?(params: Record<string, unknown>): Promise<unknown>;
   townMoveQueues: TownMoveContext["queues"];
   publishBoard(revision: number): void;
   /** Send one control line to every connected page. */
@@ -228,6 +228,7 @@ export function createWorldCliService(deps: {
       log: (message) => console.warn(message),
     });
   const cli = createWorldCli({
+    features: deps.features,
     identifyCore: async (terminal, locate) => {
       const core = deps.core?.();
       return core && "list" in core
@@ -339,7 +340,6 @@ export function createWorldCliService(deps: {
       return snapshots.snapshot({});
     },
     sources: deps.sources,
-    usage: deps.usage,
     groupMove: (request, recheck) => {
       const lease = deps.connections().readyRuntimeLease(request.connection_id);
       if (
@@ -384,12 +384,6 @@ export function createWorldCliService(deps: {
         },
         request,
       );
-    },
-    memory: (action, params, recheck) => {
-      const memory = deps.memory?.();
-      if (!memory)
-        throw new CliError("unavailable", "Memory service is unavailable");
-      return memory.call(action, params, recheck);
     },
     publishBoard: deps.publishBoard,
     publishLedger,

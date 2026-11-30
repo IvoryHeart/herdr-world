@@ -16,6 +16,7 @@ export type TerminalFileLinkCandidate = {
   start: number;
   end: number;
   absolute: boolean;
+  line?: number;
 };
 
 export type ResolvedTerminalFile = {
@@ -61,11 +62,18 @@ export function findTerminalFileLinkCandidates(
     if (!isSafePath(path)) continue;
     const end = start + path.length;
     if (overlapsRange(start, end, excludedRanges)) continue;
+    const location = match[0]
+      .replace(TRAILING_PROSE_RE, "")
+      .match(/:(\d+)(?::\d+)?$/);
+    const line = location ? Number(location[1]) : undefined;
     candidates.push({
       path,
       start,
       end,
       absolute: ABSOLUTE_PATH_RE.test(path),
+      ...(line !== undefined && Number.isSafeInteger(line) && line > 0
+        ? { line }
+        : {}),
     });
     if (candidates.length >= MAX_CANDIDATES_PER_LINE) break;
   }

@@ -59,7 +59,7 @@ export function parseSourceFileLink(
   };
 }
 
-/** Resolve only inside the already admitted root; never choose another checkout. */
+/** Resolve only inside the already admitted root; never choose another checkout. @internal */
 export function sourceFileWithinWorktree(
   root: string,
   link: SourceFileLink,
@@ -85,3 +85,29 @@ export function sourceFileWithinWorktree(
   }
   return parts.length ? { ...link, path: parts.join("/") } : null;
 }
+
+/** Absolute references use the host's existing Files policy; relative ones stay confined. */
+export function sourceFileOnHost(
+  root: string | undefined,
+  link: SourceFileLink,
+): SourceFileLink | null {
+  const windows = /^[a-z]:[\\/]/i.test(root ?? "");
+  if (!windows && link.path.includes("\\")) return null;
+  const path = windows ? link.path.replace(/\\/g, "/") : link.path;
+  if (/^(?:\/|[a-z]:\/)/i.test(path)) {
+    if (path.split("/").includes("..")) return null;
+    return (
+      (root ? sourceFileWithinWorktree(root, link) : null) ?? { ...link, path }
+    );
+  }
+  return sourceFileWithinWorktree(root ?? "", link);
+}
+
+export type TerminalWorkspaceFileRequest = {
+  connectionId: string;
+  connectionGeneration: number;
+  workspaceId: string;
+  paneId?: string;
+  path: string;
+  line?: number;
+};

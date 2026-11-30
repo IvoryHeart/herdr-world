@@ -93,6 +93,34 @@ describe("independent multi-host Inspector leases", () => {
       ).chatFocusIntent,
     ).toBeNull();
   });
+  test("pending file intent survives observations only for its original agent binding", () => {
+    const fileIntent = { path: "/project/reference/main.ts", line: 12 };
+    const current = {
+      ...inspectorConversation(1),
+      agentSessionFingerprint: "first",
+      fileIntent,
+    };
+    expect(
+      reconcileWorldInspectorConversation(current, {
+        ...current,
+        fileIntent: undefined,
+      }).fileIntent,
+    ).toBe(fileIntent);
+    for (const change of [
+      { paneId: "sibling" },
+      { terminalId: "replacement" },
+      { agentSessionFingerprint: "second" },
+      { runtimeGeneration: current.runtimeGeneration + 1 },
+    ]) {
+      expect(
+        reconcileWorldInspectorConversation(current, {
+          ...current,
+          ...change,
+          fileIntent: undefined,
+        }).fileIntent,
+      ).toBeUndefined();
+    }
+  });
   test("retains both hosts and removes only a replaced generation, preserving resource tabs and geometry", () => {
     const alpha = {
       ...inspectorConversation(1),

@@ -1,14 +1,18 @@
-import { sharedBrowserBuild } from "./world/testing/sharedBrowserBuild";
+import { sourceLinksFixture } from "./testing/source-links.fixture";
+import { sharedBrowserBuild } from "../../../web/src/world/testing/sharedBrowserBuild";
 import {
   launchTestBrowser,
   type TestBrowser,
-} from "../../scripts/testing/browser-session";
+} from "../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { assetUrlImports } from "./world/testing/assetUrlImports";
-import { stopChrome, waitForBrowserFixture } from "./browserChrome";
+import { assetUrlImports } from "../../../web/src/world/testing/assetUrlImports";
+import {
+  stopChrome,
+  waitForBrowserFixture,
+} from "../../../web/src/browserChrome";
 
 const chrome =
   Bun.env.CHROME_BIN || Bun.which("google-chrome") || Bun.which("chromium");
@@ -17,6 +21,7 @@ for (const width of [1280, 390])
     `Chat source links open the existing Inspector Files at the line (${width}px)`,
     async () => {
       const dir = await mkdtemp(join(tmpdir(), "source-file-inspector-"));
+      const files = await sourceLinksFixture();
       const result = Promise.withResolvers<{ failures: string[] }>();
       const requested = Promise.withResolvers<void>();
       const assets = new Map<string, Blob>();
@@ -25,6 +30,27 @@ for (const width of [1280, 390])
         port: 0,
         async fetch(request) {
           const path = new URL(request.url).pathname;
+          if (path === "/fixture-data")
+            return Response.json({
+              main: files.main,
+              paths: files.paths,
+              pane: files.pane,
+              observation: files.observation,
+              generation: files.generation,
+            });
+          if (path === "/rpc") {
+            try {
+              const { method, params, connectionId, generation } =
+                await request.json();
+              if (connectionId !== "box" || generation !== files.generation)
+                throw new Error("Source connection changed");
+              return Response.json({
+                result: await files.call(method, params),
+              });
+            } catch (error) {
+              return Response.json({ error: String(error) });
+            }
+          }
           if (path === "/result") {
             result.resolve(await request.json());
             return new Response("ok");
@@ -47,7 +73,10 @@ for (const width of [1280, 390])
       try {
         const build = await sharedBrowserBuild(import.meta.path, {
           entrypoints: [
-            join(import.meta.dir, "sourceFileInspector.browser.tsx"),
+            join(
+              import.meta.dir,
+              "../../../web/src/sourceFileInspector.browser.tsx",
+            ),
           ],
           outdir: dir,
           target: "browser",
@@ -108,6 +137,7 @@ for (const width of [1280, 390])
       } finally {
         await stopChrome(browser);
         server.stop(true);
+        await files.dispose();
         await rm(dir, { recursive: true, force: true });
       }
     },
