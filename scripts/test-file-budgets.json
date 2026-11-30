@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "lanes": {
+    "unit": { "milliseconds": 20000 },
+    "browser": { "milliseconds": 60000 }
+  },
+  "files": {}
+}

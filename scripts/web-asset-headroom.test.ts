@@ -10,6 +10,8 @@ import {
   mainReport,
   parseDelta,
   parseMain,
+  parsePRBudget,
+  prReport,
   settleVerdict,
 } from "./web-asset-headroom";
 
@@ -266,4 +268,48 @@ test("when main keeps moving, the newest verdict computed is the one posted last
   expect(verdict.state).toBe("failure");
   expect(verdict.description).toEndWith("main kept moving; re-run");
   expect(parseDelta(verdict.description)).toEqual({ files: 0, bytes: 0 });
+});
+
+test("PR summary shows exact growth and policy edits in either direction", () => {
+  const base = { bytes: 1000, files: 10 },
+    merged = { bytes: 1600, files: 12 };
+  const report = prReport(base, merged, true, { bytes: 2000, files: 20 });
+  expect(report).toContain("**+600 bytes** and **+2 files**");
+  expect(report).toContain("Edits scripts/web-asset-budget.json: **yes**");
+  expect(report).toContain("Budget: 2000 bytes, 20 files");
+  expect(prReport(merged, base, false)).toContain(
+    "**-600 bytes** and **-2 files**",
+  );
+  expect(prReport(merged, base, false)).toContain("**no**");
+});
+
+test("a budget raised in this PR survives main changes and recorded-delta rejudging", async () => {
+  const proposed = { bytes: 200, files: 20 };
+  const verdict = await settleVerdict({
+    baseSha: "main-1",
+    base: { bytes: 95, files: 8 },
+    delta: { bytes: 10, files: 1 },
+    budget: { bytes: 100, files: 10 },
+    budgetOverride: proposed,
+    readTip: async () => "main-2",
+    readMainSize: async () => ({
+      bytes: 110,
+      files: 9,
+      budget: { bytes: 100, files: 10 },
+    }),
+    post: async () => {},
+  });
+  expect(verdict.state).toBe("success");
+  expect(verdict.description.length).toBeLessThanOrEqual(140);
+  expect(parsePRBudget(verdict.description)).toEqual(proposed);
+  expect(parseDelta(verdict.description)).toEqual({ bytes: 10, files: 1 });
+  expect(
+    judge(
+      { bytes: 120, files: 10 },
+      { bytes: 10, files: 1 },
+      { bytes: 100, files: 10 },
+      parsePRBudget(verdict.description),
+    ).state,
+  ).toBe("success");
+  expect(parsePRBudget("legacy status")).toBeUndefined();
 });

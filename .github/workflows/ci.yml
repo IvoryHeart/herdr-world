@@ -304,6 +304,7 @@ jobs:
               if: ${{ !cancelled() && matrix.group != '' }}
               env:
                   HERDR_WORLD_RATCHET_TARGET: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha }}
+                  GH_TOKEN: ${{ github.token }}
               run: bun run check:static --static-group=${{ matrix.group }}
             - name: Upload static check logs
               if: always() && matrix.group != ''
@@ -483,6 +484,33 @@ jobs:
               id: runner-results
               if: always() && needs.unit-tests.result != 'skipped'
               run: bun scripts/ci-runner-results.ts aggregate .agents/delivery/runner-evidence
+            - name: Download browser JUnit for file budgets
+              if: always() && (needs.validation-scope.outputs.mode == 'full' || needs.validation-scope.outputs.mode == 'scoped') && needs.unit-tests.result != 'skipped'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  # Failed-job reruns retain passing shards from earlier attempts.
+                  pattern: '{world-browser,web-browser}-*-attempt-*'
+                  path: .agents/delivery/browser-evidence
+            - name: Check changed test-file budgets against current JUnit
+              if: always() && (needs.validation-scope.outputs.mode == 'full' || needs.validation-scope.outputs.mode == 'scoped') && needs.unit-tests.result != 'skipped'
+              env:
+                  HERDR_WORLD_RATCHET_TARGET: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event.merge_group.base_sha || 'origin/main' }}
+                  GH_TOKEN: ${{ github.token }}
+              run: >-
+                  bun scripts/check-test-budgets.ts
+                  --reports .agents/delivery/runner-evidence
+                  --reports .agents/delivery/browser-evidence
+                  --write .agents/delivery/test-file-timings.json
+                  --run-url https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - name: Retain refreshed test-file timing table
+              if: always() && (needs.validation-scope.outputs.mode == 'full' || needs.validation-scope.outputs.mode == 'scoped') && needs.unit-tests.result != 'skipped'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: test-file-timings-${{ github.run_attempt }}
+                  path: .agents/delivery/test-file-timings.json
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 14
             - name: Run full repository check
               if: needs.validation-scope.outputs.mode == 'full'
               env:
