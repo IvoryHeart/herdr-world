@@ -65,10 +65,18 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `["closed", <revision>, <key>]` in its own table, outside the layout and appearance
   limits and hidden from views; desk pins close under a `desk-pin` policy like
   `tab-colour`. Ships before any copy.
-- [ ] 7.2 Place entities for host, room and tab, bound by the `place` policy of
+- [x] 7.2 Place entities for host, room and tab, bound by the `place` policy of
   [design §4](design.md#4-storage-and-migration) (a core room by its `herdr-app`
   space ID and the core's durable ID); copy `board_colors`, room spots
   and tab colours of tabs without a single agent onto them.
+  Delivered: `entities.kind` admits `place` (a rebuild that keeps every agent
+  row); each complete, current listing copies the host colour, room colours and
+  spots, and colours of tabs without exactly one agent onto `p-…` places
+  (`colour`, `town.spot`) in `server/src/storage/place-store.ts`, driven by
+  `server/src/world/place-records.ts`. A place is made only when it carries a
+  value; a cleared value stays as `null`. A Herdr tab or room that Herdr proves
+  closed ends its place; a host never ends. The Board rows stay the source and
+  nothing reads the copies until World-as-one step 3 moves colour.
 - [ ] 7.3 Copy tab colour, status text, avatar, desk pin and rank, Board card
   placement, interest, groups, profile assignment and Town Master onto agents
   when the key is unique. Leave other rows pending.

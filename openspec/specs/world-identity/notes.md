@@ -28,8 +28,9 @@
 - `server/src/agent/harness-session-id.ts`, `server/src/agent/testing/harness-session-fixtures.ts` (reported session IDs and transcript paths for every supported harness; no discovery)
 - `server/src/world/agent-records.test.ts`, `server/src/agent/harness-session-id.test.ts` (every harness's conversation history and missing-ID fallback)
 - `server/src/storage/agent-store.ts` (agent records in `entities` and `facts`, seated by a `seat` binding; the World-owned `name` fact holds the name and its runtime mirror)
-- `server/src/world/binding-types.ts` (the `seat` binding policy)
-- `server/src/world/world-cross-view.test.ts` (agent IDs, states and names across both runtimes, a reload and a restart)
+- `server/src/world/binding-types.ts` (the `seat` and `place` binding policies)
+- `server/src/storage/place-store.ts`, `server/src/world/place-records.ts` (host, room and tab places in `entities` and `facts`, bound by a `place` binding; each complete current listing copies the Board's host and room colours, room spots and colours of tabs without exactly one agent; `server/src/world/board-closing.ts` ends a Herdr room's or tab's place once Herdr proves it closed)
+- `server/src/world/world-cross-view.test.ts` (agent IDs, states and names across both runtimes, a reload and a restart; the place copy changes no published value)
 - `quint/agent-identity.qnt`, `quint/agent-identity.ts`, `verification/contracts/agent-identity.md` (maintained model, replay adapter, contract)
 
 **Pitfalls:**

@@ -3,6 +3,7 @@ import { declareData } from "./catalog";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
 import type { createWorldIds } from "./world-ids";
+import { writePlaces, type PlaceOperation } from "./place-store";
 import {
   observedNames,
   resolveAgentObservation,
@@ -130,7 +131,9 @@ export type AgentStoreOperation =
   /** The user's End: final, the record stays. */
   | { type: "end"; agent: string }
   /** A rename command's name for a live agent (the command executor). */
-  | { type: "rename"; agent: string; name: AgentName };
+  | { type: "rename"; agent: string; name: AgentName }
+  /** Host, room and tab places (place-store.ts). */
+  | PlaceOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
@@ -504,6 +507,10 @@ export function writeAgents(
   operation: AgentStoreOperation,
   at: number,
 ): AgentWriteResult {
+  if (operation.type === "places" || operation.type === "place-closed") {
+    writePlaces(db, stores, operation, at);
+    return { changed: [] };
+  }
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)
@@ -527,6 +534,8 @@ export type AgentsPort = {
   end(agent: string): Promise<AgentRecord[]>;
   /** A rename command's name (the command executor only). */
   rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
+  /** Copies or closes host, room and tab places (place-store.ts). */
+  places(operation: PlaceOperation): Promise<unknown>;
   close(): void;
 };
 
@@ -559,6 +568,7 @@ export function createAgentsPort(
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),
     rename: (agent, name) => write({ type: "rename", agent, name }),
+    places: (operation) => write(operation),
     close: () => {
       closed = true;
     },

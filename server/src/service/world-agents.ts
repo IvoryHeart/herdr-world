@@ -10,6 +10,8 @@ import type { Clock, Scheduler } from "./ports";
 import type { AgentsPort } from "../storage/agent-store";
 import { AgentActivityCache } from "../world/agent-activity-cache";
 import { createAgentRecords } from "../world/agent-records";
+import type { BoardLayoutDocument } from "../world/board-types";
+import { createPlaceRecords } from "../world/place-records";
 import { FocusedAcquisition } from "../world/focused-acquisition";
 import { readFocusedLists } from "../world/focused-lists";
 
@@ -22,9 +24,14 @@ type RuntimeRename = Parameters<
  * World's agent records, resolved from each complete listing of either
  * runtime and published beside topology (world-agent-identity). A name a
  * runtime changed on its own becomes a history entry (world-one-object 5.2).
+ * The same listing copies the Board's host, room and tab values onto World's
+ * place records (world-agent-identity 7.2).
  */
 export function composeAgentRecords(deps: {
-  storage: { agents?: AgentsPort };
+  storage: {
+    agents?: AgentsPort;
+    board(): { get(): { layout: BoardLayoutDocument } };
+  };
   connectionManager: { has(id: string): boolean };
   observedConnections: { readyRuntimeLease(id: string): Lease | null };
   publication: () => {
@@ -33,17 +40,35 @@ export function composeAgentRecords(deps: {
   };
   log(message: string): void;
 }) {
-  return createAgentRecords({
+  const adapter = (id: string) =>
+    deps.connectionManager.has(id) ? "herdr" : "herdr-core";
+  const isCurrent = (id: string, generation: number) => {
+    const lease = deps.observedConnections.readyRuntimeLease(id);
+    return !!lease && lease.generation === generation && lease.isCurrent();
+  };
+  const records = createAgentRecords({
     port: () => deps.storage.agents,
-    adapter: (id) => (deps.connectionManager.has(id) ? "herdr" : "herdr-core"),
-    isCurrent: (id, generation) => {
-      const lease = deps.observedConnections.readyRuntimeLease(id);
-      return !!lease && lease.generation === generation && lease.isCurrent();
-    },
+    adapter,
+    isCurrent,
     publish: () => deps.publication().publishWorld(),
     log: deps.log,
     renamed: (change) => deps.publication().runtimeRenamed(change),
   });
+  const places = createPlaceRecords({
+    port: () => deps.storage.agents,
+    adapter,
+    isCurrent,
+    layout: () => deps.storage.board().get().layout,
+    log: deps.log,
+  });
+  return {
+    ...records,
+    observeComplete(...args: Parameters<typeof records.observeComplete>) {
+      void places.observeComplete(args[0], args[1], args[2], args[3]);
+      return records.observeComplete(...args);
+    },
+    placeClosed: places.closed,
+  };
 }
 
 /** Focused agent activity: read for the owners a browser holds, sent to it. */

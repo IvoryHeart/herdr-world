@@ -627,6 +627,8 @@ async function compose(
                   runtime.tui.call(rpc, rpcParams, 10_000),
                 isCurrent: context.isCurrent,
                 changed: publishBoardChanged,
+                placeClosed: (kind, id) =>
+                  agentRecords.placeClosed(eventIdentity.id, kind, id),
               },
             );
             logger.debug("Herdr event", {

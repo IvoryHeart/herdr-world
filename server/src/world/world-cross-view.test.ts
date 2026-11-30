@@ -13,6 +13,9 @@ import { createGuiSettingsStore } from "../config/gui-settings";
 import { createAgentsPort, type AgentsPort } from "../storage/agent-store";
 import { openWorldWriter } from "../storage/world-writer";
 import { createAgentRecords } from "./agent-records";
+import { createPlaceRecords } from "./place-records";
+import { readPlaces } from "../storage/place-store";
+import { Database } from "bun:sqlite";
 import { composeWorldPublication } from "../service/world-commands";
 import { BoardStore } from "./board-store";
 import { savedDeskPins } from "../service/world-pins";
@@ -183,7 +186,7 @@ function agentStore(database: string) {
     1_000,
     "synthetic",
   );
-  let last: Promise<unknown> = Promise.resolve();
+  const pending: Promise<unknown>[] = [];
   const port = createAgentsPort(
     writer.read().agents ?? [],
     async <T>(
@@ -197,10 +200,18 @@ function agentStore(database: string) {
   return {
     port: {
       ...port,
-      observe: (adapter, observation) =>
-        (last = port.observe(adapter, observation)) as never,
+      observe: (adapter, observation) => {
+        const write = port.observe(adapter, observation);
+        pending.push(write);
+        return write;
+      },
+      places: (operation) => {
+        const write = port.places(operation);
+        pending.push(write);
+        return write;
+      },
     } satisfies AgentsPort,
-    settled: () => last,
+    settled: () => Promise.all(pending.splice(0)),
     close: () => {
       port.close();
       writer.close();
@@ -317,6 +328,15 @@ function service(
     log: () => {},
     renamed: (change) => world.runtimeRenamed(change),
   });
+  // World's places beside its agents (world-agent-identity 7.2).
+  const places = createPlaceRecords({
+    port: () => agents,
+    adapter: (id) =>
+      core.some((each) => each.id === id) ? "herdr-core" : "herdr",
+    isCurrent: (id, generation) => live.get(id) === generation,
+    layout: () => board.get().layout,
+    log: () => {},
+  });
   const snapshots = new WorldSnapshotService(
     {
       list: () => [
@@ -353,7 +373,10 @@ function service(
         unknown,
         (readonly Record<string, unknown>[])?,
       ]
-    ) => records.observeComplete(args[0], args[1], args[2], args[4]),
+    ) => {
+      void places.observeComplete(args[0], args[1], args[2], args[4]);
+      records.observeComplete(args[0], args[1], args[2], args[4]);
+    },
   );
   const ledger = new WorldLedger(join(root, "ledger.json"), {
     persist: false,
@@ -1643,4 +1666,51 @@ test("pins: one pin per tab and room shows alike in every view and the CLI, kept
     "Pinned room",
     "Unpinned tab",
   ]);
+});
+
+test("places: an upgrade copies host and room colours and spots onto World's places, and no view changes", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const world = service(twoMachines, store.port);
+  world.board.patch([
+    { op: "card.color", key: "@host:box", color: "teal" },
+    { op: "card.color", key: cardKey("tui", "w1"), color: "red" },
+    { op: "card.color", key: cardKey("core", "w1"), color: "blue" },
+    {
+      op: "room.place",
+      connection_id: "tui",
+      spots: { [cardKey("tui", "w1")]: { x: 3, y: 1 } },
+    },
+  ]);
+  const before = world.board.get();
+  const first = await world.reply();
+  await store.settled();
+  // The copy writes nothing World publishes: the same object, the same
+  // revision, the same Board values, and nothing sent to a runtime.
+  const again = await world.reply();
+  await store.settled();
+  expect(again).toEqual(first);
+  expect(world.board.get()).toEqual(before);
+  expect(world.writes).toEqual([]);
+  store.close();
+
+  const db = new Database(database, { readonly: true });
+  try {
+    const copied = readPlaces(db)
+      .map(({ kind, connection_id, native_id, facts, ended_at }) => [
+        `${kind} ${connection_id}/${native_id}`,
+        facts,
+        ended_at,
+      ])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    // Each value equals the Board row it was copied from; places without a
+    // value wait, and each desk seats one agent, so its colour is the agent's.
+    expect(copied).toEqual([
+      ["host box/box", { colour: "teal" }, null],
+      ["room core/w1", { colour: "blue", "town.spot": null }, null],
+      ["room tui/w1", { colour: "red", "town.spot": { x: 3, y: 1 } }, null],
+    ]);
+  } finally {
+    db.close();
+  }
 });
