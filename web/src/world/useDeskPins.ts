@@ -9,9 +9,11 @@ import { terminalColorKey, type TerminalColorTarget } from "./terminalColor";
 import { currentCorePins, type CorePins } from "./corePins";
 import { pinThroughWorld } from "./worldCommands";
 import { useWorldPins } from "./worldPins";
+import type { WorldSpaceObject } from "./worldObject";
 import {
   deskPinsOf,
   keepDeskPins,
+  leafPinnedBy,
   NO_DESK_PINS,
   type DeskPins,
 } from "./deskPins";
@@ -31,6 +33,12 @@ export function useDeskPins(): DeskPins {
     last.current = keepDeskPins(last.current, deskPinsOf(pins));
     return last.current;
   }, [pins]);
+}
+
+/** Whether a leaf of these spaces is pinned, by its tab's one pin. */
+export function useLeafPinned(spaces: readonly WorldSpaceObject[]) {
+  const deskPins = useDeskPins();
+  return useMemo(() => leafPinnedBy(deskPins, spaces), [deskPins, spaces]);
 }
 
 /**

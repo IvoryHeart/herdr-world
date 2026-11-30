@@ -45,8 +45,7 @@ import type { DeskRevealResult } from "./deskReveal";
 import { DeskOtherHosts } from "./DeskOtherHosts";
 import { deskHostLabel } from "./deskOtherHostsModel";
 import { useHostGroupOf } from "./useHostGroups";
-import { leafPinnedBy } from "./deskPins";
-import { useDeskPins } from "./useDeskPins";
+import { useLeafPinned } from "./useDeskPins";
 import { useGreetingAnchor } from "./townMasterGreeting";
 import { keyTakenByViewSearch } from "./viewSearchShortcut";
 import { useFoldingSearch, usePhoneViewport } from "./useFoldingSearch";
@@ -206,11 +205,7 @@ export function DeskView(props: {
       bridge.connection(leaf.connectionId, leaf.generation),
     [],
   );
-  const deskPins = useDeskPins();
-  const pinned = useMemo(
-    () => leafPinnedBy(deskPins, props.world.spaces),
-    [deskPins, props.world.spaces],
-  );
+  const pinned = useLeafPinned(props.world.spaces);
   return <DeskBoard {...props} client={client} pinned={pinned} />;
 }
 
