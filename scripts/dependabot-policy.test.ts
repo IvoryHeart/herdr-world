@@ -150,7 +150,7 @@ test("verified bot events scan commit messages, PR metadata and dependency licen
   try {
     git("init", "-q");
     git("config", "user.name", "Example");
-    git("config", "user.email", "example@example.invalid");
+    git("config", "user.email", noreply);
     git("commit", "--allow-empty", "-qm", "base");
     const base = git("rev-parse", "HEAD");
     git(

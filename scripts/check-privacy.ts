@@ -306,7 +306,7 @@ function roamgateHistory(cwd: string, head: string): Set<string> {
   return new Set(git(cwd, ["rev-list", upstream]).trim().split("\n"));
 }
 
-/** Scan World messages and additions absent from every parent of each introduced commit.
+/** Scan World identities/messages and additions absent from every parent of each introduced commit.
  * A net tree diff would miss a leak deleted later in the very same push. */
 export function scanPrivacyRange(
   cwd: string,
@@ -343,13 +343,37 @@ export function scanPrivacyRange(
   ]);
   const upstreamMessages = roamgateHistory(cwd, after);
   for (const commit of commits) {
-    if (!upstreamMessages.has(commit))
+    if (!upstreamMessages.has(commit)) {
+      // Read raw identities (%ae/%ce), so mailmap aliases cannot hide an address.
+      const [author, committer, ...message] = git(cwd, [
+        "show",
+        "--no-patch",
+        "--format=%ae%x00%ce%x00%B",
+        commit,
+      ]).split("\0");
+      for (const [field, address] of [
+        ["author", author!],
+        ["committer", committer!],
+      ] as const)
+        if (
+          !/^(?:\d+\+[a-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com|noreply@github\.com)$/i.test(
+            address,
+          ) &&
+          !reviewedAttributionEmails.has(address.toLowerCase())
+        )
+          findings.push({
+            file: `commit ${field}`,
+            line: 1,
+            rule: "email",
+            commit,
+          });
       for (const finding of scanPrivacyText(
-        git(cwd, ["show", "--no-patch", "--format=%B", commit]),
+        message.join("\0"),
         "commit message",
         dependabot,
       ))
         findings.push({ ...finding, commit });
+    }
     const parents = git(cwd, ["rev-list", "--parents", "-n", "1", commit])
       .trim()
       .split(" ")
