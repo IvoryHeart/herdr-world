@@ -52,6 +52,7 @@ import WorldFoundationApp from "./WorldFoundationApp";
 import TownView from "./TownView";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import { buildWorldObject, worldObjectId } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
 import { worldFinder } from "./worldFinder";
 import { WORLD_COMMAND_FINDS } from "./worldCommandBox";
 import type { WorldCanvasAnchor } from "./worldConnectorGeometry";
@@ -263,79 +264,85 @@ const coverage = {
     },
   ],
 };
+/** World's publication of the fixture: named, with statuses (snapshot-records.ts). */
 function snapshot() {
   return {
     revision: ++revision,
     observed_at: Date.now(),
-    connections: catalogue.map((id) => ({
-      connection_id: id,
-      label: `Synthetic ${id}`,
-      source: "saved-profile",
-      is_default: id === "alpha",
-      state: id === "offline" || offline ? "disconnected" : "ready",
-      generation: 7,
-      snapshot_generation:
-        id === "offline" && operation !== "desk-reveal" ? null : 7,
-      stale:
-        (offline && id !== "offline") ||
-        (operation === "desk-reveal" && id === "offline"),
-      actionable: !offline && id !== "offline",
-      snapshot:
-        id === "offline" && operation !== "desk-reveal"
-          ? null
-          : {
-              workspaces: [
-                workspace,
-                ...(id === "beta" && resourceWorkspaceOpen
-                  ? [resourceWorkspace]
-                  : []),
-              ],
-              tabs: fixtureTabs,
-              panes: dense && id === "beta" ? densePanes : fixturePanes,
-              // Beta's agent is the Town master, by its Herdr name.
-              agents:
-                coldMaster && id === "beta"
-                  ? [
-                      {
-                        pane_id: "shared",
-                        terminal_id: "shared",
-                        agent: "codex",
-                        name: "betamaster",
-                      },
-                    ]
-                  : [],
-              ...(operation === "watch-unavailable"
-                ? {
-                    watch_admission: {
-                      revision: watches.length,
-                      registered: 1,
-                      missing: 0,
-                      unresolved: 0,
-                      matched: 1,
-                      admitted: 1,
-                      admission_failed: 0,
-                    },
-                  }
-                : {}),
-              coverage:
-                dense && id === "beta"
-                  ? {
-                      ...coverage,
-                      panes: densePanes.length,
-                      agent_panes: densePanes.length,
-                      status: { ...statusCounts, idle: densePanes.length },
-                      by_workspace: [
+    connections: catalogue
+      .map((id) => ({
+        connection_id: id,
+        label: `Synthetic ${id}`,
+        source: "saved-profile",
+        is_default: id === "alpha",
+        state: id === "offline" || offline ? "disconnected" : "ready",
+        generation: 7,
+        snapshot_generation:
+          id === "offline" && operation !== "desk-reveal" ? null : 7,
+        stale:
+          (offline && id !== "offline") ||
+          (operation === "desk-reveal" && id === "offline"),
+        actionable: !offline && id !== "offline",
+        snapshot:
+          id === "offline" && operation !== "desk-reveal"
+            ? null
+            : {
+                workspaces: [
+                  workspace,
+                  ...(id === "beta" && resourceWorkspaceOpen
+                    ? [resourceWorkspace]
+                    : []),
+                ],
+                tabs: fixtureTabs,
+                panes: dense && id === "beta" ? densePanes : fixturePanes,
+                // Beta's agent is the Town master, by its Herdr name.
+                agents:
+                  coldMaster && id === "beta"
+                    ? [
                         {
-                          ...coverage.by_workspace[0],
-                          panes: densePanes.length,
-                          agent_panes: densePanes.length,
-                          status: { ...statusCounts, idle: densePanes.length },
+                          pane_id: "shared",
+                          terminal_id: "shared",
+                          agent: "codex",
+                          name: "betamaster",
                         },
-                      ],
+                      ]
+                    : [],
+                ...(operation === "watch-unavailable"
+                  ? {
+                      watch_admission: {
+                        revision: watches.length,
+                        registered: 1,
+                        missing: 0,
+                        unresolved: 0,
+                        matched: 1,
+                        admitted: 1,
+                        admission_failed: 0,
+                      },
                     }
-                  : coverage,
-            },
-    })),
+                  : {}),
+                coverage:
+                  dense && id === "beta"
+                    ? {
+                        ...coverage,
+                        panes: densePanes.length,
+                        agent_panes: densePanes.length,
+                        status: { ...statusCounts, idle: densePanes.length },
+                        by_workspace: [
+                          {
+                            ...coverage.by_workspace[0],
+                            panes: densePanes.length,
+                            agent_panes: densePanes.length,
+                            status: {
+                              ...statusCounts,
+                              idle: densePanes.length,
+                            },
+                          },
+                        ],
+                      }
+                    : coverage,
+              },
+      }))
+      .map((row) => publishedConnection(row as never) as typeof row),
   };
 }
 /** Advance test time until the condition holds, for at most `timeoutMs`. */
