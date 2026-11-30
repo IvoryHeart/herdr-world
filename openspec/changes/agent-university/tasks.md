@@ -16,7 +16,7 @@
 - [ ] 2.8 Refusal before start for missing items, sign-in, approval and unattachable names, with next steps.
 - [ ] 2.9 Colleges in `world.snapshot` and a CLI read command; add them to the cross-view test.
 - [ ] 2.10 Launch receipt, once the storage design approves it; until then the "may have changed" note on the window and Inspector.
-- [ ] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link escape, no offer between shared folders, and not built for omp and muse.
+- [ ] 2.11 Teach a skill as a World command recorded in `ledger_changes`; verify no overwrite, no link escape, no offer between shared folders, and planned for omp and muse.
 
 ## 3. Town
 

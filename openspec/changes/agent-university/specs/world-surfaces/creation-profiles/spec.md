@@ -153,7 +153,7 @@ folder from World's integration registry.
   in history. It SHALL NOT overwrite an existing folder of that name or follow
   links outside the source folder, and SHALL NOT offer teaching to a college
   that already reads the skill through a shared folder. A harness without a
-  user skill folder in the registry SHALL be marked not built for teaching.
+  user skill folder in the registry SHALL be shown as planned for teaching.
   Only the signed-in browser user SHALL be able to teach.
 
 #### Scenario: Teach code-review to Claude

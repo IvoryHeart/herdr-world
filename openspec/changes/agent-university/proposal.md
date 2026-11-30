@@ -36,7 +36,8 @@ filling a form (#1418).
   has are offered; World does not add servers from its vault.
 - **Teach a skill at another college.** A book offers to copy that skill's
   folder to another harness's user skills folder on the same host, after a
-  confirmation, never overwriting.
+  confirmation, never overwriting, recorded in history. Only the signed-in
+  user can teach; a harness without a user skills folder shows it as planned.
 - A harness that is not installed has a boarded floor with its install
   guidance as text; World never runs an installer.
 - The town center keeps **New agent** and the Town master and stops offering

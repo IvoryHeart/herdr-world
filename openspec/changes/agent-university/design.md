@@ -13,7 +13,10 @@ modelled. Profile editing lives in Settings, the Actions menu, the launcher,
 Board and the town center's menu.
 
 Screens in `screens/` show the intended look and flow with sample data. The art
-is placeholder in today's Town style (see Art below).
+is placeholder in today's Town style (see Art below). Their source,
+[`docs/design/town-university/prototype.html`](../../../docs/design/town-university/prototype.html),
+is a clickable mock: one self-contained file with no network requests. Where it
+and this design differ, the design wins.
 
 | Screen | What it shows |
 |---|---|
@@ -234,7 +237,7 @@ launcher, Board, Desk and the Inspector's profile link
 (`web/src/world/AgentProfileLink.tsx`); from outside Town it opens as a window,
 from Town it opens the University. The town center keeps **New agent** and the
 Town master and stops offering profile editing. The CLI reads colleges with a
-new read command (task 2.7) and edits profiles once `agent-profiles` task 3.1
+new read command (task 2.9) and edits profiles once `agent-profiles` task 3.1
 lands. This replaces #1063's planned Profiles settings page as the main home.
 
 ### D9. Profile lifecycle
@@ -282,7 +285,7 @@ integration registry (`herdr-world integration status`, D6): `~/.claude/skills`
 for claude, `~/.agents/skills` for codex, pi and kimi (shared, so teaching
 between those three is never offered), `~/.gemini/config/skills` for agy,
 `~/.grok/skills` for grok. omp (no documented skill folder) and muse (not in
-the registry) are not built for teaching. After a confirmation naming the
+the registry) are shown as planned for teaching, with that reason. After a confirmation naming the
 source and destination, the copy is a World command: it never overwrites an
 existing folder, never follows links outside the source folder, and is
 recorded in `ledger_changes` as a `skill.teach` entry. Only the signed-in
