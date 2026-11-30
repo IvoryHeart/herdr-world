@@ -227,6 +227,17 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
       ? { browser_source: p.browser_source }
       : {}),
   };
+  // Socket authority and the captured runtime, checked again immediately
+  // before each native dispatch (the socket opens asynchronously).
+  const recheck = () => {
+    if (!isCurrent())
+      throw new Error("Creation connection changed. Reconnect and retry.");
+  };
+  // The next World read must start after this write (the epoch fence).
+  const fence = () => {
+    if (route.isCurrent())
+      services.publishWorldInvalidation(route.connectionId, route.generation);
+  };
   let result: unknown;
   try {
     result = await runRuntimeCreation({
@@ -235,18 +246,13 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
       method,
       params,
       requestIsCurrent: isCurrent,
-      recheck: () => {
-        if (!isCurrent())
-          throw new Error("Creation connection changed. Reconnect and retry.");
-      },
+      recheck,
     });
   } catch (error) {
     fail("world-create-error", error);
     return;
   }
-  // The next World read must start after this write (the epoch fence).
-  if (route.isCurrent())
-    services.publishWorldInvalidation(route.connectionId, route.generation);
+  fence();
   const numbered = numberedTab(result);
   if (kind === "tab" && p.numbered_label === true && numbered && isCurrent()) {
     // A new tab is named for its number, as Herdr's own new tab is.
@@ -256,6 +262,7 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
         "tab.rename",
         { tab_id: numbered.tabId, label: numbered.label },
         8000,
+        recheck,
       );
     } catch (error) {
       // The tab exists; the view says its naming failed.
@@ -264,6 +271,10 @@ export async function handleWorldCreate(rpc: BridgeRpcContext): Promise<void> {
         naming_failed: (error as Error).message,
       };
     }
+    // The naming is the final mutation: a read begun before its
+    // acknowledgement (or before a refused or lost rename settled) must not
+    // be admitted, or it would publish the unnamed label.
+    fence();
   }
   reply(result, route.generation);
 }

@@ -114,6 +114,7 @@ import {
   assertCreationSourceCurrent,
   browserSelectionIsCurrent,
   adoptBrowserTarget,
+  reportNamingFailure,
 } from "./store/creation";
 import { creationFailureMessage, coordinateCreation } from "./creationRequests";
 import { createThroughWorld } from "./world/worldCreate";
@@ -1308,16 +1309,7 @@ export const store = {
         scheduleRefresh(lease);
         if (browserSelectionIsCurrent(navigation, lease))
           adoptBrowserTarget(lease, result);
-        const namingFailed = (result as { naming_failed?: unknown })
-          .naming_failed;
-        if (typeof namingFailed === "string")
-          setForConnection(lease, {
-            notice: {
-              kind: "error",
-              message: "Tab created, but naming failed",
-              detail: namingFailed,
-            },
-          });
+        reportNamingFailure(lease, result);
         return result;
       },
     );

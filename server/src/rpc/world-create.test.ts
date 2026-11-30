@@ -27,12 +27,19 @@ const host: CoreHost = {
   run: async () => ({ code: 0, stdout: "/bin/sh\n" }),
 };
 
-/** A Herdr TUI connection `alpha` at generation 3 recording its calls. */
+/**
+ * A Herdr TUI connection `alpha` at generation 3 recording its calls. Like the
+ * real client, a call runs its pre-dispatch check once its socket opens
+ * (`opening` runs first, as anything else may while the socket opens) and is
+ * recorded only if that check lets it through.
+ */
 function tuiRegistry(
   answer: (method: string, params: Record<string, unknown>) => unknown,
+  opening: (method: string) => void = () => {},
 ) {
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const manual: string[] = [];
+  const events: string[] = [];
   const registry = {
     defaultId: () => "alpha",
     has: (id: string) => id === "alpha",
@@ -47,9 +54,16 @@ function tuiRegistry(
                 call: async (
                   method: string,
                   params: Record<string, unknown>,
+                  _timeout?: number,
+                  beforeSend?: () => void,
                 ) => {
+                  opening(method);
+                  beforeSend?.();
                   calls.push({ method, params });
-                  return answer(method, params);
+                  events.push(`call ${method}`);
+                  const result = answer(method, params);
+                  events.push(`ack ${method}`);
+                  return result;
                 },
               },
               tabAutoRenamer: {
@@ -60,12 +74,16 @@ function tuiRegistry(
           }
         : null,
   };
-  return { registry, calls, manual };
+  return { registry, calls, manual, events };
 }
 
 async function create(
   params: Record<string, unknown>,
-  options: { w?: World; tui?: ReturnType<typeof tuiRegistry> } = {},
+  options: {
+    w?: World;
+    tui?: ReturnType<typeof tuiRegistry>;
+    requestIsCurrent?: () => boolean;
+  } = {},
 ) {
   const replies: Record<string, unknown>[] = [];
   const errors: string[] = [];
@@ -77,7 +95,7 @@ async function create(
     id: "1",
     method: "world.create",
     params,
-    requestIsCurrent: () => true,
+    requestIsCurrent: options.requestIsCurrent ?? (() => true),
     sendReply: (message: Record<string, unknown>) => {
       replies.push(message);
       return true;
@@ -96,8 +114,10 @@ async function create(
           }
         : undefined,
       profiles: () => ({ profile: () => null }),
-      publishWorldInvalidation: (id: string, generation: number) =>
-        invalidated.push(`${id} ${generation}`),
+      publishWorldInvalidation: (id: string, generation: number) => {
+        invalidated.push(`${id} ${generation}`);
+        tui.events.push("fence");
+      },
       logger: { warn: () => {} },
       worldCli: {
         recordRuntimeChange: async (entry: (typeof history)[number]) => {
@@ -197,7 +217,17 @@ test("a Herdr tab is made on that connection, named for its number, and fences t
     { method: "tab.rename", params: { tab_id: "w1:t4", label: "Tab 4" } },
   ]);
   expect(tui.manual).toEqual(["w1:t4"]);
-  expect(result.invalidated).toEqual(["alpha 3"]);
+  // Each write is fenced after its acknowledgement, the naming last: no read
+  // begun before the rename was acknowledged publishes the unnamed label.
+  expect(tui.events).toEqual([
+    "call tab.create",
+    "ack tab.create",
+    "fence",
+    "call tab.rename",
+    "ack tab.rename",
+    "fence",
+  ]);
+  expect(result.invalidated).toEqual(["alpha 3", "alpha 3"]);
   expect(result.reply?.created).toEqual({
     connection_id: "alpha",
     connection_generation: 3,
@@ -236,6 +266,42 @@ test("a failed naming keeps the created tab and says so", async () => {
   expect(result.reply?.naming_failed).toBe("Synthetic rename failure");
   expect(result.history.map((entry) => entry.summary)).toEqual([
     "Created tab “Notes”",
+  ]);
+});
+
+test("authority revoked while the rename's socket opens keeps the tab, sends no rename and says so", async () => {
+  let current = true;
+  const tui = tuiRegistry(
+    (method) =>
+      method === "tab.create"
+        ? { type: "tab_created", tab: { tab_id: "w1:t3", number: 3 } }
+        : {},
+    (method) => {
+      if (method === "tab.rename") current = false;
+    },
+  );
+  const result = await create(
+    {
+      connection_id: "alpha",
+      connection_generation: 3,
+      kind: "tab",
+      workspace_id: "w1",
+      numbered_label: true,
+    },
+    { tui, requestIsCurrent: () => current },
+  );
+  expect(tui.calls.map((call) => call.method)).toEqual(["tab.create"]);
+  expect(result.error).toBeUndefined();
+  expect(result.reply?.created).toMatchObject({ tab_id: "w1:t3" });
+  expect(result.reply?.naming_failed).toBe(
+    "Creation connection changed. Reconnect and retry.",
+  );
+  // The refused naming still settles behind a fence.
+  expect(tui.events).toEqual([
+    "call tab.create",
+    "ack tab.create",
+    "fence",
+    "fence",
   ]);
 });
 
