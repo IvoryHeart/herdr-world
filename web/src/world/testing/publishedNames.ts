@@ -1,8 +1,10 @@
 import { withNames } from "../../../../shared/worldNames";
+import { withStatuses } from "../../../../shared/agentStatus";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { buildWorldObject, type WorldObject } from "../worldObject";
 
 type Rows = {
+  workspaces: Record<string, unknown>[];
   tabs: Record<string, unknown>[];
   panes: Record<string, unknown>[];
   agents: Record<string, unknown>[];
@@ -12,9 +14,10 @@ const namedLists = new WeakMap<readonly object[], object[]>();
 
 /**
  * Fixture connections named the way the service names `world.snapshot`
- * (server/src/world/snapshot-records.ts). The browser never names a row
- * itself, so a fixture that stands in for World's publication names its
- * rows here, by the service's own rule (shared/worldNames.ts). The same
+ * (server/src/world/snapshot-records.ts). The browser never names a row or
+ * maps a status itself, so a fixture that stands in for World's publication
+ * names its rows and gives them their status here, by the service's own
+ * rules (shared/worldNames.ts, shared/agentStatus.ts). The same
  * fixture list gives the same named list, as buildWorldObject caches by list.
  */
 export function publishedNames<
@@ -37,7 +40,7 @@ export function publishedConnection<
         ...connection,
         snapshot: {
           ...snapshot,
-          ...withNames(snapshot as unknown as Rows),
+          ...withStatuses(withNames(snapshot as unknown as Rows)),
         },
       }
     : connection;

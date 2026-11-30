@@ -1,3 +1,4 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import { afterEach, expect, test } from "bun:test";
 import type { Pane, Tab, Workspace } from "../types";
 import {
@@ -134,10 +135,8 @@ function withAppearance(world: WorldObject, next: () => number): WorldObject {
 // The desk fields room indexing derives, defined as before indexing: a scan
 // of the room's panes and agents per desk.
 function compareDeskCandidates(left: OfficeAgent, right: OfficeAgent) {
-  const order = (status: string) =>
-    status === "working" ? 0 : status === "unknown" ? 1 : 2;
   return (
-    order(left.semanticStatus) - order(right.semanticStatus) ||
+    compareStatus(left.semanticStatus, right.semanticStatus) ||
     Number(right.focused) - Number(left.focused) ||
     left.key.localeCompare(right.key)
   );

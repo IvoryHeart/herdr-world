@@ -1,3 +1,4 @@
+import { agentStatus } from "../../../shared/agentStatus";
 import {
   type Notice,
   type TaskNotificationTarget,
@@ -155,7 +156,7 @@ export class TaskCompletionTracker {
     const completed: Pane[] = [];
     for (const pane of panes) {
       livePaneIds.add(pane.pane_id);
-      const nextStatus = pane.agent_status;
+      const nextStatus = agentStatus(pane.agent_status);
       const previous = tracker.byId.get(pane.pane_id);
       const identity = JSON.stringify([
         pane.workspace_id,

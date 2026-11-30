@@ -28,7 +28,7 @@ World validation, record or observation.
 | ok | `web/src/world/TerminalAppearanceEditor.tsx`, `TabBar.tsx`, `CommandCombobox.tsx` → `world.command` (tab) | Tab and agent renames go through World (task 5.2). |
 | Derive | `web/src/world/town/officeAgent.ts:35`, `web/src/world/deskAgentLabels.ts:9`, `web/src/world/board/useBoardHerdrActions.tsx:71`, `web/src/world/needsYou.ts:22`, `web/src/world/code/codeProjects.ts:154`, `web/src/components/agentDisplayName.ts:6`, `web/src/agentName.ts:21`, `web/src/world/memory/memoryModel.ts:112` | Eight agent-name rules with different fallbacks; Inspector alone shows `name-harness`. |
 | Derive | `web/src/world/town/officeAgent.ts:89`, `web/src/world/board/boardRoom.ts` | Desk labels: Town falls back to the single agent's name, Board to the tab label. |
-| Derive | `server/src/world/world-cli.ts:675-700` | CLI `ls` shows raw labels and raw `pane.agent_status`. |
+| Derive | `server/src/world/world-cli.ts:675-700` | CLI `ls` shows raw labels and raw `pane.agent_status`. Fixed: it shows the published name (task 5.1) and status (task 7.1). |
 
 ## Colour and look
 
@@ -57,7 +57,7 @@ World validation, record or observation.
 | Around | `web/src/world/herdrOrder.ts:77-183`, `web/src/store.ts:1381-1410` | Reordering lists rooms and tabs itself, edits Spaces' copy, then calls `tab.move` and `workspace.move` directly. Used by Town and Board. |
 | Derive | `web/src/world/board/useBoardHerdrActions.tsx:296` | Board decides Town's room order (`room.place`); the write goes through `world.board.patch`, but the rule lives in Board. |
 | Copy | `web/src/agentOrder.ts:4,76` | Agent order and list preferences in localStorage (`agentOrder.v1`, `agentListPreferences.v1`). |
-| Derive | `web/src/agentOrder.ts`, `web/src/world/board/boardModel.ts:113`, `web/src/world/town/officeDesks.ts:87`, `web/src/world/herdrOfficeProjection.ts:926`, `web/src/world/town/officeRoom.ts:215`, `web/src/world/treeProjection.ts:248`, `web/src/world/worldSwitchTargets.ts:12` | Seven status-rank tables that disagree. |
+| Derive | `web/src/agentOrder.ts`, `web/src/world/board/boardModel.ts:113`, `web/src/world/officeDesks.ts:87`, `web/src/world/herdrOfficeProjection.ts:926`, `web/src/world/town/officeRoom.ts:215`, `web/src/world/treeProjection.ts:248`, `web/src/world/worldSwitchTargets.ts:12` | Seven status-rank tables that disagree. Fixed: every list uses the one order in `shared/agentStatus.ts` (task 7.1). |
 
 ## Pins
 
@@ -77,9 +77,9 @@ native pin where it has one.
 
 | Kind | Where | What |
 |---|---|---|
-| Derive | `web/src/components/agentSession.ts:33` | Spaces maps unknown values (such as `error`) to `unknown`; World's `status()` (`web/src/world/worldObject.ts`) maps them to `blocked`. |
-| Derive | `web/src/store/notifications.ts:158-172` | Notifications use the raw runtime status. |
-| Derive | `web/src/world/board/boardRoom.ts:44`, `web/src/world/town/officeAgent.ts:40` | A stale agent is `unknown` on Board and keeps its status with a flag in Town. |
+| Derive | `web/src/components/agentSession.ts:33` | Spaces maps unknown values (such as `error`) to `unknown`; World's `status()` (`web/src/world/worldObject.ts`) maps them to `blocked`. Fixed: both use the one mapping in `shared/agentStatus.ts` (task 7.1). |
+| Derive | `web/src/store/notifications.ts:158-172` | Notifications use the raw runtime status. Fixed: they map it by the one rule (task 7.1). |
+| Derive | `web/src/world/board/boardRoom.ts:44`, `web/src/world/town/officeAgent.ts:40` | A stale agent is `unknown` on Board and keeps its status with a flag in Town. Fixed: a stale agent is `unknown` in every view and the CLI (task 7.1). |
 | Derive | `web/src/world/DeskView.tsx:90-135`, `web/src/world/board/boardAttention.ts:18`, `web/src/world/DeskOtherHosts.tsx:75`, `web/src/world/herdrOfficeProjection.ts:464`, `web/src/world/town/townAskers.ts:17` | Five definitions of "needs you" beside the shared `needsYouItems` (`web/src/world/needsYou.ts`). |
 | Derive | `web/src/world/town/officeReadModel.ts:76`, `web/src/world/board/boardRoom.ts:50`, `web/src/world/DeskOtherHosts.tsx:65` | Three count rules beside World's own counts. |
 

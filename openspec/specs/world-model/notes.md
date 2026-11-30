@@ -27,6 +27,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   fallback order; `withNames` adds `name` to every pane and tab row of each
   `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it and
   names only unnamed fixture rows the same way)
+- `shared/agentStatus.ts` (one status: `withStatuses` adds `status` to every pane
+  row; the stale rule in `publishedStatus`/`publishedCounts`, applied by
+  `worldObject.ts` and `world-cli-ls.ts`; `STATUS_ORDER`, `compareStatus` and
+  `mostUrgentStatus` for every list and roll-up)
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
@@ -71,7 +75,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
-  view and the CLI; facts so far: grouping, agents, names, renames)
+  view and the CLI; facts so far: grouping, agents, names, renames, status)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 
@@ -83,3 +87,5 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - The cross-view test lives under `server/src` because the web type check targets
   ES2020 and cannot load the service modules; it imports only `.ts` view modules.
 - Terminal input and output are not World facts.
+- A stale host's cached snapshot is published unchanged (going stale re-sends no
+  topology); read its statuses through `publishedStatus`, never the raw row.

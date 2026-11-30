@@ -14,7 +14,7 @@ import {
   type OfficeObservability,
 } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
 import { townCalls } from "./TownRail";

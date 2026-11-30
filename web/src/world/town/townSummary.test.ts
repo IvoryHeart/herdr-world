@@ -9,7 +9,7 @@ import {
 import type { OfficeAgent } from "../herdrOfficeProjection";
 import type { OfficeObservability } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
 import { worldObjectForHosts } from "../worldFilters";
 import { officeReadModel } from "../officeReadModel";
 import { withTownFinished } from "./townFinished";

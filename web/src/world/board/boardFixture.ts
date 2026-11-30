@@ -104,7 +104,8 @@ export function fixtureHost(
           workspaceId: wid,
           tabId,
           terminalId: `term_${connectionId}_${paneId}`,
-          status,
+          // World publishes a stale host's agents as unknown (shared/agentStatus.ts).
+          status: stale ? "unknown" : status,
           focused: false,
           stateLabels: {},
           spaceLabel: space.label,

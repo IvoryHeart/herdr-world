@@ -2,12 +2,9 @@ import type { ConnectionStatus } from "../connections/types";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
 
-export type WorldAgentStatus =
-  | "working"
-  | "idle"
-  | "blocked"
-  | "done"
-  | "unknown";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
+
+export type { WorldAgentStatus };
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
 export type WorldSnapshotPriority = {

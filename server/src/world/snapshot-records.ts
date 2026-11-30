@@ -1,7 +1,6 @@
 /** Bounded record selection and coverage counts for World snapshots. */
 import { nativeId } from "./snapshot-identity";
 import type {
-  WorldAgentStatus,
   WorldAgentStatusCounts,
   WorldWorkspaceCoverage,
   WorldSnapshotCoverage,
@@ -10,18 +9,23 @@ import type {
 } from "./snapshot-types";
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
+import { agentStatus, withStatuses } from "../../../shared/agentStatus";
 
 /**
- * A read's tabs, panes and agents, every tab and pane named once from the
- * whole listing (shared/worldNames.ts), before any bound selects them.
+ * A read's rooms, tabs, panes and agents, every tab and pane named once from
+ * the whole listing (shared/worldNames.ts) and every pane given its status
+ * (shared/agentStatus.ts), before any bound selects them.
  */
 export function namedRecords(raw: readonly unknown[]) {
-  const named = withNames({
-    tabs: records(raw[1], "tabs"),
-    panes: records(raw[2], "panes"),
-    agents: records(raw[3], "agents"),
-  });
-  return [named.tabs, named.panes, named.agents] as const;
+  const named = withStatuses(
+    withNames({
+      workspaces: records(raw[0], "workspaces"),
+      tabs: records(raw[1], "tabs"),
+      panes: records(raw[2], "panes"),
+      agents: records(raw[3], "agents"),
+    }),
+  );
+  return [named.tabs, named.panes, named.agents, named.workspaces] as const;
 }
 
 export function records(value: unknown, key: string) {
@@ -104,8 +108,9 @@ export function runtimeOf(status: WorldRuntimeStatus) {
 }
 
 /**
- * A connection World could not read now: the cached snapshot, marked stale
- * and non-actionable, or none.
+ * A connection World could not read now: the cached snapshot unchanged,
+ * marked stale and non-actionable (its agents read as `unknown`,
+ * shared/agentStatus.ts), or none.
  */
 export function fallbackConnection(
   status: WorldRuntimeStatus,
@@ -131,16 +136,6 @@ export function fallbackConnection(
 
 function emptyStatusCounts(): WorldAgentStatusCounts {
   return { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
-}
-
-function agentStatus(value: unknown): WorldAgentStatus {
-  if (value === "working" || value === "busy" || value === "running") {
-    return "working";
-  }
-  if (value === "idle" || value === "waiting") return "idle";
-  if (value === "blocked" || value === "error") return "blocked";
-  if (value === "done" || value === "completed") return "done";
-  return "unknown";
 }
 
 export function isAgentPane(pane: Record<string, unknown>) {

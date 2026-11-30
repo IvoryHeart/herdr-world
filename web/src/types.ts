@@ -1,3 +1,4 @@
+import type { WorldAgentStatus } from "../../shared/agentStatus";
 // Shapes confirmed against a running Herdr 0.7.0 server (protocol 14).
 
 export interface WorktreeInfo {
@@ -120,6 +121,8 @@ export interface Pane {
   /** Runtime-provided labels for known semantic agent states. */
   state_labels?: Record<string, string>;
   agent_status: string;
+  /** Its status, published by World (shared/agentStatus.ts). */
+  status?: WorldAgentStatus;
   /**
    * The terminal's own name from its runtime (a herdr-core terminal's name),
    * labelling a plain terminal in every view. Herdr TUI panes give none.

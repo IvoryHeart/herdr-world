@@ -1,3 +1,4 @@
+import { publishedStatus } from "../../../shared/agentStatus";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
@@ -20,7 +21,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         .map((tab) => ({
           tab_id: tab.tab_id,
           label: tab.label,
-          // World's one name for each desk and pane (shared/worldNames.ts).
+          // World's one name and status for each desk and pane
+          // (shared/worldNames.ts, shared/agentStatus.ts).
           name: tab.name,
           panes: (connection.snapshot?.panes ?? [])
             .filter((pane) => pane.tab_id === tab.tab_id)
@@ -28,7 +30,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
               pane_id: pane.pane_id,
               name: pane.name,
               ...(pane.agent ? { agent: pane.agent } : {}),
-              status: pane.agent_status,
+              status: publishedStatus(pane.status, connection.stale),
             })),
         })),
     })),

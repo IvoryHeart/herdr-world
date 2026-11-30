@@ -37,8 +37,8 @@ function lensAgent(leaf: WorldLeafObject): LensAgent {
     key: leaf.id,
     nodeId: leaf.id,
     roomKey: leaf.parentId,
-    // As Town admits it: a stale agent's state is unknown.
-    semanticStatus: leaf.stale ? "unknown" : leaf.status,
+    // World's status; a stale agent's is unknown (shared/agentStatus.ts).
+    semanticStatus: leaf.status,
     stale: leaf.stale,
     ...(leaf.agentLabel ? { harness: leaf.agentLabel } : {}),
   };

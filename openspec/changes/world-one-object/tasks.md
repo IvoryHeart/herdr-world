@@ -95,8 +95,15 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 7. Status, attention and counts
 
-- [ ] 7.1 One status mapping, one stale rule and one status order on the service. Delete
+- [x] 7.1 One status mapping, one stale rule and one status order on the service. Delete
   the seven rank tables and the Spaces status map listed in the audit.
+  Delivered: `shared/agentStatus.ts` holds the mapping (any case), the stale rule and
+  the order blocked, done, working, idle, unknown; the service publishes `status` on
+  every pane. A stale host's cached rows are published unchanged and read as
+  `unknown` where the World object and `ls` read them. The seven rank tables, the
+  Spaces map and Board's stale rule are gone; Spaces and notifications still read
+  runtime rows until 10.1, through the shared mapping. Status is fact 5 of the
+  cross-view test.
 - [ ] 7.2 One "needs you" set and one set of counts on the service. Desk, Board, Town,
   the other-hosts list, notifications and web push read them.
 

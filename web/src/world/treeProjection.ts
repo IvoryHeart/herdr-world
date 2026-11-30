@@ -1,5 +1,5 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import type {
-  WorldAgentStatus,
   WorldHostObject,
   WorldLeafObject,
   WorldObject,
@@ -200,7 +200,7 @@ function compareLeaves(
       Number(left.leaf.id === selectedLeafId) ||
     Number(right.leaf.watched) - Number(left.leaf.watched) ||
     Number(right.leaf.focused) - Number(left.leaf.focused) ||
-    statusPriority(right.leaf.status) - statusPriority(left.leaf.status) ||
+    compareStatus(left.leaf.status, right.leaf.status) ||
     Number(right.leaf.kind === "agent") - Number(left.leaf.kind === "agent") ||
     left.index - right.index
   );
@@ -238,19 +238,11 @@ function spaceFocused(space: WorldSpaceObject) {
 }
 
 function spaceNeedsAttention(space: WorldSpaceObject) {
-  return space.children.some(({ status }) => statusPriority(status) > 0);
+  return space.children.some(
+    ({ status }) => status !== "idle" && status !== "unknown",
+  );
 }
 
 function agentCount(space: WorldSpaceObject) {
   return space.children.filter(({ kind }) => kind === "agent").length;
-}
-
-function statusPriority(status: WorldAgentStatus) {
-  return status === "blocked"
-    ? 3
-    : status === "working"
-      ? 2
-      : status === "done"
-        ? 1
-        : 0;
 }

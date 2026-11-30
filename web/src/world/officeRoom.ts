@@ -1,3 +1,4 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import { derivedRoomNameHint } from "./derivedRoomName";
 import { projectAgent, target } from "./officeAgent";
 import type { OfficeHost } from "./officeHost";
@@ -9,7 +10,6 @@ import type {
 } from "./officeProjectionTypes";
 import {
   isCoreResourceNode,
-  type WorldAgentStatus,
   type WorldLeafObject,
   type WorldSpaceObject,
 } from "./worldObject";
@@ -210,15 +210,10 @@ export function compareAgents(left: OfficeAgent, right: OfficeAgent) {
 
 export function compareDeskCandidates(left: OfficeAgent, right: OfficeAgent) {
   return (
-    roomStatusOrder(left.semanticStatus) -
-      roomStatusOrder(right.semanticStatus) ||
+    compareStatus(left.semanticStatus, right.semanticStatus) ||
     Number(right.focused) - Number(left.focused) ||
     left.key.localeCompare(right.key)
   );
-}
-
-function roomStatusOrder(status: WorldAgentStatus) {
-  return status === "working" ? 0 : status === "unknown" ? 1 : 2;
 }
 
 /** A desk's key: its tab on its connection, whatever room it is in. */

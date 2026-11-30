@@ -45,13 +45,15 @@ import {
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { buildWorldObject } from "../../../web/src/world/worldObject";
+import { publishedStatus } from "../../../shared/agentStatus";
 import type { Pane } from "../../../web/src/types";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
-// the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames. A host is a machine, always:
+// the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
+// 5. status. A host is a machine, always:
 // every host list and count shows World's published machines; "Group
 // runtimes" changes only Town's buildings.
 //
@@ -122,6 +124,8 @@ type Fixture = {
     string,
     { agentList?: string; paneAgentName?: string; terminal?: string }
   >;
+  /** The status word each runtime reports for its agent; `idle` if none. */
+  statuses?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -194,7 +198,7 @@ function agentStore(database: string) {
 }
 
 function service(
-  { catalogue, core, rooms, harness, names }: Fixture = sharedSocket,
+  { catalogue, core, rooms, harness, names, statuses }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
   /** Connections that answer, with their runtime generation. */
@@ -255,7 +259,7 @@ function service(
                       },
                     }
                   : {}),
-                agent_status: "idle",
+                agent_status: statuses?.[id] ?? "idle",
                 ...(names?.[id]?.paneAgentName
                   ? { agent_name: names[id].paneAgentName }
                   : {}),
@@ -1142,4 +1146,130 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
     "Renamed agent “Reviewer” to “Planner” in Herdr",
   ]);
   store.close();
+});
+
+/**
+ * Each agent's status, by `connection/pane`, as each surface shows it: the
+ * published reply, Town, Board, Spaces, Desk and `herdr-world ls --json`.
+ */
+async function statusesInEveryView(
+  world: ReturnType<typeof service>,
+  replica: ReturnType<typeof browser>,
+) {
+  const reply = (await world.reply()) as {
+    connections: {
+      connection_id: string;
+      stale: boolean;
+      snapshot?: {
+        panes: { pane_id: string; agent?: string; status?: unknown }[];
+      };
+    }[];
+  };
+  const published: Record<string, string> = {};
+  for (const connection of reply.connections)
+    for (const pane of connection.snapshot?.panes ?? [])
+      if (pane.agent)
+        published[`${connection.connection_id}/${pane.pane_id}`] =
+          publishedStatus(pane.status, connection.stale);
+
+  const worldObject = buildWorldObject(replica.get().connections);
+  const leaves = worldObject.hosts.flatMap((host) =>
+    host.spaces.flatMap((space) => space.children),
+  );
+  const keyOf = (leaf: (typeof leaves)[number]) =>
+    `${leaf.connectionId}/${leaf.nativeId}`;
+  const agents = leaves.filter((leaf) => leaf.kind === "agent");
+
+  const office = projectWorldOffice(worldObject, 0);
+  const town: Record<string, string> = {};
+  for (const agent of [
+    ...office.rooms.flatMap((room) => room.roomAgents),
+    ...office.receptions.flatMap((reception) => reception.waitingAgents),
+    ...office.barAgents,
+  ])
+    town[keyOf(leaves.find((leaf) => leaf.id === agent.nodeId)!)] =
+      agent.semanticStatus;
+
+  const board: Record<string, string> = {};
+  for (const tab of projectBoard(worldObject).tabs)
+    for (const pane of tab.panes)
+      if (pane.isAgent) board[keyOf(pane.leaf)] = pane.status;
+
+  const spaces: Record<string, string> = {};
+  for (const host of projectWorldTree(worldObject).hosts)
+    for (const space of host.spaces)
+      for (const leaf of space.children)
+        if (leaf.kind === "agent") spaces[keyOf(leaf)] = leaf.status;
+
+  const desk = Object.fromEntries(
+    agents.map((leaf) => [keyOf(leaf), leaf.status]),
+  );
+
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      runtimes: {
+        connection_id: string;
+        workspaces?: {
+          tabs?: {
+            panes: { pane_id: string; agent?: string; status: string }[];
+          }[];
+        }[];
+      }[];
+    }[];
+  };
+  const cli: Record<string, string> = {};
+  for (const group of listed.groups)
+    for (const runtime of group.runtimes)
+      for (const room of runtime.workspaces ?? [])
+        for (const tab of room.tabs ?? [])
+          for (const pane of tab.panes)
+            if (pane.agent)
+              cli[`${runtime.connection_id}/${pane.pane_id}`] = pane.status;
+  return { published, town, board, spaces, desk, cli };
+}
+
+// Fact 5. status (world-one-object task 7.1): the service maps each
+// runtime's status word once; every view and the CLI show that status, and
+// an agent on a host World can no longer read is `unknown` everywhere.
+test("status: one snapshot shows the same status in every view and the CLI, and a stale host's agents are unknown", async () => {
+  const world = service({
+    ...twoMachines,
+    // Each runtime's own words, in its own case.
+    statuses: { tui: "busy", core: "ERROR", box: "completed" },
+  });
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const agree = async (want: Record<string, string>) => {
+    await replica.refresh();
+    const seen = await statusesInEveryView(world, replica);
+    for (const [view, statuses] of Object.entries(seen))
+      expect([view, statuses]).toEqual([view, want]);
+  };
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "blocked",
+    "box/w1:p1": "done",
+  });
+
+  // core stops answering: its cached agent is shown, as `unknown`.
+  world.offline("core");
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "unknown",
+    "box/w1:p1": "done",
+  });
+  const reply = (await world.reply()) as {
+    connections: { connection_id: string; stale: boolean }[];
+  };
+  expect(
+    reply.connections.find((each) => each.connection_id === "core")?.stale,
+  ).toBe(true);
+
+  // It answers again: its own status is back in every view.
+  world.reconnect("core", 2);
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "blocked",
+    "box/w1:p1": "done",
+  });
 });

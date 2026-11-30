@@ -138,6 +138,22 @@ reading, previews and migrations SHALL write none.
 - **WHEN** World connects to a runtime, reads it, or previews or migrates its data
 - **THEN** it writes no runtime name
 
+### Requirement: One agent status
+
+The service SHALL map each runtime's status word to one of five states once per
+read and publish it on every pane. An agent on a host World can no longer read
+SHALL be `unknown`. Every list SHALL order agents blocked, done, working, idle,
+unknown, and a room or tab SHALL show its most urgent agent. No view SHALL map a
+runtime word or rank statuses itself.
+
+#### Scenario: Status in every view
+- **WHEN** a runtime reports a status in its own word, in any case
+- **THEN** Town, Desk, Board, Spaces and the CLI show the same state for that agent
+
+#### Scenario: A host goes stale
+- **WHEN** World can no longer read a host
+- **THEN** its cached agents show `unknown` in every view and the CLI until it answers
+
 ### Requirement: Pending, refused and uncertain commands
 
 Between a command and its observation, the browser that sent it SHALL show the

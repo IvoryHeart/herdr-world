@@ -7,7 +7,7 @@ import {
 } from "../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
 import { withTownFinished } from "../town/townFinished";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";

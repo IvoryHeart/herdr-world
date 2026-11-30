@@ -40,7 +40,7 @@ export function projectBoardRoom(
     const list = panesByTab.get(leaf.tabId) ?? [];
     list.push({
       key: boardKey(leaf.connectionId, leaf.nativeId),
-      status: leaf.stale ? "unknown" : leaf.status,
+      status: leaf.status,
       isAgent: leaf.kind === "agent",
       leaf,
     });
