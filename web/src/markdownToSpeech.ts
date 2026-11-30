@@ -16,8 +16,20 @@ function spokenText(text: string, decodeEntities = true): string {
   };
   const decoded = decodeEntities
     ? text
-        // Marked already decodes valid numeric references in text tokens.
-        .replace(/&#(?:x[\da-f]+|\d+);/gi, " ")
+        // Decode the raw token once: Marked's text can HTML-escape invalid
+        // references, making them indistinguishable from escaped literals.
+        .replace(/&#(x[\da-f]+|\d+);/gi, (_, value: string) => {
+          const point =
+            value[0]!.toLowerCase() === "x"
+              ? Number.parseInt(value.slice(1), 16)
+              : Number(value);
+          if (point > 0x10ffff) return " ";
+          return String.fromCodePoint(
+            point === 0 || (point >= 0xd800 && point <= 0xdfff)
+              ? 0xfffd
+              : point,
+          );
+        })
         .replace(
           /&(amp|lt|gt|quot|apos|nbsp);/gi,
           (_, name: string) => entities[name.toLowerCase()]!,
@@ -50,7 +62,7 @@ function tokenToSpeech(value: Token): string {
     case "codespan":
       return spokenText(token.text, false);
     case "text":
-      return token.tokens ? inline(token.tokens) : spokenText(token.text);
+      return token.tokens ? inline(token.tokens) : spokenText(token.raw);
     case "heading":
     case "paragraph":
     case "strong":

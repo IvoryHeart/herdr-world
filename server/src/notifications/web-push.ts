@@ -8,7 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import type { AssistantTaskNotification } from "../../../shared/assistant";
 import {
   assertSafeDataPath,
