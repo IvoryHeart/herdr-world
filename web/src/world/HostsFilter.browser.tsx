@@ -1103,7 +1103,10 @@ async function operationalScenario(unmount: () => void) {
     });
     try {
       await waitFor(
-        () => !!target.querySelector(".world-inspector-loading"),
+        () =>
+          !!target.querySelector(
+            '.workspace-inspector[aria-busy="true"] .workspace-inspector-head',
+          ),
         "The restored master's window did not mount before connecting",
       );
       check(
@@ -1114,7 +1117,10 @@ async function operationalScenario(unmount: () => void) {
         __storeTesting.replaceState({ ...store.get(), status: "connected" }),
       );
       await waitFor(
-        () => !!target.querySelector(".workspace-inspector-head"),
+        () =>
+          !!target.querySelector(
+            '.workspace-inspector:not([aria-busy="true"]) .workspace-inspector-head',
+          ),
         "The docked master's window stayed empty after connecting",
       );
       check(
@@ -1139,7 +1145,11 @@ async function operationalScenario(unmount: () => void) {
       () =>
         !![
           ...document.querySelectorAll<HTMLElement>(".world-floating-terminal"),
-        ].find((window) => window.querySelector(".workspace-inspector-head")),
+        ].find((window) =>
+          window.querySelector(
+            '.workspace-inspector:not([aria-busy="true"]) .workspace-inspector-head',
+          ),
+        ),
       `The docked master's window stayed empty: ${
         document.querySelector(".world-floating-terminal")?.textContent ??
         "no window"
