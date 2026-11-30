@@ -1,4 +1,4 @@
-import { useAppearanceDocument, leafAppearance } from "../world/appearance";
+import { terminalAppearance, usePublishedTerminals } from "../world/appearance";
 import { SpacesTerminalAppearance } from "../world/SpacesTerminalAppearance";
 import { shortcutTitle, useShortcutPreferences } from "../shortcutPreferences";
 import {
@@ -154,7 +154,7 @@ export function TabBar({
   );
   const [pendingRenameTab, setPendingRenameTab] = useState<Tab | null>(null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
-  const appearance = useAppearanceDocument();
+  const appearance = usePublishedTerminals();
   const pinnedTabIds = useTabPins(s.activeConnectionId);
   const focusedWs = s.workspaces.find((w) => w.focused);
   const createReason = useEndpointCreationReason(
@@ -404,22 +404,14 @@ export function TabBar({
                 s.panes.find(
                   (pane) => pane.tab_id === t.tab_id && pane.focused,
                 ) ?? s.panes.find((pane) => pane.tab_id === t.tab_id);
-              const custom = selectedPane
-                ? leafAppearance(
-                    appearance,
-                    {
-                      connectionId: s.activeConnectionId,
-                      tabId: t.tab_id,
-                      nativeId: selectedPane.pane_id,
-                      terminalId: selectedPane.terminal_id,
-                      stale: s.status !== "connected" || !s.catalogueReady,
-                      actionable: s.status === "connected" && s.catalogueReady,
-                    },
-                    s.panes
-                      .filter((pane) => pane.tab_id === t.tab_id)
-                      .map((pane) => pane.terminal_id),
-                  )
-                : undefined;
+              const custom =
+                selectedPane && s.status === "connected" && s.catalogueReady
+                  ? terminalAppearance(
+                      appearance,
+                      s.activeConnectionId,
+                      selectedPane.terminal_id,
+                    )
+                  : undefined;
               const pinned = pinnedTabIds.has(t.tab_id);
               const reorderHandlers = reorder.handlers(t.tab_id);
               const color = colorOf(t);

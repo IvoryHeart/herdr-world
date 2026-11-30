@@ -1,4 +1,4 @@
-import { useAppearanceDocument, worldWithAppearance } from "./appearance";
+import { usePublishedTerminals, worldWithAppearance } from "./appearance";
 import {
   useEffect,
   useLayoutEffect,
@@ -40,7 +40,7 @@ export function useWorldObservation({ onPresentedWorldChange }: Input) {
     sceneRuntime?.subscribe ?? noSubscription,
     sceneRuntime?.get ?? noScene,
   );
-  const appearance = useAppearanceDocument();
+  const appearance = usePublishedTerminals();
   const watchlistStore = useMemo(() => new WorldWatchlistStore(bridge), []);
   const watchlist = useWorldWatchlist(watchlistStore);
   const [pinnedOnly, setPinnedOnly] = useState(false);

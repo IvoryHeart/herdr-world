@@ -33,7 +33,7 @@ import {
 } from "../world/commands";
 
 type Row = Record<string, unknown>;
-type NamedEntity = Exclude<WorldCommandEntity, { kind: "room" }>;
+type NamedEntity = Extract<WorldCommandEntity, { kind: "tab" | "agent" }>;
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 const CORE_TAB_REFUSAL =

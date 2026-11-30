@@ -10,6 +10,12 @@ import {
   RUNTIME_GROUPING_SETTING_KEY,
   type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
+import { terminalKey } from "../../../shared/relations";
+import {
+  hostColorKey,
+  tabCardKey,
+  workspaceColorKey,
+} from "../../../shared/terminalColor";
 import { bridge } from "../api";
 import { store } from "../store";
 import { provideRuntimeGroupingControl } from "./runtimeGrouping";
@@ -34,17 +40,37 @@ const newId = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-type Noun = "room" | "tab" | "agent";
+type Noun = WorldCommandEntity["kind"];
 type Field = WorldCommand["field"];
 const capital = (noun: Noun) => noun[0]!.toUpperCase() + noun.slice(1);
+/** What a colour, status or look command changes, in plain words. */
+const OWN: Partial<Record<Field, string>> = {
+  colour: "colour",
+  status_text: "status",
+  look: "look",
+};
 const title = (noun: Noun, field: Field, value: string) =>
   field === "name"
     ? `${capital(noun)} rename failed`
-    : `${capital(noun)} was not ${value === "true" ? "pinned" : "unpinned"}`;
+    : field === "pinned"
+      ? `${capital(noun)} was not ${value === "true" ? "pinned" : "unpinned"}`
+      : `${capital(noun)} ${OWN[field]} was not changed`;
 const verb = (field: Field, value: string) =>
-  field === "name" ? "rename" : value === "true" ? "pin" : "unpin";
+  field === "name"
+    ? "rename"
+    : field === "pinned"
+      ? value === "true"
+        ? "pin"
+        : "unpin"
+      : `change the ${OWN[field]} of`;
 const done = (field: Field, value: string) =>
-  field === "name" ? "renamed" : value === "true" ? "pinned" : "unpinned";
+  field === "name"
+    ? "renamed"
+    : field === "pinned"
+      ? value === "true"
+        ? "pinned"
+        : "unpinned"
+      : "changed";
 
 /** Why World did not make the change, or null when it did (or still may). */
 function outcomeFailure(
@@ -67,7 +93,9 @@ function outcomeFailure(
       outcome.detail ??
       (field === "name"
         ? `The ${noun} shows another name.`
-        : `The ${noun} was not ${done(field, value)}.`)
+        : field === "pinned"
+          ? `The ${noun} was not ${done(field, value)}.`
+          : `The ${noun} shows another ${OWN[field]}.`)
     );
   return null;
 }
@@ -87,6 +115,10 @@ async function commandThroughWorld(
   inline = false,
 ): Promise<string | null> {
   const noun = entity.kind;
+  // A value this browser or World still has in progress is the one World
+  // compares against.
+  if (field !== "name" && field !== "pinned")
+    expected = worldRuntimeStore.pendingValue(entity, field) ?? expected;
   const failure = (answer: WorldCommand | null) =>
     outcomeFailure(answer, noun, field, value);
   const notify = (detail: string) =>
@@ -211,6 +243,124 @@ export async function renameTabThroughWorld(
     },
     tab.name ?? tab.label,
     value,
+    inline,
+  );
+}
+
+/** A host, room or tab whose colour a view shows. */
+export type ColourPlace =
+  | { kind: "host"; connectionId: string }
+  | { kind: "room"; connectionId: string; roomId: string }
+  | { kind: "tab"; connectionId: string; tabId: string };
+
+const unseen = (noun: Noun, field: Field, inline: boolean) => {
+  const detail = `World has not seen that ${noun}; look again.`;
+  if (!inline)
+    store.notify({ kind: "error", message: title(noun, field, ""), detail });
+  return Promise.resolve(detail);
+};
+
+/**
+ * Choose a host's, room's or tab's colour through World, or clear it with
+ * null (world-agent-identity 8.2). `expected` is the place's own colour as
+ * World published it; every view shows the result from the publication.
+ */
+export function colourThroughWorld(
+  place: ColourPlace,
+  colour: string | null,
+  inline = false,
+): Promise<string | null> {
+  const connection = shown(place.connectionId);
+  const snapshot = connection?.snapshot;
+  if (!connection || !snapshot) return unseen(place.kind, "colour", inline);
+  const rooms = new Set(snapshot.workspaces.map((room) => room.workspace_id));
+  const key =
+    place.kind === "host"
+      ? hostColorKey(place.connectionId)
+      : place.kind === "room"
+        ? workspaceColorKey(place.connectionId, place.roomId)
+        : tabCardKey(place.connectionId, place.tabId, rooms);
+  const own = worldRuntimeStore.get().appearance?.colours[key] ?? "";
+  const base = {
+    connection_id: place.connectionId,
+    generation: connection.generation,
+  };
+  const entity: WorldCommandEntity =
+    place.kind === "host"
+      ? { kind: "host", ...base }
+      : place.kind === "room"
+        ? { kind: "room", ...base, room_id: place.roomId }
+        : { kind: "tab", ...base, tab_id: place.tabId };
+  return commandThroughWorld(entity, "colour", own, colour ?? "", inline);
+}
+
+/** The published appearance of a pane World shows on this connection. */
+const paneAppearance = (
+  connectionId: string,
+  match: (pane: { tab_id?: string; agent_id?: string }) => boolean,
+) => {
+  const pane = shown(connectionId)?.snapshot?.panes.find(match);
+  const terminal = pane?.terminal_id;
+  return terminal
+    ? (worldRuntimeStore.get().appearance?.terminals[
+        terminalKey({ connection_id: connectionId, terminal_id: terminal })
+      ] ?? null)
+    : null;
+};
+
+/**
+ * Set a tab's status text through World, or clear it with "". The tab's
+ * status is the one World publishes on its agents.
+ */
+export function statusThroughWorld(
+  connectionId: string,
+  tabId: string,
+  status: string,
+  inline = false,
+): Promise<string | null> {
+  const connection = shown(connectionId);
+  if (!connection?.snapshot?.tabs.some((tab) => tab.tab_id === tabId))
+    return unseen("tab", "status_text", inline);
+  const own =
+    paneAppearance(connectionId, (pane) => pane.tab_id === tabId)
+      ?.status_text ?? "";
+  return commandThroughWorld(
+    {
+      kind: "tab",
+      connection_id: connectionId,
+      generation: connection.generation,
+      tab_id: tabId,
+    },
+    "status_text",
+    own,
+    status,
+    inline,
+  );
+}
+
+/** Choose an agent's avatar through World, or clear it with null. */
+export function lookThroughWorld(
+  connectionId: string,
+  agentId: string,
+  avatar: string | null,
+  inline = false,
+): Promise<string | null> {
+  const connection = shown(connectionId);
+  const appearance = paneAppearance(
+    connectionId,
+    (pane) => pane.agent_id === agentId,
+  );
+  if (!connection || !appearance) return unseen("agent", "look", inline);
+  return commandThroughWorld(
+    {
+      kind: "agent",
+      connection_id: connectionId,
+      generation: connection.generation,
+      agent_id: agentId,
+    },
+    "look",
+    appearance.avatar ?? "",
+    avatar ?? "",
     inline,
   );
 }

@@ -1,21 +1,16 @@
-import { useState, type ReactNode } from "react";
-import {
-  appearanceFor,
-  AVATAR_CHOICES,
-  type AppearanceFields,
-} from "../../../shared/appearance";
-import {
-  tabCardKey,
-  TERMINAL_COLOR_NAMES,
-} from "../../../shared/terminalColor";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { AVATAR_CHOICES } from "../../../shared/appearance";
+import { terminalKey } from "../../../shared/relations";
+import { TERMINAL_COLOR_NAMES } from "../../../shared/terminalColor";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { renameTabThroughWorld } from "./worldCommands";
+import { worldRuntimeStore } from "./runtimeStore";
 import {
-  saveAppearance,
-  useAppearanceDocument,
-  type AppearanceIdentity,
-} from "./appearance";
+  colourThroughWorld,
+  lookThroughWorld,
+  renameTabThroughWorld,
+  statusThroughWorld,
+} from "./worldCommands";
 import type { ManagedWindowControls } from "./windows/WindowControls";
 import "./appearance.css";
 
@@ -36,34 +31,32 @@ export type TerminalAppearanceEditorProps = {
 export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
   const {
     connectionId,
-    generation,
     tabId,
-    paneId,
     terminalId,
-    workspaceIds,
     tabName,
     color,
     disabled,
     children,
   } = props;
-  const document = useAppearanceDocument();
-  const tab: AppearanceIdentity = {
-    connection_id: connectionId,
-    connection_generation: generation,
-    kind: "tab",
-    native_id: tabId,
-    color_key: tabCardKey(connectionId, tabId, new Set(workspaceIds)),
-    witness: [...(props.tabTerminals ?? [terminalId])],
-  };
-  const pane: AppearanceIdentity = {
-    connection_id: connectionId,
-    connection_generation: generation,
-    kind: "pane",
-    native_id: paneId,
-    witness: [terminalId],
-  };
-  const savedStatus = appearanceFor(document?.appearance, tab)?.status ?? "";
-  const avatar = appearanceFor(document?.appearance, pane)?.avatar;
+  // The status and avatar World publishes for this agent, and its record.
+  const shown = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    () =>
+      worldRuntimeStore.get().appearance?.terminals[
+        terminalKey({ connection_id: connectionId, terminal_id: terminalId })
+      ],
+  );
+  const agentId = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    () =>
+      worldRuntimeStore
+        .get()
+        .connections.find((each) => each.connectionId === connectionId)
+        ?.snapshot?.panes.find((pane) => pane.terminal_id === terminalId)
+        ?.agent_id,
+  );
+  const savedStatus = shown?.status_text ?? "";
+  const avatar = shown?.avatar;
   // A draft is null until edited, so a field shows the shared value. Deriving
   // it, rather than copying the value in an effect, keeps a remote change that
   // lands just before a keystroke from overwriting what the keystroke typed.
@@ -87,10 +80,17 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
       setBusy(false);
     }
   };
-  const save = async (target: AppearanceIdentity, fields: AppearanceFields) => {
-    const failure = await saveAppearance(target, fields);
+  /** Through World; a refusal shows here rather than as a notice. */
+  const save = async (change: Promise<string | null>) => {
+    const failure = await change;
     if (failure) throw new Error(failure);
   };
+  const setLook = (id: string | null) =>
+      agentId
+        ? save(lookThroughWorld(connectionId, agentId, id, true))
+        : Promise.reject(new Error("Only an agent has an avatar.")),
+    setStatus = (text: string) =>
+      save(statusThroughWorld(connectionId, tabId, text, true));
   return (
     <section
       className="terminal-appearance-editor"
@@ -138,7 +138,14 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
             )
               return;
             void run(
-              () => save(tab, { color: id as AppearanceFields["color"] }),
+              () =>
+                save(
+                  colourThroughWorld(
+                    { kind: "tab", connectionId, tabId },
+                    id,
+                    true,
+                  ),
+                ),
               "Tab colour saved",
             );
           }}
@@ -147,7 +154,7 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
-              await save(tab, { status });
+              await setStatus(status);
               setStatusDraft(null);
             }, "Tab status saved");
           }}
@@ -169,7 +176,7 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
             disabled={!savedStatus && !status}
             onClick={() =>
               void run(async () => {
-                await save(tab, { status: null });
+                await setStatus("");
                 setStatusDraft(null);
               }, "Tab status reset")
             }
@@ -187,10 +194,7 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
                 aria-label={`Avatar ${choice.name}`}
                 aria-pressed={avatar === choice.id}
                 onClick={() =>
-                  void run(
-                    () => save(pane, { avatar: choice.id }),
-                    "Pane avatar saved",
-                  )
+                  void run(() => setLook(choice.id), "Pane avatar saved")
                 }
               >
                 <AppearanceAvatar id={choice.id} />
@@ -201,9 +205,7 @@ export function TerminalAppearanceEditor(props: TerminalAppearanceEditorProps) {
           <button
             type="button"
             disabled={!avatar}
-            onClick={() =>
-              void run(() => save(pane, { avatar: null }), "Pane avatar reset")
-            }
+            onClick={() => void run(() => setLook(null), "Pane avatar reset")}
           >
             Default avatar
           </button>

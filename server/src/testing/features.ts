@@ -12,7 +12,6 @@ export const testFeatureKernel = (ports: Partial<FeatureKernel> = {}) => {
   const kernel = {
     send: () => true,
     deskMarks: () => ({}),
-    appearanceRpc: {} as FeatureKernel["appearanceRpc"],
     createAppearance: createProfileServices,
     createUsage: composeWorldUsage,
     createIntegrations,
@@ -39,12 +38,6 @@ export function withFeatures(services: RpcServices): RpcServices {
     clients: services.clients,
     send: services.safeSend,
     deskMarks: () => ({ persistentMarks: services.persistentMarks }),
-    appearanceRpc: {
-      coreControl: services.coreControl,
-      board: services.board,
-      publishBoardChanged: services.publishBoardChanged,
-      publishWorldInvalidation: services.publishWorldInvalidation,
-    },
     ...(services.clock ? { clock: services.clock } : {}),
     connections: () => services.connectionManager,
     core: () => services.core?.manager as ReturnType<FeatureKernel["core"]>,

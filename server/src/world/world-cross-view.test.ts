@@ -435,7 +435,23 @@ function service(
   const cli = createWorldCli({
     board,
     ledger,
-    hosts: () => [],
+    // Colour goes through World's commands (world-command-history.ts).
+    appearance: world.appearance,
+    // Each answering Herdr connection; no caller is looked up here.
+    hosts: () =>
+      catalogue.flatMap(({ id }) => {
+        const generation = live.get(id);
+        return generation === undefined
+          ? []
+          : [
+              {
+                connection_id: id,
+                generation,
+                local: true,
+                call: () => Promise.reject(new Error("no caller lookups")),
+              },
+            ];
+      }),
     defaultConnectionId: () => "tui-default",
     snapshot: () => snapshots.snapshot(),
     publishBoard: () => {},
@@ -1852,42 +1868,29 @@ test("agent copies: an upgrade copies each agent's own Board values onto it, and
 // 3.1): World resolves each tab's colour (own, else inherited, else its
 // room's, else the default) and each agent's look once and publishes them
 // as `appearance`; Town, Board and Spaces look them up, none derives them.
-test("colours and looks: one published appearance shows alike in Town, Board and Spaces", async () => {
-  const world = service(twoMachines);
-  const replica = browser(world.reply);
-  world.board.patch([
-    { op: "card.color", key: cardKey("tui", "w1:t1"), color: "red" },
-    { op: "card.color", key: cardKey("core", "w1"), color: "blue" },
-    {
-      op: "appearance.set",
-      target: {
-        connection_id: "box",
-        kind: "pane",
-        native_id: "w1:p1",
-        witness: ["box-w1"],
-      },
-      fields: { avatar: "builder" },
-    },
-  ]);
-  world.boardChanged();
+/**
+ * Each tab's colour as World publishes it and as Town, Board and Spaces draw
+ * it from one replica, which must hold the published object as it is.
+ */
+async function coloursInEveryView(
+  world: ReturnType<typeof service>,
+  replica: ReturnType<typeof browser>,
+) {
   const reply = await world.reply();
   await replica.refresh();
   const state = replica.get();
-  // The replica holds the published object as it is.
   expect(state.appearance).toEqual(reply.appearance!);
   const colours = state.appearance!.colours;
   const worldObject = buildWorldObject(state.connections);
   const office = projectWorldOffice(worldObject, 0);
   const shown = reply.appearance!.terminals;
   const published = Object.fromEntries(
-    ["tui", "core", "box"].map((id) => [
+    state.connections.map(({ connectionId: id }) => [
       `${id}/w1:t1`,
       shown[terminalKey({ connection_id: id, terminal_id: `${id}-w1` })]!
         .colour,
     ]),
   );
-  expect(published).toMatchObject({ "tui/w1:t1": "red", "core/w1:t1": "blue" });
-
   const deskColours = townDeskColors(office, colours);
   const town = Object.fromEntries(
     office.rooms.flatMap((room) =>
@@ -1922,6 +1925,29 @@ test("colours and looks: one published appearance shows alike in Town, Board and
   );
   for (const [view, seen] of Object.entries({ town, board, spaces }))
     expect([view, seen] as unknown[]).toEqual([view, published]);
+  return { state, office, published, reply };
+}
+
+test("colours and looks: one published appearance shows alike in Town, Board and Spaces", async () => {
+  const world = service(twoMachines);
+  const replica = browser(world.reply);
+  world.board.patch([
+    { op: "card.color", key: cardKey("tui", "w1:t1"), color: "red" },
+    { op: "card.color", key: cardKey("core", "w1"), color: "blue" },
+    {
+      op: "appearance.set",
+      target: {
+        connection_id: "box",
+        kind: "pane",
+        native_id: "w1:p1",
+        witness: ["box-w1"],
+      },
+      fields: { avatar: "builder" },
+    },
+  ]);
+  world.boardChanged();
+  const { state, office, published } = await coloursInEveryView(world, replica);
+  expect(published).toMatchObject({ "tui/w1:t1": "red", "core/w1:t1": "blue" });
 
   // Town draws the look World published: the avatar on box, else the
   // default for the agent's key.
@@ -1944,5 +1970,84 @@ test("colours and looks: one published appearance shows alike in Town, Board and
     (agent) => agent.currentTerminalRef.connectionId === "tui",
   )!;
   expect(looks.tui).toEqual(townLookFor(tui.key));
+  expect(world.writes).toEqual([]);
+});
+
+test("colour and status: one World command shows alike in every view, and the CLI writes and undoes through it", async () => {
+  const world = service(twoMachines);
+  const replica = browser(world.reply);
+  const tab = {
+    kind: "tab",
+    connection_id: "tui",
+    generation: 1,
+    tab_id: "w1:t1",
+  } as const;
+  const set = (id: string, field: string, value: string) =>
+    world.world.worldCommands.submit({
+      id,
+      entity: tab,
+      field,
+      expected: "",
+      value,
+    } as never);
+  // Each tab shows its room's default colour until something is set.
+  const before = (await coloursInEveryView(world, replica)).published;
+  expect(before["tui/w1:t1"]).not.toBe("pink");
+  expect(before["box/w1:t1"]).not.toBe("red");
+  // Town's or Board's picker: World commits its own fact and settles it.
+  expect(await set("k-1", "colour", "pink")).toMatchObject({
+    state: "stored",
+    observed: "pink",
+  });
+  expect(await set("k-2", "status_text", "Reviewing")).toMatchObject({
+    state: "stored",
+  });
+  // `herdr-world colour` is the same command, on another machine's room.
+  const cli = JSON.parse(
+    await world.cli([
+      "colour",
+      "set",
+      "workspace:w1",
+      "red",
+      "--connection",
+      "box",
+      "--json",
+    ]),
+  ) as { ok: boolean; result: { id: string } };
+  expect(cli.ok).toBe(true);
+  const { published, reply } = await coloursInEveryView(world, replica);
+  expect(published).toEqual({
+    ...before,
+    "tui/w1:t1": "pink",
+    "box/w1:t1": "red",
+  });
+  // Every view reads the tab's status from the same published terminals.
+  expect(
+    reply.appearance!.terminals[
+      terminalKey({ connection_id: "tui", terminal_id: "tui-w1" })
+    ]!.status_text,
+  ).toBe("Reviewing");
+
+  // History: each one World command; the CLI's under its caller.
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+    command: string;
+    actor: { label: string };
+  }[];
+  expect(history.map((change) => [change.command, change.summary])).toEqual([
+    ["tab colour", "Set tab colour to “pink”"],
+    ["tab status", "Set tab status to “Reviewing”"],
+    ["room colour", "Set room colour to “red”"],
+  ]);
+  expect(history[2]!.actor.label).not.toBe("World");
+
+  // Undo is one more World command, back to the value it replaced.
+  expect(
+    JSON.parse(await world.cli(["undo", cli.result.id, "--json"])).ok,
+  ).toBe(true);
+  expect((await coloursInEveryView(world, replica)).published).toEqual({
+    ...before,
+    "tui/w1:t1": "pink",
+  });
   expect(world.writes).toEqual([]);
 });

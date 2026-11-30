@@ -79,7 +79,7 @@ export const townPlaceConnectionOf = (
   ("workspaceRef" in item ? item.workspaceRef.connectionId : item.connectionId);
 
 /** What a building's colour is kept under: its place connection's key. */
-export const townHostColorKey = (
+const townHostColorKey = (
   host: Pick<OfficeHost, "placeConnectionId" | "connectionId">,
 ) => hostColorKey(townPlaceConnectionOf(host));
 

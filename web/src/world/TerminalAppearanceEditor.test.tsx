@@ -1,7 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { act, useLayoutEffect } from "react";
-import { applyAppearance } from "../../../shared/appearance";
-import { tabCardKey } from "../../../shared/terminalColor";
+import { terminalKey } from "../../../shared/relations";
 import { TERMINAL_COLOR_PALETTE } from "./terminalColor";
 
 if (process.env.HERDR_APPEARANCE_EDITOR_DOM_TEST !== "1") {
@@ -39,21 +38,47 @@ if (process.env.HERDR_APPEARANCE_EDITOR_DOM_TEST !== "1") {
         configurable: true,
         writable: true,
       });
-    const tab = {
-      connection_id: "alpha",
-      connection_generation: 3,
-      kind: "tab" as const,
-      native_id: "tab-1",
-      color_key: tabCardKey("alpha", "tab-1", new Set(["space-1"])),
-      witness: ["terminal-1"],
+    // World's published replica, as the editor reads it: one terminal's
+    // shown appearance, changed by a new publication.
+    const listeners = new Set<() => void>();
+    let state: { appearance?: unknown; connections: unknown[] } = {
+      connections: [],
     };
-    const shared: { document: unknown } = { document: null };
-    mock.module("./appearance", () => ({
-      useAppearanceDocument: () => shared.document,
-      saveAppearance: async () => null,
+    const publish = (status: string) => {
+      state = {
+        connections: [],
+        appearance: {
+          colours: {},
+          terminals: {
+            [terminalKey({
+              connection_id: "alpha",
+              terminal_id: "terminal-1",
+            })]: {
+              colour: null,
+              look: null,
+              profile_id: null,
+              avatar: null,
+              status_text: status,
+            },
+          },
+        },
+      };
+      for (const listener of listeners) listener();
+    };
+    mock.module("./runtimeStore", () => ({
+      worldRuntimeStore: {
+        get: () => state,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
     }));
     mock.module("./worldCommands", () => ({
       renameTabThroughWorld: async () => "Synthetic native rename refused",
+      colourThroughWorld: async () => null,
+      statusThroughWorld: async () => null,
+      lookThroughWorld: async () => null,
     }));
     const { TerminalAppearanceEditor } = await import(
       "./TerminalAppearanceEditor"
@@ -83,8 +108,9 @@ if (process.env.HERDR_APPEARANCE_EDITOR_DOM_TEST !== "1") {
     document.body.append(container);
     const root = createRoot(container);
     // act completes each render, its effects and the updates they cause.
-    const render = (tabName: string, typing: boolean) =>
-      act(() =>
+    const render = (tabName: string, typing: boolean, before?: () => void) =>
+      act(() => {
+        before?.();
         root.render(
           <>
             <TerminalAppearanceEditor
@@ -103,15 +129,13 @@ if (process.env.HERDR_APPEARANCE_EDITOR_DOM_TEST !== "1") {
             />
             <TypeDuringCommit when={typing} />
           </>,
-        ),
-      );
+        );
+      });
     await render("Native name", false);
     expect(field("Tab name").value).toBe("Native name");
 
-    const document_ = { layout: {}, appearance: {} };
-    applyAppearance(document_ as never, tab, { status: "Shared status" });
-    shared.document = document_;
-    await render("Shared native name", true);
+    // The new name and status arrive in the commit the user types in.
+    await render("Shared native name", true, () => publish("Shared status"));
     expect(field("Tab name").value).toBe("Typed name");
     expect(field("Tab status message").value).toBe("Typed status");
 

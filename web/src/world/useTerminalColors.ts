@@ -1,10 +1,6 @@
-import { runtimeAppearanceTargets, saveAppearance } from "./appearance";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { TabColorControl } from "../components/TabBar";
-import {
-  sharedBoardStore,
-  type BoardDocumentStore,
-} from "./board/boardDocument";
+import { hostColorKey, workspaceColorKey } from "../../../shared/terminalColor";
 import {
   placeColor,
   resolveTerminal,
@@ -15,6 +11,7 @@ import {
   type TerminalColorTarget,
 } from "./terminalColor";
 import { worldRuntimeStore, type WorldRuntimeState } from "./runtimeStore";
+import { colourThroughWorld, type ColourPlace } from "./worldCommands";
 
 const NONE: TerminalColors = Object.freeze({});
 
@@ -40,28 +37,17 @@ export function useTerminalColors(
   return useSyncExternalStore(runtime.subscribe, snapshot, snapshot);
 }
 
-/** Choose a tab's colour, or reset it to the default with `null`. */
+/**
+ * Choose a tab's colour, or reset it to the default with `null`, through
+ * World (world-agent-identity 8.2).
+ */
 export function setTerminalColor(
   target: TerminalColorTarget,
   color: TerminalColor | null,
-  store: BoardDocumentStore = sharedBoardStore(),
 ) {
-  const connections = worldRuntimeStore.get().connections;
-  const connection = connections.find(
-    (item) => item.connectionId === target.connectionId,
-  );
-  const observed = runtimeAppearanceTargets(connections).find(
-    (item) =>
-      item.kind === "tab" &&
-      item.connection_id === target.connectionId &&
-      item.native_id === target.tabId,
-  );
-  if (!connection || !observed)
-    return Promise.resolve("Terminal appearance is unavailable");
-  return saveAppearance(
-    { ...observed, connection_generation: connection.generation },
-    { color },
-    store,
+  return colourThroughWorld(
+    { kind: "tab", connectionId: target.connectionId, tabId: target.tabId },
+    color,
   );
 }
 
@@ -130,24 +116,23 @@ export function useTerminalColorChoices(): (
   );
 }
 
-/** Choose a workspace's or host's colour (see placeColor), or reset it. */
-export function setPlaceColor(
-  key: string,
-  color: TerminalColor | null,
-  store: BoardDocumentStore = sharedBoardStore(),
-) {
-  return store.patch([{ op: "card.color", key, color }]);
-}
+/** The colour key World publishes a room's or host's own colour under. */
+const placeKey = (place: Exclude<ColourPlace, { kind: "tab" }>) =>
+  place.kind === "host"
+    ? hostColorKey(place.connectionId)
+    : workspaceColorKey(place.connectionId, place.roomId);
 
 /**
- * Place colours for the shared picker: a function from a workspace's or
- * host's colour key to its chosen colour (or "default") and how to change it.
+ * Place colours for the shared picker: a function from a room or host to
+ * its chosen colour (or "default") and how to change it through World.
  */
-export function usePlaceColorChoices(): (key: string) => TerminalColorChoice {
+export function usePlaceColorChoices(): (
+  place: Exclude<ColourPlace, { kind: "tab" }>,
+) => TerminalColorChoice {
   const colors = useTerminalColors();
   return useCallback(
-    (key) => {
-      const own = placeColor(colors, key);
+    (place) => {
+      const own = placeColor(colors, placeKey(place));
       return {
         palette: TERMINAL_COLOR_PALETTE,
         current: {
@@ -155,8 +140,8 @@ export function usePlaceColorChoices(): (key: string) => TerminalColorChoice {
           custom: own !== null,
         } as TerminalColorChoice["current"],
         onColor: (id) =>
-          void setPlaceColor(
-            key,
+          void colourThroughWorld(
+            place,
             TERMINAL_COLORS.includes(id as TerminalColor)
               ? (id as TerminalColor)
               : null,

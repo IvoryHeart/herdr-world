@@ -14,7 +14,9 @@ import {
   type AppearanceFields,
 } from "../../../shared/appearance";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { handleAppearanceRpc } from "../features/appearance/rpc";
+import { createWorldColours } from "../service/world-colours";
+import type { AgentsPort } from "../storage/agent-store";
+import type { WorldCommandInput } from "./commands";
 
 const directories: string[] = [];
 afterEach(() =>
@@ -225,44 +227,69 @@ test.each(destinationEdits)(
             native_id: pane_id,
             witness: [terminals[0]!],
           };
-    let accepted = false;
-    let error: unknown;
+    // The edit arrives as World commands, checked against the newest read of
+    // the runtime (here the fake runtime as it stands mid-move).
+    const colours = createWorldColours({
+      snapshots: {
+        topology: (id, generation) =>
+          id === connection_id && generation === state.context.generation
+            ? {
+                rooms: [...workspaces].map((workspace_id) => ({
+                  workspace_id,
+                })),
+                tabs: [...state.herdr.tabs].map(([tab_id]) => ({ tab_id })),
+                panes: [...state.herdr.panes].map(([pane_id, each]) => ({
+                  pane_id,
+                  tab_id: each.tab,
+                  workspace_id: each.workspace,
+                  terminal_id: each.terminal,
+                })),
+              }
+            : null,
+      },
+      board: () => state.board,
+      publishBoard: () => {},
+      agents: () =>
+        ({
+          list: () => [
+            {
+              id: "agent-1",
+              seat: { connection_id, terminal_id: terminals[0]! },
+            },
+          ],
+        }) as unknown as AgentsPort,
+    });
+    const entity =
+      entry.kind === "tab"
+        ? {
+            kind: "tab" as const,
+            connection_id,
+            generation: state.context.generation,
+            tab_id: pane.tab,
+          }
+        : {
+            kind: "agent" as const,
+            connection_id,
+            generation: state.context.generation,
+            agent_id: "agent-1",
+          };
+    const edits = Object.entries(entry.fields).map(([field, value]) => ({
+      field: (
+        { status: "status_text", color: "colour", avatar: "look" } as const
+      )[field as keyof AppearanceFields],
+      value: value ?? "",
+    }));
     try {
-      await handleAppearanceRpc(
-        {
-          method: "world.appearance.patch",
-          id: "destination-edit",
-          requestIsCurrent: state.context.isCurrent,
-          params: {
-            ...target,
-            connection_generation: state.context.generation,
-            fields: entry.fields,
-          },
-          sendReply: () => {
-            accepted = true;
-            return true;
-          },
-          sendError: (_method: string, value: unknown) => {
-            error = value;
-          },
-        } as unknown as Parameters<typeof handleAppearanceRpc>[0],
-        {
-          board: () => state.board,
-          publishBoardChanged: () => {},
-          publishWorldInvalidation: () => {},
-          connectionManager: {
-            has: (id: string) => id === connection_id,
-            readyRuntimeLease: () => ({
-              connectionId: connection_id,
-              generation: state.context.generation,
-              isCurrent: state.context.isCurrent,
-              runtime: { ...herdrRuntimeFixture({ call: runtimeCall }) },
-            }),
-          },
-        } as unknown as Parameters<typeof handleAppearanceRpc>[1],
-      );
-      expect(error).toBeUndefined();
-      expect(accepted).toBe(true);
+      for (const { field, value } of edits)
+        expect(
+          await colours.send({
+            id: `destination-${field}`,
+            entity,
+            field,
+            expected: "",
+            value,
+          } as WorldCommandInput),
+        ).toBe("stored");
     } finally {
       release.resolve();
     }

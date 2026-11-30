@@ -205,10 +205,16 @@ places.
   room or host without one shows its default by the shared rule
   (`shared/terminalColor.ts`). The browser replica keeps unchanged parts'
   objects. Cross-view test: fact 8.
-- [ ] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
+- [x] 3.2 Town, Board, Desk, Spaces, Apartments and the CLI read the resolved values.
   Delete Board's own resolution and colour target building
   (`web/src/world/BoardView.tsx`), Town's look rule
   (`web/src/world/town/townAppearance.ts`), `web/src/world/apartments/residentLook.ts`
   and the copy in `server/src/features/apartments/service.ts`. Pickers write through
   `agent.set` and the place equivalent (task 8.2 of `world-agent-identity`), with
   history.
+  Delivered: every view reads `appearance` from World's replica (Town's looks
+  and desk colours, Board's card colours, the Desk tab bar and inspector,
+  Spaces), Apartments and the CLI read the same resolver; Board's colour target
+  building and the browser's own appearance document are deleted. Pickers and
+  `herdr-world colour` write through `world.command` (`world-agent-identity`
+  task 8.2), each recorded in `ledger_changes`. Cross-view test: fact 8.

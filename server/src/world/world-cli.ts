@@ -9,11 +9,6 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { guardCliCommand, guardCliHost } from "./world-cli-dispatch";
 import { createBoardChange, authoredOps } from "./world-cli-board-change";
-import {
-  appearanceFor,
-  appearanceKey,
-  parseAppearanceTarget,
-} from "../../../shared/appearance";
 import { handleWorldAsk, type AskRuntimeDeps } from "./world-cli-asks";
 export { answerAsk, ASK_WAIT_MAX_MS, dismissAsk } from "./world-cli-asks";
 import { teamMembers } from "../../../shared/groups";
@@ -35,6 +30,16 @@ export {
 import type { GroupWorkSources } from "../../../shared/groupViews";
 export { CliError, type CliErrorCode } from "./world-cli-errors";
 import { randomUUID } from "node:crypto";
+import type {
+  AppearanceField,
+  PublishedCommand,
+  WorldCommandEntity,
+} from "./commands";
+import {
+  isAppearanceCommand,
+  throughWorld,
+  undoThroughWorld,
+} from "./world-cli-appearance";
 import { UsageQueryError } from "../usage/analytics";
 import { stampSpawn } from "../herdr/spawn-stamp";
 import {
@@ -54,7 +59,6 @@ import type {
   BoardStorePort,
   BoardOp,
   BoardPoint,
-  CardColor,
 } from "./board-store";
 import type { CallerLocator } from "./caller-identity";
 import { identifyWorldCaller, type CliHost } from "./world-cli-actor";
@@ -126,6 +130,19 @@ export type WorldCliDeps = {
   usage?(params: Record<string, unknown>): Promise<unknown>;
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
   publishBoard(revision: number): void;
+  /**
+   * A colour, status or look through World's commands, recorded under the
+   * caller (service/world-command-history.ts); absent: unavailable.
+   */
+  appearance?(
+    request: {
+      entity: WorldCommandEntity;
+      field: AppearanceField;
+      value: string;
+      expected?: string;
+    },
+    actor: CliActor,
+  ): Promise<{ command: PublishedCommand; change: LedgerChange | undefined }>;
   /** Tell World's pages; `asks` when a question was asked or answered. */
   publishLedger(revision: number, asks?: boolean): void;
   now?: () => number;
@@ -312,7 +329,6 @@ function regroupOps(
 type Planned = {
   ops: BoardOp[];
   undo: BoardOp[];
-  revert?: BoardOp[];
   summary: string;
   probe: LedgerProbe;
   regroup?: LedgerChange["regroup"];
@@ -372,64 +388,6 @@ function planBoard(
         probe: { aspect: "offset", key },
       };
     }
-    case "colour set":
-    case "colour reset": {
-      const colour = command === "colour set" ? params.colour : null;
-      if (colour !== null && !TERMINAL_COLOR_NAMES.includes(colour as never))
-        usage(`colour: one of ${TERMINAL_COLOR_NAMES.join(", ")}`);
-      let before: CardColor | null = document.layout.colors[key] ?? null;
-      let ops: BoardOp[] = [{ op: "card.color", key, color: colour as never }];
-      let revert: BoardOp[] | undefined;
-      if (target.kind !== "workspace") {
-        const native_id = target.kind === "tab" ? target.id : target.tab_id;
-        const witness = topology.panes
-          .filter((pane) => pane.tab_id === native_id)
-          .map((pane) => str(pane.terminal_id));
-        const identity = parseAppearanceTarget({
-          connection_id: topology.host.connection_id,
-          kind: "tab",
-          native_id,
-          witness,
-          color_key: key,
-        });
-        const previous = document.appearance?.[appearanceKey(identity)] ?? null;
-        if (previous)
-          before = appearanceFor(document.appearance, identity)
-            ? (document.layout.colors[previous.color_key ?? key] ?? null)
-            : null;
-        revert = [
-          ...new Set([
-            key,
-            ...(previous?.color_key ? [previous.color_key] : []),
-          ]),
-        ].map(
-          (key): BoardOp => ({
-            op: "card.color",
-            key,
-            color: document.layout.colors[key] ?? null,
-          }),
-        );
-        revert.push({
-          op: "appearance.restore",
-          key: appearanceKey(identity),
-          record: previous,
-        });
-        ops = [
-          {
-            op: "appearance.set",
-            target: identity,
-            fields: { color: colour as CardColor | null },
-          },
-        ];
-      }
-      return {
-        ops,
-        ...(revert ? { revert } : {}),
-        undo: [{ op: "card.color", key, color: before }],
-        summary: colour ? `coloured ${key} ${colour}` : `reset ${key}'s colour`,
-        probe: { aspect: "colour", key },
-      };
-    }
     case "board card group":
     case "board card ungroup": {
       const ref = terminalOf(target, topology);
@@ -480,8 +438,6 @@ const BOARD_COMMANDS = new Set<WorldCliCommand>([
   "board card unpin",
   "board card group",
   "board card ungroup",
-  "colour set",
-  "colour reset",
 ]);
 
 export function createWorldCli(deps: WorldCliDeps) {
@@ -644,9 +600,9 @@ export function createWorldCli(deps: WorldCliDeps) {
           actor,
           planBoardPatch([params, topology, actor], (current) => {
             plan = planBoard(command, params, current, topology, actor);
-            revert =
-              plan.revert ??
-              (plan.regroup ? regroupOps(current, plan.regroup) : plan.undo);
+            revert = plan.regroup
+              ? regroupOps(current, plan.regroup)
+              : plan.undo;
             return plan.ops;
           }),
           () => revert,
@@ -662,6 +618,29 @@ export function createWorldCli(deps: WorldCliDeps) {
         );
       });
     switch (command) {
+      case "colour set":
+      case "colour reset": {
+        const colour = command === "colour set" ? params.colour : null;
+        if (colour !== null && !TERMINAL_COLOR_NAMES.includes(colour as never))
+          usage(`colour: one of ${TERMINAL_COLOR_NAMES.join(", ")}`);
+        const topology = await topologyFor(host, params);
+        const target = resolveTarget(params.target, topology, actor);
+        const { connection_id, generation } = topology.host;
+        const entity: WorldCommandEntity =
+          target.kind === "workspace"
+            ? { kind: "room", connection_id, generation, room_id: target.id }
+            : {
+                kind: "tab",
+                connection_id,
+                generation,
+                tab_id: target.kind === "tab" ? target.id : target.tab_id,
+              };
+        return throughWorld(
+          deps,
+          { entity, field: "colour", value: (colour as string | null) ?? "" },
+          actor,
+        );
+      }
       case "usage": {
         if (!deps.usage)
           throw new CliError("unavailable", "Usage analytics is unavailable");
@@ -699,6 +678,9 @@ export function createWorldCli(deps: WorldCliDeps) {
           if (!change) notFound(`no change ${id}`);
           if (change!.undone_by)
             refused(`${id} was already undone by ${change!.undone_by}`);
+          const world = change!.world_command;
+          if (world && isAppearanceCommand(world))
+            return undoThroughWorld(deps, id, world, actor);
           if (!change!.undo)
             refused(
               `${id} changed Herdr, which World cannot take back; make the opposite change instead`,

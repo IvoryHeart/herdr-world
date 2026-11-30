@@ -70,6 +70,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   command and its outcome recorded in
   the ledger history, unsettled ones settled as uncertain after a restart; a
   runtime's own agent rename recorded with the runtime as actor)
+- `server/src/service/world-colours.ts` (host, room and tab colours, a tab's status
+  text and an agent's look as `world.command` fields, committed to World's store);
+  `server/src/service/world-command-history.ts` (each command's history entry, under
+  the CLI caller when the CLI asked: `herdr-world colour` and its undo,
+  `server/src/world/world-cli-appearance.ts`)
 - `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
   then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
   `tab.rename`; a plain core tab refused; nothing written except on a command)

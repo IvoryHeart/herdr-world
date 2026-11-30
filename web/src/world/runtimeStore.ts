@@ -27,6 +27,7 @@ import { countWorldWork } from "./devtools/renderer";
 import {
   inProgress,
   pendingNames,
+  pendingValue,
   pendingPins,
   presentPending,
   presentPins,
@@ -294,6 +295,16 @@ export class WorldRuntimeStore {
         if (this.local.delete(command.id)) this.present();
       },
     };
+  }
+
+  /** The value a command in progress sets on the entity's field, if any. */
+  pendingValue(entity: WorldCommand["entity"], field: WorldCommand["field"]) {
+    return pendingValue(
+      [...this.local.values()].map(({ command }) => command),
+      this.state.commands ?? [],
+      entity,
+      field,
+    );
   }
 
   private presented(

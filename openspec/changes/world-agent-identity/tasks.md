@@ -126,11 +126,26 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   looks, Board's and Spaces' colours read the published values; Apartments
   records the same resolution on move-in and lists each resident's shown look
   (`residentLook.ts` deleted).
-- [ ] 8.2 Agent operations `agent.set` and `agent.place`; the colour, look and
+- [x] 8.2 Agent operations `agent.set` and `agent.place`; the colour, look and
   status pickers in every view, `herdr-world colour` and `board card colour`
   write through them. Rename writes the record, then the runtime's name, and an
   observed runtime rename updates the record.
   The rename part is delivered with world-one-object task 5.2.
+  Delivered: the operations are `world.command` fields on the entity's own
+  connection and generation: `colour` on a host, room or tab, `status_text` on
+  a tab and `look` on an agent (`server/src/service/world-colours.ts`). World
+  compares the value the view showed, commits World's own store, settles the
+  command `stored` and records it in `ledger_changes`. A tab's or agent's value
+  is bound to the terminals World's newest read shows there, so it never
+  follows a seat to its next occupant. Town's, Board's, Desk's and the
+  inspector's pickers send it (`web/src/world/worldCommands.ts`);
+  `world.appearance.patch` and its verb are deleted. `herdr-world colour` and
+  `board card colour` submit the same command, recorded under the caller, and
+  `herdr-world undo` submits the value it replaced
+  (`server/src/world/world-cli-appearance.ts`). Known limits: the store is
+  still the Board document's colour and appearance rows, which the agent and
+  place records copy (7.2, 7.3); a picker shows the new value once World
+  publishes it; the CLI colours a room or tab, not yet a host.
 - [ ] 8.3 Town desks and Desk records keyed by `agent_id`.
 - [ ] 8.4 Board agent cards keyed by `agent_id`; Board host zones follow the Group
   runtimes setting (#1307) through its shared derivation. Cross-view test: one

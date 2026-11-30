@@ -1,6 +1,7 @@
 import { applyAppearance } from "../../../shared/appearance";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { worldWithAppearance } from "./appearance";
+import { publishedAppearance } from "./testing/publishedAppearance";
 import { worldObjectWithWatches } from "./worldObject";
 import {
   prepareWorldOffice,
@@ -108,7 +109,10 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
   );
   let decorated!: typeof world, office!: typeof before;
   const work = await countedWorldWork(async () => {
-    decorated = worldWithAppearance(world, document);
+    decorated = worldWithAppearance(
+      world,
+      publishedAppearance(document, f.store.get().connections),
+    );
     await prepareWorldOffice(
       decorated,
       () => true,
@@ -135,7 +139,12 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
     },
     { avatar: "designer" },
   );
-  expect(worldWithAppearance(world, unrelated)).toBe(decorated);
+  expect(
+    worldWithAppearance(
+      world,
+      publishedAppearance(unrelated, f.store.get().connections),
+    ),
+  ).toBe(decorated);
   const watches = [
     {
       connectionId: leaf.connectionId,
@@ -180,6 +189,8 @@ test("a profile edit keeps every unrelated actor look prepared, even with a new 
             colour: null,
             look: structuredClone(profile.look),
             profile_id: profile.id,
+            avatar: null,
+            status_text: null,
           },
         ];
       }),
@@ -269,7 +280,10 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
         if (step % 4 === 3) checked = new Set([leaf.id]);
         const decorate = (source: typeof world) =>
           worldObjectWithWatches(
-            worldWithAppearance(source, appearance),
+            worldWithAppearance(
+              source,
+              publishedAppearance(appearance, f.store.get().connections),
+            ),
             watches,
           );
         const shown = decorate(world);

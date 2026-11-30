@@ -34,11 +34,7 @@ import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
 import type { TownQuestMark } from "./town/townQuestPennant";
-import {
-  townDeskColorTarget,
-  townHostColorKey,
-  townRoomColorKey,
-} from "./town/townModel";
+import { townDeskColorTarget, townPlaceConnectionOf } from "./town/townModel";
 import { TOWN_HOST_THEMES } from "./town/townPaint";
 import { resolveTerminal, type TerminalColor } from "./terminalColor";
 import {
@@ -413,7 +409,13 @@ export default function TownView({
   const placeColorOf = (kind: "room" | "host", key: string) => {
     if (kind === "room") {
       const room = office.rooms.find((entry) => entry.key === key);
-      return room ? placeChoices(townRoomColorKey(room)) : null;
+      return room
+        ? placeChoices({
+            kind: "room",
+            connectionId: townPlaceConnectionOf(room),
+            roomId: room.workspaceRef.nativeId,
+          })
+        : null;
     }
     const host = office.hosts.find((entry) => entry.key === key);
     if (!host) return null;
@@ -422,7 +424,10 @@ export default function TownView({
         host.deterministicSkin.themeIndex % TOWN_HOST_THEMES.length
       ]!;
     return {
-      ...placeChoices(townHostColorKey(host)),
+      ...placeChoices({
+        kind: "host",
+        connectionId: townPlaceConnectionOf(host),
+      }),
       defaultHex: theme.roof,
     };
   };

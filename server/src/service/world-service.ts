@@ -289,6 +289,7 @@ async function compose(
     },
     townMoveQueues,
     publishBoard: publishBoardChanged,
+    appearance: (request, actor) => publication.appearance(request, actor),
     broadcast: (line) => {
       broadcast(line, "world-ledger");
       // The open questions changed: World republishes who needs you.

@@ -13,7 +13,13 @@ import {
 } from "./ask-delivery-types";
 import { randomBytes } from "node:crypto";
 import { handleWorldCliEndpoint } from "../http/world-cli-endpoint";
-import { answerAsk, CliError, createWorldCli, dismissAsk } from "./world-cli";
+import {
+  answerAsk,
+  CliError,
+  createWorldCli,
+  dismissAsk,
+  type WorldCliDeps,
+} from "./world-cli";
 import { type CliActor, type LedgerStore } from "./world-ledger";
 import { handleAskPeerRequest, type AskPeers } from "./ask-peers";
 import { createAttentionDispatcher } from "./attention-dispatch";
@@ -60,6 +66,8 @@ export function createWorldCliService(deps: {
   sources?(): Promise<WorldSourcesSnapshot>;
   usage?(params: Record<string, unknown>): Promise<unknown>;
   townMoveQueues: TownMoveContext["queues"];
+  /** Colour, status and look through World's commands (world-commands.ts). */
+  appearance?: WorldCliDeps["appearance"];
   publishBoard(revision: number): void;
   /** Send one control line to every connected page. */
   broadcast(line: string): void;
@@ -339,6 +347,7 @@ export function createWorldCliService(deps: {
       return snapshots.snapshot({});
     },
     sources: deps.sources,
+    appearance: deps.appearance,
     usage: deps.usage,
     groupMove: (request, recheck) => {
       const lease = deps.connections().readyRuntimeLease(request.connection_id);

@@ -94,18 +94,33 @@ test("a chosen colour beats inheritance; a spawned tab shows its parent's; else 
   );
 });
 
-test("a look is the pane's avatar, else its profile's, else none", () => {
+test("a look is the pane's avatar, else its profile's, else none; a tab's status is published on its agents", () => {
   const record = {
     connection_id: "tui",
     kind: "pane" as const,
     native_id: "p1",
     witness: ["a"],
   };
+  const tab = {
+    connection_id: "tui",
+    kind: "tab" as const,
+    native_id: "t1",
+    witness: ["a"],
+    color_key: key("t1"),
+  };
   const board = inputs({
-    appearance: { [appearanceKey(record)]: { ...record, avatar: avatar.id } },
+    appearance: {
+      [appearanceKey(record)]: { ...record, avatar: avatar.id },
+      [appearanceKey(tab)]: { ...tab, status: "reviewing" },
+    },
   }).board;
   const result = resolveWorldAppearance({ ...inputs(), board }, [connection()]);
-  expect(at(result, "a").look).toEqual(avatar.look);
+  expect(at(result, "a")).toMatchObject({
+    look: avatar.look,
+    avatar: avatar.id,
+    status_text: "reviewing",
+  });
+  expect(at(result, "b")).toMatchObject({ avatar: null, status_text: null });
   expect(at(result, "c")).toMatchObject({
     look: profile.look,
     profile_id: profile.id,
@@ -115,7 +130,7 @@ test("a look is the pane's avatar, else its profile's, else none", () => {
   const stale = resolveWorldAppearance({ ...inputs(), board }, [
     connection({ stale: true }),
   ]);
-  expect(at(stale, "a").look).toBeNull();
+  expect(at(stale, "a")).toMatchObject({ look: null, status_text: null });
 });
 
 test("the published appearance parses leniently", () => {
@@ -124,15 +139,33 @@ test("the published appearance parses leniently", () => {
     parseWorldAppearance({
       colours: { a: "red", b: "chartreuse" },
       terminals: {
-        x: { colour: "blue", look: profile.look, profile_id: "p" },
-        y: { colour: "nope", look: { skin: 1 } },
+        x: {
+          colour: "blue",
+          look: profile.look,
+          profile_id: "p",
+          avatar: avatar.id,
+          status_text: "busy",
+        },
+        y: { colour: "nope", look: { skin: 1 }, status_text: 3 },
       },
     }),
   ).toEqual({
     colours: { a: "red" },
     terminals: {
-      x: { colour: "blue", look: profile.look, profile_id: "p" },
-      y: { colour: null, look: null, profile_id: null },
+      x: {
+        colour: "blue",
+        look: profile.look,
+        profile_id: "p",
+        avatar: avatar.id,
+        status_text: "busy",
+      },
+      y: {
+        colour: null,
+        look: null,
+        profile_id: null,
+        avatar: null,
+        status_text: null,
+      },
     },
   });
 });

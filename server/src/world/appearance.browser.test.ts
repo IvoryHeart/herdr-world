@@ -9,7 +9,6 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BoardStore } from "./board-store";
 import { savedBoardRows } from "../service/world-appearance";
-import { handleAppearanceRpc } from "../features/appearance/rpc";
 import { createGuiSettingsStore } from "../config/gui-settings";
 import { composeWorldPublication } from "../service/world-commands";
 import { parseObservationBase } from "./observation-v1";
@@ -150,11 +149,42 @@ test.skipIf(!chrome)(
       now: () => now,
     });
     const deskPins = savedBoardRows(() => board);
+    // Synthetic agents seated on the two panes: an avatar is an agent's look.
+    const seats = [1, 2].map((number) => ({
+      id: `agent-${number}`,
+      seat: { connection_id: "alpha", terminal_id: `terminal-${number}` },
+    }));
+    const seated = (pane: Record<string, unknown>) => {
+      const agent = seats.find(
+        (each) => each.seat.terminal_id === pane.terminal_id,
+      );
+      return agent ? { ...pane, agent_id: agent.id } : pane;
+    };
     const world = composeWorldPublication({
+      agentStore: () => ({ list: () => seats }) as never,
+      agents: {
+        publish: (connections) => ({
+          agents: [],
+          connections: connections.map((connection) =>
+            connection.snapshot
+              ? {
+                  ...connection,
+                  snapshot: {
+                    ...connection.snapshot,
+                    panes: connection.snapshot.panes.map(seated),
+                  },
+                }
+              : connection,
+          ),
+        }),
+      },
       now: () => (now += 1),
       connectionManager,
       board: () => board,
-      publishBoard: () => void deskPins.refresh(),
+      publishBoard: (revision) => {
+        void deskPins.refresh();
+        publish({ type: "world_board_changed", revision });
+      },
       deskPins: deskPins.saved,
       core: () => undefined,
       snapshots: snapshots as never,
@@ -236,36 +266,15 @@ test.skipIf(!chrome)(
               ),
             });
           if (method === "world.command")
-            return Response.json({
-              result: await world.worldCommands.submit(params as never),
-            });
-          let reply: unknown, error: unknown;
-          await handleAppearanceRpc(
-            {
-              id: "browser",
-              requestIsCurrent: () => !request.signal.aborted,
-              method,
-              params,
-              sendReply: (message: Record<string, unknown>) => {
-                reply = message.result;
-                return true;
-              },
-              sendError: (_context: string, value: unknown) => {
-                error = value;
-              },
-            } as unknown as Parameters<typeof handleAppearanceRpc>[0],
-            {
-              board: () => board,
-              publishBoardChanged: (revision: number) =>
-                publish({ type: "world_board_changed", revision }),
-              publishWorldInvalidation: () =>
-                publish({ type: "world_invalidated" }),
-              connectionManager,
-            } as unknown as Parameters<typeof handleAppearanceRpc>[1],
-          );
-          return Response.json(
-            error ? { error: String(error) } : { result: reply },
-          );
+            try {
+              return Response.json({
+                result: await world.worldCommands.submit(params as never),
+              });
+            } catch (error) {
+              return Response.json({ error: String(error) });
+            }
+          // Colour, status and look change only through `world.command`.
+          return Response.json({ error: `unknown method ${method}` });
         }
         const asset = assets.get(url.pathname);
         if (asset) return new Response(asset);

@@ -60,6 +60,10 @@ export type TerminalAppearance = {
   look: AgentLook | null;
   /** The profile it was launched from, when World knows it. */
   profile_id: string | null;
+  /** The avatar chosen for it (`AVATAR_CHOICES`), else null. */
+  avatar: string | null;
+  /** Its tab's status text, else null. */
+  status_text: string | null;
 };
 
 export type WorldAppearance = {
@@ -221,6 +225,14 @@ export function resolveWorldAppearance(
     const rooms = new Set(
       snapshot.workspaces.flatMap((row) => text(row.workspace_id) ?? []),
     );
+    // A tab's status row is witnessed by the terminals the tab holds now.
+    const tabTerminals = new Map<string, string[]>();
+    for (const pane of snapshot.panes) {
+      const tab = text(pane.tab_id),
+        terminal = text(pane.terminal_id);
+      if (tab && terminal)
+        tabTerminals.set(tab, [...(tabTerminals.get(tab) ?? []), terminal]);
+    }
     for (const pane of snapshot.panes) {
       const terminal = text(pane.terminal_id);
       if (!terminal) continue;
@@ -228,17 +240,27 @@ export function resolveWorldAppearance(
       // An avatar is bound to the pane's occupant: shown only while a
       // current read still shows it there.
       const avatar =
-        current && paneId
+        (current && paneId
           ? appearanceFor(inputs.board.appearance, {
               connection_id: id,
               kind: "pane",
               native_id: paneId,
               witness: [terminal],
             })?.avatar
-          : undefined;
-      const profile = inputs.profileOf(id, terminal, pane) ?? null;
+          : undefined) ?? null;
       const room = text(pane.workspace_id);
       const tab = text(pane.tab_id);
+      // A tab's status is bound to its occupants, like its avatar.
+      const status =
+        (current && tab
+          ? appearanceFor(inputs.board.appearance, {
+              connection_id: id,
+              kind: "tab",
+              native_id: tab,
+              witness: tabTerminals.get(tab) ?? [terminal],
+            })?.status
+          : undefined) ?? null;
+      const profile = inputs.profileOf(id, terminal, pane) ?? null;
       terminals[terminalKey({ connection_id: id, terminal_id: terminal })] = {
         colour: room
           ? (resolveTerminalColorByKeys(
@@ -247,8 +269,10 @@ export function resolveWorldAppearance(
               workspaceColorKey(id, room),
             ).color as TerminalColorName)
           : colourName(profile?.color),
-        look: avatarLook(avatar) ?? profile?.look ?? null,
+        look: (avatar && avatarLook(avatar)) || profile?.look || null,
         profile_id: profile?.id ?? null,
+        avatar,
+        status_text: status,
       };
     }
   }
@@ -378,6 +402,8 @@ export function parseWorldAppearance(value: unknown): WorldAppearance | null {
       colour: colourName(row.colour),
       look: look(row.look),
       profile_id: text(row.profile_id),
+      avatar: text(row.avatar),
+      status_text: text(row.status_text),
     };
   }
   return { colours, terminals };

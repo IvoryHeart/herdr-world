@@ -10,8 +10,9 @@ import type { WorldRuntimeConnection } from "./runtimeStore";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import type { WorldPins } from "../../../shared/worldPins";
 
-/** A room, tab or agent on its own connection and runtime generation. */
+/** A host, room, tab or agent on its own connection and runtime generation. */
 export type WorldCommandEntity =
+  | { kind: "host"; connection_id: string; generation: number }
   | { kind: "room"; connection_id: string; generation: number; room_id: string }
   | { kind: "tab"; connection_id: string; generation: number; tab_id: string }
   | {
@@ -21,7 +22,12 @@ export type WorldCommandEntity =
       agent_id: string;
     };
 
-const ID_FIELD = { room: "room_id", tab: "tab_id", agent: "agent_id" } as const;
+const ID_FIELD = {
+  host: "connection_id",
+  room: "room_id",
+  tab: "tab_id",
+  agent: "agent_id",
+} as const;
 
 type WorldCommandState =
   | "accepted"
@@ -32,8 +38,21 @@ type WorldCommandState =
   | "failed"
   | "uncertain";
 
-/** What a command changes: a name, or a tab's or room's pin. */
-type WorldCommandField = "name" | "pinned";
+/**
+ * What a command changes: a name, a tab's or room's pin, a host's, room's
+ * or tab's colour, a tab's status text or an agent's look.
+ */
+type WorldCommandField = "name" | "pinned" | AppearanceCommandField;
+type AppearanceCommandField = "colour" | "status_text" | "look";
+
+/** Which entities each field applies to (server/src/world/commands.ts). */
+const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
+  name: ["room", "tab", "agent"],
+  pinned: ["room", "tab"],
+  colour: ["host", "room", "tab"],
+  status_text: ["tab"],
+  look: ["agent"],
+};
 
 export type WorldCommand = {
   id: string;
@@ -80,8 +99,11 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
       typeof entity.connection_id !== "string" ||
       !Number.isSafeInteger(entity.generation) ||
       typeof entity[idField] !== "string" ||
-      (command.field !== "name" &&
-        !(command.field === "pinned" && entity.kind !== "agent")) ||
+      typeof command.field !== "string" ||
+      !Object.hasOwn(FIELD_KINDS, command.field) ||
+      !FIELD_KINDS[command.field as WorldCommandField].includes(
+        String(entity.kind),
+      ) ||
       typeof command.expected !== "string" ||
       typeof command.value !== "string" ||
       typeof command.state !== "string"
@@ -96,7 +118,7 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
           generation: entity.generation as number,
           [idField]: entity[idField],
         } as WorldCommandEntity,
-        field: command.field,
+        field: command.field as WorldCommandField,
         expected: command.expected,
         value: command.value,
         state: command.state as WorldCommandState,
@@ -119,11 +141,13 @@ export function parseWorldUiSettings(value: unknown): WorldUiSettings | null {
 }
 
 const entityId = (entity: WorldCommandEntity) =>
-  entity.kind === "room"
-    ? entity.room_id
-    : entity.kind === "tab"
-      ? entity.tab_id
-      : entity.agent_id;
+  entity.kind === "host"
+    ? entity.connection_id
+    : entity.kind === "room"
+      ? entity.room_id
+      : entity.kind === "tab"
+        ? entity.tab_id
+        : entity.agent_id;
 
 /** The key a pending value applies to: kind, connection, generation, ID. */
 const entityKey = (entity: WorldCommandEntity) =>
@@ -157,6 +181,28 @@ export function pendingNames(
     if (command.field === "name")
       names.set(entityKey(command.entity), command.value);
   return names;
+}
+
+/**
+ * The value a command in progress is setting on an entity's field: this
+ * browser's newest, else the newest World publishes in progress. A next
+ * command expects it, as World compares against it.
+ */
+export function pendingValue(
+  local: Iterable<WorldCommand>,
+  published: readonly WorldCommand[],
+  entity: WorldCommandEntity,
+  field: WorldCommandField,
+): string | undefined {
+  const key = entityKey(entity);
+  const matches = (command: WorldCommand) =>
+    command.field === field && entityKey(command.entity) === key;
+  return (
+    [...local].filter(matches).at(-1)?.value ??
+    published
+      .filter((command) => matches(command) && inProgress(command))
+      .at(-1)?.value
+  );
 }
 
 /**
@@ -200,7 +246,7 @@ export function presentPins(
   if (pending.size === 0) return published;
   const changes: (readonly ["tab" | "room", string, boolean])[] = [];
   for (const { entity, pinned } of pending.values()) {
-    if (entity.kind === "agent") continue;
+    if (entity.kind === "agent" || entity.kind === "host") continue;
     const connection = connections.find(
       (each) =>
         each.connectionId === entity.connection_id &&

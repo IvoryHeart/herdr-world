@@ -15,7 +15,6 @@ import {
   WorkspaceColorContext,
   type WorkspaceColorControl,
 } from "../components/workspaceColor";
-import { hostColorKey, workspaceColorKey } from "./terminalColor";
 import { usePlaceColorChoices } from "./useTerminalColors";
 import type { WorldTreeHost } from "./treeProjection";
 import { useHostGroupOf } from "./useHostGroups";
@@ -58,11 +57,11 @@ export function WorldNavigator({
   // Workspace and host colours, kept with terminal colours (see placeColor).
   const placeChoices = usePlaceColorChoices();
   const workspaceColorsFor = (connectionId: string): WorkspaceColorControl => ({
-    palette: placeChoices(hostColorKey(connectionId)).palette,
-    colorOf: (workspaceId) =>
-      placeChoices(workspaceColorKey(connectionId, workspaceId)).current,
-    onColor: (workspaceId, id) =>
-      placeChoices(workspaceColorKey(connectionId, workspaceId)).onColor(id),
+    palette: placeChoices({ kind: "host", connectionId }).palette,
+    colorOf: (roomId) =>
+      placeChoices({ kind: "room", connectionId, roomId }).current,
+    onColor: (roomId, id) =>
+      placeChoices({ kind: "room", connectionId, roomId }).onColor(id),
   });
   const { mobile, preferences } = useLayoutPreferences();
   const agentsFirst =
@@ -108,7 +107,10 @@ export function WorldNavigator({
           <ColorSwatchButton
             className="world-navigator-host-color"
             label={`Colour of ${runtimeTag ? `${host.source.label} (${runtimeTag})` : host.source.label}`}
-            {...placeChoices(hostColorKey(host.source.connectionId))}
+            {...placeChoices({
+              kind: "host",
+              connectionId: host.source.connectionId,
+            })}
           />
         </div>
         {!host.source.connection.snapshot ? (

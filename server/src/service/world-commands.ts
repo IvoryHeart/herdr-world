@@ -18,6 +18,9 @@ import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
 import { createWorldPins } from "./world-pins";
+import { createWorldColours } from "./world-colours";
+import { createCommandHistory, recordOf } from "./world-command-history";
+import { randomUUID } from "node:crypto";
 import type { BoardDocument, BoardOp } from "../world/board-store";
 import type { createAgentRecords } from "../world/agent-records";
 import {
@@ -91,7 +94,7 @@ export function composeWorldPublication(
     pins: WorldPins;
     connections: readonly PinsConnection[];
   } | null = null;
-  const worldCommands = composeWorldCommands({
+  const { commands: worldCommands, appearance } = composeWorldCommands({
     ...deps,
     anchors: () => anchors,
     publish: publishWorld,
@@ -206,6 +209,8 @@ export function composeWorldPublication(
     uiSettings,
     publishWorld,
     worldCommands,
+    /** A CLI caller's colour, status or look, through World's commands. */
+    appearance,
     settingCommands,
     runtimeRenamed,
     tabPinned,
@@ -298,7 +303,6 @@ export function composeWorldCommands(deps: {
   /** World's saved pins (world-pins.ts `savedDeskPins`). */
   deskPins(): SavedPins;
 }) {
-  let records: Promise<void> = Promise.resolve();
   const herdr = (id: string) => deps.connectionManager.has(id);
   const core = (id: string) => deps.core()?.manager.has(id) === true;
   const renames = createWorldRenames({
@@ -316,15 +320,29 @@ export function composeWorldCommands(deps: {
     anchors: () => deps.anchors?.() ?? new Map(),
     isCore: (id) => !herdr(id) && core(id),
   });
+  const colours = createWorldColours({
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    agents: deps.agentStore ?? (() => undefined),
+  });
+  const history = createCommandHistory({
+    ledger: deps.ledger,
+    log: deps.log,
+    own: (entity, field) => colours.own(entity, field),
+    newId: () => `cli-${randomUUID()}`,
+  });
   const commands = new WorldCommands({
     now: deps.now,
     runtime: (id) => (herdr(id) ? "herdr" : core(id) ? "herdr-core" : null),
     rooms: (id, generation) => deps.snapshots.rooms(id, generation),
     named: (entity) => renames.named(entity),
     pinned: (entity) => pins.pinned(entity),
+    own: (entity, field) => colours.own(entity, field),
     observedPin: (entity, read) => pins.observedPin(entity, read),
     async send(command: WorldCommandInput) {
       if (command.field === "pinned") return pins.send(command);
+      if (command.field !== "name") return colours.send(command);
       if (command.entity.kind !== "room") return renames.send(command);
       const { connection_id: id, generation, room_id } = command.entity;
       if (herdr(id)) {
@@ -363,20 +381,13 @@ export function composeWorldCommands(deps: {
       return epoch;
     },
     publish: deps.publish,
-    record(command: PublishedCommand) {
-      // One record per command, written in order: acceptance, then outcome.
-      const write = records.then(() => recordRename(deps.ledger(), command));
-      records = write.catch(() => undefined);
-      return write.catch((error) => {
-        deps.log(`World command history not recorded: ${error}`);
-        throw error;
-      });
-    },
+    record: history.record,
     after(ms, run) {
       const timer = setTimeout(run, ms);
       return () => clearTimeout(timer);
     },
   });
+  history.bind(commands);
   deps.snapshots.onAdmittedRead((read) => commands.admittedRead(read));
   try {
     // Commands accepted before a restart that never settled.
@@ -394,82 +405,10 @@ export function composeWorldCommands(deps: {
   } catch (error) {
     deps.log(`World commands not recovered: ${error}`);
   }
-  return commands;
+  return { commands, appearance: history.change };
 }
 
-const recordOf = (changes: readonly LedgerChange[], commandId: string) =>
-  changes.findLast((change) => change.world_command?.id === commandId);
-
-const RENAMED = new Set(["room", "tab", "agent"]);
+const RENAMED = new Set(["host", "room", "tab", "agent"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);
-
-function pinSummary(command: PublishedCommand) {
-  const noun = command.entity.kind;
-  const verb = command.value === "true" ? "Pin" : "Unpin";
-  const reason = command.detail ? `: ${command.detail}` : "";
-  switch (command.state) {
-    case "accepted":
-    case "sent":
-      return `${verb}ning ${noun}`;
-    case "observed":
-    case "stored":
-      return command.observed === command.value
-        ? `${verb}ned ${noun}`
-        : `${verb} ${noun} did not hold${reason}`;
-    case "refused":
-      return `${verb} ${noun} refused${reason}`;
-    case "failed":
-      return `${verb} ${noun} failed${reason}`;
-    case "uncertain":
-      return `${verb} ${noun} uncertain${reason}`;
-  }
-}
-
-function summary(command: PublishedCommand) {
-  if (command.field === "pinned") return pinSummary(command);
-  const { expected, value, observed, detail } = command;
-  const noun = command.entity.kind;
-  const Noun = noun[0]!.toUpperCase() + noun.slice(1);
-  const reason = detail ? `: ${detail}` : "";
-  switch (command.state) {
-    case "accepted":
-    case "sent":
-      return `Renaming ${noun} “${expected}” to “${value}”`;
-    case "observed":
-    case "stored":
-      return observed === value
-        ? `Renamed ${noun} “${expected}” to “${value}”`
-        : `${Noun} rename to “${value}” did not hold${reason}`;
-    case "refused":
-      return `${Noun} rename to “${value}” refused${reason}`;
-    case "failed":
-      return `${Noun} rename to “${value}” failed${reason}`;
-    case "uncertain":
-      return `${Noun} rename to “${value}” uncertain${reason}`;
-  }
-}
-
-/**
- * The command's record in the ledger's existing change history, created at
- * acceptance and replaced in place as its state changes.
- */
-async function recordRename(ledger: LedgerStore, command: PublishedCommand) {
-  const existing = recordOf(ledger.get().changes, command.id);
-  const id = existing?.id ?? (await ledger.nextId("c"));
-  await ledger.update((document) => {
-    const record: LedgerChange = {
-      id,
-      at: existing?.at ?? command.at,
-      actor: { label: "World", verified: false },
-      command: `${command.entity.kind} ${command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : "rename"}`,
-      summary: summary(command),
-      undo: null,
-      world_command: command,
-    };
-    const index = document.changes.findIndex((change) => change.id === id);
-    if (index >= 0) document.changes[index] = record;
-    else document.changes.push(record);
-  });
-}

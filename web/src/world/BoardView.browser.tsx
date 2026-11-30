@@ -4,11 +4,12 @@ import { withTestClock } from "./testing/testClock";
 import { worldRuntimeStore } from "./runtimeStore";
 import "./board/board.settings";
 import { registryEntry, type SettingsHost } from "../settings/registry";
+import { applyAppearance } from "../../../shared/appearance";
 import {
-  applyAppearance,
-  type AppearanceTarget,
-  type AppearanceFields,
-} from "../../../shared/appearance";
+  hostColorKey,
+  tabCardKey,
+  workspaceColorKey,
+} from "../../../shared/terminalColor";
 import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import { bridge } from "../api";
 import { sharedAsksStore, type WorldAsk } from "./worldAsks";
@@ -31,6 +32,7 @@ import {
   type BoardDocument,
   type BoardEnd,
   type BoardOp,
+  type CardColor,
 } from "./board/boardDocument";
 import {
   fixtureHost,
@@ -413,12 +415,68 @@ const pinCommand = (params: Record<string, unknown>) => {
   serviceRevision++;
   return { ...params, state: "stored", observed: params.value };
 };
+/**
+ * A host's, room's or tab's colour, committed to the Board as World's
+ * service does (server/src/service/world-colours.ts): a tab's bound to the
+ * terminals it holds, a room's or host's under its key.
+ */
+const colourCommand = (params: Record<string, unknown>) => {
+  const entity = params.entity as {
+    kind: "host" | "room" | "tab";
+    connection_id: string;
+    room_id?: string;
+    tab_id?: string;
+  };
+  const color = (String(params.value) || null) as CardColor | null;
+  const connection = world.hosts.find(
+    (each) => each.nativeId === entity.connection_id,
+  )!;
+  if (entity.kind !== "tab")
+    apply([
+      {
+        op: "card.color",
+        key:
+          entity.kind === "host"
+            ? hostColorKey(entity.connection_id)
+            : workspaceColorKey(entity.connection_id, entity.room_id!),
+        color,
+      },
+    ]);
+  else {
+    const next = structuredClone(saved);
+    applyAppearance(
+      next,
+      {
+        connection_id: entity.connection_id,
+        kind: "tab",
+        native_id: entity.tab_id!,
+        witness: connection.spaces.flatMap((space) =>
+          space.children.flatMap((leaf) =>
+            leaf.pane.tab_id === entity.tab_id ? [leaf.pane.terminal_id] : [],
+          ),
+        ),
+        color_key: tabCardKey(
+          entity.connection_id,
+          entity.tab_id!,
+          new Set(connection.spaces.map((space) => space.nativeId)),
+        ),
+      },
+      { color },
+    );
+    saved = { ...next, revision: next.revision + 1 };
+  }
+  serviceRevision++;
+  void boardSaved();
+  return { ...params, state: "stored", observed: params.value };
+};
 const originalAskCall = bridge.call.bind(bridge);
 bridge.call = (async (method: string, params?: Record<string, unknown>) => {
   if (method === "world.asks.get") return structuredClone(askLedger);
   if (publishingWorld && method === "world.snapshot") return publishedWorld();
   if (publishingWorld && method === "world.command")
-    return pinCommand(params ?? {});
+    return params?.field === "colour"
+      ? colourCommand(params)
+      : pinCommand(params ?? {});
   if (method.startsWith("world.bin.")) {
     binCalls.push(method);
     if (method === "world.bin.add") binAdds.push(params ?? {});
@@ -530,22 +588,6 @@ let holdNextWrite: ((release: () => void) => void) | null = null;
  * one: a store keeps its document and refuses an older revision, so reusing
  * it would carry the last scenario's notes into the next.
  */
-function applyRequest(
-  method: string,
-  params: Record<string, unknown> | undefined,
-) {
-  if (method !== "world.appearance.patch")
-    return apply((params as { ops: BoardOp[] }).ops);
-  const next = structuredClone(saved);
-  applyAppearance(
-    next,
-    params as unknown as AppearanceTarget,
-    params?.fields as AppearanceFields,
-  );
-  saved = { ...next, revision: next.revision + 1 };
-  void boardSaved();
-  return { document: structuredClone(saved) };
-}
 const newStore = () =>
   new BoardDocumentStore({
     call: async (method, params) =>
@@ -554,12 +596,12 @@ const newStore = () =>
             const hold = holdNextWrite!;
             holdNextWrite = null;
             hold(resolve);
-          }).then(() => applyRequest(method, params))
+          }).then(() => apply((params as { ops: BoardOp[] }).ops))
         : method !== "world.board.get" && failingWrites > 0 && failingWrites--
           ? Promise.reject(new Error("write failed"))
           : method === "world.board.get"
             ? structuredClone(saved)
-            : applyRequest(method, params),
+            : apply((params as { ops: BoardOp[] }).ops),
     onControl: () => () => {},
     onStatus: () => () => {},
   });

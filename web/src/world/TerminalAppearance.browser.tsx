@@ -12,15 +12,14 @@ import {
 import { useStoreSelector } from "../store";
 import { TabBar } from "../components/TabBar";
 import { __storeTesting, store as runtimeStore } from "../store";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { bridge, type BridgeControlMsg } from "../api";
-import { sharedBoardStore, useBoardDocument } from "./board/boardDocument";
 import { WorkspaceInspectorAgentIdentity } from "../components/WorkspaceInspectorAgentIdentity";
 import { TerminalAppearanceEditor } from "./TerminalAppearanceEditor";
 import { TerminalAppearanceButton } from "./TerminalAppearanceButton";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { appearanceFor } from "../../../shared/appearance";
+import { terminalAppearance, usePublishedTerminals } from "./appearance";
 import { TERMINAL_COLOR_PALETTE } from "./terminalColor";
 import { worldRuntimeStore } from "./runtimeStore";
 import "../styles/tokens.css";
@@ -125,12 +124,19 @@ function acceptNative(label: string, destination = false, moved = false) {
   });
 }
 acceptNative("Analysis");
+/** The colour World publishes for the tab (`appearance.colours`). */
+const readTabColour = () =>
+  worldRuntimeStore.get().appearance?.colours["alpha:tab-1"] ?? null;
 function App() {
-  const store = sharedBoardStore(),
-    { document } = useBoardDocument(store);
+  // Status, avatars and colour as World publishes them in `world.snapshot`.
+  const terminals = usePublishedTerminals();
+  const tabColour = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    readTabColour,
+    readTabColour,
+  );
   const [label, setLabel] = useState("Analysis");
   useEffect(() => {
-    store.start();
     const refresh = () =>
       void fetch("/native")
         .then((response) => response.json())
@@ -140,25 +146,14 @@ function App() {
         });
     refresh();
     window.addEventListener("native-change", refresh);
-    return () => {
-      store.stop();
-      window.removeEventListener("native-change", refresh);
-    };
-  }, [store]);
+    return () => window.removeEventListener("native-change", refresh);
+  }, []);
   const color = {
     palette: TERMINAL_COLOR_PALETTE,
-    current: {
-      id: document?.layout.colors?.["alpha:tab-1"] ?? "blue",
-      custom: Boolean(document?.layout.colors?.["alpha:tab-1"]),
-    },
+    current: { id: tabColour ?? "blue", custom: Boolean(tabColour) },
     onColor: () => {},
   };
-  const status = appearanceFor(document?.appearance, {
-    connection_id: "alpha",
-    kind: "tab",
-    native_id: "tab-1",
-    witness: ["terminal-1", "terminal-2"],
-  })?.status;
+  const status = terminalAppearance(terminals, "alpha", "terminal-1")?.status;
   if (adapterMode) return <AdapterApp color={color} />;
   return (
     <main style={{ padding: 12, maxWidth: 700 }}>
@@ -186,12 +181,11 @@ function App() {
           tabName: label,
           color,
         };
-        const avatar = appearanceFor(document?.appearance, {
-          connection_id: "alpha",
-          kind: "pane",
-          native_id: `pane-${number}`,
-          witness: [`terminal-${number}`],
-        })?.avatar;
+        const avatar = terminalAppearance(
+          terminals,
+          "alpha",
+          `terminal-${number}`,
+        )?.avatar;
         return (
           <section
             key={number}
@@ -334,6 +328,23 @@ function waitFor<T>(
     test();
   });
 }
+/** Resolves once World's replica shows `read` (it changes without the DOM). */
+function untilWorld(read: () => boolean, message: string, timeout = 12000) {
+  return new Promise<void>((resolve, reject) => {
+    const settle = () => {
+      if (!read()) return;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    };
+    const unsubscribe = worldRuntimeStore.subscribe(settle);
+    const timer = setTimeout(() => {
+      unsubscribe();
+      reject(new Error(message));
+    }, timeout);
+    settle();
+  });
+}
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.textContent === text,
@@ -383,6 +394,17 @@ function close() {
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
 }
+/** A `world.command` as the browser sends it (web/src/world/worldCommands.ts). */
+type WorldCommandCall = {
+  entity: {
+    connection_id: string;
+    generation: number;
+    tab_id?: string;
+    agent_id?: string;
+  };
+  field: string;
+  value: string;
+};
 async function runAdapters() {
   const nativeOpener = await waitFor(
     () =>
@@ -438,62 +460,39 @@ async function runAdapters() {
   let calls = await fetch("/inspection").then((reply) => reply.json());
   check(
     calls.some(
-      (call: {
-        method: string;
-        params: {
-          native_id: string;
-          connection_id: string;
-          connection_generation: number;
-          fields?: { status: string };
-        };
-      }) =>
-        call.method === "world.appearance.patch" &&
-        call.params.native_id === "tab-1" &&
-        call.params.connection_id === "alpha" &&
-        call.params.connection_generation === 3 &&
-        call.params.fields?.status === "Native Spaces status",
+      (call: { method: string; params: WorldCommandCall }) =>
+        call.method === "world.command" &&
+        call.params.entity.connection_id === "alpha" &&
+        call.params.entity.generation === 3 &&
+        call.params.entity.tab_id === "tab-1" &&
+        call.params.field === "status_text" &&
+        call.params.value === "Native Spaces status",
     ),
     "native tab-strip save lost its qualified tab owner",
   );
   check(
     calls.some(
-      (call: {
-        method: string;
-        params: {
-          native_id: string;
-          connection_id: string;
-          connection_generation: number;
-          fields?: { status: string };
-        };
-      }) =>
-        call.method === "world.appearance.patch" &&
-        call.params.native_id === "tab-1" &&
-        call.params.connection_id === "alpha" &&
-        call.params.connection_generation === 3 &&
-        call.params.fields?.status === "Desktop Spaces status",
+      (call: { method: string; params: WorldCommandCall }) =>
+        call.method === "world.command" &&
+        call.params.entity.connection_id === "alpha" &&
+        call.params.entity.generation === 3 &&
+        call.params.entity.tab_id === "tab-1" &&
+        call.params.field === "status_text" &&
+        call.params.value === "Desktop Spaces status",
     ),
     "desktop status lost its qualified tab owner",
   );
   check(
     calls.some(
-      (call: {
-        method: string;
-        params: {
-          native_id: string;
-          kind: string;
-          connection_id: string;
-          connection_generation: number;
-          fields?: { avatar: string };
-        };
-      }) =>
-        call.method === "world.appearance.patch" &&
-        call.params.kind === "pane" &&
-        call.params.native_id === "pane-2" &&
-        call.params.connection_id === "alpha" &&
-        call.params.connection_generation === 3 &&
-        call.params.fields?.avatar === "builder",
+      (call: { method: string; params: WorldCommandCall }) =>
+        call.method === "world.command" &&
+        call.params.entity.connection_id === "alpha" &&
+        call.params.entity.generation === 3 &&
+        call.params.entity.agent_id === "agent-2" &&
+        call.params.field === "look" &&
+        call.params.value === "builder",
     ),
-    "desktop avatar did not target the selected pane",
+    "desktop avatar did not target the selected pane's agent",
   );
   await fetch("/adapter-mobile", { method: "POST" });
   updateLayoutPreferences({ mode: "mobile" });
@@ -522,6 +521,17 @@ async function runAdapters() {
         .querySelector(".mobile-terminal-name")
         ?.textContent?.includes("Destination"),
     "phone publisher did not retarget the moved pane",
+  );
+  // World publishes the move too: the moved pane's terminal now shows its
+  // destination tab's status.
+  await untilWorld(
+    () =>
+      terminalAppearance(
+        worldRuntimeStore.get().appearance?.terminals ?? null,
+        "alpha",
+        "terminal-2",
+      )?.status === "Destination status",
+    "World did not publish the moved pane in its destination tab",
   );
   const stale = document.querySelector(".terminal-appearance-editor");
   check(
@@ -563,26 +573,21 @@ async function runAdapters() {
   calls = await fetch("/inspection").then((reply) => reply.json());
   check(
     !calls.some(
-      (call: { params: { fields?: { status: string }; label?: string } }) =>
-        call.params.fields?.status === "Source tab status draft" ||
-        call.params.label === "Source tab name draft",
+      (call: { params: { value?: string } }) =>
+        call.params.value === "Source tab status draft" ||
+        call.params.value === "Source tab name draft",
     ),
     "phone editor saved a source-tab draft against its destination",
   );
   check(
     calls.some(
-      (call: {
-        params: {
-          native_id: string;
-          connection_id: string;
-          connection_generation: number;
-          fields?: { status: string };
-        };
-      }) =>
-        call.params.native_id === "tab-2" &&
-        call.params.connection_id === "alpha" &&
-        call.params.connection_generation === 3 &&
-        call.params.fields?.status === "Destination status updated",
+      (call: { method: string; params: WorldCommandCall }) =>
+        call.method === "world.command" &&
+        call.params.entity.connection_id === "alpha" &&
+        call.params.entity.generation === 3 &&
+        call.params.entity.tab_id === "tab-2" &&
+        call.params.field === "status_text" &&
+        call.params.value === "Destination status updated",
     ),
     "destination save was not qualified to its actual tab",
   );

@@ -16,6 +16,8 @@ test("Town draws the look World published, stable between frames, else the defau
       colour: null,
       look: profile.look,
       profile_id: profile.id,
+      avatar: null,
+      status_text: null,
     },
   };
   const resolve = createTownLookResolver(() => looks),
@@ -27,7 +29,13 @@ test("Town draws the look World published, stable between frames, else the defau
   expect(resolve(agent, "agent-1")).toBe(shown);
   // World published none: the default for the agent's key.
   looks = {
-    "alpha\u0000terminal-1": { colour: null, look: null, profile_id: null },
+    "alpha\u0000terminal-1": {
+      colour: null,
+      look: null,
+      profile_id: null,
+      avatar: null,
+      status_text: null,
+    },
   };
   expect(resolve(agent, "agent-1")).toEqual(townLookFor("agent-1"));
   expect(resolve(undefined, "agent-2")).toEqual(townLookFor("agent-2"));

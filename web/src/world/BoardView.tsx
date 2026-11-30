@@ -1,9 +1,8 @@
 import { useDrawReadiness } from "./useDrawReadiness";
 import { worldRuntimeStore } from "./runtimeStore";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { saveAppearance } from "./appearance";
 import { useTerminalColors } from "./useTerminalColors";
-import { tabCardKey } from "../../../shared/terminalColor";
+import { workspaceColorKey } from "../../../shared/terminalColor";
 import { useWorldAsks } from "./worldAsks";
 import { agentStateWord } from "./agentMarks";
 import { needsYouLeafKey, openNeedsYou } from "./needsYou";
@@ -59,7 +58,7 @@ import {
 } from "./board/boardAnchors";
 import { publishBoardCardPins } from "./board/boardCardPins";
 import { useWorldPins, worldPins } from "./worldPins";
-import { pinThroughWorld } from "./worldCommands";
+import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -3494,36 +3493,56 @@ export default function BoardView({
   useEffect(() => {
     invalidate("bar");
   }, [noteSelected, colorKey]);
+  /**
+   * A tab's, room zone's or host zone's colour goes through World
+   * (world-agent-identity 8.2); a note's stays the Board's own.
+   */
   const setCardColor = (key: string, color: CardColor | null) => {
     const tab = model.tabByKey.get(key),
       leaf = tab?.panes[0]?.leaf;
+    // World colours a tab through its agents; a tab without one has none.
     if (tab && !leaf) {
       void report(Promise.resolve("Terminal appearance is unavailable"));
       return;
     }
+    const room = leaf
+      ? undefined
+      : world.spaces.find(
+          (space) =>
+            workspaceColorKey(space.connectionId, space.nativeId) === key,
+        );
+    const host =
+      leaf || room
+        ? undefined
+        : world.hosts.find((each) => hostColorKey(each.nativeId) === key);
     void report(
-      leaf && tab
-        ? saveAppearance(
+      leaf
+        ? colourThroughWorld(
             {
-              connection_id: leaf.connectionId,
-              connection_generation: leaf.generation,
               kind: "tab",
-              native_id: leaf.tabId,
-              witness: tab.panes.map((pane) => pane.leaf.terminalId),
-              color_key: tabCardKey(
-                leaf.connectionId,
-                leaf.tabId,
-                new Set(
-                  world.spaces
-                    .filter((space) => space.connectionId === leaf.connectionId)
-                    .map((space) => space.nativeId),
-                ),
-              ),
+              connectionId: leaf.connectionId,
+              tabId: leaf.tabId,
             },
-            { color },
-            boardStore,
+            color,
+            true,
           )
-        : boardStore.patch([{ op: "card.color", key, color }]),
+        : room
+          ? colourThroughWorld(
+              {
+                kind: "room",
+                connectionId: room.connectionId,
+                roomId: room.nativeId,
+              },
+              color,
+              true,
+            )
+          : host
+            ? colourThroughWorld(
+                { kind: "host", connectionId: host.nativeId },
+                color,
+                true,
+              )
+            : boardStore.patch([{ op: "card.color", key, color }]),
     );
   };
   // Stable, so zones whose colour is unchanged skip rendering their pickers.

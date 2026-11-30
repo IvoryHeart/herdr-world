@@ -30,7 +30,7 @@ import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import { anchoredKey, coreTabPinned } from "../../../shared/worldPins";
 
 type Row = Record<string, unknown>;
-type PinEntity = Exclude<WorldCommandEntity, { kind: "agent" }>;
+type PinEntity = Extract<WorldCommandEntity, { kind: "room" | "tab" }>;
 
 const RECONNECTED = "The host reconnected; look again and retry.";
 const NOT_SEEN =
