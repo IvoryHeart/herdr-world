@@ -23,10 +23,37 @@ permission modes, the skills available to it, and the MCP servers it has.
 - **WHEN** a Claude MCP server is configured with a token in its environment
 - **THEN** the college lists the server's name, scope, transport and status, and the token never leaves the host
 
+### Requirement: Teach a skill at another college
+
+The user SHALL be able to copy a skill from one harness's college to another
+harness's college on the same host.
+
+#### Scenario: Teach a skill acceptance rules
+
+- **WHEN** the user confirms teaching a skill to another college
+- **THEN** World SHALL copy the skill folder into the destination harness's
+  user skills folder on that host, through a recorded World command. It SHALL
+  NOT overwrite an existing folder of that name or follow links outside the
+  source folder. It SHALL refuse with the reason when the destination harness
+  has no user skills folder, marking that harness planned for teaching. Only
+  the signed-in browser user SHALL be able to teach.
+
+#### Scenario: Teach code-review to Codex
+
+- **WHEN** the user teaches code-review from the Claude college to the Codex college on a host where Codex lacks it
+- **THEN** the folder is copied into Codex's user skills folder and the Codex library shows code-review after the next discovery
+
+#### Scenario: The destination already has the skill
+
+- **WHEN** the Codex user skills folder already has a code-review folder
+- **THEN** World refuses and leaves both folders unchanged
+
 ### Requirement: MCP servers on profiles
 
 A profile SHALL be able to name MCP servers, as it names skills: a bounded
-list of server names from its harness's college. At launch World SHALL attach
+list of server names from its harness's college. Only servers the harness
+already has configured or available on the host SHALL be named; World SHALL
+NOT add servers from the integration vault to a launch. At launch World SHALL attach
 exactly the named skills and servers through the harness's own per-launch
 mechanism, without editing the user's harness configuration.
 

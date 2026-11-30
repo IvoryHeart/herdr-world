@@ -1,7 +1,8 @@
 ## 1. Design (this change)
 
 - [x] 1.1 Proposal, design, requirement deltas, screens and prototype in `openspec/changes/agent-university/`.
-- [ ] 1.2 Design approved, including the open questions in `design.md`.
+- [x] 1.2 Open questions answered: teaching a skill ships (D12); profiles name only servers the harness already has (D5).
+- [ ] 1.3 Design approved.
 
 ## 2. Discovery and launch (after approval and the World storage design)
 
@@ -10,6 +11,7 @@
 - [ ] 2.3 `mcp_servers` in the profile body with its bound and validation in `shared/agentProfile.ts`; list it in `server/src/storage/catalog.ts`.
 - [ ] 2.4 Launch attachment in `server/src/agent/profile-launch.ts` and refusal of missing skills and servers; verify with fake harness binaries that only the chosen servers are enabled and the user's configuration files are unchanged.
 - [ ] 2.5 Show what an agent was given on its window and in the Inspector.
+- [ ] 2.6 Teach a skill at another college as a World command; verify no overwrite, no link escape, refusal for a harness without a user skills folder, and the history entry.
 
 ## 3. Town
 

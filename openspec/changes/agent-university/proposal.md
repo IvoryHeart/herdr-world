@@ -30,7 +30,11 @@ filling a form (#1418).
   harness's laboratory, as it already names skills. At launch World attaches
   exactly those through the harness's own per-launch mechanism, never by
   editing the user's harness configuration, and refuses a launch whose host
-  lacks one.
+  lacks one. Only servers the harness already has are offered; World
+  does not add servers from its vault.
+- **Teach a skill at another college.** A book offers to copy that skill's
+  folder to another harness's user skills folder on the same host, after a
+  confirmation, never overwriting.
 - **Founding a college** means installing a harness. The top floor is a
   building site that shows the harness's own install command, as **Log in**
   does today.

@@ -113,7 +113,10 @@ The profile body gains `mcp_servers`: a list of server names, bounded like
 `skills`. The diploma lets a profile pick servers from its harness's laboratory,
 as it picks skills from the library.
 
-At launch World resolves the names on the destination host and passes them
+A profile names only servers its harness already has configured or available
+on the host; World does not add servers from the integration vault, because
+some servers only suit one harness. At launch World resolves the names on the
+destination host and passes them
 through the harness's own per-launch options, leaving the user's configuration
 files untouched:
 
@@ -200,6 +203,20 @@ The University is a view. The facts it shows come from the World object:
 - Which level is open, the camera, the open card and drafts in the hire card
   are per-browser presentation, not World facts.
 
+### D12. Teach a skill at another college
+
+A book in one college's library offers **Teach at <college>** for each other
+college on the same host that lacks that skill. After a confirmation on the
+card that names the source folder and the destination, World copies the skill
+folder into the destination harness's user skills folder on that host
+(`~/.claude/skills`, `~/.codex/skills`, and the matching folder of each other
+harness). It never overwrites an existing folder of the same name, never
+follows links outside the source folder, and refuses with the reason when the
+destination harness has no user skills folder (that harness is marked planned
+for teaching). The copy is a World command recorded in history; the next
+discovery shows the book on the new shelf. Only the signed-in browser user can
+teach; agents cannot.
+
 ### D11. Rendering
 
 Floors, the tower and the hall are pre-rendered layers in Town's pixel style,
@@ -218,14 +235,13 @@ No change in this step. Step 2 needs:
 | colleges | none stored | skills and MCP servers are read from each host (D4); only an in-memory cache |
 | launch receipt | the profile ID and revision in the terminal's Herdr metadata (existing assignment) | Herdr metadata values are short; a full receipt of what an agent was given needs a store and waits for the World storage design |
 
-Teaching a skill to another college (copying a skill folder between harness
-folders on a host) is not part of step 2; it writes the user's files and needs
-its own decision.
+Teaching a skill (D12) stores nothing in World: the skill folders on the host
+are the source of record.
 
 ## Security
 
 - MCP servers and skills run code. Only the signed-in browser user can attach
-  them to a profile or hire. An agent cannot change profiles until the profile
+  them to a profile, teach a skill to another harness or hire. An agent cannot change profiles until the profile
   CLI (`agent-profiles` task 3.1) exists, and then only through Needs you.
 - Profiles never hold secrets; the existing refusal of key-like text stays.
   Server credentials stay in the harness's own configuration or World's
@@ -248,10 +264,9 @@ its own decision.
 - **Art cost.** The tower, floors and animations are new art. The prototype's
   drawing code is the reference.
 
-## Open Questions
+## Resolved questions
 
-- Should **Teach this skill at another college** (copy a skill folder to another
-  harness's folder on the host) ship, and with what confirmation?
-- Should a profile be able to name a server that is only in the integration
-  vault, so that World adds it to the launch, or only servers the harness
-  already has?
+- **Teach this skill at another college** ships (D12).
+- A profile names only servers its harness already has configured or available
+  on the host. World does not add servers from the integration vault to a
+  launch, because some MCP servers only suit one harness (D5).
