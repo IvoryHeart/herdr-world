@@ -247,13 +247,25 @@
     "web/src/world/WorldNavigatorWorktree.test.ts": {
       "World navigator offers worktree actions on repository workspaces on desktop and phone, inert on a stale host": 4.986124
     },
-    "web/src/world/WorldTerminalHandoff.test.ts": {
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)": 27.725456,
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)": 27.725456,
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)": 27.725456,
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)": 27.725456,
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)": 27.725456,
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)": 27.725456,
+    "web/src/world/WorldTerminalHandoff.admission.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.authority.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.resources.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.resume.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.shell.test.ts": {
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)": 27.725456
+    },
+    "web/src/world/WorldTerminalHandoff.windows.test.ts": {
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (windows)": 27.725456
     },
     "web/src/world/WorldViewErrorBoundary.test.ts": {
@@ -415,6 +427,7 @@
     "CoreViewOnly.browser": 1.629111,
     "DeskView.browser": 13.989945,
     "FeatureHosts.browser": 1.178553,
+    "HostsFilter": 172.038424,
     "HostsFilter.actions": 39.531424,
     "HostsFilter.arrangement": 27.448962,
     "HostsFilter.cold": 12.798894,
@@ -423,18 +436,23 @@
     "HostsFilter.navigation": 62.798102,
     "HostsFilter.pending": 11.739773,
     "HostsFilter.resources": 36.691155,
-    "HostsFilter": 172.038424,
     "HostsFilter.timeouts": 4.468196,
     "NeedsYouCard.browser": 4.207991,
+    "ProductionContexts": 14.018888,
     "ProductionContexts.animated": 63.323497,
     "ProductionContexts.board": 111.112021,
-    "ProductionContexts": 14.018888,
     "ProductionContexts.town": 142.201069,
     "SharedViewCreation": 143.129786,
     "ShipyardLighthouse.browser": 22.92571,
     "TownOwnerTopology.browser": 124,
     "WorldNavigatorWorktree": 4.986124,
-    "WorldTerminalHandoff": 194.078192,
+    "WorldTerminalHandoff.admission": 27.725456,
+    "WorldTerminalHandoff.authority": 27.725456,
+    "WorldTerminalHandoff.resources": 27.725456,
+    "WorldTerminalHandoff.resume": 27.725456,
+    "WorldTerminalHandoff.shared-inspector": 27.725456,
+    "WorldTerminalHandoff.shell": 27.725456,
+    "WorldTerminalHandoff.windows": 27.725456,
     "WorldViewErrorBoundary": 0.544153,
     "code/CodeView.browser": 2.567957,
     "code/KeptCodeView.browser": 2.107121,
@@ -473,20 +491,10 @@
   },
   "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3–8 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence.",
   "estimatedCases": {
-    "web/src/world/WorldTerminalHandoff.test.ts": [
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (windows)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)",
-      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)"
-    ],
-    "web/src/world/TownOwnerTopology.browser.test.ts": [
-      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
+    "web/src/world/BoardView.test.ts": [
+      "capture readiness (assets): controlled assets, resize/view fences and negative controls",
+      "capture readiness (views): controlled assets, resize/view fences and negative controls",
+      "capture readiness (recovery): controlled assets, resize/view fences and negative controls"
     ],
     "web/src/world/SharedViewCreation.test.ts": [
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)",
@@ -496,16 +504,32 @@
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)",
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)"
     ],
-    "web/src/world/BoardView.test.ts": [
-      "capture readiness (assets): controlled assets, resize/view fences and negative controls",
-      "capture readiness (views): controlled assets, resize/view fences and negative controls",
-      "capture readiness (recovery): controlled assets, resize/view fences and negative controls"
+    "web/src/world/TownOwnerTopology.browser.test.ts": [
+      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
+      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start",
+      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
+      "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
-    "web/src/world/town/TownFrameBudget.browser.test.ts": [
-      "Town frame budget (home-pan): display-rate pans, bounded zoom restyles and composer quiet",
-      "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet",
-      "Town frame budget (desk-pan): display-rate pans, bounded zoom restyles and composer quiet",
-      "Town frame budget (composer): display-rate pans, bounded zoom restyles and composer quiet"
+    "web/src/world/WorldTerminalHandoff.admission.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)"
+    ],
+    "web/src/world/WorldTerminalHandoff.authority.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (authority)"
+    ],
+    "web/src/world/WorldTerminalHandoff.resources.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resources)"
+    ],
+    "web/src/world/WorldTerminalHandoff.resume.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (resume)"
+    ],
+    "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shared-inspector)"
+    ],
+    "web/src/world/WorldTerminalHandoff.shell.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)"
+    ],
+    "web/src/world/WorldTerminalHandoff.windows.test.ts": [
+      "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (windows)"
     ],
     "web/src/world/town/TownCanvas.desktop-activation.test.ts": [
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (typical-activation, 0ms zoom frames)"
@@ -576,6 +600,12 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-controls, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-moves, 0ms zoom frames)",
       "the Office town renders, queues blocked agents and zooms into rooms at 1080px by 1920px (extended-reflow, 0ms zoom frames)"
+    ],
+    "web/src/world/town/TownFrameBudget.browser.test.ts": [
+      "Town frame budget (home-pan): display-rate pans, bounded zoom restyles and composer quiet",
+      "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet",
+      "Town frame budget (desk-pan): display-rate pans, bounded zoom restyles and composer quiet",
+      "Town frame budget (composer): display-rate pans, bounded zoom restyles and composer quiet"
     ]
   }
 }

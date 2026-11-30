@@ -553,10 +553,13 @@ stay in `HostsFilter.test.ts`.
 
 ## Inspector and windows
 
+The seven `WorldTerminalHandoff.*.test.ts` scenario files share runner support in
+`testing/terminalHandoff.fixture.ts`; each keeps an isolated browser result.
+
 | Task | Open these owners | Focused evidence |
 | --- | --- | --- |
-| Selected entity, resource context or handoff | `worldInspectorContext`, `worldNodeForWorkspaceSurfaceSelection` and `dispatchWorldInspectorRequest` in [worldInspectorSelection.ts](worldInspectorSelection.ts); [useWorldInspectorController.ts](useWorldInspectorController.ts) owns selection, focus and retirement; [WorldInspectorConversation.tsx](WorldInspectorConversation.tsx) presents the selected conversation; [inspectorTerminalHandoff.ts](inspectorTerminalHandoff.ts) fences terminal file links and exact pane input focus; [worldTerminalPresentation.ts](worldTerminalPresentation.ts) reconciles Inspector identity. | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.test.ts), [handoff admission tests](inspectorTerminalHandoff.test.ts) |
-| Window placement, snapping, minimize or arrangements | [windowManager.ts](windows/windowManager.ts) owns presentation state; [WindowFrame.tsx](windows/WindowFrame.tsx) and [WindowSurface.tsx](windows/WindowSurface.tsx) share interactions and measured work areas. [useWorldInspectorWindows.ts](useWorldInspectorWindows.ts) adapts qualified Inspectors; [useSpacesTabWindowArrangement.tsx](useSpacesTabWindowArrangement.tsx) adapts native Spaces tabs. | [Model tests](windows/windowManager.test.ts), [frame browser tests](windows/WindowFrame.test.ts), [handoff tests](WorldTerminalHandoff.test.ts) |
+| Selected entity, resource context or handoff | `worldInspectorContext`, `worldNodeForWorkspaceSurfaceSelection` and `dispatchWorldInspectorRequest` in [worldInspectorSelection.ts](worldInspectorSelection.ts); [useWorldInspectorController.ts](useWorldInspectorController.ts) owns selection, focus and retirement; [WorldInspectorConversation.tsx](WorldInspectorConversation.tsx) presents the selected conversation; [inspectorTerminalHandoff.ts](inspectorTerminalHandoff.ts) fences terminal file links and exact pane input focus; [worldTerminalPresentation.ts](worldTerminalPresentation.ts) reconciles Inspector identity. | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.admission.test.ts), [handoff admission tests](inspectorTerminalHandoff.test.ts) |
+| Window placement, snapping, minimize or arrangements | [windowManager.ts](windows/windowManager.ts) owns presentation state; [WindowFrame.tsx](windows/WindowFrame.tsx) and [WindowSurface.tsx](windows/WindowSurface.tsx) share interactions and measured work areas. [useWorldInspectorWindows.ts](useWorldInspectorWindows.ts) adapts qualified Inspectors; [useSpacesTabWindowArrangement.tsx](useSpacesTabWindowArrangement.tsx) adapts native Spaces tabs. | [Model tests](windows/windowManager.test.ts), [frame browser tests](windows/WindowFrame.test.ts), [handoff tests](WorldTerminalHandoff.windows.test.ts) |
 | Files, Changes or history inside the Inspector | [WorkspaceInspectorHost.tsx](../components/WorkspaceInspectorHost.tsx) owns resource panes; [WorkspaceInspectorPortal.tsx](../components/WorkspaceInspectorPortal.tsx) keeps them mounted across view changes; [workspaceResource.ts](../workspaceResource.ts) qualifies resource context. | [Portal tests](../components/WorkspaceInspectorPortal.test.ts), [resource tests](../workspaceResource.test.ts) |
 
 World window behavior stays in `windows/`; [WorldLayout.css](windows/WorldLayout.css)
@@ -572,7 +575,7 @@ apply after the layer closes.
 
 To capture the synthetic desktop and 390 px mobile fixture, set
 `WORLD_WINDOW_CAPTURE_DIR=/tmp/world-window-captures` when running
-`bun run test web/src/world/WorldTerminalHandoff.test.ts`.
+`bun run test web/src/world/WorldTerminalHandoff.*.test.ts`.
 
 ## Terminal presentation
 
@@ -580,7 +583,7 @@ To capture the synthetic desktop and 390 px mobile fixture, set
 | --- | --- | --- |
 | Focused Spaces tab, split panes or browser-local selection | `App`, `SpacesTabTerminal` and `terminalPresentationTarget` in [App.tsx](../App.tsx); [TabTerminalPaneLayout.tsx](../TabTerminalPaneLayout.tsx), [visibleTabLayout.ts](../visibleTabLayout.ts) and [browserNavigation.ts](../browserNavigation.ts). | [Layout tests](../visibleTabLayout.test.ts), [navigation tests](../browserNavigation.test.ts) |
 | Attach, render, resize or input | [TerminalView.tsx](../components/TerminalView.tsx), [terminalConnection.ts](../terminalConnection.ts) and [terminalEndpointPresentation.ts](../terminalEndpointPresentation.ts). Terminal widget styles live in [TerminalView.css](../components/TerminalView.css). | [Connection tests](../terminalConnection.test.ts), [presentation tests](../terminalEndpointPresentation.test.ts) |
-| Spaces window or Inspector terminal ownership | [useSpacesTabWindowArrangement.tsx](useSpacesTabWindowArrangement.tsx), [WorldTerminalPortalList.tsx](WorldTerminalPortalList.tsx) and [worldTerminalPresentation.ts](worldTerminalPresentation.ts). The shared frame owns presentation only. | [Spaces adapter tests](useSpacesTabWindowArrangement.browser.test.ts), [handoff tests](WorldTerminalHandoff.test.ts) |
+| Spaces window or Inspector terminal ownership | [useSpacesTabWindowArrangement.tsx](useSpacesTabWindowArrangement.tsx), [WorldTerminalPortalList.tsx](WorldTerminalPortalList.tsx) and [worldTerminalPresentation.ts](worldTerminalPresentation.ts). The shared frame owns presentation only. | [Spaces adapter tests](useSpacesTabWindowArrangement.browser.test.ts), [handoff tests](WorldTerminalHandoff.windows.test.ts) |
 
 ## Shell and source ownership
 
@@ -592,11 +595,11 @@ is the composition root and keeps Spaces mounted across visual view changes.
 | --- | --- | --- |
 | View path and preference parsing | [worldViewRouting.ts](worldViewRouting.ts) | [Shell tests](WorldFoundationApp.test.ts) |
 | Aggregate observation, host filtering, watch coverage and the Inspector opening preference | [useWorldObservation.ts](useWorldObservation.ts) | [Hosts filter suites](HostsFilter.test.ts), [watchlist tests](watchlistStore.test.ts) |
-| Qualified selection, focus admission, resource contexts and conversation reconciliation | [worldInspectorSelection.ts](worldInspectorSelection.ts) contains model helpers; [useWorldInspectorController.ts](useWorldInspectorController.ts) owns async intent, focus, shortcuts and retirement. | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.test.ts) |
-| Window inputs, visibility, arrangement and restore controls | [useWorldInspectorWindows.ts](useWorldInspectorWindows.ts); pure geometry remains in [worldInspectorGeometry.ts](worldInspectorGeometry.ts). | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.test.ts) |
+| Qualified selection, focus admission, resource contexts and conversation reconciliation | [worldInspectorSelection.ts](worldInspectorSelection.ts) contains model helpers; [useWorldInspectorController.ts](useWorldInspectorController.ts) owns async intent, focus, shortcuts and retirement. | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.admission.test.ts) |
+| Window inputs, visibility, arrangement and restore controls | [useWorldInspectorWindows.ts](useWorldInspectorWindows.ts); pure geometry remains in [worldInspectorGeometry.ts](worldInspectorGeometry.ts). | [Shell tests](WorldFoundationApp.test.ts), [handoff tests](WorldTerminalHandoff.windows.test.ts) |
 | New terminal completion and cancellation | [useWorldCreatedTerminal.ts](useWorldCreatedTerminal.ts), [createdTerminalAdmission.ts](createdTerminalAdmission.ts) | [Shared creation matrix](SharedViewCreation.test.ts) |
-| Qualified Actions, pins and creation dialogs | [useWorldVisualActions.tsx](useWorldVisualActions.tsx), [worldControlPlaneContract.ts](worldControlPlaneContract.ts) | [Action tests](visualRouteActions.test.ts), [handoff tests](WorldTerminalHandoff.test.ts) |
-| Visual view and Inspector/window presentation | [WorldControlPlane.tsx](WorldControlPlane.tsx) | [Handoff tests](WorldTerminalHandoff.test.ts) |
+| Qualified Actions, pins and creation dialogs | [useWorldVisualActions.tsx](useWorldVisualActions.tsx), [worldControlPlaneContract.ts](worldControlPlaneContract.ts) | [Action tests](visualRouteActions.test.ts), [handoff tests](WorldTerminalHandoff.authority.test.ts) |
+| Visual view and Inspector/window presentation | [WorldControlPlane.tsx](WorldControlPlane.tsx) | [Handoff tests](WorldTerminalHandoff.shell.test.ts) |
 
 [world.css](world.css) is the ordered style manifest. It imports shell, toolbar,
 stage, Inspector, terminal and shared visual-view styles, followed by shared
@@ -620,7 +623,7 @@ desks it draws, not the tabs a workspace can have.
 | Task | Open these owners | Focused evidence |
 | --- | --- | --- |
 | Captured sources, duplicate suppression and progress | [creationRequests.ts](../creationRequests.ts), `prepareQualifiedCreation`, `createQualifiedTab` and `createQualifiedWorkspace` in [store.ts](../store.ts) | [Creation store tests](../worldCreation.test.ts), [Shared creation browser matrix](SharedViewCreation.test.ts) |
-| Browser attachment ownership and presentation handoffs | [TerminalView.tsx](../components/TerminalView.tsx), source demand merging in [App.tsx](../App.tsx), [WorldTerminalPortalList.tsx](WorldTerminalPortalList.tsx) | [Creation store tests](../worldCreation.test.ts), [Terminal handoff tests](WorldTerminalHandoff.test.ts) |
+| Browser attachment ownership and presentation handoffs | [TerminalView.tsx](../components/TerminalView.tsx), source demand merging in [App.tsx](../App.tsx), [WorldTerminalPortalList.tsx](WorldTerminalPortalList.tsx) | [Creation store tests](../worldCreation.test.ts), [Terminal handoff tests](WorldTerminalHandoff.windows.test.ts) |
 | Created-terminal admission and newer Inspector intent | `creationCompletion` in [useWorldCreatedTerminal.ts](useWorldCreatedTerminal.ts), [createdTerminalAdmission.ts](createdTerminalAdmission.ts) | [Admission tests](createdTerminalAdmission.test.ts), [Shared creation browser matrix](SharedViewCreation.test.ts) |
 
 ## Incremental observation and consumed views

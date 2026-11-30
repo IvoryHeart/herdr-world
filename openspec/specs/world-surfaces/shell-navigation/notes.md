@@ -20,7 +20,7 @@
 - `web/src/layerStack.browser.test.ts`
 - `web/src/components/MobileControls.tsx`
 - `web/src/App.tsx`
-- `web/src/world/WorldTerminalHandoff.test.ts`
+- `web/src/world/WorldTerminalHandoff.*.test.ts`
 - `web/src/world/WorldFoundationApp.tsx`
 - `web/src/world/visualRouteActions.ts`
 - `web/src/world/worldSearch.ts`

@@ -549,7 +549,7 @@ replacement; a newly completed qualified focused list governs resource absence.
 No terminal input or uncertain mutation is replayed, and the no-frame watchdog
 has no automatic navigation action.
 
-`WorldTerminalHandoff.test.ts` exercises the production React tree through
+`WorldTerminalHandoff.*.test.ts` exercises the production React tree through
 incomplete catalogue, unavailable owner and reconnect sequences, retaining
 Inspector and split-renderer identities, and retiring only a replaced host.
 `mobileTerminal.test.ts` checks last-frame retention, retired push callbacks,

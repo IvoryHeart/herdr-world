@@ -43,7 +43,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/InspectorInstantOpen.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
 - `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
 - `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
-- `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
+- `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.*.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
 
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
@@ -59,6 +59,14 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - No Inspector CLI exists; native operations remain owned by their captured runtime.
 
 ## Usage reference
+
+### Handoff browser evidence
+
+The seven `WorldTerminalHandoff.*.test.ts` files each register one independent
+scenario (shell, windows, admission, resources, resume, authority and shared-inspector).
+`web/src/world/testing/terminalHandoff.fixture.ts` shares only runner/build support;
+each scenario retains its fresh server, profile, result and original assertions.
+The 60-second browser file budget remains unchanged; PR CI supplies current timings.
 
 ### Agent worktree in Files and Changes
 

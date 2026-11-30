@@ -39,7 +39,15 @@ export const reportBrowserSuites = [
 export const worldRuntimeSuites = [
   ...worldLatencyTrendSuites,
   "web/src/world/ProductionContexts.test.ts",
-  "web/src/world/WorldTerminalHandoff.test.ts",
+  ...[
+    "shell",
+    "windows",
+    "admission",
+    "resources",
+    "resume",
+    "authority",
+    "shared-inspector",
+  ].map((scenario) => `web/src/world/WorldTerminalHandoff.${scenario}.test.ts`),
 ];
 
 /** Discover tests from source; timing entries never add or remove suites. @internal */

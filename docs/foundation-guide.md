@@ -400,7 +400,7 @@ covers disconnect, delayed worktree readmission and replacement; a
 checks that a worktree being re-read holds only Files, Changes and Commits,
 never Chat ([`?worktreeChanged` preview switch](../web/src/agentWorktreeTrial.ts));
 the
-[World browser regression](../web/src/world/WorldTerminalHandoff.test.ts) covers
+[World browser regression](../web/src/world/WorldTerminalHandoff.resume.test.ts) covers
 window, renderer and Message-draft retention. See the
 [visual gallery](reviews/mobile-resume.md) for synthetic viewport evidence.
 
