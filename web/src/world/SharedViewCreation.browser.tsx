@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./worldCreate";
+import { createLikeWorld } from "../store/testing/worldService";
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { withTestClock } from "./testing/testClock";
 import { isBackPending } from "../systemBack";
@@ -574,6 +576,8 @@ async function run() {
   store.init = () => {};
   bridge.connection = ((host = "alpha") =>
     clients.get(host)!) as typeof bridge.connection;
+  // Creation goes through World; its stand-in makes it on these clients.
+  createThroughWorldWith(createLikeWorld);
   bridge.call = async () => worldSnapshot();
   bridge.onStatus = (listener) => {
     listener("connected");

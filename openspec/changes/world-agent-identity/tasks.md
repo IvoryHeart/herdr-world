@@ -226,6 +226,7 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
 - [ ] 9.2 "Resume agents" after a runtime restart. Chat's manual link becomes the
   fallback source. Update the capability notes and help.
   Pending: resuming launches each away agent's harness in a new terminal on
-  Herdr and herdr-core and binds it by World's resume result; it waits for the
-  launch path to report the terminal it started on both runtimes and for 2.4's
-  isolated-runtime checks.
+  Herdr and herdr-core and binds it by World's resume result. The launch path
+  now reports the terminal it started on both runtimes (`created` in
+  `world.launch`'s reply, world-one-object 11.2); it still waits for 2.4's
+  isolated-runtime checks of what `/resume` does to a harness's session.

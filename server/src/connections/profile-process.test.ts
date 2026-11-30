@@ -915,19 +915,18 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
 
     // Explicitly retain old-client compatibility for both RPC and HTTP while
     // proving generation-bound current requests reach only the replacement.
-    // Launching an agent invalidates World when it finishes, whatever
-    // happened, since Herdr need not report the agent starting.
+    // Launching an agent (World's launch route on the replacement's
+    // generation) invalidates World when it finishes, whatever happened,
+    // since Herdr need not report the agent starting.
     const controlsBeforeStart = browserB.controls.length;
-    await browserA.raw(
-      "launcher.start",
-      {
-        workspace_id: "shared-workspace",
-        kind: "claude",
-        label: "note",
-        text: "Synthetic note",
-      },
-      "alpha",
-    );
+    await browserA.raw("world.launch", {
+      connection_id: "alpha",
+      connection_generation: newAlphaGeneration,
+      workspace_id: "shared-workspace",
+      kind: "claude",
+      label: "note",
+      text: "Synthetic note",
+    });
     for (
       const iterationDeadline = Date.now() + 500;
       Date.now() < iterationDeadline &&
@@ -1228,9 +1227,23 @@ test("production routing bootstraps only a verified empty session and serializes
     expect(
       await rpc(browsers[0], "connections.connect", { id: "empty" }),
     ).toMatchObject({ result: { state: "ready" } });
+    // Rooms are created through World on the empty host's generation.
+    const shown = (await rpc(browsers[0]!, "workspace.list", {}))
+      .connection_generation as number;
+    expect(Number.isInteger(shown)).toBe(true);
+    const create = (
+      ws: WebSocket,
+      params: Record<string, unknown>,
+      generation = shown,
+    ) =>
+      rpc(ws, "world.create", {
+        connection_id: "empty",
+        connection_generation: generation,
+        kind: "room",
+        ...params,
+      });
     expect(
-      (await rpc(browsers[0], "workspace.create", { browser_source: null }))
-        .error,
+      (await create(browsers[0]!, { browser_source: null })).error,
     ).toMatchObject({
       message: "Cannot verify an empty session. Refresh and retry creation.",
     });
@@ -1246,9 +1259,7 @@ test("production routing bootstraps only a verified empty session and serializes
     });
     valid = true;
     const results = await Promise.all(
-      browsers.map((ws) =>
-        rpc(ws, "workspace.create", { browser_source: null, focus: true }),
-      ),
+      browsers.map((ws) => create(ws, { browser_source: null, focus: true })),
     );
     expect(
       results.filter((result) => result.result?.type === "workspace_created"),
@@ -1258,7 +1269,7 @@ test("production routing bootstraps only a verified empty session and serializes
     expect(mutations).toEqual([{ focus: false }]);
     expect(
       (
-        await rpc(browsers[0], "workspace.create", {
+        await create(browsers[0]!, {
           browser_source: null,
           cwd: join(root, "missing"),
         })
@@ -1270,7 +1281,7 @@ test("production routing bootstraps only a verified empty session and serializes
     workspaces = [];
     expect(
       (
-        await rpc(browsers[0], "workspace.create", {
+        await create(browsers[0]!, {
           browser_source: null,
           cwd: "~/chosen",
           focus: true,
@@ -1286,7 +1297,7 @@ test("production routing bootstraps only a verified empty session and serializes
       await releaseTopology.promise;
     };
     try {
-      const creating = rpc(browsers[0], "workspace.create", {
+      const creating = create(browsers[0]!, {
         browser_source: null,
         cwd: "~/chosen",
       });
@@ -1302,14 +1313,7 @@ test("production routing bootstraps only a verified empty session and serializes
       beforeTopology = undefined;
     }
     expect(
-      (
-        await rpc(
-          browsers[0],
-          "workspace.create",
-          { browser_source: null },
-          99999,
-        )
-      ).error,
+      (await create(browsers[0]!, { browser_source: null }, 99999)).error,
     ).toBeDefined();
     expect(mutations).toHaveLength(2);
   } finally {

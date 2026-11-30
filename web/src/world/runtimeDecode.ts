@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
@@ -289,6 +290,7 @@ export function parseWorldSnapshotResult(
   const relations = parseRelations(item.relations);
   const interest = parseWorldInterest(item.interest);
   const groups = parseWorldGroups(item.groups);
+  const pullRequests = parseWorldPullRequests(item.pull_requests);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -313,6 +315,7 @@ export function parseWorldSnapshotResult(
     ...(relations ? { relations } : {}),
     ...(interest ? { interest } : {}),
     ...(groups ? { groups } : {}),
+    ...(pullRequests ? { pullRequests } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -337,7 +340,8 @@ export function keepPublished(
       | "relations"
       | "interest"
       | "groups"
-      | "profiles",
+      | "profiles"
+      | "pullRequests",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -349,6 +353,7 @@ export function keepPublished(
     interest: keep("interest"),
     groups: keep("groups"),
     profiles: keep("profiles"),
+    pullRequests: keep("pullRequests"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -362,4 +367,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.relations === before.relations &&
   next.interest === before.interest &&
   next.groups === before.groups &&
-  next.profiles === before.profiles;
+  next.profiles === before.profiles &&
+  next.pullRequests === before.pullRequests;

@@ -22,9 +22,11 @@ import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { AgentActivityCache } from "./agent-activity-cache";
 import { hostReader } from "./host-read";
+import { PullRequestWatch } from "./pull-request-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
+import { handleWorldCreate } from "../rpc/world-create";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -88,6 +90,7 @@ import {
   isTownMaster,
   profileOf,
 } from "../../../shared/worldProfiles";
+import { pullRequestsByRoom } from "../../../shared/worldPullRequests";
 import { senderOf } from "../../../web/src/chimes/chimeCenter";
 import { profileLinkFor } from "../../../web/src/world/profileLink";
 import { claimLegacyTownMaster } from "../rpc/world";
@@ -189,6 +192,11 @@ type Fixture = {
    * its lists, navigation facts and the geometry of its active tabs.
    */
   hostRead?: boolean;
+  /**
+   * Each connection's first room is a Git worktree on this branch, with
+   * three changed files; World looks up its pull request (10.2).
+   */
+  branches?: Record<string, string>;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -279,6 +287,7 @@ function service(
     spawnedBy,
     processes,
     hostRead,
+    branches,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
@@ -305,14 +314,23 @@ function service(
   >();
   /** The room order `workspace.move` left, by connection. */
   const roomOrders = new Map<string, string[]>();
+  /** Rooms `workspace.create` added, by connection, after the fixture's own. */
+  const roomsAdded = new Map<string, string[]>();
+  /** Tabs `tab.create` added, by connection: a plain shell pane each. */
+  const tabsAdded = new Map<
+    string,
+    { workspace_id: string; tab_id: string; pane_id: string }[]
+  >();
   let now = 1_000;
   const lease = (id: string) => {
     const generation = live.get(id);
     if (generation === undefined) return null;
-    const homes = rooms[id]!.map((label, index) => ({
-      workspace_id: `w${index + 1}`,
-      label,
-    }));
+    const homes = [...rooms[id]!, ...(roomsAdded.get(id) ?? [])].map(
+      (label, index) => ({
+        workspace_id: `w${index + 1}`,
+        label,
+      }),
+    );
     const desks = () =>
       homes.map(({ workspace_id: home }) => ({
         home,
@@ -334,6 +352,13 @@ function service(
           ...room,
           number: index + 1,
           ...(hostRead ? { active_tab_id: `${room.workspace_id}:t1` } : {}),
+          ...(branches?.[id] && room.workspace_id === "w1"
+            ? {
+                worktree: {
+                  git_status: { branch: branches[id], changed: 3 },
+                },
+              }
+            : {}),
         }));
     return {
       connectionId: id,
@@ -439,6 +464,45 @@ function service(
                 move_result: { previous_pane_id: desk.pane_id, pane: moved },
               };
             }
+            if (method === "workspace.create") {
+              // A new room with one plain shell, numbered after the others.
+              const label = String(params?.label ?? "");
+              writes.push(`${id} workspace.create ${label}`);
+              roomsAdded.set(id, [...(roomsAdded.get(id) ?? []), label]);
+              const room = `w${homes.length + 1}`;
+              return {
+                type: "workspace_created",
+                workspace: { workspace_id: room, label },
+                root_pane: {
+                  workspace_id: room,
+                  tab_id: `${room}:t1`,
+                  pane_id: `${room}:p1`,
+                  terminal_id: `${id}-${room}`,
+                },
+              };
+            }
+            if (method === "tab.create") {
+              const room = String(params?.workspace_id);
+              if (!workspaces.some((each) => each.workspace_id === room))
+                throw new Error("workspace not found");
+              const added = tabsAdded.get(id) ?? [];
+              const number =
+                desks().filter((desk) => desk.workspace_id === room).length +
+                added.filter((tab) => tab.workspace_id === room).length +
+                1;
+              const tab = {
+                workspace_id: room,
+                tab_id: `${room}:t${number}`,
+                pane_id: `${room}:p${number}`,
+              };
+              writes.push(`${id} tab.create ${room}`);
+              tabsAdded.set(id, [...added, tab]);
+              return {
+                type: "tab_created",
+                tab: { tab_id: tab.tab_id, workspace_id: room, number },
+                root_pane: { ...tab, terminal_id: `${id}-${tab.tab_id}` },
+              };
+            }
             if (method === "tab.rename") {
               writes.push(`${id} ${method} ${String(params?.label)}`);
               labels.set(
@@ -449,7 +513,7 @@ function service(
             }
             if (method === "tab.list")
               return {
-                tabs: desks()
+                tabs: [...desks(), ...(tabsAdded.get(id) ?? [])]
                   .filter(
                     (desk) =>
                       !params?.workspace_id ||
@@ -505,6 +569,13 @@ function service(
                     : {}),
                 }),
               );
+              for (const tab of tabsAdded.get(id) ?? [])
+                panes.push({
+                  ...tab,
+                  terminal_id: `${id}-${tab.tab_id}`,
+                  agent: "",
+                  agent_status: "idle",
+                } as never);
               const terminal = names?.[id]?.terminal;
               if (terminal)
                 panes.push({
@@ -639,7 +710,44 @@ function service(
   };
   const board = new BoardStore(join(root, "board.json"));
   const deskPins = savedBoardRows(() => board);
+  /** Each pull request lookup World made, by `connection generation room branch`. */
+  const pullRequestReads: string[] = [];
+  /** The lookups World has scheduled and not yet run. */
+  const pullRequestTimers: (() => unknown)[] = [];
+  const pullRequests = new PullRequestWatch({
+    scheduler: {
+      schedule(callback: () => unknown) {
+        pullRequestTimers.push(callback);
+        return { cancel: () => {} };
+      },
+    } as never,
+    now: () => now,
+    watching: () => true,
+    async read(target) {
+      pullRequestReads.push(
+        `${target.connection_id} ${target.generation} ${target.workspace_id} ${target.branch}`,
+      );
+      return {
+        state: "ready",
+        provider: "github",
+        refreshedAt: new Date(now).toISOString(),
+        request: {
+          id: `PR_${target.connection_id}`,
+          number: 7,
+          title: `Ship ${target.branch}`,
+          author: "synthetic-author",
+          source: target.branch,
+          target: "main",
+          state: "open",
+          draft: false,
+          url: `https://forge.example.test/${target.connection_id}/pull/7`,
+        },
+      };
+    },
+    publish: () => world.publishWorld(),
+  });
   const world = composeWorldPublication({
+    ...(branches ? { pullRequests } : {}),
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
@@ -705,6 +813,12 @@ function service(
     ledger,
     notices,
     world,
+    /** The Herdr connections World runs commands on, each on its own lease. */
+    connections: {
+      defaultId: () => catalogue[0]!.id,
+      has: (id: string) => catalogue.some((each) => each.id === id),
+      readyRuntimeLease: lease,
+    },
     /** World's Board document (its own pins). */
     board,
     /** The terminal settings changed (a launch, a Town master): World republishes. */
@@ -722,6 +836,12 @@ function service(
     processReads,
     /** Every geometry read World made, in order. */
     layoutReads,
+    /** Every pull request lookup World made, in order. */
+    pullRequestReads,
+    /** World's due pull request lookups run and land. */
+    async lookUpPullRequests() {
+      for (const timer of pullRequestTimers.splice(0)) await timer();
+    },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
     /** The History panel's methods (world-cli-service.ts world.history.*). */
@@ -1769,6 +1889,156 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
   expect(world.writes).toHaveLength(3);
 });
 
+// Fact 16b. creation (world-one-object task 11.2): every view creates a
+// room or a tab with one `world.create` on the host's own connection and
+// the generation it showed. It runs on that connection alone, the reply
+// names what was made there, the outcome is one history entry, and after
+// the next read every view and the CLI show the new room and tab.
+test("creation: one world.create makes a room and a tab on that host; every view and the CLI show them", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web"] },
+  });
+  const replica = browser(world.reply);
+  const create = async (params: Record<string, unknown>) => {
+    const replies: Record<string, unknown>[] = [];
+    const errors: string[] = [];
+    await handleWorldCreate({
+      id: "c",
+      method: "world.create",
+      params,
+      requestIsCurrent: () => true,
+      sendReply: (message: Record<string, unknown>) => {
+        replies.push(message.result as Record<string, unknown>);
+        return true;
+      },
+      sendError: (_context: string, error: unknown) => {
+        errors.push((error as Error).message);
+      },
+      services: {
+        connectionManager: world.connections,
+        publishWorldInvalidation: (id: string) =>
+          world.snapshots.invalidate(id),
+        logger: { warn: () => {} },
+        // World's history, as world-cli-service.ts records a runtime change.
+        worldCli: {
+          async recordRuntimeChange(entry: {
+            command: string;
+            summary: string;
+            connection_id: string;
+          }) {
+            const id = await world.ledger.nextId("c");
+            await world.ledger.update((document) => {
+              document.changes.push({
+                id,
+                at: 1,
+                actor: {
+                  label: "World",
+                  verified: false,
+                  connection_id: entry.connection_id,
+                },
+                command: entry.command,
+                summary: entry.summary,
+                undo: null,
+              });
+            });
+            return id;
+          },
+        },
+      },
+    } as never);
+    return { reply: replies[0], error: errors[0] };
+  };
+  const seen = async () => {
+    await replica.refresh();
+    const worldObject = buildWorldObject(replica.get().connections);
+    const town = projectWorldOffice(worldObject, 0)
+      .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
+      .map((room) => [
+        room.displayLabel,
+        room.desks.map((desk) => desk.tabRef.nativeId).sort(),
+      ]);
+    const spaces = projectWorldTree(worldObject)
+      .hosts.flatMap((host) => host.spaces)
+      .filter((space) => space.source.connectionId === "tui")
+      .map((space) => [
+        space.source.workspace.label,
+        [...new Set(space.children.map((leaf) => leaf.tabId))].sort(),
+      ]);
+    return { town, spaces };
+  };
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([view, [["Web", ["w1:t1"]]]]);
+
+  // A changed generation is refused before anything is made or recorded.
+  expect(
+    (
+      await create({
+        connection_id: "tui",
+        connection_generation: 2,
+        kind: "room",
+        label: "Ops",
+      })
+    ).error,
+  ).toContain("generation changed");
+  expect(world.writes).toEqual([]);
+  expect(world.ledger.get().changes).toEqual([]);
+
+  const room = await create({
+    connection_id: "tui",
+    connection_generation: 1,
+    kind: "room",
+    label: "Ops",
+  });
+  expect(room.error).toBeUndefined();
+  expect(room.reply?.created).toEqual({
+    connection_id: "tui",
+    connection_generation: 1,
+    workspace_id: "w2",
+    tab_id: "w2:t1",
+    pane_id: "w2:p1",
+    terminal_id: "tui-w2",
+  });
+  const tab = await create({
+    connection_id: "tui",
+    connection_generation: 1,
+    kind: "tab",
+    workspace_id: "w2",
+    numbered_label: true,
+  });
+  expect(tab.error).toBeUndefined();
+  expect(tab.reply?.created).toMatchObject({
+    connection_id: "tui",
+    tab_id: "w2:t2",
+    terminal_id: "tui-w2:t2",
+  });
+  // Both ran on that connection alone; the tab is named for its number.
+  expect(world.writes).toEqual([
+    "tui workspace.create Ops",
+    "tui tab.create w2",
+    "tui tab.rename Tab 2",
+  ]);
+
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([
+      view,
+      [
+        ["Web", ["w1:t1"]],
+        ["Ops", ["w2:t1", "w2:t2"]],
+      ],
+    ]);
+  const listed = await world.cli(["ls"]);
+  expect(listed).toContain("    Ops\n");
+  expect(listed).toContain("      Tab 2\n");
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary).sort()).toEqual([
+    "Created a tab",
+    "Created room “Ops”",
+  ]);
+});
+
 // Fact 17. history (world-one-object task 13.2): the History panel reads
 // the same entries `herdr-world history` prints, newest first, with why an
 // entry cannot be undone; its Undo goes through World like the CLI's, so
@@ -2147,6 +2417,93 @@ test("spaces: World publishes navigation and geometry once; every browser reads 
   expect(world.layoutReads.filter((read) => read === "box w1:p1")).toHaveLength(
     1,
   );
+});
+
+// Pull requests and changed files on the replica (world-one-object task
+// 10.2): World looks up each worktree room's pull request once, on that
+// room's own connection and generation, and publishes it with the room's
+// changed-file count; every browser's replica (which Spaces' badges and
+// menus read) shows the same, and no browser looks one up or keeps a copy.
+test("pull requests: World publishes each room's pull request and changed files once; every browser reads the same", async () => {
+  const world = service({
+    ...twoMachines,
+    branches: { tui: "feature/web", core: "feature/lab" },
+  });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const published = () =>
+    replicas.map((replica) => {
+      const state = replica.get();
+      return Object.fromEntries(
+        state.connections.map((host) => [
+          host.connectionId,
+          {
+            badges: Object.fromEntries(
+              Object.entries(
+                pullRequestsByRoom(
+                  state.pullRequests,
+                  host.connectionId,
+                  host.generation ?? 0,
+                ),
+              ).map(([room, summary]) => [
+                room,
+                summary.state === "ready"
+                  ? `#${summary.request?.number} ${summary.request?.title}`
+                  : summary.state,
+              ]),
+            ),
+            changed: (host.snapshot?.workspaces ?? []).flatMap((room) => {
+              const changed = (
+                room.worktree as { git_status?: { changed?: number } } | null
+              )?.git_status?.changed;
+              return changed === undefined
+                ? []
+                : [`${room.workspace_id} ${changed}`];
+            }),
+          },
+        ]),
+      );
+    });
+  for (const replica of replicas) await replica.refresh();
+  // The rooms are published at once; their pull requests once found.
+  const unread = {
+    tui: { badges: {}, changed: ["w1 3"] },
+    core: { badges: {}, changed: ["w1 3"] },
+    box: { badges: {}, changed: [] as string[] },
+  };
+  expect(published()).toEqual([unread, unread]);
+
+  await world.lookUpPullRequests();
+  // One lookup per worktree room, on its own connection and generation.
+  expect([...world.pullRequestReads].sort()).toEqual([
+    "core 1 w1 feature/lab",
+    "tui 1 w1 feature/web",
+  ]);
+  for (const replica of replicas) await replica.refresh();
+  const want = {
+    tui: { badges: { w1: "#7 Ship feature/web" }, changed: ["w1 3"] },
+    core: { badges: { w1: "#7 Ship feature/lab" }, changed: ["w1 3"] },
+    box: { badges: {}, changed: [] as string[] },
+  };
+  expect(published()).toEqual([want, want]);
+
+  // Another read of the same rooms looks nothing up again.
+  world.status("tui", "busy");
+  for (const replica of replicas) await replica.refresh();
+  await world.lookUpPullRequests();
+  expect(published()).toEqual([want, want]);
+  expect(world.pullRequestReads).toHaveLength(2);
+
+  // A new generation inherits nothing: its room is looked up afresh.
+  world.reconnect("tui", 2);
+  for (const replica of replicas) await replica.refresh();
+  expect(published().map((hosts) => hosts.tui)).toEqual([
+    { badges: {}, changed: ["w1 3"] },
+    { badges: {}, changed: ["w1 3"] },
+  ]);
+  await world.lookUpPullRequests();
+  for (const replica of replicas) await replica.refresh();
+  expect(published()).toEqual([want, want]);
+  expect(world.pullRequestReads.at(-1)).toBe("tui 2 w1 feature/web");
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one

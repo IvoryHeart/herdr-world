@@ -1,3 +1,4 @@
+import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
 import {
   decodeObservationHost,
@@ -169,6 +170,8 @@ export type WorldRuntimeState = {
   interest?: WorldInterest;
   /** Every group and Town's teams, as World derived them (shared/worldGroups.ts). */
   groups?: WorldGroups;
+  /** Each room's pull request, as World looked it up (shared/worldPullRequests.ts). */
+  pullRequests?: WorldPullRequest[];
   error: string | null;
 };
 

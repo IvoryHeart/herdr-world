@@ -17,7 +17,7 @@ import { CornerLeftUp, Folder, History } from "lucide-react";
 import type { WorkspacePathInfo } from "../../../shared/workspacePath";
 import { bridge, type ConnectionClient } from "../api";
 import { hostRuntimeLabel, worldHosts, type WorldHost } from "../worldHosts";
-import { createCoreRoom } from "../world/coreControl";
+import { createThroughWorld } from "../world/worldCreate";
 import {
   completeFolder,
   parentFolder,
@@ -235,14 +235,17 @@ export function CreateWorkspaceDialog({
     setCreateError("");
     try {
       if (inCore) {
-        await createCoreRoom(
+        await createThroughWorld(
           {
             connectionId: destination.connectionId,
             generation: destination.runtimeGeneration,
           },
-          // An empty name writes none: Herdr names the space from its folder.
-          label.trim(),
-          folder,
+          {
+            kind: "room",
+            // An empty name writes none: Herdr names the space from its folder.
+            label: label.trim(),
+            ...(folder ? { cwd: folder } : {}),
+          },
         );
         onClose();
         return;

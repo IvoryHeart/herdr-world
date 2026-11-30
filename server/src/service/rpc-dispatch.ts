@@ -102,7 +102,7 @@ async function handleRpc(
   }
   const req = parsed as RpcRequest;
   const { id, method } = req;
-  let { params } = req;
+  const { params } = req;
   let validationConnectionId: string | undefined;
   let connectionIdValidationFailed = false;
   if (Object.hasOwn(req, "connection_id")) {
@@ -361,58 +361,14 @@ async function handleRpc(
     }
   }
 
-  if (
-    method === "workspace.path" ||
-    (method === "workspace.create" && params?.cwd != null && params.cwd !== "")
-  ) {
+  if (method === "workspace.path") {
     try {
       const info = await inspectRuntimeWorkspacePath(
         connection,
-        method === "workspace.path" ? params?.path : params?.cwd,
-        method === "workspace.path",
+        params?.path,
+        true,
       );
-      if (method === "workspace.path") {
-        sendReply({ id, result: info }, method);
-        return;
-      }
-      if (info.error) throw new Error(`${info.error} ${info.path}`);
-      if (!requestIsCurrent())
-        throw new Error("Creation connection changed. Reconnect and retry.");
-      params = { ...params, cwd: info.path };
-    } catch (error) {
-      sendError(`${method}-error`, error);
-      return;
-    }
-  }
-
-  if (
-    (method === "tab.create" || method === "workspace.create") &&
-    params &&
-    Object.hasOwn(params, "browser_source")
-  ) {
-    try {
-      const result = await terminalBridge.createFromTerminal(
-        ws,
-        method,
-        params,
-        requestIsCurrent,
-        async () => {
-          recheck();
-          if (
-            method === "workspace.create" &&
-            params?.cwd != null &&
-            params.cwd !== ""
-          ) {
-            const info = await inspectRuntimeWorkspacePath(
-              connection,
-              params.cwd,
-              false,
-            );
-            if (info.error) throw new Error(`${info.error} ${info.path}`);
-          }
-        },
-      );
-      sendReply({ id, result }, method);
+      sendReply({ id, result: info }, method);
     } catch (error) {
       sendError(`${method}-error`, error);
     }
@@ -494,11 +450,6 @@ async function handleRpc(
         // Input still goes; only its clipboard routing is unknown.
       }
     }
-    if (method === "tab.rename" && typeof params?.tab_id === "string")
-      connection.tabAutoRenamer.markManualRename(
-        params.tab_id,
-        typeof params.label === "string" ? params.label : undefined,
-      );
     const rawResult = await tui.call(method, params ?? {}, 8000, () => {
       recheck();
       if (inputTerminalId)

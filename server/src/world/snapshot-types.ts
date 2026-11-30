@@ -10,6 +10,7 @@ import type { WorldInterest } from "../../../shared/worldInterest";
 import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
+import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -196,6 +197,8 @@ export type WorldSnapshotResult = {
   /** World's groups and teams (shared/worldGroups.ts). */
   groups?: WorldGroups;
   interest?: WorldInterest;
+  /** Each room's pull request under this revision (shared/worldPullRequests.ts). */
+  pull_requests?: WorldPullRequest[];
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

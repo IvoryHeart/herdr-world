@@ -7,7 +7,7 @@ import { composeWorldPublication } from "./world-commands";
 import { savedBoardRows } from "./world-appearance";
 import { composeAgentRecords } from "./world-agents";
 import { AgentActivityCache } from "../world/agent-activity-cache";
-import { watchPublishedHosts, type HostWatch } from "../world/host-watch";
+import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
@@ -138,7 +138,7 @@ async function compose(
   const townMoveQueues = new Map<string, ReturnType<typeof createMoveQueue>>();
   const moveSettle = createMoveSettle();
   let publishFocusChanged: (revision: number) => void = () => {};
-  const watch: { hosts?: HostWatch } = {};
+  const watch: { now?: ReturnType<typeof watchWorld> } = {};
   const focus = await startSettingsFocus({
     clock,
     scheduler,
@@ -162,7 +162,7 @@ async function compose(
   let worldIde: IdeService | null = null;
   function publishConnectionsChanged() {
     if (stopping) return;
-    watch.hosts?.reconcile();
+    watch.now?.reconcile();
     // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
@@ -478,20 +478,21 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
-  watch.hosts = watchPublishedHosts({
+  // Hosts re-read and each room's pull request (10.2) while a browser is open.
+  watch.now = watchWorld({
     scheduler: deps.scheduler,
+    now: () => clock.now(),
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
+    core: () => coreRpc,
     activity: agentActivity,
     snapshots: worldSnapshots,
-    announce: (revision) =>
-      broadcast(
-        JSON.stringify({ control: { type: "world_invalidated", revision } }),
-        "world-invalidation",
-      ),
+    broadcast,
+    publish: republishWorld,
   });
   const publication = composeWorldPublication({
     agents: agentRecords,
+    pullRequests: watch.now.pullRequests,
     asks: () => worldCli.openAsks(),
     settings,
     broadcast,
@@ -957,7 +958,7 @@ async function compose(
   async function stopService() {
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
-    watch.hosts?.stop();
+    watch.now?.stop();
     worldSources.weather.close();
     shipyard.stop();
     askPeers.stop();

@@ -213,12 +213,8 @@ export function TabBar({
   );
   const showTabStrip = !!focusedWs && (!mobile || tabs.length > 1);
   const gitStatus = focusedWs?.worktree?.git_status;
-  const changedCount = gitStatus
-    ? gitStatus.staged +
-      gitStatus.unstaged +
-      gitStatus.untracked +
-      gitStatus.conflicted
-    : 0;
+  // World counts the changed files (server/src/workspace/status.ts).
+  const changedCount = gitStatus?.changed ?? 0;
 
   const focusTab = async (tab: Tab) => {
     onSelectTab?.(tab.tab_id);

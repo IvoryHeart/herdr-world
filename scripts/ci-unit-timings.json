@@ -843,7 +843,6 @@
     "web/src/paneJump.test.ts": 9,
     "web/src/paneShortcuts.test.ts": 9,
     "web/src/preferenceStorage.test.ts": 366,
-    "web/src/pullRequestCache.test.ts": 28,
     "web/src/reconnectRetry.test.ts": 7,
     "web/src/rpcLanes.test.ts": 8,
     "web/src/runtimeGenerations.test.ts": 7,

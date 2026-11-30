@@ -24,7 +24,7 @@ test("existing production creation pipeline retains and attaches a qualified sou
       terminal_id: "shared-terminal",
     });
     f.reply(0);
-    expect(await pending).toEqual(f.result());
+    expect(await pending).toEqual(f.worldResult(0));
     expect(f.subjects.creationSources()).toHaveLength(0);
   } finally {
     off();

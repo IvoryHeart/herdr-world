@@ -14,6 +14,9 @@
 - `server/src/world/host-read.test.ts`
 - `server/src/world/host-watch.ts`
 - `server/src/world/host-watch.test.ts`
+- `server/src/world/world-watches.ts` (starts and stops the host watch and the pull request watch together)
+- `server/src/world/pull-request-watch.ts`
+- `server/src/world/pull-request-watch.test.ts`
 - `server/src/world/agent-activity-cache.ts` (per-session activity maximum World publishes)
 - `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`

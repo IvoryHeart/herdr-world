@@ -48,13 +48,19 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
       return { kinds: ["claude", "codex"], readiness: [], skills: [] };
     },
   }));
-  const coreControl = await import("./coreControl");
+  // A plain shell, Herdr tab or core shell, is one world.create.
   const coreLaunches: unknown[] = [];
-  mock.module("./coreControl", () => ({
-    ...coreControl,
-    launchInCore: async (target: unknown, choice: unknown) => {
+  mock.module("./worldCreate", () => ({
+    createThroughWorld: async (target: unknown, choice: unknown) => {
       coreLaunches.push({ target, choice });
-      return { status: "started", terminal_id: "t9", placed: false };
+      return {
+        status: "started",
+        created: {
+          connection_id: "box-core",
+          connection_generation: 5,
+          terminal_id: "t9",
+        },
+      };
     },
   }));
   const { store } = await import("../store");
@@ -261,7 +267,7 @@ if (process.env.HERDR_LAUNCH_TARGET_DOM_TEST !== "1") {
             workspaceLabel: "box",
             runtime: "herdr-core",
           },
-          choice: { label: "Shell", text: "", shell: true },
+          choice: { kind: "tab", workspaceId: "hc:unplaced", label: "Shell" },
         },
       ]);
       expect(closed).toBe(1);

@@ -8,7 +8,10 @@
 
 **Code:**
 
-- `web/src/world/usage/`
+- `web/src/world/usage/` (`usageStore.ts`: one `ServiceUsageRead` per usage
+  request, shared by every view that shows it; Town's places read
+  `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
+  cache of their own)
 - `server/src/usage/analytics.ts`
 - `server/src/usage/activity.ts`
 - `shared/usageHarnesses.ts`

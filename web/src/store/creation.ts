@@ -382,3 +382,22 @@ export {
   navigateBrowser,
   adoptBrowserTarget,
 };
+
+/**
+ * World names a numbered tab after creating it (world.create); when that
+ * naming fails the tab still exists, and the host says so.
+ */
+export function reportNamingFailure(
+  lease: StoreConnectionLease,
+  result: unknown,
+): void {
+  const detail = (result as { naming_failed?: unknown } | null)?.naming_failed;
+  if (typeof detail !== "string") return;
+  setForConnection(lease, {
+    notice: {
+      kind: "error",
+      message: "Tab created, but naming failed",
+      detail,
+    },
+  });
+}

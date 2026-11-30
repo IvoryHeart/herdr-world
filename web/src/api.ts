@@ -4,7 +4,12 @@ import { createConnectionBackgroundLanes, type RpcLane } from "./rpcLanes";
 import { isBridgeHello } from "./bridgeHello";
 import type { BridgeControlMsg } from "./bridgeControl";
 export type { BridgeControlMsg } from "./bridgeControl";
-import { UncertainRequestError } from "./uncertainRequest";
+import {
+  lostRequestError,
+  runtimeRetired,
+  type Pending,
+  type RequestOwner,
+} from "./bridgePending";
 import type { ConnectionClient } from "./connectionClient";
 import { isValidPopupPayload } from "./popupPayload";
 import {
@@ -103,23 +108,6 @@ export interface TerminalClosedPush {
   terminal_id: string;
   reason?: string;
 }
-
-type Pending = {
-  resolve: (v: any) => void;
-  reject: (e: Error) => void;
-  timer: ReturnType<typeof setTimeout> | null;
-  connectionId: string | null;
-  clientGeneration: number;
-  serverRuntimeGeneration: number | null;
-  transportEpoch: number;
-  legacyActiveLease: boolean;
-  method: string;
-  runtimeLease: object | undefined;
-  chunks?: { total: number; parts: string[] };
-  acceptsChunks: boolean;
-  acceptsChunkAdmission: boolean;
-  decodeAbort?: AbortController;
-};
 
 export { UncertainRequestError } from "./uncertainRequest";
 export type { ConnectionClient } from "./connectionClient";
@@ -273,13 +261,8 @@ export class Bridge {
     this.rejectRetiredRuntimeRequests();
   }
   private rejectRetiredRuntimeRequests(): void {
-    this.rejectPending(
-      "connection runtime generation is unavailable",
-      (pending) =>
-        pending.connectionId !== null &&
-        pending.serverRuntimeGeneration !== null &&
-        this.runtimeGenerations.get(pending.connectionId) !==
-          pending.serverRuntimeGeneration,
+    this.rejectPending("connection runtime generation is unavailable", (p) =>
+      runtimeRetired(p, this.runtimeGenerations),
     );
   }
 
@@ -574,11 +557,7 @@ export class Bridge {
       if (!predicate(pending)) continue;
       if (pending.timer !== null) clearTimeout(pending.timer);
       pending.decodeAbort?.abort();
-      pending.reject(
-        pending.connectionId === null
-          ? new Error(message)
-          : new UncertainRequestError(pending.method, message),
-      );
+      pending.reject(lostRequestError(pending, message));
       this.pending.delete(id);
     }
   }
@@ -1015,6 +994,7 @@ export class Bridge {
     timeoutMs: number | null,
     legacyActiveLease = false,
     lane: RpcLane = "interactive",
+    owner?: RequestOwner,
   ): Promise<any> {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -1032,11 +1012,8 @@ export class Bridge {
           : setTimeout(() => {
               this.pending.get(id)?.decodeAbort?.abort();
               if (this.pending.delete(id)) {
-                reject(
-                  connectionId === null
-                    ? new Error(`timeout: ${method}`)
-                    : new UncertainRequestError(method, `timeout: ${method}`),
-                );
+                const lost = { connectionId, owner, method };
+                reject(lostRequestError(lost, `timeout: ${method}`));
               }
             }, timeoutMs);
       this.pending.set(id, {
@@ -1049,6 +1026,7 @@ export class Bridge {
         transportEpoch: this.transportEpoch,
         legacyActiveLease,
         method,
+        owner,
         acceptsChunks:
           connectionId === null &&
           method === "world.snapshot" &&
@@ -1096,9 +1074,9 @@ export class Bridge {
         this.pending.delete(id);
         this.forceReconnect("bridge send failed");
         reject(
-          connectionId === null
+          connectionId === null && !owner
             ? (error as Error)
-            : new UncertainRequestError(method, "bridge send failed"),
+            : lostRequestError({ connectionId, owner, method }, "send failed"),
         );
       }
     });
@@ -1139,7 +1117,10 @@ export class Bridge {
     method: string,
     params: Record<string, unknown> = {},
     timeoutMs: number | null = RPC_TIMEOUT_MS,
-    options?: Parameters<ConnectionClient["call"]>[3],
+    options?: Parameters<ConnectionClient["call"]>[3] & {
+      /** A global World write for one runtime (bridgePending.ts). */
+      owner?: RequestOwner;
+    },
   ): Promise<any> {
     if (isBridgeGlobalMethod(method)) {
       return this.sendCall(
@@ -1149,6 +1130,9 @@ export class Bridge {
         method,
         params,
         timeoutMs,
+        false,
+        "interactive",
+        options?.owner,
       );
     }
     if (!this.helloAcceptedForSocket) {

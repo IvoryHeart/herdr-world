@@ -1,3 +1,4 @@
+import type { PullRequestWatch } from "../world/pull-request-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
@@ -124,6 +125,8 @@ export function composeWorldPublication(
      * settings hold them (world-one-object 12.1).
      */
     terminalProfiles?(): ProfileInputs;
+    /** Each room's pull request, as World last looked it up (10.2). */
+    pullRequests?: Pick<PullRequestWatch, "published">;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -211,6 +214,10 @@ export function composeWorldPublication(
           deps.terminalProfiles?.() ?? null,
           connections,
         ),
+        // Each room's pull request (shared/worldPullRequests.ts).
+        ...(deps.pullRequests
+          ? { pull_requests: deps.pullRequests.published(connections) }
+          : {}),
         // Which agents know each other, World's groups and teams, and each
         // agent's effective interest (shared/worldGroups.ts,
         // shared/worldInterest.ts); no view derives them.

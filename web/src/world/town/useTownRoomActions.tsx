@@ -87,7 +87,7 @@ export function useTownRoomActions({
             room.key,
             officeCreationActionState(
               admitted,
-              // A core room starts through world.core.launch, not a TUI tab.
+              // A core room starts a shell through world.create, not a TUI tab.
               admitted && !capabilities.core
                 ? (creationPendingReason(
                     {

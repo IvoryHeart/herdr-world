@@ -67,8 +67,9 @@ Object.assign(bridge, {
         skills: [],
       };
     }
-    if (method === "world.core.launch") {
-      // The service invalidates World's observation before it answers.
+    if (method === "world.create" && params.kind === "tab") {
+      // A core shell through World's creation route; the service
+      // invalidates World's observation before it answers.
       observed.snapshot = observed.started;
       for (const listener of controls)
         listener({
@@ -76,7 +77,16 @@ Object.assign(bridge, {
           connection_id: "core-local",
           connection_generation: 1,
         });
-      return { status: "started", terminal_id: "t9", placed: false };
+      return {
+        status: "started",
+        terminal_id: "t9",
+        placed: false,
+        created: {
+          connection_id: params.connection_id,
+          connection_generation: params.connection_generation,
+          terminal_id: "t9",
+        },
+      };
     }
     if (method === "world.command" && params.field === "order")
       // A room order through World (world-one-object 9.2): the service sends

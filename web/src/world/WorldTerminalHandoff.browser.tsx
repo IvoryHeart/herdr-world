@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./worldCreate";
+import { createLikeWorld } from "../store/testing/worldService";
 import { withTestClock } from "./testing/testClock";
 import { clock } from "./testing/installLightTownRenderer";
 import { isBackPending } from "../systemBack";
@@ -207,6 +209,7 @@ const workspaceBase: Workspace = {
       unstaged: 3,
       untracked: 2,
       conflicted: 0,
+      changed: 7,
       dirty: true,
     },
   },
@@ -1145,6 +1148,8 @@ async function run() {
   initializeShortcutPreferences();
   store.init = () => {};
   bridge.connection = () => client;
+  // Creation goes through World; its stand-in makes it on this client.
+  createThroughWorldWith(createLikeWorld);
   bridge.call = client.call;
   const fixtureTownMaster = installTownMasterFixture();
   bridge.onStatus = (listener) => {
