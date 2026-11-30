@@ -1,3 +1,4 @@
+import { basename, dirname, isAbsolute } from "node:path";
 import type { HostResources } from "../adapters/runtime-ports";
 import { sshReadCommandArgv } from "../bridge/ssh-command";
 import { checkoutPath as getCheckoutPath } from "./utils";
@@ -244,17 +245,60 @@ export function createFileHandlers({
       "file.read",
     );
     const host = sshHost();
-    const preview = host
-      ? await readRemoteFile({
+    const preview = await (host
+      ? readRemoteFile({
           host,
           rootPath: checkoutPath,
           requestedPath: path,
           runProcessWithCodeTimeout,
           shQuote,
         })
-      : await readLocalFile(checkoutPath, path);
+      : readLocalFile(checkoutPath, path)
+    ).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/ENOENT|No such file/i.test(message))
+        throw new Error(
+          `File not found: ${isAbsolute(path) ? path : `${checkoutPath}/${path}`}`,
+        );
+      throw error;
+    });
+    // Location is observed on the same host as the file, never guessed by a view.
+    const absolute = preview.path.startsWith("/")
+      ? preview.path
+      : `${preview.root}/${preview.path}`;
+    const directory =
+      preview.type === "directory" ? absolute : dirname(absolute);
+    const location = await runProcessWithCodeTimeout(
+      bindProcess(
+        host
+          ? sshReadCommandArgv(
+              host,
+              `git -C ${shQuote(directory)} rev-parse --show-toplevel --abbrev-ref HEAD`,
+              [],
+              "files.location",
+            )
+          : [
+              "git",
+              "-C",
+              directory,
+              "rev-parse",
+              "--show-toplevel",
+              "--abbrev-ref",
+              "HEAD",
+            ],
+      ),
+      GIT_DIFF_TIMEOUT_MS,
+    ).catch(() => null);
+    // An unborn repository reports its root before failing to resolve HEAD.
+    const [repoRoot, branch] = location?.stdout.trim().split("\n") ?? [];
+    const root = repoRoot && isAbsolute(repoRoot) ? repoRoot : directory;
     return {
       ...preview,
+      file_location: {
+        root,
+        label: basename(root),
+        ...(location?.code === 0 && branch ? { branch } : {}),
+      },
       workspace_id: workspaceId,
       repo_name: workspace?.worktree?.repo_name ?? workspace?.label ?? "",
       checkout_path: checkoutPath,

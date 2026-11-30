@@ -198,3 +198,13 @@
     min-height: 220px;
   }
 }
+
+.file-preview-error {
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.file-preview-error p {
+  max-width: 100%;
+  margin: 0;
+}
