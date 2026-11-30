@@ -35,6 +35,8 @@ export type TestClock = {
   advance(ms: number): Promise<void>;
   /** Two animation frames: of test time, or real ones on real time. */
   frame(): Promise<void>;
+  /** Flush a pending raster before native layout/presentation, if installed. */
+  present?: () => void;
   /** Advance until `done()` holds, or fail after `limit` ms of test time. */
   until(done: () => boolean, message: string, limit?: number): Promise<void>;
   /** The page's real timers, for the fixture's own reporting. */
@@ -51,6 +53,7 @@ export const FRAME_MS = 16;
 /** Layout, ResizeObserver, scrolling and media-query events need native presentation. */
 export async function presentTestFrame(clock: TestClock, ms = 2 * FRAME_MS) {
   await clock.advance(ms);
+  clock.present?.();
   if (clock.real.requestAnimationFrame)
     await new Promise<void>((resolve) =>
       clock.real.requestAnimationFrame!(() =>
@@ -73,7 +76,16 @@ export type ClockTarget = Pick<
 export function installTestClock(
   target: ClockTarget = window,
   clockOf: { now(): number } = performance,
-  { running = false, startAt }: { running?: boolean; startAt?: number } = {},
+  {
+    running = false,
+    startAt,
+    beforePresent,
+  }: {
+    running?: boolean;
+    startAt?: number;
+    /** Submit the latest test raster only at requested presentation boundaries. */
+    beforePresent?: () => void;
+  } = {},
 ): TestClock {
   const real = {
     requestAnimationFrame: target.requestAnimationFrame?.bind(target),
@@ -307,8 +319,10 @@ export function installTestClock(
 
   return {
     now: () => now,
-    frame() {
-      return this.advance(2 * FRAME_MS);
+    present: beforePresent,
+    async frame() {
+      await this.advance(2 * FRAME_MS);
+      beforePresent?.();
     },
     // Durations count from the time of the call (`now`, which runs a step
     // ahead of `settled` during one) and are over once a step that reached
@@ -337,17 +351,19 @@ export function installTestClock(
         // Batch logical frames before asking for native presentation. Tying
         // each 16 ms test step to a real frame made fake deadlines real waits.
         // Task/microtask ordering still holds within every logical frame.
-        if (
-          !running &&
-          ++steps % 8 === 0 &&
-          typeof window !== "undefined" &&
-          target === window &&
-          real.requestAnimationFrame
-        )
-          await new Promise<void>((resolve) =>
-            real.requestAnimationFrame!(() => resolve()),
-          );
+        if (!running && ++steps % 8 === 0) {
+          beforePresent?.();
+          if (
+            typeof window !== "undefined" &&
+            target === window &&
+            real.requestAnimationFrame
+          )
+            await new Promise<void>((resolve) =>
+              real.requestAnimationFrame!(() => resolve()),
+            );
+        }
       }
+      beforePresent?.();
       completed?.();
     },
     real: {

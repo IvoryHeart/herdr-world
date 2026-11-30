@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { frameRenderSurface } from "./townRenderSurface";
+import { frameRenderSurface, demandRenderSurface } from "./townRenderSurface";
 import {
   createTownRaster,
   createTownRenderSurface,
@@ -83,4 +83,100 @@ test("test frames present the latest scene and acknowledge only its actual draw"
   } finally {
     restore();
   }
+});
+
+test("test time can advance without drawing until an explicit presentation boundary", async () => {
+  const { installTestClock } = await import("./testClock");
+  const callbacks = new Set<() => void>();
+  const surface = demandRenderSurface((run) => {
+    callbacks.add(run);
+    return () => {
+      callbacks.delete(run);
+    };
+  });
+  const target = {
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    requestAnimationFrame: (() => 0) as typeof requestAnimationFrame,
+    cancelAnimationFrame: (() => {}) as typeof cancelAnimationFrame,
+  };
+  const clock = installTestClock(
+    target,
+    { now: () => 0 },
+    {
+      beforePresent: () => {
+        for (const run of callbacks) run();
+      },
+    },
+  );
+  const drawn: number[] = [];
+  let logical = 0;
+  const scene = () => {
+    surface.draw(() => drawn.push(logical));
+    logical++;
+    target.requestAnimationFrame(scene);
+  };
+  target.requestAnimationFrame(scene);
+  await clock.advance(1600);
+  expect(logical).toBe(100);
+  expect(drawn).toEqual([]);
+  await clock.frame();
+  expect(drawn).toEqual([102]);
+  await clock.advance(160);
+  expect(drawn).toEqual([102]);
+  await clock.until(() => logical >= 114, "scene frames did not advance");
+  expect(drawn).toEqual([102, 114]);
+  await clock.until(
+    () => drawn.length === 3,
+    "capture never received an actual raster",
+  );
+  expect(drawn).toEqual([102, 114, 122]);
+  surface.destroy();
+  expect(callbacks.size).toBe(0);
+  surface.draw(() => drawn.push(999));
+  await clock.frame();
+  expect(drawn).toEqual([102, 114, 122]);
+});
+
+test("demanded pictures coalesce before native presentation and disposal cancels them", () => {
+  let present: (() => void) | undefined;
+  const frames = new Map<number, () => void>();
+  let id = 0;
+  const surface = demandRenderSurface(
+    (run) => {
+      present = run;
+      return () => {
+        present = undefined;
+      };
+    },
+    frameRenderSurface(
+      (run) => {
+        frames.set(++id, run);
+        return id;
+      },
+      (key) => {
+        frames.delete(key);
+      },
+    ),
+  );
+  const drawn: number[] = [];
+  surface.draw(() => drawn.push(1));
+  expect(frames.size).toBe(0);
+  present!();
+  // A later scene step must replace an already requested picture even when
+  // no second presentation is requested; its receipt belongs to that scene.
+  surface.draw(() => drawn.push(2));
+  expect(frames.size).toBe(1);
+  expect(drawn).toEqual([]);
+  frames.get(1)!();
+  frames.delete(1);
+  expect(drawn).toEqual([2]);
+  surface.draw(() => drawn.push(3));
+  present!();
+  surface.destroy();
+  expect(present).toBeUndefined();
+  expect(frames.size).toBe(0);
+  expect(drawn).toEqual([2]);
 });

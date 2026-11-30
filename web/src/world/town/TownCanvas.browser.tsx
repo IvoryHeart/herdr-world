@@ -1,6 +1,10 @@
 import { withTestClock } from "../testing/testClock";
 import { townCanvasPhase } from "./TownCanvas.cases";
-import { clock } from "../testing/installTestClock";
+import {
+  clock,
+  townCanvasRenderer,
+} from "../testing/installTownCanvasRenderer";
+import { injectTownRenderer } from "./townRendererPort";
 import { installTownMasterFixture } from "../testing/townMasterFixture";
 import { checkSlowTownFlight } from "./townSlowFlight.browser";
 import { checkCoreDesks } from "./coreTownMoves.browser";
@@ -1450,17 +1454,15 @@ async function run() {
   };
   let releaseRenderer: (() => void) | null = null;
   if (scale === "navigation") {
-    const { Application } = await import("pixi.js");
-    const original = Application.prototype.init;
     const held = Promise.withResolvers<void>();
-    Application.prototype.init = async function (
-      ...args: Parameters<typeof original>
-    ) {
+    // Delay the same renderer port used in production; this lifecycle proof
+    // needs no GPU context while Summary and its navigation remain usable.
+    const restore = injectTownRenderer(async (...args) => {
       await held.promise;
-      return original.apply(this, args);
-    };
+      return townCanvasRenderer(...args);
+    });
     releaseRenderer = () => {
-      Application.prototype.init = original;
+      restore();
       held.resolve();
     };
   }

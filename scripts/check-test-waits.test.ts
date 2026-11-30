@@ -52,6 +52,37 @@ test("only the shared helper launches a real Chrome process", () => {
   ).toEqual([]);
 });
 
+test("Chrome launch guard follows flag arrays through variables and spreads", () => {
+  for (const source of [
+    'const args = [chrome, "--headless=new"]; Bun.spawn(args);',
+    'const flags = ["--headless=new"]; Bun.spawn([chrome, ...flags]);',
+    'const flags = ["--headless=new"]; const args = [chrome, ...flags]; Bun.spawnSync(args);',
+  ])
+    expect(
+      browserLaunchProblems(new Map([["web/src/a.test.ts", source]])),
+    ).toHaveLength(1);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        [
+          "web/src/a.test.ts",
+          'const flags = ["--headless=new"]; launchTestBrowser([chrome, ...flags]);',
+        ],
+      ]),
+    ),
+  ).toEqual([]);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        [
+          "web/src/a.test.ts",
+          'const args = ["--headless"]; function fake(args) { Bun.spawn(args); } { const args = ["echo"]; Bun.spawn(args); }',
+        ],
+      ]),
+    ),
+  ).toEqual([]);
+});
+
 test("browser suites reject short polling sleeps and explicit timeout waits", () => {
   const text = `while (!ready()) await Bun.sleep(5); await page.waitForTimeout(10);`;
   expect(scanSource("a.browser.test.ts", text).pauses).toEqual([1, 1]);

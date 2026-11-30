@@ -414,9 +414,32 @@ bun scripts/refresh-world-browser-timings.ts .agents/browser-timings https://git
 Refresh after browser journey splits and changes from #1419. The table records
 JUnit case seconds; runner setup is additional. Split-case estimates are labelled
 until CI supplies their first observations. Keep all assertions when splitting;
-each case must create its own browser profile and fixture state. World handoff
-cases select shell, windows, admission, resources, resume, authority or shared
-Inspector checks; the shared-creation cases select Chat, creation or retention.
+each case must create its own isolated CDP browser context and fixture state. The runner
+owns one Chrome process and profile for the job; fixtures use
+`scripts/testing/browser-session.ts` rather than spawning Chrome. Each context
+uses DPR 1. Request an exact CSS viewport with `launchTestBrowser`'s
+`viewport: { width, height }` option before navigation (including widths below
+headless Chrome's 500px window minimum); legacy `--window-size` remains an outer
+window size. Existing fixture CDP overrides remain valid. Keep the smallest viewport that
+covers the scenario; explicit phone, portrait and wide layout cases retain their
+coverage dimensions. World handoff cases select shell, windows, admission,
+resources, resume, authority or shared Inspector checks; the shared-creation cases select Chat, creation or retention.
+
+Behaviour-only Town fixtures inject `createLightTownRenderer` behind
+`TownRendererHandle`: World actions, scene/layout, camera, actors and DOM controls
+stay real, while Pixi textures and raster work are absent. The TownCanvas fixture
+classifies these journeys in `testing/townCanvasRendering.ts`; unclassified cases,
+visual/topology/capture checks, goldens and performance tests keep WebGL. A light
+renderer never certifies capture pixels. Navigation's delayed-setup proof holds
+the renderer port before initialization, so it also runs without a GPU context. The room-wall drag
+journey retains WebGL because it checks the renderer's visual drag feedback.
+Fixtures drive frames through `installTestClock`; neither the Pixi application
+nor its system ticker owns a native RAF loop, and system updates use the injected
+monotonic timestamp. Use `clock.frame()`/`clock.until()` for observable frame work
+and the existing capture barrier for an actual picture. Timer-only `clock.advance()`
+steps retain only the latest raster; an explicit frame, native presentation helper
+or `until()` presentation checkpoint requests it. Multiple requests before the
+next native frame coalesce; only the actual draw acknowledges capture. Per-case phase timings are retained in `.agents/delivery/` and the World job summary.
 
 Feature discovery uses committed `server/src/features/index.gen.ts` and
 `web/src/features/index.gen.ts` indexes. After adding or removing a feature's

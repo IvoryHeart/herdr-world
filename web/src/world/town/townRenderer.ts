@@ -1,3 +1,4 @@
+import { holdPixiSystemTicker } from "./pixiSystemTicker";
 import type { TownRoomPlacement } from "./townRoomPlace";
 import {
   TownAmbient,
@@ -173,6 +174,7 @@ export async function createTownRenderer(
   // Setup runs as separate tasks, so input is not held behind React's commit,
   // the WebGL context and sprite painting all at once.
   await nextTownTask();
+  holdPixiSystemTicker();
   const app = new Application();
   try {
     await app.init({
