@@ -70,6 +70,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   them; read by `web/src/world/useAgentInterest.ts`, `web/src/world/relations.ts`
   and chimes, toasts and notices through `interestAllows` in `shared/chimes.ts`;
   fixtures publish them with `web/src/world/testing/relationsFixture.ts`)
+- `server/src/service/world-interest.ts` (an agent's Watching / Muted / Focused
+  as the `interest` field of `world.command`, kept under the agent's seat; sent
+  by `interestThroughWorld` in `web/src/world/worldCommands.ts` from
+  `web/src/components/AgentInterestButton.tsx`)
 - `shared/worldGroups.ts` (`groups` in each `world.snapshot`: Team, Pod, room and
   desk views and the teams the relations join; read by
   `web/src/world/groups/useGroups.ts`, which joins open pull requests with

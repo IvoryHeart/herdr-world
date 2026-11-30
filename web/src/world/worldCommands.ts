@@ -10,6 +10,7 @@ import {
   RUNTIME_GROUPING_SETTING_KEY,
   type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
+import { interestKey, type StoredInterest } from "../../../shared/interest";
 import { terminalKey } from "../../../shared/relations";
 import {
   hostColorKey,
@@ -55,6 +56,7 @@ const OWN: Partial<Record<Field, string>> = {
   colour: "colour",
   status_text: "status",
   look: "look",
+  interest: "interest",
 };
 const title = (noun: Noun, field: Field, value: string) =>
   field === "same_as"
@@ -418,6 +420,30 @@ export function sameAgentThroughWorld(
   const seated = seatedAgent(connectionId, terminalId);
   if (!seated) return unseen("agent", "same_as", false);
   return commandThroughWorld(seated.entity, "same_as", seated.offer, earlier);
+}
+
+/**
+ * Watch, mute or focus the agent in this terminal through World
+ * (world-one-object 8.1), or clear its own choice with null so its groups'
+ * intent applies. World refuses if the choice changed since it was shown.
+ */
+export function interestThroughWorld(
+  connectionId: string,
+  terminalId: string,
+  interest: StoredInterest | null,
+): Promise<string | null> {
+  const seated = seatedAgent(connectionId, terminalId);
+  if (!seated) return unseen("agent", "interest", false);
+  const shown =
+    worldRuntimeStore.get().interest?.terminals[
+      interestKey(connectionId, terminalId)
+    ]?.override;
+  return commandThroughWorld(
+    seated.entity,
+    "interest",
+    shown ?? "",
+    interest ?? "",
+  );
 }
 
 /** End the agent in this terminal through World: final, its record stays. */

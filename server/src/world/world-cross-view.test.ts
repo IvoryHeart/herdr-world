@@ -3152,6 +3152,79 @@ test("relations and interest: World publishes them once; Town, Board, chimes and
   expect(world.writes).toEqual([]);
 });
 
+test("interest: one World command mutes or focuses an agent; every view reads it, history records it and undo restores it", async () => {
+  const store = agentStore(join(root, "world.sqlite"));
+  const world = service(twoMachines, store.port);
+  await world.reply();
+  await store.settled();
+  const replica = browser(world.reply);
+  const agent = store.port
+    .list()
+    .find((each) => each.seat?.terminal_id === "tui-w1")!;
+  const choose = (id: string, expected: string, value: string) =>
+    world.world.worldCommands.submit({
+      id,
+      entity: {
+        kind: "agent",
+        connection_id: "tui",
+        generation: 1,
+        agent_id: agent.id,
+      },
+      field: "interest",
+      expected,
+      value,
+    } as never);
+  const shown = async () => {
+    const reply = await world.reply();
+    await replica.refresh();
+    expect(replica.get().interest).toEqual(reply.interest!);
+    const interest = createAgentInterestReader(replica).get();
+    return [
+      interest.interestOf("tui", "tui-w1"),
+      interest.overrideOf("tui", "tui-w1"),
+    ];
+  };
+  expect(await shown()).toEqual(["watching", null]);
+  // The Inspector's Muted: World keeps it under the agent's seat.
+  expect(await choose("i-1", "", "muted")).toMatchObject({
+    state: "stored",
+    observed: "muted",
+  });
+  expect(world.board.get().layout.interest).toEqual({
+    [interestKey("tui", "tui-w1")]: "muted",
+  });
+  expect(await shown()).toEqual(["muted", "muted"]);
+  // A view that still shows Default is refused; nothing changes.
+  await expect(choose("i-2", "", "focused")).rejects.toThrow(
+    "The agent's interest changed since you looked",
+  );
+  expect(await choose("i-3", "muted", "focused")).toMatchObject({
+    state: "stored",
+  });
+  expect(await shown()).toEqual(["focused", "focused"]);
+  expect(replica.get().interest!.any_focused).toBe(true);
+
+  // History: one World command each; undo is one more, back to Muted.
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    id: string;
+    command: string;
+    summary: string;
+  }[];
+  expect(history.map((change) => [change.command, change.summary])).toEqual([
+    ["agent interest", "Set agent interest to “muted”"],
+    ["agent interest", "Set agent interest to “focused”"],
+  ]);
+  expect(
+    JSON.parse(await world.cli(["undo", history[1]!.id, "--json"])).ok,
+  ).toBe(true);
+  expect(await shown()).toEqual(["muted", "muted"]);
+  // Default clears the agent's own choice.
+  expect(await choose("i-4", "muted", "")).toMatchObject({ state: "stored" });
+  expect(await shown()).toEqual(["watching", null]);
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
 test("groups: World publishes the group views and teams once; the groups window, Town and the CLI agree", async () => {
   const world = service({
     ...twoMachines,

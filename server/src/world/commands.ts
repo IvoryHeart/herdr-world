@@ -15,6 +15,7 @@
  */
 
 import { APPEARANCE_LIMITS, AVATAR_CHOICES } from "../../../shared/appearance";
+import { STORED_INTERESTS } from "../../../shared/interest";
 import { TERMINAL_COLOR_NAMES } from "../../../shared/terminalColor";
 import {
   decodeOrder,
@@ -59,7 +60,9 @@ export type PlacedEntity = Extract<
  * A rename (`name`), a pin (`pinned`, tasks 6.1 and 6.2: a tab or room,
  * its values "true" or "false"; shared/worldPins.ts), or a colour, status
  * or look (world-agent-identity task 8.2: a host's, room's or tab's
- * `colour`, a tab's `status_text`, an agent's `look`; "" clears it), a
+ * `colour`, a tab's `status_text`, an agent's `look`; world-one-object
+ * 8.1: an agent's `interest`, "watching", "muted" or "focused"; "" clears
+ * it), a
  * desk's or agent pane's `placement` (task 9.1), or a host's room order or
  * a room's tab order (`order`, task 9.2: whole orders, shared/worldOrder.ts),
  * or an agent's identity choice (`AgentField`, world-agent-identity 9.1).
@@ -81,8 +84,8 @@ export type WorldCommandField =
 export type AgentField = "same_as" | "ended";
 const AGENT_FIELDS = new Set<string>(["same_as", "ended"]);
 
-/** The fields World's own store keeps (colour, status text and look). */
-export type AppearanceField = "colour" | "status_text" | "look";
+/** The fields World's own store keeps (colour, status, look, interest). */
+export type AppearanceField = "colour" | "status_text" | "look" | "interest";
 
 /** Which entities each own-store field applies to. */
 const APPEARANCE_FIELDS: Record<
@@ -92,6 +95,7 @@ const APPEARANCE_FIELDS: Record<
   colour: ["host", "room", "tab"],
   status_text: ["tab"],
   look: ["agent"],
+  interest: ["agent"],
 };
 
 export type WorldCommandInput = {
@@ -274,6 +278,7 @@ const FIELD_NOUN: Record<WorldCommandField, string> = {
   colour: "colour",
   status_text: "status",
   look: "look",
+  interest: "interest",
   placement: "place",
   order: "order",
   same_as: "offer",
@@ -474,7 +479,9 @@ function appearanceValue(field: AppearanceField, value: string) {
   const choices: readonly string[] =
     field === "colour"
       ? TERMINAL_COLOR_NAMES
-      : AVATAR_CHOICES.map((choice) => choice.id);
+      : field === "interest"
+        ? STORED_INTERESTS
+        : AVATAR_CHOICES.map((choice) => choice.id);
   if (value && !choices.includes(value))
     throw new Error(`invalid World ${field} command`);
   return value;

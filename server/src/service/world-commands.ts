@@ -11,6 +11,7 @@ import {
   WorldCommandRefused,
   WorldCommands,
   type PublishedCommand,
+  type AppearanceField,
   type WorldCommandEntity,
   type WorldCommandInput,
 } from "../world/commands";
@@ -23,6 +24,7 @@ import type { AgentsPort } from "../storage/agent-store";
 import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
+import { createWorldInterest } from "./world-interest";
 import { createWorldPins } from "./world-pins";
 import { createWorldColours } from "./world-colours";
 import { createWorldMoves, type WorldMovePorts } from "./world-moves";
@@ -447,6 +449,15 @@ export function composeWorldCommands(deps: {
     publishBoard: deps.publishBoard,
     agents: deps.agentStore ?? (() => undefined),
   });
+  const interest = createWorldInterest({
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    agents: deps.agentStore ?? (() => undefined),
+  });
+  // An agent's interest is World's own (task 8.1); the rest is appearance.
+  const own = (entity: WorldCommandEntity, field: AppearanceField) =>
+    field === "interest" ? interest.own(entity) : colours.own(entity, field);
   const moves = createWorldMoves({
     connectionManager: deps.connectionManager,
     snapshots: deps.snapshots,
@@ -467,7 +478,7 @@ export function composeWorldCommands(deps: {
   const history = createCommandHistory({
     ledger: deps.ledger,
     log: deps.log,
-    own: (entity, field) => colours.own(entity, field),
+    own,
     newId: () => `cli-${randomUUID()}`,
   });
   const commands = new WorldCommands({
@@ -476,7 +487,7 @@ export function composeWorldCommands(deps: {
     rooms: (id, generation) => deps.snapshots.rooms(id, generation),
     named: (entity) => renames.named(entity),
     pinned: (entity) => pins.pinned(entity),
-    own: (entity, field) => colours.own(entity, field),
+    own,
     observedPin: (entity, read) => pins.observedPin(entity, read),
     placed: (entity) => moves.placed(entity),
     ordered: (entity) => order.ordered(entity),
@@ -487,6 +498,7 @@ export function composeWorldCommands(deps: {
       if (command.field === "placement") return moves.send(command);
       if (command.field === "order") return order.send(command);
       if (command.field === "pinned") return pins.send(command);
+      if (command.field === "interest") return interest.send(command);
       if (command.field !== "name") return colours.send(command);
       if (command.entity.kind !== "room") return renames.send(command);
       const { connection_id: id, generation, room_id } = command.entity;

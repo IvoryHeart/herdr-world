@@ -149,10 +149,15 @@ Town, Desk, Board, Spaces and the CLI.
   control, the groups window's intent, chimes, toasts and system notifications
   read the published values (`shared/chimes.ts` `interestAllows`); the browser
   derivation in `web/src/world/relations.ts` and `useAgentInterest.ts` is
-  deleted. Cross-view fact 10. Known limits: interest and group intent are still
-  written as Board patches (`interest.set`, `group.interest`), not World
-  commands; Town and Board still look up each relation's place in the World
-  object they draw.
+  deleted. Cross-view fact 10. An agent's Watching / Muted / Focused is the
+  `interest` field of `world.command` on the agent
+  (`server/src/service/world-interest.ts`, `web/src/world/worldCommands.ts`
+  `interestThroughWorld`): World refuses a choice that changed since the view
+  showed it, keeps it under the agent's seat, records it in history and undoes
+  it from the CLI; the Inspector's direct Board patch is deleted. Known limits:
+  a Team or Pod intent is still written as a Board patch (`group.interest`), not
+  a World command; Town and Board still look up each relation's place in the
+  World object they draw.
 - [x] 8.2 Town teams and the groups window read the published groups; delete the
   per-view derivers and Town's team merge.
   Delivered: each `world.snapshot` carries `groups` (`shared/worldGroups.ts`):

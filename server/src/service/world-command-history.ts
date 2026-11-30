@@ -23,7 +23,12 @@ import type {
 } from "../world/world-ledger";
 
 const WORLD: CliActor = { label: "World", verified: false };
-const OWN_FIELDS = new Set<string>(["colour", "status_text", "look"]);
+const OWN_FIELDS = new Set<string>([
+  "colour",
+  "status_text",
+  "look",
+  "interest",
+]);
 
 export const recordOf = (changes: readonly LedgerChange[], commandId: string) =>
   changes.findLast((change) => change.world_command?.id === commandId);
@@ -54,6 +59,7 @@ const APPEARANCE_NOUN: Partial<Record<PublishedCommand["field"], string>> = {
   colour: "colour",
   status_text: "status",
   look: "look",
+  interest: "interest",
 };
 
 function appearanceSummary(command: PublishedCommand, what: string) {

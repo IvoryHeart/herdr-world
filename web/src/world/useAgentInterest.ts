@@ -5,10 +5,6 @@ import {
   NO_INTEREST,
   type WorldInterest,
 } from "../../../shared/worldInterest";
-import {
-  type BoardDocumentStore,
-  sharedBoardStore,
-} from "./board/boardDocument";
 import { worldRuntimeStore } from "./runtimeStore";
 import { setChimeInterestSource } from "../chimes/chimeCenter";
 
@@ -85,20 +81,4 @@ export function startAgentChimeInterest(
     anyFocused: () => reader.get().anyFocused,
   });
   return () => setChimeInterestSource(null);
-}
-
-/** Watch, mute or focus an agent's terminal. */
-export function setAgentInterest(
-  connectionId: string,
-  terminalId: string,
-  interest: Interest | null,
-  store: BoardDocumentStore = sharedBoardStore(),
-) {
-  return store.patch([
-    {
-      op: "interest.set",
-      key: interestKey(connectionId, terminalId),
-      interest,
-    },
-  ]);
 }

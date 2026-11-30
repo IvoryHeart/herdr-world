@@ -48,7 +48,8 @@ type WorldCommandState =
  * or tab's colour, a tab's status text, an agent's look, or where a desk
  * (its room) or an agent pane (its tab) is, or a host's room order or a
  * room's desk order (an encoded whole order, shared/worldOrder.ts), or an
- * agent's identity choice: "Same agent as …?" (`same_as`) or End (`ended`).
+ * agent's identity choice: "Same agent as …?" (`same_as`) or End (`ended`),
+ * or an agent's interest (`interest`: Watching, Muted or Focused).
  */
 type WorldCommandField =
   | "name"
@@ -58,7 +59,7 @@ type WorldCommandField =
   | "same_as"
   | "ended"
   | AppearanceCommandField;
-type AppearanceCommandField = "colour" | "status_text" | "look";
+type AppearanceCommandField = "colour" | "status_text" | "look" | "interest";
 
 /** Which entities each field applies to (server/src/world/commands.ts). */
 const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
@@ -67,6 +68,7 @@ const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
   colour: ["host", "room", "tab"],
   status_text: ["tab"],
   look: ["agent"],
+  interest: ["agent"],
   placement: ["tab", "pane"],
   order: ["host", "room"],
   same_as: ["agent"],

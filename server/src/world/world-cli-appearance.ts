@@ -18,7 +18,12 @@ import type { CliActor, LedgerChange } from "./world-ledger";
 
 type WorldRequest = Parameters<NonNullable<WorldCliDeps["appearance"]>>[0];
 
-const APPEARANCE_FIELDS = new Set<string>(["colour", "status_text", "look"]);
+const APPEARANCE_FIELDS = new Set<string>([
+  "colour",
+  "status_text",
+  "look",
+  "interest",
+]);
 const isAppearanceCommand = (command: PublishedCommand) =>
   APPEARANCE_FIELDS.has(command.field);
 

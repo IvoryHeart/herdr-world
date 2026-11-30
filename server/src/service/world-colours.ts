@@ -47,8 +47,11 @@ const NOT_SEEN =
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
 
+/** The fields kept here (an agent's interest is world-interest.ts's). */
+type ColourField = Exclude<AppearanceField, "interest">;
+
 /** The agent fact a command field writes. */
-const appearanceFieldOf = (field: AppearanceField): keyof AgentAppearance =>
+const appearanceFieldOf = (field: ColourField): keyof AgentAppearance =>
   field === "colour"
     ? "colour"
     : field === "status_text"
@@ -167,8 +170,9 @@ export function createWorldColours(deps: {
     return agents.length && values.size === 1 ? value : undefined;
   };
 
-  /** World's own value now (commands.ts `own`). */
+  /** World's own value now (commands.ts `own`); interest is not kept here. */
   function own(entity: WorldCommandEntity, field: AppearanceField) {
+    if (field === "interest") return undefined;
     const topology = read(entity);
     if (!topology) return new WorldCommandRefused(NOT_SEEN);
     const place = locate(entity, topology);
@@ -226,7 +230,7 @@ export function createWorldColours(deps: {
       for (const agent of seatedIn(place.target))
         await agents.appearance(
           agent.id,
-          appearanceFieldOf(command.field as AppearanceField),
+          appearanceFieldOf(command.field as ColourField),
           value,
         );
     const document = await deps.board().patch([op]);

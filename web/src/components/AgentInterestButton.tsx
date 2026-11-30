@@ -1,6 +1,6 @@
 import type { Pane } from "../types";
-import { store } from "../store";
-import { setAgentInterest, useAgentInterest } from "../world/useAgentInterest";
+import { useAgentInterest } from "../world/useAgentInterest";
+import { interestThroughWorld } from "../world/worldCommands";
 import { InterestButton, type InterestChoice } from "./InterestButton";
 
 /** Shared choice and qualified save for header and window-menu presentation. */
@@ -16,23 +16,13 @@ export function useAgentInterestChoice(
     quiet: interest.anyFocused,
     override: interest.overrideOf(connectionId, terminalId),
     description: interest.descriptionOf(connectionId, terminalId),
+    // World saves the choice (world.command `interest`) and every view
+    // shows it from the publication; a refusal is reported as a notice.
     onDefault: async () => {
-      const error = await setAgentInterest(connectionId, terminalId, null);
-      if (error)
-        store.notify({
-          kind: "error",
-          message: "Agent interest could not be saved",
-          detail: error,
-        });
+      await interestThroughWorld(connectionId, terminalId, null);
     },
     onInterest: async (next) => {
-      const error = await setAgentInterest(connectionId, terminalId, next);
-      if (error)
-        store.notify({
-          kind: "error",
-          message: "Agent interest could not be saved",
-          detail: error,
-        });
+      await interestThroughWorld(connectionId, terminalId, next);
     },
   };
 }
