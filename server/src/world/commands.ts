@@ -61,14 +61,25 @@ export type PlacedEntity = Extract<
  * or look (world-agent-identity task 8.2: a host's, room's or tab's
  * `colour`, a tab's `status_text`, an agent's `look`; "" clears it), a
  * desk's or agent pane's `placement` (task 9.1), or a host's room order or
- * a room's tab order (`order`, task 9.2: whole orders, shared/worldOrder.ts).
+ * a room's tab order (`order`, task 9.2: whole orders, shared/worldOrder.ts),
+ * or an agent's identity choice (`AgentField`, world-agent-identity 9.1).
  */
 export type WorldCommandField =
   | "name"
   | "pinned"
   | AppearanceField
   | "placement"
-  | "order";
+  | "order"
+  | AgentField;
+
+/**
+ * The user's identity choices for a live agent (world-agent-identity 9.1):
+ * `same_as` confirms "Same agent as …?" (expected and value are the offered
+ * agent's ID: the earlier agent takes the seat, this one ends); `ended`
+ * ends it ("false" to "true"). Both are final.
+ */
+export type AgentField = "same_as" | "ended";
+const AGENT_FIELDS = new Set<string>(["same_as", "ended"]);
 
 /** The fields World's own store keeps (colour, status text and look). */
 export type AppearanceField = "colour" | "status_text" | "look";
@@ -188,6 +199,14 @@ export type WorldCommandPorts = {
    * (encoded), undefined when it is gone, or a refusal.
    */
   ordered?(entity: OrderedEntity): string | undefined | WorldCommandRefused;
+  /**
+   * The agent's offer (`same_as`: the offered agent's ID, "" when none) or
+   * whether it ended (`ended`), undefined when it is gone, or a refusal.
+   */
+  agent?(
+    entity: Extract<WorldCommandEntity, { kind: "agent" }>,
+    field: AgentField,
+  ): string | undefined | WorldCommandRefused;
   /** A runtime pin as an admitted read shows it (a herdr-core tab's label). */
   observedPin?(
     entity: Extract<WorldCommandEntity, { kind: "room" | "tab" }>,
@@ -257,6 +276,8 @@ const FIELD_NOUN: Record<WorldCommandField, string> = {
   look: "look",
   placement: "place",
   order: "order",
+  same_as: "offer",
+  ended: "state",
 };
 
 const SETTLED = new Set<WorldCommandState>([
@@ -307,6 +328,7 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
       input.field !== "pinned" &&
       input.field !== "placement" &&
       input.field !== "order" &&
+      !AGENT_FIELDS.has(String(input.field)) &&
       !Object.hasOwn(APPEARANCE_FIELDS, String(input.field))) ||
     typeof input.expected !== "string" ||
     input.expected.length >
@@ -367,6 +389,23 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
       ...(kind === "host" && options.spots_follow === true
         ? { options: { spots_follow: true } }
         : {}),
+    };
+  }
+  if (AGENT_FIELDS.has(String(input.field))) {
+    const field = input.field as AgentField;
+    if (
+      kind !== "agent" ||
+      (field === "same_as"
+        ? !text(input.expected, 256) || input.value !== input.expected
+        : input.expected !== "false" || input.value !== "true")
+    )
+      throw new Error("invalid World agent command");
+    return {
+      id,
+      entity: ownEntity,
+      field,
+      expected: input.expected,
+      value: input.value,
     };
   }
   if (kind === "pane") throw new Error("invalid World command");
@@ -543,7 +582,9 @@ export class WorldCommands {
             ? this.currentPin(input.entity)
             : input.field === "name"
               ? this.currentName(input.entity)
-              : this.currentOwn(input.entity, input.field);
+              : input.field === "same_as" || input.field === "ended"
+                ? this.currentAgent(input.entity, input.field)
+                : this.currentOwn(input.entity, input.field);
     if (label === undefined)
       throw new WorldCommandRefused(`That ${noun} no longer exists.`);
     // Compare-and-set against the newest value World knows: a command still
@@ -731,6 +772,17 @@ export class WorldCommands {
     const pinned = this.ports.pinned?.(entity);
     if (pinned instanceof WorldCommandRefused) throw pinned;
     return pinned;
+  }
+
+  /** The agent's offer or whether it ended, as World publishes it now. */
+  private currentAgent(
+    entity: WorldCommandEntity,
+    field: AgentField,
+  ): string | undefined {
+    if (entity.kind !== "agent") return undefined;
+    const current = this.ports.agent?.(entity, field);
+    if (current instanceof WorldCommandRefused) throw current;
+    return current;
   }
 
   /** The colour, status text or look World keeps for it now. */

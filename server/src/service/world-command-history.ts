@@ -127,7 +127,37 @@ function orderSummary(command: PublishedCommand) {
   }
 }
 
+/** "Same agent as …?" confirmed, or End (world-agent-identity 9.1). */
+function agentSummary(command: PublishedCommand) {
+  const agent =
+    command.entity.kind === "agent" ? command.entity.agent_id : "agent";
+  const change =
+    command.field === "same_as"
+      ? `agent ${agent} as agent ${command.value}`
+      : `agent ${agent}`;
+  const reason = command.detail ? `: ${command.detail}` : "";
+  const verb = command.field === "same_as" ? "Confirming" : "Ending";
+  switch (command.state) {
+    case "accepted":
+    case "sent":
+      return `${verb} ${change}`;
+    case "observed":
+    case "stored":
+      return command.field === "same_as"
+        ? `Confirmed ${change}`
+        : `Ended ${change}`;
+    case "refused":
+      return `${verb} ${change} refused${reason}`;
+    case "failed":
+      return `${verb} ${change} failed${reason}`;
+    case "uncertain":
+      return `${verb} ${change} uncertain${reason}`;
+  }
+}
+
 function summary(command: PublishedCommand) {
+  if (command.field === "same_as" || command.field === "ended")
+    return agentSummary(command);
   if (command.field === "placement") return placementSummary(command);
   if (command.field === "order") return orderSummary(command);
   if (command.field === "pinned") return pinSummary(command);
@@ -172,7 +202,7 @@ async function recordCommand(
       id,
       at: existing?.at ?? command.at,
       actor: existing?.actor ?? actor ?? WORLD,
-      command: `${command.entity.kind} ${command.field === "placement" ? "move" : command.field === "order" ? "order" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
+      command: `${command.entity.kind} ${command.field === "same_as" ? "same" : command.field === "ended" ? "end" : command.field === "placement" ? "move" : command.field === "order" ? "order" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
       summary: summary(command),
       undo: null,
       world_command: command,

@@ -30,7 +30,8 @@
 - `server/src/world/process-conversations.ts`, `server/src/service/world-agents.ts` (a Herdr TUI Claude or Codex agent: World reads `pane.process_info` and the foreground process's own records on its host, on a listing that shows the terminal changed and otherwise at most every 5 s; a known or empty claim comes before Herdr's report and feeds the agent record as source `process`; each published agent's `conversation` carries `known`, `empty`, `unknown` or `conflict` with its `source` or `reason`. `herdr-world ls --json` shows it on each agent pane (`server/src/world/world-cli-ls.ts`). herdr-core reads the same records in `server/src/herdr-core/agent-sessions.ts`)
 - `server/src/agent/process-transcript.ts` (Codex: the main thread among held `thread-writer-locks/<id>.lock` and open rollouts, sub-agents dropped by a header verdict made on the host; checked with codex-cli 0.170–0.172), `server/src/agent/claude-process-session.ts` (Claude `sessions/<pid>.json`), both fenced by process start time
 - `server/src/world/process-conversations.test.ts`, `server/src/agent/process-transcript.test.ts` (reasons, cadence, generation fence, a native Codex process with sub-agents)
-- `server/src/storage/agent-store.ts` (agent records in `entities` and `facts`, seated by a `seat` binding; the World-owned `name` fact holds the name and its runtime mirror)
+- `server/src/storage/agent-store.ts` (agent records in `entities` and `facts`, seated by a `seat` binding; the World-owned `name` fact holds the name and its runtime mirror; `same` and `end` are the user's identity choices, `offeredAgent` the offer they check)
+- `server/src/service/world-agent-commands.ts`, `web/src/world/AgentIdentityChoices.tsx` ("Same agent as …?" and End: the published `offer`/`agent_offer`, the `same_as` and `ended` World command fields, the inspector's agent settings; undo refuses both)
 - `server/src/world/binding-types.ts` (the `seat` and `place` binding policies)
 - `server/src/storage/place-store.ts`, `server/src/world/place-records.ts` (host, room and tab places in `entities` and `facts`, bound by a `place` binding; each complete current listing copies the Board's host and room colours, room spots and colours of tabs without exactly one agent; `server/src/world/board-closing.ts` ends a Herdr room's or tab's place once Herdr proves it closed)
 - `server/src/storage/agent-copy-store.ts`, `server/src/world/agent-copies.ts` (each agent's own Board values copied onto it as `facts`: its single-agent tab's colour, status text, desk rank and card placement, its pane's look, its terminal's interest, teams, profile and Town Master; the Board rows stay the source)
@@ -43,7 +44,9 @@
 - An agent's ID comes from World's store, never from a harness or runtime ID.
   A listing World cannot read clearly (a terminal shown twice) leaves seated
   agents unresolved and changes nothing. A hand-started terminal running an
-  away agent's conversation is a new agent; "Same agent as …?" is not built yet.
+  away agent's conversation is a new agent, which World offers as the earlier
+  one ("Same agent as …?" in the inspector's agent settings); only the user's
+  `same_as` command binds it, and End (`ended`) is final.
   These rules cover every supported harness. With neither a reported session
   nor a process record (Claude and Codex only), the conversation is unknown with
   a reason, never inferred from a folder or title.

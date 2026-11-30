@@ -197,6 +197,26 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
 
 ## 9. User choices
 
-- [ ] 9.1 "Same agent as …?" offer and confirmation; End.
+- [x] 9.1 "Same agent as …?" offer and confirmation; End.
+  Delivered: World publishes each offer once: a live agent whose conversation
+  exactly one away agent ran carries `offer` on its published agent and
+  `agent_offer` on its terminal row (`server/src/world/agent-records.ts`), and
+  `herdr-world ls --json` shows it on the agent pane. The inspector's agent
+  settings show "Same agent as …?" and End (`web/src/world/AgentIdentityChoices.tsx`),
+  sent as the `world.command` fields `same_as` (expected and value: the
+  offered agent's ID) and `ended` ("false" to "true") on the agent's own
+  connection and generation (`server/src/service/world-agent-commands.ts`).
+  World refuses a confirmation it no longer offers; the agent store commits it
+  (`same`: the earlier agent takes the seat, its conversation open again, and
+  the newcomer ends; `end`), settles it `stored` and records it in
+  `ledger_changes`; `herdr-world undo` refuses both, as an ended agent never
+  returns. Nothing is written to a runtime. Cross-view: the offer in every
+  reply, the browser's rows and `ls`, then the confirmed agent and End
+  everywhere. Known limits: End applies to a seated agent (an away agent ends
+  from 9.2's resume list); the CLI has no verb for either choice yet.
 - [ ] 9.2 "Resume agents" after a runtime restart. Chat's manual link becomes the
   fallback source. Update the capability notes and help.
+  Pending: resuming launches each away agent's harness in a new terminal on
+  Herdr and herdr-core and binds it by World's resume result; it waits for the
+  launch path to report the terminal it started on both runtimes and for 2.4's
+  isolated-runtime checks.

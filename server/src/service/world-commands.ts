@@ -1,3 +1,4 @@
+import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
 import type { ConnectionManager } from "../connections/manager";
@@ -421,6 +422,10 @@ export function composeWorldCommands(deps: {
     publishBoard: deps.publishBoard,
     log: deps.log,
   });
+  const identity = createWorldAgentCommands({
+    snapshots: deps.snapshots,
+    agents: deps.agentStore ?? (() => undefined),
+  });
   const order = createWorldOrder({
     connectionManager: deps.connectionManager,
     snapshots: deps.snapshots,
@@ -443,7 +448,10 @@ export function composeWorldCommands(deps: {
     observedPin: (entity, read) => pins.observedPin(entity, read),
     placed: (entity) => moves.placed(entity),
     ordered: (entity) => order.ordered(entity),
+    agent: (entity, field) => identity.current(entity, field),
     async send(command: WorldCommandInput) {
+      if (command.field === "same_as" || command.field === "ended")
+        return identity.send(command);
       if (command.field === "placement") return moves.send(command);
       if (command.field === "order") return order.send(command);
       if (command.field === "pinned") return pins.send(command);

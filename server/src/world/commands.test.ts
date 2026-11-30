@@ -459,6 +459,32 @@ describe("World commands", () => {
       "Spaced",
     );
   });
+
+  test("parse takes an agent's identity choices only as World offers them (world-agent-identity 9.1)", () => {
+    const agent = {
+      kind: "agent",
+      connection_id: "alpha",
+      generation: 1,
+      agent_id: "a-new",
+    };
+    const tab = { ...agent, kind: "tab", tab_id: "t1" };
+    const parse = (input: Record<string, unknown>) => () =>
+      parseWorldCommand({ id: "i", entity: agent, ...input });
+    expect(
+      parse({ field: "same_as", expected: "a-old", value: "a-old" })(),
+    ).toMatchObject({ field: "same_as", value: "a-old" });
+    expect(
+      parse({ field: "ended", expected: "false", value: "true" })(),
+    ).toMatchObject({ field: "ended", value: "true" });
+    // Another agent than the one offered, no offer, or a revived agent.
+    for (const input of [
+      { field: "same_as", expected: "a-old", value: "a-other" },
+      { field: "same_as", expected: "", value: "" },
+      { field: "ended", expected: "true", value: "false" },
+      { entity: tab, field: "ended", expected: "false", value: "true" },
+    ])
+      expect(parse(input)).toThrow("invalid World agent command");
+  });
 });
 
 /** Desk and agent-pane moves (world-one-object 9.1) on one Herdr host. */

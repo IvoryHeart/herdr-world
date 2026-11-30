@@ -141,6 +141,9 @@ export async function undoThroughWorld(
     refused(`${id} did not change anything`);
   if (command.observed !== undefined && command.observed !== command.value)
     refused(`${id} did not hold, so there is nothing to take back`);
+  // An ended agent never returns (world-agent-identity 9.1).
+  if (command.field === "same_as" || command.field === "ended")
+    refused(`${id} ended an agent, which is final; World cannot take it back`);
   const request = inverse(command);
   const undone = isAppearanceCommand(command)
     ? await throughWorld(deps, request, actor)

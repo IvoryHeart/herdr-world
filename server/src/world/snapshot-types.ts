@@ -103,6 +103,11 @@ export type WorldAgentEntry = {
     /** Why World cannot tell the conversation. */
     reason?: string;
   };
+  /**
+   * "Same agent as …?": the one away agent that ran this live agent's
+   * conversation. Only the user's choice binds it (world-agent-identity 9.1).
+   */
+  offer?: { agent_id: string; name: string | null };
   seat: {
     connection_id: string;
     terminal_id: string;

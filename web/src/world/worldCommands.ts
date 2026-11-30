@@ -57,27 +57,39 @@ const OWN: Partial<Record<Field, string>> = {
   look: "look",
 };
 const title = (noun: Noun, field: Field, value: string) =>
-  field === "name"
-    ? `${capital(noun)} rename failed`
-    : field === "pinned"
-      ? `${capital(noun)} was not ${value === "true" ? "pinned" : "unpinned"}`
-      : `${capital(noun)} ${OWN[field]} was not changed`;
+  field === "same_as"
+    ? "The agent was not confirmed"
+    : field === "ended"
+      ? "The agent was not ended"
+      : field === "name"
+        ? `${capital(noun)} rename failed`
+        : field === "pinned"
+          ? `${capital(noun)} was not ${value === "true" ? "pinned" : "unpinned"}`
+          : `${capital(noun)} ${OWN[field]} was not changed`;
 const verb = (field: Field, value: string) =>
-  field === "name"
-    ? "rename"
-    : field === "pinned"
-      ? value === "true"
-        ? "pin"
-        : "unpin"
-      : `change the ${OWN[field]} of`;
+  field === "same_as"
+    ? "confirm"
+    : field === "ended"
+      ? "end"
+      : field === "name"
+        ? "rename"
+        : field === "pinned"
+          ? value === "true"
+            ? "pin"
+            : "unpin"
+          : `change the ${OWN[field]} of`;
 const done = (field: Field, value: string) =>
-  field === "name"
-    ? "renamed"
-    : field === "pinned"
-      ? value === "true"
-        ? "pinned"
-        : "unpinned"
-      : "changed";
+  field === "same_as"
+    ? "confirmed"
+    : field === "ended"
+      ? "ended"
+      : field === "name"
+        ? "renamed"
+        : field === "pinned"
+          ? value === "true"
+            ? "pinned"
+            : "unpinned"
+          : "changed";
 
 /** Why World did not make the change, or null when it did (or still may). */
 function outcomeFailure(
@@ -98,11 +110,13 @@ function outcomeFailure(
   if (outcome.observed !== outcome.value)
     return (
       outcome.detail ??
-      (field === "name"
-        ? `The ${noun} shows another name.`
-        : field === "pinned"
-          ? `The ${noun} was not ${done(field, value)}.`
-          : `The ${noun} shows another ${OWN[field]}.`)
+      (field === "same_as" || field === "ended"
+        ? `The ${noun} was not ${done(field, value)}.`
+        : field === "name"
+          ? `The ${noun} shows another name.`
+          : field === "pinned"
+            ? `The ${noun} was not ${done(field, value)}.`
+            : `The ${noun} shows another ${OWN[field]}.`)
     );
   return null;
 }
@@ -370,6 +384,50 @@ export function lookThroughWorld(
     avatar ?? "",
     inline,
   );
+}
+
+/** The agent seated in this terminal, as every view shows it now. */
+const seatedAgent = (connectionId: string, terminalId: string) => {
+  const connection = shown(connectionId);
+  const pane = connection?.snapshot?.panes.find(
+    (row) => row.terminal_id === terminalId,
+  );
+  return connection && pane?.agent_id
+    ? {
+        entity: {
+          kind: "agent" as const,
+          connection_id: connectionId,
+          generation: connection.generation,
+          agent_id: pane.agent_id,
+        },
+        offer: pane.agent_offer?.agent_id ?? "",
+      }
+    : null;
+};
+
+/**
+ * Confirm "Same agent as …?" through World (world-agent-identity 9.1): the
+ * earlier agent World offers takes this terminal and this agent ends.
+ * World refuses if it no longer offers that agent.
+ */
+export function sameAgentThroughWorld(
+  connectionId: string,
+  terminalId: string,
+  earlier: string,
+): Promise<string | null> {
+  const seated = seatedAgent(connectionId, terminalId);
+  if (!seated) return unseen("agent", "same_as", false);
+  return commandThroughWorld(seated.entity, "same_as", seated.offer, earlier);
+}
+
+/** End the agent in this terminal through World: final, its record stays. */
+export function endAgentThroughWorld(
+  connectionId: string,
+  terminalId: string,
+): Promise<string | null> {
+  const seated = seatedAgent(connectionId, terminalId);
+  if (!seated) return unseen("agent", "ended", false);
+  return commandThroughWorld(seated.entity, "ended", "false", "true");
 }
 
 /**

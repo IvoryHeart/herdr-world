@@ -3,6 +3,7 @@ import { reportedSessionId } from "../agent/harness-session-id";
 import type { AgentsPort } from "../storage/agent-store";
 import {
   agentObservationAmbiguous,
+  agentOffers,
   conversationStates,
   deriveAgentState,
   observedNames,
@@ -247,6 +248,17 @@ export function createAgentRecords(deps: {
         records.map((agent) => [agent.id, deriveAgentState(agent, current)]),
       );
       const conversations = conversationStates(records, states);
+      // "Same agent as …?" (world-agent-identity 9.1): offered, never merged.
+      const byId = new Map(records.map((agent) => [agent.id, agent]));
+      const offers = new Map<
+        string,
+        { agent_id: string; name: string | null }
+      >();
+      for (const [agent, earlier] of agentOffers(records, states))
+        offers.set(agent, {
+          agent_id: earlier,
+          name: byId.get(earlier)?.name?.name ?? null,
+        });
       const seated = new Map<string, string>();
       for (const agent of records)
         if (agent.seat && states.get(agent.id) !== "ended")
@@ -272,9 +284,13 @@ export function createAgentRecords(deps: {
             const agent = rowAgent(connection.connection_id, row);
             if (!agent) return row;
             const name = named ? stored.get(agent) : undefined;
-            return name !== undefined
-              ? { ...row, agent_id: agent, name }
-              : { ...row, agent_id: agent };
+            const offer = named ? offers.get(agent) : undefined;
+            return {
+              ...row,
+              agent_id: agent,
+              ...(name !== undefined ? { name } : {}),
+              ...(offer ? { agent_offer: offer } : {}),
+            };
           });
         const panes = attribute(snapshot.panes, true);
         const tabNames = storedTabNames(panes, stored);
@@ -321,6 +337,7 @@ export function createAgentRecords(deps: {
             state: conversations.get(agent.id) ?? "unknown",
             item: agent.conversation,
           },
+          ...(offers.has(agent.id) ? { offer: offers.get(agent.id)! } : {}),
           seat: agent.seat
             ? {
                 connection_id: agent.seat.connection_id,

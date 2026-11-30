@@ -102,6 +102,11 @@ export interface Pane {
   focused: boolean;
   /** World's agent seated here (world-agent-identity), as World publishes it. */
   agent_id?: string;
+  /**
+   * "Same agent as …?": the earlier agent World offers this one as; only
+   * the user's choice binds it (world-agent-identity 9.1).
+   */
+  agent_offer?: { agent_id: string; name: string | null };
   cwd?: string;
   foreground_cwd?: string;
   agent?: string;

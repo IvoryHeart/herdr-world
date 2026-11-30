@@ -246,8 +246,8 @@ export function conversationStates(
 
 /**
  * "Same agent as …?": a live agent whose conversation exactly one away agent
- * ran is offered as that agent. Only the user's choice binds it (task 9).
- * @internal the model adapter and tests read it until task 9 publishes it.
+ * ran is offered as that agent. Only the user's choice binds it (task 9):
+ * World publishes each offer (agent-records.ts) and `same_as` confirms it.
  */
 export function agentOffers(
   agents: readonly AgentRecord[],

@@ -559,6 +559,20 @@
   justify-self: start;
   min-height: 28px;
 }
+.workspace-inspector-agent-identity {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.workspace-inspector-agent-identity-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.workspace-inspector-agent-identity-confirm button {
+  min-height: 28px;
+}
 
 .workspace-inspector-view-select:not(.is-bar) {
   width: 40px;

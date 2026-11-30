@@ -36,6 +36,7 @@ import type { ActiveFilePreviewSelection } from "../components/FilePreviewConten
 import { lazyWithReload } from "../lazyWithReload";
 import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
 import { ThemeScope } from "../themeScope";
+import { AgentIdentityChoices } from "./AgentIdentityChoices";
 import { AgentProfileLink } from "./AgentProfileLink";
 import { AgentMemoryLink } from "./memory/AgentMemoryLink";
 import { InspectorPaneMap } from "../components/InspectorPaneMap";
@@ -903,6 +904,10 @@ function InspectorResources({
                             harness={conversation.context.agent}
                             connectionId={conversation.connectionId}
                             agentId={conversation.paneId}
+                          />
+                          <AgentIdentityChoices
+                            connectionId={conversation.connectionId}
+                            terminalId={conversation.terminalId}
                           />
                         </>
                       ) : null}

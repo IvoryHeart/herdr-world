@@ -2776,6 +2776,160 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
   store.close();
 });
 
+// Same agent (world-agent-identity 9.1): a conversation resumed in a
+// terminal World did not start is a new agent, offered as the earlier one
+// that ran it; only the user's command binds it. Every reply, the browser's
+// rows and `ls` show the same offer; the confirmation and End go through
+// World's commands, write nothing to a runtime and cannot be undone.
+test("same agent: World offers the earlier agent once; one command confirms it everywhere, End is final", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const session = "019a0000-0000-7000-8000-0000000000c9";
+  // The earlier agent ran this conversation in a terminal that has closed.
+  const listing = (terminals: string[]) => ({
+    connection_id: "gone",
+    generation: 1,
+    terminals,
+    occupants: terminals.map((terminal_id) => ({
+      terminal_id,
+      harness: "claude",
+      folder: "/work/synthetic",
+      conversation: `claude/${session}`,
+      source: "herdr:claude",
+    })),
+  });
+  const [earlier] = await store.port.observe("herdr", listing(["t9"]));
+  await store.port.observe("herdr", listing([]));
+  await store.settled();
+  const world = service(
+    { ...twoMachines, processes: { tui: session } },
+    store.port,
+  );
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  type Reply = {
+    agents?: {
+      agent_id: string;
+      state: string;
+      seat: { connection_id: string } | null;
+      offer?: { agent_id: string; name: string | null };
+    }[];
+  };
+  const reply = async () => ((await world.reply()) as Reply).agents ?? [];
+  const tuiAgent = async () =>
+    (await reply()).find((agent) => agent.seat?.connection_id === "tui")!;
+  const offered = await tuiAgent();
+  const newcomer = offered.agent_id;
+  expect(newcomer).not.toBe(earlier!.id);
+  const offer = { agent_id: earlier!.id, name: null };
+  expect(offered.offer).toEqual(offer);
+  // The other agents ran no conversation of the earlier one: no offer.
+  expect(
+    (await reply()).filter((agent) => agent.offer).map((a) => a.agent_id),
+  ).toEqual([newcomer]);
+  // The browser's rows and `ls` carry the same offer.
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const rowOf = () =>
+    replica
+      .get()
+      .connections.find((each) => each.connectionId === "tui")!
+      .snapshot!.panes.find((pane) => pane.agent)!;
+  expect(rowOf()).toMatchObject({ agent_id: newcomer, agent_offer: offer });
+  type Listed = {
+    connections: {
+      connection_id: string;
+      workspaces: {
+        tabs: { panes: { agent_id?: string; offer?: unknown }[] }[];
+      }[];
+    }[];
+  };
+  const listedPane = async () =>
+    (
+      JSON.parse(await world.cli(["ls", "--json"])).result as Listed
+    ).connections.find((each) => each.connection_id === "tui")!.workspaces[0]!
+      .tabs[0]!.panes[0]!;
+  expect(await listedPane()).toMatchObject({
+    agent_id: newcomer,
+    offer,
+  });
+
+  const entity = (agent_id: string) => ({
+    kind: "agent" as const,
+    connection_id: "tui",
+    generation: 1,
+    agent_id,
+  });
+  // A view that saw no offer, or another agent, is refused.
+  await expect(
+    world.world.worldCommands.submit({
+      id: "same-0",
+      entity: entity(newcomer),
+      field: "same_as",
+      expected: newcomer,
+      value: newcomer,
+    }),
+  ).rejects.toThrow("changed since you looked");
+  const answer = await world.world.worldCommands.submit({
+    id: "same-1",
+    entity: entity(newcomer),
+    field: "same_as",
+    expected: earlier!.id,
+    value: earlier!.id,
+  });
+  expect(answer).toMatchObject({ state: "stored", observed: earlier!.id });
+  // The next listing seats the earlier agent in that terminal, everywhere.
+  world.snapshots.invalidate("tui");
+  await world.reply();
+  await store.settled();
+  const confirmed = await tuiAgent();
+  expect(confirmed).toMatchObject({ agent_id: earlier!.id, state: "live" });
+  expect(confirmed.offer).toBeUndefined();
+  expect((await reply()).map((agent) => agent.agent_id)).not.toContain(
+    newcomer,
+  );
+  await replica.refresh();
+  expect(rowOf().agent_id).toBe(earlier!.id);
+  expect(rowOf().agent_offer).toBeUndefined();
+  expect((await listedPane()).agent_id).toBe(earlier!.id);
+
+  // End: final. The record stays in the store and leaves every view.
+  const ended = await world.world.worldCommands.submit({
+    id: "end-1",
+    entity: entity(earlier!.id),
+    field: "ended",
+    expected: "false",
+    value: "true",
+  });
+  expect(ended).toMatchObject({ state: "stored" });
+  world.snapshots.invalidate("tui");
+  await world.reply();
+  await store.settled();
+  expect((await reply()).map((agent) => agent.agent_id)).not.toContain(
+    earlier!.id,
+  );
+  await replica.refresh();
+  expect(rowOf().agent_id).not.toBe(earlier!.id);
+
+  // History records both choices; neither can be undone.
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    id: string;
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    `Confirmed agent ${newcomer} as agent ${earlier!.id}`,
+    `Ended agent ${earlier!.id}`,
+  ]);
+  for (const change of history)
+    expect(
+      JSON.parse(await world.cli(["undo", change.id, "--json"])),
+    ).toMatchObject({ ok: false, error: expect.stringContaining("final") });
+  // Nothing went to a runtime.
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
 test("relations and interest: World publishes them once; Town, Board, chimes and notices read the same values", async () => {
   const world = service({
     ...twoMachines,

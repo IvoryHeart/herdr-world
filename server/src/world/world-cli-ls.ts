@@ -18,7 +18,8 @@ import type { WorldSnapshotResult } from "./snapshot";
  * (shared/worldAgentOrder.ts). An agent shows the profile it was launched
  * from and whether it is the Town master, as World published them
  * (shared/worldProfiles.ts). An agent shows its conversation with its source
- * or reason (world-agent-identity 2.3).
+ * or reason (world-agent-identity 2.3), and the earlier agent World offers
+ * it as ("Same agent as …?", 9.1).
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
   // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
@@ -31,11 +32,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   );
   const pins = snapshot.pins;
   const profiles = snapshot.profiles;
-  const conversations = new Map(
-    (snapshot.agents ?? []).map((agent) => [
-      agent.agent_id,
-      agent.conversation,
-    ]),
+  const agents = new Map(
+    (snapshot.agents ?? []).map((agent) => [agent.agent_id, agent]),
   );
   const agentOrder = parseAgentOrderSetting(
     snapshot.ui_settings?.ui?.[AGENT_ORDER_SETTING_KEY],
@@ -81,8 +79,14 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                 ...(typeof pane.agent_id === "string"
                   ? {
                       agent_id: pane.agent_id,
-                      ...(conversations.has(pane.agent_id)
-                        ? { conversation: conversations.get(pane.agent_id) }
+                      ...(agents.has(pane.agent_id)
+                        ? {
+                            conversation: agents.get(pane.agent_id)!
+                              .conversation,
+                          }
+                        : {}),
+                      ...(agents.get(pane.agent_id)?.offer
+                        ? { offer: agents.get(pane.agent_id)!.offer }
                         : {}),
                     }
                   : {}),

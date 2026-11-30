@@ -47,13 +47,16 @@ type WorldCommandState =
  * What a command changes: a name, a tab's or room's pin, a host's, room's
  * or tab's colour, a tab's status text, an agent's look, or where a desk
  * (its room) or an agent pane (its tab) is, or a host's room order or a
- * room's desk order (an encoded whole order, shared/worldOrder.ts).
+ * room's desk order (an encoded whole order, shared/worldOrder.ts), or an
+ * agent's identity choice: "Same agent as …?" (`same_as`) or End (`ended`).
  */
 type WorldCommandField =
   | "name"
   | "pinned"
   | "placement"
   | "order"
+  | "same_as"
+  | "ended"
   | AppearanceCommandField;
 type AppearanceCommandField = "colour" | "status_text" | "look";
 
@@ -66,6 +69,8 @@ const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
   look: ["agent"],
   placement: ["tab", "pane"],
   order: ["host", "room"],
+  same_as: ["agent"],
+  ended: ["agent"],
 };
 
 export type WorldCommand = {
