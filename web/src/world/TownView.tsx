@@ -88,8 +88,8 @@ import {
 } from "./officePreferences";
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import { useTownCenter } from "./town/useTownCenter";
-import { TownMasterFigure } from "./TownMasterCard";
-import { TownHerdrSetupOffer, TownNoHosts } from "./WorldStatus";
+import { FeatureHosts } from "../features/FeatureHosts";
+import { TownNoHosts } from "../features/setup/WorldStatus";
 import {
   TownRoomDialogs,
   useTownRoomActions,
@@ -873,8 +873,7 @@ export default function TownView({
         ) : null}
         {toastsView}
         <div className="town-stage">
-          <TownHerdrSetupOffer world={world} aggregate={aggregate} />
-          <TownMasterFigure />
+          <FeatureHosts slot="town" world={world} aggregate={aggregate} />
           <TownCanvas
             trace={trace}
             projection={office}

@@ -110,3 +110,23 @@ test("the control plane imports no per-feature host for a mounted feature", () =
   expect(read("../world/WorldMobileNav.tsx")).not.toContain('label: "Desk"');
   expect(read("../settings/catalog.ts")).not.toContain("appearance.settings");
 });
+
+test("Town mounts feature hosts at the original scene position and forwards World unchanged", () => {
+  expect(featuresIn("town").map(({ id }) => id)).toEqual([
+    "runtime-setup",
+    "town-master",
+  ]);
+  const world = {} as FeatureSlotProps["town"]["world"];
+  const aggregate = {} as FeatureSlotProps["town"]["aggregate"];
+  const [element] = FeatureHosts({ slot: "town", world, aggregate });
+  expect(element!.type).toBe(featuresIn("town")[0]!.Host);
+  expect(element!.props.world).toBe(world);
+  expect(element!.props.aggregate).toBe(aggregate);
+  const source = readFileSync(
+    join(import.meta.dir, "../world/TownView.tsx"),
+    "utf8",
+  );
+  expect(source).toMatch(/<FeatureHosts slot="town"[^>]+\/>\s*<TownCanvas/);
+  expect(source).not.toContain("TownMasterFigure");
+  expect(source).not.toContain("TownHerdrSetupOffer");
+});

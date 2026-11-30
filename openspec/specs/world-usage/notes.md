@@ -17,7 +17,7 @@
 - `server/src/usage/analytics.test.ts`
 - `server/src/usage/activity.test.ts`
 - `server/src/rpc/usage.test.ts`
-- `server/src/cli/usage.test.ts`
+- `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint)
 - `server/src/usage/projection.ts`
 - `server/src/usage/projection.test.ts`
 - `server/src/usage/`

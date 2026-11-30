@@ -2,10 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { SinceYouLeftLine } from "./sinceYouLeft";
-import type { UpdateInfo } from "../store/types";
-import { HELP_ENTRIES } from "../help/entries";
-import { whatsNew, type WhatsNew } from "../help/whatsNew";
+import type { SinceYouLeftLine } from "../../world/sinceYouLeft";
+import type { UpdateInfo } from "../../store/types";
+import { HELP_ENTRIES } from "../../help/entries";
+import { whatsNew, type WhatsNew } from "../../help/whatsNew";
 import {
   helloLine,
   TownMasterGreetingCard,

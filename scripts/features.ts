@@ -2,10 +2,11 @@ import { join, resolve } from "node:path";
 
 /** Static imports work in Bun, compiled binaries, Vite and browser bundles. */
 export async function features(root: string, check = false) {
-  for (const [directory, entry] of [
-    ["server/src/features", "register.ts"],
-    ["web/src/features", "mount.tsx"],
-  ]) {
+  for (const [directory, entry, output] of [
+    ["server/src/features", "register.ts", "index.gen.ts"],
+    ["server/src/features", "cli.ts", "cli.gen.ts"],
+    ["web/src/features", "mount.tsx", "index.gen.ts"],
+  ] as const) {
     const paths = [
       ...new Bun.Glob(`**/${entry}`).scanSync({
         cwd: join(root, directory),
@@ -26,7 +27,7 @@ export async function features(root: string, check = false) {
       ...lines,
     ];
     if (!lines.length) expected.push("export {};");
-    const file = Bun.file(join(root, directory, "index.gen.ts"));
+    const file = Bun.file(join(root, directory, output));
     if (check) {
       const actual = (await file.exists())
         ? (await file.text()).split(/\r?\n/).filter(Boolean)
@@ -36,7 +37,7 @@ export async function features(root: string, check = false) {
         expected.some((line) => !actual.includes(line))
       )
         throw new Error(
-          `${directory}/index.gen.ts is stale; run bun run features:generate`,
+          `${directory}/${output} is stale; run bun run features:generate`,
         );
     } else await Bun.write(file, expected.join("\n") + "\n");
   }

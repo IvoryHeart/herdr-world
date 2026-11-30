@@ -23,7 +23,7 @@
 - `shared/memory.ts`
 - `server/src/memory/service.ts`
 - `server/src/memory/worker.py`
-- `server/src/cli/memory.ts`
+- `server/src/features/memory/cli.ts`, `server/src/features/memory/cli-args.ts`, `server/src/features/memory/cli-handler.ts` (CLI parsing, help, demo and admitted endpoint dispatch)
 - `web/src/world/memory/MemoryLibrary.tsx`
 - `web/src/world/memory/LibraryArtefacts.tsx`, `artefactShelfClient.ts`, `artefactShelfModel.ts`, `artefactFixture.ts` (the "Made by agents" wing; see world-artefacts notes)
 - `web/src/features/memory/mount.tsx`
@@ -32,7 +32,7 @@
 
 - `server/src/memory/service.test.ts`
 - `server/src/memory/routing.test.ts`
-- `server/src/cli/memory.test.ts`
+- `server/src/features/memory/cli.test.ts`
 - `web/src/world/memory/MemoryLibraryLifecycle.browser.test.ts`
 
 **Pitfalls:**

@@ -24,7 +24,7 @@ spawn claims; a retired runtime sending; memory-only success labelled stored.
   fixture was recorded by executing the base implementation's `world-cli.ts`
   against the same synthetic topology, not by reading the new registry.
   Deliberate later additions extend that fixture independently: `usage` succeeds
-  for both CLI actors with no native effect. `cli/usage.test.ts` and
+  for both CLI actors with no native effect. `features/usage/cli.test.ts` and
   `rpc/usage.test.ts` exercise the actual analytics query/refusal boundary;
   the explicit policy table permits only the corresponding CLI/browser reads.
 - `server/src/verbs/admission.test.ts`: TypeBox inputs/results, conditional flags,
