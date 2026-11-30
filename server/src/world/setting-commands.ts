@@ -48,6 +48,13 @@ const SETTINGS: Record<
 };
 
 const ORDER_CHANGED = "The agent order changed since you looked; look again.";
+const SETTING_CHANGED = "The setting changed since; look again.";
+
+/** A setting's value as its command takes it, or null when it is none. */
+export const settingValue = (
+  key: SettingCommandInput["entity"]["key"],
+  value: unknown,
+) => SETTINGS[key](value);
 
 /** Whether two setting values are the same value. */
 const same = (a: unknown, b: unknown) =>
@@ -203,6 +210,7 @@ export function createSettingCommands(deps: {
 
   async function submit(
     input: SettingCommandInput,
+    exact = false,
   ): Promise<SettingCommandRecord> {
     await settle().catch((error) =>
       deps.log(`World setting history not settled: ${error}`),
@@ -221,12 +229,15 @@ export function createSettingCommands(deps: {
       at,
     };
     // An order is written whole, so one based on an order that has changed
-    // since would undo the other change: World refuses it unrecorded.
-    if (
-      input.entity.key === AGENT_ORDER_SETTING_KEY &&
-      !same(before, input.expected)
-    )
-      return { ...accepted, state: "failed", detail: ORDER_CHANGED };
+    // since would undo the other change: World refuses it unrecorded, as it
+    // refuses an undo of a setting changed since (world-one-object 13.1).
+    const order = input.entity.key === AGENT_ORDER_SETTING_KEY;
+    if ((order || exact) && !same(before, input.expected))
+      return {
+        ...accepted,
+        state: "failed",
+        detail: order ? ORDER_CHANGED : SETTING_CHANGED,
+      };
     try {
       await deps.record(accepted);
     } catch (error) {
@@ -260,7 +271,9 @@ export function createSettingCommands(deps: {
   }
 
   return {
-    submit: (input: SettingCommandInput) => serial(() => submit(input)),
+    /** `exact`: refused unless the setting still holds `expected`. */
+    submit: (input: SettingCommandInput, exact?: boolean) =>
+      serial(() => submit(input, exact)),
     /** Settle records a restart left `accepted`. */
     recover: () => serial(settle),
   };

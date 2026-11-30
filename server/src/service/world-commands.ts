@@ -12,7 +12,11 @@ import {
   type PublishedCommand,
   type WorldCommandInput,
 } from "../world/commands";
-import type { LedgerChange, LedgerStore } from "../world/world-ledger";
+import type {
+  CliActor,
+  LedgerChange,
+  LedgerStore,
+} from "../world/world-ledger";
 import type { AgentsPort } from "../storage/agent-store";
 import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
 import { askSessionFingerprint } from "../world/world-cli-actor";
@@ -29,6 +33,8 @@ import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
   settingCommandSummary,
+  settingValue,
+  type SettingCommandInput,
   type SettingCommandRecord,
 } from "../world/setting-commands";
 import {
@@ -201,6 +207,7 @@ export function composeWorldPublication(
       ? { attribute: (connections) => deps.agents!.publish(connections) }
       : {}),
   });
+  const settingActors = new Map<string, CliActor>();
   const settingCommands = createSettingCommands({
     now: deps.now,
     async read(key) {
@@ -217,7 +224,8 @@ export function composeWorldPublication(
       return { before: result.before, value: result.value };
     },
     publish: publishWorld,
-    record: (record) => recordSettingCommand(deps.ledger(), record),
+    record: (record) =>
+      recordSettingCommand(deps.ledger(), record, settingActors.get(record.id)),
     unsettled: () =>
       deps
         .ledger()
@@ -230,6 +238,33 @@ export function composeWorldPublication(
         ),
     log: deps.log,
   });
+  /**
+   * Undo a stored setting change for a CLI caller (world-one-object 13.1):
+   * the value before it, recorded under the caller, refused unrecorded
+   * unless the setting still holds the value the change set.
+   */
+  async function undoSetting(done: SettingCommandRecord, actor: CliActor) {
+    const value = settingValue(done.entity.key, done.before);
+    if (done.state !== "stored" || !value)
+      throw new WorldCommandRefused("There is no earlier value to go back to.");
+    const id = `cli-${randomUUID()}`;
+    settingActors.set(id, actor);
+    try {
+      const record = await settingCommands.submit(
+        {
+          id,
+          entity: done.entity,
+          field: "value",
+          expected: done.observed ?? null,
+          value,
+        } as SettingCommandInput,
+        true,
+      );
+      return { record, change: recordOf(deps.ledger().get().changes, id) };
+    } finally {
+      settingActors.delete(id);
+    }
+  }
   // Setting commands a restart left between their write and their record.
   void settingCommands
     .recover()
@@ -264,6 +299,7 @@ export function composeWorldPublication(
     /** A CLI caller's colour, status or look, through World's commands. */
     appearance,
     settingCommands,
+    undoSetting,
     runtimeRenamed,
     tabPinned,
   };
@@ -306,6 +342,7 @@ async function recordRuntimeRename(
 async function recordSettingCommand(
   ledger: LedgerStore,
   record: SettingCommandRecord,
+  actor?: CliActor,
 ) {
   const existing = recordOf(ledger.get().changes, record.id);
   const id = existing?.id ?? (await ledger.nextId("c"));
@@ -313,7 +350,7 @@ async function recordSettingCommand(
     const change: LedgerChange = {
       id,
       at: existing?.at ?? record.at,
-      actor: { label: "World", verified: false },
+      actor: existing?.actor ?? actor ?? { label: "World", verified: false },
       command: "setting change",
       summary: settingCommandSummary(record),
       undo: null,

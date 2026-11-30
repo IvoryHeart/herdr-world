@@ -31,12 +31,13 @@ import type { GroupWorkSources } from "../../../shared/groupViews";
 export { CliError, type CliErrorCode } from "./world-cli-errors";
 import { randomUUID } from "node:crypto";
 import type {
-  AppearanceField,
   PublishedCommand,
   WorldCommandEntity,
+  WorldCommandField,
+  WorldCommandInput,
 } from "./commands";
+import type { SettingCommandRecord } from "./setting-commands";
 import {
-  isAppearanceCommand,
   orderThroughWorld,
   throughWorld,
   undoThroughWorld,
@@ -132,18 +133,31 @@ export type WorldCliDeps = {
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
   publishBoard(revision: number): void;
   /**
-   * A colour, status, look or desk order through World's commands, recorded
-   * under the caller (service/world-command-history.ts); absent: unavailable.
+   * A colour, status, look or desk order, or an undo's inverse, through
+   * World's commands, recorded under the caller
+   * (service/world-command-history.ts); absent: unavailable.
    */
   appearance?(
     request: {
       entity: WorldCommandEntity;
-      field: AppearanceField | "order";
+      field: WorldCommandField;
       value: string;
       expected?: string;
+      options?: WorldCommandInput["options"];
     },
     actor: CliActor,
   ): Promise<{ command: PublishedCommand; change: LedgerChange | undefined }>;
+  /**
+   * Undo a stored setting change through World's setting commands, refused
+   * when the setting changed since (world-one-object 13.1).
+   */
+  undoSetting?(
+    record: SettingCommandRecord,
+    actor: CliActor,
+  ): Promise<{
+    record: SettingCommandRecord;
+    change: LedgerChange | undefined;
+  }>;
   /** Tell World's pages; `asks` when a question was asked or answered. */
   publishLedger(revision: number, asks?: boolean): void;
   now?: () => number;
@@ -679,9 +693,9 @@ export function createWorldCli(deps: WorldCliDeps) {
           if (!change) notFound(`no change ${id}`);
           if (change!.undone_by)
             refused(`${id} was already undone by ${change!.undone_by}`);
+          // A World command is undone by its inverse, through World.
           const world = change!.world_command;
-          if (world && isAppearanceCommand(world))
-            return undoThroughWorld(deps, id, world, actor);
+          if (world) return undoThroughWorld(deps, id, world, actor);
           if (!change!.undo)
             refused(
               `${id} changed Herdr, which World cannot take back; make the opposite change instead`,
@@ -754,9 +768,9 @@ export function createWorldCli(deps: WorldCliDeps) {
         if (!next) notFound(`tab ${tabId} changed; try again`);
         const expected = encodeOrder(order);
         const value = encodeOrder(next!);
+        recheck();
         if (value === expected)
           return record(actor, command, `left ${tabId} in place`, null);
-        recheck();
         return orderThroughWorld(
           deps,
           {

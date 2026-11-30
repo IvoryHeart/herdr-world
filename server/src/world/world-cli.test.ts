@@ -172,7 +172,18 @@ function setup(
             : null;
         }),
     );
-  return { board, ledger, published, run, searched };
+  /** World reads "studio" again: its commands settle with what it shows. */
+  const observe = async () => {
+    const read = world.topology("studio", 2)!;
+    world.commands.admittedRead({
+      connectionId: "studio",
+      generation: 2,
+      epoch: 0,
+      ...read,
+    });
+    await world.recorded();
+  };
+  return { board, ledger, published, run, searched, observe };
 }
 
 /**
@@ -187,11 +198,14 @@ function worldCommands(
   /** The "studio" host the order runs on (default: the plain fake). */
   studio: CliHost = host(),
 ) {
+  // World's newest read: the tabs in the order Herdr lists them.
   const topology = (id: string, generation: number) =>
     id === "studio" && generation === 2
       ? {
           rooms: [{ workspace_id: "w1", label: "room" }],
-          tabs: TABS,
+          tabs: tabOrder.map(
+            (tab_id) => TABS.find((tab) => tab.tab_id === tab_id)!,
+          ),
           panes: PANES,
         }
       : null;
@@ -238,11 +252,18 @@ function worldCommands(
       command.field === "order" ? order.send(command) : colours.send(command),
     acknowledged: () => 0,
     publish: () => {},
-    record: history.record,
+    record: (command) => {
+      const written = history.record(command);
+      records.push(written);
+      return written;
+    },
     after: () => () => {},
   });
+  /** Settles when every history record asked for so far is written. */
+  const recorded = () => Promise.all(records);
+  const records: Promise<void>[] = [];
   history.bind(commands);
-  return { appearance: history.change };
+  return { appearance: history.change, commands, topology, recorded };
 }
 
 beforeEach(() => {
@@ -557,8 +578,8 @@ describe("Board and colour changes", () => {
 });
 
 describe("Herdr changes", () => {
-  test("a desk move needs --herdr, goes through World's order command and cannot be undone", async () => {
-    const { ledger, run } = setup();
+  test("a desk move needs --herdr, goes through World's order command and is undone through it once World saw it", async () => {
+    const { ledger, run, observe } = setup();
     expect(
       await run("town desk move", { target: "tab:w1:t2", onto: "tab:w1:t1" }),
     ).toMatchObject({ ok: false, code: "refused" });
@@ -599,10 +620,53 @@ describe("Herdr changes", () => {
       },
     });
     expect(change.undo).toBeNull();
+    // Not seen yet: nothing to take back.
     expect(await run("undo", { id: change.id })).toMatchObject({
       ok: false,
       code: "refused",
     });
+    // World reads the order Herdr now lists; the move settles.
+    tabOrder = ["w1:t2", "w1:t1"];
+    await observe();
+    expect(ledger.change(change.id)?.world_command?.state).toBe("observed");
+    calls = [];
+    const undone = await run("undo", { id: change.id });
+    expect(undone).toMatchObject({ ok: true });
+    // The inverse order, checked against Herdr's and moved on its host.
+    expect(
+      calls
+        .filter((call) => call.method.startsWith("tab."))
+        .map(({ method, params }) => [method, params]),
+    ).toEqual([
+      ["tab.list", {}],
+      ["tab.move", { tab_id: "w1:t1", insert_index: 0 }],
+    ]);
+    const undo = ledger.get().changes.at(-1)!;
+    expect(undo).toMatchObject({
+      actor: { pane_id: "w1:p1" },
+      world_command: {
+        field: "order",
+        expected: JSON.stringify(["w1:t2", "w1:t1"]),
+        value: JSON.stringify(["w1:t1", "w1:t2"]),
+      },
+    });
+    expect(ledger.change(change.id)?.undone_by).toBe(undo.id);
+    tabOrder = ["w1:t1", "w1:t2"];
+    await observe();
+    calls = [];
+    // Undone once only.
+    expect(await run("undo", { id: change.id })).toMatchObject({
+      ok: false,
+      code: "refused",
+    });
+    // The order changed by hand since the undo: undoing it is refused.
+    tabOrder = ["w1:t2", "w1:t1"];
+    await observe();
+    expect(await run("undo", { id: undo.id })).toMatchObject({
+      ok: false,
+      code: "refused",
+    });
+    expect(calls.some((call) => call.method === "tab.move")).toBe(false);
   });
 
   test("spawned-by stamps the verified caller's pane", async () => {

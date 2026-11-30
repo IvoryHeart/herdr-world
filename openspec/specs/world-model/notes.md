@@ -97,7 +97,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   text and an agent's look as `world.command` fields, committed to World's store);
   `server/src/service/world-command-history.ts` (each command's history entry, under
   the CLI caller when the CLI asked: `herdr-world colour` and its undo,
-  `server/src/world/world-cli-appearance.ts`)
+  `server/src/world/world-cli-appearance.ts`, where `herdr-world undo` takes back
+  any World command as a new command expecting the value it left, and a setting
+  change through `undoSetting` in `world-commands.ts`; refused when the fact changed
+  since, the host reconnected or World has not yet seen it take effect)
 - `server/src/service/world-moves.ts` (a desk's room and an agent pane's desk as
   the `placement` field: the move runs on the entity's own lease through the
   per-host queue, `server/src/world/desk-move.ts` and `town-move.ts`; the first
@@ -117,7 +120,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/rpc.ts` (verb tiers; runtime-tier writes are the ones to retire)
 - `server/src/verbs/evidence.ts` (command evidence stages)
-- `server/src/world/world-ledger.ts` (history entries)
+- `server/src/world/world-ledger.ts` (history entries; `changes` is never trimmed)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
   `server/src/world/world-cli-ls.ts` (`ls` with the published groups, each
   desk's and pane's published `name`, `pinned` on each pinned room and tab, and
@@ -157,7 +160,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,
-  needs you, pins, colours, one agent, relations and interest, groups)
+  needs you, pins, colours, one agent, relations and interest, groups, moves,
+  order, agent order with undo, profiles, reads never write)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

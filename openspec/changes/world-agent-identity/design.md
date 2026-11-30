@@ -184,9 +184,9 @@ machine issues its own, so an ID never names an agent across Worlds.
   and new agents. No view, adapter or migration writes around them.
 - **History.** Only commands are history entries in `ledger_changes`. Observed
   updates (a label, a new conversation, a new agent the resolver admits) record
-  nothing; the observation they come from is the evidence. Until World-as-one step
-  13 replaces it, `ledger_changes` is still trimmed at 2,000 entries, so an agent
-  command's history entry is not yet kept forever; the record itself is.
+  nothing; the observation they come from is the evidence. Since World-as-one step
+  13.1, `ledger_changes` is never trimmed: an agent command's history entry is kept
+  like the record itself, until the user chooses cleanup.
 - **`name` is World-owned, with a runtime mirror.** World stores a name only when a
   rename command sets it (World-as-one step 5.2); the command writes the record,
   then the runtime's tab or pane name. Until a name is stored, the agent's name is

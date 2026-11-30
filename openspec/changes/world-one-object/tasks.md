@@ -261,10 +261,24 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 13. History and undo
 
-- [ ] 13.1 A History panel and `herdr-world history` read the same entries; undo for
-  World-owned facts and reversible runtime facts (name, order, placement), refused when
-  the fact changed since. Replace the `ledger_changes` trim with the user-controlled
-  history rule of `world-single-model`.
+- [x] 13.1 `herdr-world history` reads World's history entries; undo for World-owned
+  facts and reversible runtime facts (name, order, placement), refused when the fact
+  changed since. Replace the `ledger_changes` trim: history is kept.
+  Delivered: `herdr-world undo <id>` takes back any World command or setting change
+  through World itself (`server/src/world/world-cli-appearance.ts`): the inverse is a
+  new `world.command` that expects the value the command left, on the entity's own
+  connection and generation (a placement follows the moved desk's new tab and pane
+  IDs), so a fact changed since, a host reconnect or a command World has not yet seen
+  take effect is refused and nothing is written. A setting change is undone by a
+  setting command that must still find the value it set (`undoSetting` in
+  `server/src/service/world-commands.ts`); a change with no earlier value is refused.
+  The undo is recorded under the CLI caller and marks the original `undone_by`; a
+  second undo is refused. `ledger_changes` is never trimmed
+  (`server/src/storage/world-storage.ts`, `server/src/world/world-ledger.ts`; the
+  catalog lists no limit). Cross-view facts 4, 13 and 14 undo through the CLI.
+- [ ] 13.2 A History panel reads the same entries as `herdr-world history`, with undo;
+  the user chooses when old history is cleared (the user-controlled rule of
+  `world-single-model`). No web code reads the ledger yet, so the panel is new UI.
 
 ## 14. Close the boundary
 

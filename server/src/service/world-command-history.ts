@@ -12,6 +12,8 @@ import {
   type AppearanceField,
   type PublishedCommand,
   type WorldCommandEntity,
+  type WorldCommandField,
+  type WorldCommandInput,
   type WorldCommands,
 } from "../world/commands";
 import type {
@@ -21,6 +23,7 @@ import type {
 } from "../world/world-ledger";
 
 const WORLD: CliActor = { label: "World", verified: false };
+const OWN_FIELDS = new Set<string>(["colour", "status_text", "look"]);
 
 export const recordOf = (changes: readonly LedgerChange[], commandId: string) =>
   changes.findLast((change) => change.world_command?.id === commandId);
@@ -182,17 +185,19 @@ async function recordCommand(
 
 /**
  * A colour, status or look a caller asks World for (`herdr-world colour`),
- * or an order (`town desk move`, world-one-object 9.2).
+ * an order (`town desk move`, world-one-object 9.2), or the inverse of a
+ * change the caller undoes (`herdr-world undo`, 13.1).
  */
 export type AppearanceRequest = {
   entity: WorldCommandEntity;
-  field: AppearanceField | "order";
+  field: WorldCommandField;
   value: string;
   /**
-   * The value it replaces; absent: World's own value now (an order always
-   * names the one the caller saw).
+   * The value it replaces; absent: World's own value now (only a colour,
+   * status or look may leave it out).
    */
   expected?: string;
+  options?: WorldCommandInput["options"];
 };
 
 /**
@@ -228,9 +233,9 @@ export function createCommandHistory(deps: {
     const noun = request.entity.kind;
     let expected = request.expected;
     if (expected === undefined) {
-      if (request.field === "order")
-        throw new WorldCommandRefused("Name the order you saw.");
-      const own = deps.own(request.entity, request.field);
+      if (!OWN_FIELDS.has(request.field))
+        throw new WorldCommandRefused(`Name the ${request.field} you saw.`);
+      const own = deps.own(request.entity, request.field as AppearanceField);
       if (own instanceof WorldCommandRefused) throw own;
       if (own === undefined)
         throw new WorldCommandRefused(`That ${noun} no longer exists.`);
@@ -245,6 +250,7 @@ export function createCommandHistory(deps: {
         field: request.field,
         expected,
         value: request.value,
+        ...(request.options ? { options: request.options } : {}),
       });
       // The outcome's record is queued before submit answers.
       await records;

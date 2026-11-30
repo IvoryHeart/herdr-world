@@ -63,7 +63,7 @@ export type PlacedEntity = Extract<
  * desk's or agent pane's `placement` (task 9.1), or a host's room order or
  * a room's tab order (`order`, task 9.2: whole orders, shared/worldOrder.ts).
  */
-type WorldCommandField =
+export type WorldCommandField =
   | "name"
   | "pinned"
   | AppearanceField

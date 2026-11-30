@@ -584,6 +584,7 @@ function service(
     ledger,
     // Colour goes through World's commands (world-command-history.ts).
     appearance: world.appearance,
+    undoSetting: world.undoSetting,
     // Each answering Herdr connection; no caller is looked up here.
     hosts: () =>
       catalogue.flatMap(({ id }) => {
@@ -1320,7 +1321,8 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
 // Fact 4. renames (world-one-object task 5.2, world-agent-identity 8.2):
 // one rename command names the agent and its desk in every view and the
 // CLI, and reaches the runtime; a rename made in the runtime comes back the
-// same way. Reading writes nothing.
+// same way. Reading writes nothing. `herdr-world undo` of a rename the
+// runtime changed since is refused (task 13.1).
 test("renames: one command renames an agent everywhere, a Herdr rename comes back, and reading writes nothing", async () => {
   const store = agentStore(join(root, "world.sqlite"));
   const fixture: Fixture = {
@@ -1397,6 +1399,12 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
     "Renamed agent “scout” to “Reviewer”",
     "Renamed agent “Reviewer” to “Planner” in Herdr",
   ]);
+  // Undo (world-one-object 13.1) is refused: the name changed since.
+  const first = (history[0] as unknown as { id: string }).id;
+  const undo = JSON.parse(await world.cli(["undo", first, "--json"]));
+  expect(undo).toMatchObject({ ok: false });
+  await agree(desks(["Planner", ["Planner", "logs"]]));
+  expect(world.writes).toEqual(["tui tab.rename Reviewer"]);
   store.close();
 });
 
@@ -1502,7 +1510,8 @@ test("moves: one World command moves a desk; every view and the CLI show it in i
 // Fact 13. order (world-one-object task 9.2): one order command reorders a
 // host's rooms on its own connection and generation; the published snapshot,
 // Town, Spaces and the CLI show the new order, a stale order is refused and
-// World's history records the change.
+// World's history records the change. `herdr-world undo` puts the rooms back
+// through World once, in every view (task 13.1).
 test("order: one World command reorders a host's rooms; every view and the CLI show the new order", async () => {
   const fixture: Fixture = {
     ...twoMachines,
@@ -1578,15 +1587,46 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
     observed: JSON.stringify(["w3", "w1", "w2"]),
   });
   const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    id: string;
     summary: string;
+    undone_by?: string;
   }[];
   expect(history.map((change) => change.summary)).toHaveLength(1);
+
+  // Undo (world-one-object 13.1): the inverse order, through World, on the
+  // same connection; every view and the CLI show the order it replaced.
+  const undo = JSON.parse(
+    await world.cli(["undo", history[0]!.id, "--json"]),
+  ) as { ok: boolean; result: { id: string } };
+  expect(undo.ok).toBe(true);
+  expect(world.writes).toEqual([
+    "tui workspace.move w3 0",
+    "tui workspace.move w1 0",
+    "tui workspace.move w2 1",
+  ]);
+  world.snapshots.invalidate("tui");
+  for (const [view, order] of Object.entries(await orders()))
+    expect([view, order]).toEqual([view, ["w1", "w2", "w3"]]);
+  const after = JSON.parse(await world.cli(["history", "--json"])).result as {
+    id: string;
+    summary: string;
+    undone_by?: string;
+  }[];
+  expect(after).toHaveLength(2);
+  expect(after[0]!.undone_by).toBe(undo.result.id);
+  // Undone once only: a second undo is refused and moves nothing.
+  expect(
+    JSON.parse(await world.cli(["undo", history[0]!.id, "--json"])).ok,
+  ).toBe(false);
+  expect(world.writes).toHaveLength(3);
 });
 
 // Fact 14. agent order (world-one-object task 9.2): Spaces' manual agent
 // order is World's own setting; one setting command changes it, every
 // browser's Spaces and `herdr-world ls --json` show it, and an order based
 // on one that has changed since is refused and recorded nowhere.
+// `herdr-world undo` restores the order before it through a setting command;
+// a change with no earlier value is refused (task 13.1).
 test("agent order: one World command reorders Spaces' agents; every browser and the CLI show it", async () => {
   const fixture: Fixture = {
     ...twoMachines,
@@ -1657,6 +1697,37 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   expect(history.map((change) => change.summary)).toEqual([
     `Agent order (${ids.length} agents)`,
   ]);
+
+  // Undo (world-one-object 13.1): a second order is undone through World's
+  // setting command, back to the order it replaced, in every browser.
+  const rotated = [...reversed.slice(1), reversed[0]!];
+  await world.world.settingCommands.submit({
+    id: "ord-3",
+    entity: { kind: "setting", key: "agentOrder" },
+    field: "value",
+    expected: reversed.map((id) => `tui/${id}`),
+    value: rotated.map((id) => `tui/${id}`),
+  });
+  await first.refresh();
+  expect(spaces(first)).toEqual(rotated);
+  const changes = JSON.parse(await world.cli(["history", "--json"])).result as {
+    id: string;
+  }[];
+  const undo = JSON.parse(
+    await world.cli(["undo", changes[1]!.id, "--json"]),
+  ) as { ok: boolean; result: { id: string; actor: { label: string } } };
+  expect(undo.ok).toBe(true);
+  expect(undo.result.actor.label).not.toBe("World");
+  await Promise.all([first.refresh(), second.refresh()]);
+  expect(spaces(first)).toEqual(reversed);
+  expect(spaces(second)).toEqual(reversed);
+  expect(await listed()).toEqual(reversed);
+  // The first order replaced none: there is nothing to go back to.
+  expect(
+    JSON.parse(await world.cli(["undo", changes[0]!.id, "--json"])),
+  ).toMatchObject({ ok: false });
+  await first.refresh();
+  expect(spaces(first)).toEqual(reversed);
   // Topology itself was never written: the order is World's own fact.
   expect(world.writes).toEqual([]);
 });
