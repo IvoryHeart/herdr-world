@@ -1,221 +1,51 @@
 import { clock as fixtureTime } from "./world/testing/installTestClock";
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
-import { bridge, type ConnectionClient } from "./api";
-import { __storeTesting, store } from "./store";
-import WorldInspector from "./world/WorldInspectorConversation";
-import type { WorldInspectorConversation } from "./world/worldTerminalPresentation";
-import "./styles/tokens.css";
-import "./styles/base.css";
-import "./world/world-inspector.css";
-
+import { selectShortcutPreset } from "./shortcutPreferences";
+import { Terminal, type ILinkProvider, type ILink } from "@xterm/xterm";
+import { registerTerminalLinkProvider } from "./terminalLinkProvider";
+import {
+  mountSourceLinksFixture,
+  type SourceLinksFixtureData,
+} from "./testing/SourceLinksFixture";
 const failures: string[] = [];
+let copiedPath = "";
+Object.defineProperty(navigator, "clipboard", {
+  value: {
+    writeText: async (text: string) => {
+      copiedPath = text;
+    },
+  },
+  configurable: true,
+});
 const check = (condition: unknown, message: string) => {
   if (!condition) failures.push(message);
 };
 const advance = (ms = 100) => fixtureTime.advance(ms);
-const fingerprint = "a".repeat(64);
-const subject = {
-  connectionId: "alpha",
-  generation: 7,
-  paneId: "pane",
-  terminalId: "terminal",
-  sessionFingerprint: fingerprint,
-};
-const candidate = {
-  candidateId: "tree",
-  canonicalRoot: "/project/demo",
-  gitCommonDir: "/project/demo/.git",
-  branch: "topic",
-  source: "foreground_cwd",
-  evidence: {
-    sourceRef: "Synthetic",
-    observedAt: "2026-01-01T00:00:00Z",
-    basis: "reported",
-  },
-};
-const observation = {
+const data: SourceLinksFixtureData = await fetch("/fixture-data").then(
+  (response) => response.json(),
+);
+const {
+  target,
+  host,
+  reads,
+  candidate,
   subject,
-  revision: "r1",
-  state: "resolved",
-  candidates: [candidate],
-  selectedCandidateId: "tree",
-  observedAt: "2026-01-01T00:00:00Z",
-};
-const workspace = {
-  workspace_id: "workspace",
-  number: 1,
-  label: "Example",
-  focused: true,
-  pane_count: 1,
-  tab_count: 1,
-  agent_status: "idle",
-  cwd: "/project/demo",
-};
-const pane = {
-  pane_id: "pane",
-  terminal_id: "terminal",
-  workspace_id: "workspace",
-  tab_id: "tab",
-  focused: true,
-  agent: "claude",
-  agent_status: "idle",
-  revision: 1,
-};
-const message = {
-  id: "m1",
-  role: "assistant",
-  kind: "message",
-  text: "[Open source](/project/demo/src/main.ts:12) and [guide](https://example.test/guide). Also `/project/demo/src/main.ts:7`. [Outside](/project/other/main.ts:3).",
-  sent_at: "2026-01-01T00:00:00Z",
-};
-const reads: Record<string, unknown>[] = [];
-const client: ConnectionClient = {
-  connectionId: "alpha",
-  generation: 1,
-  serverRuntimeGeneration: 7,
-  isCurrent: () => true,
-  acceptsServerGeneration: (value) => value === 7,
-  async call(method, params = {}) {
-    if (method === "agent_worktree.get") return structuredClone(observation);
-    if (
-      method === "agent_conversation.latest" ||
-      method === "agent_conversation.get"
-    )
-      return {
-        conversation_version: 1,
-        pane_id: "pane",
-        agent: "claude",
-        agent_status: "idle",
-        session_binding: "reported",
-        session_fingerprint: fingerprint,
-        session_label: "Example",
-        status: "ok",
-        unavailable: null,
-        latest: message,
-        deliveries: [],
-        pending_prompt: null,
-      };
-    if (method === "agent_history.get")
-      return {
-        history_version: 2,
-        mode: "snapshot",
-        cursor: { epoch: "fixture", revision: 1 },
-        window_limit: 200,
-        agent: "claude",
-        pane_id: "pane",
-        workspace_id: "workspace",
-        tab_id: "tab",
-        updated_at: message.sent_at,
-        path: "",
-        entries: [message],
-      };
-    if (method === "file.list")
-      return {
-        workspace_id: "workspace",
-        root: candidate.canonicalRoot,
-        path: "",
-        entries: [],
-      };
-    if (method === "git.diff_summary")
-      return {
-        workspace_id: "workspace",
-        root: candidate.canonicalRoot,
-        entries: [],
-        counts: { staged: 0, unstaged: 0, untracked: 0 },
-      };
-    if (method === "file.read") {
-      reads.push(params);
-      await advance(300);
-      return {
-        workspace_id: "workspace",
-        root: candidate.canonicalRoot,
-        checkout_path: candidate.canonicalRoot,
-        path: params.path,
-        text: Array.from(
-          { length: 40 },
-          (_, i) => `const line${i + 1} = ${i + 1};`,
-        ).join("\n"),
-        size: 900,
-        mtime_ms: 0,
-        binary: false,
-        truncated: false,
-      };
-    }
-    return { ok: true };
-  },
-};
-bridge.connection = () => client;
-bridge.onControl = () => () => {};
-__storeTesting.replaceState({
-  ...store.get(),
-  activeConnectionId: "alpha",
-  connectionGeneration: 1,
-  serverRuntimeGeneration: 7,
-  status: "connected",
-  catalogueReady: true,
-  workspaces: [workspace],
-  panes: [pane],
-  connections: [
-    {
-      id: "alpha",
-      label: "Example",
-      source: "test",
-      is_default: true,
-      state: "ready",
-      generation: 7,
-    },
-  ],
+  observation,
+  initial,
+  changeView,
+  terminalFile,
+} = mountSourceLinksFixture(data, async (method, params) => {
+  const answer = await fetch("/rpc", {
+    method: "POST",
+    body: JSON.stringify({
+      method,
+      params,
+      connectionId: "box",
+      generation: data.generation,
+    }),
+  }).then((response) => response.json());
+  if (answer.error) throw new Error(answer.error);
+  return answer.result;
 });
-const host = document.createElement("div");
-const target = document.createElement("div");
-target.style.cssText = "height:90vh;width:96vw;position:relative";
-document.body.append(host, target);
-const initial: WorldInspectorConversation = {
-  nodeId: "node",
-  resourceIdentity: "resource",
-  connectionId: "alpha",
-  runtimeGeneration: 7,
-  workspaceId: "workspace",
-  tabId: "tab",
-  paneId: "pane",
-  terminalId: "terminal",
-  agentSessionFingerprint: fingerprint,
-  label: "Example",
-  hostLabel: "Example host",
-  spaceLabel: "Example space",
-  context: {
-    kind: "agent",
-    label: "Example",
-    stateLabel: "Idle",
-    locationLabel: "Example",
-  },
-  view: "history",
-  availableViews: ["history", "files", "changes"],
-  dock: "right",
-  size: 500,
-  expanded: false,
-};
-let changeView: (view: "history" | "files") => void = () => {};
-function Fixture() {
-  const [conversation, setConversation] = useState(initial);
-  changeView = (view) => setConversation((current) => ({ ...current, view }));
-  return (
-    <WorldInspector
-      conversation={conversation}
-      target={target}
-      floating
-      terminalActive={false}
-      onChange={(change) =>
-        setConversation((current) => ({ ...current, ...change }))
-      }
-      onClose={() => {}}
-      onResourceFocus={() => {}}
-      onTerminalPortalChange={() => {}}
-    />
-  );
-}
-createRoot(host).render(<Fixture />);
 
 async function run() {
   // Wait for React, lazy resource modules and CodeMirror in the browser fixture.
@@ -252,7 +82,11 @@ async function run() {
       (read) =>
         read.path === "src/main.ts" &&
         JSON.stringify(read.agent_worktree) ===
-          JSON.stringify({ subject, revision: "r1", candidateId: "tree" }),
+          JSON.stringify({
+            subject,
+            revision: observation.revision,
+            candidateId: candidate.candidateId,
+          }),
     ),
     "The file read must carry its originating worktree and runtime",
   );
@@ -273,7 +107,7 @@ async function run() {
   changeView("history");
   await advance();
   const inline = [...chat()!.querySelectorAll<HTMLAnchorElement>("a")].find(
-    (anchor) => anchor.textContent === "/project/demo/src/main.ts:7",
+    (anchor) => anchor.textContent === `${data.main}/src/main.ts:7`,
   );
   check(inline, "Inline source references must also be clickable");
   inline?.click();
@@ -293,27 +127,148 @@ async function run() {
   );
   changeView("history");
   await advance();
-  const before = reads.length;
-  const outside = [...chat()!.querySelectorAll<HTMLAnchorElement>("a")].find(
-    (anchor) => anchor.textContent === "Outside",
+  for (const [label, kind] of [
+    ["Worktree", "linked"],
+    ["Ignored", "ignored"],
+    ["Sibling", "sibling"],
+    ["Missing", "missing"],
+  ] as const) {
+    changeView("history");
+    await advance();
+    const link = [...chat()!.querySelectorAll<HTMLAnchorElement>("a")].find(
+      (anchor) => anchor.textContent === label,
+    );
+    check(link, `${label} link must render`);
+    link?.click();
+    await fixtureTime.until(
+      () =>
+        kind === "missing"
+          ? !!target.querySelector(".file-preview-state[role=alert]")
+          : target.querySelector(".cm-activeLine")?.textContent ===
+            `// ${kind} line 12`,
+      `${label} did not open`,
+    );
+    if (kind === "missing") {
+      check(
+        target
+          .querySelector(".file-preview-state[role=alert]")
+          ?.textContent?.includes("File not found"),
+        "Missing must say File not found",
+      );
+      check(
+        target
+          .querySelector(".file-preview-state[role=alert]")
+          ?.textContent?.includes(data.paths.missing),
+        "Missing must show full path",
+      );
+      const copy = target.querySelector<HTMLButtonElement>(
+        '[aria-label="Copy file path"]',
+      );
+      check(copy, "Missing must offer Copy");
+      copy?.click();
+      await fixtureTime.until(
+        () => copiedPath === data.paths.missing,
+        "Copy must write the missing path",
+      );
+    } else {
+      check(
+        target
+          .querySelector(".file-preview-location")
+          ?.textContent?.includes(
+            kind === "linked"
+              ? "topic"
+              : kind === "sibling"
+                ? "reference"
+                : "demo",
+          ),
+        `${label} must label its actual repo/worktree`,
+      );
+    }
+    check(location.href === origin, `${label} must not navigate the browser`);
+  }
+  for (const [label, kind] of [
+    ["Worktree", "linked"],
+    ["Ignored", "ignored"],
+    ["Sibling", "sibling"],
+    ["Missing", "missing"],
+  ] as const) {
+    const anchor = [
+      ...host.querySelectorAll<HTMLAnchorElement>(
+        "[data-testid=ranger-links] a",
+      ),
+    ].find((value) => value.textContent === label);
+    anchor?.click();
+    await fixtureTime.until(
+      () =>
+        kind === "missing"
+          ? !!target.querySelector(".file-preview-state[role=alert]")
+          : target.querySelector(".cm-activeLine")?.textContent ===
+            `// ${kind} line 12`,
+      `Ranger ${label} did not open`,
+    );
+    check(
+      reads[reads.length - 1]?.path ===
+        (kind === "linked" || kind === "ignored"
+          ? data.paths[kind].slice(data.main.length + 1)
+          : data.paths[kind]),
+      `Ranger ${label} must keep the referenced host path`,
+    );
+  }
+  // Real xterm detection and both desktop and phone activation carry the line
+  // into the same qualified handoff used by the production terminal menu.
+  selectShortcutPreset("linux");
+  const terminal = new Terminal({ cols: 180, rows: 10 });
+  const terminalHost = document.createElement("div");
+  document.body.append(terminalHost);
+  terminal.open(terminalHost);
+  let provider: ILinkProvider | undefined;
+  const originalRegister = terminal.registerLinkProvider.bind(terminal);
+  terminal.registerLinkProvider = (value) => {
+    provider = value;
+    return originalRegister(value);
+  };
+  const links = registerTerminalLinkProvider(terminal, (path, _event, line) =>
+    terminalFile(path, line),
   );
-  outside?.click();
-  await advance();
+  for (const [kind, path] of Object.entries(data.paths)) {
+    terminal.reset();
+    let written = false;
+    terminal.write(`${path}:9:2`, () => {
+      written = true;
+    });
+    await fixtureTime.until(() => written, "Terminal write did not complete");
+    const resolved = await new Promise<ILink[] | undefined>((resolve) =>
+      provider!.provideLinks(1, resolve),
+    );
+    check(resolved?.length, `Terminal ${kind} must be clickable`);
+    if (innerWidth < 600) {
+      const touch = await links.resolveTouch(0, 2, () => true);
+      check(
+        touch?.kind === "file",
+        `Phone terminal ${kind} must expose a file action`,
+      );
+      if (touch?.kind === "file") terminalFile(touch.value, touch.line);
+    } else
+      resolved?.[0]?.activate(new MouseEvent("click", { ctrlKey: true }), path);
+    await fixtureTime.until(
+      () =>
+        kind === "missing"
+          ? !!target.querySelector(".file-preview-state[role=alert]")
+          : target.querySelector(".cm-activeLine")?.textContent ===
+            `// ${kind} line 9`,
+      `Terminal ${kind} did not open at line 9`,
+    );
+    check(
+      location.href === origin,
+      `Terminal ${kind} must preserve browser location`,
+    );
+  }
+  links.dispose();
+  terminal.dispose();
+  terminalHost.remove();
   check(
-    chat()
-      ?.querySelector("[role=alert]")
-      ?.textContent?.includes("outside the selected worktree"),
-    "An unresolved local link must show an explicit notice",
-  );
-  check(
-    reads.length === before && location.href === origin,
-    "An outside-worktree link must neither read nor navigate",
-  );
-  chat()?.querySelector<HTMLButtonElement>("[role=alert] button")?.click();
-  await advance();
-  check(
-    document.querySelector(".agent-worktree-picker"),
-    "The notice must open the shared worktree chooser",
+    initial.connectionId === "box",
+    "Every surface must use the originating core host",
   );
   await fetch("/result", {
     method: "POST",

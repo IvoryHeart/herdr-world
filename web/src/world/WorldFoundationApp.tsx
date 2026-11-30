@@ -41,7 +41,7 @@ import { installRuntimeGroupingControl } from "./worldCommands";
 import { worldHosts } from "../worldHosts";
 import { WorldNavigator } from "./WorldNavigator";
 import { useSpacesTabWindowArrangement } from "./useSpacesTabWindowArrangement";
-import { WorldTopbarStatus } from "./WorldStatus";
+import { WorldTopbarStatus } from "../features/setup/WorldStatus";
 import {
   retainWorldInspectorConversations,
   worldInspectorWindowId,

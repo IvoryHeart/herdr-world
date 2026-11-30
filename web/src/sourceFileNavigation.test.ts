@@ -461,10 +461,21 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     )!;
     expect(web.getAttribute("href")).toBe("https://example.test/guide");
     expect(web.getAttribute("target")).toBe("_blank");
-    const before = calls.length;
     await click("outside");
+    expect(selection).toMatchObject({
+      entry: { path: "/project/other/main.ts" },
+      line: 8,
+      loading: false,
+    });
+    expect(calls[calls.length - 1]).toMatchObject({
+      method: "file.read",
+      path: "/project/other/main.ts",
+      agent_worktree: target,
+    });
+    const before = calls.length;
+    await act(async () => navigate?.("../escape.ts:3"));
     expect(node.querySelector("[role=alert]")?.textContent).toContain(
-      "outside the selected worktree",
+      "relative root",
     );
     expect(calls.length).toBe(before);
     await act(async () =>
@@ -568,6 +579,63 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const afterReplacement = calls.length;
     await act(async () => retired?.("/project/demo/src/main.ts:12"));
     expect(calls.length).toBe(afterReplacement);
+    const { RangerAnswer } = await import("./components/RangerSourceFiles");
+    const rangerOpens: unknown[] = [];
+    const source = {
+      id: "first",
+      title: "First source",
+      kind: "history" as const,
+      connection_id: "alpha",
+      runtime_generation: 7,
+      workspace_id: "workspace",
+      read_at: "2026-01-01T00:00:00Z",
+    };
+    const renderRanger = async (
+      sources: import("../../shared/assistant").AssistantSource[],
+    ) =>
+      act(async () =>
+        root.render(
+          h(RangerAnswer, {
+            message: {
+              text: "[source](/project/reference/main.ts:12)",
+              sources,
+            },
+            onOpen: (origin, file) => rangerOpens.push({ origin, file }),
+          }),
+        ),
+      );
+    await renderRanger([source]);
+    await click("source");
+    expect(rangerOpens).toEqual([
+      {
+        origin: source,
+        file: { path: "/project/reference/main.ts", line: 12 },
+      },
+    ]);
+    await renderRanger([]);
+    await click("source");
+    expect(node.textContent).toContain("did not attach a file source");
+    expect(rangerOpens.length).toBe(1);
+    const other = {
+      ...source,
+      id: "second",
+      title: "Second source",
+      connection_id: "beta",
+      runtime_generation: 9,
+    };
+    await renderRanger([source, other]);
+    await click("source");
+    expect(node.textContent).toContain("Choose the source");
+    expect(rangerOpens.length).toBe(1);
+    await act(async () =>
+      [...node.querySelectorAll("button")]
+        .find((button) => button.textContent?.includes("Second source"))!
+        .click(),
+    );
+    expect(rangerOpens[1]).toEqual({
+      origin: other,
+      file: { path: "/project/reference/main.ts", line: 12 },
+    });
     mock.module("./components/AgentChat", () => ({
       AgentChat: () =>
         h(
@@ -602,9 +670,10 @@ test("Chat source links navigate through the admitted Inspector binding", async 
             workspaceId: "workspace",
             previewRequestRef,
             onOpen() {
-              throw new Error(
-                "Spaces must not open source Files without a worktree",
-              );
+              opens++;
+            },
+            onSelection(value) {
+              selection = value;
             },
             onChoose() {
               throw new Error("Spaces has no agent-worktree chooser");
@@ -613,12 +682,16 @@ test("Chat source links navigate through the admitted Inspector binding", async 
         }),
       ),
     );
-    expect(navigate).toBeNull();
-    expect(node.querySelector("a")?.getAttribute("href")).toBe(
-      "/project/demo/src/main.ts:12",
-    );
-    expect(node.querySelector("[data-source-file]")).toBeNull();
+    expect(navigate).not.toBeNull();
+    expect(node.querySelector("[data-source-file]")).not.toBeNull();
     expect(node.querySelector("[role=alert]")).toBeNull();
+    pending = null;
+    await click("source");
+    expect(selection).toMatchObject({
+      entry: { path: "/project/demo/src/main.ts" },
+      line: 12,
+      loading: false,
+    });
     mock.module("./components/AgentIcon", () => ({ AgentIcon: () => null }));
     mock.module("./components/FileExplorerDialog", () => ({
       FileExplorerPanel: () => null,
@@ -699,12 +772,15 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       ),
     );
     expect(
-      node.querySelector(".inspector-history-resource a")?.getAttribute("href"),
-    ).toBe("/project/demo/src/main.ts:12");
-    expect(
       node.querySelector(".inspector-history-resource [data-source-file]"),
-    ).toBeNull();
-    expect(navigate).toBeNull();
+    ).not.toBeNull();
+    expect(navigate).not.toBeNull();
+    const staleCalls = calls.length;
+    await click("source");
+    expect(calls.length).toBe(staleCalls);
+    expect(node.querySelector("[role=alert]")?.textContent).toContain(
+      "host or worktree changed",
+    );
     expect(node.querySelector(".agent-worktree-picker")).toBeNull();
   } finally {
     await act(async () => root.unmount());

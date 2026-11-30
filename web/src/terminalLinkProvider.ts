@@ -153,7 +153,7 @@ function overlaps(a: TextRange, b: TextRange) {
 
 export type TerminalTouchLink = (
   | { kind: "url"; value: string }
-  | { kind: "file"; value: string }
+  | { kind: "file"; value: string; line?: number }
 ) & {
   /**
    * For a link found in the row's text: whether that text is still displayed.
@@ -172,7 +172,7 @@ export type TerminalResolvedLink = {
 
 export function registerTerminalLinkProvider(
   term: Terminal,
-  onPreviewPath?: (path: string, event: MouseEvent) => void,
+  onPreviewPath?: (path: string, event: MouseEvent, line?: number) => void,
   resolvePaths?: (paths: string[]) => Promise<Map<string, string>>,
   inferContinuations: () => boolean = () => false,
   upstream?: {
@@ -376,12 +376,17 @@ export function registerTerminalLinkProvider(
           range: rangeFor(candidate)!,
           hover: textHover,
           text: candidate.path,
-          target: { kind: "file", value: path, displayed: isStillDisplayed },
+          target: {
+            kind: "file",
+            value: path,
+            line: candidate.line,
+            displayed: isStillDisplayed,
+          },
           activate(event) {
             event.preventDefault();
             if (isStillDisplayed() && terminalLinkModifierMatches(event)) {
               term.clearSelection?.();
-              onPreviewPath?.(path, event);
+              onPreviewPath?.(path, event, candidate.line);
             }
           },
         });

@@ -118,6 +118,7 @@ export async function browserSession(
         "--no-first-run",
         "--no-default-browser-check",
         "--mute-audio",
+        "--force-device-scale-factor=1",
         "--password-store=basic",
         "--disable-dev-shm-usage",
         "--disable-background-networking",
@@ -130,7 +131,6 @@ export async function browserSession(
         ...rendering,
         ...(options.golden
           ? [
-              "--force-device-scale-factor=1",
               "--force-color-profile=srgb",
               "--disable-lcd-text",
               "--font-render-hinting=none",
@@ -318,6 +318,7 @@ export async function browserSession(
         build?: BuildRequest;
         focusEmulation?: boolean;
         exclusive?: boolean;
+        viewport?: { width: number; height: number };
         tls?: boolean;
         proxyServer?: string;
         proxyBypassList?: string;
@@ -420,8 +421,9 @@ export async function browserSession(
           ?.slice(14)
           .split(",")
           .map(Number) ?? [800, 600];
-        // Match headless --window-size's minimum. Cases requiring an exact
-        // phone CSS viewport already pin it with Emulation before navigation.
+        // Legacy --window-size describes the outer window, including Chrome's
+        // UI. Exact CSS sizing is explicit, so existing work ceilings do not
+        // silently gain a taller viewport (and more visible Board cards).
         const { targetId } = await browser.command("Target.createTarget", {
           url: "about:blank",
           browserContextId,
@@ -431,6 +433,12 @@ export async function browserSession(
         });
         const ws = endpointForTarget(await endpoint.promise, targetId);
         const page = await connectDevtools(ws);
+        if (data.viewport)
+          await page.command("Emulation.setDeviceMetricsOverride", {
+            ...data.viewport,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
         page.on("Runtime.exceptionThrown", (event) => {
           mkdirSync(".agents/delivery", { recursive: true });
           appendFileSync(
@@ -693,6 +701,8 @@ export async function launchTestBrowser(
   _options?: unknown,
   mode: {
     focusEmulation?: boolean;
+    /** Exact CSS viewport, applied at DPR 1 before the first fixture script. */
+    viewport?: { width: number; height: number };
     /** Browser-wide tracing must not observe another case's tabs. */
     exclusive?: boolean;
     proxyServer?: string;

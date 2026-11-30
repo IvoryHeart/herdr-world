@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   parseSourceFileLink,
   sourceFileWithinWorktree,
+  sourceFileOnHost,
 } from "./sourceFileLinks";
 
 test("source links keep their line or Markdown heading, including escaped paths", () => {
@@ -86,4 +87,29 @@ test("absolute and relative links stay inside the selected worktree", () => {
       line: 2,
     }),
   ).toEqual({ path: "src/main.ts", line: 2 });
+});
+
+test("host links preserve explicit absolute worktrees and sibling repos without relative escape", () => {
+  for (const path of [
+    "/project/demo/.agents/worktrees/topic/main.ts",
+    "/project/demo/.agents/notes.ts",
+    "/project/other/main.ts",
+    "/project/other/missing.ts",
+  ]) {
+    const link = sourceFileOnHost("/project/demo", { path, line: 12 });
+    expect(link).toEqual({
+      path: path.startsWith("/project/demo/")
+        ? path.slice("/project/demo/".length)
+        : path,
+      line: 12,
+    });
+  }
+  for (const path of [
+    "../other/main.ts",
+    "/project/demo/../other/main.ts",
+    "/project/other/../secret.ts",
+    "src/../../secret.ts",
+    "~/secret.ts",
+  ])
+    expect(sourceFileOnHost("/project/demo", { path })).toBeNull();
 });

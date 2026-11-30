@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -880,14 +880,24 @@ test.each(["unit", "web"])(
   },
 );
 
-test("full-mode inventory matches exhaustive graph selection without source-import work", () => {
+describe("full-mode inventory", () => {
   const root = process.cwd();
-  // CI unit checkouts have HEAD but need not fetch any remote-tracking refs.
-  const { tracked, deleted, changed } = gitChanges(root, "HEAD");
-  const graph = buildGraph(root, tracked, deleted);
-  const coverage = readCoverageScope(root, "HEAD");
-  expect(fullValidationSelection(root)).toEqual(selectValidation(graph, []));
-  expect(repositorySelection(root, "HEAD")).toEqual(
-    selectValidation(graph, changed, coverage.owns, changed, coverage.models),
-  );
+  let graph: Graph, changed: string[];
+  let coverage: ReturnType<typeof readCoverageScope>;
+  beforeAll(() => {
+    // CI unit checkouts have HEAD but need not fetch remote-tracking refs.
+    const changes = gitChanges(root, "HEAD");
+    graph = buildGraph(root, changes.tracked, changes.deleted);
+    changed = changes.changed;
+    coverage = readCoverageScope(root, "HEAD");
+  });
+  // Share only the read-only baseline; each comparison owns its case deadline.
+  test("matches exhaustive graph selection without source-import work", () => {
+    expect(fullValidationSelection(root)).toEqual(selectValidation(graph, []));
+  });
+  test("repository selection matches exhaustive affected graph selection", () => {
+    expect(repositorySelection(root, "HEAD")).toEqual(
+      selectValidation(graph, changed, coverage.owns, changed, coverage.models),
+    );
+  });
 });
