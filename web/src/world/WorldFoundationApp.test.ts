@@ -861,7 +861,7 @@ describe("World view preference", () => {
       agent: "codex",
     });
     expect(
-      worldInspectorContext({ ...agent, agentName: "scout" } as typeof agent),
+      worldInspectorContext({ ...agent, name: "scout" } as typeof agent),
     ).toMatchObject({ label: "scout", agent: "codex" });
     expect(worldInspectorContext(world.hosts[0])).toBeNull();
   });

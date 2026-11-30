@@ -134,15 +134,13 @@ export function worldInspectorContext(
     : hostStateLabel(node.hostState);
   return {
     kind: node.kind,
-    // An agent's Herdr name (`herdr agent rename`) before its harness label,
-    // as Board and Desk name it.
-    label: (leaf?.kind === "agent" && leaf.agentName) || node.label,
+    // Its one name, as World publishes it and every view shows it.
+    label: leaf ? leaf.name : node.label,
     stateLabel: statusLabel,
     locationLabel: leaf
       ? `${leaf.spaceLabel} · ${node.hostLabel}`
       : node.hostLabel,
     ...(leaf?.kind === "agent" ? { agent: leaf.pane.agent } : {}),
-    ...(leaf?.agentName ? { agentName: leaf.agentName } : {}),
     ...(leaf?.tabLabel ? { tabName: leaf.tabLabel } : {}),
     ...(leaf ? { statusTone: leaf.status } : {}),
     ...(leaf?.taskSummary ? { taskSummary: leaf.taskSummary } : {}),

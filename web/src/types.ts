@@ -79,6 +79,8 @@ export interface Tab {
   workspace_id: string;
   number: number;
   label: string;
+  /** Its one name (a Town desk's), published by World (shared/worldNames.ts). */
+  name?: string;
   focused: boolean;
   pane_count: number;
   agent_status: string;
@@ -106,6 +108,8 @@ export interface Pane {
   display_agent?: string;
   /** The name Herdr gives this agent ("reviewer"), joined from agent.list. */
   agent_name?: string;
+  /** Its one name, published by World (shared/worldNames.ts). */
+  name?: string;
   /** Optional model metadata; absent when the runtime does not report it. */
   model?: string;
   model_name?: string;

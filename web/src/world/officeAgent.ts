@@ -11,8 +11,6 @@ import type {
   WorldLeafObject,
   WorldSpaceObject,
 } from "./worldObject";
-import type { Tab } from "../types";
-import { boundedOptionalText } from "./worldObject";
 import { stableNumber } from "./stableNumber";
 export function projectAgent(
   leaf: WorldLeafObject & { kind: "agent" },
@@ -32,7 +30,7 @@ export function projectAgent(
     observedGeneration: leaf.generation,
     roomKey,
     hostKey,
-    displayLabel: leaf.agentName ?? leaf.agentLabel ?? leaf.label,
+    displayLabel: leaf.name,
     ...(leaf.appearance ? { appearance: leaf.appearance } : {}),
     ...(leaf.agentName ? { agentName: leaf.agentName } : {}),
     ...(leaf.agentLabel ? { harness: leaf.agentLabel } : {}),
@@ -73,28 +71,6 @@ function coreSharedField(leaf: WorldLeafObject) {
     leaf.pane,
   );
   return coreShared ? { coreShared } : {};
-}
-
-export function singleNamedAgentLabelInTab(
-  children: readonly WorldLeafObject[],
-  tabId: string,
-): string | undefined {
-  const agents = children.filter(
-    (leaf): leaf is WorldLeafObject & { kind: "agent" } =>
-      leaf.kind === "agent" && leaf.tabId === tabId,
-  );
-  return agents.length === 1 ? agents[0]?.agentName : undefined;
-}
-
-export function officeDeskLabel(
-  children: readonly WorldLeafObject[],
-  tab: Pick<Tab, "tab_id" | "label" | "number">,
-): string {
-  return (
-    singleNamedAgentLabelInTab(children, tab.tab_id) ??
-    boundedOptionalText(tab.label, 100) ??
-    `Tab ${tab.number}`
-  );
 }
 
 export function target(

@@ -14,7 +14,7 @@ import {
   type UploadProgress,
 } from "../terminalImageUpload";
 import { PaneDragHandle, PaneMoveMenu } from "./PaneMoveMenu";
-import { paneAgentName } from "../agentName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import { MobileTerminalIdentity } from "./MobileControls";
 import { useSystemBack } from "../systemBack";
 import {
@@ -341,6 +341,8 @@ export function TerminalView({
     }),
     shallowEqual,
   );
+  // The agent's one name, as World publishes it (shared/worldNames.ts).
+  const worldPanes = useWorldPanes(s.activeConnectionId);
   const terminalIdentity = useMemo<TerminalConnectionIdentity>(
     () => ({
       connectionId: s.activeConnectionId,
@@ -3979,8 +3981,8 @@ export function TerminalView({
                 }}
               >
                 <span className="terminal-mobile-message-label">
-                  {paneAgentName(pane)
-                    ? `Message ${paneAgentName(pane)}…`
+                  {pane.agent && worldPaneName(worldPanes, pane)
+                    ? `Message ${worldPaneName(worldPanes, pane)}…`
                     : "Type into the terminal…"}
                 </span>
               </button>

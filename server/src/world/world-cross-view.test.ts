@@ -43,12 +43,13 @@ import {
   townBuildingOf,
 } from "../../../web/src/world/town/townBuildings";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
+import { where } from "../../../web/src/world/deskAgentLabels";
 import { buildWorldObject } from "../../../web/src/world/worldObject";
 
 // One World, every view (openspec world-one-object, task 2.2). The service
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
-// the same facts. Facts so far: 1. grouping. A host is a machine, always:
+// the same facts. Facts so far: 1. grouping, 2. agents, 3. names. A host is a machine, always:
 // every host list and count shows World's published machines; "Group
 // runtimes" changes only Town's buildings.
 //
@@ -110,6 +111,15 @@ type Fixture = {
   core: (GroupingProfile & ConnectionSummary & { runtime: "herdr-core" })[];
   rooms: Record<string, string[]>;
   harness?: HarnessSessionFixture;
+  /**
+   * Names each runtime gives: `agentList` is Herdr's `agent.list` (the name
+   * `herdr agent start --name` set), `paneAgentName` core's terminal name,
+   * `terminal` a plain terminal pane beside the agent, with its label.
+   */
+  names?: Record<
+    string,
+    { agentList?: string; paneAgentName?: string; terminal?: string }
+  >;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -182,7 +192,7 @@ function agentStore(database: string) {
 }
 
 function service(
-  { catalogue, core, rooms, harness }: Fixture = sharedSocket,
+  { catalogue, core, rooms, harness, names }: Fixture = sharedSocket,
   agents?: AgentsPort,
 ) {
   /** Connections that answer, with their runtime generation. */
@@ -262,13 +272,37 @@ function service(
                       }
                     : {}),
                   agent_status: "idle",
+                  ...(names?.[id]?.paneAgentName
+                    ? { agent_name: names[id].paneAgentName }
+                    : {}),
                 }));
+                const terminal = names?.[id]?.terminal;
+                if (terminal)
+                  panes.push({
+                    ...panes[0]!,
+                    pane_id: "w1:p2",
+                    terminal_id: `${id}-w1-shell`,
+                    agent: "",
+                    agent_status: "idle",
+                    label: terminal,
+                  } as never);
                 return {
                   panes: doubled.has(id)
                     ? [...panes, { ...panes[0]!, pane_id: "copy" }]
                     : panes,
                 };
               }
+              if (method === "agent.list" && names?.[id]?.agentList)
+                return {
+                  agents: [
+                    {
+                      pane_id: "w1:p1",
+                      terminal_id: `${id}-w1`,
+                      agent: harness?.reported ?? "claude",
+                      name: names[id].agentList,
+                    },
+                  ],
+                };
               return { agents: [] };
             },
           }),
@@ -783,7 +817,8 @@ for (const harness of harnessSessionFixtures)
     expect(Object.keys(ids).sort()).toEqual(["box", "core", "tui"]);
     for (const [id, state, name] of Object.values(ids)) {
       expect(id).toMatch(/^a-[0-9a-z]{8}$/);
-      expect([state, name]).toEqual(["live", "desk"]);
+      // No runtime gave it a name: it is called by its harness.
+      expect([state, name]).toEqual(["live", harness.reported]);
     }
     rowsAgree(admitted);
     for (const agent of admitted.agents ?? []) {
@@ -823,3 +858,147 @@ for (const harness of harnessSessionFixtures)
     rowsAgree(restarted);
     store.close();
   });
+
+// Fact 3. names (world-one-object task 5.1): World names each agent,
+// terminal and desk once; every view shows that name and none derives one.
+test("names: one snapshot shows the same agent, terminal and desk names in every view and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    names: {
+      // Herdr's agent.list name, beside a plain terminal with its label.
+      tui: { agentList: "scout", terminal: "logs" },
+      // herdr-core's terminal name.
+      core: { paneAgentName: "otter" },
+      // box gives no name: its agent is called by its harness.
+    },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  /** connection/tab → [desk name, its panes' names]. */
+  const expected = {
+    "tui/w1:t1": ["scout", ["logs", "scout"]],
+    "core/w1:t1": ["otter", ["otter"]],
+    "box/w1:t1": ["desk", ["claude"]],
+  };
+  type Names = Record<string, [string, string[]]>;
+  const sorted = (names: Names) =>
+    Object.fromEntries(
+      Object.entries(names)
+        .map(([key, [desk, panes]]) => [key, [desk, [...panes].sort()]])
+        .sort(([a], [b]) => String(a).localeCompare(String(b))),
+    );
+  const want = sorted(expected as unknown as Names);
+
+  // The published reply: every tab and pane row carries its name.
+  const reply = (await world.reply()) as {
+    connections: {
+      connection_id: string;
+      snapshot?: {
+        tabs: { tab_id: string; name?: string }[];
+        panes: { tab_id: string; name?: string }[];
+      };
+    }[];
+  };
+  const published: Names = {};
+  for (const { connection_id, snapshot } of reply.connections)
+    for (const tab of snapshot?.tabs ?? [])
+      published[`${connection_id}/${tab.tab_id}`] = [
+        tab.name!,
+        (snapshot?.panes ?? [])
+          .filter((pane) => pane.tab_id === tab.tab_id)
+          .map((pane) => pane.name!),
+      ];
+  expect(sorted(published)).toEqual(want);
+
+  const state = replica.get();
+  const worldObject = buildWorldObject(state.connections);
+  const leaves = worldObject.hosts.flatMap((host) =>
+    host.spaces.flatMap((space) => space.children),
+  );
+
+  // Town: desks and the agents walking to them.
+  const office = projectWorldOffice(worldObject, 0);
+  const town: Names = {};
+  for (const room of office.rooms)
+    for (const desk of room.desks)
+      town[`${room.workspaceRef.connectionId}/${desk.tabRef.nativeId}`] = [
+        desk.displayLabel,
+        desk.paneDevices.map((device) => {
+          const leaf = leaves.find((each) => each.id === device.nodeId)!;
+          return leaf.kind === "agent"
+            ? device.displayLabel.replace(/^Pane \d+ · /, "")
+            : leaf.name;
+        }),
+      ];
+  expect(sorted(town)).toEqual(want);
+  const townAgents = [
+    ...office.rooms.flatMap((room) => room.roomAgents),
+    ...office.receptions.flatMap((reception) => reception.waitingAgents),
+    ...office.barAgents,
+  ].map((agent) => agent.displayLabel);
+  expect([...new Set(townAgents)].sort()).toEqual(["claude", "otter", "scout"]);
+
+  // Board: its tabs and their panes.
+  const board: Names = {};
+  for (const tab of projectBoard(worldObject).tabs)
+    board[`${tab.panes[0]!.leaf.connectionId}/${tab.nativeId}`] = [
+      tab.label,
+      tab.panes.map((pane) => pane.leaf.name),
+    ];
+  expect(sorted(board)).toEqual(want);
+
+  // Spaces (the navigator): the topology its tree is drawn from.
+  const spaces: Names = {};
+  for (const host of projectWorldTree(worldObject).hosts)
+    for (const space of host.spaces)
+      for (const tab of space.source.tabs)
+        spaces[`${host.source.connectionId}/${tab.tab_id}`] = [
+          tab.name,
+          space.children
+            .filter((leaf) => leaf.tabId === tab.tab_id)
+            .map((leaf) => leaf.pane.name!),
+        ];
+  expect(sorted(spaces)).toEqual(want);
+
+  // Desk: each leaf's name, and its desk's in its place.
+  const desk: Names = {};
+  for (const leaf of leaves) {
+    const key = `${leaf.connectionId}/${leaf.tabId}`;
+    const [deskName] = want[key] as [string, string[]];
+    expect(where(leaf)).toContain(deskName);
+    desk[key] = [deskName, [...(desk[key]?.[1] ?? []), leaf.name]];
+  }
+  expect(sorted(desk)).toEqual(want);
+
+  // `herdr-world ls`, JSON and human.
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    groups: {
+      runtimes: {
+        connection_id: string;
+        workspaces?: {
+          tabs?: { tab_id: string; name: string; panes: { name: string }[] }[];
+        }[];
+      }[];
+    }[];
+  };
+  const cli: Names = {};
+  for (const group of listed.groups)
+    for (const runtime of group.runtimes)
+      for (const room of runtime.workspaces ?? [])
+        for (const tab of room.tabs ?? [])
+          cli[`${runtime.connection_id}/${tab.tab_id}`] = [
+            tab.name,
+            tab.panes.map((pane) => pane.name),
+          ];
+  expect(sorted(cli)).toEqual(want);
+  const human = await world.cli(["ls"]);
+  for (const line of [
+    "    Web\n      scout\n        scout\n",
+    "    Lab\n      otter\n        otter\n",
+    "    Api\n      desk\n        claude",
+  ])
+    expect(human).toContain(line);
+  // A plain terminal is listed by its desk, not as an agent.
+  expect(human).not.toContain("        logs");
+});

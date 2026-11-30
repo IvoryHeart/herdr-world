@@ -18,6 +18,7 @@ Navigation guidance only; OpenSpec ignores this file.
 - `server/src/rpc/ide.ts`
 - `server/src/shipyard/composition.ts`
 - `web/src/world/code/`
+- `web/src/world/code/codeProjects.ts` (a project's agents by World's published `name`, `shared/worldNames.ts`)
 - `web/src/components/RemoveConnectionDialog.tsx`
 
 **Tests:**

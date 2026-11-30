@@ -44,6 +44,8 @@ const panes: Pane[] = [
     focused: index === 0,
     agent: "claude",
     agent_name,
+    // As World publishes it (shared/worldNames.ts).
+    name: agent_name,
     agent_status,
     revision: 1,
   })),
@@ -55,6 +57,7 @@ const panes: Pane[] = [
     cwd: "/repo",
     focused: true,
     agent: "codex",
+    name: "codex",
     agent_status: "idle",
     revision: 1,
   },
@@ -119,6 +122,7 @@ function Fixture({ tabId }: { tabId: string }) {
   );
   return (
     <InspectorPaneMap
+      connectionId="local"
       workspaceId="w1"
       tabId={tabId}
       tabLabel="Review round"
@@ -164,8 +168,7 @@ async function run() {
     "glyph does not light the shown pane and the one that needs you",
   );
   check(
-    glyph.getAttribute("aria-label") ===
-      "Panes in this tab: 3, showing author-claude",
+    glyph.getAttribute("aria-label") === "Panes in this tab: 3, showing author",
     `glyph label: ${glyph.getAttribute("aria-label")}`,
   );
 
@@ -231,7 +234,7 @@ async function run() {
   ];
   check(
     buttons.map((button) => button.getAttribute("aria-label")).join("|") ===
-      "author-claude, working|reviewer-a-claude, blocked|reviewer-b-claude, done",
+      "author, working|reviewer-a, blocked|reviewer-b, done",
     `map cells: ${buttons.map((button) => button.getAttribute("aria-label"))}`,
   );
   check(

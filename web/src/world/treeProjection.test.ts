@@ -348,6 +348,7 @@ function leaf(
     kind: "agent",
     parentId: `space:${connectionId}:${parent}`,
     label: `Agent ${index}`,
+    name: `Agent ${index}`,
     pane: {} as WorldLeafObject["pane"],
     workspaceId: `space-${parent}`,
     tabId: "tab",

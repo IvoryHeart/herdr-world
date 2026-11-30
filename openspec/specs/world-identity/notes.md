@@ -24,7 +24,7 @@
 - `server/src/storage/catalog.ts` (existing actor snapshot stores and limits)
 - `web/src/world/worldAsks.ts` (ask actor consumer)
 - `server/src/world/agent-resolver.ts` (agent resolver: newcomers, held seats, away, ended, unresolved, conflicts, offers)
-- `server/src/world/agent-records.ts` (resolves each complete listing of both runtimes; publishes `agents` and terminal-row `agent_id`)
+- `server/src/world/agent-records.ts` (resolves each complete listing of both runtimes; publishes `agents` and terminal-row `agent_id`; a live record's `name` is its seat pane's published name)
 - `server/src/agent/harness-session-id.ts`, `server/src/agent/testing/harness-session-fixtures.ts` (reported session IDs and transcript paths for every supported harness; no discovery)
 - `server/src/world/agent-records.test.ts`, `server/src/agent/harness-session-id.test.ts` (every harness's conversation history and missing-ID fallback)
 - `server/src/storage/agent-store.ts` (agent records in `entities` and `facts`, seated by a `seat` binding)

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { paneAgentName } from "../agentName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import { ChevronDown, EllipsisVertical, Pin, SquareStack } from "lucide-react";
 import { useStoreSelector } from "../store";
 import type { Pane, Tab } from "../types";
@@ -161,7 +161,9 @@ export function MobileTerminalIdentity({
       .map((workspace) => workspace.workspace_id)
       .join("\n"),
   );
-  const agent = pane ? paneAgentName(pane) : "";
+  // The agent's one name, as World publishes it (shared/worldNames.ts).
+  const worldPanes = useWorldPanes(connectionId);
+  const agent = pane?.agent ? (worldPaneName(worldPanes, pane) ?? "") : "";
   const status = agentStateKind(pane?.agent_status);
   const workspaceId = pane?.workspace_id ?? "";
   // Mounted terminals can sit hidden behind another view (Spaces under a

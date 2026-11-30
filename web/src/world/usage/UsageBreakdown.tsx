@@ -8,7 +8,6 @@ import type {
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import { usageReadsTokens } from "../../../../shared/usageHarnesses";
-import { agentName } from "../deskAgentLabels";
 import type { WorldObject } from "../worldObject";
 import {
   usageCount,
@@ -260,7 +259,7 @@ export function usageRowLabel(
         l.generation === id.connection_generation &&
         l.pane.pane_id === id.pane_id,
     );
-    return leaf ? agentName(leaf) : "Earlier agent";
+    return leaf ? leaf.name : "Earlier agent";
   }
   const space = world?.spaces.find(
     (s) =>

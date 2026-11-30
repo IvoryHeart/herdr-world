@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Check } from "lucide-react";
 import type { Pane, PaneLayout, Workspace } from "../types";
 import { useVisibleTabLayoutState } from "../visibleTabLayout";
-import { agentName, inspectorAgentContext } from "./agentDisplayName";
+import { inspectorAgentContext } from "./agentDisplayName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import "./InspectorPaneMap.css";
 
@@ -23,6 +24,8 @@ export function InspectorPaneMap({
   tabPanes,
   ...props
 }: {
+  /** The tab's connection, whose published pane names the map shows. */
+  connectionId: string;
   workspaceId: string;
   tabId: string;
   tabLabel?: string;
@@ -38,6 +41,7 @@ export function InspectorPaneMap({
 }
 
 function PaneMapButton({
+  connectionId,
   workspaceId,
   tabId,
   tabLabel,
@@ -48,7 +52,8 @@ function PaneMapButton({
 }: Parameters<typeof InspectorPaneMap>[0]) {
   const { layout } = useVisibleTabLayoutState(workspaceId, tabId);
   const [open, setOpen] = useState(false);
-  const cells = layout ? mapPanes(layout, tabPanes, workspace) : [];
+  const worldPanes = useWorldPanes(connectionId);
+  const cells = layout ? mapPanes(layout, tabPanes, workspace, worldPanes) : [];
   const shown = cells.length >= 2;
   const glyph = useRef<HTMLButtonElement | null>(null);
   // The window title makes room for the glyph. An attribute, not
@@ -129,6 +134,7 @@ function mapPanes(
   layout: PaneLayout,
   tabPanes: readonly Pane[],
   workspace: Workspace | undefined,
+  worldPanes: readonly Pane[] | undefined,
 ): MapPane[] {
   const { area } = layout;
   const width = Math.max(1, area.width);
@@ -136,15 +142,13 @@ function mapPanes(
   return layout.panes.flatMap((layoutPane) => {
     const pane = tabPanes.find((item) => item.pane_id === layoutPane.pane_id);
     if (!pane) return [];
-    const agent = inspectorAgentContext(pane, workspace);
-    const cwd = pane.foreground_cwd ?? pane.cwd;
+    const name = worldPaneName(worldPanes, pane);
+    const agent = inspectorAgentContext(pane, workspace, name);
     const { rect } = layoutPane;
     return [
       {
         paneId: pane.pane_id,
-        name: agent
-          ? agentName(agent)
-          : cwd?.split(/[\\/]/).filter(Boolean).pop() || "Terminal",
+        name: agent?.label ?? name ?? "Terminal",
         stateLabel: agent?.stateLabel ?? "terminal",
         tone: agent?.statusTone ?? "unknown",
         style: {

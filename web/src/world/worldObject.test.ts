@@ -76,10 +76,17 @@ test("dense host construction yields and cancels before allocating every leaf", 
   const owner = connection("construction");
   const pane = owner.snapshot!.panes[0]!;
   let constructed = 0;
+  // As World publishes them: every tab and pane carries its name
+  // (shared/worldNames.ts), so the browser names nothing itself.
+  owner.snapshot!.tabs = owner.snapshot!.tabs.map((tab) => ({
+    ...tab,
+    name: "Construction",
+  }));
   owner.snapshot!.panes = Array.from({ length: 4096 }, (_, index) => ({
     ...pane,
     pane_id: `construction-${index}`,
     terminal_id: `construction-terminal-${index}`,
+    name: `Agent ${index}`,
     get agent() {
       constructed += 1;
       return "synthetic";

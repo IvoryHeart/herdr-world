@@ -9,10 +9,11 @@ import {
   boundedOptionalText,
   agentThreadTitle,
 } from "./worldText";
-export { boundedOptionalText, agentThreadTitle } from "./worldText";
-import type { Pane, Tab, Workspace } from "../types";
+export { agentThreadTitle } from "./worldText";
+import type { Pane, Workspace } from "../types";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { agentListRecord, agentTitle } from "../agentName";
+import { namedPane, namedTab, type WorldTab } from "./worldNamed";
 import { DEVTOOLS } from "./devtools/flag";
 import { countWorldWork } from "./devtools/renderer";
 
@@ -142,7 +143,7 @@ export type WorldSpaceObject = WorldObjectBase & {
   kind: "space";
   parentId: string;
   workspace: Workspace;
-  tabs: Tab[];
+  tabs: WorldTab[];
   children: WorldLeafObject[];
   coverage: WorldObservedCoverage;
 };
@@ -151,6 +152,8 @@ export type WorldLeafObject = WorldObjectBase & {
   appearance?: { status?: string; avatar?: string };
   kind: "agent" | "terminal";
   parentId: string;
+  /** Its one name, as World publishes it (shared/worldNames.ts). */
+  name: string;
   /** Set for an agent herdr-core runs; absent on the TUI (herdr). */
   runtime?: "herdr-core";
   pane: Pane;
@@ -704,9 +707,9 @@ function* constructHost(
     "host",
     connection.connectionId,
   );
-  const tabsByWorkspace = new Map<string, Tab[]>();
+  const tabsByWorkspace = new Map<string, WorldTab[]>();
   const panesByWorkspace = new Map<string, Pane[]>();
-  const tabsById = new Map<string, Tab>();
+  const tabsById = new Map<string, WorldTab>();
   const workspaceCoverage = new Map<
     string,
     NonNullable<
@@ -718,7 +721,10 @@ function* constructHost(
     yield 1;
   }
   const hostLabel = boundedLabel(connection.label, "Host");
-  for (const tab of connection.snapshot?.tabs ?? []) {
+  const allPanes = connection.snapshot?.panes ?? [];
+  const allAgents = connection.snapshot?.agents ?? [];
+  for (const published of connection.snapshot?.tabs ?? []) {
+    const tab = namedTab(published, allPanes, allAgents);
     const tabs = tabsByWorkspace.get(tab.workspace_id) ?? [];
     tabs.push(tab);
     tabsByWorkspace.set(tab.workspace_id, tabs);
@@ -783,7 +789,6 @@ function* constructHost(
         viewOnly,
       );
       const tab = tabsById.get(pane.tab_id);
-      const tabLabel = boundedOptionalText(tab?.label, 100);
       const agentMetadata = isAgent ? (metadata.get(pane) ?? null) : null;
       const agentLabel = isAgent
         ? boundedOptionalText(
@@ -826,7 +831,9 @@ function* constructHost(
       const lastActivityAt = isAgent
         ? agentActivityAt(pane, agentMetadata)
         : null;
+      const name = namedPane(pane, allAgents);
       const child: WorldLeafObject = {
+        name,
         id: worldObjectId(
           connection.connectionId,
           "terminal",
@@ -837,12 +844,7 @@ function* constructHost(
         parentId: spaceId,
         connectionId: connection.connectionId,
         generation: observedGeneration,
-        label: boundedLabel(
-          isAgent
-            ? agentTitle(agentName, agentLabel)
-            : boundedOptionalText(pane.label, 100),
-          isAgent ? "Agent" : `Terminal ${pane.pane_id.slice(0, 8)}`,
-        ),
+        label: isAgent ? agentTitle(name, agentLabel) : name,
         hostLabel,
         hostState: connectionHostState,
         selectedHost,
@@ -869,7 +871,7 @@ function* constructHost(
         status: status(pane.agent_status),
         focused: pane.focused === true,
         spaceLabel,
-        ...(tabLabel ? { tabLabel } : {}),
+        ...(tab?.name ? { tabLabel: tab.name } : {}),
         ...(Number.isSafeInteger(tab?.number)
           ? { tabNumber: tab?.number }
           : {}),

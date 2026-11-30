@@ -45,11 +45,7 @@ export async function migrateLegacyTownMaster(
   );
   const matches = native.length
     ? native
-    : agents.filter(
-        (leaf) =>
-          (leaf.agentName ?? leaf.agentLabel ?? leaf.label).toLowerCase() ===
-          wanted,
-      );
+    : agents.filter((leaf) => leaf.name.toLowerCase() === wanted);
   if (matches.length !== 1) return;
   const leaf = matches[0]!;
   if (leaf.stale || !(leaf.actionable || leaf.coreControl)) return;

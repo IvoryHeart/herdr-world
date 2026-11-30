@@ -106,14 +106,15 @@ export function shortPath(path: string, segments = 2) {
 export const entryKey = (entry: { source_id: string; path: string }) =>
   `${entry.source_id}\u0000${entry.path}`;
 
-/** Names World knows for the host's agents (pane ID → name), if any. */
+/** The names World publishes for the host's agents (pane ID → `leaf.name`). */
 export type MemoryAgentNames = Readonly<Record<string, string>>;
 
+/** An agent's World name; one World has not published yet shows its pane ID. */
 export function agentDisplayName(
-  agent: Pick<MemoryAgent, "id" | "harness">,
+  agent: Pick<MemoryAgent, "id">,
   names: MemoryAgentNames = {},
 ) {
-  return names[agent.id] ?? `${harnessLabel(agent.harness)} ${agent.id}`;
+  return names[agent.id] ?? agent.id;
 }
 
 function projectLabel(catalog: MemoryCatalog, id: string) {

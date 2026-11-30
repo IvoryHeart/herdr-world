@@ -152,7 +152,7 @@ export function boardLensReadout(
     ? tab?.panes.find((row) => row.key === point.paneKey)
     : undefined;
   const label = pane
-    ? (pane.leaf.agentName ?? pane.leaf.label)
+    ? pane.leaf.name
     : (model.workspaceByKey.get(point.key)?.label ?? tab?.label);
   if (label === undefined) return null;
   const mark = boardLensMark(view, model, point.key, pane?.leaf.id);

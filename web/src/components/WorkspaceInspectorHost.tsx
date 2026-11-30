@@ -71,7 +71,8 @@ import {
   type WorkspaceInspectorContext,
 } from "../workspaceResource";
 import { WorkspaceInspectorAgentIdentity } from "./WorkspaceInspectorAgentIdentity";
-import { agentName, inspectorAgentContext } from "./agentDisplayName";
+import { inspectorAgentContext } from "./agentDisplayName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import { InspectorChat } from "./InspectorChat";
 import type { ChatFocusIntent } from "../chatFocus";
 import { AgentCheckoutPanel } from "./AgentCheckoutPanel";
@@ -374,7 +375,14 @@ export function WorkspaceInspectorHost({
   const historyAvailable =
     availableViews.includes("history") && paneHasAgentHistory(historyPane);
   const terminalAvailable = availableViews.includes("terminal");
-  const agentContext = context ?? inspectorAgentContext(historyPane, workspace);
+  const worldPanes = useWorldPanes(connectionClient.connectionId);
+  const agentContext =
+    context ??
+    inspectorAgentContext(
+      historyPane,
+      workspace,
+      historyPane ? worldPaneName(worldPanes, historyPane) : undefined,
+    );
   const detailAvailable =
     state.view === "files"
       ? !!fileSelection.entry
@@ -1255,9 +1263,7 @@ export function WorkspaceInspectorHost({
                 focusIntent={chatFocusIntent}
                 pane={historyPane}
                 workSessionFingerprint={historySessionFingerprint}
-                recipientLabel={
-                  agentContext ? agentName(agentContext) : undefined
-                }
+                recipientLabel={agentContext?.label}
                 active={visible && state.open && state.view === "history"}
                 wide={!compact}
                 onOpenTerminal={

@@ -17,18 +17,6 @@ export function agentTitle(
     : who;
 }
 
-/** A pane's agent as people know it: its Herdr name, else its harness. */
-export function paneAgentName(
-  pane: Pick<Pane, "agent_name" | "display_agent" | "agent">,
-): string {
-  return (
-    pane.agent_name?.trim() ||
-    pane.display_agent?.trim() ||
-    pane.agent?.trim() ||
-    ""
-  );
-}
-
 /**
  * A pane's agent title (see agentTitle). Without a Herdr name it is exactly
  * the harness text the caller showed before (`pane.agent` unless given).

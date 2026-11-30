@@ -19,6 +19,7 @@ const leaf = (id: string, extra = {}) =>
     terminalId: `terminal-${id}`,
     pane: { pane_id: `pane-${id}` },
     agentName: "lead",
+    name: "lead",
     label: "Lead",
     stale: false,
     actionable: true,
@@ -161,7 +162,7 @@ test("a synced holder wins; no explicit legacy preference never guesses firstmat
 test("native name takes priority over a label; a unique label also migrates", async () => {
   for (const native of [true, false]) {
     const targets: TerminalTarget[] = [];
-    const leaves = [leaf("label", { agentName: null, agentLabel: "Lead" })];
+    const leaves = [leaf("label", { agentName: null, name: "Lead" })];
     if (native) leaves.push(leaf("native"));
     await migrateLegacyTownMaster(
       storage(),

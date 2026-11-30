@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
-import { agentName, where } from "./deskAgentLabels";
+import { where } from "./deskAgentLabels";
 import { deskRevealUnavailable, type DeskRevealResult } from "./deskReveal";
 import {
   otherHostSummaries,
@@ -117,7 +117,7 @@ export function DeskOtherHosts({
               return (
                 <li key={leaf.id}>
                   <div>
-                    <strong>{agentName(leaf)}</strong>
+                    <strong>{leaf.name}</strong>
                     <small>
                       {where(leaf)} · {leaf.status}
                     </small>
@@ -130,7 +130,7 @@ export function DeskOtherHosts({
                     }
                     onClick={() => void reveal(leaf)}
                   >
-                    Reveal &amp; open {agentName(leaf)} on {leaf.hostLabel}
+                    Reveal &amp; open {leaf.name} on {leaf.hostLabel}
                   </button>
                 </li>
               );

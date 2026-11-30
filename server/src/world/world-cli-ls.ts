@@ -20,10 +20,13 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         .map((tab) => ({
           tab_id: tab.tab_id,
           label: tab.label,
+          // World's one name for each desk and pane (shared/worldNames.ts).
+          name: tab.name,
           panes: (connection.snapshot?.panes ?? [])
             .filter((pane) => pane.tab_id === tab.tab_id)
             .map((pane) => ({
               pane_id: pane.pane_id,
+              name: pane.name,
               ...(pane.agent ? { agent: pane.agent } : {}),
               status: pane.agent_status,
             })),
