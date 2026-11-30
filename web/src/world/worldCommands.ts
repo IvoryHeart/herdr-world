@@ -467,3 +467,95 @@ export function pinThroughWorld(
       : worldRoomPinned(target.connectionId, target.roomId);
   return commandThroughWorld(entity, "pinned", String(shownPinned), value);
 }
+
+/** A desk (its tab) or an agent pane World moves (world-one-object 9.1). */
+export type PlacedEntity = Extract<
+  WorldCommandEntity,
+  { kind: "tab" | "pane" }
+>;
+
+/**
+ * Where a desk (its room) or an agent pane (its tab) is shown: a move in
+ * progress, else where the view showed it, else the published topology of
+ * its connection and generation.
+ */
+function placeShown(entity: PlacedEntity, shown: string | undefined) {
+  const pending = worldRuntimeStore.pendingValue(entity, "placement");
+  if (pending !== undefined) return pending;
+  if (shown) return shown;
+  const snapshot = worldRuntimeStore
+    .get()
+    .connections.find(
+      (connection) =>
+        connection.connectionId === entity.connection_id &&
+        connection.generation === entity.generation,
+    )?.snapshot;
+  return entity.kind === "tab"
+    ? snapshot?.tabs.find((tab) => tab.tab_id === entity.tab_id)?.workspace_id
+    : snapshot?.panes.find((pane) => pane.pane_id === entity.pane_id)?.tab_id;
+}
+
+/**
+ * A move as World published its end, or why there is none: `replied` when
+ * World took the command and then restarted before it saw the result.
+ */
+export type PlacementOutcome =
+  | { command: WorldCommand }
+  | { command: null; replied: boolean; detail: string };
+
+/**
+ * Move a desk to a room, or an agent pane to a desk, through World. World
+ * records the move before its first step and publishes its state; every
+ * view, this one included, follows that published command until it
+ * settles, not the reply. `value` is the room's or desk's ID on the same
+ * connection and generation; World compares `shown` with where it is.
+ */
+export async function placeThroughWorld(
+  entity: PlacedEntity,
+  value: string,
+  options: { allow_close_room?: boolean; inherited_color?: boolean } = {},
+  /** The room or desk the view shows it in; World refuses if it moved since. */
+  shown?: string,
+): Promise<PlacementOutcome> {
+  const noun = entity.kind === "tab" ? "desk" : "agent";
+  const expected = placeShown(entity, shown);
+  if (expected === undefined)
+    return {
+      command: null,
+      replied: false,
+      detail: `World does not show that ${noun} now; look again.`,
+    };
+  const command: WorldCommand = {
+    id: newId(),
+    entity,
+    field: "placement",
+    expected,
+    value,
+    state: "accepted",
+  };
+  const { promise: published, resolve } =
+    Promise.withResolvers<WorldCommand | null>();
+  const held = worldRuntimeStore.holdPending(command, resolve);
+  let replied = false;
+  let detail = "World restarted before it saw where it went; look again.";
+  try {
+    const reply = await bridge.call(
+      "world.command",
+      { id: command.id, entity, field: "placement", expected, value, options },
+      90_000,
+    );
+    replied = true;
+    const [answer] = parseWorldCommands([reply]);
+    if (answer && !inProgress(answer)) {
+      held.release();
+      return { command: answer };
+    }
+  } catch (cause) {
+    // Refused before World recorded it, or the reply was lost: the
+    // publication tells which.
+    detail = cause instanceof Error ? cause.message : String(cause);
+  }
+  held.answered();
+  const outcome = await published;
+  return outcome ? { command: outcome } : { command: null, replied, detail };
+}

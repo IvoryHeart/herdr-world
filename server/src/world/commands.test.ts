@@ -4,6 +4,7 @@ import {
   WorldCommandRefused,
   WorldCommands,
   parseWorldCommand,
+  type PlacementSent,
   type PublishedCommand,
   type WorldCommandInput,
 } from "./commands";
@@ -457,5 +458,195 @@ describe("World commands", () => {
     expect(parseWorldCommand({ ...base, value: "  Spaced  " }).value).toBe(
       "Spaced",
     );
+  });
+});
+
+/** Desk and agent-pane moves (world-one-object 9.1) on one Herdr host. */
+function placements(
+  send: (command: WorldCommandInput) => Promise<void | PlacementSent>,
+) {
+  let epoch = 0;
+  let publishes = 0;
+  const recorded: PublishedCommand[] = [];
+  /** Where each desk and pane is now: tab → room, pane → tab. */
+  const places = new Map([
+    ["tab:t1", "w1"],
+    ["pane:p1", "t1"],
+  ]);
+  const commands = new WorldCommands({
+    now: () => 1_000,
+    runtime: (id) => (id === "alpha" ? "herdr" : null),
+    rooms: () => [],
+    placed: (entity) =>
+      places.get(
+        entity.kind === "tab"
+          ? `tab:${entity.tab_id}`
+          : `pane:${entity.pane_id}`,
+      ),
+    send,
+    acknowledged: () => ++epoch,
+    publish: () => void (publishes += 1),
+    record: async (command) => void recorded.push(command),
+    after: () => () => {},
+  });
+  const desk = (over: Partial<WorldCommandInput> = {}): WorldCommandInput => ({
+    id: "move-desk",
+    entity: {
+      kind: "tab",
+      connection_id: "alpha",
+      generation: 1,
+      tab_id: "t1",
+    },
+    field: "placement",
+    expected: "w1",
+    value: "w2",
+    options: { allow_close_room: true },
+    ...over,
+  });
+  return {
+    commands,
+    recorded,
+    desk,
+    epoch: () => epoch,
+    publishes: () => publishes,
+    read: (tabs: Record<string, unknown>[], panes: Record<string, unknown>[]) =>
+      commands.admittedRead({
+        connectionId: "alpha",
+        generation: 1,
+        epoch,
+        rooms: [],
+        tabs,
+        panes,
+      }),
+  };
+}
+
+describe("World moves", () => {
+  test("a move is parsed with its options, on a tab or an agent pane only", () => {
+    const pane = {
+      id: "m",
+      entity: {
+        kind: "pane",
+        connection_id: "alpha",
+        generation: 1,
+        pane_id: "p1",
+      },
+      field: "placement",
+      expected: "t1",
+      value: "t2",
+      options: { allow_close_room: true, inherited_color: true, extra: 1 },
+    };
+    // A pane's colour never follows it: only a desk keeps inherited_color.
+    expect(parseWorldCommand(pane).options).toEqual({ allow_close_room: true });
+    expect(
+      parseWorldCommand({
+        ...pane,
+        entity: { ...pane.entity, kind: "tab", tab_id: "t1" },
+      }).options,
+    ).toEqual({ allow_close_room: true, inherited_color: true });
+    expect(() => parseWorldCommand({ ...pane, field: "name" })).toThrow(
+      "invalid World command",
+    );
+    expect(() =>
+      parseWorldCommand({
+        ...pane,
+        entity: {
+          kind: "room",
+          connection_id: "alpha",
+          generation: 1,
+          room_id: "w1",
+        },
+      }),
+    ).toThrow("invalid World placement command");
+  });
+
+  test("is recorded and published before its first step, and settles where the moved desk is read", async () => {
+    let seen: { recorded: number; publishes: number } | undefined;
+    const h = placements(async () => {
+      seen = { recorded: h.recorded.length, publishes: h.publishes() };
+      // The runtime gave the moved desk a new tab ID.
+      return { result: { status: "moved", tab_id: "t9" }, observe: "t9" };
+    });
+    const answer = await h.commands.submit(h.desk());
+    expect(seen).toEqual({ recorded: 1, publishes: 1 });
+    expect(h.recorded[0]).toMatchObject({ state: "accepted", value: "w2" });
+    expect(answer).toMatchObject({
+      state: "sent",
+      result: { status: "moved", tab_id: "t9" },
+    });
+    // World's observation of the old tab ID is not where the desk went.
+    expect(h.read([{ tab_id: "t9", workspace_id: "w2" }], [])).toBe(true);
+    const [settled] = h.commands.published();
+    expect(settled).toMatchObject({ state: "observed", observed: "w2" });
+    expect(settled).not.toHaveProperty("observe");
+  });
+
+  test("compares the place the view showed, and refuses a move that changed since", async () => {
+    const h = placements(async () => ({ result: {}, observe: "t1" }));
+    await expect(h.commands.submit(h.desk({ expected: "w3" }))).rejects.toThrow(
+      "The tab's place changed since you looked",
+    );
+    expect(h.recorded).toEqual([]);
+  });
+
+  test("a runtime's refusal and a failed move publish its own report", async () => {
+    const refusal = {
+      status: "refused",
+      reason: "room_would_close",
+      message: "That closes the room.",
+    };
+    const refused = placements(async () => {
+      throw new WorldCommandRefused(refusal.message, refusal);
+    });
+    expect(await refused.commands.submit(refused.desk())).toMatchObject({
+      state: "refused",
+      detail: refusal.message,
+      result: refusal,
+    });
+    const report = {
+      status: "failed",
+      message: "The host refused the move.",
+      rolled_back: true,
+    };
+    const failed = placements(async () => ({
+      result: report,
+      observe: "t1",
+      failed: report.message,
+    }));
+    expect(await failed.commands.submit(failed.desk())).toMatchObject({
+      state: "sent",
+    });
+    // Rolled back: the read sees the desk where it started.
+    failed.read([{ tab_id: "t1", workspace_id: "w1" }], []);
+    expect(failed.commands.published()[0]).toMatchObject({
+      state: "failed",
+      observed: "w1",
+      detail: report.message,
+      result: report,
+    });
+  });
+
+  test("an agent pane settles on the tab its moved pane is read in", async () => {
+    const h = placements(async () => ({
+      result: { status: "moved" },
+      observe: "p7",
+    }));
+    await h.commands.submit({
+      id: "move-agent",
+      entity: {
+        kind: "pane",
+        connection_id: "alpha",
+        generation: 1,
+        pane_id: "p1",
+      },
+      field: "placement",
+      expected: "t1",
+      value: "t2",
+    });
+    h.read([], [{ pane_id: "p7", tab_id: "t2" }]);
+    expect(h.commands.published()[0]).toMatchObject({
+      state: "observed",
+      observed: "t2",
+    });
   });
 });

@@ -74,7 +74,32 @@ function appearanceSummary(command: PublishedCommand, what: string) {
   }
 }
 
+/** A desk's move to a room, or an agent pane's to a tab (task 9.1). */
+function placementSummary(command: PublishedCommand) {
+  const noun = command.entity.kind === "tab" ? "desk" : "agent";
+  const where = command.entity.kind === "tab" ? "room" : "desk";
+  const change = `${noun} to ${where} ${command.value}`;
+  const reason = command.detail ? `: ${command.detail}` : "";
+  switch (command.state) {
+    case "accepted":
+    case "sent":
+      return `Moving ${change}`;
+    case "observed":
+    case "stored":
+      return command.observed === command.value
+        ? `Moved ${change}`
+        : `Moving ${change} did not hold${reason}`;
+    case "refused":
+      return `Moving ${change} refused${reason}`;
+    case "failed":
+      return `Moving ${change} failed${reason}`;
+    case "uncertain":
+      return `Moving ${change} uncertain${reason}`;
+  }
+}
+
 function summary(command: PublishedCommand) {
+  if (command.field === "placement") return placementSummary(command);
   if (command.field === "pinned") return pinSummary(command);
   const what = APPEARANCE_NOUN[command.field];
   if (what) return appearanceSummary(command, what);
@@ -117,7 +142,7 @@ async function recordCommand(
       id,
       at: existing?.at ?? command.at,
       actor: existing?.actor ?? actor ?? WORLD,
-      command: `${command.entity.kind} ${command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
+      command: `${command.entity.kind} ${command.field === "placement" ? "move" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
       summary: summary(command),
       undo: null,
       world_command: command,

@@ -602,10 +602,6 @@ let latestText =
       moves.push({ method, params: { ...params, connectionId } });
       return { type: "tab_list", tabs: [] };
     }
-    if (method === "town.move_desk" || method === "town.move_pane") {
-      moves.push({ method, params: { ...params, connectionId } });
-      return { status: "moved", tab_id: "moved-tab", workspace_id: "moved" };
-    }
     if (method === "pane.send_input") {
       sent.push({
         paneId,
@@ -760,6 +756,31 @@ worldBridge.call = async (method, params) => {
         connectionObservations(shownConnections),
       ),
     };
+  if (method === "world.command" && params?.field === "placement") {
+    // A desk's or agent's move through World (world-one-object 9.1), recorded
+    // as the request it stands for. This fixture has no service, so World
+    // answers with the move already seen where it went.
+    const entity = params.entity as Record<string, unknown>;
+    const desk = entity.kind === "tab";
+    moves.push({
+      method: desk ? "world.command:desk" : "world.command:agent",
+      params: {
+        connectionId: entity.connection_id,
+        ...(desk
+          ? { tab_id: entity.tab_id, workspace_id: params.value }
+          : { pane_id: entity.pane_id, tab_id: params.value }),
+        expected: params.expected,
+        ...(params.options as Record<string, unknown>),
+      },
+    });
+    return {
+      ...params,
+      state: "observed",
+      observed: params.value,
+      at: 1,
+      result: { status: "moved", tab_id: "moved-tab", workspace_id: "moved" },
+    };
+  }
   if (method === "world.core.move") {
     moves.push({ method, params: { ...params } });
     return {
@@ -3712,7 +3733,7 @@ async function run() {
     );
     const deskMove = moves[0]!;
     check(
-      deskMove.method === "town.move_desk" &&
+      deskMove.method === "world.command:desk" &&
         typeof deskMove.params.tab_id === "string" &&
         typeof deskMove.params.workspace_id === "string" &&
         !String(deskMove.params.tab_id).startsWith(
@@ -3979,8 +4000,8 @@ async function run() {
       binRoot.unmount();
       binHost.remove();
 
-      // Carried to another room's floor, the desk moves there with
-      // town.move_desk and lands the same way.
+      // Carried to another room's floor, the desk moves there through World
+      // and lands the same way.
       const rooms = [
         ...host.querySelectorAll<HTMLElement>(
           '.world-semantic-target[data-kind="room"]',
@@ -4099,7 +4120,7 @@ async function run() {
           "dropping a desk in another room did not move it",
         );
         check(
-          moves[before]!.method === "town.move_desk",
+          moves[before]!.method === "world.command:desk",
           `a cross-room drop sent ${JSON.stringify(moves[before])}`,
         );
         await landed(drawn, "a desk moved to another room");
@@ -4133,7 +4154,7 @@ async function run() {
           "dropping a desk in a room scrolled into view did not move it",
         );
         check(
-          moves[before]!.method === "town.move_desk" &&
+          moves[before]!.method === "world.command:desk" &&
             moves[before]!.params.connectionId === target.connection &&
             moves[before]!.params.workspace_id === target.workspace &&
             moves[before]!.params.tab_id === target.tab,

@@ -10,11 +10,15 @@ import type { WorldRuntimeConnection } from "./runtimeStore";
 import { cardKey, tabCardKey } from "../../../shared/terminalColor";
 import type { WorldPins } from "../../../shared/worldPins";
 
-/** A host, room, tab or agent on its own connection and runtime generation. */
+/**
+ * A host, room, tab, agent pane or agent on its own connection and runtime
+ * generation.
+ */
 export type WorldCommandEntity =
   | { kind: "host"; connection_id: string; generation: number }
   | { kind: "room"; connection_id: string; generation: number; room_id: string }
   | { kind: "tab"; connection_id: string; generation: number; tab_id: string }
+  | { kind: "pane"; connection_id: string; generation: number; pane_id: string }
   | {
       kind: "agent";
       connection_id: string;
@@ -26,6 +30,7 @@ const ID_FIELD = {
   host: "connection_id",
   room: "room_id",
   tab: "tab_id",
+  pane: "pane_id",
   agent: "agent_id",
 } as const;
 
@@ -40,9 +45,14 @@ type WorldCommandState =
 
 /**
  * What a command changes: a name, a tab's or room's pin, a host's, room's
- * or tab's colour, a tab's status text or an agent's look.
+ * or tab's colour, a tab's status text, an agent's look, or where a desk
+ * (its room) or an agent pane (its tab) is.
  */
-type WorldCommandField = "name" | "pinned" | AppearanceCommandField;
+type WorldCommandField =
+  | "name"
+  | "pinned"
+  | "placement"
+  | AppearanceCommandField;
 type AppearanceCommandField = "colour" | "status_text" | "look";
 
 /** Which entities each field applies to (server/src/world/commands.ts). */
@@ -52,6 +62,7 @@ const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
   colour: ["host", "room", "tab"],
   status_text: ["tab"],
   look: ["agent"],
+  placement: ["tab", "pane"],
 };
 
 export type WorldCommand = {
@@ -63,6 +74,8 @@ export type WorldCommand = {
   state: WorldCommandState;
   observed?: string | null;
   detail?: string;
+  /** A move's outcome as its runtime reported it (world-one-object 9.1). */
+  result?: Record<string, unknown>;
 };
 
 export type WorldUiSettings = {
@@ -128,6 +141,7 @@ export function parseWorldCommands(value: unknown): WorldCommand[] {
         ...(typeof command.detail === "string"
           ? { detail: command.detail }
           : {}),
+        ...(record(command.result) ? { result: record(command.result)! } : {}),
       },
     ];
   });
@@ -147,7 +161,9 @@ const entityId = (entity: WorldCommandEntity) =>
       ? entity.room_id
       : entity.kind === "tab"
         ? entity.tab_id
-        : entity.agent_id;
+        : entity.kind === "pane"
+          ? entity.pane_id
+          : entity.agent_id;
 
 /** The key a pending value applies to: kind, connection, generation, ID. */
 const entityKey = (entity: WorldCommandEntity) =>
@@ -246,7 +262,7 @@ export function presentPins(
   if (pending.size === 0) return published;
   const changes: (readonly ["tab" | "room", string, boolean])[] = [];
   for (const { entity, pinned } of pending.values()) {
-    if (entity.kind === "agent" || entity.kind === "host") continue;
+    if (entity.kind !== "room" && entity.kind !== "tab") continue;
     const connection = connections.find(
       (each) =>
         each.connectionId === entity.connection_id &&

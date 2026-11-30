@@ -172,6 +172,7 @@ export function townMoveActions({
             room,
             allowCloseRoom,
             inheritsColor(desk),
+            source,
           );
       const result = reportMove(
         desk.displayLabel,
@@ -279,7 +280,12 @@ export function townMoveActions({
     setMovingKey(agentKey);
     toast("ok", `Moving ${agent.displayLabel} to ${target.displayLabel}…`);
     try {
-      const outcome = await requestAgentMove(device, target, allowCloseRoom);
+      const outcome = await requestAgentMove(
+        device,
+        target,
+        allowCloseRoom,
+        sourceDesk,
+      );
       return reportMove(
         agent.displayLabel,
         outcome,

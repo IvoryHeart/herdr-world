@@ -234,8 +234,6 @@ export const rpcVerbs = [
   rpc("terminal.resize", "reconcilable", "runtime"),
   rpc("terminal.scroll", "opaque", "runtime"),
   rpc("terminal.watch_popup", "reconcilable", "runtime"),
-  rpc("town.move_desk", "reconcilable", "runtime"),
-  rpc("town.move_pane", "reconcilable", "runtime"),
   rpc("workspace.close", "reconcilable", "runtime"),
   rpc("workspace.create", "reconcilable", "runtime"),
   rpc("workspace.focus", "reconcilable", "runtime"),

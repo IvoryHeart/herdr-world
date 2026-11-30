@@ -59,6 +59,7 @@ import {
 import { publishBoardCardPins } from "./board/boardCardPins";
 import { useWorldPins, worldPins } from "./worldPins";
 import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
+import { requestPlacement } from "./town/townMoves";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";
@@ -266,20 +267,25 @@ export type TabMoveOutcome = {
   tab_id?: string;
   panes?: { previous: string; current: string }[];
 };
+/** A tab moves to another workspace through World, as a Town desk does. */
 async function moveTabThroughService(
   tab: BoardTab,
   space: BoardWorkspace,
   allowClose: boolean,
-) {
-  return (await bridge.connection(space.connectionId, space.generation).call(
-    "town.move_desk",
+  /** The workspace Board shows the tab in. */
+  from?: BoardWorkspace,
+): Promise<TabMoveOutcome> {
+  return requestPlacement(
     {
+      kind: "tab",
+      connection_id: space.connectionId,
+      generation: space.generation,
       tab_id: tab.nativeId,
-      workspace_id: space.nativeId,
-      allow_close_room: allowClose,
     },
-    90_000,
-  )) as TabMoveOutcome;
+    space.nativeId,
+    { allow_close_room: allowClose },
+    from?.nativeId,
+  );
 }
 const MOVE_NO_ASK_KEY = "herdr-world.board.move-no-ask";
 function readMoveNoAsk() {
@@ -502,6 +508,8 @@ export default function BoardView({
     tab: BoardTab,
     space: BoardWorkspace,
     allowClose: boolean,
+    /** The workspace Board shows the tab in. */
+    from?: BoardWorkspace,
   ) => Promise<TabMoveOutcome>;
   movePane?: BoardPaneMove;
   /** Start an agent in a workspace with a note; World's service by default. */
@@ -3225,7 +3233,12 @@ export default function BoardView({
     if (!tab || !space) return;
     setToast({ text: `Moving ${tab.label} to ${space.label}…` });
     try {
-      const outcome = await moveTab(tab, space, allowClose);
+      const outcome = await moveTab(
+        tab,
+        space,
+        allowClose,
+        m.workspaceByKey.get(tab.workspaceKey),
+      );
       if (outcome.status === "moved" && outcome.tab_id) {
         // The service rewrites saved strings for every move (here or in
         // another view) and broadcasts the board; refresh to draw them now.

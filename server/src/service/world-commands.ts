@@ -19,6 +19,7 @@ import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
 import { createWorldPins } from "./world-pins";
 import { createWorldColours } from "./world-colours";
+import { createWorldMoves, type WorldMovePorts } from "./world-moves";
 import { createCommandHistory, recordOf } from "./world-command-history";
 import { randomUUID } from "node:crypto";
 import type { BoardDocument, BoardOp } from "../world/board-store";
@@ -336,6 +337,8 @@ export function composeWorldCommands(deps: {
   anchors?(): ReadonlyMap<string, string>;
   /** World's saved pins (world-pins.ts `savedDeskPins`). */
   deskPins(): SavedPins;
+  /** The move queues and Board a desk or pane move follows (world-moves.ts). */
+  moves?: WorldMovePorts;
 }) {
   const herdr = (id: string) => deps.connectionManager.has(id);
   const core = (id: string) => deps.core()?.manager.has(id) === true;
@@ -360,6 +363,13 @@ export function composeWorldCommands(deps: {
     publishBoard: deps.publishBoard,
     agents: deps.agentStore ?? (() => undefined),
   });
+  const moves = createWorldMoves({
+    connectionManager: deps.connectionManager,
+    snapshots: deps.snapshots,
+    ...(deps.moves ? { moves: deps.moves } : {}),
+    publishBoard: deps.publishBoard,
+    log: deps.log,
+  });
   const history = createCommandHistory({
     ledger: deps.ledger,
     log: deps.log,
@@ -374,7 +384,9 @@ export function composeWorldCommands(deps: {
     pinned: (entity) => pins.pinned(entity),
     own: (entity, field) => colours.own(entity, field),
     observedPin: (entity, read) => pins.observedPin(entity, read),
+    placed: (entity) => moves.placed(entity),
     async send(command: WorldCommandInput) {
+      if (command.field === "placement") return moves.send(command);
       if (command.field === "pinned") return pins.send(command);
       if (command.field !== "name") return colours.send(command);
       if (command.entity.kind !== "room") return renames.send(command);
@@ -442,7 +454,7 @@ export function composeWorldCommands(deps: {
   return { commands, appearance: history.change };
 }
 
-const RENAMED = new Set(["host", "room", "tab", "agent"]);
+const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
 const isRenameCommand = (
   command: LedgerChange["world_command"],
 ): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);

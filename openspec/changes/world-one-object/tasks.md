@@ -169,8 +169,25 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 9. Placement and order
 
-- [ ] 9.1 Desk and pane moves become World commands (multi-step ones as outbox jobs),
+- [x] 9.1 Desk and pane moves become World commands (multi-step ones as outbox jobs),
   replacing runtime-tier `town.move_desk` and `town.move_pane`.
+  Delivered: a desk's room and an agent pane's desk are the `placement` field
+  of `world.command` (a tab's value is its room, a pane's its tab). World
+  checks the place the view shows, records the command in its history before
+  the first step, runs the move on the entity's own connection and generation
+  through the per-host move queue with rollback (`server/src/service/world-moves.ts`
+  over `desk-move.ts` and `town-move.ts`, the runtime refusing a desk or pane
+  that left the place World checked), and settles it on the first read after
+  the move with where it is. Town and Board send it through
+  `placeThroughWorld` (`web/src/world/worldCommands.ts`) and follow the
+  published command; a reload or restart before it settles reads as uncertain.
+  The `town.move_desk` and `town.move_pane` verbs are deleted. Cross-view fact
+  12. Known limits: the job record is World's command record in the change
+  history, not an outbox effect, so a service restart mid-move settles it as
+  uncertain instead of resuming it; herdr-core moves stay `world.core.move`;
+  group moves (`world.agent.move`) and handoffs keep their own service verbs
+  over the same queue; Board's tab move qualifies by the destination room's
+  connection and generation.
 - [ ] 9.2 Room and tab order through World commands; delete
   `web/src/world/herdrOrder.ts`'s own listing and the optimistic copy in
   `web/src/store.ts`. Agent order moves from `agentOrder.v1` into World. Board's room

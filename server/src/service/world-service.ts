@@ -506,6 +506,7 @@ async function compose(
     board,
     publishBoard: publishBoardChanged,
     deskPins: boardRows.saved,
+    moves: { queues: townMoveQueues, settle: moveSettle, board },
     boardAppearance: boardRows.appearance,
     boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),

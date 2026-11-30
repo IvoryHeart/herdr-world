@@ -87,7 +87,8 @@ import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
-// 5. status, 6. needs you, 7. pins, 8. colours and looks, 9. one agent. A host
+// 5. status, 6. needs you, 7. pins, 8. colours and looks, 9. one agent,
+// 10. relations and interest, 11. groups, 12. moves. A host
 // is a machine, always: every host list and count shows World's published
 // machines; "Group runtimes" changes only Town's buildings and Board's zones.
 //
@@ -250,14 +251,36 @@ function service(
   /** Tab labels a `tab.rename` set, by `connection/tab`; the runtime calls it took. */
   const labels = new Map<string, string>();
   const writes: string[] = [];
+  /**
+   * Where a move took each room's own desk (one pane each), by
+   * `connection/home workspace`, as Herdr reports it after `pane.move`.
+   */
+  const placed = new Map<
+    string,
+    { workspace_id: string; tab_id: string; pane_id: string }
+  >();
   let now = 1_000;
   const lease = (id: string) => {
     const generation = live.get(id);
     if (generation === undefined) return null;
-    const workspaces = rooms[id]!.map((label, index) => ({
+    const homes = rooms[id]!.map((label, index) => ({
       workspace_id: `w${index + 1}`,
       label,
     }));
+    const desks = () =>
+      homes.map(({ workspace_id: home }) => ({
+        home,
+        ...(placed.get(`${id}/${home}`) ?? {
+          workspace_id: home,
+          tab_id: `${home}:t1`,
+          pane_id: `${home}:p1`,
+        }),
+      }));
+    // Herdr closes a room when its last desk leaves.
+    const workspacesNow = () =>
+      homes.filter(({ workspace_id }) =>
+        desks().some((desk) => desk.workspace_id === workspace_id),
+      );
     return {
       connectionId: id,
       generation,
@@ -266,7 +289,51 @@ function service(
         tabAutoRenamer: { markManualRename: () => {} },
         ...herdrRuntimeFixture({
           async call(method: string, params?: Record<string, unknown>) {
+            const workspaces = workspacesNow();
             if (method === "workspace.list") return { workspaces };
+            if (method === "layout.export") {
+              const desk = desks().find(
+                (each) => each.tab_id === params?.tab_id,
+              );
+              if (!desk) throw new Error("tab not found");
+              return {
+                type: "layout_export",
+                layout: {
+                  workspace_id: desk.workspace_id,
+                  tab_id: desk.tab_id,
+                  root: { type: "pane", pane_id: desk.pane_id },
+                },
+              };
+            }
+            if (method === "pane.move") {
+              // A desk's pane opens a new tab in the other room, with new IDs.
+              const desk = desks().find(
+                (each) => each.pane_id === params?.pane_id,
+              );
+              const destination = params?.destination as {
+                type: string;
+                workspace_id: string;
+                label?: string;
+              };
+              if (!desk || destination?.type !== "new_tab")
+                throw new Error("pane not found");
+              const to = destination.workspace_id;
+              const index =
+                desks().filter((each) => each.workspace_id === to).length + 1;
+              const moved = {
+                workspace_id: to,
+                tab_id: `${to}:t${index}`,
+                pane_id: `${to}:p${index}`,
+              };
+              writes.push(`${id} pane.move ${desk.pane_id} ${to}`);
+              placed.set(`${id}/${desk.home}`, moved);
+              if (destination.label)
+                labels.set(`${id}/${moved.tab_id}`, destination.label);
+              return {
+                type: "pane_move",
+                move_result: { previous_pane_id: desk.pane_id, pane: moved },
+              };
+            }
             if (method === "tab.rename") {
               writes.push(`${id} ${method} ${String(params?.label)}`);
               labels.set(
@@ -277,35 +344,45 @@ function service(
             }
             if (method === "tab.list")
               return {
-                tabs: workspaces.map(({ workspace_id }) => ({
-                  workspace_id,
-                  tab_id: `${workspace_id}:t1`,
-                  label: labels.get(`${id}/${workspace_id}:t1`) ?? "desk",
-                })),
+                tabs: desks()
+                  .filter(
+                    (desk) =>
+                      !params?.workspace_id ||
+                      desk.workspace_id === params.workspace_id,
+                  )
+                  .map(({ workspace_id, tab_id }) => ({
+                    workspace_id,
+                    tab_id,
+                    label: labels.get(`${id}/${tab_id}`) ?? "desk",
+                  })),
               };
             if (method === "pane.list") {
-              const panes = workspaces.map(({ workspace_id }) => ({
-                workspace_id,
-                tab_id: `${workspace_id}:t1`,
-                pane_id: `${workspace_id}:p1`,
-                terminal_id: `${id}-${workspace_id}`,
-                agent: harness?.reported ?? "claude",
-                ...(harness
-                  ? {
-                      agent_session: {
-                        kind: core.some((row) => row.id === id) ? "path" : "id",
-                        value: core.some((row) => row.id === id)
-                          ? harness.path
-                          : harness.id,
-                        source: `runtime:${harness.harness}`,
-                      },
-                    }
-                  : {}),
-                agent_status: statuses?.[id] ?? "idle",
-                ...(names?.[id]?.paneAgentName
-                  ? { agent_name: names[id].paneAgentName }
-                  : {}),
-              }));
+              const panes = desks().map(
+                ({ home, workspace_id, tab_id, pane_id }) => ({
+                  workspace_id,
+                  tab_id,
+                  pane_id,
+                  terminal_id: `${id}-${home}`,
+                  agent: harness?.reported ?? "claude",
+                  ...(harness
+                    ? {
+                        agent_session: {
+                          kind: core.some((row) => row.id === id)
+                            ? "path"
+                            : "id",
+                          value: core.some((row) => row.id === id)
+                            ? harness.path
+                            : harness.id,
+                          source: `runtime:${harness.harness}`,
+                        },
+                      }
+                    : {}),
+                  agent_status: statuses?.[id] ?? "idle",
+                  ...(names?.[id]?.paneAgentName
+                    ? { agent_name: names[id].paneAgentName }
+                    : {}),
+                }),
+              );
               const terminal = names?.[id]?.terminal;
               if (terminal)
                 panes.push({
@@ -440,6 +517,8 @@ function service(
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
     // The open questions World holds (world-cli-service.ts openAsks).
     asks: () => ledger.openAsks().asks,
+    // Desk and agent moves run on the entity's own lease (world-moves.ts).
+    moves: { queues: new Map(), board: () => board },
   });
   const cli = createWorldCli({
     board,
@@ -1255,6 +1334,105 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
     "Renamed agent “Reviewer” to “Planner” in Herdr",
   ]);
   store.close();
+});
+
+// Fact 12. moves (world-one-object task 9.1): one placement command moves
+// a desk to another room on its own connection and generation; every view
+// and the CLI show it there, and World's history records the move.
+test("moves: one World command moves a desk; every view and the CLI show it in its new room", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Docs"] },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const keys = async () => {
+    await replica.refresh();
+    const seen = await namesInEveryView(world, replica);
+    return Object.fromEntries(
+      Object.entries(seen.views).map(([view, names]) => [
+        view,
+        Object.keys(names).sort(),
+      ]),
+    );
+  };
+  const before = ["box/w1:t1", "core/w1:t1", "tui/w1:t1", "tui/w2:t1"];
+  for (const [view, seen] of Object.entries(await keys()))
+    expect([view, seen]).toEqual([view, before]);
+
+  // The view sends the room it shows the desk in; a stale room is refused.
+  const desk = {
+    kind: "tab" as const,
+    connection_id: "tui",
+    generation: 1,
+    tab_id: "w1:t1",
+  };
+  await expect(
+    world.world.worldCommands.submit({
+      id: "m-0",
+      entity: desk,
+      field: "placement",
+      expected: "w2",
+      value: "w2",
+      options: { allow_close_room: true },
+    }),
+  ).rejects.toThrow("changed since you looked");
+  expect(world.writes).toEqual([]);
+
+  const answer = await world.world.worldCommands.submit({
+    id: "m-1",
+    entity: desk,
+    field: "placement",
+    expected: "w1",
+    value: "w2",
+    options: { allow_close_room: true },
+  });
+  // Herdr moved it; the first read after the move settles the command.
+  expect(answer).toMatchObject({
+    state: "sent",
+    result: { status: "moved", workspace_id: "w2", tab_id: "w2:t2" },
+  });
+  // It ran on that connection alone.
+  expect(world.writes).toEqual(["tui pane.move w1:p1 w2"]);
+  // Herdr's pane-moved event invalidates its host, as any runtime change.
+  world.snapshots.invalidate("tui");
+
+  // Every view and the CLI show the desk in its new room, the old room gone.
+  const after = ["box/w1:t1", "core/w1:t1", "tui/w2:t1", "tui/w2:t2"];
+  for (const [view, seen] of Object.entries(await keys()))
+    expect([view, seen]).toEqual([view, after]);
+  const published = (await world.reply()) as {
+    connections: {
+      connection_id: string;
+      snapshot?: { tabs: { tab_id: string; workspace_id: string }[] };
+    }[];
+  };
+  expect(
+    published.connections
+      .find((each) => each.connection_id === "tui")!
+      .snapshot!.tabs.map((tab) => [tab.tab_id, tab.workspace_id])
+      .sort(),
+  ).toEqual([
+    ["w2:t1", "w2"],
+    ["w2:t2", "w2"],
+  ]);
+  expect(await world.cli(["ls"])).not.toContain("    Web\n");
+  const settled = (await world.reply()) as {
+    commands?: { id: string; state: string; observed?: string }[];
+  };
+  expect(settled.commands?.find((each) => each.id === "m-1")).toMatchObject({
+    state: "observed",
+    observed: "w2",
+  });
+
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    command: string;
+    summary: string;
+  }[];
+  expect(history.map((change) => [change.command, change.summary])).toEqual([
+    ["tab move", "Moved desk to room w2"],
+  ]);
 });
 
 /**

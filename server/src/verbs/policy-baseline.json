@@ -202,8 +202,6 @@
   "rpc:terminal.resize": "allow deny deny deny deny deny",
   "rpc:terminal.scroll": "allow deny deny deny deny deny",
   "rpc:terminal.watch_popup": "allow deny deny deny deny deny",
-  "rpc:town.move_desk": "allow deny deny deny deny deny",
-  "rpc:town.move_pane": "allow deny deny deny deny deny",
   "rpc:workspace.close": "allow deny deny deny deny deny",
   "rpc:workspace.create": "allow deny deny deny deny deny",
   "rpc:workspace.focus": "allow deny deny deny deny deny",

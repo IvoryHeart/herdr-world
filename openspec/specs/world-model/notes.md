@@ -85,6 +85,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   `server/src/service/world-command-history.ts` (each command's history entry, under
   the CLI caller when the CLI asked: `herdr-world colour` and its undo,
   `server/src/world/world-cli-appearance.ts`)
+- `server/src/service/world-moves.ts` (a desk's room and an agent pane's desk as
+  the `placement` field: the move runs on the entity's own lease through the
+  per-host queue, `server/src/world/desk-move.ts` and `town-move.ts`; the first
+  read after it settles the command with where it is)
 - `server/src/service/world-rename.ts` (tab and agent renames: the agent record,
   then its seat's Herdr tab label or core `where` caption; a plain Herdr tab by
   `tab.rename`; a plain core tab refused; nothing written except on a command)
@@ -109,7 +113,8 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room and tab
-  rename, `pinThroughWorld`, "Group runtimes")
+  rename, `pinThroughWorld`, `placeThroughWorld` for Town's and Board's desk and
+  agent moves, "Group runtimes")
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
 - `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
   published `name` through `web/src/world/worldNamed.ts` and derives none)

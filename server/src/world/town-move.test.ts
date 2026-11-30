@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BoardStore } from "./board-store";
 import { createMoveQueue } from "./desk-move";
-import { handleBoardTownRpc } from "../rpc/board-town";
-import type { ConnectionRpcContext } from "../rpc/context";
-import { fakeHerdr } from "./testing/deskMoveFixture";
+import { fakeHerdr, worldMoveHost } from "./testing/deskMoveFixture";
+import { createWorldMoves } from "../service/world-moves";
+import { WorldCommandRefused } from "./commands";
 import { executeTownMove, type TownMoveContext } from "./town-move";
 import {
   appearanceFor,
@@ -306,7 +306,7 @@ test.each(destinationEdits)(
   },
 );
 
-test("RPC and another adapter serialize through the same service-owned queue", async () => {
+test("a World move and another adapter serialize through the same service-owned queue", async () => {
   const state = setup();
   const queue = createMoveQueue();
   state.context.queues.set(state.context.connectionId, queue);
@@ -322,43 +322,74 @@ test("RPC and another adapter serialize through the same service-owned queue", a
     calls.push(method);
     return state.herdr.call(method, params);
   };
-  let rpcResult: unknown;
-  const rpc = handleBoardTownRpc({
+  const rpc = createWorldMoves({
+    connectionManager: worldMoveHost(
+      state.context.connectionId,
+      4,
+      state.context.call,
+      state.context.isCurrent,
+    ),
+    snapshots: { topology: () => null },
+    moves: { queues: state.context.queues, board: () => state.board },
+    publishBoard: state.context.publishBoard,
+    log: (detail) => state.followErrors.push(detail),
+  }).send({
     id: "move",
-    method: "town.move_desk",
-    params: { tab_id: state.source.tab, workspace_id: "w2" },
-    route: {
-      scope: "connection",
-      connectionId: state.context.connectionId,
+    entity: {
+      kind: "tab",
+      connection_id: state.context.connectionId,
       generation: 4,
+      tab_id: state.source.tab,
     },
-    requestIsCurrent: state.context.isCurrent,
-    connection: { ...herdrRuntimeFixture({ call: state.context.call }) },
-    services: {
-      board: () => state.board,
-      townMoveQueues: state.context.queues,
-      publishBoardChanged: state.context.publishBoard,
-      logger: {
-        warn: (_message: string, detail: unknown) =>
-          state.followErrors.push(detail),
-      },
-    },
-    sendReply: (reply: unknown) => {
-      rpcResult = reply;
-      return true;
-    },
-    sendError: (_method: string, error: unknown) => {
-      throw error;
-    },
-  } as unknown as ConnectionRpcContext);
+    field: "placement",
+    expected: "w1",
+    value: "w2",
+  });
   await Promise.resolve();
   expect(calls).toEqual([]);
   release.resolve();
   await blocker;
-  await rpc;
-  expect(rpcResult).toMatchObject({ result: { status: "moved" } });
+  expect(await rpc).toMatchObject({ result: { status: "moved" } });
   expect(calls).toContain("pane.move");
   expect(state.context.queues.get(state.context.connectionId)).toBe(queue);
+});
+
+test("a World move whose desk left the room the view showed is refused by the runtime, unmoved", async () => {
+  const state = setup();
+  const calls: string[] = [];
+  const call: typeof state.context.call = async (method, params) => {
+    calls.push(method);
+    return state.herdr.call(method, params);
+  };
+  const send = createWorldMoves({
+    connectionManager: worldMoveHost(state.context.connectionId, 4, call),
+    snapshots: { topology: () => null },
+    moves: { queues: new Map(), board: () => state.board },
+    publishBoard: state.context.publishBoard,
+    log: () => {},
+  }).send({
+    id: "move",
+    entity: {
+      kind: "tab",
+      connection_id: state.context.connectionId,
+      generation: 4,
+      tab_id: state.source.tab,
+    },
+    field: "placement",
+    // World checked this room; Herdr has since moved the desk elsewhere.
+    expected: "w3",
+    value: "w2",
+  });
+  const refused = await send.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(refused).toBeInstanceOf(WorldCommandRefused);
+  expect((refused as WorldCommandRefused).result).toMatchObject({
+    status: "refused",
+    reason: "desk_changed",
+  });
+  expect(calls).not.toContain("pane.move");
 });
 
 test("a queued captured generation that retires never reads or moves another runtime", async () => {
