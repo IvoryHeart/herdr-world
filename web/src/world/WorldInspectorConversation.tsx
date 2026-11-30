@@ -1,3 +1,5 @@
+import { inspectorFileEntry } from "../components/inspectorCheckout";
+import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { watchConversation } from "../conversationWatch";
 import { harnessLabel } from "./agentProfiles";
 import { WorldLoader } from "./WorldLoader";
@@ -504,7 +506,7 @@ function InspectorResources({
   }, [scope, selectAnnotationDraft]);
 
   const loadFile = useCallback(
-    (entry: FileExplorerEntry, fragment?: string) => {
+    (entry: FileExplorerEntry, fragment?: string, line?: number) => {
       if (
         !workspace ||
         !connectionClient.isCurrent() ||
@@ -516,6 +518,7 @@ function InspectorResources({
       setFileSelection({
         entry,
         fragment,
+        line,
         preview: null,
         loading: true,
         error: null,
@@ -534,6 +537,7 @@ function InspectorResources({
           setFileSelection({
             entry,
             fragment,
+            line,
             preview,
             loading: false,
             error: null,
@@ -549,6 +553,7 @@ function InspectorResources({
           setFileSelection({
             entry,
             fragment,
+            line,
             preview: null,
             loading: false,
             error: cause instanceof Error ? cause.message : String(cause),
@@ -583,16 +588,7 @@ function InspectorResources({
       event.preventDefault();
       onChange({ view: "files" });
       onResourceFocus();
-      const name =
-        request.path.split("/").filter(Boolean).pop() ?? request.path;
-      loadFile({
-        name,
-        path: request.path,
-        type: "file",
-        size: 0,
-        mtime_ms: 0,
-        hidden: name.startsWith("."),
-      });
+      loadFile(inspectorFileEntry(request.path), undefined, request.line);
     };
     window.addEventListener(INSPECTOR_TERMINAL_FILE_EVENT, openTerminalFile);
     return () =>
@@ -609,6 +605,16 @@ function InspectorResources({
     target,
     workspace,
   ]);
+
+  useInspectorFileIntent(conversation.fileIntent, connectionClient, {
+    root:
+      worktree.view?.selected?.canonicalRoot ??
+      workspace?.worktree?.checkout_path ??
+      workspace?.cwd,
+    ready: !!(scope && workspace),
+    consume: () => onChange({ fileIntent: undefined }),
+    open: loadFile,
+  });
 
   useArtefactFileRequests(conversation, !!(scope && workspace), (entry) => {
     onChange({ view: "files" });
@@ -694,20 +700,10 @@ function InspectorResources({
     writeInspectorPreferences(worldLocalStorage, next);
   };
   const openFile = (path: string, fragment?: string) => {
-    const name = path.split("/").filter(Boolean).pop() ?? path;
     changeView("files");
-    loadFile(
-      {
-        name,
-        path,
-        type: "file",
-        size: 0,
-        mtime_ms: 0,
-        hidden: name.startsWith("."),
-      },
-      fragment,
-    );
+    loadFile(inspectorFileEntry(path), fragment);
   };
+
   const openAnnotation = (annotation: ReviewAnnotation) => {
     window.dispatchEvent(
       new CustomEvent<WorkspaceAnnotationRequest>(
@@ -845,7 +841,11 @@ function InspectorResources({
                 onOpenDocument={openFile}
                 onRefreshFile={() => {
                   if (fileSelection.entry) {
-                    loadFile(fileSelection.entry, fileSelection.fragment);
+                    loadFile(
+                      fileSelection.entry,
+                      fileSelection.fragment,
+                      fileSelection.line,
+                    );
                   }
                 }}
                 onTerminalPortalChange={

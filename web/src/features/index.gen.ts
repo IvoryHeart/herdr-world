@@ -3,4 +3,6 @@ export * as feature_apartments from "./apartments/mount";
 export * as feature_appearance from "./appearance/mount";
 export * as feature_desk from "./desk/mount";
 export * as feature_memory from "./memory/mount";
+export * as feature_setup from "./setup/mount";
 export * as feature_testing_probe from "./testing/probe/mount";
+export * as feature_town_master from "./town-master/mount";

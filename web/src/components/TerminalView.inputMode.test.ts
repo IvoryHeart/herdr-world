@@ -285,8 +285,10 @@ async function registerDomTests() {
     CreateWorkspaceDialog: () => null,
   }));
   mock.module("./HerdrSetupCard", () => ({ HerdrSetupCard: () => null }));
+  const { terminalFileMenuState } = await import("./TerminalFileLinkMenu");
   mock.module("./TerminalFileLinkMenu", () => ({
     TerminalFileLinkMenu: () => null,
+    terminalFileMenuState,
   }));
   mock.module("./AnnotationComposerPopover", () => ({
     AnnotationComposerPopover: () => null,

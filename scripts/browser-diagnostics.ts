@@ -49,7 +49,7 @@ export async function runBrowserDiagnostics(
       output,
       `${JSON.stringify({ at: Date.now(), event, data })}\n`,
     );
-  record("launch", { args, mode });
+  record("launch", { executable, args, mode });
   const spawn =
     dependencies.spawn ??
     ((argv: string[]) =>
@@ -69,13 +69,37 @@ export async function runBrowserDiagnostics(
   let socket: DiagnosticSocket | undefined;
   let sequence = 0;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
-  const pending = new Map<number, string>();
+  const pending = new Map<
+    number,
+    { method: string; sessionId?: string; reason?: string }
+  >();
   const attached = new Set<string>();
-  const send = (method: string, params = {}, sessionId?: string) => {
+  const pages = new Map<string, { targetId: string; pageUrl: string }>();
+  const requests = new Map<
+    string,
+    Map<string, { url: string; method: string; type: string }>
+  >();
+  const send = (
+    method: string,
+    params = {},
+    sessionId?: string,
+    reason?: string,
+  ) => {
     const id = ++sequence;
-    pending.set(id, method);
+    pending.set(id, { method, sessionId, reason });
     socket?.send(JSON.stringify({ id, method, params, sessionId }));
   };
+  const documentState = (session: string, reason: string) =>
+    send(
+      "Runtime.evaluate",
+      {
+        expression:
+          "JSON.stringify({readyState:document.readyState,visibility:document.visibilityState,url:location.href,boardProgress:window.__boardTestProgress})",
+        returnByValue: true,
+      },
+      session,
+      reason,
+    );
   function observe(endpoint: string) {
     if (socket) return;
     socket = dependencies.connect?.(endpoint) ?? new WebSocket(endpoint);
@@ -99,37 +123,60 @@ export async function runBrowserDiagnostics(
     };
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(String(data));
-      const method = message.id ? pending.get(message.id) : message.method;
+      const command = message.id ? pending.get(message.id) : undefined;
+      const method = command?.method ?? message.method;
+      const sessionId = message.sessionId ?? command?.sessionId;
+      const page = { sessionId, ...pages.get(sessionId) };
+      const recordPage = (event: string, data: object) =>
+        record(event, { ...page, ...data });
       if (message.id) pending.delete(message.id);
       if (message.error)
-        record("debugger-error", { method, error: message.error });
+        recordPage("debugger-error", { method, error: message.error });
       if (method === "Target.getTargets") {
         for (const target of message.result?.targetInfos ?? []) attach(target);
       }
       if (method === "Target.targetCreated") attach(message.params.targetInfo);
       if (method === "Target.attachedToTarget") {
         const session = message.params.sessionId;
-        record("page-attached", message.params.targetInfo);
+        pages.set(session, {
+          targetId: message.params.targetInfo.targetId,
+          pageUrl: message.params.targetInfo.url,
+        });
+        requests.set(session, new Map());
+        record("page-attached", {
+          sessionId: session,
+          ...message.params.targetInfo,
+        });
         send("Runtime.enable", {}, session);
         send("Page.enable", {}, session);
         send("Network.enable", {}, session);
+        send("Log.enable", {}, session);
         send("Page.setLifecycleEventsEnabled", { enabled: true }, session);
-        send(
-          "Runtime.evaluate",
-          {
-            expression:
-              "JSON.stringify({readyState:document.readyState,visibility:document.visibilityState,url:location.href})",
-            returnByValue: true,
-          },
-          session,
-        );
+        documentState(session, "attached");
       }
       if (method === "Runtime.evaluate")
-        record("document-state", message.result);
+        recordPage("document-state", {
+          reason: command?.reason,
+          result: message.result,
+        });
+      if (method === "Page.frameNavigated") {
+        const frame = message.params.frame;
+        if (!frame.parentId && pages.has(sessionId)) {
+          pages.get(sessionId)!.pageUrl = frame.url;
+          documentState(sessionId, "navigation");
+        }
+        recordPage(method, message.params);
+      }
+      if (
+        method === "Page.lifecycleEvent" &&
+        ["DOMContentLoaded", "load"].includes(message.params.name)
+      )
+        documentState(sessionId, message.params.name);
       if (method === "Runtime.exceptionThrown")
-        record("page-exception", message.params);
+        recordPage("page-exception", message.params);
+      if (method === "Log.entryAdded") recordPage("page-log", message.params);
       if (method === "Runtime.consoleAPICalled") {
-        record("page-console", {
+        recordPage("page-console", {
           type: message.params.type,
           args: message.params.args.map(
             (arg: { value?: unknown; description?: string }) =>
@@ -138,8 +185,12 @@ export async function runBrowserDiagnostics(
         });
       }
       if (method === "Network.requestWillBeSent") {
-        const { request, type } = message.params;
-        record("request", {
+        const { requestId, request, type } = message.params;
+        requests
+          .get(sessionId)
+          ?.set(requestId, { url: request.url, method: request.method, type });
+        recordPage("request", {
+          requestId,
           url: request.url,
           method: request.method,
           type,
@@ -149,23 +200,34 @@ export async function runBrowserDiagnostics(
         });
       }
       if (method === "Network.responseReceived") {
-        const { response, type } = message.params;
-        record("response", {
+        const { requestId, response, type } = message.params;
+        recordPage("response", {
+          requestId,
           url: response.url,
           status: response.status,
           mimeType: response.mimeType,
           type,
         });
       }
+      if (method === "Network.loadingFailed")
+        recordPage(method, {
+          ...requests.get(sessionId)?.get(message.params.requestId),
+          ...message.params,
+        });
+      if (["Network.loadingFinished", "Network.loadingFailed"].includes(method))
+        requests.get(sessionId)?.delete(message.params.requestId);
+      if (method === "Target.detachedFromTarget") {
+        pages.delete(message.params.sessionId);
+        requests.delete(message.params.sessionId);
+      }
       if (
         [
           "Page.lifecycleEvent",
-          "Network.loadingFailed",
           "Target.targetCrashed",
           "Inspector.detached",
         ].includes(method)
       ) {
-        record(method, message.params);
+        recordPage(method, message.params);
       }
     };
     socket.onerror = () => record("debugger-connection-error", {});

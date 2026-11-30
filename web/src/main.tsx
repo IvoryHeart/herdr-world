@@ -17,6 +17,14 @@ import ClaudeTapLockFixture from "./testing/ClaudeTapLockFixture";
 
 // Testing-only preview: consume the switch before view routing rewrites the URL.
 const previewUrl = new URL(location.href);
+const sourceLinksFixture = previewUrl.searchParams.has("sourceLinksFixture");
+if (sourceLinksFixture) {
+  previewUrl.searchParams.delete("sourceLinksFixture");
+  history.replaceState(history.state, "", previewUrl);
+}
+const SourceLinksFixture = React.lazy(
+  () => import("./testing/SourceLinksFixture"),
+);
 const paneChatFixture = previewUrl.searchParams.has("paneChatFixture");
 const messageFoldersFixture = previewUrl.searchParams.has(
   "messageFoldersFixture",
@@ -122,6 +130,7 @@ const stopInstanceNameSync =
   titleSpinnerFixture ||
   paneChatFixture ||
   messageFoldersFixture ||
+  sourceLinksFixture ||
   claudeTapLockFixture ||
   boardTextConflictFixture ||
   questionBacklogFixture
@@ -135,6 +144,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <React.Suspense fallback={null}>
         {messageFoldersFixture ? (
           <MessageFoldersFixture />
+        ) : sourceLinksFixture ? (
+          <SourceLinksFixture />
         ) : paneChatFixture ? (
           <PaneChatFixture />
         ) : questionBacklogFixture ? (

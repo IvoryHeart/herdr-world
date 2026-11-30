@@ -391,7 +391,9 @@ that root; stat metadata cannot redirect the read to a different transcript.
   relative links explain that the message's working folder is unavailable;
   use an absolute reference. World never substitutes the current pane folder.
   Files and Changes keep their shared binding
-  to that host, runtime and worktree. A missing or stale binding, or a path
+  to that host, runtime and worktree. Explicit absolute links use that host's
+  existing Files read policy, including other worktrees and repositories. A
+  missing or stale binding, or a relative path
   outside the selected worktree, shows an unavailable notice with **Choose a
   worktree**. Choose the intended worktree and click the reference again;
   Chat never chooses another checkout or host for a link. HTTP and HTTPS

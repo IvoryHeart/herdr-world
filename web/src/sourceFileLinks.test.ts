@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   parseSourceFileLink,
   sourceFileWithinWorktree,
+  sourceFileOnHost,
 } from "./sourceFileLinks";
 
 test("source links keep their line or Markdown heading, including escaped paths", () => {
@@ -123,4 +124,42 @@ test("relative references use the message folder, preserving parent paths and lo
       "C:\\project\\topic\\src",
     ),
   ).toEqual({ path: "README.md", line: 2 });
+});
+
+test("host links preserve explicit absolute worktrees and sibling repos without relative escape", () => {
+  expect(
+    sourceFileOnHost("/project/demo", { path: "src/main.ts", line: 12 }),
+  ).toEqual({ path: "src/main.ts", line: 12 });
+  expect(
+    sourceFileOnHost(
+      "/project/demo",
+      { path: "main.ts", line: 12 },
+      "/project/demo/src",
+    ),
+  ).toEqual({ path: "src/main.ts", line: 12 });
+  expect(
+    sourceFileOnHost("/project/demo", { path: "main.ts" }, "/project/other"),
+  ).toBeNull();
+  for (const path of [
+    "/project/demo/.agents/worktrees/topic/main.ts",
+    "/project/demo/.agents/notes.ts",
+    "/project/other/main.ts",
+    "/project/other/missing.ts",
+  ]) {
+    const link = sourceFileOnHost("/project/demo", { path, line: 12 });
+    expect(link).toEqual({
+      path: path.startsWith("/project/demo/")
+        ? path.slice("/project/demo/".length)
+        : path,
+      line: 12,
+    });
+  }
+  for (const path of [
+    "../other/main.ts",
+    "/project/demo/../other/main.ts",
+    "/project/other/../secret.ts",
+    "src/../../secret.ts",
+    "~/secret.ts",
+  ])
+    expect(sourceFileOnHost("/project/demo", { path })).toBeNull();
 });

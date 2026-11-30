@@ -10,7 +10,7 @@ import type { AgentWorktreeView } from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
   parseSourceFileLink,
-  sourceFileWithinWorktree,
+  sourceFileOnHost,
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
@@ -70,34 +70,41 @@ export function InspectorSourceFiles({
       );
       return;
     }
-    if (!target || !worktree?.selected || !source.onSelection) {
+    if ((worktree && (!target || !worktree.selected)) || !source.onSelection) {
       setNotice(
         "Choose a current agent worktree before opening this source link.",
       );
       return;
     }
     if (
-      target.subject.connectionId !== client.connectionId ||
-      target.subject.generation !== client.serverRuntimeGeneration ||
-      target.subject.paneId !== source.paneId ||
-      target.subject.sessionFingerprint !==
-        (source.sessionFingerprint ?? null) ||
-      target.candidateId !== worktree.selected.candidateId ||
-      JSON.stringify(client.agentWorktree) !== JSON.stringify(target)
+      worktree &&
+      target &&
+      worktree.selected &&
+      (target.subject.connectionId !== client.connectionId ||
+        target.subject.generation !== client.serverRuntimeGeneration ||
+        target.subject.paneId !== source.paneId ||
+        target.subject.sessionFingerprint !==
+          (source.sessionFingerprint ?? null) ||
+        target.candidateId !== worktree.selected.candidateId ||
+        JSON.stringify(client.agentWorktree) !== JSON.stringify(target))
     ) {
       setNotice(
         "This source link is unavailable for the current agent. Refresh or choose a worktree.",
       );
       return;
     }
+    if (parsed && !cwd && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path)) {
+      setNotice(
+        "This source link is unavailable because the transcript does not record the message's working folder. Use an absolute file link.",
+      );
+      return;
+    }
     const link =
       parsed &&
-      sourceFileWithinWorktree(worktree.selected.canonicalRoot, parsed, cwd);
+      sourceFileOnHost(worktree?.selected?.canonicalRoot, parsed, cwd);
     if (!link) {
       setNotice(
-        !cwd && parsed && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path)
-          ? "This source link is unavailable because the transcript does not record the message's working folder. Use an absolute file link."
-          : "This source link is outside the selected worktree or has an unsupported location. Choose its worktree and try again.",
+        "This source link is outside the selected worktree, attempts to leave its relative root, or has an unsupported location. Choose its worktree and try again.",
       );
       return;
     }

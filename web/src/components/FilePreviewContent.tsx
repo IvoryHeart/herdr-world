@@ -1,4 +1,11 @@
 import {
+  FilePreviewLocation,
+  FilePreviewError,
+  isMarkdownPath,
+  isMermaidPath,
+  isPdfPath,
+} from "./filePreviewDetails";
+import {
   FilePreviewBoundary,
   type FilePreviewContentProps,
 } from "./FilePreviewBoundary";
@@ -131,25 +138,6 @@ function loadCodeMirrorPreviewDeps() {
 function openPreviewSearch(view: CodeMirrorEditorView | null) {
   if (!view) return;
   void loadCodeMirrorPreviewDeps().then((deps) => deps.openSearchPanel(view));
-}
-
-function isMarkdownPath(path: string) {
-  const lower = path.toLowerCase();
-  return (
-    lower.endsWith(".md") ||
-    lower.endsWith(".markdown") ||
-    lower.endsWith(".mdown") ||
-    lower.endsWith(".mkdn")
-  );
-}
-
-function isMermaidPath(path: string) {
-  const lower = path.toLowerCase();
-  return lower.endsWith(".mmd") || lower.endsWith(".mermaid");
-}
-
-function isPdfPath(path: string) {
-  return path.toLowerCase().endsWith(".pdf");
 }
 
 export function FilePreviewContent(props: FilePreviewContentProps) {
@@ -589,6 +577,7 @@ function FilePreviewBody({
             ) : null}
           </div>
         </div>
+        <FilePreviewLocation location={preview?.file_location} />
         {entry ? <span>{entry.path}</span> : null}
       </div>
 
@@ -618,9 +607,7 @@ function FilePreviewBody({
               Loading preview
             </div>
           ) : null}
-          {error ? (
-            <div className="file-preview-state is-error">{error}</div>
-          ) : null}
+          {error ? <FilePreviewError error={error} entry={entry} /> : null}
           {!loading && !error && directoryPath ? (
             <div className="file-preview-state">
               Directories cannot be previewed.

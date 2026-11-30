@@ -40,7 +40,7 @@
 
 - `server/src/agent/session-message-folders.test.ts`
 - `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`
-- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `web/src/sourceFileInspector.test.ts`
+- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`

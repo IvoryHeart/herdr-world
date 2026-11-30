@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLayoutPreferences } from "../layoutPreferences";
-import TownMasterGreetingLayer from "./TownMasterCard";
+import TownMasterGreetingLayer from "../features/town-master/TownMasterCard";
 import { useOwnerPresence } from "./presence";
 import {
   GREETING_CARD_ESTIMATE,

@@ -14,3 +14,7 @@
 
 - [x] 3.1 Carry Grok summary cwd and Antigravity workspace URI through projection and cache refresh; retain unknown Kimi folders.
 - [x] 3.2 Cover native descriptor reads and folder fallback, and correct supported-harness guidance and the delta.
+
+## 4. Main merge reconciliation
+
+- [x] 4.1 Thread message folders through the host resolver from #1535, preserving absolute host links, both preview fixtures and desktop/phone coverage.

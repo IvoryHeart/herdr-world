@@ -1,4 +1,5 @@
 import { Ticker } from "pixi.js";
+import { clock } from "../../clock";
 
 /**
  * Pixi's system ticker runs its pointer events and texture collection, and
@@ -12,5 +13,5 @@ export function holdPixiSystemTicker() {
 }
 
 export function advancePixiSystemTicker() {
-  Ticker.system.update();
+  Ticker.system.update(clock.monotonic());
 }

@@ -27,9 +27,11 @@ open Files in that same Inspector at the referenced line or Markdown heading.
   Markdown navigation and SHALL NOT offer a nonfunctional worktree chooser.
 
   Source navigation SHALL preserve the originating connection, runtime generation,
-  pane/session and the shared Files/Changes worktree binding. It SHALL NOT admit a
-  path outside that selected root, use a workspace default, change another
-  Inspector or accept a delayed result from a replaced binding. Missing or stale
+  pane/session and the shared Files/Changes worktree binding. Relative references
+  SHALL NOT admit a path outside that selected root or use a workspace default.
+  Explicit absolute references SHALL retain the originating host's existing Files
+  read authority. Source navigation SHALL NOT change another Inspector or accept
+  a delayed result from a replaced binding. Missing or stale
   bindings and unresolved local paths SHALL show an explicit unavailable or
   choose-worktree state, without browser navigation to a local-path URL.
 
@@ -42,7 +44,7 @@ open Files in that same Inspector at the referenced line or Markdown heading.
 #### Scenario: Source link cannot use its originating worktree
 
 - **WHEN** the binding is stale or belongs to another host, generation or session,
-  or the path is outside the selected worktree
+  or a relative path is outside the selected worktree
 - **THEN** no fallback file read or browser navigation occurs, and the Inspector
   offers an explicit unavailable notice or worktree choice
 

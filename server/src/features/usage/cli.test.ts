@@ -1,8 +1,10 @@
+import { usageKey } from "./register";
+import type { FeatureKey } from "../contract";
 import { expect, test } from "bun:test";
-import { parseWorldArgs, runWorldCommand } from "./world";
-import { createTestCli } from "./test-context";
-import { createWorldCli, type WorldCliDeps } from "../world/world-cli";
-import { parseAnalyticsQuery } from "../usage/analytics";
+import { parseWorldArgs, runWorldCommand } from "../../cli/world";
+import { createTestCli } from "../../cli/test-context";
+import { createWorldCli, type WorldCliDeps } from "../../world/world-cli";
+import { parseAnalyticsQuery } from "../../usage/analytics";
 
 test("usage CLI sends one qualified query, refuses unsafe selectors and offers an offline synthetic fixture", async () => {
   expect(
@@ -68,9 +70,16 @@ test("authenticated CLI service read uses the same analytics validation and refu
   const calls: unknown[] = [];
   const cli = createWorldCli({
     hosts: () => [],
-    usage: async (params: Record<string, unknown>) => {
-      calls.push(parseAnalyticsQuery(params));
-      return { version: 1 };
+    features: <T>(key: FeatureKey<T>) => {
+      expect(String(key)).toBe(String(usageKey));
+      return {
+        analytics: {
+          get: async (params: Record<string, unknown>) => {
+            calls.push(parseAnalyticsQuery(params));
+            return { version: 1 };
+          },
+        },
+      } as T;
     },
   } as unknown as WorldCliDeps);
   expect(

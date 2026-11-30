@@ -19,8 +19,9 @@ interprets relative paths from the selected worktree root.
   and include that evidence in the projection cache signature, so metadata
   corrections refresh messages even when transcript text is unchanged.
 - Shared Markdown consumers pass message cwd to the existing Inspector navigation
-  provider. Relative paths require that evidence; absolute paths retain the
-  admitted-root restriction. Host, runtime, pane/session and delayed-read guards
+  provider and host resolver. Relative paths require that evidence within the
+  admitted root; absolute paths retain the host Files policy from
+  `inspector-host-file-links`. Host, runtime, pane/session and delayed-read guards
   remain unchanged. No new store or World command is needed for derived evidence.
 - Existing exhaustive path/qualification tests and actual desktop/phone Inspector
   browser tests cover this deterministic projection and resolution change. No new
@@ -30,5 +31,6 @@ interprets relative paths from the selected worktree root.
 
 Harnesses that omit native folder evidence cannot safely open relative links.
 They show an explicit explanation instead of using the launch/current folder.
-A link in another checkout requires an explicit worktree selection. This preserves
-existing worktree admission and does not select a host or checkout automatically.
+A relative link from another checkout requires an explicit worktree selection.
+Explicit absolute links preserve the originating host's existing Files read
+authority without selecting another host or checkout automatically.

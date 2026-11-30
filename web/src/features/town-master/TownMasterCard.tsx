@@ -1,35 +1,33 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { worldLocalStorage } from "../browserStorage";
-import { CloseButton } from "../components/CloseButton";
+import { worldLocalStorage } from "../../browserStorage";
+import { CloseButton } from "../../components/CloseButton";
 import {
   greetingNews,
   greetingNewsSeen,
   helpPictureLook,
-} from "../help/greetingNews";
-import { helpPictureUrl, type HelpEntry } from "../help/helpEntry";
-import { openHelp, tryHelp } from "../help/helpEvents";
-import type { WhatsNew } from "../help/whatsNew";
-import { useLayer } from "../layerStack";
-import { useStoreSelector } from "../store";
-import type { UpdateInfo } from "../store/types";
-import { openNeedsYou } from "./needsYou";
-import { readOfficePreferences } from "./officePreferences";
-import { ProfileSprite } from "./ProfileSprite";
-import { leftAt, type SinceYouLeftLine } from "./sinceYouLeft";
-import { useSinceYouLeft } from "./town/TownSinceYouLeft";
+} from "../../help/greetingNews";
+import { helpPictureUrl, type HelpEntry } from "../../help/helpEntry";
+import { openHelp, tryHelp } from "../../help/helpEvents";
+import type { WhatsNew } from "../../help/whatsNew";
+import { useLayer } from "../../layerStack";
+import { useStoreSelector } from "../../store";
+import type { UpdateInfo } from "../../store/types";
+import { openNeedsYou } from "../../world/needsYou";
+import { readOfficePreferences } from "../../world/officePreferences";
+import { ProfileSprite } from "../../world/ProfileSprite";
+import { leftAt, type SinceYouLeftLine } from "../../world/sinceYouLeft";
+import { useSinceYouLeft } from "../../world/town/TownSinceYouLeft";
 import {
   greetingPlacement,
   setGreetingOnStart,
   sharedGreeting,
   TOWN_MASTER_LOOK,
-  useGreeting,
-  useGreetingAnchor,
   WORLD_OPEN_UPDATE_MENU_EVENT,
-} from "./townMasterGreeting";
-import type { WorldObject } from "./worldObject";
-import "./townMasterCard.css";
+} from "../../world/townMasterGreeting";
+import type { WorldObject } from "../../world/worldObject";
+import "../../world/townMasterCard.css";
 
 /**
  * The open greeting: the card at its anchor on wide screens, a sheet with
@@ -98,21 +96,24 @@ export default function TownMasterGreetingLayer({
   );
 }
 
-/** "Hello! You were last here at 14:05." (another day adds its weekday). */
+/** @internal
+ * "Hello! You were last here at 14:05." (another day adds its weekday). */
 export function helloLine(here: number | null, now: number) {
   return here === null
     ? "Hello!"
     : `Hello! You were last here at ${leftAt(here, now)}.`;
 }
 
-/** The update line, when World's update check reports a newer release. */
+/** @internal
+ * The update line, when World's update check reports a newer release. */
 export function updateLine(update: UpdateInfo | null) {
   return update?.update_available && update.latest_version
     ? `Herdr World ${update.latest_version} is available.`
     : null;
 }
 
-/** The card itself, without placement or layers. */
+/** @internal
+ * The card itself, without placement or layers. */
 export function TownMasterGreetingCard({
   cardRef,
   mobile,
@@ -321,28 +322,4 @@ function useGreetingPlacement(
   if (!anchor) return undefined;
   // Measured before it shows, so it never flashes in the corner.
   return place ?? { visibility: "hidden" };
-}
-
-/**
- * The Town Master beside the town board: the greeting opens from it, and a
- * tap opens it again.
- */
-export function TownMasterFigure() {
-  const anchor = useGreetingAnchor();
-  const { open } = useGreeting();
-  return (
-    <button
-      ref={anchor}
-      type="button"
-      className="town-master-figure"
-      data-help="town.master"
-      aria-label="Town Master"
-      title="Town Master"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={() => sharedGreeting().toggle()}
-    >
-      <ProfileSprite look={TOWN_MASTER_LOOK} scale={2} />
-    </button>
-  );
 }
