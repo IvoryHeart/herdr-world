@@ -1,5 +1,4 @@
 import { BOARD_ELEMENT_CLI_COMMANDS } from "./world-cli-elements";
-import { MEMORY_ACTIONS } from "../../../shared/memory";
 import { GROUP_CLI_COMMANDS } from "./world-cli-groups";
 import type { CliActor } from "./world-ledger";
 import type { Evidence } from "../verbs/types";
@@ -35,11 +34,9 @@ export type WorldCliResponse = (
 
 /** The commands the endpoint accepts, as the CLI spells them. */
 const LEGACY_WORLD_CLI_COMMANDS = [
-  ...MEMORY_ACTIONS.map((action) => `memory ${action}` as const),
   ...GROUP_CLI_COMMANDS,
   "whoami",
   "ls",
-  "usage",
   "history",
   "undo",
   ...BOARD_ELEMENT_CLI_COMMANDS,
@@ -69,4 +66,5 @@ export const WORLD_CLI_COMMANDS = insertCliEntries<string>(
   })),
   (name) => name,
 );
-export type WorldCliCommand = (typeof WORLD_CLI_COMMANDS)[number];
+export type LegacyWorldCliCommand = (typeof LEGACY_WORLD_CLI_COMMANDS)[number];
+export type WorldCliCommand = LegacyWorldCliCommand | (string & {});

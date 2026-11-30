@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { features } from "./features";
 import { feature_testing_probe } from "../server/src/features/index.gen";
 import { feature_testing_probe as cli } from "../server/src/features/cli.gen";
@@ -47,7 +48,7 @@ test("discovery is sorted, order-insensitive, and rejects drift", async () => {
   }
 });
 
-test("committed index runs in Bun test, dev, and a binary without sources", async () => {
+test("one synthetic feature adds an API, CLI and Town panel through generated indexes only", async () => {
   expect(feature_testing_probe.register()).toBe("server-feature");
   expect(cli.cliProbe()).toBe("cli-feature");
   console.info("PASS bun test: server-feature");
@@ -61,7 +62,7 @@ test("committed index runs in Bun test, dev, and a binary without sources", asyn
   };
   try {
     // Production features can import service code and shared dependencies.
-    for (const directory of ["server/src", "shared"])
+    for (const directory of ["server/src", "shared", "web/src"])
       await cp(resolve(directory), join(source, directory), {
         recursive: true,
       });
@@ -81,26 +82,110 @@ test("committed index runs in Bun test, dev, and a binary without sources", asyn
       join(source, "server/node_modules"),
       "junction",
     );
+    await symlink(
+      resolve("web/node_modules"),
+      join(source, "web/node_modules"),
+      "junction",
+    );
+    const files = new Bun.Glob("{server,web}/src/**/*.{ts,tsx}");
+    const before = new Map(
+      await Promise.all(
+        [...files.scanSync({ cwd: source })].map(
+          async (path) =>
+            [
+              path,
+              createHash("sha256")
+                .update(
+                  new Uint8Array(
+                    await Bun.file(join(source, path)).arrayBuffer(),
+                  ),
+                )
+                .digest("hex"),
+            ] as const,
+        ),
+      ),
+    );
+    await Bun.write(
+      join(source, "server/src/features/compile-probe/register.ts"),
+      `
+      import { defineFeature, featureKey } from "../contract";
+      import { declare, object, policies, result } from "../../verbs/declaration";
+      export const key = featureKey<{ read(): string }>("compile-probe");
+      export const feature = defineFeature({ id: key, capability: "probe", requires: [],
+        verbs: [declare("cli", "feature probe", object(), result, "read", policies({ cli_verified: "allow", cli_unverified: "allow" }), [], [])],
+        create: () => ({ api: { read: () => "server-feature" }, rpc: {} }) });
+    `,
+    );
+    await Bun.write(
+      join(source, "web/src/features/compile-probe/mount.tsx"),
+      `
+      import { createElement } from "react";
+      export const id = "compile-probe", slot = "town", order = 0;
+      export const Host = ({ world }) => createElement("aside", { "data-feature": id }, world.label);
+    `,
+    );
     await Bun.write(
       join(source, "server/src/features/compile-probe/cli.ts"),
-      `export const cli = [{
-        command: { name: "feature-probe", summary: "probe", help: () => "cli-feature", run: async () => 0 },
-        handlers: { "feature probe": async () => ({}) }
+      `import { key } from "./register";
+       export const cli = [{
+        command: { name: "feature-probe", summary: "probe", help: () => "cli-feature", run: async (args, context) => { context.log(args.join(" ")); return 7; } },
+        handlers: { "feature probe": ({ get }) => ({ value: get(key).read() }) }
       }];`,
     );
-    await mkdir(join(source, "web/src/features"), { recursive: true });
     await features(source);
-    const entry = join(source, "probe.ts");
+    const changed = [];
+    for (const [path, hash] of before) {
+      if (
+        createHash("sha256")
+          .update(
+            new Uint8Array(await Bun.file(join(source, path)).arrayBuffer()),
+          )
+          .digest("hex") !== hash
+      )
+        changed.push(path);
+    }
+    expect(changed.sort()).toEqual([
+      "server/src/features/cli.gen.ts",
+      "server/src/features/index.gen.ts",
+      "web/src/features/index.gen.ts",
+    ]);
+    const entry = join(source, "web/probe.ts");
     await Bun.write(
       entry,
-      `import { feature_testing_probe } from "./server/src/features/index.gen";
-       import { cliCommands } from "./server/src/cli/index";
-       import { WORLD_CLI_COMMANDS } from "./server/src/world/world-cli-protocol";
+      `import { feature_testing_probe } from "../server/src/features/index.gen";
+       import { composeFeatures } from "../server/src/features/compose";
+       import { testFeatureKernel } from "../server/src/testing/features";
+       import { createWorldCli } from "../server/src/world/world-cli";
+       import { createTestCli } from "../server/src/cli/test-context";
+       import { cliCommands, runCli } from "../server/src/cli/index";
+       import { WORLD_CLI_COMMANDS } from "../server/src/world/world-cli-protocol";
        const cli = cliCommands().find((command) => command.name === "feature-probe");
        if (!cli || !WORLD_CLI_COMMANDS.includes("feature probe")) throw new Error("CLI discovery failed");
+       const composed = composeFeatures(testFeatureKernel());
+       const endpoint = createWorldCli({ now: () => 0, hosts: () => [], features: (key) => composed.get(key) });
+       const reply = await endpoint.handle({ command: "feature probe" }, null);
+       if (!reply.ok || reply.result.value !== "server-feature") throw new Error("API dispatch failed: " + JSON.stringify(reply));
+       const context = createTestCli();
+       try {
+         if (await runCli(["feature-probe", "argument"], context.context) !== 7 || context.output[0] !== "argument") throw new Error("CLI dispatch failed");
+       } finally { context.cleanup(); }
        console.log(feature_testing_probe.register() + ":" + cli.help());`,
     );
     expect(command([bun, "run", entry])).toBe("server-feature:cli-feature");
+    const townEntry = join(source, "web/town-probe.ts");
+    await Bun.write(
+      townEntry,
+      `
+      import { createElement } from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      import { FeatureHosts } from "./src/features/FeatureHosts";
+      const world = { label: "town-feature", hosts: [] };
+      const panel = renderToStaticMarkup(createElement(FeatureHosts, { slot: "town", world, aggregate: world }));
+      if (!panel.includes('<aside data-feature="compile-probe">town-feature</aside>')) throw new Error("Town discovery failed");
+      console.log("town-feature");
+    `,
+    );
+    expect(command([bun, "run", townEntry])).toBe("town-feature");
     console.info("PASS bun run: server-feature");
     const binary = join(
       root,

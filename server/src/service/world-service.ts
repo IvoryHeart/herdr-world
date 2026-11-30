@@ -276,10 +276,6 @@ async function compose(
     connections: () => connectionManager,
     snapshots: () => worldSnapshots,
     sources: async () => worldSources.current(),
-    usage: async (params) => {
-      if (!worldUsage) throw new Error("Usage analytics is unavailable");
-      return worldUsage.analytics.get(params);
-    },
     townMoveQueues,
     publishBoard: publishBoardChanged,
     broadcast: (line) => broadcast(line, "world-ledger"),

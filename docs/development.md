@@ -439,6 +439,10 @@ The `editors` slot keeps profile editing between sounds and the launcher. The
 selected feature; its ID, `label` and `Icon` supply routing and navigation. View
 mounts also own their reveal, bin-origin and greeting options. Feature settings
 register from their mount module through the same generated index.
+The `town` slot receives `world` and `aggregate` at the Town stage between the
+stage start and canvas. It renders hosts by order then id without a DOM wrapper;
+keep panels/signs in the feature folder and retain existing visual stacking.
+Runtime setup and Town Master are the first adopters; its shared greeting still opens in Board/Desk.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.
 
 Server entries export `feature = defineFeature(...)` from `register.ts`.
@@ -464,8 +468,14 @@ positions; new client commands default to before `completion`, new endpoints to
 the end. Unknown anchors, cycles and duplicate names fail. A handler receives
 `params`, `actor`, typed `get(featureKey)` and `recheck`; pass `recheck` to its API
 before each new effect, including after asynchronous preparation. The lazy getter
-uses the composed feature instance and rechecks admission. Existing Memory wiring
-uses this accessor; CLI ownership migrations and Town panels are separate batches.
+uses the composed feature instance and rechecks admission. Memory and usage own
+both their client and endpoint implementations in their feature folders. Optional
+`agent` adapters provide parsing, local demo handling, offline fixture results and
+human formatting for `runWorldCommand`'s common transport/receipt path. Import the
+runner on invocation to avoid a cycle through generated CLI declarations.
+`scripts/features.test.ts` proves a synthetic API/CLI/Town addition changes only
+the generated indexes outside its folders; browser discovery checks the real Town
+host's DOM, toggle and cleanup through every build path.
 
 Use `bun run ci:health --days 3` for a read-only screen of recent CI and delivery
 numbers (`gh` authentication required). `--days` accepts 1–30 and `--repo owner/name`

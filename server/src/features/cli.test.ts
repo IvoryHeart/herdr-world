@@ -63,7 +63,7 @@ test("CLI discovery stays inert; declarations retain help, arguments, streams an
 });
 
 test("client and endpoint ordering refuse collisions, missing anchors and cycles", () => {
-  expect(() => cliCommands([declaration("usage")])).toThrow(
+  expect(() => cliCommands([declaration("service")])).toThrow(
     "Duplicate CLI entry",
   );
   expect(() => cliCommands([declaration("completion")])).toThrow(

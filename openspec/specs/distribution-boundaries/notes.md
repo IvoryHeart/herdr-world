@@ -74,7 +74,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `tools/quint/model-resources.json`, `tools/quint/tlc-ci.json` (owner-approved four-CPU model-only CI envelope)
 - `scripts/features.ts`
 - `server/src/features/cli-contract.ts`, `server/src/features/cli-catalog.ts`, `server/src/features/cli.gen.ts` (feature-local CLI declarations and ordered discovery; [contributor usage](../../../docs/development.md#verification))
-- `server/src/cli/compatibility.test.ts`, `server/src/features/cli.test.ts`, `scripts/features.test.ts` (pre-migration full help/inventory, API admission and source-free discovery evidence)
+- `server/src/cli/compatibility.test.ts`, `server/src/features/cli.test.ts`, `scripts/features.test.ts` (pre-migration full/per-command help and inventory, API admission and combined API/CLI/Town index-only/source-free discovery evidence)
 - `scripts/build-pages.ts`
 - `scripts/pages-features.ts`
 - `scripts/openspec-notes.ts`

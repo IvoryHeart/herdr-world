@@ -2,9 +2,9 @@ import {
   MEMORY_ACTIONS,
   MEMORY_LIMITS,
   MEMORY_HARNESSES,
-} from "../../../shared/memory";
+} from "../../../../shared/memory";
 import { readSync, openSync, closeSync, fstatSync, constants } from "node:fs";
-import { parseCommandArgs, UsageError } from "./command";
+import { parseCommandArgs, UsageError } from "../../cli/command";
 
 export const MEMORY_HELP = `herdr-world memory list|search|read|create|update|delete [options]
 herdr-world memory demo [--json]  testing-only synthetic files, cleaned up afterwards
