@@ -460,6 +460,15 @@ privacy step scans that body (or the existing PR's description) and the existing
 PR title; description policy runs in CI, and `check:pr-body` remains the explicit
 check before opening the PR.
 
+Privacy scans every introduced commit's file additions, including Roamgate files
+and values removed later in the branch, and all World commit messages and PR
+metadata. The owner-approved Roamgate message policy derives upstream history
+from the frozen source in the candidate's committed `UPSTREAM.md`, verified as
+an integration merge's second parent. Only messages reachable from that source
+are skipped; identical text in a World commit still fails. Generated dependency
+licences reuse only main's published email values and explicitly reviewed values
+from `scripts/privacy-allowlist.ts`; other values remain findings.
+
 The runner creates HOME and every XDG directory before launching Bun (a preload
 cannot change Bun's cached home), removes inherited runtime/account settings and
 builds a PATH from system tools plus the selected toolchain. Installed Herdr,
@@ -1134,3 +1143,19 @@ separately and writes `.agents/delivery/timings.md`. Build process-test assets
 before selecting only the unit lane. A per-file parent watchdog covers stopped
 fake clocks in both sequential and parallel Bun workers; see
 [CI execution](ci-pipelines.md#test-file-deadlines-and-fixture-time).
+
+### Synthetic pane-chat preview
+
+Open the worktree preview with `?paneChatFixture` to render the actual pane-chat
+components against a synthetic client. The parameter is removed immediately.
+Choose **question** to try the question buttons, **working** for activity,
+**missing** for the absent-transcript editor, or **send-error** and send text to
+see explicit retry/discard behavior. **Show the terminal** leaves the fixture.
+Every fixture RPC terminates in the page; no terminal receives input. Ordinary
+preview navigation remains available after reloading without the parameter.
+
+The pinned `@pierre/theming` patch bounds its optional Shiki registry. World's
+shared build filter retains only Pierre's existing light/dark diff appearances;
+the focused diff fixture exercises those themes with the actual 1.6 worker and
+curated grammar registry. On a dependency update, run those focused checks before
+replacing or removing the compatibility adaptation.

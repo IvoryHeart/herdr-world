@@ -5,6 +5,7 @@ import {
   dependabotMetadataEmails,
   publishedAttributionFile,
   reviewedAttributionEmails,
+  reviewedHistoricalPrivacyFinding,
   reservedEmailDomain,
   syntheticCredential,
   syntheticHomeUsers,
@@ -260,7 +261,52 @@ function parentAdditions(cwd: string, parent: string, commit: string) {
   );
 }
 
-/** Scan full messages and additions absent from every parent of each introduced commit.
+/** Exit 0 is yes and exit 1 is no; any other Git failure still throws. */
+function gitYes(cwd: string, args: string[]): boolean {
+  try {
+    git(cwd, args);
+    return true;
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 1) return false;
+    throw error;
+  }
+}
+
+/** Owner-approved #1017: upstream owns messages reachable from its frozen source.
+ * Read the candidate's committed record, never a moving remote or working file.
+ * Require a real integration second parent before trusting its ancestry.
+ * #1528: a recorded source outside this history (a squash-merged sync, or an
+ * absent commit) brings no Roamgate messages, so nothing is exempt. */
+function roamgateHistory(cwd: string, head: string): Set<string> {
+  if (!git(cwd, ["ls-tree", head, "--", "UPSTREAM.md"]).trim())
+    return new Set();
+  const record = git(cwd, ["show", `${head}:UPSTREAM.md`]);
+  const source = record.match(
+    /^- Roamgate source:[^\n]*(?:\n[ \t]+[^\n]*)*/m,
+  )?.[0];
+  if (!source) return new Set();
+  const parent = source.match(/`([0-9a-f]{40})`/)?.[1];
+  if (!parent) throw new Error("Invalid frozen Roamgate source");
+  if (
+    !gitYes(cwd, ["rev-parse", "--verify", "--quiet", `${parent}^{commit}`]) ||
+    !gitYes(cwd, ["merge-base", "--is-ancestor", parent, head])
+  )
+    return new Set();
+  const upstream = commitId(cwd, parent);
+  const integrated = git(cwd, [
+    "rev-list",
+    "--min-parents=2",
+    "--parents",
+    `${upstream}..${head}`,
+  ])
+    .split("\n")
+    .some((line) => line.split(" ")[2] === upstream);
+  if (!integrated)
+    throw new Error("Roamgate source is not an integration parent");
+  return new Set(git(cwd, ["rev-list", upstream]).trim().split("\n"));
+}
+
+/** Scan World messages and additions absent from every parent of each introduced commit.
  * A net tree diff would miss a leak deleted later in the very same push. */
 export function scanPrivacyRange(
   cwd: string,
@@ -295,13 +341,15 @@ export function scanPrivacyRange(
     ...publishedAttribution(cwd, attributionBase),
     ...reviewedAttributionEmails,
   ]);
+  const upstreamMessages = roamgateHistory(cwd, after);
   for (const commit of commits) {
-    for (const finding of scanPrivacyText(
-      git(cwd, ["show", "--no-patch", "--format=%B", commit]),
-      "commit message",
-      dependabot,
-    ))
-      findings.push({ ...finding, commit });
+    if (!upstreamMessages.has(commit))
+      for (const finding of scanPrivacyText(
+        git(cwd, ["show", "--no-patch", "--format=%B", commit]),
+        "commit message",
+        dependabot,
+      ))
+        findings.push({ ...finding, commit });
     const parents = git(cwd, ["rev-list", "--parents", "-n", "1", commit])
       .trim()
       .split(" ")
@@ -321,7 +369,16 @@ export function scanPrivacyRange(
           file === publishedAttributionFile ? publishedEmails : undefined,
           syntheticWorldPasswordBindings.get(file),
         ))
-          findings.push({ file, line, rule, commit });
+          if (
+            !reviewedHistoricalPrivacyFinding(
+              commit,
+              git(cwd, ["rev-parse", `${commit}:${file}`]).trim(),
+              file,
+              line,
+              rule,
+            )
+          )
+            findings.push({ file, line, rule, commit });
     }
   }
   return findings;

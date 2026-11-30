@@ -14,8 +14,12 @@
 - `server/src/agent/session-history.ts`
 - `server/src/herdr/task-summary.ts`
 - `server/src/herdr-core/history.ts`
+- `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
 - `web/src/components/AgentHistoryChat.tsx`
+- `web/src/components/HistoryChatBubbles.tsx` — message rendering, images, receipts and memoized bubble comparison shared by History and Chat.
 - `web/src/components/HistoryTerminalComposer.tsx`
+- `web/src/clock.ts` — shared browser time, timers and animation frames, including pane chat and metadata refresh.
+- `server/src/connections/tab-auto-rename.ts` — injected service scheduler owns debounce, periodic refresh and cancellation.
 
 **Tests:**
 
@@ -23,6 +27,9 @@
 - `server/src/herdr/task-summary.test.ts`
 - `server/src/herdr-core/history.test.ts`
 - `web/src/components/AgentHistoryComposer.test.tsx`
+- `web/src/components/AgentHistoryDrawer.paneChat.test.tsx`
+- `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx` — fixture clock advances focus frames; no elapsed-time sleeps.
+- `server/src/connections/tab-auto-rename.test.ts` — scheduler debounce, polling and disposal.
 
 **Pitfalls:**
 
@@ -31,3 +38,36 @@
 - Task summaries expire with their exact session fingerprint; task-summary has no --clear.
 - Switching Chat/Timeline cannot imply older transcript pages were fetched.
 - Never use local transcript fallback for a failed remote lookup.
+
+## Usage reference
+
+## Pane chat and input
+
+In Spaces, **Show as a chat** on an agent pane displays its conversation while the
+terminal keeps running. **Show the terminal** restores the live terminal; Ctrl+Alt+M
+switches the active pane. The terminal remains the default; Settings → Agents →
+Open agents as a chat can choose Chat for new agent panes. Town remains World's
+phone entry point and the shared top app bar stays reachable. History retains its bounded window and
+original Codex linking and transcript controls.
+
+Pane chat shows screen-derived questions and working activity. Choice buttons type
+only into that pane's captured connection/runtime; a hidden terminal cannot take
+keyboard focus. Before a transcript exists the message box remains available;
+a failed send stays marked for explicit retry or discard. Busy or unknown agents
+still require confirmation. Drafts stay in memory and are shared with that pane's
+terminal input. Switching or replacing the runtime never redirects a send.
+
+Claude sessions expose their recorded slash commands and published artifact links.
+Images recorded with recent messages load on demand within bounded per-session
+budgets and open in a dismissible lightbox; host paths use World's qualified,
+same-origin file endpoint. Optional Vim keys are configured under Settings → Keyboard →
+Vim keys in agent chats. Settings → Integrations offers a submit key per agent
+(Enter, Shift/Alt/Ctrl or Cmd/Super+Enter). If the text arrives but the modified submit key fails, the draft
+is not restored or automatically sent again.
+
+Automatic agent tab naming is enabled by default and can be disabled in Settings.
+The control is under Settings → Agents → Automatic tab renaming. It names default
+tabs from the active bound session or terminal title; custom names and manual
+renames retain ownership.
+
+Pane lifecycle: `web/src/components/usePaneChat.tsx`; screen state: `web/src/components/terminalViewState.ts`; metadata routing: `server/src/rpc/agent.ts`. Consumers: `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx`, `web/src/agentChatMetadata.test.tsx`.

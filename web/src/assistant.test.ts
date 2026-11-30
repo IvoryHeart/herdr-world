@@ -414,41 +414,57 @@ test("hidden panel shares subscription and delayed snapshots never undo streamin
   expect(server.offPush).toHaveBeenCalledTimes(1);
 });
 
-test("socket recovery only fetches state and manual retry retains its request id and new draft", async () => {
-  const server = installBridge();
-  startAssistantClient();
-  await refreshAssistant();
-  setAssistantDraft("Explain these changes");
-  server.call.mockRejectedValueOnce(new Error("Acknowledgement lost"));
-  await expect(sendAssistant("Explain these changes", scope)).rejects.toThrow(
-    "Acknowledgement lost",
-  );
-  const failedRequest =
-    server.call.mock.calls[server.call.mock.calls.length - 1]?.[1];
-  expect(readAssistantState().draft).toBe("Explain these changes");
+test.each(["native", "http", "no-crypto"])(
+  "socket recovery and manual retry retain request identity with %s crypto",
+  async (mode) => {
+    if (mode !== "native") {
+      const original = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
+      Object.defineProperty(globalThis, "crypto", {
+        configurable: true,
+        value: mode === "http" ? {} : undefined,
+      });
+      restores.push(() =>
+        Object.defineProperty(globalThis, "crypto", original),
+      );
+    }
+    const server = installBridge();
+    startAssistantClient();
+    await refreshAssistant();
+    setAssistantDraft("Explain these changes");
+    server.call.mockRejectedValueOnce(new Error("Acknowledgement lost"));
+    await expect(sendAssistant("Explain these changes", scope)).rejects.toThrow(
+      "Acknowledgement lost",
+    );
+    const failedRequest =
+      server.call.mock.calls[server.call.mock.calls.length - 1]?.[1];
+    expect(failedRequest?.request_id).toEqual(expect.any(String));
+    expect(String(failedRequest?.request_id).length).toBeGreaterThan(0);
+    expect(readAssistantState().draft).toBe("Explain these changes");
 
-  server.status("disconnected");
-  server.status("connected");
-  await refreshAssistant();
-  expect(
-    server.call.mock.calls.filter(
-      ([method]) => method === "bridge.assistant.send",
-    ),
-  ).toHaveLength(1);
+    server.status("disconnected");
+    server.status("connected");
+    await refreshAssistant();
+    expect(
+      server.call.mock.calls.filter(
+        ([method]) => method === "bridge.assistant.send",
+      ),
+    ).toHaveLength(1);
 
-  const reply = deferred();
-  server.call.mockReturnValueOnce(reply.promise);
-  const retry = sendAssistant("Explain these changes", scope);
-  expect(
-    server.call.mock.calls[server.call.mock.calls.length - 1]?.[1]?.request_id,
-  ).toBe(failedRequest?.request_id);
-  setAssistantDraft("Next question");
-  server.push({ ...snapshot(1), running: true });
-  reply.resolve({ ...snapshot(1), running: true });
-  await retry;
-  expect(readAssistantState().draft).toBe("Next question");
-  expect(readAssistantState().snapshot?.running).toBe(true);
-});
+    const reply = deferred();
+    server.call.mockReturnValueOnce(reply.promise);
+    const retry = sendAssistant("Explain these changes", scope);
+    expect(
+      server.call.mock.calls[server.call.mock.calls.length - 1]?.[1]
+        ?.request_id,
+    ).toBe(failedRequest?.request_id);
+    setAssistantDraft("Next question");
+    server.push({ ...snapshot(1), running: true });
+    reply.resolve({ ...snapshot(1), running: true });
+    await retry;
+    expect(readAssistantState().draft).toBe("Next question");
+    expect(readAssistantState().snapshot?.running).toBe(true);
+  },
+);
 
 test("old bridges make no assistant requests and malformed state is surfaced", async () => {
   const oldServer = installBridge(false);
