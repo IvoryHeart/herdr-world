@@ -355,7 +355,7 @@ describe("core agents in World's views", () => {
     ]);
   });
 
-  test("a core room takes agents; an app space stays the app's to manage", async () => {
+  test("a core app space permits shared edits while folder names remain derived", async () => {
     const world = await worldOf();
     const space = world.spaces.find((s) => s.connectionId === "box-core")!;
     expect(space.coreControl).toBe(true);
@@ -365,11 +365,10 @@ describe("core agents in World's views", () => {
     const actions = spaceRoomActionCapabilities(space);
     expect(actions).toEqual({
       createSeat: true,
-      rename: false,
-      close: false,
+      rename: true,
+      close: true,
       core: true,
       worktrees: true,
-      manageReason: CORE_ROOM_REFUSALS.space,
     });
     expect(space.label).toBe("web");
     expect(

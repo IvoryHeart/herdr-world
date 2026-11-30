@@ -646,25 +646,9 @@ test
             }
             await move(point);
             const state = await reach(select);
-            // A core room is a space of Herdr's shared layout: World can't
-            // rename or close it yet, so those stay disabled, saying why.
-            const coreEdit = core && /^(Rename|Close) room /.test(each);
-            const why = coreEdit
-              ? await evaluate<string | null>(
-                  `${select}?.getAttribute('title') ?? ${select}?.dataset.herdrTooltipTitle ?? null`,
-                )
-              : null;
-            if (coreEdit) {
-              // A disabled button receives no pointer events, so check what
-              // is on screen at its centre instead.
-              const shown = await evaluate<boolean>(
-                `${select}?.contains(document.elementFromPoint(${point.x}, ${point.y})) ?? false`,
-              );
-              if (!shown || !state?.disabled || !why?.includes("Herdr"))
-                misses.push(
-                  `${label}: ${each} ${JSON.stringify({ ...state, shown, why })}`,
-                );
-            } else if (!state?.reached || state.disabled)
+            // A core room here is a space of Herdr's shared layout: World
+            // renames and closes it through that document, like any room.
+            if (!state?.reached || state.disabled)
               misses.push(`${label}: ${each} ${JSON.stringify(state)}`);
           }
           // A second click on the title closes the card and uncovers the

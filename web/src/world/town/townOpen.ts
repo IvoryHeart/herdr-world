@@ -73,6 +73,27 @@ export function townDeskOpenKey(
 }
 
 /**
+ * Why a tap on this desk opens nothing, or null when it has something to
+ * open or list. A desk whose tab holds no terminal (an empty tab, or one
+ * whose terminal ended) says so instead of doing nothing.
+ */
+export function townDeskEmptyReason(
+  office: Pick<HerdrOfficeProjection, "deskRoster" | "paneRoster">,
+  deskKey: string,
+): string | null {
+  const desk = office.deskRoster.find((x) => x.desk.key === deskKey)?.desk;
+  if (!desk) return null;
+  const panes = office.paneRoster.filter(
+    ({ device }) => device.deskKey === deskKey,
+  );
+  if (panes.some(({ device }) => !device.stale)) return null;
+  if (panes.length > 0)
+    return "This desk's terminal can't be reached right now. It opens again once its host is back.";
+  if (desk.observedPaneCount > 0) return null;
+  return "Nothing to open: this desk has no terminal. Its tab is empty, or its terminal has ended.";
+}
+
+/**
  * Whether a tap on the desk opens something at once (townDeskOpenKey), so a
  * touch tap opens it rather than the desk's summary card first.
  *

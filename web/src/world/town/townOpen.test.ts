@@ -9,6 +9,7 @@ import { townModelFromProjection, townAttention } from "./townModel";
 import {
   inspectTownTerminal,
   townDeskCardOpens,
+  townDeskEmptyReason,
   townDeskOpenKey,
   townDeskOpensAtOnce,
   townTargetActionable,
@@ -177,4 +178,32 @@ test("only a shown table that opens nothing at once takes a card, and a second t
   const live = office(false);
   const liveDesk = live.deskRoster[0]!.desk.key;
   expect(townDeskCardOpens(live, liveDesk, null, "room", shown)).toBe(false);
+});
+
+test("a tap on an empty desk explains itself instead of doing nothing", () => {
+  const desk = (panes: FixturePane[], stale = false) =>
+    projectWorldOffice(
+      fixtureWorld([
+        fixtureHost(
+          "synthetic-a",
+          [{ label: "Room", tabs: [{ label: "Desk", panes }] }],
+          { stale },
+        ),
+      ]),
+      0,
+    );
+  const empty = desk([]);
+  const key = empty.deskRoster[0]!.desk.key;
+  expect(townDeskOpenKey(empty, key)).toBeNull();
+  expect(townDeskEmptyReason(empty, key)).toBe(
+    "Nothing to open: this desk has no terminal. Its tab is empty, or its terminal has ended.",
+  );
+  const cached = desk([["working"]], true);
+  expect(townDeskEmptyReason(cached, cached.deskRoster[0]!.desk.key)).toContain(
+    "can't be reached right now",
+  );
+  // A desk with a terminal opens it; there is nothing to explain.
+  const live = desk([["working"]]);
+  expect(townDeskEmptyReason(live, live.deskRoster[0]!.desk.key)).toBeNull();
+  expect(townDeskEmptyReason(live, "no-such-desk")).toBeNull();
 });

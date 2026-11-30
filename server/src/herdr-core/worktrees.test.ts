@@ -256,6 +256,41 @@ describe("core worktrees (P4)", () => {
     ).rejects.toThrow("Git does not list that worktree");
   });
 
+  test("removing a checkout preserves app tabs added to its shared space", async () => {
+    const w = await world();
+    const { repo } = repository(w.root);
+    await agentIn(w, repo);
+    const deps = { topology: w.topology, host: hostOf(w, repo) };
+    const created = await createCoreWorktree(w.lease(), deps, {
+      workspaceId: coreFolderWorkspaceId(repo),
+      branch: "shared-content",
+    });
+    const document = w.fake.document("herdr-app").value as {
+      spaces: Array<{ tabs: unknown[] }>;
+    };
+    document.spaces[0]!.tabs.push({
+      id: "foreign-tab",
+      name: "App notes",
+      root: {
+        id: "notes-node",
+        type: "block",
+        content: { mod: "notes" },
+        future: true,
+      },
+    });
+    w.fake.setDocument("herdr-app", document);
+    await w.lease().runtime.appLayout.refresh();
+    expect(
+      await removeCoreWorktree(w.lease(), deps, {
+        workspaceId: created.workspace_id,
+        force: false,
+        confirmation: null,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(w.fake.document("herdr-app").value).toEqual(document);
+    expect(existsSync(created.checkout_path)).toBe(false);
+  });
+
   test("remove asks first for its terminals, then teardown, end, git remove, close, removed", async () => {
     const w = await world();
     const { repo, hooks } = repository(w.root);
@@ -278,7 +313,7 @@ describe("core worktrees (P4)", () => {
     );
     await w.synchronize();
     const inRoom = (await w.rows()).panes.filter(
-      (p) => p.workspace_id === created.workspace_id,
+      (p) => p.cwd === created.checkout_path,
     );
     expect(inRoom).toHaveLength(1);
     // Without a confirmation nothing runs and nothing ends.
@@ -304,16 +339,15 @@ describe("core worktrees (P4)", () => {
       confirmation: confirmAll(plan),
     }).catch((error) => error);
     expect(stale).toBeInstanceOf(CoreOperationRefused);
-    // The child shows in its parent's room, so the room now ends two.
+    // Plain shells stay unplaced. Removal still protects every checkout
+    // terminal and its native cascade, regardless of shared membership.
     const now = (stale as CoreOperationRefused).plan!;
     expect([...now.roots, ...now.descendants]).toHaveLength(2);
     expect(hooks()).not.toContain("teardown");
     expect(w.fake.calls.some((c) => c.method === "terminal.kill")).toBe(false);
     const fresh = await planCoreKill(
       w.lease(),
-      (await w.rows()).panes
-        .filter((p) => p.workspace_id === created.workspace_id)
-        .map((p) => p.pane_id),
+      inRoom.map((p) => p.pane_id),
     );
     const removed = await removeCoreWorktree(w.lease(), deps, {
       workspaceId: created.workspace_id,

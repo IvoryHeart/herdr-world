@@ -111,6 +111,7 @@
   "rpc:connections.connect": "allow deny deny deny deny deny",
   "rpc:connections.connect_host": "allow deny deny deny deny deny",
   "rpc:connections.core_fixture": "allow deny deny deny deny deny",
+  "rpc:connections.core_import_layout": "allow deny deny deny deny deny",
   "rpc:connections.core_install": "allow deny deny deny deny deny",
   "rpc:connections.create": "allow deny deny deny deny deny",
   "rpc:connections.disconnect": "allow deny deny deny deny deny",

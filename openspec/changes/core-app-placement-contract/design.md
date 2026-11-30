@@ -14,9 +14,13 @@ It is the design-first deliverable. The pending
 
 ## Delivery boundaries
 
-This PR contains documentation only. Earlier implementation is removed from
-its candidate diff. Follow with separate read and write PRs, in that order.
-Reuse this active change and keep implementation tasks open until verified.
+The design-only delivery was followed by separate read and write candidates,
+in that order. The write candidate uses raw JSON intents, at most eight CAS
+attempts within a five-second injected deadline, and schema-2 acknowledgement
+metadata in the existing topology store. Its bounded two-editor suspension
+schedules exercise the production adapter directly; Q52 records this evidence
+and its limits. Actual desktop/phone acceptance remains owner/dispatcher work.
+Keep that acceptance task open until observed.
 
 ## Risks / Trade-offs
 
