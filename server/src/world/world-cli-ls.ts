@@ -4,9 +4,18 @@ import type { WorldSnapshotResult } from "./snapshot";
 /**
  * `herdr-world ls`: each connection's rooms, tabs and panes; the hosts World
  * holds; and the hosts (machines) World published, the ones every view
- * lists, with how many Town buildings "Group runtimes" draws.
+ * lists, with how many Town buildings "Group runtimes" draws. A pane World
+ * says needs you is marked, and World's count of what needs you is shown.
  */
 export function worldLs(snapshot: WorldSnapshotResult) {
+  // World's one "needs you" set (shared/needsYou.ts): a pane it lists.
+  const needed = new Set(
+    (snapshot.needs_you?.entries ?? []).flatMap((entry) =>
+      entry.connection_id && entry.pane_id
+        ? [JSON.stringify([entry.connection_id, entry.pane_id])]
+        : [],
+    ),
+  );
   const connections = snapshot.connections.map((connection) => ({
     connection_id: connection.connection_id,
     connection_generation: connection.generation,
@@ -31,6 +40,11 @@ export function worldLs(snapshot: WorldSnapshotResult) {
               name: pane.name,
               ...(pane.agent ? { agent: pane.agent } : {}),
               status: publishedStatus(pane.status, connection.stale),
+              ...(needed.has(
+                JSON.stringify([connection.connection_id, pane.pane_id]),
+              )
+                ? { needs_you: true }
+                : {}),
             })),
         })),
     })),
@@ -56,6 +70,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   }));
   return snapshot.hosts || grouping
     ? {
+        ...(snapshot.needs_you ? { needs_you: snapshot.needs_you.count } : {}),
         ...(grouping
           ? {
               grouping: grouping.grouping,

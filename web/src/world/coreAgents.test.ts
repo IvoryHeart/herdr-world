@@ -36,6 +36,7 @@ import {
   chatOpeningPane,
   worldInspectorForNode,
 } from "./worldTerminalPresentation";
+import { needsYouFor } from "./testing/needsYouFixture";
 
 /**
  * Core agents through World's real read path into the objects Town, Desk,
@@ -231,6 +232,10 @@ async function connectionsOf(coreStale = false, records = coreTerminals) {
     );
 }
 
+/** The status World published for a leaf's row (`status`, task 7.1). */
+const publishedOf = (leaf: WorldLeafObject) =>
+  (leaf.pane as { status?: string }).status;
+
 const byName = (leaves: readonly WorldLeafObject[]) =>
   leaves
     .map((leaf) => [leaf.agentName ?? leaf.label, leaf.status])
@@ -268,12 +273,15 @@ describe("core agents in World's views", () => {
       ["scout", "done"],
       ["Terminal t4", "unknown"],
     ]);
-    // The same names, harnesses and statuses as Herdr's TUI gives.
+    // The same names, harnesses and statuses as Herdr's TUI gives. This
+    // browser holds no lease, so the TUI host is stale and its desks show
+    // unknown (shared/agentStatus.ts); World published its rows' statuses.
     expect(
       core.map((leaf) => [leaf.agentName, leaf.agentLabel, leaf.status]),
     ).toEqual(
-      tui.map((leaf) => [leaf.agentName, leaf.agentLabel, leaf.status]),
+      tui.map((leaf) => [leaf.agentName, leaf.agentLabel, publishedOf(leaf)]),
     );
+    expect(tui.every((leaf) => leaf.status === "unknown")).toBe(true);
     expect(core[0]!.spaceLabel).toBe("web");
     expect(core[0]!.tabLabel).toBe("review");
     for (const leaf of core) {
@@ -317,8 +325,14 @@ describe("core agents in World's views", () => {
   });
 
   test("Needs you lists the waiting core agent; Desk lists every core agent", async () => {
-    const world = await worldOf();
-    const items = needsYouItems(world, [], (leaf) => leaf.status === "done");
+    const connections = await connectionsOf();
+    const world = buildWorldObject(connections);
+    const items = needsYouItems(
+      world,
+      [],
+      (leaf) => leaf.status === "done",
+      needsYouFor(connections, []),
+    );
     const core = items.filter((item) => item.leaf?.connectionId === "box-core");
     expect(core.map((item) => [item.kind, item.leaf?.agentName])).toEqual([
       ["needs", "reviewer"],
@@ -338,10 +352,14 @@ describe("core agents in World's views", () => {
     const blocked = world.leaves.find(
       (leaf) => leaf.connectionId === "box-core" && leaf.status === "blocked",
     )!;
-    const tui = (status: WorldLeafObject["status"]) =>
-      world.leaves.find(
-        (leaf) => leaf.connectionId === "tui" && leaf.status === status,
-      )!;
+    // The TUI host is stale here (no lease); its agent stands in live, with
+    // the status World published for its row.
+    const tui = (status: WorldLeafObject["status"]) => ({
+      ...world.leaves.find(
+        (leaf) => leaf.connectionId === "tui" && publishedOf(leaf) === status,
+      )!,
+      status,
+    });
     const crowd = (count: number) =>
       Array.from({ length: count }, (_, index) => ({
         ...blocked,

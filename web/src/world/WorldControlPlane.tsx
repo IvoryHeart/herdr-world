@@ -500,7 +500,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       />
       {/* The browser tab and app icon count what Needs you lists, in every
           view (Spaces too) and in preview scenes. */}
-      <NeedsYouTabBadge world={world} />
+      <NeedsYouTabBadge />
       {connectionRequired ? (
         <WorldConnectionRequired status={connectionSelection.status} />
       ) : null}

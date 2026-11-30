@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { WorldDeskStore } from "../deskStateStore";
 import { NeedsYouList } from "../NeedsYouTab";
 import { sharedPresence } from "../presence";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
+import { publishNeedsYouForFixture } from "../useWorldNeedsYou";
 import type { WorldAsksStore } from "../worldAsks";
 import type { WorldLeafObject } from "../worldObject";
 import { TownSinceYouLeft } from "./TownSinceYouLeft";
@@ -28,6 +30,7 @@ afterAll(() => {
   // Later test files see no return.
   globalThis.localStorage?.clear();
   sharedPresence().reload();
+  publishNeedsYouForFixture(null);
   for (const name of missing) Reflect.deleteProperty(globalThis, name);
 });
 
@@ -61,6 +64,10 @@ const world = {
   leaves,
   nodeById: new Map(leaves.map((entry) => [entry.id, entry])),
 };
+// World's set for this world: its one blocked agent. The sign reads it from
+// the replica, as Town does.
+const needsYou = publishedNeedsYou({ blocked: [leaves[0]!] });
+publishNeedsYouForFixture(needsYou);
 const noAsks = {
   get: () => [],
   subscribe: () => () => {},
@@ -71,6 +78,7 @@ const list = () =>
   renderToStaticMarkup(
     createElement(NeedsYouList, {
       world,
+      needsYou,
       request: { sequence: 0 },
       now,
       onChat: () => {},

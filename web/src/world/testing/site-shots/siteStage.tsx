@@ -34,6 +34,7 @@ import {
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../officeObservability";
 import { buildWorldObject } from "../../worldObject";
 import { siteConnections, siteConversation, siteUsage } from "./scene";
+import { needsYouFor } from "../needsYouFixture";
 
 export const noAction = () => {};
 const unavailable = async () => "returned" as const;
@@ -159,6 +160,9 @@ export function siteTownScene(now = Date.now(), { runtimes = false } = {}) {
       (key) => entries.get(key),
     ),
     EMPTY_OFFICE_OBSERVABILITY,
+    undefined,
+    [],
+    needsYouFor(connections, []),
   );
   return { world, projection, summary };
 }

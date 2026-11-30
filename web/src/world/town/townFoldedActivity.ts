@@ -4,7 +4,7 @@ import type {
 } from "../herdrOfficeProjection";
 import { officeReadModel } from "../officeReadModel";
 import type { WorldAsk } from "../worldAsks";
-import type { TownCall } from "./TownRail";
+import type { TownCall } from "./townSummary";
 
 export type TownFoldedActivity = { needsYou: boolean; done: boolean };
 export const NO_FOLDED_ACTIVITY: ReadonlyMap<string, TownFoldedActivity> =

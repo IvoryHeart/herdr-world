@@ -13,8 +13,10 @@ import { withTownFinished } from "../town/townFinished";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
 import { townPlaceEconomy } from "../town/townPlaceUsage";
 import { townSummary } from "../town/townSummary";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
 import { usageFixture } from "../testing/usageFixture";
 import type { WorldAsk } from "../worldAsks";
+import type { WorldLeafObject } from "../worldObject";
 import { boardFacts } from "./useBoardFacts";
 import {
   boardAgentNow,
@@ -24,6 +26,9 @@ import {
   boardPlaceText,
   boardTotalText,
 } from "./boardFactsText";
+
+const blockedOf = (shown: { leaves: readonly WorldLeafObject[] }) =>
+  shown.leaves.filter((leaf) => leaf.status === "blocked");
 
 /** One synthetic host: one workspace, one agent per tab, given statuses. */
 function world(statuses: string[]) {
@@ -91,7 +96,17 @@ test("Board's facts are Town's: finishes, reviews and asks counted as Town count
   // Town saw the fifth agent finish; the fourth's finish is reviewed.
   const finished = new Set([keys[4]!]);
   const reviewed = new Set([keys[3]!]);
-  const facts = boardFacts(office, finished, reviewed, shown, [], new Map());
+  // World's needs-you set: the blocked agent (shared/needsYou.ts).
+  const waiting = publishedNeedsYou({ blocked: blockedOf(shown) });
+  const facts = boardFacts(
+    office,
+    finished,
+    reviewed,
+    shown,
+    [],
+    new Map(),
+    waiting,
+  );
 
   expect(facts.summary.counts).toMatchObject({
     working: 1,
@@ -128,6 +143,9 @@ test("Board's facts are Town's: finishes, reviews and asks counted as Town count
       (key) => byKey.get(key),
     ),
     EMPTY_OFFICE_OBSERVABILITY,
+    undefined,
+    [],
+    waiting,
   );
   expect(facts.summary.counts).toEqual(town.counts);
   expect(facts.summary.hosts.map((host) => host.counts)).toEqual(
@@ -151,6 +169,7 @@ test("Waiting includes open questions, as Town's board counts them", async () =>
     shown,
     [ask],
     new Map(),
+    publishedNeedsYou({ asks: [["q1", 1]], blocked: blockedOf(shown) }),
   );
   expect(facts.summary.counts.needsYou).toBe(2);
   expect(boardCountsText(facts.summary.hosts[0]!.counts)).toBe(

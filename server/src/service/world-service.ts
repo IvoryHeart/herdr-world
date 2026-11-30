@@ -227,6 +227,8 @@ async function compose(
   const readyConnectionGenerations = new Map<string, number>();
   let worldSnapshots: ObservedSnapshots | null = null;
   let worldUsage: ComposedWorldUsage | null = null;
+  /** World republishes once its publication is composed (below). */
+  let republishAsks = () => {};
   let features: ReturnType<typeof composeFeatures> | undefined = undefined;
   const board = () => storage.board();
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
@@ -280,7 +282,12 @@ async function compose(
     },
     townMoveQueues,
     publishBoard: publishBoardChanged,
-    broadcast: (line) => broadcast(line, "world-ledger"),
+    broadcast: (line) => {
+      broadcast(line, "world-ledger");
+      // The open questions changed: World republishes who needs you.
+      const notice = JSON.parse(line) as { control?: { asks?: unknown } };
+      if (notice.control?.asks === true) republishAsks();
+    },
   });
   // The bin is made below; a core runtime seen before then holds nothing.
   const binCore: {
@@ -469,6 +476,7 @@ async function compose(
   );
   const publication = composeWorldPublication({
     agents: agentRecords,
+    asks: () => worldCli.openAsks(),
     settings,
     broadcast,
     now: () => clock.now(),
@@ -481,6 +489,7 @@ async function compose(
     profiles: () => connectionProfiles,
     agentStore: () => storage.agents,
   });
+  republishAsks = publication.publishWorld;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [

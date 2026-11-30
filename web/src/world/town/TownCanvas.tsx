@@ -73,6 +73,7 @@ import type { Relation } from "../../../../shared/relations";
 import type { TerminalPlace } from "../relations";
 import type { DeskPins } from "../useDeskPins";
 import { useWorldSources } from "../worldSources";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import {
   NO_FOLDED_ACTIVITY,
   type TownFoldedActivity,
@@ -165,10 +166,9 @@ export function TownCanvas({
   };
   observability: OfficeObservability;
   /**
-   * The Town summary (townSummary.ts): the board counts the whole town from
-   * it, with the same needs-you and finished items as the call rail, and the
-   * room and table cards show their part of it. Without one, Town summarises
-   * the projection itself.
+   * The Town summary (townSummary.ts) the board, room and table cards count
+   * from, with the call rail's items. Without one, Town summarises the
+   * projection and World's needs-you set itself.
    */
   summary?: TownSummary;
   /** Open the Town summary window from the board sign or the phone chip. */
@@ -297,9 +297,8 @@ export function TownCanvas({
       welcoming.size ? new Set([...summonedKeys, ...welcoming]) : summonedKeys,
     [summonedKeys, welcoming],
   );
-  // World's open terminal and agent windows, by node ID: a seated agent you
-  // have open lights its desk and room (townLighting.ts). Kept while the
-  // same windows stay open, so a new projection does not relight.
+  // World's open windows by node ID: a seated agent you have open lights its
+  // desk and room (townLighting.ts); the same windows never relight.
   const openWindows = conversationTargets
     .map(({ id }) => id)
     .sort()
@@ -308,17 +307,18 @@ export function TownCanvas({
     () => (openWindows ? new Set(openWindows.split("\n")) : NO_KEYS),
     [openWindows],
   );
-  const fallbackSummary = useMemo(
-    () =>
-      givenSummary
-        ? null
-        : townSummary(
-            projection,
-            townCalls(projection.roster, new Map(), [], () => undefined),
-            observability,
-          ),
-    [givenSummary, projection, observability],
-  );
+  const needsYou = useWorldNeedsYou();
+  const fallbackSummary = useMemo(() => {
+    if (givenSummary) return null;
+    return townSummary(
+      projection,
+      townCalls(projection.roster, new Map(), [], () => undefined),
+      observability,
+      undefined,
+      [],
+      needsYou,
+    );
+  }, [givenSummary, projection, observability, needsYou]);
   const summary = givenSummary ?? fallbackSummary!;
   const [hover, setHover] = useState<string | null>(null);
   const ring = useTownCenterRing(

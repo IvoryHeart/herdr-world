@@ -48,6 +48,8 @@ import {
   boardFollowupsAcceptance,
   type PaneMoveCall,
 } from "./testing/boardFollowupsAcceptance";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
+import { publishNeedsYouForFixture } from "./useWorldNeedsYou";
 import "./world.css";
 
 /*
@@ -1327,6 +1329,13 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         },
       ];
       askLedger.revision++;
+      // World places it on the asking pane (shared/needsYou.ts); this
+      // fixture has no service, so it states that publication.
+      publishNeedsYouForFixture(
+        publishedNeedsYou({
+          asks: [["q-board", askLedger.asks[0]!.at, asker]],
+        }),
+      );
       await sharedAsksStore().refresh();
       await advance(100);
       check(
@@ -1335,6 +1344,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       );
       askLedger.asks[0]!.withdrawn = { at: Date.now() };
       askLedger.revision++;
+      publishNeedsYouForFixture(null);
       await sharedAsksStore().refresh();
       await advance(100);
       check(

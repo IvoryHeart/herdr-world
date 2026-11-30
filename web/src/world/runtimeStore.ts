@@ -37,6 +37,7 @@ import {
   type WorldUiSettings,
 } from "./worldReplica";
 import { CONNECTION_STATES, parseConnection, record } from "./runtimeDecode";
+import { parseWorldNeedsYou, type WorldNeedsYou } from "./worldNeedsYou";
 
 const INVALIDATION_DEBOUNCE_MS = 80;
 const FALLBACK_REFRESH_MS = 15_000;
@@ -130,6 +131,8 @@ export type WorldRuntimeState = {
    * revision (shared/hostGrouping.ts); views never group on their own.
    */
   hostGrouping?: HostGrouping;
+  /** Who needs you, as World derived it under this revision (worldNeedsYou.ts). */
+  needsYou?: WorldNeedsYou;
   error: string | null;
 };
 
@@ -182,6 +185,7 @@ export function parseWorldSnapshotResult(
   }
   const uiSettings = parseWorldUiSettings(item.ui_settings);
   const hostGrouping = parseHostGrouping(item.host_grouping);
+  const needsYou = parseWorldNeedsYou(item.needs_you);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -199,6 +203,7 @@ export function parseWorldSnapshotResult(
       : {}),
     ...(uiSettings ? { uiSettings } : {}),
     ...(hostGrouping ? { hostGrouping } : {}),
+    ...(needsYou ? { needsYou } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -719,6 +724,8 @@ export class WorldRuntimeStore {
         JSON.stringify(this.state.hostGrouping)
     )
       parsed = { ...parsed, hostGrouping: this.state.hostGrouping };
+    if (JSON.stringify(parsed.needsYou) === JSON.stringify(this.state.needsYou))
+      parsed = { ...parsed, needsYou: this.state.needsYou };
     // Nothing shown changed: views are not asked to render again, but the
     // replica still records the revision it now holds.
     if (
@@ -729,6 +736,7 @@ export class WorldRuntimeStore {
       connections.every((c, i) => c === this.state.connections[i]) &&
       JSON.stringify(parsed.hosts) === JSON.stringify(this.state.hosts) &&
       parsed.hostGrouping === this.state.hostGrouping &&
+      parsed.needsYou === this.state.needsYou &&
       JSON.stringify(parsed.commands) === JSON.stringify(this.state.commands)
     ) {
       if (

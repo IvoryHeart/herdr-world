@@ -31,6 +31,14 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   row; the stale rule in `publishedStatus`/`publishedCounts`, applied by
   `worldObject.ts` and `world-cli-ls.ts`; `STATUS_ORDER`, `compareStatus` and
   `mostUrgentStatus` for every list and roll-up)
+- `shared/needsYou.ts` (one needs-you set: open questions oldest first, placed only
+  while the pane's occupant and generation match, then blocked agents on live hosts;
+  `world-commands.ts` publishes it as `needs_you` and `world-service.ts` republishes
+  it when a question opens or closes); browser side `web/src/world/worldNeedsYou.ts`
+  (parse, `placedAsks`, `blockedLeaves`), `web/src/world/useWorldNeedsYou.ts` (the
+  replica's set), `web/src/world/worldAskTargets.ts` (`useAsksForWorld`,
+  `useNeedsYouLeafIds` for Board's Next); fixtures state a published set with
+  `web/src/world/testing/needsYouFixture.ts`
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves

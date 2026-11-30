@@ -46,6 +46,13 @@ import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { buildWorldObject } from "../../../web/src/world/worldObject";
 import { publishedStatus } from "../../../shared/agentStatus";
+import { needsYouItems } from "../../../web/src/world/needsYou";
+import { townAskers } from "../../../web/src/world/town/townAskers";
+import { townSummary } from "../../../web/src/world/town/townSummary";
+import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
+import { asksForWorld } from "../../../web/src/world/worldAskTargets";
+import type { WorldAsk } from "../../../web/src/world/worldAsks";
+import type { LedgerAsk } from "./world-ledger";
 import type { Pane } from "../../../web/src/types";
 import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 
@@ -53,7 +60,7 @@ import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 // publishes one snapshot; two browsers' replicas adopt it; Town, Desk, Board,
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
-// 5. status. A host is a machine, always:
+// 5. status, 6. needs you. A host is a machine, always:
 // every host list and count shows World's published machines; "Group
 // runtimes" changes only Town's buildings.
 //
@@ -367,6 +374,8 @@ function service(
       notices.push(JSON.parse(line).control.revision as number),
     profiles: () => ({ list: () => catalogue, coreList: () => core }),
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
+    // The open questions World holds (world-cli-service.ts openAsks).
+    asks: () => ledger.openAsks().asks,
   });
   const cli = createWorldCli({
     board: new BoardStore(join(root, "board.json")),
@@ -1272,4 +1281,187 @@ test("status: one snapshot shows the same status in every view and the CLI, and 
     "core/w1:p1": "blocked",
     "box/w1:p1": "done",
   });
+});
+
+// Fact 6. needs you (world-one-object task 7.2): the service derives one
+// set of who needs you, its questions placed on their asking panes and its
+// blocked agents, under the snapshot's revision; Needs you, Town (reception
+// and board), Board, Desk, the app badge and `herdr-world ls` all read it.
+test("needs you: one set places each question and blocked agent alike in every view and the CLI", async () => {
+  const world = service({ ...twoMachines, statuses: { box: "blocked" } });
+  const replica = browser(world.reply);
+  const ask = (id: string, at: number, actor: LedgerAsk["actor"]) =>
+    world.ledger.update((document) => {
+      document.asks.push({
+        id,
+        at,
+        actor,
+        question: "Ship the synthetic change?",
+        options: [],
+        owner_only: true,
+      });
+    });
+  // Asked from the laptop's agent pane, on its runtime and generation; and
+  // a question naming only a pane, which World places nowhere.
+  await ask("q-placed", 10, {
+    label: "claude in w1:p1",
+    verified: true,
+    connection_id: "tui",
+    connection_generation: 1,
+    pane_id: "w1:p1",
+    terminal_id: "tui-w1",
+  });
+  await ask("q-bare", 20, {
+    label: "terminal with no pane",
+    verified: false,
+    pane_id: "w1:p1",
+  });
+  world.world.publishWorld();
+
+  const everyView = async () => {
+    await replica.refresh();
+    const reply = (await world.reply()) as {
+      needs_you: { entries: Record<string, unknown>[]; count: number };
+    };
+    const published = replica.get().needsYou!;
+    const worldObject = buildWorldObject(replica.get().connections);
+    const asks = world.ledger.openAsks().asks as unknown as WorldAsk[];
+    const where = (id: string | undefined) => {
+      const leaf = worldObject.leaves.find((each) => each.id === id);
+      return leaf ? `${leaf.connectionId}/${leaf.nativeId}` : null;
+    };
+    const office = projectWorldOffice(worldObject, 0);
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      needs_you?: number;
+      groups: {
+        runtimes: {
+          connection_id: string;
+          workspaces?: {
+            tabs?: { panes: { pane_id: string; needs_you?: true }[] }[];
+          }[];
+        }[];
+      }[];
+    };
+    const cliPanes = listed.groups.flatMap((group) =>
+      group.runtimes.flatMap((runtime) =>
+        (runtime.workspaces ?? []).flatMap((room) =>
+          (room.tabs ?? []).flatMap((tab) =>
+            tab.panes
+              .filter((pane) => pane.needs_you)
+              .map((pane) => `${runtime.connection_id}/${pane.pane_id}`),
+          ),
+        ),
+      ),
+    );
+    const items = needsYouItems(worldObject, asks, () => false, published);
+    return {
+      service: reply.needs_you,
+      count: {
+        replica: published.count,
+        needsYou: items.filter((item) => item.kind !== "done").length,
+        town: townSummary(
+          office,
+          [],
+          EMPTY_OFFICE_OBSERVABILITY,
+          undefined,
+          asks,
+          published,
+        ).counts.needsYou,
+        // Desk's other hosts: what needs you on each, placed questions too.
+        desk: otherHostSummaries(
+          worldObject,
+          { ...worldObject, hosts: [] },
+          undefined,
+          published,
+        ).reduce((sum, host) => sum + host.needs, 0),
+        cli: listed.needs_you,
+      },
+      // Where each question sits: Needs you, Town reception, Board/Desk.
+      asks: {
+        needsYou: Object.fromEntries(
+          items.flatMap((item) =>
+            item.kind === "asks" ? [[item.ask.id, where(item.leaf?.id)]] : [],
+          ),
+        ),
+        town: Object.fromEntries(
+          [...townAskers(asks, worldObject, office, published)].map(
+            ([id, asker]) => [id, where(asker.key ?? undefined)],
+          ),
+        ),
+        marked: [...asksForWorld(asks, worldObject, published)].map(
+          ([leaf, each]) => [where(leaf), each.id],
+        ),
+      },
+      blocked: items
+        .filter((item) => item.kind === "needs")
+        .map((item) => where(item.leaf?.id)),
+      cli: cliPanes.sort(),
+    };
+  };
+
+  expect(await everyView()).toEqual({
+    service: {
+      entries: [
+        {
+          kind: "ask",
+          ask_id: "q-placed",
+          at: 10,
+          connection_id: "tui",
+          pane_id: "w1:p1",
+        },
+        { kind: "ask", ask_id: "q-bare", at: 20 },
+        {
+          kind: "blocked",
+          connection_id: "box",
+          pane_id: "w1:p1",
+        },
+      ],
+      count: 3,
+      by_connection: {
+        tui: { asks: 1, blocked: 0 },
+        box: { asks: 0, blocked: 1 },
+      },
+    } as never,
+    count: { replica: 3, needsYou: 3, town: 3, desk: 2, cli: 3 },
+    asks: {
+      needsYou: { "q-placed": "tui/w1:p1", "q-bare": null },
+      town: { "q-placed": "tui/w1:p1", "q-bare": null },
+      marked: [["tui/w1:p1", "q-placed"]],
+    },
+    blocked: ["box/w1:p1"],
+    cli: ["box/w1:p1", "tui/w1:p1"],
+  });
+
+  // Both hosts stop answering: World cannot tell what they do now. The
+  // blocked agent leaves the set and the question is unplaced, everywhere,
+  // though it stays open and counted.
+  world.offline("tui");
+  world.offline("box");
+  const away = await everyView();
+  expect(away.service.entries).toEqual([
+    { kind: "ask", ask_id: "q-placed", at: 10 },
+    { kind: "ask", ask_id: "q-bare", at: 20 },
+  ]);
+  expect(away.count).toEqual({
+    replica: 2,
+    needsYou: 2,
+    town: 2,
+    desk: 0,
+    cli: 2,
+  });
+  expect(away.asks).toEqual({
+    needsYou: { "q-placed": null, "q-bare": null },
+    town: { "q-placed": null, "q-bare": null },
+    marked: [],
+  });
+  expect([away.blocked, away.cli]).toEqual([[], []]);
+
+  // The laptop answers again under a new generation: a question asked on
+  // the old one never moves to whatever now runs at that pane.
+  world.reconnect("tui", 2);
+  world.reconnect("box", 1);
+  const back = await everyView();
+  expect(back.asks.needsYou).toEqual({ "q-placed": null, "q-bare": null });
+  expect(back.blocked).toEqual(["box/w1:p1"]);
+  expect(back.count.cli).toBe(3);
 });

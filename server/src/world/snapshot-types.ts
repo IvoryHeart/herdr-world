@@ -3,6 +3,7 @@ import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
 
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
+import type { WorldNeedsYou } from "../../../shared/needsYou";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
@@ -107,6 +108,8 @@ export type WorldSnapshotResult = {
   hosts?: WorldHostSnapshot[];
   /** How every view groups the runtimes, derived under this revision. */
   host_grouping?: HostGrouping;
+  /** Who needs you under this revision (shared/needsYou.ts). */
+  needs_you?: WorldNeedsYou;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

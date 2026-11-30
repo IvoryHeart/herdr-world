@@ -14,6 +14,8 @@ import {
 } from "../world/commands";
 import type { LedgerChange, LedgerStore } from "../world/world-ledger";
 import type { AgentsPort } from "../storage/agent-store";
+import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
+import { askSessionFingerprint } from "../world/world-cli-actor";
 import { createWorldRenames } from "./world-rename";
 import type { createAgentRecords } from "../world/agent-records";
 import {
@@ -48,6 +50,8 @@ export function composeWorldPublication(
     };
     /** World's agents, attributed in each reply (world-agent-identity). */
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
+    /** The open questions, World's own and its siblings' (`needs_you`). */
+    asks?(): readonly NeedsYouAsk[];
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -69,22 +73,41 @@ export function composeWorldPublication(
   });
   // Settings and commands are published with topology, under its revision.
   const profiles = deps.profiles;
+  const asks = deps.asks;
   deps.snapshots.publishWith({
     values: async () => ({
       ui_settings: await uiSettings("bridge.ui_settings.get", {}),
       commands: worldCommands.published(),
     }),
-    derive: profiles
-      ? (published, connections) => ({
-          host_grouping: publishedHostGrouping(
-            { connections: profiles().list(), core: profiles().coreList() },
-            (published.ui_settings as { ui?: Record<string, unknown> })?.ui?.[
-              RUNTIME_GROUPING_SETTING_KEY
-            ],
-            connections,
-          ),
-        })
-      : undefined,
+    derive:
+      profiles || asks
+        ? (published, connections) => ({
+            ...(profiles
+              ? {
+                  host_grouping: publishedHostGrouping(
+                    {
+                      connections: profiles().list(),
+                      core: profiles().coreList(),
+                    },
+                    (published.ui_settings as { ui?: Record<string, unknown> })
+                      ?.ui?.[RUNTIME_GROUPING_SETTING_KEY],
+                    connections,
+                  ),
+                }
+              : {}),
+            // Who needs you, from the questions and the connections this
+            // reply carries (shared/needsYou.ts).
+            ...(asks
+              ? {
+                  needs_you: needsYou(
+                    asks(),
+                    connections,
+                    askSessionFingerprint,
+                  ),
+                }
+              : {}),
+          })
+        : undefined,
     ...(deps.agents
       ? { attribute: (connections) => deps.agents!.publish(connections) }
       : {}),

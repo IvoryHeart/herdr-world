@@ -18,6 +18,7 @@ import "../styles/base.css";
 // The app loads xterm's styles with TerminalView's chunk before the overlay.
 import "@xterm/xterm/css/xterm.css";
 import "./world.css";
+import { needsYouFor } from "./testing/needsYouFixture";
 import "./town/town.css";
 import "./town/townAsks.css";
 import "./board/boardAppearance.css";
@@ -289,6 +290,9 @@ async function run() {
         >
           <NeedsYouList
             world={world}
+            // What World publishes for this core (shared/needsYou.ts): the
+            // page reads a bare snapshot, so it applies the service's rule.
+            needsYou={needsYouFor(store.get().connections, [])}
             request={{ sequence: 0 }}
             now={60_000}
             onChat={(id) => calls.push(`chat:${id}`)}

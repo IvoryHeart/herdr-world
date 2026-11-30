@@ -80,8 +80,8 @@ native pin where it has one.
 | Derive | `web/src/components/agentSession.ts:33` | Spaces maps unknown values (such as `error`) to `unknown`; World's `status()` (`web/src/world/worldObject.ts`) maps them to `blocked`. Fixed: both use the one mapping in `shared/agentStatus.ts` (task 7.1). |
 | Derive | `web/src/store/notifications.ts:158-172` | Notifications use the raw runtime status. Fixed: they map it by the one rule (task 7.1). |
 | Derive | `web/src/world/board/boardRoom.ts:44`, `web/src/world/town/officeAgent.ts:40` | A stale agent is `unknown` on Board and keeps its status with a flag in Town. Fixed: a stale agent is `unknown` in every view and the CLI (task 7.1). |
-| Derive | `web/src/world/DeskView.tsx:90-135`, `web/src/world/board/boardAttention.ts:18`, `web/src/world/DeskOtherHosts.tsx:75`, `web/src/world/herdrOfficeProjection.ts:464`, `web/src/world/town/townAskers.ts:17` | Five definitions of "needs you" beside the shared `needsYouItems` (`web/src/world/needsYou.ts`). |
-| Derive | `web/src/world/town/officeReadModel.ts:76`, `web/src/world/board/boardRoom.ts:50`, `web/src/world/DeskOtherHosts.tsx:65` | Three count rules beside World's own counts. |
+| Derive | `web/src/world/DeskView.tsx:90-135`, `web/src/world/board/boardAttention.ts:18`, `web/src/world/DeskOtherHosts.tsx:75`, `web/src/world/herdrOfficeProjection.ts:464`, `web/src/world/town/townAskers.ts:17` | Five definitions of "needs you" beside the shared `needsYouItems` (`web/src/world/needsYou.ts`). Fixed: the service publishes one set (`shared/needsYou.ts`) and every view reads it (task 7.2). |
+| Derive | `web/src/world/town/officeReadModel.ts:76`, `web/src/world/board/boardRoom.ts:50`, `web/src/world/DeskOtherHosts.tsx:65` | Three count rules beside World's own counts. Fixed: the needs-you count is World's published one; the rest tally published statuses in the one order (task 7.2). |
 
 ## Interest and groups
 

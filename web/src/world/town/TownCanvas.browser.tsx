@@ -75,6 +75,7 @@ import {
   writeOfficePreferences,
 } from "../officePreferences";
 import { waitForElement } from "../testing/waitForElement";
+import { publishFixtureNeedsYou } from "../testing/needsYouFixture";
 import { WorldBin } from "../bin/WorldBin";
 
 /*
@@ -763,12 +764,16 @@ worldBridge.call = async (method, params) => {
       },
       next: null,
     });
-  if (method === "world.asks.get") return structuredClone(ledger);
+  if (method === "world.asks.get") {
+    publishAsked();
+    return structuredClone(ledger);
+  }
   if (method === "world.ask.dismiss") {
     const id = String(params?.id);
     askDismissals.push(id);
     ledger.asks = ledger.asks.filter((ask) => ask.id !== id);
     ledger.revision += 1;
+    publishAsked();
     return structuredClone({ revision: ledger.revision, asks: ledger.asks });
   }
   if (method === "world.ask.answer") {
@@ -776,6 +781,7 @@ worldBridge.call = async (method, params) => {
     askAnswers.push({ id, answer: String(params?.answer) });
     ledger.asks = ledger.asks.filter((ask) => ask.id !== id);
     ledger.revision += 1;
+    publishAsked();
     return structuredClone({ revision: ledger.revision, asks: ledger.asks });
   }
   if (method === "world.board.get") return structuredClone(boardDocument);
@@ -1183,7 +1189,19 @@ function worldFor(connections: WorldRuntimeConnection[]) {
       desk.revision++;
     }
   }
+  shownConnections = connections;
+  publishAsked();
   return world;
+}
+
+/**
+ * World's needs-you set for the connections shown and the open questions,
+ * as the service would publish it (shared/needsYou.ts); this fixture has no
+ * service, so it states that publication whenever either changes.
+ */
+let shownConnections: WorldRuntimeConnection[] = [];
+function publishAsked() {
+  publishFixtureNeedsYou(shownConnections, ledger.asks as never);
 }
 
 const phone = window.innerWidth < 640;
@@ -1296,7 +1314,7 @@ async function run() {
         {/* The shared Needs you counter, as the top bar shows it; kept out
             of Town's layout. */}
         <div hidden>
-          <NeedsYouCounter world={world} />
+          <NeedsYouCounter />
         </div>
         <TownView
           world={world}

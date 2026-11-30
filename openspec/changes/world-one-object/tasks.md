@@ -104,8 +104,18 @@ Town, Desk, Board, Spaces and the CLI.
   Spaces map and Board's stale rule are gone; Spaces and notifications still read
   runtime rows until 10.1, through the shared mapping. Status is fact 5 of the
   cross-view test.
-- [ ] 7.2 One "needs you" set and one set of counts on the service. Desk, Board, Town,
+- [x] 7.2 One "needs you" set and one set of counts on the service. Desk, Board, Town,
   the other-hosts list, notifications and web push read them.
+  Delivered: `shared/needsYou.ts` holds the rule; the service publishes `needs_you`
+  (entries, count, per-connection counts) in every revision and republishes it when a
+  question opens or closes. Questions are placed only while the pane's occupant and
+  generation match, otherwise unplaced; blocked agents count only on live hosts. The
+  browser reads it through `useWorldNeedsYou`; Needs you, Desk and Board marks, Board's
+  Next, Town reception and counts, the other-hosts list and `ls` read it, and the five
+  view-side definitions are gone. Status tallies (done, working, a room's most urgent)
+  count the published statuses in the one order. Notifications and web push announce
+  the same transitions through the shared status mapping. The Review lane stays on
+  Desk's reviewed records. Needs you is fact 6 of the cross-view test.
 
 ## 8. Interest, relations and groups
 

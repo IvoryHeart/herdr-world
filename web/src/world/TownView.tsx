@@ -4,6 +4,7 @@ import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
 import { townScaleSceneRequested } from "./town/townScaleScene";
 import { askingKeysForWorld } from "./worldAskTargets";
+import { publishedNeedsYou, useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   inspectTownTerminal,
   townDeskEmptyReason,
@@ -397,9 +398,10 @@ export default function TownView({
   useEffect(() => offerNeedsYouOutbox(openOutbox), [openOutbox]);
   const openSummary = townSummary.open;
   useEffect(() => offerTownSummary(openSummary), [openSummary]);
+  const needsYou = useWorldNeedsYou();
   const askingKeys = useMemo(() => {
-    return askingKeysForWorld(townSummary.summary.asks, world);
-  }, [townSummary.summary.asks, world]);
+    return askingKeysForWorld(townSummary.summary.asks, world, needsYou);
+  }, [townSummary.summary.asks, world, needsYou]);
   const foldedActivity = useMemo(
     () => townFoldedActivity(office, calls, townSummary.summary.asks),
     [office, calls, townSummary.summary.asks],
@@ -736,6 +738,7 @@ export default function TownView({
       latestWorld.current,
       townSummary.summary.asks,
       awaitsReviewNow(),
+      publishedNeedsYou(),
     ).map((item) => ({
       itemKey: item.key,
       leafId: item.leaf?.id ?? null,

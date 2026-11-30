@@ -548,11 +548,7 @@ export default function WorldFoundationApp() {
               onExitZen={exitZen}
               // The topbar's Hosts filter, one tap away in the phone's corner.
               hosts={hostsControl}
-              extra={
-                view === "spaces" ? null : (
-                  <NeedsYouCounter world={topbarWorld} />
-                )
-              }
+              extra={view === "spaces" ? null : <NeedsYouCounter />}
               // A phone's corner holds Town's search only, clear of the
               // other views' floating controls.
               search={
@@ -670,9 +666,7 @@ export default function WorldFoundationApp() {
                   ))}
                 </select>
               </label>
-              {!mobile && showNeedsYouCounter ? (
-                <NeedsYouCounter world={topbarWorld} />
-              ) : null}
+              {!mobile && showNeedsYouCounter ? <NeedsYouCounter /> : null}
               {canReturnToView ? (
                 <button
                   type="button"
@@ -708,9 +702,7 @@ export default function WorldFoundationApp() {
                 <>
                   <h1 className="world-mobile-title">{worldViewLabel(view)}</h1>
                   {/* A phone's counter follows the view's name, compact. */}
-                  {showNeedsYouCounter ? (
-                    <NeedsYouCounter world={topbarWorld} compact />
-                  ) : null}
+                  {showNeedsYouCounter ? <NeedsYouCounter compact /> : null}
                 </>
               ) : null}
               {view !== "spaces" ? (

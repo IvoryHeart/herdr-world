@@ -3,7 +3,9 @@ import { fixtureHost, fixtureWorld } from "./boardFixture";
 import { projectBoard } from "./boardModel";
 import { nextBoardAttention } from "./boardAttention";
 
-test("Next cycles qualified waiting agents and shared asks, excluding stale hosts and shells without asks", () => {
+// Who needs you is World's (shared/needsYou.ts, worldAskTargets.test.ts);
+// each test hands Next the leaf IDs World's published set names.
+test("Next cycles World's needs-you leaves, skipping those Board cannot open", () => {
   const spaces = [
     {
       label: "Synthetic room",
@@ -25,7 +27,13 @@ test("Next cycles qualified waiting agents and shared asks, excluding stale host
     ]),
   );
   const [first, second] = model.tabs[0]!.panes;
-  const asks = new Set([second!.leaf.id]);
+  // Alpha's blocked agent, the question on its idle agent, and a cached
+  // agent on stale beta that Board cannot open.
+  const asks = new Set([
+    first!.leaf.id,
+    second!.leaf.id,
+    model.tabs[1]!.panes[0]!.leaf.id,
+  ]);
   expect(nextBoardAttention(model.tabs, null, asks)?.pane.leaf.id).toBe(
     first!.leaf.id,
   );
@@ -54,11 +62,12 @@ test("Next keeps its native position after the selected pane stops qualifying", 
     ]),
   );
   const [a, b, c] = model.tabs.map((tab) => tab.panes[0]!);
+  const blocked = new Set([a!.leaf.id, c!.leaf.id]);
   expect(
-    nextBoardAttention(model.tabs, b!.leaf.id, new Set())?.pane.leaf.id,
+    nextBoardAttention(model.tabs, b!.leaf.id, blocked)?.pane.leaf.id,
   ).toBe(c!.leaf.id);
   expect(
-    nextBoardAttention(model.tabs, c!.leaf.id, new Set())?.pane.leaf.id,
+    nextBoardAttention(model.tabs, c!.leaf.id, blocked)?.pane.leaf.id,
   ).toBe(a!.leaf.id);
 });
 

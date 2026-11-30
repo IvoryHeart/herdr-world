@@ -417,6 +417,8 @@ export function createWorldCliService(deps: {
     }
   }
   return {
+    /** The open questions, this World's and its siblings' (`needs_you`). */
+    openAsks: () => openAsks().asks,
     /** A page's question method; undefined when `method` is not one. */
     async rpc(method: string, params: unknown): Promise<unknown> {
       if (method === "world.asks.get") return openAsks();

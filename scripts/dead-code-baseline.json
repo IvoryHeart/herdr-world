@@ -1509,7 +1509,6 @@
       "web/src/world/viewSearchShortcut.ts#viewSearchShortcutApplies",
       "web/src/world/windows/WorldPanel.tsx#worldPanelWindowId",
       "web/src/world/windows/windowManager.ts#usesWindowCanvas",
-      "web/src/world/worldAskTargets.ts#askMatchesLeaf",
       "web/src/world/worldCommandBox.tsx#WORLD_COMMAND_FINDS",
       "web/src/world/worldCommandBox.tsx#worldViewGroup",
       "web/src/world/worldFrameScheduler.ts#subscribeTerminalQuiet",

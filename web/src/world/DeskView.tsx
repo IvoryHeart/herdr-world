@@ -11,7 +11,7 @@ import {
   where,
 } from "./deskAgentLabels";
 import { useWorldAsks, type WorldAsk } from "./worldAsks";
-import { asksForWorld } from "./worldAskTargets";
+import { useAsksForWorld } from "./worldAskTargets";
 import { WorldAskMark } from "./WorldAskMark";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bridge } from "../api";
@@ -244,7 +244,7 @@ export function DeskBoard({
   const groupOf = useHostGroupOf();
   const now = useNow(10_000);
   const asks = useWorldAsks();
-  const asking = useMemo(() => asksForWorld(asks, world), [asks, world]);
+  const asking = useAsksForWorld(asks, world);
   const agents = useMemo(() => deskAgents(world, asking), [world, asking]);
   const {
     handled,

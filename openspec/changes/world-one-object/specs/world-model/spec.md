@@ -154,6 +154,23 @@ runtime word or rank statuses itself.
 - **WHEN** World can no longer read a host
 - **THEN** its cached agents show `unknown` in every view and the CLI until it answers
 
+### Requirement: One needs-you set
+
+The service SHALL derive one "needs you" set per publication and publish it
+with its count: every open question, oldest first, each on the pane it was
+asked from while that pane's occupant and generation still match, otherwise
+unplaced; then every blocked agent on a live host. Desk, Board, Town, the
+Needs you list, the other-hosts list and the CLI SHALL show this set and its
+count; no view SHALL decide who needs you or count it itself.
+
+#### Scenario: A question and a blocked agent
+- **WHEN** an agent asks a question and another agent is blocked
+- **THEN** every view and the CLI count both and place the question on its agent
+
+#### Scenario: The asking host goes offline or restarts
+- **WHEN** the host a question was asked from goes offline or returns with a new generation
+- **THEN** the question stays in the set, unplaced, and that host's blocked agents leave it until it answers
+
 ### Requirement: Pending, refused and uncertain commands
 
 Between a command and its observation, the browser that sent it SHALL show the

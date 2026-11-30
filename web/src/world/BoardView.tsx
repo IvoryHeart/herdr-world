@@ -6,7 +6,7 @@ import { tabCardKey } from "../../../shared/terminalColor";
 import { useWorldAsks } from "./worldAsks";
 import { agentStateWord } from "./agentMarks";
 import { needsYouLeafKey, openNeedsYou } from "./needsYou";
-import { asksForWorld } from "./worldAskTargets";
+import { useAsksForWorld, useNeedsYouLeafIds } from "./worldAskTargets";
 import { WorldAskMark } from "./WorldAskMark";
 import { boardObservation } from "./board/boardObservation";
 import { ConnectionRecoveryBanner } from "./ConnectionRecoveryBanner";
@@ -545,7 +545,8 @@ export default function BoardView({
   // Each agent's quest, as a progress chip on its card.
   const quests = useAgentQuests(shownWorld.leaves);
   const asks = useWorldAsks();
-  const asking = useMemo(() => asksForWorld(asks, world), [asks, world]);
+  const asking = useAsksForWorld(asks, world);
+  const needsYou = useNeedsYouLeafIds(asking, world);
   // Town's facts (#787): its counts, finishes and reviews, by host and agent.
   const facts = useBoardFacts(shownWorld);
   const hostFacts = useMemo(
@@ -663,8 +664,8 @@ export default function BoardView({
   const pulses = useSyncExternalStore(subscribeBoardPulses, boardPulses);
   const { appearance, change: changeAppearance } = useBoardAppearance();
   const nextAttention = useMemo(
-    () => nextBoardAttention(fullModel.tabs, selectedId, asking),
-    [fullModel, selectedId, asking],
+    () => nextBoardAttention(fullModel.tabs, selectedId, needsYou),
+    [fullModel, selectedId, needsYou],
   );
   // The event trace exists only in development builds (devtools/flag.ts).
   const trace = useMemo(() => (DEVTOOLS ? openTrace("board") : NO_TRACE), []);
