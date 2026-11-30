@@ -198,9 +198,12 @@ async function ownerSnapshot(started: boolean) {
 
 type Point = { x: number; y: number };
 
-/** Registers one Town layout's two room halves; each layout is its own file. */
-export function townOwnerTopologyCases(layout: "machine" | "runtime") {
-  test.skipIf(!chrome).each([1, 2].map((part) => [layout, part] as const))(
+/** Registers one Town layout's room half; each layout and half is its own file. */
+export function townOwnerTopologyCases(
+  layout: "machine" | "runtime",
+  part: 1 | 2,
+) {
+  test.skipIf(!chrome).each([[layout, part] as const])(
     "Town on its owner's topology (%s, rooms %i/2): every room's controls, one TUI, square buildings, a core start",
     async (mode, part) => {
       const phases = casePhases(`TownOwnerTopology ${mode} ${part}/2`);
