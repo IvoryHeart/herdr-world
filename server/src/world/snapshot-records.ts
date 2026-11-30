@@ -7,6 +7,20 @@ import type {
   WorldSnapshotCoverage,
 } from "./snapshot-types";
 import type { WorldRuntimeStatus } from "./runtime-registry";
+import { withNames } from "../../../shared/worldNames";
+
+/**
+ * A read's tabs, panes and agents, every tab and pane named once from the
+ * whole listing (shared/worldNames.ts), before any bound selects them.
+ */
+export function namedRecords(raw: readonly unknown[]) {
+  const named = withNames({
+    tabs: records(raw[1], "tabs"),
+    panes: records(raw[2], "panes"),
+    agents: records(raw[3], "agents"),
+  });
+  return [named.tabs, named.panes, named.agents] as const;
+}
 
 export function records(value: unknown, key: string) {
   const records = (value as Record<string, unknown> | null)?.[key];

@@ -89,6 +89,19 @@ Allocate stable collision-free IDs once per intent. Joining a tab preserves its
 tree and inserts the pane; moving a desk preserves its tab and full subtree.
 Never prune an emptied foreign space/tab or rename/delete one unless the owner
 requested that specific action. Unknown creation provenance counts as foreign.
+One exception (decided 2026-11-30): when core reports a terminal removed and
+answers `not_found` for it, its pane leaves the document whoever created it,
+and so does a tab that removal left empty; spaces stay. Core never reuses an
+address, so that removal never takes a live terminal's pane.
+
+World never writes on connect or on a read alone. It writes for an owner action
+in World, or for a terminal core reports added or removed after World connected
+(`server/src/herdr-core/app-layout-maintain.ts`): removed terminals leave, and a
+new live terminal whose `herdr.space`/`herdr.tab` labels name a place the
+document lacks is adopted there, alone. Labels, captions and `where` go only to
+terminals the same edit adopted; an existing `where` is never replaced, and no
+placeholder name is written. A space created without a name keeps its folder,
+from which Herdr derives its name (explicit name, then folder).
 
 Every `doc.set` uses the version just read, including 0 only after a successful
 absent read. On definite `conflict`, reread and reapply the original intent to
@@ -106,7 +119,9 @@ success from the acknowledged or freshly observed committed document.
 
 ## Migration and storage
 
-At the first writable synchronization, read before planning migration. Import
+Migration is an explicit owner action for one core at a time (Manage
+connections → the core's **Publish legacy layout**), never automatic on
+connect. It reads before planning. Import
 only live, local, unadopted terminals; existing app membership/names always win.
 Reuse label IDs and legacy `app_space` IDs; map World room/tab IDs to their
 existing `world-…` adoption IDs. Add missing spaces/tabs/panes, including empty

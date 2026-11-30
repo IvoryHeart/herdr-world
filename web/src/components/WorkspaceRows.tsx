@@ -52,6 +52,7 @@ import {
   type AgentMenuState,
   AgentRow,
   nestedAgentPaneIds,
+  usePublishedPaneName,
 } from "./WorkspaceAgentRows";
 import { groupAgentPanesByWorkspace } from "./agentSession";
 import {
@@ -450,7 +451,10 @@ export function WorkspaceRow({
   const current = !source || source.connectionId === s.activeConnectionId;
   const workspaceFocused = current && w.focused;
   const tabs = source?.tabs ?? s.tabs;
-  const paneIdsToShow = nestedAgentPaneIds(agents, tabs);
+  const paneIdsToShow = nestedAgentPaneIds(
+    agents,
+    usePublishedPaneName(source?.connectionId),
+  );
   const isChild = depth > 0;
   const hasChildren = children.length > 0;
   const hasNestedItems = hasChildren || agents.length > 0;
@@ -755,11 +759,14 @@ export function WorkspaceRow({
               }
               tabLabel={
                 source
-                  ? (tabs.find(
-                      (tab) =>
-                        tab.tab_id === pane.tab_id &&
-                        tab.workspace_id === pane.workspace_id,
-                    )?.label ?? "")
+                  ? (() => {
+                      const tab = tabs.find(
+                        (each) =>
+                          each.tab_id === pane.tab_id &&
+                          each.workspace_id === pane.workspace_id,
+                      );
+                      return tab?.name ?? tab?.label ?? "";
+                    })()
                   : undefined
               }
               onActivate={

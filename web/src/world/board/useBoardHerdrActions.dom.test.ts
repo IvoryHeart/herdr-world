@@ -302,7 +302,7 @@ if (process.env.BOARD_HERDR_DOM_TEST !== "1") {
     });
     // The reviewed record ends the offer, as it ends Town's reception.
     expect(buttons(build)).not.toContain("Mark reviewed");
-    expect(notices[notices.length - 1]).toBe("agent's work reviewed");
+    expect(notices[notices.length - 1]).toBe("codex's work reviewed");
 
     // An idle agent that finished a turn recently: Mark reviewed, as Town
     // presents it at reception; one idle since long ago: no offer.

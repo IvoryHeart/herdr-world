@@ -18,14 +18,9 @@ export type NeedsYouItem =
   | { kind: "needs"; key: string; leaf: WorldLeafObject }
   | { kind: "done"; key: string; leaf: WorldLeafObject };
 
-/** An agent's name as Chat titles it: its Herdr name, else its label. */
-export const leafName = (leaf: WorldLeafObject) => leaf.agentName ?? leaf.label;
+/** What an item is called: its agent's World name, else its ask's. */
 export const itemName = (item: NeedsYouItem) =>
-  item.leaf
-    ? leafName(item.leaf)
-    : item.kind === "asks"
-      ? askerName(item.ask)
-      : "";
+  item.leaf ? item.leaf.name : item.kind === "asks" ? askerName(item.ask) : "";
 
 /** The item key for an agent, so openers can show the window at it. */
 export const needsYouLeafKey = (leafId: string) => `leaf:${leafId}`;

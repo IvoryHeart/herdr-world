@@ -435,8 +435,7 @@ function rowsByUrgency(tab: BoardTab): BoardPane[] {
 }
 
 function paneName(pane: BoardPane) {
-  if (!pane.isAgent) return "terminal";
-  return pane.leaf.agentName ?? pane.leaf.agentLabel ?? "agent";
+  return pane.isAgent ? pane.leaf.name : "terminal";
 }
 
 function paneLine(pane: BoardPane, status: WorldAgentStatus) {

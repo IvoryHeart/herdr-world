@@ -80,7 +80,7 @@ export type WorldAgentEntry = {
   state: "live" | "away" | "unresolved" | "ended";
   harness: string;
   folder: string | null;
-  /** The seat's runtime name while live; World stores no name yet. */
+  /** The seat pane's one name while live (shared/worldNames.ts); World stores no name. */
   name: string | null;
   conversation: {
     state: "known" | "unknown" | "conflict";

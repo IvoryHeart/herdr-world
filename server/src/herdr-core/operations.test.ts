@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { CoreKillConfirmation } from "./kill-plan";
 import {
   closeCoreRoom,
+  coreCheckoutRoom,
   CoreOperationRefused,
   createCoreRoom,
   killCore,
@@ -10,11 +11,7 @@ import {
   renameCoreRoom,
   type CoreKillPlanView,
 } from "./operations";
-import {
-  CORE_ROOM_REFUSALS,
-  CORE_UNPLACED_WORKSPACE,
-  coreFolderWorkspaceId,
-} from "./topology";
+import { CORE_UNPLACED_WORKSPACE, coreFolderWorkspaceId } from "./topology";
 import { coreWorld, until } from "./testing/core-world";
 
 /**
@@ -168,7 +165,7 @@ describe("launching in herdr-core (M2, M3)", () => {
       status: "uncertain",
       runtime: "herdr-core",
       // Started where core starts it: that folder's room.
-      workspace_id: CORE_FOLDER_ROOM,
+      workspace_id: expect.stringMatching(/^hc:space:/),
       pane_id: "t1",
       terminal_id: "t1",
       tab_id: expect.any(String),
@@ -249,8 +246,7 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect(workspaces).toEqual([
       expect.objectContaining({
         workspace_id: room.workspace_id,
-        label: "review",
-        label_derived_from: "folder",
+        label: "Review",
       }),
     ]);
     expect(tabs).toEqual([
@@ -404,7 +400,7 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect((await w.rows()).panes).toEqual([
       expect.objectContaining({
         pane_id: "t1",
-        workspace_id: room.workspace_id,
+        workspace_id: coreFolderWorkspaceId("/srv/example/ops"),
       }),
     ]);
   });
@@ -490,18 +486,20 @@ describe("launching in herdr-core (M2, M3)", () => {
     expect((runs(w)[0]!.params as { labels: unknown }).labels).toEqual({
       "herdr.seen": "0",
     });
-    expect(outcome).toMatchObject({ workspace_id: CORE_FOLDER_ROOM });
+    expect(outcome).toMatchObject({
+      workspace_id: expect.stringMatching(/^hc:space:/),
+    });
     await w.synchronize();
     const rows = await w.rows();
-    expect(rows.workspaces.map((r) => r.workspace_id)).toEqual([
+    expect(rows.workspaces.map((r) => r.workspace_id)).toContain(
       CORE_FOLDER_ROOM,
-    ]);
+    );
     expect(rows.panes.map((p) => p.workspace_id)).toEqual([
       CORE_FOLDER_ROOM,
-      CORE_FOLDER_ROOM,
+      (outcome as { workspace_id: string }).workspace_id,
     ]);
   });
-  test("a launch into an app space hints the app, but shows in its folder until the app places it", async () => {
+  test("a launch into an app space commits a distinct tab before reporting placement", async () => {
     const w = await world();
     const app = w.fake.create({ argv: ["/bin/sh"], cwd: "/srv/example/web" });
     await appLayout(w, [appSpace("s1", "web", [app])]);
@@ -517,28 +515,24 @@ describe("launching in herdr-core (M2, M3)", () => {
       labels: Record<string, string>;
     };
     expect(params.cwd).toBe("/srv/example/web");
-    expect(params.labels).toMatchObject({
+    expect(w.fake.terminal("t2")!.labels).toMatchObject({
       "herdr.space": "s1",
       "herdr.tab": expect.stringMatching(/^world-b[0-9a-f]{12}$/),
       where: "web / Builder",
     });
-    // Never reported as placed in the space: it is in its folder's room.
-    const folder = coreFolderWorkspaceId("/srv/example/web");
+    // The acknowledged shared document owns the new desk placement.
     expect(outcome).toMatchObject({
       status: "started",
       placed: true,
-      workspace_id: folder,
-      tab_id: `${folder}:tab:main`,
-      message: expect.stringContaining(
-        "World can't add it to Herdr's shared layout yet",
-      ),
+      workspace_id: "hc:space:s1",
+      tab_id: expect.stringMatching(/^hc:space:s1:tab:world-/),
     });
     await w.synchronize();
     expect(
       (await w.rows()).panes.map((p) => [p.pane_id, p.workspace_id]),
     ).toEqual([
       [app, "hc:space:s1"],
-      ["t2", folder],
+      ["t2", "hc:space:s1"],
     ]);
     // The app adopts it; then its own first terminal ends. The space keeps
     // the app's name, without a reconnect.
@@ -573,12 +567,9 @@ describe("launching in herdr-core (M2, M3)", () => {
       { topology: w.topology, resolveExecutable },
     );
     expect(outcome).toMatchObject({ status: "started", placed: true });
-    expect(runs(w)[0]!.params).toMatchObject({
-      labels: {
-        where: "Herdr space / Builder",
-        "herdr-world.unnamed-space": "1",
-      },
-    });
+    // The caption takes Herdr's own derived name, never a placeholder.
+    expect(w.fake.terminal("t2")!.labels.where).toBe("api / Builder");
+    expect(w.lease().runtime.appLayout.layout!.spaces[0]!.name).toBe("");
     // The app adopts it and its first terminal ends: the room stays derived.
     await appLayout(w, [appSpace("s1", "", [app, "t2"])]);
     w.fake.remove(app);
@@ -650,13 +641,13 @@ describe("kills name every native descendant (M7)", () => {
     const { w, dies, grandchild } = await family();
     const plan = await planCoreKill(w.lease(), ["t1"]);
     expect(plan.roots.map((r) => [r.address, r.label, r.room])).toEqual([
-      ["t1", "lead", "a"],
+      ["t1", "lead", "A"],
     ]);
     expect(
       plan.descendants.map((d) => [d.address, d.parent, d.label, d.room]),
     ).toEqual([
-      [dies, "t1", "helper", "a"],
-      [grandchild, dies, "tests", "a"],
+      [dies, "t1", "helper", "a 2"],
+      [grandchild, dies, "tests", "a 2"],
     ]);
   });
 
@@ -811,7 +802,7 @@ describe("kills name every native descendant (M7)", () => {
         .map((p) => p.pane_id),
     );
     // The room shows the lead and all three of its sub-agents (same folder).
-    expect(plan.roots.map((r) => r.address)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(plan.roots.map((r) => r.address)).toEqual(["t1"]);
     const outcome = await closeCoreRoom(
       w.lease(),
       w.topology,
@@ -819,7 +810,7 @@ describe("kills name every native descendant (M7)", () => {
       confirmAll(plan),
     );
     expect(outcome.uncertain).toEqual([]);
-    expect(w.fake.terminal(outlives)!.state).toBe("finished");
+    expect(w.fake.terminal(outlives)!.state).toBe("live");
     await w.synchronize();
     expect(
       (await w.rows()).workspaces.map((r) => r.workspace_id),
@@ -828,64 +819,59 @@ describe("kills name every native descendant (M7)", () => {
 });
 
 describe("a core's rooms: Herdr's shared layout, else working folders", () => {
-  test("a room World opens is a folder's, shown while empty; naming is refused with why", async () => {
+  test("concurrent opens of one checkout share one committed space", async () => {
     const w = await world();
-    await expect(
-      createCoreRoom(w.lease(), w.topology, "Named"),
-    ).rejects.toThrow("a room is a folder's");
-    const one = await folderRoom(w, "One");
+    const checkout = {
+      path: "/srv/example/web-wt",
+      source: "/srv/example/web",
+      branch: "topic",
+    };
+    const outcomes = await Promise.allSettled([
+      coreCheckoutRoom(w.lease(), w.topology, checkout, "web-wt"),
+      coreCheckoutRoom(w.lease(), w.topology, checkout, "web-wt"),
+    ]);
+    expect(outcomes.map((o) => o.status)).toEqual(["fulfilled", "fulfilled"]);
+    const [first, second] = outcomes.map(
+      (o) =>
+        (o as PromiseFulfilledResult<{ workspace_id: string; opened: boolean }>)
+          .value,
+    );
+    expect(second!.workspace_id).toBe(first!.workspace_id);
+    expect([first!.opened, second!.opened]).toEqual([true, false]);
+    const spaces = (w.fake.document("herdr-app").value as { spaces: unknown[] })
+      .spaces;
+    expect(spaces).toHaveLength(1);
+    const saved = w.topology.get(w.fake.coreId);
+    expect(saved.rooms.filter((r) => r.checkout)).toHaveLength(1);
+    expect(saved.app_migration?.created_spaces).toHaveLength(1);
+  });
+  test("named spaces are shared; explicit renames retain their committed IDs", async () => {
+    const w = await world();
+    const one = await createCoreRoom(w.lease(), w.topology, "One");
     const two = await folderRoom(w, "Two");
-    // The same folder again is the same room.
-    expect(await folderRoom(w, "One")).toMatchObject({
-      workspace_id: one.workspace_id,
-    });
-    expect(w.topology.get(w.fake.coreId).rooms).toHaveLength(2);
-    await expect(
-      renameCoreRoom(w.lease(), w.topology, one.workspace_id, "First"),
-    ).rejects.toThrow(CORE_ROOM_REFUSALS.folder);
+    await renameCoreRoom(w.lease(), w.topology, one.workspace_id, "First");
     expect(
       (await w.rows()).workspaces.map((r) => [r.workspace_id, r.label]),
     ).toEqual([
-      [one.workspace_id, "one"],
-      [two.workspace_id, "two"],
+      [one.workspace_id, "First"],
+      [two.workspace_id, "Two"],
     ]);
-    // Nothing about it reached core.
-    expect(
-      w.fake.calls.filter((c) => c.method.startsWith("terminal.")),
-    ).toEqual([]);
-    expect(w.changes.length).toBeGreaterThan(0);
+    expect(w.topology.get(w.fake.coreId).rooms).toEqual([]);
   });
-  test("an app space is the app's to rename or close; unreadable is said so", async () => {
+  test("an unreadable shared layout refuses an explicit rename without writing", async () => {
     const w = await world();
-    const agent = w.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
-    await appLayout(w, [appSpace("s1", "web", [agent])]);
-    const close = () =>
-      closeCoreRoom(w.lease(), w.topology, "hc:space:s1", {
-        coreId: w.fake.coreId,
-        terminals: [],
-      });
-    await expect(
-      renameCoreRoom(w.lease(), w.topology, "hc:space:s1", "x"),
-    ).rejects.toThrow(CORE_ROOM_REFUSALS.space);
-    await expect(close()).rejects.toThrow(CORE_ROOM_REFUSALS.space);
-    // A malformed save: the last layout still shows, and edits say why not.
+    await appLayout(w, [appSpace("s1", "web", [])]);
     w.fake.setDocument("herdr-app", { spaces: "bad" });
     await until(() => w.lease().runtime.appLayout.state.kind === "unavailable");
-    await w.synchronize();
-    expect((await w.rows()).workspaces).toEqual([
-      expect.objectContaining({
-        workspace_id: "hc:space:s1",
-        label: "web",
-        rename_refusal: CORE_ROOM_REFUSALS.unavailable,
-      }),
-    ]);
+    const before = w.fake.calls.filter((c) => c.method === "doc.set").length;
     await expect(
       renameCoreRoom(w.lease(), w.topology, "hc:space:s1", "x"),
-    ).rejects.toThrow(CORE_ROOM_REFUSALS.unavailable);
-    await expect(close()).rejects.toThrow(CORE_ROOM_REFUSALS.unavailable);
-    expect(w.fake.calls.some((c) => c.method === "terminal.kill")).toBe(false);
+    ).rejects.toThrow("cannot be edited");
+    expect(w.fake.calls.filter((c) => c.method === "doc.set")).toHaveLength(
+      before,
+    );
   });
-  test("labels never place: launches into an app space stay in their folder's room", async () => {
+  test("agent launches commit membership; plain shells stay in their folder", async () => {
     const w = await world();
     const agent = w.fake.create({ argv: ["claude"], cwd: "/srv/example/web" });
     await appLayout(w, [appSpace("s1", "web", [agent])]);
@@ -901,7 +887,7 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
       { topology: w.topology, resolveExecutable },
     );
     expect(runs(w)[0]!.params).toMatchObject({
-      labels: { "herdr.space": "s1" },
+      labels: { "herdr.seen": "0" },
     });
     expect(runs(w)[1]!.params).toMatchObject({ labels: {} });
     await w.synchronize();
@@ -909,7 +895,7 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
     const rows = await w.rows();
     expect(rows.panes.map((p) => [p.pane_id, p.workspace_id])).toEqual([
       [agent, "hc:space:s1"],
-      ["t2", folder],
+      ["t2", "hc:space:s1"],
       ["t3", folder],
     ]);
     // Nothing of World's layout records them.
@@ -917,7 +903,7 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
       [],
     );
   });
-  test("an ended terminal leaves its folder's room", async () => {
+  test("an ended terminal leaves its shared tab and space intact", async () => {
     const w = await world();
     const room = await folderRoom(w, "R");
     await launchCore(
@@ -929,10 +915,67 @@ describe("a core's rooms: Herdr's shared layout, else working folders", () => {
     expect((await w.rows()).tabs).toHaveLength(1);
     w.fake.finish("t1");
     await w.synchronize();
-    expect((await w.rows()).tabs).toEqual([]);
+    expect((await w.rows()).tabs).toMatchObject([{ pane_count: 0 }]);
     // World's opened room for that folder stays, empty.
     expect((await w.rows()).workspaces.map((r) => r.workspace_id)).toEqual([
       room.workspace_id,
     ]);
+  });
+  test("agent launches into a folder or the main room write no space name", async () => {
+    const w = await world();
+    w.fake.create({ argv: ["bash"], cwd: "/srv/example/api" });
+    await w.synchronize();
+    for (const [workspaceId, label] of [
+      [coreFolderWorkspaceId("/srv/example/api"), "Scout"],
+      [CORE_UNPLACED_WORKSPACE, ""],
+    ] as const)
+      expect(
+        await launchCore(
+          w.lease(),
+          { workspaceId, kind: "codex", label, text: "" },
+          { topology: w.topology, resolveExecutable },
+        ),
+      ).toMatchObject({ status: "started", placed: true });
+    const spaces = (
+      w.fake.document("herdr-app").value as {
+        spaces: Array<{ name: string; folder?: string; tabs: unknown[] }>;
+      }
+    ).spaces;
+    // Herdr names each from its folder; World writes no placeholder.
+    expect(spaces.map((s) => [s.name, s.folder, s.tabs.length])).toEqual([
+      ["", "/srv/example/api", 1],
+      ["", "/tmp/example", 1],
+    ]);
+  });
+  test("a room created with a blank name keeps only its folder", async () => {
+    const w = await world();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "  ",
+      "/srv/example/site",
+    );
+    expect(room.label).toBe("site");
+    const spaces = (
+      w.fake.document("herdr-app").value as {
+        spaces: Array<{ id: string; name: string; folder?: string }>;
+      }
+    ).spaces;
+    expect(spaces.map((s) => [s.name, s.folder])).toEqual([
+      ["", "/srv/example/site"],
+    ]);
+    expect((await w.rows()).workspaces).toContainEqual(
+      expect.objectContaining({
+        workspace_id: room.workspace_id,
+        label: "site",
+      }),
+    );
+    const sets = w.fake.calls.filter((c) => c.method === "doc.set").length;
+    await expect(createCoreRoom(w.lease(), w.topology, "")).rejects.toThrow(
+      "A room needs a name or a folder.",
+    );
+    expect(w.fake.calls.filter((c) => c.method === "doc.set")).toHaveLength(
+      sets,
+    );
   });
 });

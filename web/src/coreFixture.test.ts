@@ -31,6 +31,8 @@ test.each([
   "=headless",
   "=no-layout",
   "=no-layout-windows",
+  "=migration",
+  "=layout-conflict",
   "=unknown",
 ])(
   "coreFixture%s is consumed immediately and retained only for this page",
@@ -62,9 +64,13 @@ test.each([
             ? "headless"
             : suffix === "=no-layout"
               ? "no-layout"
-              : suffix === "=no-layout-windows"
-                ? "no-layout-windows"
-                : "default",
+              : suffix === "=migration"
+                ? "migration"
+                : suffix === "=layout-conflict"
+                  ? "layout-conflict"
+                  : suffix === "=no-layout-windows"
+                    ? "no-layout-windows"
+                    : "default",
     );
     expect(replacements.map(String)).toEqual([
       "https://world.example.invalid/?other=keep#desk",

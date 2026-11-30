@@ -6,6 +6,7 @@ import { townScaleSceneRequested } from "./town/townScaleScene";
 import { askingKeysForWorld } from "./worldAskTargets";
 import {
   inspectTownTerminal,
+  townDeskEmptyReason,
   townDeskOpenKey,
   townTargetActionable,
 } from "./town/townOpen";
@@ -558,7 +559,10 @@ export default function TownView({
         window.clearTimeout(peekTimer.current);
         setPeek(null);
         setChooser(tapped);
+        return;
       }
+      const empty = isDesk ? townDeskEmptyReason(office, tapped) : null;
+      if (empty) toast("error", empty);
       return;
     }
     // A cached target only inspects as history; a live herdr-core one opens

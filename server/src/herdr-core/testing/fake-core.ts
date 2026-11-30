@@ -104,6 +104,8 @@ const WRITE_METHODS = new Set([
   "terminal.run",
   "terminal.kill",
   "terminal.label",
+  "terminal.keep",
+  "doc.set",
   "terminal.attach",
 ]);
 
@@ -639,6 +641,13 @@ export class FakeCore {
       this.enqueue(sub, this.line("missed", this.snapshot()));
   }
 
+  /** Current document for a synthetic second editor; never a real runtime. */
+  document(name: string) {
+    return structuredClone(
+      this.documents.get(name) ?? { value: null, version: 0 },
+    );
+  }
+
   /** Holds `doc.get` replies until the returned release runs. */
   holdDocReads(): () => void {
     const held: Array<() => void> = [];
@@ -1038,6 +1047,8 @@ export class FakeCore {
         "terminal.send",
         "terminal.keys",
         "doc.get",
+        "doc.set",
+        "terminal.keep",
       ].filter(
         (method) =>
           !this.withoutMethods.has(method) &&
@@ -1135,6 +1146,32 @@ export class FakeCore {
           this.options.heartbeatMs ?? 15_000,
         );
         return reply({ ...snapshot, channel });
+      }
+      case "doc.set": {
+        if (this.options.observeOnly) break;
+        const { name, value, version } = request.params ?? {};
+        if (typeof name !== "string" || !Number.isSafeInteger(version))
+          return error(-32602, "invalid_params", "invalid_params");
+        if ((this.documents.get(name)?.version ?? 0) !== version)
+          return error(-32000, "document changed", "conflict");
+        const next = this.setDocument(name, value);
+        if (this.dropNextWriteReply) {
+          this.dropNextWriteReply = false;
+          return;
+        }
+        return reply({ version: next });
+      }
+      case "terminal.keep": {
+        if (this.options.observeOnly) break;
+        const record = this.terminals.get(String(request.params?.terminal));
+        if (!record) return error(-32000, "no terminal", "not_found");
+        record.keep = request.params?.keep;
+        this.emit("kept", record.address, { keep: record.keep });
+        if (this.dropNextWriteReply) {
+          this.dropNextWriteReply = false;
+          return;
+        }
+        return reply({ ...record });
       }
       case "doc.get": {
         const name = request.params?.name;

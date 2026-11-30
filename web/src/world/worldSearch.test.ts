@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Pane } from "../types";
 import { matchesQuery } from "./deskAgentLabels";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 import {
   worldSearchExcerpt,
   worldSearchMatches,

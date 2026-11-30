@@ -6,6 +6,7 @@ import { harnessSpec } from "../agent/harness-readiness";
 import { launchCore, createCoreRoom } from "./operations";
 import { deliverCore } from "./delivery";
 import { coreRecipientToken } from "./recipient";
+import { coreSpaceWorkspaceId } from "./room-identity";
 import { connectedLive, until } from "./testing/live-world";
 import { ScratchCore, scratchCoreBinary } from "./testing/scratch-core";
 
@@ -130,7 +131,16 @@ for (const name of coreHarnessNames())
           const native = JSON.parse(await core.hc("get", "--json", address));
           expect(native.status.state).toBe(finished);
           expect(native.cwd).toBe(core.root);
-          expect(native.labels).toEqual({ "herdr.seen": "0" });
+          // A launch becomes a tab of the room's shared space, captioned.
+          expect(native.labels).toEqual({
+            "herdr.seen": "0",
+            "herdr.space": expect.any(String),
+            "herdr.tab": expect.any(String),
+            where: `Harnesses / ${name}`,
+          });
+          expect(coreSpaceWorkspaceId(native.labels["herdr.space"])).toBe(
+            room.workspace_id,
+          );
           expect(
             (await w.lease().runtime.operations.listTerminals()).panes,
           ).toEqual(

@@ -15,6 +15,7 @@ import type { ConnectionAgentSessions } from "../useAllServerAgentSessions";
 import { fakeWorldAggregate } from "../world/testing/fakeWorldAggregate";
 import { WorkspaceTree } from "./WorkspaceTree";
 import { TREE_DEPTH_INDENT } from "./treeIndent";
+import type { Pane } from "../types";
 
 function snapshot(id: string): ConnectionAgentSessions {
   const worktree = {
@@ -77,16 +78,19 @@ function snapshot(id: string): ConnectionAgentSessions {
       },
     ],
     panes: ["w1", "w3"]
-      .map((workspace_id) => ({
-        workspace_id,
-        pane_id: `${workspace_id}:p1`,
-        tab_id: `${workspace_id}:t1`,
-        terminal_id: `${workspace_id}:term`,
-        agent: "codex",
-        agent_status: "working",
-        focused: workspace_id === "w1",
-        revision: 1,
-      }))
+      .map(
+        (workspace_id): Pane => ({
+          workspace_id,
+          pane_id: `${workspace_id}:p1`,
+          tab_id: `${workspace_id}:t1`,
+          terminal_id: `${workspace_id}:term`,
+          agent: "codex",
+          agent_name: `${id} ${workspace_id} seat`,
+          agent_status: "working",
+          focused: workspace_id === "w1",
+          revision: 1,
+        }),
+      )
       .concat([
         {
           workspace_id: "w2",
@@ -271,8 +275,9 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
       expect(agent("beta").getAttribute("aria-selected")).toBe("false");
       expect(agent("beta").getAttribute("aria-level")).toBe("2");
       expect(agent("beta").style.marginLeft).toBe(`${2 * TREE_DEPTH_INDENT}px`);
-      expect(agent("beta").textContent).toContain("beta w1 tab");
-      expect(agent("beta").textContent).not.toContain("alpha w1 tab");
+      // The row reads World's published name for that connection's agent.
+      expect(agent("beta").textContent).toContain("beta w1 seat");
+      expect(agent("beta").textContent).not.toContain("alpha w1 seat");
       expect(store.get().activeConnectionId).toBe("alpha");
 
       await act(async () => workspace("beta", "beta w1").click());

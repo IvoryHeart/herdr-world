@@ -821,14 +821,12 @@ describe("rooms are Herdr's shared app layout", () => {
     ]);
   });
 
-  test("a document space can't be edited from World; a folder room can only close", () => {
+  test("document spaces permit explicit edits; unavailable and folder rooms explain refusals", () => {
     const rows = (appUnavailable: boolean) =>
       coreTopology(terminals, "example-host", { app, appUnavailable })
         .workspaces;
-    expect(rows(false)[0]).toMatchObject({
-      rename_refusal: CORE_ROOM_REFUSALS.space,
-      close_refusal: CORE_ROOM_REFUSALS.space,
-    });
+    expect(rows(false)[0]).not.toHaveProperty("rename_refusal");
+    expect(rows(false)[0]).not.toHaveProperty("close_refusal");
     expect(rows(true)[0]).toMatchObject({
       rename_refusal: CORE_ROOM_REFUSALS.unavailable,
       close_refusal: CORE_ROOM_REFUSALS.unavailable,
@@ -1294,4 +1292,28 @@ describe("the read model refuses a mirror that is not current", () => {
     actionable = false;
     await expect(reader.listTerminals()).rejects.toThrow("not current");
   });
+});
+
+test("acknowledged legacy rooms cannot recreate a folder workspace from metadata", () => {
+  const legacy = {
+    core_id: "core",
+    revision: 1,
+    rooms: [{ id: "r1", label: "Old", folder: "/srv/example/old", tabs: [] }],
+    app_migration: {
+      schema: 2 as const,
+      terminals: [],
+      rooms: { r1: "shared" },
+      tabs: {},
+      created_spaces: ["shared"],
+      created_tabs: [],
+    },
+  };
+  expect(
+    coreRoomOfWorkspace(
+      legacy,
+      null,
+      coreFolderWorkspaceId("/srv/example/old"),
+      [],
+    ),
+  ).toBeNull();
 });

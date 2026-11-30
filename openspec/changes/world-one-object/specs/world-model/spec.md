@@ -45,6 +45,19 @@ pins) SHALL run once, on the service.
 - **THEN** every view and `herdr-world ls` shows 2 hosts under either setting
 - **AND** Town draws 2 buildings under "One per machine" and 3 under "One per runtime"
 
+#### Scenario: Agents, terminals and desks are named once
+- **WHEN** the service reads a runtime's panes and tabs, from either runtime and for
+  any harness
+- **THEN** each agent is named by the name its runtime gave it (Herdr's agent list or
+  herdr-core's terminal name), else by its harness, else "Agent"; a harness thread
+  title is never its name
+- **AND** each plain terminal is named by its runtime label, else by its pane ID
+- **AND** each tab (a Town desk) is named by the given name of its only agent, else by
+  its runtime label, else by its number
+- **AND** `world.snapshot` carries each name under the revision, nothing stores it, and
+  Town, Desk, Board, Spaces, the Inspector, Needs you, Code, Memory and
+  `herdr-world ls` show it
+
 ### Requirement: Views display World
 
 A view SHALL NOT keep its own copy of World state, SHALL NOT derive a World fact in its

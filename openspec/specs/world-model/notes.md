@@ -23,6 +23,10 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   every host list and count reads, and `groups`, Town's buildings under "Group
   runtimes", each naming its host; World's host order, endpoint anchors and the
   view Town shows; derived in every `world.snapshot` reply, never stored)
+- `shared/worldNames.ts` (one name per agent, terminal and tab, in its documented
+  fallback order; `withNames` adds `name` to every pane and tab row of each
+  `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it and
+  names only unnamed fixture rows the same way)
 - `server/src/world/setting-commands.ts` ("Group runtimes" as a `world.command`:
   one `setting change` entry in the ledger history, written as accepted before the
   setting and replaced by stored or failed; an entry a failed write or restart leaves
@@ -39,26 +43,31 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/verbs/evidence.ts` (command evidence stages)
 - `server/src/world/world-ledger.ts` (history entries)
 - `server/src/world/world-cli.ts` (`history`, `undo`),
-  `server/src/world/world-cli-ls.ts` (`ls` with the published groups),
-  `server/src/cli/world-ls.ts` (`ls` human output by group)
+  `server/src/world/world-cli-ls.ts` (`ls` with the published groups and each
+  desk's and pane's published `name`),
+  `server/src/cli/world-ls.ts` (`ls` human output by group: rooms, desks and their
+  agents by name)
 - `server/src/rpc/bridge.ts` (refuses a plain "Group runtimes" settings write; only
   the browser's one-time only-if-absent offer passes)
 - `server/src/storage/catalog.ts`
 - `web/src/world/runtimeStore.ts` (browser replica: adopts only newer revisions, holds
-  pending values; today also the browser builder)
+  pending values; today also the browser builder; `useWorldPanes` and
+  `worldPaneName` give Spaces' terminal, tree rows, mobile controls and Inspector
+  the published pane names)
 - `web/src/world/runtimeDecode.ts` (decodes one published connection)
 - `web/src/world/worldReplica.ts` (published World and pending values in the replica)
 - `web/src/world/worldCommands.ts` (browser side of World commands; room rename,
   "Group runtimes")
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
-- `web/src/world/worldObject.ts` (derivation that moves to the service)
+- `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
+  published `name` through `web/src/world/worldNamed.ts` and derives none)
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
   `hostGroupRows`, `groupByRuntime` in published order)
 - `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
-  view and the CLI; facts so far: grouping)
+  view and the CLI; facts so far: grouping, agents, names)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

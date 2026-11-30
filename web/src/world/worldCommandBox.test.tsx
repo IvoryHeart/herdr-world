@@ -21,7 +21,7 @@ import {
   type WorldFindHereDeps,
   type WorldFindOpenDeps,
 } from "./worldCommandBox";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 import { worldObjectForHosts } from "./worldFilters";
 import { worldNodeForWorkspaceSurfaceSelection } from "./worldInspectorSelection";
 import { worldSearchResults } from "./worldSearch";

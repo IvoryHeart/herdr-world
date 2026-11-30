@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { paneAgentName } from "../agentName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeStore";
 import { ChevronDown, EllipsisVertical, Pin, SquareStack } from "lucide-react";
 import { useStoreSelector } from "../store";
 import type { Pane, Tab } from "../types";
@@ -124,6 +124,20 @@ export function usePublishMobileControls(controls: MobileControls | null) {
 }
 
 /**
+ * The phone Message bar's label, with the agent's one name as World publishes
+ * it (shared/worldNames.ts). Its own component, like MobileTerminalIdentity.
+ */
+export function MobileMessageLabel({ pane }: { pane: Pane }) {
+  const connectionId = useStoreSelector((state) => state.activeConnectionId);
+  const name = worldPaneName(useWorldPanes(connectionId), pane);
+  return (
+    <span className="terminal-mobile-message-label">
+      {pane.agent && name ? `Message ${name}…` : "Type into the terminal…"}
+    </span>
+  );
+}
+
+/**
  * The visible, active terminal names itself for the app bar. A separate
  * component, so its updates never re-render the terminal mid-gesture.
  */
@@ -161,7 +175,9 @@ export function MobileTerminalIdentity({
       .map((workspace) => workspace.workspace_id)
       .join("\n"),
   );
-  const agent = pane ? paneAgentName(pane) : "";
+  // The agent's one name, as World publishes it (shared/worldNames.ts).
+  const worldPanes = useWorldPanes(connectionId);
+  const agent = pane?.agent ? (worldPaneName(worldPanes, pane) ?? "") : "";
   const status = agentStateKind(pane?.agent_status);
   const workspaceId = pane?.workspace_id ?? "";
   // Mounted terminals can sit hidden behind another view (Spaces under a

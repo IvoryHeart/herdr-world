@@ -253,6 +253,7 @@ function InspectorResources({
         catalogueReady: coreLive,
       }
     : hostTopology;
+  const tabLabel = tabs.find((tab) => tab.tab_id === conversation.tabId)?.label;
   const workspace = workspaces.find(
     (candidate) => candidate.workspace_id === conversation.workspaceId,
   );
@@ -887,10 +888,7 @@ function InspectorResources({
                         (workspace) => workspace.workspace_id,
                       )}
                       tabName={
-                        tabs.find((tab) => tab.tab_id === conversation.tabId)
-                          ?.label ??
-                        conversation.context.tabName ??
-                        "Terminal"
+                        tabLabel ?? conversation.context.tabName ?? "Terminal"
                       }
                       color={terminalColor}
                       disabled={presentationStale}
@@ -914,12 +912,10 @@ function InspectorResources({
                 paneMap={
                   conversation.tabId && onSelectPane ? (
                     <InspectorPaneMap
+                      connectionId={conversation.connectionId}
                       workspaceId={conversation.workspaceId}
                       tabId={conversation.tabId}
-                      tabLabel={
-                        tabs.find((tab) => tab.tab_id === conversation.tabId)
-                          ?.label
-                      }
+                      tabLabel={tabLabel}
                       tabPanes={panes.filter(
                         (pane) =>
                           pane.workspace_id === conversation.workspaceId &&
@@ -956,10 +952,7 @@ function InspectorResources({
                     : conversation.context),
                   contextFill: presentationStale ? null : contextFill,
                   tabName:
-                    tabs.find((tab) => tab.tab_id === conversation.tabId)
-                      ?.label ??
-                    conversation.context.tabName ??
-                    "Terminal",
+                    tabLabel ?? conversation.context.tabName ?? "Terminal",
                   appearanceAvatar:
                     conversation.paneId &&
                     conversation.terminalId &&

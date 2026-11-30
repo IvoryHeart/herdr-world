@@ -32,6 +32,7 @@ const leaf = (id: string, status: WorldLeafObject["status"]) =>
     generation: 1,
     label: `${id}-claude`,
     agentName: id,
+    name: id,
     hostLabel: "Example host",
     spaceLabel: "example",
     tabLabel: `${id} tab`,

@@ -42,6 +42,7 @@ const leaf = (
     generation: 1,
     label: `${id}-claude`,
     agentName: id,
+    name: id,
     hostLabel: "Example host",
     spaceLabel: "example",
     tabLabel: `${id} tab`,

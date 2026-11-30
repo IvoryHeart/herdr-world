@@ -25,6 +25,7 @@ import {
   boundedRecords,
   boundedReservedRelevantRecords,
   isAgentPane,
+  namedRecords,
   paneParentRelevance,
   paneStatusPriority,
   rankedRelevantRecords,
@@ -788,14 +789,12 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const cached = projections?.get(key);
     if (cached) return cached;
     if (!projections) this.projections.set(raw, (projections = new Map()));
-    const [workspaceResult, tabResult, paneResult, agentResult] = raw;
+    const [workspaceResult] = raw;
     const connectionPriorities = priorities.filter(
       ({ connection_id }) => connection_id === status.id,
     );
     const allWorkspaces = records(workspaceResult, "workspaces");
-    const allTabs = records(tabResult, "tabs");
-    const allPanes = records(paneResult, "panes");
-    const allAgents = records(agentResult, "agents");
+    const [allTabs, allPanes, allAgents] = namedRecords(raw);
     const watched = watchlist.records.filter(
       (watch) =>
         watch.connection_id === status.id &&

@@ -31,8 +31,7 @@ import {
   type UploadProgress,
 } from "../terminalImageUpload";
 import { PaneDragHandle } from "./PaneMoveMenu";
-import { paneAgentName } from "../agentName";
-import { MobileTerminalIdentity } from "./MobileControls";
+import { MobileMessageLabel, MobileTerminalIdentity } from "./MobileControls";
 import { useSystemBack } from "../systemBack";
 import {
   focusTerminalEndpoint,
@@ -4020,11 +4019,7 @@ export function TerminalView({
                   (target ?? composer)?.focus({ preventScroll: true });
                 }}
               >
-                <span className="terminal-mobile-message-label">
-                  {paneAgentName(pane)
-                    ? `Message ${paneAgentName(pane)}…`
-                    : "Type into the terminal…"}
-                </span>
+                <MobileMessageLabel pane={pane} />
               </button>
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import { derivedRoomNameHint } from "./derivedRoomName";
-import { officeDeskLabel, projectAgent, target } from "./officeAgent";
+import { projectAgent, target } from "./officeAgent";
 import type { OfficeHost } from "./officeHost";
 import type {
   OfficeAgent,
@@ -79,7 +79,7 @@ export function* constructRoom(
       tabRef: target(space, "tab", tab.tab_id),
       terminalSelectionKeys: leaves.map(({ id }) => id).sort(),
       observedGeneration: space.generation,
-      displayLabel: officeDeskLabel(leaves, tab),
+      displayLabel: tab.name,
       appearanceStatus: leaves[0]?.appearance?.status,
       order: index,
       stale: space.stale,
@@ -186,7 +186,7 @@ export function projectPaneDevices(
       deskKey: desk.key,
       hostKey: desk.hostKey,
       roomKey: desk.roomKey,
-      displayLabel: `Pane ${order + 1}${leaf.agentName || leaf.agentLabel ? ` · ${leaf.agentName || leaf.agentLabel}` : ""}`,
+      displayLabel: `Pane ${order + 1}${leaf.kind === "agent" ? ` · ${leaf.name}` : ""}`,
       order,
       stale: leaf.stale,
       canOpenInSpaces: leaf.capabilities.openSpaces,

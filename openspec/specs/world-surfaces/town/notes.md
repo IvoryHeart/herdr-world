@@ -15,13 +15,11 @@
 
 - `web/src/world/town/`, including `web/src/world/town/townLens.ts` and `web/src/world/town/townReceptionFilter.ts`.
 - `web/src/world/useDeskPins.ts`
+- Names: `web/src/world/officeAgent.ts` (agents) and `web/src/world/officeRoom.ts` (desks, pane devices) show World's published `name` (`shared/worldNames.ts`); `web/src/world/worldSearch.ts` finds tables by it
 - `web/src/world/town/townLens.test.ts`
 - `web/src/world/usage/UsageLens.tsx`, `web/src/world/usage/usageModel.ts`, `web/src/world/usage/UsageBreakdown.tsx`
 - `web/src/world/town/TownObservatory.tsx`
-- `web/src/world/usage/usageModel.test.ts`
-- `web/src/world/usage/UsageScreens.dom.test.ts`
-- `web/src/world/town/townObservatory.test.ts`
-- `web/src/world/usage/UsageLens.browser.tsx`
+- Usage and observatory tests: `web/src/world/usage/usageModel.test.ts`, `web/src/world/usage/UsageScreens.dom.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/usage/UsageLens.browser.tsx`
 - `web/src/world/TownView.tsx`
 - `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: `web/src/world/town/TownCenterMenu.tsx`, `web/src/world/town/townCenterBuildings.ts`
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townMoveActions.tsx`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
@@ -70,11 +68,12 @@
   pane a seat. Rooms resize as tabs open and close; expanded rooms stay expanded
   as they shrink, until folded. Plain terminals show prompts. Additional panes beyond the drawn
   seats remain available through the table's count and chooser. Each table's
-  nameplate shows its sole agent's Herdr name when exactly one named agent
-  occupies the tab; otherwise it shows the tab's name, or `Tab N` if unnamed.
-  Agents go by the name Herdr gives them (`firstmate`), else their harness
-  (`claude`); window and Inspector titles put the name first
-  (`firstmate · claude`).
+  nameplate shows the desk's World name: its sole agent's given name when
+  exactly one named agent occupies the tab, otherwise the tab's name, or
+  `Tab N` if unnamed. Agents go by World's one name, the name their runtime
+  gives them (`firstmate`), else their harness (`claude`), the same in every
+  view and `herdr-world ls` (`shared/worldNames.ts`); window titles add the
+  harness after a given name (`firstmate · claude`).
   - One machine is one building: this computer's Herdr TUI and herdr-core
     rooms stand together under one sign, each room's plate showing its
     runtime as a small icon before its name (a terminal window for **Herdr

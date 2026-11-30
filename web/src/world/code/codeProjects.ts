@@ -139,7 +139,7 @@ export function codeProjects(world: WorldObject): CodeProject[] {
     project.leaves.sort(
       (a, b) =>
         Number(a.kind !== "agent") - Number(b.kind !== "agent") ||
-        leafName(a).localeCompare(leafName(b)),
+        a.name.localeCompare(b.name),
     );
   }
   return [...projects.values()].sort(
@@ -148,16 +148,6 @@ export function codeProjects(world: WorldObject): CodeProject[] {
       a.hostLabel.localeCompare(b.hostLabel) ||
       a.label.localeCompare(b.label) ||
       a.folder.localeCompare(b.folder),
-  );
-}
-
-export function leafName(leaf: WorldLeafObject) {
-  return (
-    leaf.agentName ||
-    leaf.agentLabel ||
-    leaf.tabLabel ||
-    leaf.label ||
-    (leaf.kind === "agent" ? "Agent" : "Terminal")
   );
 }
 

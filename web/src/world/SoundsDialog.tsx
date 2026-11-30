@@ -29,8 +29,6 @@ import {
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 import "./agentProfiles.css";
 
-const leafName = (leaf: WorldLeafObject) =>
-  leaf.agentName ?? leaf.agentLabel ?? leaf.tabLabel ?? leaf.terminalId;
 const keyOf = (leaf: WorldLeafObject): TerminalTarget => ({
   connection_id: leaf.connectionId,
   terminal_id: leaf.terminalId,
@@ -230,7 +228,7 @@ export function SoundsDialog({
             <p className="sounds-row">
               <Crown size={14} aria-hidden="true" />
               {holderLeaf
-                ? `${leafName(holderLeaf)} (${holderLeaf.spaceLabel}) is the Town master.`
+                ? `${holderLeaf.name} (${holderLeaf.spaceLabel}) is the Town master.`
                 : "The Town master's terminal isn't open now."}
               <button
                 type="button"
@@ -244,7 +242,7 @@ export function SoundsDialog({
           )}
           {suggested.map((leaf) => (
             <p key={leaf.id} className="sounds-row">
-              Make {leafName(leaf)} ({leaf.spaceLabel}) Town master?
+              Make {leaf.name} ({leaf.spaceLabel}) Town master?
               <button type="button" onClick={() => assign(leaf)}>
                 <Crown size={13} aria-hidden="true" /> Make Town master
               </button>
@@ -252,8 +250,8 @@ export function SoundsDialog({
           ))}
           {moving ? (
             <p className="sounds-row agent-launcher-login-row">
-              Move the Town master from {holderLeaf ? leafName(holderLeaf) : ""}{" "}
-              to {leafName(moving)}?
+              Move the Town master from {holderLeaf ? holderLeaf.name : ""} to{" "}
+              {moving.name}?
               <button
                 type="button"
                 onClick={() => {
@@ -280,7 +278,7 @@ export function SoundsDialog({
                 .filter((leaf) => !sameKey(holder, leaf))
                 .map((leaf) => (
                   <option key={leaf.id} value={leaf.id}>
-                    {leafName(leaf)} · {leaf.spaceLabel}
+                    {leaf.name} · {leaf.spaceLabel}
                   </option>
                 ))}
             </select>

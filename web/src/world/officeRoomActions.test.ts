@@ -186,6 +186,7 @@ function space(
         connectionId,
         generation: 1,
         label: "Terminal",
+        name: "Terminal",
         hostLabel: connectionId,
         hostState: selectedHost ? "active" : "ready-inactive",
         selectedHost,

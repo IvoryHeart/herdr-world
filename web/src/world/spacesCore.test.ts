@@ -5,7 +5,7 @@ import {
   spacesCoreStrip,
   spacesCoreStripStep,
 } from "./spacesCore";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 
 const zero = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 const pane = (

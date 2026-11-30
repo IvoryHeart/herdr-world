@@ -5,7 +5,6 @@ import { agentDirectory } from "./deskDirectory";
 export { agentDirectory, type DirectoryGroup } from "./deskDirectory";
 import { AppearanceAvatar } from "./AppearanceAvatar";
 import {
-  agentName,
   agentRuntime,
   agentFolder,
   matchesQuery,
@@ -461,7 +460,7 @@ export function DeskBoard({
       focusCard(neighbour?.leaf.id ?? null);
     }
     setToast(
-      item.handled ? null : { id: item.handoffId, name: agentName(item.leaf) },
+      item.handled ? null : { id: item.handoffId, name: item.leaf.name },
     );
   };
   useEffect(() => {
@@ -605,7 +604,7 @@ export function DeskBoard({
         <div className="desk-card-head">
           <span className="desk-card-name">
             <AppearanceAvatar id={leaf.appearance?.avatar} />
-            {agentName(leaf)}
+            {leaf.name}
             <WorldAskMark ask={asking.get(leaf.id)} />
           </span>
           <span className="desk-card-where">
@@ -792,7 +791,7 @@ export function DeskBoard({
             <span className="desk-row-title">
               <strong>
                 <AppearanceAvatar id={leaf.appearance?.avatar} />
-                {agentName(leaf)}
+                {leaf.name}
                 <WorldAskMark ask={asking.get(leaf.id)} />
               </strong>
               <small>{meta.join(" · ")}</small>

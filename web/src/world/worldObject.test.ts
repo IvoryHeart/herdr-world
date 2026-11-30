@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { countedWorldWork } from "./testing/countedWorldWork";
+import { publishedNames } from "./testing/publishedNames";
 import { workViolations } from "./testing/workCeilings";
 import {
   buildWorldObject,
@@ -76,10 +77,17 @@ test("dense host construction yields and cancels before allocating every leaf", 
   const owner = connection("construction");
   const pane = owner.snapshot!.panes[0]!;
   let constructed = 0;
+  // As World publishes them: every tab and pane carries its name
+  // (shared/worldNames.ts), so the browser names nothing itself.
+  owner.snapshot!.tabs = owner.snapshot!.tabs.map((tab) => ({
+    ...tab,
+    name: "Construction",
+  }));
   owner.snapshot!.panes = Array.from({ length: 4096 }, (_, index) => ({
     ...pane,
     pane_id: `construction-${index}`,
     terminal_id: `construction-terminal-${index}`,
+    name: `Agent ${index}`,
     get agent() {
       constructed += 1;
       return "synthetic";
@@ -523,7 +531,12 @@ describe("WorldObject", () => {
       },
     };
 
-    const [agent, terminal] = buildWorldObject([source], "local").leaves;
+    // The fixture stands in for World's publication, so it is named as the
+    // service names it; the browser itself names nothing.
+    const [agent, terminal] = buildWorldObject(
+      publishedNames([source]),
+      "local",
+    ).leaves;
 
     expect(agent).toMatchObject({
       agentLabel: "Codex Reviewer",

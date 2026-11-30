@@ -15,7 +15,8 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Pane, Tab, Workspace } from "../../types";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject, type WorldObject } from "../worldObject";
+import type { WorldObject } from "../worldObject";
+import { publishedWorldObject } from "../testing/publishedNames";
 import TownView from "../TownView";
 import { AgentLauncherDialog } from "../AgentLauncherDialog";
 import { WORLD_AGENT_LAUNCH_EVENT, type LaunchTarget } from "../agentProfiles";
@@ -1156,7 +1157,8 @@ function coreTopology(): WorldRuntimeConnection {
 }
 
 function worldFor(connections: WorldRuntimeConnection[]) {
-  const world = buildWorldObject(connections, "local");
+  // Rows are named as World publishes them; the browser names none itself.
+  const world = publishedWorldObject(connections, "local");
   // The merged service names every stopped agent, including its first read.
   for (const leaf of world.leaves) {
     if (

@@ -57,22 +57,8 @@ export {
   REQUIRED_CORE_FEATURES,
   REQUIRED_CORE_METHODS,
 } from "./hello";
-/**
- * The writes World makes, each built from a typed verb below: start a
- * program (`terminal.run`), end one (`terminal.kill`) and set labels (the
- * shared `herdr.seen`/`herdr.pinned`, and placement at launch or on a Town move). None is
- * required for observation: on a core without one, that action fails and
- * World keeps observing. World's own float shells (`float-shell.ts`) also
- * view theirs (`terminal.attach`). Agent input uses native send/keys
- * (delivery.ts). Never `machine.*`, `file.*`, `server.stop`/`restart` or
- * `terminal.put`.
- */
-export type CoreWriteMethod =
-  | "terminal.run"
-  | "terminal.kill"
-  | "terminal.label"
-  | "terminal.send"
-  | "terminal.keys";
+import type { CoreWriteMethod } from "./write-method";
+export type { CoreWriteMethod } from "./write-method";
 /** Optional for float shells: a core without them refuses only that. */
 const FLOAT_SHELL_METHODS = [
   "terminal.run",
@@ -80,8 +66,7 @@ const FLOAT_SHELL_METHODS = [
   "terminal.kill",
 ] as const;
 /**
- * Optional read: Herdr's shared documents (`doc.get`). World never calls
- * `doc.set`; a core without `doc.get` leaves the app layout unavailable.
+ * Optional document read; a core without it leaves the app layout unavailable.
  */
 export const DOC_READ_METHOD = "doc.get";
 type CoreMethod =
@@ -408,7 +393,7 @@ export class CoreClient {
 
   /**
    * One shared document as core holds it: `{value, version}`; an absent
-   * document is `{value: null, version: 0}`. Read only; never `doc.set`.
+   * document is `{value: null, version: 0}`.
    */
   docGet(name: string, timeoutMs = 5_000) {
     if (!this.hello.methods.includes(DOC_READ_METHOD))
@@ -419,6 +404,22 @@ export class CoreClient {
       value: unknown;
       version: number;
     }>;
+  }
+
+  docSet(name: string, value: unknown, version: number, timeoutMs = 5_000) {
+    return this.write(
+      "doc.set",
+      { name, value, version },
+      timeoutMs,
+    ) as Promise<{ version: number }>;
+  }
+
+  keep(address: string, timeoutMs = 5_000) {
+    return this.write(
+      "terminal.keep",
+      { terminal: localAddress(address), keep: true },
+      timeoutMs,
+    );
   }
 
   /** Whether the connected core offers `method` (negotiated, never pinned). */

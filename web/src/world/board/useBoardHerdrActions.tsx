@@ -75,10 +75,6 @@ const STEP_WORD = { [-1]: "earlier", 1: "later" } as const;
 const FOLLOW =
   "Town and Spaces follow; Board keeps its cards where you put them.";
 
-/** An agent's name, as Board's cards show it. */
-export const boardAgentName = (pane: BoardPane) =>
-  pane.leaf.agentName ?? pane.leaf.agentLabel ?? "agent";
-
 /** The pane a tab's bar acts on: the selected one, else its first agent. */
 export function boardBarPane(
   tab: BoardTab,
@@ -460,7 +456,7 @@ export function useBoardHerdrActions({
         {agent ? (
           <BoardMarkReviewed
             leaf={agent.leaf}
-            name={boardAgentName(agent)}
+            name={agent.leaf.name}
             deskStore={deskStore}
             notify={notify}
           />
@@ -507,7 +503,7 @@ export function useBoardHerdrActions({
         key: room.key,
         label: `${room.label} · ${model.hostByKey.get(room.hostKey)?.label ?? ""}`,
         onChoose() {
-          const name = boardAgentName(peeked!.pane);
+          const name = peeked!.pane.leaf.name;
           setPeek(null);
           notify("ok", `Moving ${name} to ${room.label}…`);
           void requestAgentHandoff(handoff, workspaceRoom(room)).then(
@@ -533,7 +529,7 @@ export function useBoardHerdrActions({
         key={townPaneIdentity(peeked.pane.leaf)}
         target={{
           leaf: peeked.pane.leaf,
-          name: boardAgentName(peeked.pane),
+          name: peeked.pane.leaf.name,
           where: `${peeked.tab.label} · ${model.workspaceByKey.get(peeked.tab.workspaceKey)?.label ?? ""}`,
           canReply: peeked.tab.actionable && !peeked.tab.stale,
           anchor: peek.anchor,

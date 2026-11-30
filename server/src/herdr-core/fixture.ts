@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CoreTopologyPort } from "./layout";
 import { CORE_APP_DOCUMENT } from "./app-layout";
 import { FakeCore } from "./testing/fake-core";
 import { checkCoreOnlyFirstRun } from "./first-run-fixture";
@@ -50,7 +51,9 @@ type CoreFixtureScenario =
   | "headless"
   /** No `herdr-app` document: World groups by working folder. */
   | "no-layout"
-  | "no-layout-windows";
+  | "no-layout-windows"
+  | "migration"
+  | "layout-conflict";
 const SCENARIOS: readonly CoreFixtureScenario[] = [
   "default",
   "alphabet",
@@ -58,6 +61,8 @@ const SCENARIOS: readonly CoreFixtureScenario[] = [
   "headless",
   "no-layout",
   "no-layout-windows",
+  "migration",
+  "layout-conflict",
 ];
 /** How long after a start the scout finishes its turn. */
 export const FIXTURE_FINISH_MS = 3_000;
@@ -248,7 +253,7 @@ function populate(
       argv: ["claude"],
       keep: true,
       cwd: worktree,
-      labels: FIXTURE_CREW_LABELS,
+      labels: { ...FIXTURE_CREW_LABELS, "herdr.tab": folder },
       foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: worktree },
     });
     fake.report(address, { state: "working", app: "claude-code" });
@@ -264,6 +269,7 @@ function populate(
     builder,
     tests,
     previewServer,
+    helper,
     unnamed,
     crew,
     folder: cwd,
@@ -392,7 +398,15 @@ export type CoreFixtureStatus = {
  */
 export function createCoreFixture(
   profiles: () => Profiles,
-  { finishMs = FIXTURE_FINISH_MS }: { finishMs?: number } = {},
+  {
+    finishMs = FIXTURE_FINISH_MS,
+    topology,
+    migrate,
+  }: {
+    finishMs?: number;
+    topology?: () => CoreTopologyPort | null;
+    migrate?: () => Promise<void>;
+  } = {},
 ) {
   let fake: FakeCore | null = null;
   let root: string | null = null;
@@ -424,13 +438,16 @@ export function createCoreFixture(
   let paneStep = 0;
   let scenario: CoreFixtureScenario = "default";
   let edits: FixtureLayoutEdits = { webName: "web", scoutIn: "web" };
+  /** Crew desks core added on request, numbered after crew-1 and crew-2. */
+  let arrivals = 0;
   /** Writes the shared layout as Herdr's app would, with a doc event. */
   const writeLayout = () => {
     if (
       !fake ||
       !agents ||
       scenario === "no-layout" ||
-      scenario === "no-layout-windows"
+      scenario === "no-layout-windows" ||
+      scenario === "migration"
     )
       return;
     fake.setDocument(CORE_APP_DOCUMENT, fixtureLayout(agents, edits));
@@ -486,6 +503,30 @@ export function createCoreFixture(
   };
   return {
     status,
+    async migrateLayout() {
+      if (scenario !== "migration" || !fake?.isRunning)
+        throw new Error("Start the migration fixture first.");
+      await migrate?.();
+      return status();
+    },
+    armLayoutConflict() {
+      if (!fake) throw new Error("Start the fixture first.");
+      const current = fake;
+      current.onCall = (method) => {
+        if (method !== "doc.set") return;
+        current.onCall = null;
+        const { value } = current.document(CORE_APP_DOCUMENT);
+        const document = value as {
+          spaces: Array<{ id: string; name: string }>;
+          concurrentEditor?: string;
+        };
+        const foreign = document.spaces.find((s) => s.id === "fx-infra");
+        if (foreign) foreign.name = "Infra edited elsewhere";
+        document.concurrentEditor = "preserved";
+        current.setDocument(CORE_APP_DOCUMENT, document);
+      };
+      return status();
+    },
     /** Synthetic preview settings, never persisted or applied to user repos. */
     settingsFor(connectionId: string, settings: GuiSettings): GuiSettings {
       if (
@@ -573,6 +614,7 @@ export function createCoreFixture(
             );
         }
         paneStep = 0;
+        arrivals = 0;
         scenario = wanted;
         agents = populate(
           fake,
@@ -583,6 +625,26 @@ export function createCoreFixture(
         );
         edits = { webName: "web", scoutIn: "web" };
         writeLayout();
+        if (scenario === "migration" && topology?.()) {
+          const helper = agents.helper;
+          await topology()!.update(fake.coreId, (current) => ({
+            ...current,
+            // A fresh testing core reuses synthetic addresses. Its absent
+            // document case must not inherit a previous fixture's acknowledgement.
+            app_migration: undefined,
+            rooms: [
+              {
+                id: "legacy-review",
+                label: "Review",
+                tabs: [
+                  { id: "legacy-helper", label: "Helper", terminals: [helper] },
+                ],
+              },
+              { id: "legacy-empty", label: "Empty", tabs: [] },
+            ],
+          }));
+        }
+        if (scenario === "layout-conflict") this.armLayoutConflict();
         if (scenario === "headless")
           headless = await headlessFixture(fake, root, agents);
         scout = agents.scout;
@@ -666,6 +728,34 @@ export function createCoreFixture(
           ? { ...edits, webName: edits.webName === "web" ? "web app" : "web" }
           : { ...edits, scoutIn: edits.scoutIn === "web" ? "docs" : "web" };
       writeLayout();
+      return status();
+    },
+    /**
+     * Core itself adds a crew desk (a dispatcher starting an agent with the
+     * crew labels) or removes one, as `hc rm` would. World keeps the shared
+     * layout current from these observed changes alone.
+     */
+    crew(change: "arrive" | "leave"): CoreFixtureStatus {
+      if (!fake?.isRunning || !agents || !root)
+        throw new Error("start the fixture core first");
+      if (change === "leave") {
+        const leaving = agents.crew.find((address) => fake!.terminal(address));
+        if (!leaving) throw new Error("no starting crew desk is left");
+        fake.remove(leaving);
+        return status();
+      }
+      const folder = `crew-${3 + arrivals++}`;
+      const worktree = join(root, "worktrees", folder);
+      mkdirSync(worktree, { recursive: true });
+      const address = fake.create({
+        name: folder,
+        argv: ["claude"],
+        keep: true,
+        cwd: worktree,
+        labels: { ...FIXTURE_CREW_LABELS, "herdr.tab": folder },
+        foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: worktree },
+      });
+      fake.report(address, { state: "working", app: "claude-code" });
       return status();
     },
     replaceReviewer(): CoreFixtureStatus {

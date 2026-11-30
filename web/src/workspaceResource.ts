@@ -18,8 +18,6 @@ export interface WorkspaceInspectorContext {
   stateLabel: string;
   locationLabel: string;
   agent?: string;
-  /** The agent's own Herdr name, when it has one (otter in otter-claude). */
-  agentName?: string;
   tabName?: string;
   appearanceAvatar?: string;
   taskSummary?: string;

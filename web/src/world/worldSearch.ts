@@ -8,7 +8,6 @@
 import { HARNESS_CHOICES } from "../../../shared/agentProfile";
 import { HARNESS_LABELS } from "../../../shared/harnessLabels";
 import { agentStateWord } from "./agentMarks";
-import { officeDeskLabel } from "./officeAgent";
 import { officeDeskKey } from "./officeRoom";
 import type {
   WorldAgentStatus,
@@ -203,7 +202,7 @@ function tableResults(
   const results: WorldSearchResult[] = [];
   for (const tab of space.tabs) {
     const leaves = space.children.filter((leaf) => leaf.tabId === tab.tab_id);
-    const label = officeDeskLabel(leaves, tab);
+    const label = tab.name;
     const name = lower([label, tab.label]);
     if (
       !leaves[0] ||

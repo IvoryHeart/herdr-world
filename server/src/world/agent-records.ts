@@ -227,13 +227,6 @@ export function createAgentRecords(deps: {
         published
           .get(connectionId)
           ?.snapshot?.panes.find((row) => row.terminal_id === terminal);
-      /** The seat's runtime name: its tab's, else its pane's. */
-      const runtimeName = (connectionId: string, pane: Row) =>
-        text(
-          published
-            .get(connectionId)
-            ?.snapshot?.tabs.find((tab) => tab.tab_id === pane.tab_id)?.label,
-        ) ?? text(pane.label);
       const agents = records.map((agent): WorldAgentEntry => {
         const state = states.get(agent.id)!;
         const pane = agent.seat
@@ -244,11 +237,9 @@ export function createAgentRecords(deps: {
           state,
           harness: agent.harness,
           folder: agent.folder,
-          // Until World stores a name, it is the seat's runtime name.
-          name:
-            state === "live" && pane
-              ? runtimeName(agent.seat!.connection_id, pane)
-              : null,
+          // Until World stores a name, it is the name World publishes on
+          // the seat's row (shared/worldNames.ts).
+          name: state === "live" && pane ? (text(pane.name) ?? null) : null,
           conversation: {
             state: conversations.get(agent.id) ?? "unknown",
             item: agent.conversation,

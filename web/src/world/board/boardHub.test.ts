@@ -34,6 +34,8 @@ const leaf = (
   actionable: true,
   label: `pane ${id}`,
   agentName,
+  // As World publishes it: the given name, else the harness.
+  name: agentName ?? "codex",
   stale: false,
   capabilities: { openSpaces: true },
   ...extra,

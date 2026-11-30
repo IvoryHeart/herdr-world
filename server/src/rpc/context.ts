@@ -60,7 +60,7 @@ export type RpcServices = {
    */
   core?: Pick<
     import("../herdr-core/connections").CoreConnections,
-    "manager" | "fixture" | "floats" | "watches"
+    "manager" | "fixture" | "floats" | "watches" | "importLayout"
   >;
   /** Control of herdr-core connections (world.core.*). */
   coreControl?: import("./core").CoreRpcServices;

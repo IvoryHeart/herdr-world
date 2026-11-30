@@ -70,7 +70,9 @@ export function projectBoardRoom(
       workspaceKey,
       hostKey,
       nativeId: tabId,
-      label: tab?.label || panes[0]?.leaf.tabLabel || tabId,
+      // World's name for the tab (shared/worldNames.ts); a tab World did
+      // not publish shows its ID.
+      label: tab?.name ?? tabId,
       status: mostUrgentStatus(paneStatuses),
       shellOnly: panes.length > 0 && panes.every((pane) => !pane.isAgent),
       stale: space.stale,

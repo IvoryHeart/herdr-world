@@ -6,14 +6,13 @@ import type { WorkspaceInspectorContext } from "../workspaceResource";
 import { AgentIcon } from "./AgentIcon";
 import { ContextFillBar } from "./ContextFillBar";
 import { ColorSwatches } from "./ColorSwatch";
-import { agentName } from "./agentDisplayName";
 import { middleEllipsis } from "./middleEllipsis";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 /**
  * The agent's identity in the window bar. Its icon sits on its terminal
  * colour, carries its state as a badge and opens the agent's settings; the
- * name reads "<name>-<harness>" (otter-claude), shortened in the middle.
+ * name is its one name as World publishes it, shortened in the middle.
  */
 export function WorkspaceInspectorAgentIdentity({
   context,
@@ -31,7 +30,8 @@ export function WorkspaceInspectorAgentIdentity({
   /** A multi-pane tab's map (InspectorPaneMap), first in the title. */
   paneMap?: ReactNode;
 }) {
-  const name = context.tabName ?? agentName(context);
+  // Its one name, as World publishes it (shared/worldNames.ts).
+  const name = context.label;
   // The state is a badge on the icon; the word stays in its label and title.
   const badge = context.statusTone ? (
     <span

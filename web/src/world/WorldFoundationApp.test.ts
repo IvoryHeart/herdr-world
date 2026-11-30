@@ -33,7 +33,7 @@ import {
   visualInspectorTerminalActive,
 } from "./WorldFoundationApp";
 import { resolveTerminalWindowArrangement } from "./terminalWindowArrangement";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import { worldPathNeedsCanonical } from "./worldViewRouting";
 import {
@@ -861,7 +861,7 @@ describe("World view preference", () => {
       agent: "codex",
     });
     expect(
-      worldInspectorContext({ ...agent, agentName: "scout" } as typeof agent),
+      worldInspectorContext({ ...agent, name: "scout" } as typeof agent),
     ).toMatchObject({ label: "scout", agent: "codex" });
     expect(worldInspectorContext(world.hosts[0])).toBeNull();
   });

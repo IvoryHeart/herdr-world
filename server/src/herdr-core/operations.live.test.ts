@@ -12,6 +12,7 @@ import {
   planCoreKill,
   type CoreKillPlanView,
 } from "./operations";
+import { coreSpaceWorkspaceId } from "./room-identity";
 import { connectedLive, until } from "./testing/live-world";
 import { ScratchCore, scratchCoreBinary } from "./testing/scratch-core";
 
@@ -148,11 +149,17 @@ setTimeout(() => {}, 60000);
       scratch.push(scratchCore);
       await scratchCore.start();
       const w = await connected(scratchCore.stateDir);
-      // Folder rooms are derived from cwd; only Herdr's app can create a
-      // named space. A folder-less room must remain refused.
-      await expect(
-        createCoreRoom(w.lease(), w.topology, "Review"),
-      ).rejects.toThrow("choose the folder");
+      // World creates a requested space in Herdr's shared document, with
+      // or without a folder.
+      const named = await createCoreRoom(w.lease(), w.topology, "Notes");
+      expect(named.label).toBe("Notes");
+      expect(
+        w
+          .lease()
+          .runtime.appLayout.layout?.spaces.find(
+            (space) => coreSpaceWorkspaceId(space.id) === named.workspace_id,
+          )?.name,
+      ).toBe("Notes");
       const room = await createCoreRoom(
         w.lease(),
         w.topology,
@@ -196,8 +203,16 @@ setTimeout(() => {}, 60000);
         ],
       });
       expect(record.parent ?? null).toBeNull();
-      expect(record.labels).toEqual({ "herdr.seen": "0" });
-      // Its folder places it in every view; no app-space adoption hints.
+      // Placed as a tab of the room's shared space, captioned to match.
+      expect(record.labels).toEqual({
+        "herdr.seen": "0",
+        "herdr.space": expect.any(String),
+        "herdr.tab": expect.any(String),
+        where: "Review / Reviewer",
+      });
+      expect(coreSpaceWorkspaceId(record.labels!["herdr.space"]!)).toBe(
+        room.workspace_id,
+      );
       const { panes } = await w.lease().runtime.operations.listTerminals();
       expect(panes).toEqual([
         expect.objectContaining({
