@@ -25,6 +25,12 @@ export async function groupsBrowserServer(directory: string) {
       "../../../../../server/src/world/group-observations.ts",
     )
   );
+  const { WorldCommands } = await import(
+    join(import.meta.dir, "../../../../../server/src/world/commands.ts")
+  );
+  const { createWorldInterest } = await import(
+    join(import.meta.dir, "../../../../../server/src/service/world-interest.ts")
+  );
   const board = new BoardStore(join(directory, "board.json"));
   const ref = (name: string) => agentAddress("connection-a", name);
   board.patch([
@@ -72,6 +78,7 @@ export async function groupsBrowserServer(directory: string) {
     tab_id: `tab-${index}`,
     workspace_id: "room-1",
     agent: "codex",
+    agent_id: `agent-${index}`,
     agent_status: index === 0 ? "blocked" : "working",
   }));
   const payload = {
@@ -171,6 +178,48 @@ export async function groupsBrowserServer(directory: string) {
     actions: [],
   };
   /**
+   * World's interest command (world-one-object 8.1) as the service runs it:
+   * the agent's seat comes from its record, the Board commit is the
+   * observation, and the publication carries the settled command.
+   */
+  const interest = createWorldInterest({
+    snapshots: {
+      topology: (connectionId: string, generation: number) =>
+        connectionId === "connection-a" && generation === 1
+          ? { panes }
+          : undefined,
+    } as never,
+    board: () => board,
+    publishBoard: () => {},
+    agents: () =>
+      ({
+        list: () =>
+          panes.map((pane) => ({
+            id: pane.agent_id,
+            seat: {
+              connection_id: "connection-a",
+              terminal_id: pane.terminal_id,
+            },
+          })),
+      }) as never,
+  });
+  const commands = new WorldCommands({
+    now: () => Date.now(),
+    runtime: (connectionId: string) =>
+      connectionId === "connection-a" ? "herdr" : null,
+    rooms: () => null,
+    own: (entity: never, field: string) =>
+      field === "interest" ? interest.own(entity) : undefined,
+    send: (command: { field: string }) =>
+      command.field === "interest"
+        ? interest.send(command as never)
+        : Promise.reject(new Error(`unexpected ${command.field}`)),
+    acknowledged: () => 0,
+    publish: () => {},
+    record: async () => {},
+    after: () => () => {},
+  });
+  /**
    * World's publication: the topology, and the relations, groups and each
    * agent's interest derived from the saved Board as the service derives
    * them; a Board save advances the revision, as the service republishes on
@@ -192,6 +241,7 @@ export async function groupsBrowserServer(directory: string) {
       revision: payload.revision + document.revision,
       relations,
       groups,
+      commands: commands.published(),
       interest: publishedInterest(
         document.layout,
         () => groups.views,
@@ -263,6 +313,7 @@ export async function groupsBrowserServer(directory: string) {
           requestIsCurrent: () => !request.signal.aborted,
           services: {
             board: () => board,
+            worldCommands: commands,
             publishBoardChanged: () => {},
             bindBoardRecipients: async () => {},
             logger: { warn: () => {} },
