@@ -9,6 +9,11 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BoardStore } from "./board-store";
 import { handleAppearanceRpc } from "../features/appearance/rpc";
+import { createGuiSettingsStore } from "../config/gui-settings";
+import { composeWorldPublication } from "../service/world-commands";
+import { parseObservationBase } from "./observation-v1";
+import { WorldSnapshotService } from "./snapshot";
+import { WorldLedger } from "./world-ledger";
 import {
   stopChrome,
   waitForChromePort,
@@ -52,6 +57,111 @@ test.skipIf(!chrome)(
     let label = "Analysis",
       failName = false;
     const assets = new Map<string, Blob>();
+    /** The one Herdr connection, `alpha`, on runtime generation 3. */
+    const lease = (connectionId: string) =>
+      connectionId !== "alpha"
+        ? null
+        : {
+            connectionId,
+            generation: 3,
+            isCurrent: () => true,
+            runtime: {
+              tabAutoRenamer: {
+                markManualRename: (tabId: string, label: string) =>
+                  manualRenames.push({ tabId, label }),
+              },
+              ...herdrRuntimeFixture({
+                call: async (
+                  method: string,
+                  params: Record<string, unknown>,
+                ) => {
+                  if (method === "pane.list")
+                    return {
+                      panes: (destination ? [1, 2, 3] : [1, 2]).map(
+                        (number) => ({
+                          workspace_id: "space-1",
+                          pane_id: `pane-${number}`,
+                          terminal_id: `terminal-${number}`,
+                          tab_id:
+                            number === 3 || (moved && number === 2)
+                              ? "tab-2"
+                              : "tab-1",
+                        }),
+                      ),
+                    };
+                  if (method === "tab.list")
+                    return {
+                      tabs: [
+                        { workspace_id: "space-1", tab_id: "tab-1", label },
+                        ...(destination
+                          ? [
+                              {
+                                workspace_id: "space-1",
+                                tab_id: "tab-2",
+                                label: "Destination",
+                              },
+                            ]
+                          : []),
+                      ],
+                    };
+                  if (method === "workspace.list")
+                    return {
+                      workspaces: [{ workspace_id: "space-1" }],
+                    };
+                  if (method === "tab.rename") {
+                    if (failName) {
+                      failName = false;
+                      throw new Error("Synthetic native rename refused");
+                    }
+                    label = String(params.label);
+                    return {};
+                  }
+                  throw new Error("unexpected native method");
+                },
+              }),
+            },
+          };
+    const connectionManager = {
+      has: (connectionId: string) => connectionId === "alpha",
+      readyRuntimeLease: lease,
+    } as never;
+    // World itself, as the service composes it: the editor renames the tab
+    // through `world.command`, settled by World's next read of Herdr.
+    let now = 1_000;
+    const snapshots = new WorldSnapshotService(
+      {
+        list: () => [
+          {
+            id: "alpha",
+            label: "Example connection",
+            source: "synthetic",
+            is_default: true,
+            state: "ready" as const,
+            generation: 3,
+          },
+        ],
+        readyRuntimeLease: lease,
+      } as never,
+      () => now,
+    );
+    const ledger = new WorldLedger(join(dir, "ledger.json"), {
+      persist: false,
+      now: () => now,
+    });
+    const world = composeWorldPublication({
+      now: () => (now += 1),
+      connectionManager,
+      core: () => undefined,
+      snapshots: snapshots as never,
+      ledger: () => ledger,
+      invalidate: (connectionId) => {
+        snapshots.invalidate(connectionId);
+        publish({ type: "world_invalidated" });
+      },
+      log: () => {},
+      settings: createGuiSettingsStore(join(dir, "settings.json")),
+      broadcast: (line) => publish(JSON.parse(line).control),
+    });
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -87,6 +197,7 @@ test.skipIf(!chrome)(
         }
         if (url.pathname === "/move-pane") {
           moved = true;
+          snapshots.invalidate("alpha");
           publish({ type: "world_invalidated" });
           return new Response(null, { status: 204 });
         }
@@ -112,6 +223,17 @@ test.skipIf(!chrome)(
           calls.push({ method, params: params ?? {} });
           if (method === "world.board.get")
             return Response.json({ result: board.get() });
+          if (method === "world.snapshot")
+            return Response.json({
+              result: snapshots.observation.reply(
+                await snapshots.snapshot(params),
+                parseObservationBase(params),
+              ),
+            });
+          if (method === "world.command")
+            return Response.json({
+              result: await world.worldCommands.submit(params as never),
+            });
           let reply: unknown, error: unknown;
           await handleAppearanceRpc(
             {
@@ -133,71 +255,7 @@ test.skipIf(!chrome)(
                 publish({ type: "world_board_changed", revision }),
               publishWorldInvalidation: () =>
                 publish({ type: "world_invalidated" }),
-              connectionManager: {
-                has: (connectionId: string) => connectionId === "alpha",
-                readyRuntimeLease: (connectionId: string) =>
-                  connectionId !== "alpha"
-                    ? null
-                    : {
-                        generation: 3,
-                        isCurrent: () => true,
-                        runtime: {
-                          tabAutoRenamer: {
-                            markManualRename: (tabId: string, label: string) =>
-                              manualRenames.push({ tabId, label }),
-                          },
-                          ...herdrRuntimeFixture({
-                            call: async (
-                              method: string,
-                              params: Record<string, unknown>,
-                            ) => {
-                              if (method === "pane.list")
-                                return {
-                                  panes: (destination ? [1, 2, 3] : [1, 2]).map(
-                                    (number) => ({
-                                      pane_id: `pane-${number}`,
-                                      terminal_id: `terminal-${number}`,
-                                      tab_id:
-                                        number === 3 || (moved && number === 2)
-                                          ? "tab-2"
-                                          : "tab-1",
-                                    }),
-                                  ),
-                                };
-                              if (method === "tab.list")
-                                return {
-                                  tabs: [
-                                    { tab_id: "tab-1", label },
-                                    ...(destination
-                                      ? [
-                                          {
-                                            tab_id: "tab-2",
-                                            label: "Destination",
-                                          },
-                                        ]
-                                      : []),
-                                  ],
-                                };
-                              if (method === "workspace.list")
-                                return {
-                                  workspaces: [{ workspace_id: "space-1" }],
-                                };
-                              if (method === "tab.rename") {
-                                if (failName) {
-                                  failName = false;
-                                  throw new Error(
-                                    "Synthetic native rename refused",
-                                  );
-                                }
-                                label = String(params.label);
-                                return {};
-                              }
-                              throw new Error("unexpected native method");
-                            },
-                          }),
-                        },
-                      },
-              },
+              connectionManager,
             } as unknown as Parameters<typeof handleAppearanceRpc>[1],
           );
           return Response.json(
@@ -375,6 +433,7 @@ test.skipIf(!chrome)(
       for (const socket of sockets) socket.close();
       await Promise.all(children.map((child) => stopChrome(child)));
       destination = true;
+      snapshots.invalidate("alpha");
       calls.length = 0;
       board.patch([
         {

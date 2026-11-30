@@ -65,7 +65,8 @@ function reportOutcome(outcome: WorldCommand | null, noun: Noun) {
  * Rename a room, tab or agent through World. `expected` is the name the
  * person saw; World refuses if it changed since. Answers why World refused
  * at once, or null; a later outcome is reported as a notice. `inline`
- * leaves the refusal to the caller instead of a notice.
+ * waits for World's outcome and answers why it did not rename, or null,
+ * to the caller instead of a notice.
  */
 async function renameThroughWorld(
   entity: WorldCommandEntity,
@@ -82,8 +83,13 @@ async function renameThroughWorld(
     value,
     state: "accepted",
   };
-  const held = worldRuntimeStore.holdPending(command, (outcome) =>
-    reportOutcome(outcome, noun),
+  const { promise: settled, resolve: outcome } = Promise.withResolvers<
+    string | null
+  >();
+  const held = worldRuntimeStore.holdPending(command, (answer) =>
+    inline
+      ? outcome(outcomeFailure(answer, noun))
+      : reportOutcome(answer, noun),
   );
   let reply: unknown;
   try {
@@ -109,7 +115,7 @@ async function renameThroughWorld(
     // Held until a publication carries the outcome, so no view shows the
     // old name in between.
     held.answered();
-    return null;
+    return inline && answer.state !== "stored" ? settled : null;
   }
   // Refused before anything changed: show the observed name again.
   held.release();

@@ -22,6 +22,7 @@ import { TerminalAppearanceButton } from "./TerminalAppearanceButton";
 import { AppearanceAvatar } from "./AppearanceAvatar";
 import { appearanceFor } from "../../../shared/appearance";
 import { TERMINAL_COLOR_PALETTE } from "./terminalColor";
+import { worldRuntimeStore } from "./runtimeStore";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../components/WorkspaceInspectorFrame.css";
@@ -47,6 +48,10 @@ bridge.call = (async (method: string, params?: Record<string, unknown>) => {
   if (body.error) throw new Error(body.error);
   return body.result;
 }) as typeof bridge.call;
+// The browser's World replica: tab renames go through World, which must
+// have published the tab before the editor can name it.
+worldRuntimeStore.start();
+const worldReady = worldRuntimeStore.refresh();
 const stream = new EventSource("/events");
 stream.onmessage = (event) => {
   for (const listener of controls) listener(JSON.parse(event.data));
@@ -428,7 +433,7 @@ async function runAdapters() {
     "desktop rename draft",
   );
   button("Save name")!.click();
-  await saved("Native tab name saved");
+  await saved("Tab name saved");
   close();
   let calls = await fetch("/inspection").then((reply) => reply.json());
   check(
@@ -648,7 +653,7 @@ async function run() {
       "name input did not become dirty",
     );
     button("Save name")!.click();
-    await saved("Native tab name saved");
+    await saved("Tab name saved");
     await waitFor(
       () =>
         document.querySelector("[data-native-name]")?.textContent ===
@@ -711,7 +716,8 @@ async function run() {
   return failures;
 }
 if (!new URLSearchParams(location.search).has("capture"))
-  void (adapterMode ? runAdapters() : run())
+  void worldReady
+    .then(() => (adapterMode ? runAdapters() : run()))
     .then((failures) =>
       fetch("/result", {
         method: "POST",
