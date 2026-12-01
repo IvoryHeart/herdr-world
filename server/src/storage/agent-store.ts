@@ -1,4 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { APARTMENT_CAPACITY } from "../../../shared/apartments";
+import {
+  newestConversation,
+  readAgentConversations,
+  type AgentConversation,
+} from "./agent-conversations";
 import { declareData } from "./catalog";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
@@ -196,6 +202,8 @@ export type AgentStoreOperation =
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
   changed: AgentRecord[];
+  /** The recorded conversations of the changed agents (task 7.5). */
+  conversations?: AgentConversation[];
   /** A retirement's check (table-retirement.ts). */
   retirement?: ReturnType<typeof writeRetirement>;
 };
@@ -244,32 +252,12 @@ function readAgent(db: Database, id: string): AgentRecord | null {
   const conversation =
     (facts.get("conversation.current") as string | null | undefined) ?? null;
   const seat = row.ended_at === null ? seatOf(db, id) : null;
-  // An away agent: where its conversation ran (task 7.5).
-  const entry =
-    row.ended_at === null && !seat && conversation
-      ? rows.find(
-          (fact) => fact.field === "conversation" && fact.item === conversation,
-        )
-      : undefined;
-  const away = entry
-    ? (JSON.parse(entry.value) as Record<string, unknown>)
-    : null;
   return {
     ...row,
     harness: String(facts.get("harness") ?? ""),
     folder: (facts.get("folder") as string | null | undefined) ?? null,
     conversation,
     seat,
-    ...(away
-      ? {
-          away_from: {
-            connection_id: String(away.connection_id),
-            first_seen: Number(away.first_seen),
-            last_seen:
-              typeof away.last_seen === "number" ? away.last_seen : null,
-          },
-        }
-      : {}),
     name: (facts.get("name") as AgentName | undefined) ?? null,
     ...(facts.get("resume")
       ? { resume: facts.get("resume") as AgentResume }
@@ -832,14 +820,26 @@ export function writeAgents(
           : operation.type === "resume"
             ? resumeAgent(db, stores, operation, at)
             : (endAgent(db, stores, operation.agent, at), [operation.agent]);
+  const changed = [...new Set(touched)].flatMap(
+    (id) => readAgent(db, id) ?? [],
+  );
   return {
-    changed: [...new Set(touched)].flatMap((id) => readAgent(db, id) ?? []),
+    changed,
+    conversations: readAgentConversations(
+      db,
+      changed.map((agent) => agent.id),
+    ),
   };
 }
 
 export type AgentsPort = {
   /** Agents not ended, as last committed. */
   list(): AgentRecord[];
+  /**
+   * Every recorded conversation, ended agents' included, newest first and
+   * bounded as readAgentConversations bounds them (task 7.5).
+   */
+  conversations(): AgentConversation[];
   /** Resolves one listing; the changed records, or none. */
   observe(
     adapter: string,
@@ -871,20 +871,32 @@ export type AgentsPort = {
 export function createAgentsPort(
   initial: readonly AgentRecord[],
   request: <T>(operation: StorageRequest) => Promise<T>,
+  initialConversations: readonly AgentConversation[] = [],
 ): AgentsPort {
   const agents = new Map(initial.map((agent) => [agent.id, agent]));
+  let conversations = [...initialConversations];
   let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
   const write = (operation: AgentStoreOperation) => {
     const run = async () => {
       if (closed) throw new StorageWriteRejected("World storage is closed");
-      const { changed } = await request<AgentWriteResult>({
+      const result = await request<AgentWriteResult>({
         type: "agents",
         operation,
       });
+      const { changed } = result;
       for (const agent of changed)
         if (agent.ended_at === null) agents.set(agent.id, agent);
         else agents.delete(agent.id);
+      if (result.conversations) {
+        const ids = new Set(changed.map((agent) => agent.id));
+        conversations = [
+          ...conversations.filter((each) => !ids.has(each.agent)),
+          ...result.conversations,
+        ]
+          .sort(newestConversation)
+          .slice(0, APARTMENT_CAPACITY);
+      }
       return changed;
     };
     const task = queue.then(run, run);
@@ -893,6 +905,7 @@ export function createAgentsPort(
   };
   return {
     list: () => structuredClone([...agents.values()]),
+    conversations: () => structuredClone(conversations),
     observe: (adapter, observation) =>
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),

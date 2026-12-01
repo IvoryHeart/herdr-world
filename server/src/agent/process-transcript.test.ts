@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -129,7 +129,7 @@ test("Codex: the one main thread names the conversation; sub-agent threads do no
     ),
   ).toEqual({ kind: "id", value: ID, home });
   for (const [fds, reason] of [
-    // Two main threads without times: unknown.
+    // Two main threads: unknown.
     [
       descriptor(lock(ID), "u") + descriptor(lock(THIRD), "u"),
       CODEX_SEVERAL_THREADS,
@@ -168,86 +168,37 @@ test("Codex: the one main thread names the conversation; sub-agent threads do no
   ).toEqual({ kind: "path", value: transcript });
 });
 
-/** A held lock or rollout written at `second` (GNU stat, nanoseconds). */
-const at = (second: number) => `m${1_790_000_000 + second}.000000001\0`;
-
-test("Codex keeps every thread it took: the one written last is current, else unknown", () => {
+test("Codex keeps every thread it took: several held threads stay unknown, even the one written last", () => {
   const home = "/home/example/.codex";
   const threadA =
-    descriptor(lock(ID), "u") +
-    at(1) +
-    descriptor(rollout(ID), "u") +
-    at(2) +
-    header("user");
-  // `/new` before its first turn: B's lock is newer than A's rollout, but a
-  // `/resume A` before its first turn writes nothing and looks the same
-  // (codex-cli 0.171–0.172 keep both locks held either way). Unknown.
-  const afterNew = threadA + descriptor(lock(THIRD), "u") + at(3);
-  expect(processTranscriptSession("codex", evidence(afterNew))).toEqual({
-    kind: "unknown",
-    reason: CODEX_SEVERAL_THREADS,
-  });
-  // The first turn in B writes its rollout after everything else: B.
-  expect(
-    processTranscriptSession(
-      "codex",
-      evidence(
-        afterNew + descriptor(rollout(THIRD), "u") + at(4) + header("user"),
-      ),
-    ),
-  ).toEqual({ kind: "path", value: rollout(THIRD), home });
-  // `/resume A` and a turn there: A's rollout is written last, B stays held.
-  const resumed =
-    descriptor(lock(ID), "u") +
-    at(1) +
-    descriptor(rollout(ID), "u") +
-    at(5) +
-    header("user") +
-    descriptor(lock(THIRD), "u") +
-    at(3) +
-    descriptor(rollout(THIRD), "u") +
-    at(4) +
-    header("user");
-  expect(processTranscriptSession("codex", evidence(resumed))).toEqual({
-    kind: "path",
-    value: rollout(ID),
-    home,
-  });
-  // A sub-agent of B writing last is not a main thread: B's turn still is.
-  expect(
-    processTranscriptSession(
-      "codex",
-      evidence(
-        afterNew +
-          descriptor(rollout(THIRD), "u") +
-          at(4) +
-          header("user") +
-          descriptor(lock(OTHER), "u") +
-          at(5) +
-          descriptor(rollout(OTHER), "u") +
-          at(6) +
-          header("subagent"),
-      ),
-    ),
-  ).toEqual({ kind: "path", value: rollout(THIRD), home });
-  // A tie, or a held thread without a time, is never guessed.
-  for (const fds of [
-    threadA + descriptor(lock(THIRD), "u") + at(2),
-    threadA + descriptor(rollout(THIRD), "u") + at(2) + header("user"),
-    threadA + descriptor(lock(THIRD), "u"),
-    threadA + descriptor(rollout(THIRD), "u") + header("user"),
-  ])
+    descriptor(lock(ID), "u") + descriptor(rollout(ID), "u") + header("user");
+  // `/new`: B's lock joins A's (codex-cli 0.171–0.172 keep both held).
+  const afterNew = threadA + descriptor(lock(THIRD), "u");
+  // A turn in B writes B's rollout last. `/resume A` afterwards, before a
+  // turn there, changes no lock, rollout or time: the same descriptors (and
+  // the same times) as staying in B. So neither is shown as current.
+  const afterTurnInB =
+    afterNew + descriptor(rollout(THIRD), "u") + header("user");
+  // A sub-agent of B is not a main thread; it does not make B current.
+  const withSubagent =
+    afterTurnInB +
+    descriptor(lock(OTHER), "u") +
+    descriptor(rollout(OTHER), "u") +
+    header("subagent");
+  for (const fds of [afterNew, afterTurnInB, withSubagent])
     expect(processTranscriptSession("codex", evidence(fds))).toEqual({
       kind: "unknown",
       reason: CODEX_SEVERAL_THREADS,
     });
   // Quit, then `codex resume A`: one lock, A.
   expect(
-    processTranscriptSession(
-      "codex",
-      evidence(descriptor(lock(ID), "u") + at(1)),
-    ),
+    processTranscriptSession("codex", evidence(descriptor(lock(ID), "u"))),
   ).toEqual({ kind: "id", value: ID, home });
+  expect(processTranscriptSession("codex", evidence(threadA))).toEqual({
+    kind: "path",
+    value: rollout(ID),
+    home,
+  });
 });
 
 test("a Codex TUI attached to a shared app-server holds no thread: unknown, never the daemon's", () => {
@@ -406,7 +357,7 @@ test.skipIf(process.platform !== "linux")(
 );
 
 test.skipIf(process.platform !== "linux")(
-  "a native Codex process holding two threads names the one whose rollout was written last",
+  "a native Codex process holding two threads is unknown, whichever was written last",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "world-process-codex-new-"));
     cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -435,37 +386,15 @@ test.skipIf(process.platform !== "linux")(
     const reader = child.stdout.getReader();
     await reader.read();
     reader.releaseLock();
-    const read = async () => {
-      const command = Bun.spawn(
-        ["sh", "-c", processTranscriptCommand(child.pid)],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      const output = Buffer.from(
-        await new Response(command.stdout).arrayBuffer(),
-      );
-      expect(await command.exited).toBe(0);
-      return processTranscriptSession("codex", output);
-    };
-    // Times are set, never waited for: locks first, then each rollout.
-    const set = async (path: string, second: number) =>
-      utimes(path, 1_790_000_000 + second, 1_790_000_000 + second);
-    await set(first!.lock, 1);
-    await set(second!.lock, 2);
-    await set(first!.rollout, 3);
-    await set(second!.rollout, 4);
-    expect(await read()).toEqual({
-      kind: "path",
-      value: second!.rollout,
-      home,
-    });
-    await set(first!.rollout, 5);
-    expect(await read()).toEqual({
-      kind: "path",
-      value: first!.rollout,
-      home,
-    });
-    await set(second!.rollout, 5);
-    expect(await read()).toEqual({
+    const command = Bun.spawn(
+      ["sh", "-c", processTranscriptCommand(child.pid)],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const output = Buffer.from(
+      await new Response(command.stdout).arrayBuffer(),
+    );
+    expect(await command.exited).toBe(0);
+    expect(processTranscriptSession("codex", output)).toEqual({
       kind: "unknown",
       reason: CODEX_SEVERAL_THREADS,
     });

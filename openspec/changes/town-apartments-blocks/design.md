@@ -84,8 +84,8 @@ An away agent's conversation moves in too, by the route
 `world-agent-identity` already delivers (task 7.5): after a runtime restart,
 an away agent whose current conversation no resident holds moves in from its
 agent record as a found resident naming that agent (`away_agent_id`,
-`WorldApartments.moveInAway`), for any harness whose conversation World
-knows. It lives in its harness's block like any resident (D10). This design
+`WorldApartments.moveInRecorded`, which moves in every recorded conversation
+nothing runs now), for any harness whose conversation World knows. It lives in its harness's block like any resident (D10). This design
 adds no route and changes none.
 
 A harness without residents has no block. When no harness has any, the

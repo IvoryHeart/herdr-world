@@ -166,14 +166,15 @@ Run by a person with logged-in harnesses, 2026-12-01, with the steps above.
 What the readers do with it:
 
 - **Codex keeps every thread lock it took.** A held lock is not evidence that
-  the thread is the current one. The reader
-  (`server/src/agent/process-transcript.ts`) names a thread only when the
-  process holds one main thread, or when one thread's rollout was written
-  strictly after every other held main thread's lock and rollout (the
-  modification times of the open files, read on the host with the
-  descriptors). A tie, a missing time or several threads with no time (macOS
-  `lsof` gives none) is `unknown`, with the reason. `/new` or `/resume` with
-  no message written since is therefore `unknown` until the next turn.
+  the thread is the current one. A `/resume` of a thread the process already
+  holds changes no lock and writes no rollout, so after turns in A and B,
+  `/resume A` leaves exactly the files a session still in B has: not even
+  the newest write says which thread is current. The reader
+  (`server/src/agent/process-transcript.ts`) therefore names a thread only
+  when the process holds one main thread; several main threads are
+  `unknown`, with the reason, whichever was written last. A Codex agent is
+  known again once its process holds one thread, as after quitting and
+  `codex resume <id>`.
 - **A Codex TUI attached to a shared `codex app-server` holds nothing.** The
   daemon holds the locks and rollouts of every client's threads, and its
   files say which threads are loaded, not which client runs which. World has

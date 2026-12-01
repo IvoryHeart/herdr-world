@@ -15,7 +15,12 @@ import type { AgentProfile } from "../../../shared/agentProfile";
 import { residentShownLook } from "../../../shared/worldAppearance";
 import { readTerminalSettings } from "../agent/terminal-tokens";
 import { analyticsAgentId } from "../usage/activity";
-import type { ApartmentMoveIn, ApartmentsPort } from "../storage/apartments";
+import {
+  APARTMENT_FOUND_BATCH,
+  type ApartmentMoveIn,
+  type ApartmentsPort,
+} from "../storage/apartments";
+import type { AgentConversation } from "../storage/agent-conversations";
 import type { AgentRecord } from "./agent-resolver";
 
 type Row = Record<string, unknown>;
@@ -169,12 +174,17 @@ export class WorldApartments {
   private revision = 0;
   /** The away agents the residents last named (agentsChanged). */
   private away = "";
-  /** Away agents' sessions moving in now (moveInAway). */
+  /** Recorded conversations moving in now (moveInRecorded). */
   private readonly movingIn = new Set<string>();
+  /**
+   * Recorded conversations moved in by this service, oldest first, so one a
+   * full building trimmed does not move in again. Memory only, bounded.
+   */
+  private readonly movedIn = new Set<string>();
   /**
    * Tenants a runtime restart took from World's view, by session key: no
    * ending, so no move-out, but an away agent that ran one moves in with its
-   * room, table and folder from here (moveInAway). Memory only, bounded.
+   * room, table and folder from here (moveInRecorded). Memory only, bounded.
    */
   private readonly restarted = new Map<string, ApartmentTenant>();
   private readonly hosts = new Map<
@@ -242,9 +252,14 @@ export class WorldApartments {
         | undefined;
       /**
        * World's agents: an away one with a resident's session resumes as
-       * itself, and one with no resident yet moves in (task 7.5).
+       * itself (task 9.2), and a seated one's current conversation runs now.
        */
       agents?(): readonly WorldAgent[];
+      /**
+       * Every conversation World's agents recorded, ended agents' included,
+       * newest first (task 7.5): each one nothing runs now moves in.
+       */
+      conversations?(): readonly AgentConversation[];
       /** The agent's last report (herdr-world result), when it left one. */
       lastReport?(
         tenant: ApartmentTenant,
@@ -699,7 +714,7 @@ export class WorldApartments {
    */
   agentsChanged() {
     const agents = this.deps.agents?.() ?? [];
-    this.moveInAway(agents);
+    this.moveInRecorded(agents);
     const away = [...awayAgents(agents)]
       .map((entry) => entry.join(" "))
       .sort()
@@ -710,59 +725,91 @@ export class WorldApartments {
   }
 
   /**
-   * An away agent whose conversation no resident holds moves in from World's
-   * record of it (task 7.5): a runtime restart is no ending Apartments sees,
-   * but World's agent left with its conversation, so Apartments lists it and
-   * Resume agents can bring it back. It is recorded as found, so an eviction
-   * keeps it out and the harness history later brings it up to date.
+   * Every conversation World's agents recorded moves in when no resident
+   * holds it and nothing runs it now (task 7.5): an agent's earlier
+   * conversations, an away agent's current one and an ended agent's. A
+   * runtime restart is no ending Apartments sees, but World's agent left with
+   * its conversation, so Apartments lists it and Resume agents can bring it
+   * back. It is recorded as found, so an eviction keeps it out and the
+   * harness history later brings it up to date. One moved in and later
+   * trimmed by capacity, or older than every resident of a full building,
+   * is not moved in again.
    */
-  private moveInAway(agents: readonly WorldAgent[]) {
+  private moveInRecorded(agents: readonly WorldAgent[]) {
     const port = this.deps.port;
     if (!port || this.stopped) return;
+    const recorded = this.deps.conversations?.() ?? [];
+    if (!recorded.length) return;
     const keys = port.sessionKeys();
+    const running = this.liveSessions();
+    for (const agent of agents)
+      if (agent.ended_at === null && agent.seat && agent.conversation)
+        running.add(agent.conversation);
+    const candidates = recorded.filter(
+      (each) =>
+        !keys.has(each.item) &&
+        !this.movingIn.has(each.item) &&
+        !this.movedIn.has(each.item) &&
+        !running.has(each.item),
+    );
+    if (!candidates.length) return;
+    const present = port.list();
+    const oldest =
+      present.length >= APARTMENT_CAPACITY
+        ? Math.min(...present.map((resident) => resident.moved_out_at))
+        : Number.NEGATIVE_INFINITY;
     const residents: ApartmentMoveIn[] = [];
-    for (const [key, id] of awayAgents(agents)) {
-      if (keys.has(key) || this.movingIn.has(key)) continue;
-      const agent = agents.find((each) => each.id === id)!;
-      const session = key.slice(key.indexOf("/") + 1);
-      if (!agent.away_from || !agent.harness || !session) continue;
-      const host = this.deps.host(agent.away_from.connection_id);
+    for (const each of candidates) {
+      const session = each.item.slice(each.harness.length + 1);
+      if (!validSession(session)) continue;
+      const movedOut = Math.max(
+        each.first_seen,
+        each.last_seen ?? this.deps.now(),
+      );
+      if (movedOut < oldest) continue;
+      const host = this.deps.host(each.connection_id);
       // The room and table it sat at, as World last saw it there: Resume
       // agents brings it back to that room while the room is still there.
-      const seen = this.lastTenant(key);
-      const last =
-        seen?.connection_id === agent.away_from.connection_id ? seen : null;
+      const seen = this.lastTenant(each.item);
+      const last = seen?.connection_id === each.connection_id ? seen : null;
       residents.push({
-        name: agent.name?.name ?? last?.name ?? agent.harness,
-        harness: agent.harness,
-        cwd: agent.folder ?? last?.cwd ?? null,
+        name: each.name ?? last?.name ?? each.harness,
+        harness: each.harness,
+        cwd: each.folder ?? last?.cwd ?? null,
         room: last?.room ?? null,
         tab: last?.tab ?? null,
-        connection_id: agent.away_from.connection_id,
+        connection_id: each.connection_id,
         connection_label: host.label,
         runtime: host.runtime,
         terminal_id: `session:${session}`,
-        first_seen_at: agent.away_from.first_seen,
-        moved_out_at: Math.max(
-          agent.away_from.first_seen,
-          agent.away_from.last_seen ?? this.deps.now(),
-        ),
+        first_seen_at: each.first_seen,
+        moved_out_at: movedOut,
         move_out: "found",
         summary: last?.summary ?? null,
         last_report: null,
         links: [],
         session_id: session,
         appearance: last?.appearance ?? null,
-        usage_agent_ids: this.watched.get(key) ?? [],
+        usage_agent_ids: this.watched.get(each.item) ?? [],
       });
-      this.movingIn.add(key);
+      this.movingIn.add(each.item);
+      if (residents.length >= APARTMENT_FOUND_BATCH) break;
     }
     if (!residents.length) return;
+    const more = residents.length >= APARTMENT_FOUND_BATCH;
     const task = port
       .found(residents)
-      .then(() => this.changed())
+      .then(() => {
+        for (const resident of residents)
+          this.rememberMovedIn(apartmentSessionKey(resident) ?? "");
+        this.changed();
+        // A batch at a time: the rest follows once this one is written.
+        if (more) this.moveInRecorded(this.deps.agents?.() ?? []);
+      })
       .catch((error) =>
-        this.deps.log?.(`away agents not moved in: ${String(error)}`),
+        this.deps.log?.(
+          `recorded conversations not moved in: ${String(error)}`,
+        ),
       )
       .finally(() => {
         for (const resident of residents)
@@ -770,6 +817,13 @@ export class WorldApartments {
       });
     this.pending.add(task);
     void task.finally(() => this.pending.delete(task));
+  }
+
+  /** A recorded conversation moved in; the oldest is forgotten past capacity. */
+  private rememberMovedIn(key: string) {
+    this.movedIn.add(key);
+    if (this.movedIn.size > APARTMENT_CAPACITY)
+      this.movedIn.delete(this.movedIn.values().next().value!);
   }
 
   private changed() {
@@ -840,8 +894,7 @@ function safe<T>(read: () => T, fallback: T): T {
 type WorldAgent = Pick<
   AgentRecord,
   "id" | "seat" | "conversation" | "ended_at"
-> &
-  Partial<Pick<AgentRecord, "harness" | "folder" | "name" | "away_from">>;
+>;
 
 function awayAgents(agents: readonly WorldAgent[]) {
   const found = new Map<string, string | null>();

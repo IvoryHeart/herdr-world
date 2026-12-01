@@ -20,6 +20,7 @@
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts`
+- `server/src/storage/agent-store.ts` (`readAgentConversations`: every agent's recorded conversation items, ended agents' included, newest first and bounded by the building's capacity; the agents port keeps them current from each write)
 - `web/src/world/apartments/ApartmentsDialog.tsx`
 - `web/src/world/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`
@@ -35,7 +36,7 @@
 
 **Pitfalls:**
 
-- Disconnect/restart is not an observed ending; census is a separate admission route. An away agent's conversation moves in from its agent record (`moveInAway`) as a found resident, with the room, table and folder of the tenant World last saw run it before the restart (kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room).
+- Disconnect/restart is not an observed ending; census is a separate admission route. Every conversation an agent record holds that nothing runs now moves in from the record (`moveInRecorded`, reading `AgentsPort.conversations()`) as a found resident: an agent's earlier conversations, an away agent's current one and an ended agent's. One a full building trimmed is not moved in again while World runs; one older than every resident of a full building is skipped. An away agent's current one moves in with the room, table and folder of the tenant World last saw run it before the restart (kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room).
 - One session is one resident; a running session hides its asleep record.
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
 - Fallback looks disclose their basis instead of inventing captured appearance.
@@ -146,7 +147,8 @@ resident: an ending World sees replaces the found record of that session.
   Codex; the resident stays either way.
 - **Resume agents**: after a runtime restart (or a disconnect) its agents
   are away. Each away agent's current conversation moves in as a found
-  resident at once, from World's agent record, and the list shows "N agents
+  resident at once, from World's agent record (as every recorded
+  conversation nothing runs now does), and the list shows "N agents
   are away" with **Resume agents**. It resumes each away agent's newest
   resident as above, in its old room when it is still there, else the host's
   first room, and World binds the new terminal to the same agent: Town,

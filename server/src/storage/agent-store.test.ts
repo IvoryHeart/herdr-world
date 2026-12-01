@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { openWorldWriter } from "./world-writer";
 import { worldMigrations } from "./world-schema";
 import type { AgentStoreOperation, AgentWriteResult } from "./agent-store";
-import { agentFields, setAgentFact } from "./agent-store";
+import { agentFields, createAgentsPort, setAgentFact } from "./agent-store";
+import { readAgentConversations } from "./agent-conversations";
 import {
   AGENT_RESUME_START_MS,
   type AgentObservation,
@@ -164,11 +165,20 @@ test("a closed terminal leaves an agent away, or ends it with nothing to resume;
   const ended = changed.find((agent) => agent.id === byTerminal.get("t2"))!;
   expect(away).toMatchObject({ ended_at: null, seat: null });
   // Where its conversation ran, for Apartments and Resume agents (7.5).
-  expect(away.away_from).toMatchObject({ last_seen: 3000 });
-  expect(away.away_from!.connection_id).toBe(created[0]!.seat!.connection_id);
+  expect(writer.read().agentConversations).toEqual([
+    {
+      agent: away.id,
+      ended_at: null,
+      item: "claude/c1",
+      harness: "claude",
+      folder: "/work/synthetic",
+      name: null,
+      connection_id: created[0]!.seat!.connection_id,
+      first_seen: 2000,
+      last_seen: 3000,
+    },
+  ]);
   expect(ended).toMatchObject({ ended_at: 3000, seat: null });
-  expect(ended.away_from).toBeUndefined();
-  expect(created.every((agent) => agent.away_from === undefined)).toBe(true);
   expect(writer.read().agents!.map((agent) => agent.id)).toEqual([away.id]);
   // An ended agent never returns: the same terminal gets a new agent.
   const [next] = observe(writer, ["t2"], [occupant("t2")], 4000);
@@ -425,4 +435,83 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "world",
   ]);
   expect(Object.keys(agentFields).slice(-2)).toEqual(["name", "resume"]);
+});
+
+test("every recorded conversation is read, newest first: earlier ones, an away agent's and an ended agent's (7.5)", async () => {
+  const { database, open } = fresh();
+  const writer = open();
+  const [first, second] = observe(
+    writer,
+    ["t1", "t2"],
+    [occupant("t1", "claude/c1"), occupant("t2", "claude/d1")],
+  );
+  // t1 moves on to a new conversation; c1 stays in its history.
+  observe(
+    writer,
+    ["t1", "t2"],
+    [occupant("t1", "claude/c2"), occupant("t2", "claude/d1")],
+    3000,
+  );
+  // The user ends the second agent: its conversation stays recorded.
+  write(writer, { type: "end", agent: second!.id }, 4000);
+  const conversations = writer.read().agentConversations!;
+  expect(
+    conversations.map((each) => [
+      each.agent,
+      each.item,
+      each.ended_at,
+      each.last_seen,
+    ]),
+  ).toEqual([
+    [first!.id, "claude/c2", null, null],
+    [second!.id, "claude/d1", 4000, 4000],
+    [first!.id, "claude/c1", null, 3000],
+  ]);
+  // A write's result carries its agents' conversations, and the port keeps
+  // every agent's, ended ones included, as the store orders them.
+  const [result] = writer.batch(
+    [
+      {
+        ticket: 0,
+        request: {
+          type: "agents",
+          operation: {
+            type: "rename",
+            agent: first!.id,
+            name: { name: "ada", mirror: null },
+          },
+        },
+      },
+    ],
+    5000,
+  );
+  const renamed = result!.result as AgentWriteResult;
+  expect(renamed.conversations!.map((each) => each.item)).toEqual([
+    "claude/c2",
+    "claude/c1",
+  ]);
+  expect(renamed.conversations!.every((each) => each.name === "ada")).toBe(
+    true,
+  );
+  const port = createAgentsPort([], async <T>() => renamed as T, conversations);
+  await port.rename(first!.id, { name: "ada", mirror: null });
+  expect(port.conversations().map((each) => [each.item, each.name])).toEqual([
+    ["claude/c2", "ada"],
+    ["claude/d1", null],
+    ["claude/c1", "ada"],
+  ]);
+  writer.close();
+  // Bounded: at most `limit`, the newest kept.
+  const db = new Database(database, { readonly: true });
+  try {
+    expect(
+      readAgentConversations(db, undefined, 1).map((each) => each.item),
+    ).toEqual(["claude/c2"]);
+    expect(
+      readAgentConversations(db, [second!.id]).map((each) => each.item),
+    ).toEqual(["claude/d1"]);
+    expect(readAgentConversations(db, [])).toEqual([]);
+  } finally {
+    db.close();
+  }
 });

@@ -271,6 +271,7 @@ function agentStore(database: string) {
       if (result!.error) throw new Error(result!.error);
       return result!.result as T;
     },
+    writer.read().agentConversations ?? [],
   );
   return {
     port: {
@@ -3850,11 +3851,13 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
 });
 
 // Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
-// the process holds the old thread and the new one, and the old one is not
-// the agent's current conversation. Until one thread is written last every
-// reply and `ls` show the agent's conversation as unknown, with the reason,
-// never the older thread.
-test("conversations: a Codex agent holding two threads shows neither as current in any view until one is written last", async () => {
+// the process holds the old thread and the new one, and nothing it holds
+// says which is current (a `/resume` changes no file). While it holds both,
+// every reply and `ls` show the agent's conversation as unknown, with the
+// reason, never the older thread. Apartments lists every conversation the
+// agent's record holds that nothing runs now (7.5): its earlier one while it
+// lives, and every one once it has ended.
+test("conversations: a Codex agent holding two threads shows neither as current in any view; Apartments lists its recorded conversations", async () => {
   const database = join(root, "world.sqlite");
   const store = agentStore(database);
   const first = "019a0000-0000-7000-8000-0000000000d1";
@@ -3919,10 +3922,36 @@ test("conversations: a Codex agent holding two threads shows neither as current 
       reason: CODEX_SEVERAL_THREADS,
     }),
   );
-  // The new thread's first turn: it was written last.
+  // Codex restarted with `codex resume <second>`: it holds that one thread.
   codexThreads.tui = { kind: "path", value: rollout(second) };
   await read();
   expect(await views()).toEqual(Array(3).fill(known(second)));
+  // Apartments reads the agent's record: its earlier conversation is listed,
+  // the one it runs now is not.
+  const apartments = new WorldApartments({
+    port: memoryApartmentsPort([], () => 1_000),
+    now: () => 1_000,
+    host: () => ({ label: "Laptop", runtime: "herdr" }),
+    publish: () => {},
+    agents: () => store.port.list(),
+    conversations: () => store.port.conversations(),
+  });
+  const listed = () =>
+    apartments
+      .list()
+      .residents.map((resident) => `${resident.harness}/${resident.session_id}`)
+      .sort();
+  apartments.agentsChanged();
+  await apartments.settled();
+  expect(listed()).toEqual([`codex/${first}`]);
+  // The user ends the agent: every conversation it ran is listed.
+  const [agent] = store.port
+    .list()
+    .filter((each) => each.seat?.connection_id === "tui");
+  await store.port.end(agent!.id);
+  apartments.agentsChanged();
+  await apartments.settled();
+  expect(listed()).toEqual([`codex/${first}`, `codex/${second}`].sort());
   expect(world.writes).toEqual([]);
   store.close();
 });
@@ -4110,6 +4139,7 @@ test("resume agents: after a runtime restart World's resume brings back the same
     host: () => ({ label: "Laptop", runtime: "herdr" }),
     publish: () => {},
     agents: () => store.port.list(),
+    conversations: () => store.port.conversations(),
   });
   apartments.agentsChanged();
   await apartments.settled();

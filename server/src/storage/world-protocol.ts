@@ -284,6 +284,7 @@ export type StorageSnapshot = {
   coreTopology?: import("./core-topology").CoreTopologyDocument[];
   apartments?: import("../../../shared/apartments").ApartmentResident[];
   agents?: import("../world/agent-resolver").AgentRecord[];
+  agentConversations?: import("./agent-conversations").AgentConversation[];
   profiles?: import("../agent/profile-store").ProfilesDocument;
   document: LedgerDocument;
   attention: AttentionEntry[];

@@ -93,8 +93,8 @@ export async function readTuiProcessClaim(
           ? "the process could not be read"
           : "the process names no conversation",
     };
-  // Codex holds every thread it took; several with none written last, or
-  // none in the TUI itself (a shared app-server), stay unknown.
+  // Codex holds every thread it took; several, or none in the TUI itself (a
+  // shared app-server), stay unknown.
   if (session.kind === "unknown")
     return { state: "unknown", reason: session.reason };
   return {

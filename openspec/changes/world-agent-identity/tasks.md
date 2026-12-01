@@ -55,14 +55,16 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   Delivered: the results (Linux codex-cli 0.172.0, macOS 15.6 codex-cli
   0.171.0, Claude Code 2.1.333 on both) are in
   [evidence.md](evidence.md#results) and beside the readers. Codex keeps every
-  thread lock it took after `/new` and `/resume`, so the process reader names a
-  thread only when the process holds one main thread or one thread's rollout
-  was written strictly after every other held thread's lock and rollout (file
-  modification times read with the descriptors); a tie, a missing time or a
-  macOS read with several threads is `unknown` with its reason. A Codex TUI
-  attached to a shared `codex app-server` holds no thread; World has no
-  reliable signal to attribute daemon threads, so it is `unknown` with that
-  reason and herdr-core does not fall back to the launch arguments. A live
+  thread lock it took after `/new` and `/resume`, and a `/resume` of a held
+  thread changes no lock or rollout, so no file says which held thread is
+  current: the process reader names a thread only when the process holds one
+  main thread, and several are `unknown` with that reason, whichever was
+  written last. A Codex TUI attached to a shared `codex app-server` holds no
+  thread; World has no reliable signal to attribute daemon threads, so it is
+  `unknown` with that reason and herdr-core does not fall back to the launch
+  arguments. Chat keeps either reason on both runtimes (the core agent
+  record's `agent_session_unknown`, the TUI process read in
+  `session-resolver.ts`) and makes no daemon-thread guess for it. A live
   agent's recorded conversation that no source confirms while its process is
   `unknown` publishes `unknown`, never the older thread. Claude's record
   follows `/clear` and `--resume`, as the reader assumed. The cross-view test
@@ -149,26 +151,29 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `apartment_residents`. Residents whose session is in an agent's history count as
   copied; pre-agent residents stay and keep displaying, so the table retires only
   if none is pending.
-  Pending: task 2 now records every session a running Claude or Codex
-  process names on the Herdr TUI and herdr-core (2.1–2.4; a Codex process
-  holding several threads with none written last, or attached to a shared
-  `codex app-server`, is `unknown` until a turn names one). Two things remain
-  before `apartment_residents` stops being written: agent fields for what a
-  resident shows and no agent record holds (summary, last report, links,
-  look at move-out, room and table, move-out kind, evictions and capacity),
-  and a home for sessions the census finds in harness histories that no
-  World agent ran, which are not in any agent's history today.
-  Delivered so far: Apartments reads sessions from agent records. An away
-  agent's record carries where its current conversation ran (`away_from`: the
-  conversation item's connection, first and last seen), and an away agent
-  whose conversation no resident holds moves in from it as a found resident
-  (`WorldApartments.moveInAway`), so a runtime restart, which Apartments sees
-  as no ending, still lists it; an eviction keeps it out, and its harness's
-  history later brings it up to date. Each resident names the one away agent
-  that ran its session (`away_agent_id`). Remaining: earlier conversation items
-  of live agents and items of ended agents, and stopping the
-  `apartment_residents` writes, wait for 2.4 and agent fields for summary,
-  report, links and look.
+  Pending: task 2 records every session a running Claude or Codex process
+  names on the Herdr TUI and herdr-core (2.1–2.4; a Codex process holding
+  several threads, or attached to a shared `codex app-server`, is `unknown`
+  while it does).
+  Delivered so far: Apartments lists every conversation item agent records
+  hold that nothing runs now: an agent's earlier conversations while it
+  lives, an away agent's current one and every one of an ended agent.
+  `readAgentConversations` (`server/src/storage/agent-store.ts`) reads them
+  newest first, bounded by the building's capacity, with where each ran and
+  when it was first and last seen; the snapshot loads them and each agent
+  write returns its agents' items, so `AgentsPort.conversations()` stays
+  current. `WorldApartments.moveInRecorded` moves each one no resident holds
+  in as a found resident: an eviction keeps it out, its harness's history
+  later brings it up to date, and one a full building trimmed does not move
+  in again. A resident names the one away agent whose current conversation
+  it is (`away_agent_id`). The cross-view test shows a Codex agent's earlier
+  conversation listed while it runs the next, and both once it has ended.
+  Remaining: stopping the `apartment_residents` writes. It needs agent fields
+  for what a resident shows and no agent record holds (summary, last report,
+  links, look at move-out, room and table, move-out kind, usage), and a home
+  for sessions the census finds in harness histories that no World agent
+  ran, which are in no agent's history; until then the table keeps them and
+  stays the read path for them.
 
 ## 8. One record in every view
 

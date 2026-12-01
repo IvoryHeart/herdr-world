@@ -22,6 +22,7 @@ export const feature = defineFeature({
       board: kernel.board,
       profiles: kernel.storage.profiles,
       agents: () => kernel.storage.agents?.list() ?? [],
+      conversations: () => kernel.storage.agents?.conversations() ?? [],
       publish: kernel.revisionPublisher(
         "world_apartments_changed",
         "world-apartments",
