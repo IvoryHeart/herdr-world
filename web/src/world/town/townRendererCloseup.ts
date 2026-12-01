@@ -80,6 +80,7 @@ export function createTownCloseups(resolution: () => number) {
   let active = false;
   let crisp = false;
   let restingSince: number | null = null;
+  let settling = false;
   const textures = createTownFrameCache<Texture>({
     limit: LIMIT,
     keep: KEEP,
@@ -97,6 +98,13 @@ export function createTownCloseups(resolution: () => number) {
     /** Whether agents are drawn as close-ups this frame. */
     get active() {
       return active;
+    },
+    /**
+     * Whether the camera rests where it will settle on a crisp zoom: the
+     * scene is not at rest yet, so captures wait for the settle.
+     */
+    get settling() {
+      return settling;
     },
     /** Frames held now. */
     get frames() {
@@ -164,6 +172,7 @@ export function createTownCloseups(resolution: () => number) {
      * (reduced motion) already asks for the frame that settles it.
      */
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
+      settling = false;
       const limits = camera.limits;
       // At or past the switch's on zoom, close-ups show this frame.
       if (!limits || camera.z < TOWN_CLOSEUP_ON) {
@@ -171,8 +180,11 @@ export function createTownCloseups(resolution: () => number) {
         return false;
       }
       if (camera.moving || camera.held) {
-        restingSince = null;
-        if (camera.held) ambient.changeAt(clock + SETTLE_DELAY);
+        // Rest counts from the last frame that moved or held it, and that
+        // frame asks for the one that settles: a flight or zoom ends inside
+        // `update`, after this call, and draws no frame of its own after.
+        restingSince = clock;
+        ambient.changeAt(clock + SETTLE_DELAY + 1e-4);
         return false;
       }
       const target = townCrispZoom(
@@ -192,6 +204,7 @@ export function createTownCloseups(resolution: () => number) {
       }
       restingSince ??= clock;
       if (clock - restingSince < SETTLE_DELAY) {
+        settling = true;
         ambient.changeAt(restingSince + SETTLE_DELAY + 1e-4);
         return false;
       }

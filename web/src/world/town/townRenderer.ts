@@ -687,10 +687,12 @@ export async function createTownRenderer(
     forced = false;
     const render = !onlyFilling || now - lastRender >= TOWN_FILL_RENDER_MS;
     // Resize flights still commit the HUD after materialization. Fence those
-    // commits too; ambient actors/weather never hold capture readiness.
+    // commits too, and a crisp settle still to come; ambient actors/weather
+    // never hold capture readiness.
     const capturePending =
       materializing ||
       cameraMoved ||
+      closeups.settling ||
       camera.flying ||
       camera.gliding ||
       transitioning ||

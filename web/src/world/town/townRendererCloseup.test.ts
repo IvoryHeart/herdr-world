@@ -158,10 +158,12 @@ test("at rest the camera settles on the nearest crisp zoom, when in range", () =
   expect(camera.z).toBeCloseTo(20 / 7);
   closeups.frame(camera);
   expect(closeups.settle(camera, 12, new TownAmbient(12))).toBe(false);
-  // A crisp zoom far off does not fit: zooming out to 2.2 stays at 2.2.
+  // A crisp zoom far off does not fit: zooming out to 2.2 stays at 2.2,
+  // already at rest.
   const out = cameraAt(2.2);
   closeups.frame(out);
   closeups.settle(out, 20, new TownAmbient(20));
+  expect(closeups.settling).toBe(false);
   expect(closeups.settle(out, 21, new TownAmbient(21))).toBe(false);
   expect(out.z).toBe(2.2);
   // No crisp zoom in range: it stays, smoothed.
@@ -200,6 +202,41 @@ test("a zoom that jumps past the switch at once still settles", () => {
   expect(
     closeups.settle(camera, ambient.change, new TownAmbient(ambient.change)),
   ).toBe(true);
+  expect(camera.z).toBeCloseTo(20 / 7);
+});
+
+test("a camera that stops moving settles without another frame asked", () => {
+  // An eased zoom ends inside update(), after settle ran; no input or scene
+  // change draws a frame after it. Its last moving frame asks for the one
+  // that settles.
+  const closeups = createTownCloseups(() => 1);
+  const camera = cameraAt(2.6);
+  closeups.frame(camera);
+  camera.zoomAt(2.7 / 2.6, 400, 300);
+  let clock = 10;
+  let ambient = new TownAmbient(clock);
+  for (let step = 0; camera.moving && step < 600; step += 1) {
+    clock += 1 / 60;
+    ambient = new TownAmbient(clock);
+    expect(closeups.settle(camera, clock, ambient)).toBe(false);
+    camera.update(1 / 60);
+    closeups.frame(camera);
+  }
+  expect(camera.moving).toBe(false);
+  expect(camera.z).toBeCloseTo(2.7);
+  expect(Number.isFinite(ambient.change)).toBe(true);
+  // A frame drawn before the settle is not at rest: captures wait for it.
+  expect(
+    closeups.settle(camera, clock + 0.1, new TownAmbient(clock + 0.1)),
+  ).toBe(false);
+  expect(closeups.settling).toBe(true);
+  expect(
+    closeups.settle(camera, ambient.change, new TownAmbient(ambient.change)),
+  ).toBe(true);
+  expect(closeups.settling).toBe(false);
+  // It eases onto the crisp zoom from there.
+  for (let step = 0; camera.moving && step < 600; step += 1)
+    camera.update(1 / 60);
   expect(camera.z).toBeCloseTo(20 / 7);
 });
 
