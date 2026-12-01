@@ -23,7 +23,6 @@ import { CorePinButton } from "../CorePin";
 import { ContextFillBar } from "../../components/ContextFillBar";
 import { useAgentContextFill } from "../agentContextFill";
 import { AgentUsageLine } from "../usage/AgentUsageLine";
-import { useOpenTownUsage } from "./TownUsageLens";
 import { ColorSwatchButton } from "../../components/ColorSwatch";
 import {
   TERMINAL_COLOR_PALETTE,
@@ -136,7 +135,6 @@ export function TownPeek({
     generation: agent.currentPaneRef.generation,
     paneId: agent.currentPaneRef.nativeId,
   });
-  const openUsage = useOpenTownUsage();
   useEffect(() => {
     follow.current = true;
   }, [agent.key]);
@@ -313,14 +311,7 @@ export function TownPeek({
               }
             : null
         }
-        onOpen={
-          openUsage
-            ? () => {
-                onClose();
-                openUsage("tokens");
-              }
-            : null
-        }
+        onOpen={onClose}
       />
       <div
         ref={screen}

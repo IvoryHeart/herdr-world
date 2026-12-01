@@ -1,8 +1,8 @@
+import { requestTownPlace } from "./townPlaceRequest";
 import { memo, useMemo, useState } from "react";
 import { noteAgentStarted } from "../agentStarts";
 import type { OfficeAgent } from "../officeProjectionTypes";
 import {
-  requestTownPlace,
   useTownInPlace,
   type TownInPlaceControl,
   type TownInPlacePlace,

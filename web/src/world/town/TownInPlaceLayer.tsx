@@ -32,6 +32,7 @@ import {
 } from "./townInPlace";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
+import { takeTownPlaceRequest, townPlaceRequests } from "./townPlaceRequest";
 import type { TownRendererHandle } from "./townRendererHandle";
 import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
@@ -122,19 +123,6 @@ const reducedMotion = () =>
  */
 const TOWN_IN_PLACE_FOLD = 0.75;
 
-/** Where a place is opened from outside Town, once Town shows it. */
-let request: { key: TownPlaceKey; entry: TownInPlaceEntry } | null = null;
-const requested = new Set<() => void>();
-
-/**
- * Another view asks Town to open a place in place: it switches to Town
- * first, and Town opens the place as soon as the place is there.
- */
-export function requestTownPlace(key: TownPlaceKey, entry: TownInPlaceEntry) {
-  request = { key, entry };
-  for (const take of requested) take();
-}
-
 /** One Town's places that open in place, and the one that is open. */
 export class TownInPlaceController {
   readonly state = new TownInPlaceState<TownInPlacePlace>(
@@ -164,10 +152,10 @@ export class TownInPlaceController {
 
   /** Take requests from other views while Town shows; returns the undo. */
   attach() {
-    requested.add(this.take);
+    const stop = townPlaceRequests(this.take);
     this.take();
     return () => {
-      requested.delete(this.take);
+      stop();
       this.frame?.();
       this.frame = null;
     };
@@ -194,9 +182,9 @@ export class TownInPlaceController {
   }
 
   private readonly take = () => {
-    if (!request || !this.places.has(request.key)) return;
-    const { key, entry } = request;
-    request = null;
+    const taken = takeTownPlaceRequest((key) => this.places.has(key));
+    if (!taken) return;
+    const { key, entry } = taken;
     this.enter(key, entry);
   };
 

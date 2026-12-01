@@ -2,12 +2,14 @@ import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import type { TownPlaceKey } from "./townPlaces";
 
-/** The window each place's building opens (PlaceWindow's `name`). */
-const WINDOWS: Record<TownPlaceKey, string> = {
+/**
+ * The window each place's building opens (PlaceWindow's `name`); the
+ * observatory opens in place at its dome instead (#1591).
+ */
+const WINDOWS: Partial<Record<TownPlaceKey, string>> = {
   post: "needs-you",
   library: "library",
   apartments: "apartments",
-  observatory: "usage",
   warehouse: "work",
 };
 
@@ -330,7 +332,36 @@ export async function checkTownPlaces(
         clientY: rect().top + 2,
       });
   };
-  for (const key of keys) await press(key, WINDOWS[key]);
+  /** A place that opens in place: no window, Town dims around it. */
+  const pressInPlace = async (key: TownPlaceKey) => {
+    await bringIntoView(town().layout!.places[key]!);
+    const at = pointOn(town().layout!.places[key]!);
+    check(at !== null, `the ${key} building is not on screen to press`);
+    if (!at) return;
+    pointer("pointerdown", at);
+    pointer("pointerup", at);
+    const level = () =>
+      host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ?? "0";
+    await waitFor(
+      () => level() === "1",
+      `a press on the ${key} building did not open it in place`,
+    );
+    check(
+      document.querySelector(".modal.place-window") === null,
+      `the ${key} building opened a window`,
+    );
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await waitFor(() => level() === "0", `Escape left the ${key} open`);
+    await clock.advance(1_000);
+    await waitFor(() => !town().flying, `the camera kept flying from ${key}`);
+  };
+  for (const key of keys) {
+    const name = WINDOWS[key];
+    if (name) await press(key, name);
+    else await pressInPlace(key);
+  }
   // Without GitHub the warehouse opens Integrations, still in the one frame.
   await disconnect();
   await waitFor(

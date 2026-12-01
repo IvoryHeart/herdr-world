@@ -61,7 +61,8 @@ if (process.env.APARTMENTS_DOM !== "1") {
   const { bridge } = await import("../../api");
   const { resetUsageFixture } = await import("../usage/usageFixture");
   const { resetUsageStores } = await import("../usage/usageStore");
-  const { provideUsageOpener } = await import("../usage/usageOpener");
+  const { WORLD_SHOW_TOWN_EVENT, takeTownPlaceRequest, townPlaceRequests } =
+    await import("../town/townPlaceRequest");
   // The service is never reached: usage reads fail unless the fixture is on.
   bridge.call = (async () => {
     throw new Error("no service in this test");
@@ -392,63 +393,74 @@ if (process.env.APARTMENTS_DOM !== "1") {
     // A resident World never counted says why its usage is unknown.
     expect(shown.hopper).toEqual({
       text: "Usage unknown: World did not record it while it ran",
-      tag: "P",
+      tag: "BUTTON",
     });
     expect(shown.hamilton!.text).toEndWith(
       "tokens and cost not available for this harness",
     );
-    // Outside Town nothing opens Usage, so the line is text.
-    expect(shown.ada!.tag).toBe("P");
+    // From Town or Board, each line opens the observatory (#1591).
+    expect(shown.ada!.tag).toBe("BUTTON");
     await view.unmount();
     setApartmentsClient(fixtureApartmentsClient(Date.now()));
     usageFixtureOn(false);
   });
 
-  test("in Town a resident's line closes Apartments and opens Breakdown on that agent", async () => {
+  test("a resident's line closes Apartments, shows Town and opens the observatory's sky chart on that agent", async () => {
     usageFixtureOn(true);
-    const opened: unknown[][] = [];
-    const unregister = provideUsageOpener((...args) => {
-      opened.push(args);
+    // What Town would take: the request, and World asked to show Town.
+    const opened: unknown[] = [];
+    const stop = townPlaceRequests(() => {
+      opened.push(takeTownPlaceRequest(() => true));
     });
+    let shownTown = 0;
+    const showTown = () => (shownTown += 1);
+    window.addEventListener(WORLD_SHOW_TOWN_EVENT, showTown);
     const view = await mount();
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     const line = () =>
       view
         .dialog()
         .querySelector<HTMLButtonElement>(
-          'button.apartments-usage[aria-label$="Open ada in Usage"]',
+          'button.apartments-usage[aria-label$="Open ada in the observatory"]',
         );
     expect(line()).not.toBeNull();
     await act(async () => line()!.click());
     expect(view.closed()).toBe(1);
+    expect(shownTown).toBe(1);
     expect(opened).toEqual([
-      ["breakdown", { ids: ["fixture-agent-5"], label: "ada", why: null }],
+      {
+        key: "observatory",
+        entry: {
+          from: "view",
+          level: 2,
+          target: "agent",
+          card: "group:agent:fixture-agent-5",
+        },
+      },
     ]);
-    // A resident with no usage this week still opens its own Breakdown.
+    // A resident with no usage this week opens the sky chart by agent.
     const hopper = view
       .dialog()
       .querySelector<HTMLButtonElement>(
-        'button.apartments-usage[aria-label$="Open hopper in Usage"]',
+        'button.apartments-usage[aria-label$="Open hopper in the observatory"]',
       );
     expect(hopper?.textContent).toBe(
       "Usage unknown: World did not record it while it ran",
     );
     await act(async () => hopper!.click());
-    expect(opened[opened.length - 1]).toEqual([
-      "breakdown",
-      {
-        ids: [],
-        label: "hopper",
-        why: "World did not record it while it ran",
-      },
-    ]);
+    expect(opened[opened.length - 1]).toEqual({
+      key: "observatory",
+      entry: { from: "view", level: 2, target: "agent", card: null },
+    });
+    expect(shownTown).toBe(2);
     // The opened resident shows the same line under its heading.
     await act(async () => view.button("grace").click());
     const detail = view
       .dialog()
       .querySelector(".apartments-detail-head .apartments-usage");
     expect(detail?.textContent).toStartWith("This week: at work");
-    unregister();
+    stop();
+    window.removeEventListener(WORLD_SHOW_TOWN_EVENT, showTown);
     await view.unmount();
     usageFixtureOn(false);
   });
