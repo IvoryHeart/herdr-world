@@ -2,7 +2,12 @@
 
 ### Requirement: Harbour opens in place
 
-Pressing the Shipyard sign or the harbour's sea SHALL open the harbour inside Town, not in the place window: Town's camera settles on the harbour, the rest of Town dims while the sea stays clear, and the location path reads `Town › Shipyard › The harbour`, then the walked repository. Back and Escape SHALL step out one level at a time. The harbour's place, lanes and art at Town's normal zooms SHALL stay as they are.
+The harbour (world-shipyard) SHALL open in place, as *Places that open in place* requires, with the harbour as its first level and a walked pier (world-shipyard, `Shipyard pier in Town`) as its second. The harbour's place, lanes and art at Town's normal zooms SHALL stay as they are.
+
+#### Scenario: Harbour opens in place acceptance rules
+
+- **WHEN** the harbour opens at either level
+- **THEN** having no building, its first level SHALL fade no wall, and its second level SHALL widen the walked lane within the harbour's sea, narrowing the other lanes, instead of growing upward, so it never covers Town's lots or streets. The sea and its lanes SHALL stay undimmed. The location path SHALL read `Town › Shipyard`, then the walked repository.
 
 #### Scenario: Open the harbour
 

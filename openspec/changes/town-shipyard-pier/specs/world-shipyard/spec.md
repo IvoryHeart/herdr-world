@@ -48,12 +48,17 @@ Town and Board SHALL present one Shipyard projection for a repository the user c
 
 ### Requirement: Shipyard pier in Town
 
-Town SHALL open a lane's pier in place: the lane widens within the harbour's sea while the others narrow, and the pier shows that lane's Shipyard projection as stations in close-up art: a lighthouse for main's checks with a signal lamp per workflow run, a slipway hull with one plank per proven waiting pull request, ships for releases, a Worlds board, and crates counting the repository's open pull requests. Each station opens its card; all stay navigation only.
+Town SHALL open a lane's pier in place as the harbour's second level (world-surfaces/town, `Harbour opens in place`): the lane widens within the harbour's sea while the others narrow, and the pier shows that lane's Shipyard projection, in the Shipyard model's words, as stations in close-up art. All stations stay navigation only.
+
+#### Scenario: Shipyard pier in Town acceptance rules
+
+- **WHEN** a pier is walked
+- **THEN** its stations SHALL be a lighthouse for main's checks with a signal lamp per workflow run, a slipway hull with one plank per proven waiting pull request, ships for releases with their tags as text labels, and a Worlds board, each opening its card; and crates counting the Warehouse's open pull requests in that repository, which open what the Warehouse building opens.
 
 #### Scenario: Walk the pier
 
 - **WHEN** the user opens the harbour and presses **Walk the pier** on acme/world's board
-- **THEN** acme/world's lane widens and switches to close-up art, the other lanes narrow but keep their pier and lamp, the location path ends `› acme/world`, and the lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label and open a card
+- **THEN** acme/world's lane widens and switches to close-up art, the other lanes narrow but keep their pier and lamp, the location path ends `› acme/world`, and the lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label
 
 #### Scenario: Main fails on a walked pier
 
@@ -63,7 +68,7 @@ Town SHALL open a lane's pier in place: the lane widens within the harbour's sea
 #### Scenario: Waiting evidence is incomplete
 
 - **WHEN** a pier's comparison diverged or has no published baseline
-- **THEN** the slipway label says why and shows no complete count, and the hull gains no planks beyond what the commit graph proves
+- **THEN** the slipway label reads `unknown` or `no release yet` with the reason and shows no complete count, and the hull gains no planks beyond what the commit graph proves
 
 #### Scenario: A release ships while the pier is open
 
@@ -75,10 +80,10 @@ Town SHALL open a lane's pier in place: the lane widens within the harbour's sea
 - **WHEN** reduced motion is on and a release ships on the open pier
 - **THEN** the ships swap at once, the new ship keeps a still highlight, and flags, bobbing and the lamp's beam stay still
 
-#### Scenario: Crates open the Warehouse
+#### Scenario: Crates lead to the Warehouse
 
-- **WHEN** the user presses the crates on acme/world's quay
-- **THEN** the Warehouse opens with its repository filter set to acme/world
+- **WHEN** the Warehouse holds three of the user's open pull requests in acme/world and the user presses the crates on acme/world's quay
+- **THEN** the crates' label counts 3 open pull requests, and pressing them opens what the Warehouse building opens
 
 #### Scenario: A stale pier
 
