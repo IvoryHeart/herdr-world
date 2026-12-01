@@ -85,6 +85,7 @@ import "./town.css";
 import { markAway, type TownQuestMark } from "./townQuestPennant";
 import { TownBusLayer, useTownBin } from "./TownBusLayer";
 import { TownArrivalLayer, useTownArrivals } from "./TownArrivalLayer";
+import * as InPlace from "./TownInPlaceLayer";
 import { townBinDropPorts } from "./townBinDrop";
 import {
   townReceptionTakesAll,
@@ -236,6 +237,7 @@ export function TownCanvas({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<TownRendererHandle | null>(null);
+  const inPlace = InPlace.useTownInPlaceController(rendererRef);
   const pennants = useRef(new Set<HTMLElement>());
   const busFramed = useRef<(() => void) | null>(null);
   const [failure, setFailure] = useState(false);
@@ -246,8 +248,7 @@ export function TownCanvas({
   const captureHolding = useRef(false);
   const sources = useWorldSources();
   useTownRealWeather(sources.weather);
-  // The town's shape follows its container, measured on every resize, and
-  // the Rooms per row setting.
+  // The town's shape follows its container's size and the Rooms per row.
   const [shape, fitShape] = useTownShape();
   // The scene model derives what the town is; a held reflow wakes it again.
   const [, wakeReflow] = useState(0);
@@ -336,7 +337,7 @@ export function TownCanvas({
     targets,
     centerActions,
     shell: shellRef,
-    escapeTaken: ring.open || !!search?.search,
+    escapeTaken: ring.open || !!inPlace.state.open || !!search?.search,
   });
   /** A table whose card a touch tap opened; touch has no hover to open it. */
   const [tappedDesk, setTappedDesk] = useState<string | null>(null);
@@ -457,8 +458,7 @@ export function TownCanvas({
   // Arrows to what needs you off screen, and N for the next one.
   const edge = useTownEdgeNav(current, view, rendererRef, hostRef);
   const onFrame = (camera: TownRendererHandle["camera"], level: TownLevel) => {
-    // The canvas and its targets show this camera until the next frame, so
-    // presses are hit-tested against it (view.drawn).
+    // Presses hit-test the camera drawn until the next frame (view.drawn).
     const { moved, posed } = view.drew(camera, level, latest.current.layout);
     // A camera that moved under a still carry (an edge pan, an arrow key)
     // puts something else under it: the target follows what is now drawn.
@@ -488,11 +488,11 @@ export function TownCanvas({
       }
     }
     hud.framed();
+    inPlace.drew(camera);
     ring.place();
     edge.frameArrows(camera, level);
     // Inspected agents walk under a still camera, so their lines follow every
-    // drawn frame, in it. World keeps unchanged anchors: idle frames commit
-    // nothing.
+    // drawn frame; World keeps unchanged anchors: idle frames commit nothing.
     if (posed || latest.current.conversationTargets.length > 0) reportAnchors();
   };
   const onFrameRef = useRef(onFrame);
@@ -611,9 +611,8 @@ export function TownCanvas({
     };
   }, [view, diff, capture, fitShape]);
 
-  // Before the browser paints the new layout's DOM: the renderer keeps
-  // drawing the old frame until its next one, so each building's layer
-  // starts where its building is still drawn (townBuildingLayers.ts).
+  // Before the new layout's DOM paints, each building's layer starts where
+  // the renderer still draws its building (townBuildingLayers.ts).
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
@@ -787,9 +786,8 @@ export function TownCanvas({
       if (interaction.wheel(local(event), event.deltaY, event.ctrlKey))
         event.preventDefault();
     };
-    // A room card sits above the canvas: its presses join the town's gesture
-    // with the card's room as the tap target. Capturing the pointer on the
-    // host keeps the rest of the gesture (moves, lift, drop) on the canvas.
+    // A room card's presses join the town's gesture with its room as the tap
+    // target; the host captures the pointer so the gesture stays on the canvas.
     roomCardPress.current = (event, roomKey, press) => {
       if (
         !rendererRef.current ||
@@ -813,8 +811,7 @@ export function TownCanvas({
       });
       return true;
     };
-    // Escape puts back a carried desk, agent or room, before anything else
-    // (a panel, the chooser) takes the key.
+    // Escape first puts back a carried desk, agent or room (before panels).
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && interaction.cancelCarry()) {
         event.preventDefault();
@@ -938,6 +935,7 @@ export function TownCanvas({
             layers={layers}
             boards={boards}
             places={places}
+            inPlace={inPlace}
             onHoverEntry={hoverEntry}
             selectedKey={selectedKey}
             blockedSince={blockedSince}
@@ -970,7 +968,9 @@ export function TownCanvas({
           />
         </TownHudContext.Provider>
         <TownPulseRing pulse={edge.pulse} />
+        <InPlace.TownInPlaceStage controller={inPlace} layout={layout} />
       </div>
+      <InPlace.TownInPlaceChrome controller={inPlace} />
       <TownEdgeOverlay edge={edge} />
       <TownLensBoard lens={lens} hover={hover} selected={selectedKey}>
         <TownBoard

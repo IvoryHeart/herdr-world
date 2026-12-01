@@ -27,6 +27,11 @@ import { TownFuelMark } from "./TownFuelMark";
 import type { TownStepStore } from "./townStepStore";
 import { TownCityBillboard, TownReceptionExpenses } from "./TownExpenseBoards";
 import { TownObservatory } from "./TownObservatory";
+import { TownInPlaceFixture } from "./TownInPlaceFixture";
+import {
+  TownInPlaceContext,
+  type TownInPlaceController,
+} from "./TownInPlaceLayer";
 import { TownApartments } from "./TownApartments";
 import { TownPostOffice } from "./TownPostOffice";
 import { TownLibrary } from "./TownLibrary";
@@ -174,6 +179,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   layers,
   boards,
   places,
+  inPlace,
   summary,
   openDeskKey,
   openReceptionKey,
@@ -196,6 +202,8 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   boards: TownBoardPlacement;
   /** What each place's building opens; place components register (#1170). */
   places: TownPlaces;
+  /** Places that open in place and the open one (TownInPlaceLayer.tsx). */
+  inPlace: TownInPlaceController;
   model: TownModel;
   askingKeys: ReadonlySet<string>;
   /**
@@ -303,12 +311,15 @@ export const TownWorldLayer = memo(function TownWorldLayer({
   return (
     <TownPlacesContext.Provider value={places}>
       <TownCityBillboard center={layout.center} boardRef={boards.cityRef} />
-      <TownPostOffice layout={layout} renderer={renderer} />
-      <TownWarehouse layout={layout} renderer={renderer} />
-      <TownShipyard layout={layout} renderer={renderer} />
-      <TownLibrary layout={layout} />
-      <TownObservatory layout={layout} agents={model.agents} />
-      <TownApartments layout={layout} />
+      <TownInPlaceContext.Provider value={inPlace}>
+        <TownPostOffice layout={layout} renderer={renderer} />
+        <TownWarehouse layout={layout} renderer={renderer} />
+        <TownShipyard layout={layout} renderer={renderer} />
+        <TownLibrary layout={layout} />
+        <TownObservatory layout={layout} agents={model.agents} />
+        <TownInPlaceFixture layout={layout} agents={model.agents} />
+        <TownApartments layout={layout} />
+      </TownInPlaceContext.Provider>
       {layout.buildings.map((building) => {
         if (!visible.hosts.has(building.hostKey)) return null;
         const host = model.hosts.get(building.hostKey);
