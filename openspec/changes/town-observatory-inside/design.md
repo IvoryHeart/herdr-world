@@ -6,12 +6,13 @@ opens the Usage lens in the shared place window (`town-place-windows`), with
 four tabs: Budget, Runs at once, Tokens and Breakdown. Everything reads one
 RPC, `world.usage.analytics`, and nothing in it writes. Agent peeks open the
 Tokens tab; a resident's usage line in Apartments opens Breakdown filtered to
-that agent.
+that agent. The town center's **Buildings** ring opens what the building
+opens.
 
 This change keeps those facts and their sources and moves the reading into
 the building, in Town. A prototype with synthetic data shaped the design;
 its screens are below. The prototype's exteriors are stand-ins: the real
-exterior stays as it is today.
+exterior keeps today's art.
 
 | Screen | What it shows |
 | --- | --- |
@@ -24,44 +25,56 @@ exterior stays as it is today.
 ## Goals / Non-Goals
 
 **Goals:** read the budget at a glance in Town; see who is using it now;
-see the week's runs, heavy runs and fixer rounds without tabs; keep every
+see the week's runs, flagged runs and fixer rounds without tabs; keep every
 fact the Usage lens shows; derive each fact once on the service.
 
 **Non-goals:** new usage sources, a range picker beyond today and seven
-days, any write, any change to the exterior, sign or lot.
+days, any write, any change to the exterior art or the sign. Where the lot
+stands is Town's layout's (the University, change `agent-university`, moves
+it right).
 
 ## Decisions
 
 ### D1. Open in place, two levels
 
-Pressing the building, its sign, the town center's Buildings → Observatory
-or the Town search result settles the camera on the observatory at dome
-zoom. The front wall fades and the rest of Town dims; the building does not
-grow. **Open the sky chart** (a plaque beside the dome, and the telescope)
-grows the dome upward into a half-disc planetarium above the building, over
-the lots behind it. Back, Escape and the location path (Town › Observatory ›
-The dome › The sky chart) step out one level at a time. The observatory
-leaves the place window frame of `town-place-windows`, and the Usage lens is
-retired once every entry point in D4 opens the observatory.
+The observatory opens in place: its levels, dimming, way out and keyboard
+controls are the Town requirement *Places that open in place* (change
+`agent-university`). This design says only what its levels hold.
+
+- **Entry points.** The building, its sign and the town center's
+  Buildings → Observatory open it at the dome; an agent's usage line and a
+  resident's usage line open it at the sky chart (D4).
+- **First level: the dome** (D2), behind the faded front wall.
+- **Second level: the sky chart** (D3). **Open the sky chart** (a plaque
+  beside the dome, and the telescope) grows the dome upward into a
+  half-disc planetarium above the building, over the lots behind it.
+- **Location path:** Town › Observatory › Sky chart.
+- The observatory leaves the place window frame of `town-place-windows`, and
+  the Usage lens is retired once every entry point in D4 opens the
+  observatory.
 
 ### D2. The dome (level 1)
 
 - **One gauge per harness that has agents at work or a limits reading.**
   The inner ring is the 5-hour window and the outer ring the week. Each ring
-  fills to the percent used in the harness colour, orange when the verdict
-  is early, red under 15% left; a white tick marks where even use would be
-  now. The dial carries painted numerals (0, 100), the 5 h percent large, the
-  week percent and the next reset. A name plate sits above it.
+  fills to the percent used in the harness colour, orange when the pace is
+  early, red under 15% left; a white tick marks where even use would be
+  now. The dial's numerals (0, 100) are painted; the 5 h percent (large),
+  the week percent and the next reset are text over the dial. A painted
+  plate above it carries the harness's name as text.
 - **A covered gauge** for a harness at work with no reading: "no reading",
-  and on its tag why (no limits reader for this harness, missing on this
-  host, or stale), never 0%.
+  and on its tag why (World has no limits reader for this harness, or none
+  was seen on this host), never 0%. A reading that is too old stays on its
+  gauge dimmed "out of date", as on the sign, with the pace unknown.
 - **Tags under the building** (DOM, the keyboard targets): the harness, each
-  window's "x% used · resets HH:MM", and the verdict from D5. Pressing a tag
+  window's "x% used · resets HH:MM", and the pace from D5 in the Usage
+  lens's words. Pressing a tag
   or gauge opens the **budget card**: both windows as bars with the even-use
   tick, reset times, verdicts, "Seen N min ago · source", and the agents at
   work with their run (item, tokens, context %).
-- **Agents at work** stand by their harness's gauge in the close-up agent
-  art. Pressing one opens its current run card.
+- **Agents at work** stand by their harness's gauge as close-up characters
+  (Town requirement *Town close-up agents*). Pressing one opens its current
+  run card.
 - Multi-host: as today, each gauge shows the current host reading with the
   least left; the budget card lists each host's reading.
 
@@ -69,25 +82,27 @@ retired once every entry point in D4 opens the observatory.
 
 - **Stars.** Each run of the last seven UTC days is a star. Across is when it
   ran (7 days, today at the right); height and size are its tokens on a log
-  scale; colour is its role from the fixed vocabulary (building, fixing,
-  reviewing, checking, other); a ring marks a heavy run (D5); a line joins
-  fixer rounds on one item; running agents pulse. A harness whose tokens are
-  not read still shows its runs as small hollow stars at the bottom band,
-  labelled "tokens not available".
+  scale; colour is its role, as read from its first prompt (worker, fixer,
+  reviewer, checker, scout, or unknown); a ring marks a run with a calls or
+  context flag (D5); a line joins fixer rounds on one item; running agents
+  pulse. A harness whose tokens are not read still shows its runs as small
+  hollow stars at the bottom band, labelled "tokens and cost not available
+  for this harness".
 - **Stars by** Day (default), Agent, Project or Room regroups the stars into
   constellations, each with a label (name, tokens, cost). Pressing a label
   opens its card: at work, waiting on you, tokens, cost, PRs opened and
   merged, and its heaviest runs.
-- **Horizon.** A skyline along the base shows runs at once per hour over the
-  last 24 hours, stacked by building, reviewing and other, with a harness
-  switch and −24 h, −12 h and now marks.
+- **Horizon.** A skyline along the base shows, per hour of the last 24
+  hours, the most runs going at the same moment, stacked into building
+  (worker, fixer), reviewing and checking (reviewer, checker) and other or
+  unknown role, with a harness switch and −24 h, −12 h and now marks.
 - **Cards.** **Table** gives the current grouping as rows (the text
   alternative to the stars, and the screen-reader path), plus the top
   items by tokens. **By role** gives runs, tokens, typical run and typical
   calls per role. **What World can read** gives the per-harness table in D6.
   Pressing a star opens its run card (item, role, agent, harness, project,
   when, tokens, calls, context %, cost labelled reported, estimated or
-  unknown, flags).
+  unknown, and its flags in words).
 
 ### D4. Mapping from the Usage lens
 
@@ -103,43 +118,58 @@ retired once every entry point in D4 opens the observatory.
 
 ### D5. Facts derived once
 
-The Usage lens derives three facts in the browser today
-(`web/src/world/usage/usageModel.ts`). They move into the shared usage read
-so the observatory, the Board's fuel row, the phone chip and the CLI agree:
+The Usage lens derives these facts in the browser today
+(`web/src/world/usage/usageModel.ts` and the Budget tab in `UsageLens.tsx`).
+They move into the shared usage read so every view and the CLI that shows
+them agree:
 
-- **Pace verdict** per fresh window: the even-use point now, and one of
+- **Pace** per limit window: where even use would be now, and one verdict:
   reached, early (with the projected run-out time), on track, unused (with
-  the projected unused percent), too soon to tell or unknown.
-- **Heavy-run flags**: calls a multiple of a typical run of that role, and
-  context nearly full.
-- **Runs at once** per harness per hour over the last 24 hours, by role
-  group.
+  the projected unused percent, under 80% used by the reset), too soon (the
+  window's first tenth) or unknown (a reading too old, or no reset time).
+- **Run item and fixer round**: a run's item (its validated pull request,
+  else its branch, else none) and, for a fixer, its round on that item.
+- **Run flags**: a fixer's second or later round on one item; calls at
+  least three times the typical run of the same role and harness (and at
+  least 20); context at least 80% full.
+- **Runs at once** per harness per hour over the last 24 hours: the most
+  runs going at the same moment in that hour, split into building,
+  reviewing and checking, and other or unknown role.
 
 ### D6. Per harness
 
+From the usage reader seam (`shared/usageHarnesses.ts`). Every harness also
+gets World's own measurement: time at work, waiting on you, and its runs.
+
 | Harness | Tokens | Limits | Cost |
 | --- | --- | --- | --- |
-| claude | session log | status line tap | reported |
+| claude | session log | status line tap, and refusals in its session log | estimated |
 | codex | session log | session log | estimated |
-| pi | session log | none (covered gauge) | estimated where priced |
-| agy | gemini reader, if it reads agy logs (checked in task 1.2) | none | estimated where priced |
-| kimi, grok, omp, muse | not read: World's own time only | none | unknown |
+| pi | session log | none (covered gauge) | reported where its log records it, else estimated |
+| gemini | session log | none (covered gauge) | estimated |
+| any other (agy, kimi, grok, omp, muse and others Herdr detects) | not read: World's own time only | none (covered gauge) | unknown |
+
+Estimated cost needs the model in the local price table; otherwise it is
+unknown, never zero.
 
 ### D7. Phone, motion, access
 
 On a phone the dome fills the width, gauge tags show the harness and the
-5 h percent, and cards are sheets. Reduced motion: the dome and sky appear
-without growing, stars do not twinkle or pulse (running stars get a still
-ring), and the camera jumps. Every gauge, constellation label, labelled star
-and control is a focusable DOM control with an accessible name; the Table
-card lists every star's data.
+5 h percent, and cards are sheets. Reduced motion, beyond what *Places that
+open in place* asks: stars do not twinkle or pulse, and running stars get a
+still ring. Gauges, constellation labels and labelled stars are among the
+focusable controls; the Table card lists every star's data, so no fact is
+reachable only by pointing at a star.
 
 ### D8. Art
 
-The exterior keeps today's art. The dome room, tower chamber, gauges and sky
-are close-up art per the style guide's "Town art at every zoom" (#1534);
-the sky's stars, grid and labels are drawn crisp at screen resolution.
-Agents up close use the shared close-up agent (`town-closeup-agents`).
+The exterior keeps today's art. The dome room, tower chamber, telescope and
+gauges are close-up art per the style guide's "Town art at every zoom"
+(#1534): drawn at four art pixels per Town pixel, never enlarged Town art.
+The sky's stars and grid are drawn crisp at screen resolution. Names,
+counts, percents, times and actions are text over the art. Agents inside
+are close-up characters (`town-closeup-agents`), which this design may draw
+larger to suit the dome.
 
 ## Storage
 
@@ -152,6 +182,9 @@ per-browser presentation and are not stored.
   and the camera is on the sky, so this is accepted.
 - Stars are dense on a busy week; the Table card is the complete list, and
   labels show only running and flagged stars by day.
+- The active changes `town-place-windows` and `town-phone-civic-buildings`
+  list the observatory among the places that open the place window; building
+  this change updates them (task 3.1).
 
 ## Open Questions
 
