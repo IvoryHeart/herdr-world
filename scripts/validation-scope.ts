@@ -13,6 +13,7 @@ import { isCoveragePath } from "./coverage";
 import {
   worldBrowserSuites,
   worldBrowserShards,
+  worldPerformanceSuites,
   worldRuntimeSuites,
   webBrowserSuites,
 } from "./world-browser-suites";
@@ -191,6 +192,7 @@ export function selectValidation(
     paths.includes("scripts/balance-shards.ts");
   const world = new Set(worldBrowserSuites);
   const web = new Set(webBrowserSuites);
+  const performance = new Set(worldPerformanceSuites);
   const sourcePaths = paths.filter((path) => {
     const owner = checkAssetOwner(path, graph.files);
     return !owner || graph.gone.has(owner);
@@ -234,8 +236,15 @@ export function selectValidation(
       : tooling
         ? "agent tooling"
         : "affected contracts and consumers",
+    // Native frame budgets run only in the performance lane, which the unit
+    // runner always ignores; listing them here would demand unit timing.
     unit: [
-      ...new Set(chosen.filter((path) => !world.has(path) && !web.has(path))),
+      ...new Set(
+        chosen.filter(
+          (path) =>
+            !world.has(path) && !web.has(path) && !performance.has(path),
+        ),
+      ),
     ].sort(),
     web: shardTable
       ? webBrowserSuites
