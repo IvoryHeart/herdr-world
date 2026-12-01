@@ -56,6 +56,9 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   evidence so far: codex-cli 0.172.0 (rollouts written by 0.170.0) holds one
   lock and one rollout per thread, sub-agents included, with `thread_source` in
   the first kilobyte of each rollout; recorded in `process-transcript.ts`.
+  The exact steps for the logged-in and macOS runs, in scratch homes and a
+  named Herdr session, are in [evidence.md](evidence.md#isolated-session-check-task-24);
+  the results go there and beside the readers.
 
 ## 3. Agent store
 
@@ -142,6 +145,17 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   Claude or Codex process on the Herdr TUI and herdr-core; 2.4's checks are
   still open, and a resident's summary, last report, links and look have no
   agent field yet, so Apartments keeps `apartment_residents` until then.
+  Delivered so far: Apartments reads sessions from agent records. An away
+  agent's record carries where its current conversation ran (`away_from`: the
+  conversation item's connection, first and last seen), and an away agent
+  whose conversation no resident holds moves in from it as a found resident
+  (`WorldApartments.moveInAway`), so a runtime restart, which Apartments sees
+  as no ending, still lists it; an eviction keeps it out, and its harness's
+  history later brings it up to date. Each resident names the one away agent
+  that ran its session (`away_agent_id`). Remaining: earlier conversation items
+  of live agents and items of ended agents, and stopping the
+  `apartment_residents` writes, wait for 2.4 and agent fields for summary,
+  report, links and look.
 
 ## 8. One record in every view
 
@@ -223,10 +237,26 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   reply, the browser's rows and `ls`, then the confirmed agent and End
   everywhere. Known limits: End applies to a seated agent (an away agent ends
   from 9.2's resume list); the CLI has no verb for either choice yet.
-- [ ] 9.2 "Resume agents" after a runtime restart. Chat's manual link becomes the
+- [x] 9.2 "Resume agents" after a runtime restart. Chat's manual link becomes the
   fallback source. Update the capability notes and help.
-  Pending: resuming launches each away agent's harness in a new terminal on
-  Herdr and herdr-core and binds it by World's resume result. The launch path
-  now reports the terminal it started on both runtimes (`created` in
-  `world.launch`'s reply, world-one-object 11.2); it still waits for 2.4's
-  isolated-runtime checks of what `/resume` does to a harness's session.
+  Delivered: Apartments shows "N agents are away" with **Resume agents**. It
+  launches each away agent's newest resident through `world.launch` with
+  `resume_resident`, in its old room when that room is still there, else the
+  host's first room, on the Herdr TUI or herdr-core. When the reply names the
+  new terminal, World binds the same agent there by its own resume result
+  (`server/src/world/agent-resume.ts`, the store's `resume` operation): it
+  ends a newcomer that the launch's listing admitted first and refuses any
+  other holder. The seat keeps a `resume` fact until a listing read after the
+  result shows its harness there. Until then a stale or harness-less listing
+  keeps the seat (`resumePending`), for at most `AGENT_RESUME_START_MS`
+  (120 s), after which it leaves again. A single resume from a resident
+  binds the same way. A conversation ID the harness reports anew on resume
+  becomes the agent's next conversation; 2.4 records which harnesses do
+  that. Claude and Codex resume; the other harnesses are planned: World
+  holds no verified resume command for them, so their away agents stay
+  listed and can be started by hand and confirmed with "Same agent as …?".
+  Chat's manual link stays the fallback source (design §2). The model's
+  `runtimeRestartThenWorldResume` replays through the store's `resume`
+  operation. The cross-view test restarts a runtime: Apartments lists the
+  away agent, World's result binds it, and every reply, browser row and `ls`
+  show the same agent live with its conversation.

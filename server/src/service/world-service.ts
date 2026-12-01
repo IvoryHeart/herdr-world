@@ -224,6 +224,7 @@ async function compose(
   let worldSnapshots: ObservedSnapshots | null = null;
   let worldUsage: ComposedWorldUsage | null = null;
   let features: ReturnType<typeof composeFeatures> | undefined = undefined;
+  const apartments = () => features!.get(apartmentsKey);
   const board = () => storage.board();
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
@@ -324,8 +325,7 @@ async function compose(
     publish: revisionPublisher("world_bin_changed", "world-bin"),
     log: (message) => logger.warn(message),
     info: (message) => logger.info(message),
-    retiring: (entries) =>
-      features!.get(apartmentsKey).apartments.retire(entries),
+    retiring: (entries) => apartments().apartments.retire(entries),
     // World's one pin; until World first publishes no tab is known.
     tabPinned: (connectionId, tabId) =>
       late.world?.tabPinned(connectionId, tabId),
@@ -447,6 +447,7 @@ async function compose(
     publication: () => publication,
     log: (message) => logger.warn(message),
     clock,
+    agentsChanged: () => features && apartments().apartments.agentsChanged(),
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -456,24 +457,20 @@ async function compose(
     undefined,
     () => terminalMarks.worldWatchlist.list(),
     (...args) =>
-      features!
-        .get(apartmentsKey)
-        .fresh((id, generation, panes, at, agents) => {
-          if (connectionManager.has(id))
-            observeHost(id, generation, panes, at, agents);
-          worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
-        })(...args),
+      apartments().fresh((id, generation, panes, at, agents) => {
+        if (connectionManager.has(id))
+          observeHost(id, generation, panes, at, agents);
+        worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
+      })(...args),
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
       bin.registry.observeComplete(args[0], args[1], args[2], args[3]);
-      agentRecords.observeComplete(args[0], args[1], args[2], args[4]);
-      features!
-        .get(apartmentsKey)
-        .complete(
-          ownedBy(connectionManager, (id, generation, panes) =>
-            appearance().observeTerminalSettings(id, generation, panes),
-          ),
-        )(...args);
+      agentRecords.observeComplete(args[0], args[1], args[2], args[4], args[3]);
+      apartments().complete(
+        ownedBy(connectionManager, (id, generation, panes) =>
+          appearance().observeTerminalSettings(id, generation, panes),
+        ),
+      )(...args);
     },
     serviceIncarnation,
     deps.scheduler,
@@ -756,6 +753,7 @@ async function compose(
   const rpcServices: RpcServices = {
     clock,
     bindings: storage.bindings,
+    agents: () => storage.agents,
     serviceIncarnation,
     bindBoardRecipients,
     board,

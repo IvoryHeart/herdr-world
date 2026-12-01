@@ -36,32 +36,16 @@ import { ResidentUsageLine } from "../usage/ResidentUsageLine";
 import { residentUsageSharing } from "../usage/usageModel";
 import { type OpenUsage, useUsageOpener } from "../usage/usageOpener";
 import { useUsageAnalytics, type UsageReadState } from "../usage/usageStore";
-import type { WorldObject, WorldSpaceObject } from "../worldObject";
+import type { WorldObject } from "../worldObject";
 import { townLookFor } from "../town/townSprites";
 import { worldObjectId } from "../worldObject";
 import { useApartments, worldApartmentsStore } from "./useApartments";
+import { ResumeAgents, resumeRooms } from "./ResumeAgents";
 import "./apartments.css";
 
 /** Rows shown at once; a search narrows a long history. */
 export const APARTMENT_ROWS_SHOWN = 200;
 const when = (at: number) => formatUiDateTime(new Date(at).toISOString());
-
-/** Rooms that can start an agent on this resident's host. */
-export function resumeRooms(
-  world: Pick<WorldObject, "spaces" | "hosts">,
-  resident: Pick<ApartmentResident, "connection_id">,
-): WorldSpaceObject[] {
-  return world.spaces.filter((space) => {
-    if (space.connectionId !== resident.connection_id || space.stale)
-      return false;
-    if (space.actionable || space.coreControl) return true;
-    const host = world.hosts.find(({ id }) => id === space.parentId);
-    return (
-      host?.connection.state === "ready" &&
-      host.connection.generation === space.generation
-    );
-  });
-}
 
 /**
  * Apartments: every agent not running now, searchable; one opens with its
@@ -170,6 +154,11 @@ export function ApartmentsDialog({
               ? ` · newest ${shown.length} shown; search to find older`
               : ""}
           </p>
+          <ResumeAgents
+            world={world}
+            residents={apartments.residents}
+            onDone={onClose}
+          />
           {found.length ? (
             <ul className="apartments-list" aria-label="Residents">
               {shown.map((resident) => (
@@ -461,9 +450,11 @@ function ResidentDetail({
         <dd>
           {resident.move_out === "retired"
             ? "Retired by the bus"
-            : resident.move_out === "found"
-              ? "Asleep: found in its harness's history"
-              : "Its terminal ended"}
+            : resident.move_out === "found" && resident.away_agent_id
+              ? "Away: its terminal is gone; Resume agents brings it back"
+              : resident.move_out === "found"
+                ? "Asleep: found in its harness's history"
+                : "Its terminal ended"}
         </dd>
       </dl>
       {resident.summary ? (

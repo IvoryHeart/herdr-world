@@ -111,6 +111,7 @@ export const TOWN_HELP: readonly HelpEntry[] = [
       "Press its green APARTMENTS sign.",
       "Search residents by name, project, summary, pull request or date.",
       "Open one to read its history; resume a Claude or Codex agent into a room, or evict it.",
+      "After a runtime restart, press Resume agents to bring every away agent back as the same agent.",
     ],
     place: "town",
     where:

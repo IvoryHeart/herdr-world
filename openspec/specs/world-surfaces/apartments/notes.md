@@ -8,6 +8,7 @@
 - Search opens resident detail, Read history, Resume in room and confirmed Evict on desktop/phone.
 - ?apartments-preview=avatars supplies one-load synthetic appearance cases and removes itself.
 - TUI resume opens the new terminal; core reports it back. Claude/Codex resume on the original host.
+- **Resume agents** (list view, when agents are away) resumes every away agent as the same agent.
 
 **Code:**
 
@@ -17,8 +18,10 @@
 - `server/src/world/apartments.ts`
 - `server/src/world/apartment-census.ts`
 - `server/src/world/apartment-resume.ts`
+- `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts`
 - `web/src/world/apartments/ApartmentsDialog.tsx`
+- `web/src/world/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`
 
 **Tests:**
@@ -32,7 +35,7 @@
 
 **Pitfalls:**
 
-- Disconnect/restart is not an observed ending; census is a separate admission route.
+- Disconnect/restart is not an observed ending; census is a separate admission route. An away agent's conversation moves in from its agent record (`moveInAway`) as a found resident.
 - One session is one resident; a running session hides its asleep record.
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
 - Fallback looks disclose their basis instead of inventing captured appearance.
@@ -141,6 +144,15 @@ resident: an ending World sees replaces the found record of that session.
   command is also shown to run by hand. Resume is refused on another host,
   for a resident with no session, and for harnesses other than Claude and
   Codex; the resident stays either way.
+- **Resume agents**: after a runtime restart (or a disconnect) its agents
+  are away. Each away agent's current conversation moves in as a found
+  resident at once, from World's agent record, and the list shows "N agents
+  are away" with **Resume agents**. It resumes each away agent's newest
+  resident as above, in its old room when it is still there, else the host's
+  first room, and World binds the new terminal to the same agent: Town,
+  Desk, Board and `herdr-world ls` show it with its ID and conversation. A
+  failure lists each agent and why, and that agent stays away. Only Claude
+  and Codex agents can be resumed; others stay listed.
 - **Evict…**, then **Evict**, forgets a resident. Its transcript stays on the
   host, and a later pass does not bring it back; it returns only if it runs
   again and World sees it end. World keeps at most 5000 residents, whatever
@@ -149,7 +161,8 @@ resident: an ending World sees replaces the found record of that session.
 - Limits: Kimi, Grok, Muse and Antigravity keep histories World does not look
   through, so their agents are recorded only when World sees them end. An
   agent whose host disconnects, restarts or changes runtime generation is not
-  recorded as ended, nor one that ends while World is stopped; a found record
+  recorded as ended, nor one that ends while World is stopped; its agent
+  record moves its conversation in as found (above), and a found record
   covers it later when its harness is one of the four above. Found agents have
   no room, tab or linked work. Records live in World's own store on this
   computer.

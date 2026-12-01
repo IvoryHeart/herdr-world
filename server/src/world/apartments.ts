@@ -16,6 +16,7 @@ import { residentShownLook } from "../../../shared/worldAppearance";
 import { readTerminalSettings } from "../agent/terminal-tokens";
 import { analyticsAgentId } from "../usage/activity";
 import type { ApartmentMoveIn, ApartmentsPort } from "../storage/apartments";
+import type { AgentRecord } from "./agent-resolver";
 
 type Row = Record<string, unknown>;
 
@@ -166,6 +167,10 @@ function summaryOf(pane: Row, agent: Row | null): string | null {
  */
 export class WorldApartments {
   private revision = 0;
+  /** The away agents the residents last named (agentsChanged). */
+  private away = "";
+  /** Away agents' sessions moving in now (moveInAway). */
+  private readonly movingIn = new Set<string>();
   private readonly hosts = new Map<
     string,
     { generation: number; tenants: Map<string, ApartmentTenant> }
@@ -229,6 +234,11 @@ export class WorldApartments {
         | ApartmentSessionEvidence
         | null
         | undefined;
+      /**
+       * World's agents: an away one with a resident's session resumes as
+       * itself, and one with no resident yet moves in (task 7.5).
+       */
+      agents?(): readonly WorldAgent[];
       /** The agent's last report (herdr-world result), when it left one. */
       lastReport?(
         tenant: ApartmentTenant,
@@ -246,6 +256,7 @@ export class WorldApartments {
   list(): ApartmentState {
     const live = this.liveSessions();
     const profiles = this.deps.profiles?.() ?? [];
+    const away = awayAgents(this.deps.agents?.() ?? []);
     return {
       revision: this.revision,
       residents: (this.deps.port?.list() ?? [])
@@ -253,10 +264,14 @@ export class WorldApartments {
           const key = apartmentSessionKey(resident);
           return !key || !live.has(key);
         })
-        .map((resident) => ({
-          ...resident,
-          shown_look: residentShownLook(resident, profiles),
-        })),
+        .map((resident) => {
+          const agent = away.get(apartmentSessionKey(resident) ?? "");
+          return {
+            ...resident,
+            shown_look: residentShownLook(resident, profiles),
+            ...(agent ? { away_agent_id: agent } : {}),
+          };
+        }),
       capacity: APARTMENT_CAPACITY,
     };
   }
@@ -649,6 +664,80 @@ export class WorldApartments {
     this.changed();
   }
 
+  /**
+   * World's agents changed: residents list again when the away agents they
+   * name changed (task 9.2), so Resume agents offers the agents away now.
+   */
+  agentsChanged() {
+    const agents = this.deps.agents?.() ?? [];
+    this.moveInAway(agents);
+    const away = [...awayAgents(agents)]
+      .map((entry) => entry.join(" "))
+      .sort()
+      .join("\n");
+    if (away === this.away) return;
+    this.away = away;
+    this.changed();
+  }
+
+  /**
+   * An away agent whose conversation no resident holds moves in from World's
+   * record of it (task 7.5): a runtime restart is no ending Apartments sees,
+   * but World's agent left with its conversation, so Apartments lists it and
+   * Resume agents can bring it back. It is recorded as found, so an eviction
+   * keeps it out and the harness history later brings it up to date.
+   */
+  private moveInAway(agents: readonly WorldAgent[]) {
+    const port = this.deps.port;
+    if (!port || this.stopped) return;
+    const keys = port.sessionKeys();
+    const residents: ApartmentMoveIn[] = [];
+    for (const [key, id] of awayAgents(agents)) {
+      if (keys.has(key) || this.movingIn.has(key)) continue;
+      const agent = agents.find((each) => each.id === id)!;
+      const session = key.slice(key.indexOf("/") + 1);
+      if (!agent.away_from || !agent.harness || !session) continue;
+      const host = this.deps.host(agent.away_from.connection_id);
+      residents.push({
+        name: agent.name?.name ?? agent.harness,
+        harness: agent.harness,
+        cwd: agent.folder ?? null,
+        room: null,
+        tab: null,
+        connection_id: agent.away_from.connection_id,
+        connection_label: host.label,
+        runtime: host.runtime,
+        terminal_id: `session:${session}`,
+        first_seen_at: agent.away_from.first_seen,
+        moved_out_at: Math.max(
+          agent.away_from.first_seen,
+          agent.away_from.last_seen ?? this.deps.now(),
+        ),
+        move_out: "found",
+        summary: null,
+        last_report: null,
+        links: [],
+        session_id: session,
+        appearance: null,
+        usage_agent_ids: this.watched.get(key) ?? [],
+      });
+      this.movingIn.add(key);
+    }
+    if (!residents.length) return;
+    const task = port
+      .found(residents)
+      .then(() => this.changed())
+      .catch((error) =>
+        this.deps.log?.(`away agents not moved in: ${String(error)}`),
+      )
+      .finally(() => {
+        for (const resident of residents)
+          this.movingIn.delete(apartmentSessionKey(resident) ?? "");
+      });
+    this.pending.add(task);
+    void task.finally(() => this.pending.delete(task));
+  }
+
   private changed() {
     this.revision += 1;
     this.deps.publish(this.revision);
@@ -706,4 +795,29 @@ function safe<T>(read: () => T, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Away World agents by their conversation item (`<harness>/<session>`, the
+ * same key as apartmentSessionKey): not ended, no seat. A conversation two
+ * away agents ran names neither.
+ */
+/** What Apartments reads of World's agents. */
+type WorldAgent = Pick<
+  AgentRecord,
+  "id" | "seat" | "conversation" | "ended_at"
+> &
+  Partial<Pick<AgentRecord, "harness" | "folder" | "name" | "away_from">>;
+
+function awayAgents(agents: readonly WorldAgent[]) {
+  const found = new Map<string, string | null>();
+  for (const agent of agents)
+    if (agent.ended_at === null && !agent.seat && agent.conversation)
+      found.set(
+        agent.conversation,
+        found.has(agent.conversation) ? null : agent.id,
+      );
+  return new Map(
+    [...found].filter((entry): entry is [string, string] => entry[1] !== null),
+  );
 }

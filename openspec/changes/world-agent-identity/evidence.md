@@ -69,3 +69,62 @@ These need an isolated Herdr session and scratch harness homes (task 2.4):
 - that Codex moves its lock to a new thread on `/new` and `/resume`;
 - that Claude rewrites its record on `/clear` (today this comes only from a code comment);
 - macOS (`lsof` for open files, `ps` for the start time).
+
+## Isolated-session check (task 2.4)
+
+Steps for a person with logged-in harnesses, on Linux and then on macOS. Each
+harness runs in a scratch home inside a named Herdr session, so no real
+session, setting or login changes. Record only versions and yes/no answers;
+no IDs, paths or names.
+
+Setup, in a shell outside Herdr:
+
+```sh
+S=$(mktemp -d)                      # the scratch folder; remove it at the end
+mkdir -p "$S/codex" "$S/claude" "$S/work"
+herdr --session check-2-4           # an isolated Herdr session
+```
+
+In a pane of that session, `cd "$S/work"`. In a second shell outside Herdr,
+find the harness's process and list what it holds:
+
+```sh
+# Linux: the process that holds a thread lock or a Claude record
+held() { ls -l /proc/$1/fd 2>/dev/null | grep -oE '(thread-writer-locks/[^ ]+|rollout-[^ ]+)'; }
+# macOS: the same files through lsof
+held() { lsof -nP -a -p $1 -Fn 2>/dev/null | grep -oE '(thread-writer-locks/.+|rollout-.+)'; }
+started() { LC_ALL=C TZ=UTC ps -o lstart= -p $1; }
+```
+
+Codex (`codex --version`):
+
+1. In the pane: `CODEX_HOME="$S/codex" codex login`, then `CODEX_HOME="$S/codex" codex`.
+2. Outside: `for p in $(pgrep -f codex); do echo "$p"; held $p; done`. One
+   process holds one `thread-writer-locks/<A>.lock`. Note `started` for it.
+3. Send one message. The same process now also holds `rollout-…-<A>.jsonl`.
+4. Type `/new`. Check: the lock is now `<B>.lock`, `<A>.lock` is no longer
+   held, and `started` is unchanged (same process).
+5. Type `/resume` and pick the first conversation. Check: the lock is `<A>.lock`
+   again, `<B>.lock` is not held, and `started` is unchanged.
+6. Quit, then `CODEX_HOME="$S/codex" codex resume <A>`: one lock, `<A>.lock`
+   (World's own resume, task 9.2).
+
+Claude Code (`claude --version`):
+
+1. In the pane: `CLAUDE_CONFIG_DIR="$S/claude" claude`, and `/login`.
+2. Outside: `P=$(pgrep -n -f claude); cat "$S/claude/sessions/$P.json"`.
+   Note `sessionId` (A) and `procStart`.
+3. Send one message; `ls "$S"/claude/projects/*/` lists `<A>.jsonl`.
+4. Type `/clear`. Check: the same `sessions/$P.json` now names a new
+   `sessionId` (B) with the same `procStart`.
+5. Quit, then `CLAUDE_CONFIG_DIR="$S/claude" claude --resume <A>`, and read the
+   new process's record: does it name `<A>`, or a new ID (World's own resume,
+   task 9.2)?
+
+macOS only: on step 2 of each harness, `started $P` prints a date, and
+`held` lists the same files as on Linux.
+
+Clean up: quit the harnesses, `herdr session stop check-2-4`,
+`herdr session delete check-2-4` and `rm -rf "$S"`.
+
+Report per harness and platform: the version, and yes/no for each "Check".
