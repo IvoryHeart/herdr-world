@@ -50,7 +50,7 @@ export const USAGE_WORK_LABEL: Record<UsageWork, string> = {
   checking: "Reviewing and checking",
   other: "Other or unknown role",
 };
-export function usageWork(role: UsageRunRole | null): UsageWork {
+function usageWork(role: UsageRunRole | null): UsageWork {
   if (role === "worker" || role === "fixer") return "building";
   if (role === "reviewer" || role === "checker") return "checking";
   return "other";
