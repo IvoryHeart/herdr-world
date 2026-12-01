@@ -26,9 +26,13 @@
   split, move, resize, zoom; worktrees, Git, files, host settings, forwards,
   integrations, login, plugin actions, Board notes, session links) on the host's
   own connection and the generation it showed; the dispatcher refuses either
-  missing, admits the action on the browser's behalf, records its outcome
+  missing, refuses an action whose parameters name no target entity
+  (`WORLD_ACTION_TARGETS`: a room, tab, pane, path or key; host settings name
+  the host), so a runtime never picks its focused one, then admits the action on the browser's behalf, records its outcome
   (`recordRuntimeChange`, `act <verb>`) and fences the host's next read. Names,
   order, creation and launch have their own World commands and no action form.
+  Reads stay registered reads outside the catalog (Git history's
+  `git.commit`/`git.commit_file` record no History and fence no read).
   The browser's param adapters (`web/src/agentWorktreeClient.ts`,
   `web/src/coreRecipient.ts`) apply to the action's own parameters; web fakes
   run actions as the route does through `web/src/testing/actingHost.ts`.

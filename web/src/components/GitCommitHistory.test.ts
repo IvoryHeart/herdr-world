@@ -1,4 +1,3 @@
-import { actingHost } from "../testing/actingHost";
 import { expect, mock, test } from "bun:test";
 import { Window } from "happy-dom";
 
@@ -107,61 +106,59 @@ if (process.env.ROAMGATE_COMMIT_HISTORY_DOM_TEST !== "1") {
       serverRuntimeGeneration: 1,
       isCurrent: () => true,
       acceptsServerGeneration: () => true,
-      call: actingHost(
-        async (method: string, params: Record<string, unknown> = {}) => {
-          calls.push({ method, params });
-          if (method === "git.commits")
-            return {
-              head: "abc123",
-              commits: [
-                {
-                  sha: "abc123",
-                  short_sha: "abc123",
-                  subject: "First commit",
-                  author: author.name,
-                  authored_at: author.date,
-                },
-                {
-                  sha: "def456",
-                  short_sha: "def456",
-                  subject: "Second commit",
-                  author: author.name,
-                  authored_at: author.date,
-                },
-              ],
-              has_more: false,
-              shallow: false,
-            };
-          if (method === "git.commit")
-            return {
-              sha: params.sha,
-              parents: [],
-              base: null,
-              message:
-                params.sha === "abc123"
-                  ? "First commit\n\nFull message"
-                  : "Second commit",
-              author,
-              committer: author,
-              entries,
-            };
-          if (method === "git.commit_file")
-            return {
-              path: params.path,
-              kind: "branch",
-              diff: "",
-              truncated: false,
-            };
-          if (method === "git.commit_preview")
-            return {
-              path: params.path,
-              text: "Historical content",
-              binary: false,
-              truncated: false,
-            };
-          throw new Error(method);
-        },
-      ),
+      call: async (method: string, params: Record<string, unknown> = {}) => {
+        calls.push({ method, params });
+        if (method === "git.commits")
+          return {
+            head: "abc123",
+            commits: [
+              {
+                sha: "abc123",
+                short_sha: "abc123",
+                subject: "First commit",
+                author: author.name,
+                authored_at: author.date,
+              },
+              {
+                sha: "def456",
+                short_sha: "def456",
+                subject: "Second commit",
+                author: author.name,
+                authored_at: author.date,
+              },
+            ],
+            has_more: false,
+            shallow: false,
+          };
+        if (method === "git.commit")
+          return {
+            sha: params.sha,
+            parents: [],
+            base: null,
+            message:
+              params.sha === "abc123"
+                ? "First commit\n\nFull message"
+                : "Second commit",
+            author,
+            committer: author,
+            entries,
+          };
+        if (method === "git.commit_file")
+          return {
+            path: params.path,
+            kind: "branch",
+            diff: "",
+            truncated: false,
+          };
+        if (method === "git.commit_preview")
+          return {
+            path: params.path,
+            text: "Historical content",
+            binary: false,
+            truncated: false,
+          };
+        throw new Error(method);
+      },
     };
     const container = document.createElement("div");
     document.body.append(container);

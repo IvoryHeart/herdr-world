@@ -172,6 +172,22 @@ test("14.1: a view changes a host only through World's action route", async () =
   });
   expect(s.replies.at(-1)?.error.message).toContain("runtime generation");
   await s.run("world.act", worldAct("pane.close", { pane_id: 7 }));
+  expect(s.replies.at(-1)?.error.message).toContain("needs its target");
+  // A destructive action names its entity: the runtime never picks its own
+  // focused room, tab or pane for World.
+  await s.run("world.act", { verb: "workspace.close" });
+  expect(s.replies.at(-1)?.error.message).toBe(
+    "workspace.close needs its target: workspace_id",
+  );
+  await s.run("world.act", worldAct("tab.close", { tab_id: "" }));
+  expect(s.replies.at(-1)?.error.message).toContain("needs its target");
+  await s.run("world.act", worldAct("pane.split", { direction: "right" }));
+  expect(s.replies.at(-1)?.error.message).toContain("needs its target");
+  // A read is not an action: Git history stays a registered read.
+  await s.run("world.act", {
+    verb: "git.commit",
+    params: { workspace_id: "w1", sha: "abc" },
+  });
   expect(s.replies.at(-1)?.error.message).toContain("invalid parameters");
   expect(s.calls).toEqual([]);
   expect(s.acquisitions()).toBe(0);

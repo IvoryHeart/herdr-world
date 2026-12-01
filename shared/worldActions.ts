@@ -25,8 +25,6 @@ export const WORLD_ACTIONS = [
   "file.reveal",
   "forward.close",
   "forward.open",
-  "git.commit",
-  "git.commit_file",
   "git.file_action",
   "git.pull",
   "git.repo_action",
@@ -59,6 +57,66 @@ const ACTIONS = new Set<string>(WORLD_ACTIONS);
 
 const isWorldAction = (verb: unknown): verb is WorldAction =>
   typeof verb === "string" && ACTIONS.has(verb);
+
+/**
+ * The entity each action names (any one alternative, every key a non-empty
+ * string). World refuses an action without it before the runtime sees it, so
+ * a runtime never picks the target itself (its focused room, tab or pane).
+ * An empty alternative means the host itself is the target.
+ */
+const HOST: readonly (readonly string[])[] = [[]];
+export const WORLD_ACTION_TARGETS: Record<
+  WorldAction,
+  readonly (readonly string[])[]
+> = {
+  "agent_session.link": [["pane_id"]],
+  "board.send_note": [["pane_id"], ["terminal_id"]],
+  "file.mkdir": [["workspace_id"]],
+  "file.move": [["workspace_id", "path"]],
+  "file.reveal": [["workspace_id", "path"]],
+  "forward.close": [["id"]],
+  "forward.open": HOST,
+  "git.file_action": [["workspace_id", "path"]],
+  "git.pull": [["workspace_id"]],
+  "git.repo_action": [["workspace_id"]],
+  "integration.install": [["target"]],
+  "integration.uninstall": [["target"]],
+  "launcher.login": [["workspace_id"]],
+  "pane.close": [["pane_id"]],
+  "pane.move": [["pane_id"]],
+  "pane.resize": [["pane_id"]],
+  "pane.split": [["target_pane_id"], ["pane_id"]],
+  "pane.swap": [["source_pane_id", "target_pane_id"], ["pane_id"]],
+  "pane.zoom": [["pane_id"]],
+  "plugin.action.invoke": [["plugin_id", "action_id"]],
+  "settings.agent_auto_rename.update": HOST,
+  "settings.terminal_transport.update": HOST,
+  "settings.update_repo": [["key"]],
+  "settings.workspace_auto_sync.update": HOST,
+  "settings.workspace_auto_sync.update_key": [["key"]],
+  "settings.worktree_command.update": HOST,
+  "tab.close": [["tab_id"]],
+  "workspace.close": [["workspace_id"]],
+  "worktree.create": [["workspace_id"]],
+  "worktree.open": [["workspace_id"], ["cwd"]],
+  "worktree.remove": [["workspace_id"]],
+};
+
+/** Why an action's parameters name no target, or null when they name one. */
+export function missingActionTarget(
+  verb: WorldAction,
+  params: Record<string, unknown>,
+): string | null {
+  const alternatives = WORLD_ACTION_TARGETS[verb];
+  const named = alternatives.some((keys) =>
+    keys.every((key) => typeof params[key] === "string" && params[key] !== ""),
+  );
+  return named
+    ? null
+    : `${verb} needs its target: ${alternatives
+        .map((keys) => keys.join(" and "))
+        .join(" or ")}`;
+}
 
 /** The `world.act` parameters for one action. */
 export function worldAct(

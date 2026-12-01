@@ -105,6 +105,8 @@ are not facts and stay on the qualified terminal relay.
   generation it showed, World runs it on that host's own runtime, History lists the
   action and its outcome, and every view and the CLI show what it changed
 - **AND** the same runtime call sent by the browser directly is refused
+- **AND** World refuses an action that names no target room, tab, pane or path, so
+  the runtime never picks its own focused one
 
 ### Requirement: Observation decides World's value
 

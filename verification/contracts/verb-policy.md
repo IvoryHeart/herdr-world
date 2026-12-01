@@ -33,8 +33,8 @@ spawn claims; a retired runtime sending; memory-only success labelled stored.
   calls; socket authority and runtime currency are rechecked; acknowledged native
   effects and uncertain input retain exact ownership. World's action route
   (`world.act`): a closed verb sent directly is refused, an action runs only on
-  the connection and generation the view named, and its outcome is one history
-  entry.
+  the connection and generation the view named and the target entity its
+  parameters name, and its outcome is one history entry.
 - `server/src/verbs/cli-entry.test.ts`: actual CLI refuses missing flags before
   host acquisition; memory-only replies stay accepted; unverified limits hold.
 - `server/src/world/world-cli-authorization.test.ts`: deterministic held native

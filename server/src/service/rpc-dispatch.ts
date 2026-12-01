@@ -6,6 +6,7 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission, Verb } from "../verbs/types";
 import {
   actedVerb,
+  missingActionTarget,
   actionSummary,
   WORLD_ACT_METHOD,
   type WorldAction,
@@ -176,9 +177,17 @@ async function handleRpc(
         );
       const acted = actedVerb(method, params);
       if (!acted) throw new VerbRefusal("unknown World action");
+      const inner = params?.params ?? {};
+      if (typeof inner !== "object" || inner === null || Array.isArray(inner))
+        throw new VerbRefusal(`${acted} needs its parameters`);
+      const missing = missingActionTarget(
+        acted,
+        inner as Record<string, unknown>,
+      );
+      if (missing) throw new VerbRefusal(missing);
       action = worldActionRun(services, ws, acted, validationConnectionId);
       method = acted;
-      params = (params?.params ?? {}) as Record<string, unknown>;
+      params = inner as Record<string, unknown>;
       req = { ...req, method, params };
       verb = admittedByWorld(registeredVerb("rpc", method));
       admitVerb(verb, params, admission);
