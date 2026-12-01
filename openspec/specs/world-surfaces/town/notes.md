@@ -384,7 +384,9 @@
     reached), `?usageFixture=stale` (an out-of-date reading) or
     `?usageFixture=empty` (nothing observed); the page drops the
     parameter at once, and only the observatory and agent cards use
-    synthetic runs until the next page load.
+    synthetic runs until the next page load. The runs still going take
+    the panes of the page's agents (a matching harness first), so a
+    peek's usage line opens its run's card.
   - Town's **places** open from their buildings as well as their signs:
     click or tap the post office, library, Apartments, observatory or
     warehouse house anywhere, and it opens what its sign opens (the

@@ -25,7 +25,10 @@ import { usageDerive } from "../../../../shared/usageDerived";
  * - `?usageFixture=empty`: nothing observed, so every number is unknown.
  *
  * Only analytics reads change; `world.usage.get`, settings and transcripts are
- * untouched. Names, branches and pull requests are synthetic.
+ * untouched. Names, branches and pull requests are synthetic. The runs still
+ * going take the panes of the page's agents at work, a matching harness
+ * first, so a peek's usage line finds its run; with no such pane a run keeps
+ * a synthetic one.
  */
 export type UsageFixtureMode = "busy" | "stale" | "reached" | "empty";
 
@@ -58,18 +61,52 @@ type Client = {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
 };
 
+/** An agent's pane on the page, as World published it. */
+export type UsageFixturePane = {
+  connectionId: string;
+  generation: number;
+  paneId: string;
+  harness: string;
+};
+
 /** The client the Usage store reads through: the fixture's while it is on. */
-export function usageFixtureClient(client: Client, clock = Date.now): Client {
+export function usageFixtureClient(
+  client: Client,
+  clock = Date.now,
+  panes: () => readonly UsageFixturePane[] = () => [],
+): Client {
   return {
     call: (method, params) => {
       const fixture = usageFixtureMode();
       if (!fixture || method !== "world.usage.analytics")
         return client.call(method, params);
       return Promise.resolve(
-        usageFixture(clock(), fixture, (params ?? {}) as UsageAnalyticsQuery),
+        usageFixture(
+          clock(),
+          fixture,
+          (params ?? {}) as UsageAnalyticsQuery,
+          panes(),
+        ),
       );
     },
   };
+}
+
+/** Which page pane each run still going takes, by run index. */
+function livePanes(runs: readonly Run[], panes: readonly UsageFixturePane[]) {
+  const taken = new Map<number, UsageFixturePane>();
+  const free = [...panes];
+  const take = (index: number, match: (pane: UsageFixturePane) => boolean) => {
+    const at = free.findIndex(match);
+    if (at >= 0) taken.set(index, free.splice(at, 1)[0]!);
+  };
+  runs.forEach((run, index) => {
+    if (run.to === 0) take(index, (pane) => pane.harness === run.harness);
+  });
+  runs.forEach((run, index) => {
+    if (run.to === 0 && !taken.has(index)) take(index, () => true);
+  });
+  return taken;
 }
 
 const HOUR = 3_600_000;
@@ -371,6 +408,7 @@ export function usageFixture(
   now: number,
   mode: UsageFixtureMode,
   query: UsageAnalyticsQuery = {},
+  panes: readonly UsageFixturePane[] = [],
 ): WorldUsageAnalytics {
   const group = query.group_by ?? "day";
   const window = query.window ?? "today";
@@ -378,6 +416,7 @@ export function usageFixture(
   const today = Math.floor(now / DAY) * DAY;
   const from = window === "7d" ? today - 6 * DAY : today;
   const runs = mode === "empty" ? [] : RUNS;
+  const onPage = livePanes(runs, panes);
   const runRows: UsageAnalyticsReadRow[] = runs.map((run, index) => {
     const first = now - run.from * HOUR - 7 * 60_000;
     const last = now - run.to * HOUR - (run.to ? 3 * 60_000 : 60_000);
@@ -390,10 +429,12 @@ export function usageFixture(
         ? `world:fixture-agent-${index}`
         : `run_fixture_${index}`,
       identity: {
-        connection_id: CONNECTION,
-        connection_generation: 1,
+        connection_id: onPage.get(index)?.connectionId ?? CONNECTION,
+        connection_generation: onPage.get(index)?.generation ?? 1,
         agent_id: `fixture-agent-${index}`,
-        pane_id: live ? `fixture-pane-${index}` : null,
+        pane_id: live
+          ? (onPage.get(index)?.paneId ?? `fixture-pane-${index}`)
+          : null,
         workspace_id: `fixture-room-${run.room ?? 1}`,
         project_id: "project_fixture",
       },
