@@ -3,11 +3,11 @@
 ### Requirement: Apartments entry points
 
 Town's green APARTMENTS sign on its sandstone park building, the town center
-ring and Board's hub SHALL open the same residents. In Town they SHALL open
-the building in place; Board's hub SHALL keep its window. Ring and hub SHALL
-show resident counts. Town SHALL place the building beside the town center,
-left of the plaza or right when needed, and hide it when the town is too
-small. Bus arrivals SHALL increase the sign's count as their agents walk in.
+ring and Board's hub SHALL open the same residents, in place in Town and in a
+window from Board's hub. The sign and the hub SHALL show resident counts.
+Town SHALL place the building beside the town center, left of the plaza or
+right when needed, and hide it when the town is too small. Bus arrivals SHALL
+increase the sign's count as their agents walk in.
 
 #### Scenario: Open from Board on a phone
 
@@ -17,17 +17,22 @@ small. Bus arrivals SHALL increase the sign's count as their agents walk in.
 #### Scenario: Open from the town center ring
 
 - **WHEN** the user chooses **Buildings → Apartments** in the town center ring
-- **THEN** Town's camera settles on the Apartments building and it opens in place, as a press on its sign does
+- **THEN** Apartments opens in place, as a press on its sign does
+
+#### Scenario: Open from the ring without a building
+
+- **WHEN** the town is too small for the Apartments building and the user
+  chooses **Buildings → Apartments**
+- **THEN** the residents open in the window Board's hub uses
 
 ## ADDED Requirements
 
 ### Requirement: Apartments open in place
 
-Opening Apartments in Town SHALL keep the building's exterior, settle the
-camera on it and fade its front wall to show a lobby and its blocks, without a
-window. The rest of Town SHALL stay visible and dimmed. Back, Escape and the
-location path SHALL step out one level at a time. Every action SHALL be a
-focusable control with an accessible name.
+Apartments SHALL open in place, as the Town requirement *Places that open in
+place* requires, keeping the building's exterior. Its first level SHALL be
+the lobby and the harness blocks; its second level SHALL be one block's
+older floors.
 
 #### Scenario: Apartments in place acceptance rules
 
@@ -37,18 +42,23 @@ focusable control with an accessible name.
 
 ### Requirement: Apartments blocks per harness
 
-Apartments SHALL show one block per harness that has residents, named with
-its resident count, in the order Claude Code, Codex, Pi, Oh My Pi, then the
-others. A block's lowest floors SHALL be today and yesterday, each flat
-showing one of the newest residents asleep in its kept or fallback appearance.
-Each name tag SHALL be a button opening that resident's detail. Counts SHALL
-come from the published residents.
+Apartments SHALL show one block per harness that has residents, with its
+product name and resident count. A block's lowest floors SHALL be today and
+yesterday, each flat showing one of that day's newest residents asleep, with
+a name-tag button opening its detail. Counts and each floor's residents SHALL
+come from the service.
 
 #### Scenario: Apartments blocks acceptance rules
 
 - **WHEN** Apartments opens with residents of Claude Code, Codex and Pi
 - **THEN** three blocks show, each with its name and count, and flats show
-  each block's newest residents asleep with name-tag buttons
+  each block's newest residents asleep with name-tag buttons.
+
+  Blocks SHALL run Claude Code, Codex, Pi, Oh My Pi, then the others by name;
+  residents with no recorded harness SHALL share an Other block. A sleeping
+  resident SHALL be its close-up character in its kept or fallback look.
+  Names, counts and actions SHALL be text and buttons over the art. Days
+  SHALL be move-in days in the service's local time.
 
 #### Scenario: A day with more residents than flats
 
@@ -64,12 +74,13 @@ come from the published residents.
 
 ### Requirement: Apartments older floors by day
 
-A block's older floors control SHALL grow that block upward with one floor
-per move-in day, newest nearest the ground, while other blocks dim. Each floor
-SHALL name its day, how many moved in and how many more it holds, and open
-that day's full list. A directory SHALL page through older days and say how
-many earlier residents remain, reachable by search. Growth SHALL never extend
-below the street or onto other lots.
+A block's older floors control SHALL open the second level: that block grows
+upward with one floor per move-in day, newest nearest the ground, at most one
+directory page of days at a time, while other blocks dim. Each floor SHALL
+name its day, how many moved in and how many more it holds, and open that
+day's full list. A directory SHALL page through older days and say how many
+earlier residents remain, reachable by search. Growth SHALL rise over dimmed
+Town without moving any lot.
 
 #### Scenario: Jump to an older day
 
