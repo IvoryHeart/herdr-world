@@ -19,7 +19,7 @@
   else the pane's World tokens)
 - `web/src/world/useTerminalColors.ts` (views read the published colours),
   `web/src/world/town/townAppearance.ts` (Town draws and redraws the published looks)
-- Close-ups of the same look: `web/src/world/town/townCloseup.ts` (painter), `townAppearance.ts` portraits (`townPortrait`, `useTownPortraits`, `townTerminalPortrait`), `web/src/world/ProfileSprite.tsx` (profile editor, Apartments card: close-up where it is shown large enough, `townPortraitIsCloseup`)
+- Close-ups of the same look: `web/src/world/town/townCloseup.ts` (painter), `townAppearance.ts` portraits (`townPortrait`, `useTownPortraits`, `townInspectorPortrait`), `web/src/world/ProfileSprite.tsx` (profile editor, Apartments card: close-up where it is shown large enough, `townPortraitIsCloseup`)
 - `web/src/world/TerminalAppearanceEditor.tsx`
 - `web/src/world/terminalColor.ts`
 - `server/src/features/appearance/register.ts` (construction and lifecycle; no verbs)

@@ -105,27 +105,26 @@ function townPortrait(who: OfficeAgent | OfficePaneDevice, scale: number) {
 }
 
 /**
- * A terminal's portrait from the look World published for it (the
- * Inspector's header, which draws again on each publication); `nodeId` keys
- * World's default look. `scale` as townPortrait's.
+ * A terminal's portrait for the Inspector's header (32 × 44: 2.2 CSS pixels
+ * per character pixel), from the look World published for it; the header
+ * draws again on each publication. `nodeId` keys World's default look.
+ * `portraitSmooth`: the close-up, shown smoothed.
  */
-export function townTerminalPortrait(
-  at: {
-    connectionId: string;
-    terminalId?: string | null;
-    nodeId: string;
-  },
-  scale: number,
-) {
-  return portraitAt(
+export function townInspectorPortrait(at: {
+  connectionId: string;
+  terminalId?: string | null;
+  nodeId: string;
+}) {
+  const { src, closeup } = portraitAt(
     townTerminalLook(
       publishedLooks(),
       at.connectionId,
       at.terminalId,
       at.nodeId,
     ),
-    scale,
+    2.2,
   );
+  return { portrait: src, portraitSmooth: closeup };
 }
 
 /** townPortrait, drawn again when World publishes new looks. */

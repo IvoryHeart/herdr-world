@@ -442,12 +442,6 @@
   image-rendering: pixelated;
 }
 
-/* A portrait's close-up is smoothed; today's character stays pixelated
-   (TownPortraitImage.tsx). */
-.town-portrait[data-closeup] {
-  image-rendering: auto;
-}
-
 .town-reception-entry span {
   max-width: 48px;
   overflow: hidden;
