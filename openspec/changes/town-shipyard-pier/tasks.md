@@ -7,7 +7,7 @@
 
 - [ ] 2.1 Open the harbour in place on the shared *Places that open in place* mechanics (`agent-university`), with dimming that spares the sea and the path `Town › Shipyard › <repository>`; stop opening the Releases tab from Town.
 - [ ] 2.2 Full pier boards with the model's sign line and **Walk the pier**, the harbour master's **Read GitHub again**, and **Another repository…** with its existing validation.
-- [ ] 2.3 Widen the chosen lane within its strip of sea and narrow the others, from the same layout at every zoom.
+- [ ] 2.3 Grow the walked pier upward from its lowest berth row over the sea, by at most the first lane's rows above it, and fold it back on step-out, from the same layout at every zoom.
 - [ ] 2.4 Close-up pier art (deck, posts, slipway, quay, lighthouse, signal mast, ships, hull planks, crates) per the style guide, switched in at pier zoom; tags and counts as text labels.
 - [ ] 2.5 Station labels and cards in the Shipyard model's words: main's checks, waiting changes, release, Worlds; links open in a new tab.
 - [ ] 2.6 Release animation on the open pier, with first-read and repository-change suppression and its reduced-motion form.

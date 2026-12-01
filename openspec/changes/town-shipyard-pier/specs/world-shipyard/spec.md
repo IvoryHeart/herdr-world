@@ -48,7 +48,7 @@ Town and Board SHALL present one Shipyard projection for a repository the user c
 
 ### Requirement: Shipyard pier in Town
 
-Town SHALL open a lane's pier in place as the harbour's second level (world-surfaces/town, `Harbour opens in place`): the lane widens within the harbour's sea while the others narrow, and the pier shows that lane's Shipyard projection, in the Shipyard model's words, as stations in close-up art. All stations stay navigation only.
+Town SHALL open a lane's pier in place as the harbour's second level (world-surfaces/town, `Harbour opens in place`): the pier grows upward over the harbour's sea, covering the lanes above it, lamps included, until it folds back, and it shows that lane's Shipyard projection, in the Shipyard model's words, as stations in close-up art. All stations stay navigation only.
 
 #### Scenario: Shipyard pier in Town acceptance rules
 
@@ -58,7 +58,7 @@ Town SHALL open a lane's pier in place as the harbour's second level (world-surf
 #### Scenario: Walk the pier
 
 - **WHEN** the user opens the harbour and presses **Walk the pier** on acme/world's board
-- **THEN** acme/world's lane widens and switches to close-up art, the other lanes narrow but keep their pier and lamp, the location path ends `› acme/world`, and the lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label
+- **THEN** acme/world's pier grows upward over the lanes above it and switches to close-up art, the location path ends `› acme/world`, and the lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label
 
 #### Scenario: Main fails on a walked pier
 

@@ -7,7 +7,7 @@ The harbour (world-shipyard) SHALL open in place, as *Places that open in place*
 #### Scenario: Harbour opens in place acceptance rules
 
 - **WHEN** the harbour opens at either level
-- **THEN** having no building, its first level SHALL fade no wall, and its second level SHALL widen the walked lane within the harbour's sea, narrowing the other lanes, instead of growing upward, so it never covers Town's lots or streets. The sea and its lanes SHALL stay undimmed. The location path SHALL read `Town › Shipyard`, then the walked repository.
+- **THEN** having no building, its first level SHALL fade no wall and grow nothing. Its second level SHALL grow the walked pier upward from its lowest berth row, over the harbour's sea and the sign and lanes above it, never over Town's lots or streets, and fold it back when the user leaves it. The sea and its lanes, being the place, SHALL stay undimmed. The location path SHALL read `Town › Shipyard`, then the walked repository.
 
 #### Scenario: Open the harbour
 
@@ -17,4 +17,4 @@ The harbour (world-shipyard) SHALL open in place, as *Places that open in place*
 #### Scenario: Step out of a pier
 
 - **WHEN** a pier is walked and the user presses Escape twice
-- **THEN** the first press returns to the harbour with every lane at its normal width, and the second returns to Town with nothing dimmed
+- **THEN** the first press folds the pier back to the harbour with every lane as it was, and the second returns to Town with nothing dimmed

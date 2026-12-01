@@ -18,13 +18,14 @@ buildings are stand-ins; the real harbour, lanes and sign stay as they are.
 Where a screen and a decision differ, the decision holds: the prototype's
 location path has an extra `The harbour` or `Pier` segment (D1), its board
 lines put main's state first (D2), its **Watch a release ship** button is a
-prototype control for D5, and its `acme/lantern-cli` lane has no release,
-which gets no lane (D7).
+prototype control for D5, its walked pier widens and pushes the next lane
+down instead of growing upward (D1), and its `acme/lantern-cli` lane has no
+release, which gets no lane (D7).
 
 | Screen | Shows |
 | --- | --- |
 | ![The harbour opened: four piers with full boards and Walk the pier, the harbour master hut, Another repository…](screens/1-harbour.webp) | D1, D2: the harbour opened in place |
-| ![acme/world's pier widened: slipway hull with planks, crates on the quay, ships with tags, signal mast, lighthouse and station labels](screens/2-pier.webp) | D3, D4: a pier walked |
+| ![acme/world's pier walked: slipway hull with planks, crates on the quay, ships with tags, signal mast, lighthouse and station labels](screens/2-pier.webp) | D3, D4: a pier walked |
 | ![acme/garden's pier with main failing: the card lists CI and Lint failed, Preview passed](screens/3-main-failing.webp) | D4: main's checks card |
 | ![The waiting card: 4 waiting since v0.3.7, 23 commits on main, four merged pull requests with links](screens/4-waiting.webp) | D4: waiting changes card |
 | ![A release card at dusk: v0.3.7, stable, latest, running on port 8787 with Open](screens/5-release-dusk.webp) | D4: release card |
@@ -51,10 +52,14 @@ controls are those of *Places that open in place*. What is the harbour's own:
 
 - **No wall to fade.** The harbour has no building: its first level is the
   open harbour itself, and nothing grows.
-- **The second level grows within the sea.** The walked lane widens within the
-  harbour's sea band and pushes only the other lanes, which narrow; it never
-  covers Town's lots or streets. Stepping out returns every lane to its normal
-  width.
+- **The second level grows the pier upward.** The walked pier is the
+  harbour's building: it keeps its lowest berth row where it lies and grows
+  upward over the sea, covering the sign and the lanes above it while it is
+  open; stepping out folds it back and every lane shows again as it was. It
+  grows by at most the rows the first lane has above it (the sign's rows,
+  `TOWN_LANE_TOP` in `townHarbourLot.ts`), so every pier's growth stays on the
+  sea, which runs the map's whole height, and never covers Town's lots or
+  streets.
 - **Dimming spares the sea.** The rest of Town dims; the sea and its lanes stay
   undimmed.
 - **Location path:** `Town › Shipyard` at the harbour, `Town › Shipyard ›
@@ -77,8 +82,8 @@ its lane once its read lists a release, as today.
 
 ### D3. Level 2: walking the pier
 
-The walked lane widens to show two rows of berths and the stations above the
-deck; the other lanes narrow but keep their pier and lamp.
+The walked pier grows upward (D1) to show two rows of berths and the
+stations above the deck; the lanes it covers return when it folds back.
 
 Stations, each a button with a label; the words are the Shipyard model's
 (`shipyardModel.ts`), shared with the Releases tab:
@@ -172,7 +177,9 @@ per-browser presentation, as *Places that open in place* requires.
   (`shipyardModel.ts`) so they cannot disagree.
 - **Close-up art adds weight.** The pier art is painted once per lane and
   cached; it counts against the web asset budget and the Town frame budget.
-- **Wide lanes on small phones.** A walked pier with six ships needs
+- **A walked pier hides the lanes above it.** Their state stays on the
+  harbour's first level and in Board's Releases tab; one step out shows them.
+- **Wide piers on small phones.** A walked pier with six ships needs
   horizontal room; on narrow phones the second berth row may need panning.
 
 ## Open Questions

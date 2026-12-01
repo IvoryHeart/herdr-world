@@ -14,17 +14,16 @@ state, with close-up art drawn for the zoom it is seen at (style guide,
   the town's right edge, lanes, piers, ships, lighthouses, colours and sign.
 - **The harbour opens in place** as the Town requirement *Places that open in
   place* sets out (change `agent-university`), in two levels: the harbour,
-  then a walked pier. Having no building, the harbour fades no wall, and its
-  second level widens the walked lane within the harbour's sea instead of
-  growing upward. The sea and its lanes stay undimmed.
+  then a walked pier. Having no building, the harbour fades no wall; its
+  second level grows the walked pier upward over the harbour's sea. The sea
+  and its lanes stay undimmed.
 - **Level 1, the harbour.** Each pier's name board becomes a full board with
   the Shipyard model's sign line and the action **Walk the pier**. A harbour
   master hut offers the existing explicit **Read GitHub again**, and
   **Another repository…** after the last lane offers the existing
   owner/repository field.
-- **Level 2, walking the pier.** The chosen repository's lane widens within its
-  own strip of sea while the other lanes narrow, and the pier is drawn in
-  close-up art. Its stations are the actions:
+- **Level 2, walking the pier.** The chosen repository's pier grows upward
+  over the sea and the lanes above it, and is drawn in close-up art. Its stations are the actions:
   - the **lighthouse** is main's checks, with a **signal mast** carrying one
     lamp per workflow run on main's head;
   - the **slipway hull** gains one plank per proven merged pull request
