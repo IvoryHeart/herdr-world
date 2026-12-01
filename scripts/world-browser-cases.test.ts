@@ -172,9 +172,21 @@ for (const negativeControl of [false, true])
             "--reporter=junit",
             `--reporter-outfile=${output}`,
           ],
-          { cwd: directory, stdout: "ignore", stderr: "ignore" },
+          {
+            cwd: directory,
+            // Hosted CI sets CI=true, which lets a runner that may include
+            // Chrome warm it first. Seal the case so it behaves the same
+            // everywhere; plain case files must never start Chrome (#1578).
+            env: { ...process.env, CI: "true" },
+            stdout: "pipe",
+            stderr: "ignore",
+          },
         );
-        const code = await child.exited;
+        const [code, stdout] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+        ]);
+        expect(stdout).not.toContain("[chrome-warmup]");
         if (
           !task.remaining &&
           task.names.every((name) => ["old name", "deleted"].includes(name))

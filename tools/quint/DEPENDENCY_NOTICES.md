@@ -49,7 +49,7 @@ when redistributing that checker. No checker binary is committed or shipped here
 | cliui@8.0.1 | ISC |
 | color-convert@2.0.1 | MIT |
 | color-name@1.1.4 | MIT |
-| cross-spawn@7.0.6 | MIT |
+| cross-spawn@7.1.2 | MIT |
 | deprecation@2.3.1 | ISC |
 | emoji-regex@8.0.0 | MIT |
 | eol@0.9.1 | MIT |
