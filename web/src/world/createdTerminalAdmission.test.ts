@@ -56,6 +56,31 @@ test("created-terminal admission waits for topology and retries only a new obser
   expect(f.listeners.size).toBe(0);
 });
 
+test("a failed attempt that changes the observation itself is not retried until a later one", async () => {
+  const f = fixture();
+  f.update({ available: true });
+  let opens = 0;
+  const failed = Promise.withResolvers<void>();
+  const pending = admitCreatedTerminal({
+    ...f,
+    open: async () => {
+      opens++;
+      if (opens > 1) return;
+      // The attempt's own navigation publishes a new observation.
+      f.update({ observation: "self" });
+      failed.resolve();
+      throw new Error("Synthetic focus refusal");
+    },
+  });
+  await failed.promise;
+  for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+  expect(opens).toBe(1);
+  f.update({ observation: "later" });
+  await pending;
+  expect(opens).toBe(2);
+  expect(f.listeners.size).toBe(0);
+});
+
 test("newer intent or runtime retirement aborts an in-flight admission", async () => {
   for (const invalidReason of [
     "Newer Inspector selection",
