@@ -127,7 +127,8 @@
     "cross-spawn": "7.1.2",
     "highlight.js": "11.12.0",
     "undici": "8.12.3",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.9",
+    "ws": "8.23.0"
   },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {

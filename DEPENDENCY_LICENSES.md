@@ -7136,7 +7136,7 @@ Sources:
 
 Sources:
 
-- `ws@8.22.0` — `LICENSE`
+- `ws@8.23.0` — `LICENSE`
 
     Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
     Copyright (c) 2013 Arnout Kazemier and contributors
@@ -8515,7 +8515,7 @@ Sources:
 
 Sources:
 
-- `minimatch@11.0.1` — `LICENSE.md`
+- `minimatch@11.0.9` — `LICENSE.md`
 
     # Blue Oak Model License
 
