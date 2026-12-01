@@ -88,6 +88,15 @@ import {
   workspaceInspectorLoaded,
 } from "./inspectorPreload";
 
+/**
+ * Town's portrait of the agent for the Inspector header, shown 32 × 44: 2.2
+ * CSS pixels per pixel of today's character (town/townAppearance.ts).
+ */
+function inspectorPortrait(at: Parameters<typeof townTerminalPortrait>[0]) {
+  const { src, closeup } = townTerminalPortrait(at, 2.2);
+  return { portrait: src, portraitSmooth: closeup };
+}
+
 const loadWorkspaceInspector = () =>
   import("../components/WorkspaceInspectorHost").then((module) => {
     workspaceInspectorLoaded(module.WorkspaceInspectorHost);
@@ -953,7 +962,7 @@ function InspectorResources({
                   ...(townSkin && conversation.context.kind === "agent"
                     ? {
                         ...conversation.context,
-                        portrait: townTerminalPortrait(conversation),
+                        ...inspectorPortrait(conversation),
                       }
                     : conversation.context),
                   contextFill: presentationStale ? null : contextFill,

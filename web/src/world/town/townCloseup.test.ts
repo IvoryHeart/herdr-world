@@ -6,6 +6,7 @@ import {
   townCloseupKey,
   townCrispZoom,
   townIsCrisp,
+  townPortraitIsCloseup,
 } from "./townCloseup";
 import { TOWN_AGENT_SCALE } from "./townLayout";
 import {
@@ -308,4 +309,20 @@ test("the crisp zoom puts whole canvas pixels under each art pixel when in range
   expect(townIsCrisp(art, 1, 2.5)).toBe(false);
   // Generic over the art: Town's own pixels are crisp at whole zooms.
   expect(townCrispZoom(1, 1, 2.3, 1, 5)).toBe(2);
+});
+
+test("a portrait shows the close-up only where the screen keeps its art pixels", () => {
+  // Scale: CSS pixels per pixel of today's character. A building's queue face
+  // (24 x 34) and a reception entry (28 x 40) on a 1x screen keep today's
+  // character; shrinking 56 x 80 to them drops every other art pixel.
+  expect(townPortraitIsCloseup(1.7, 1)).toBe(false);
+  expect(townPortraitIsCloseup(20 / 14, 1)).toBe(false);
+  expect(townPortraitIsCloseup(2.2, 1)).toBe(false);
+  // At Town's own switch (2 × TOWN_AGENT_SCALE device pixels) and above: the close-up.
+  expect(townPortraitIsCloseup(2 * TOWN_AGENT_SCALE, 1)).toBe(true);
+  expect(townPortraitIsCloseup(3, 1)).toBe(true);
+  // The same boxes on a 2x screen show it.
+  expect(townPortraitIsCloseup(1.7, 2)).toBe(true);
+  expect(townPortraitIsCloseup(20 / 14, 2)).toBe(true);
+  expect(townPortraitIsCloseup(1, 2)).toBe(false);
 });

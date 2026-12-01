@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { OfficeAgent } from "../herdrOfficeProjection";
 import { useTownPortraits } from "./townAppearance";
+import { TownPortraitImage } from "./TownPortraitImage";
 import { townReceptionName } from "./townNameplates";
 
 function ago(since: number, now: number) {
@@ -62,7 +63,12 @@ export function ReceptionEntry({
       }
       onMouseLeave={() => onHoverEntry(null)}
     >
-      <img src={portrait(agent)} alt="" width={28} height={40} />
+      {/* As small as 20 × 29 on a narrow screen (town.css). */}
+      <TownPortraitImage
+        portrait={portrait(agent, 20 / 14)}
+        width={28}
+        height={40}
+      />
       <span>{name}</span>
       <small>
         {asking

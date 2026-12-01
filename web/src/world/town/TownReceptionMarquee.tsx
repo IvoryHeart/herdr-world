@@ -1,4 +1,6 @@
 import "./townReceptionMarquee.css";
+import type { TownPortrait } from "./townAppearance";
+import { TownPortraitImage } from "./TownPortraitImage";
 
 /** Faces a closed reception shows; the rest are a count. */
 export const TOWN_MARQUEE_FACES = 5;
@@ -8,7 +10,7 @@ export type TownMarqueeFace = {
   key: string;
   done: boolean;
   /** Its portrait (townAppearance.ts townPortrait). */
-  portrait: string;
+  portrait: TownPortrait;
 };
 
 /**
@@ -37,7 +39,7 @@ export function TownReceptionMarquee({
           className="town-reception-face"
           data-done={face.done || undefined}
         >
-          <img src={face.portrait} alt="" width={28} height={40} />
+          <TownPortraitImage portrait={face.portrait} width={28} height={40} />
         </span>
       ))}
       {faces.length > shown.length ? (

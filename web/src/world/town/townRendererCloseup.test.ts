@@ -59,11 +59,17 @@ const cameraAt = (z: number) => {
   return camera;
 };
 
-test("agents turn to close-ups at zoom 2 and back only below 1.75", () => {
-  expect(townCloseupAt(1.9, false)).toBe(false);
-  expect(townCloseupAt(2, false)).toBe(true);
-  expect(townCloseupAt(1.8, true)).toBe(true);
-  expect(townCloseupAt(1.74, true)).toBe(false);
+test("agents turn to close-ups at 2 canvas pixels per Town pixel and back only below 1.75", () => {
+  expect(townCloseupAt(1.9, 1, false)).toBe(false);
+  expect(townCloseupAt(2, 1, false)).toBe(true);
+  expect(townCloseupAt(1.8, 1, true)).toBe(true);
+  expect(townCloseupAt(1.74, 1, true)).toBe(false);
+  // A phone's desk level (zoom about 1.26, the renderer at resolution 2)
+  // shows close-ups; a 1x screen at that zoom does not.
+  expect(townCloseupAt(1.26, 2, false)).toBe(true);
+  expect(townCloseupAt(1.26, 1, false)).toBe(false);
+  expect(townCloseupAt(0.9, 2, true)).toBe(true);
+  expect(townCloseupAt(0.85, 2, true)).toBe(false);
   const closeups = createTownCloseups(() => 1);
   const camera = cameraAt(1.9);
   const zooms = [1.9, 2.05, 1.8, 1.76, 1.95, 1.7, 1.9, 2];
@@ -78,7 +84,7 @@ test("agents turn to close-ups at zoom 2 and back only below 1.75", () => {
 
 test("only agents on screen get close-up frames, at today's footprint", () => {
   const closeups = createTownCloseups(() => 2);
-  const camera = cameraAt(1);
+  const camera = cameraAt(0.8);
   closeups.frame(camera);
   const sprite = new Sprite();
   closeups.dress(sprite, look, "down", 0, "sit", false, true);
@@ -112,7 +118,7 @@ test("only agents on screen get close-up frames, at today's footprint", () => {
     closeups.dress(sprite, look, "down", 0, "sit", false, true);
   }
   expect(closeups.frames).toBe(1);
-  camera.setZoom(1.5, 400, 300);
+  camera.setZoom(0.8, 400, 300);
   closeups.frame(camera);
   expect(closeups.frames).toBe(0);
 });
@@ -180,6 +186,16 @@ test("at rest the camera settles on the nearest crisp zoom, when in range", () =
   fresh.settle(far, 0, new TownAmbient(0));
   expect(fresh.settle(far, 1, new TownAmbient(1))).toBe(false);
   expect(far.z).toBe(1.2);
+  // At resolution 2 close-ups start at zoom 1, and 1.5 settles on 10/7,
+  // where one art pixel covers one canvas pixel.
+  const sharp = createTownCloseups(() => 2);
+  const desk = cameraAt(1.5);
+  desk.reducedMotion = true;
+  sharp.frame(desk);
+  expect(sharp.active).toBe(true);
+  sharp.settle(desk, 0, new TownAmbient(0));
+  expect(sharp.settle(desk, 1, new TownAmbient(1))).toBe(true);
+  expect(desk.z).toBeCloseTo(10 / 7);
 });
 
 test("a zoom that jumps past the switch at once still settles", () => {

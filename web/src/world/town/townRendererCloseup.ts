@@ -2,8 +2,11 @@
  * The Town renderer's close-up agents (townCloseup.ts): when the camera is
  * close enough, every agent Town draws (seated, standing, walking, dragged)
  * wears its close-up frame instead of today's character, at the same scale,
- * anchor and footprint. The switch has hysteresis (on at zoom 2, off below
- * 1.75) so a pinch across it does not flicker. Close-up textures are kept in
+ * anchor and footprint. The switch counts canvas pixels, not CSS zoom: on
+ * once one Town pixel covers 2 canvas pixels (zoom × the renderer's
+ * resolution), off below 1.75, so a pinch across it does not flicker. A
+ * phone's desk level (zoom about 1.26 at resolution 2) shows close-ups as a
+ * 1x laptop's zoom 2 does. Close-up textures are kept in
  * a bounded cache, made only for agents on screen and released once no
  * longer shown. At rest on a crisp zoom the art is sampled nearest; while
  * moving, or at a zoom where art pixels fall between canvas pixels, it is
@@ -31,9 +34,9 @@ import {
   type TownPose,
 } from "./townSprites";
 
-/** The zoom at which agents turn to their close-ups. */
+/** Canvas pixels per Town pixel at which agents turn to their close-ups. */
 const TOWN_CLOSEUP_ON = 2;
-/** The zoom below which they return to today's character. */
+/** Canvas pixels per Town pixel below which they return to today's character. */
 const TOWN_CLOSEUP_OFF = 1.75;
 /** @internal One close-up art pixel, in Town pixels at zoom 1. */
 export const TOWN_CLOSEUP_ART_PIXEL = TOWN_AGENT_SCALE / TOWN_CLOSEUP_ART;
@@ -50,9 +53,17 @@ const SETTLE_DELAY = 0.25;
  */
 const SETTLE_REACH = 0.15;
 
-/** @internal Whether a zoom shows close-ups, given whether it showed them before. */
-export function townCloseupAt(zoom: number, before: boolean) {
-  return before ? zoom >= TOWN_CLOSEUP_OFF : zoom >= TOWN_CLOSEUP_ON;
+/**
+ * @internal Whether a zoom shows close-ups at `resolution` canvas pixels per
+ * CSS pixel, given whether it showed them before.
+ */
+export function townCloseupAt(
+  zoom: number,
+  resolution: number,
+  before: boolean,
+) {
+  const pixels = zoom * resolution;
+  return before ? pixels >= TOWN_CLOSEUP_OFF : pixels >= TOWN_CLOSEUP_ON;
 }
 
 /**
@@ -115,7 +126,7 @@ export function createTownCloseups(resolution: () => number) {
      * placed: switch with hysteresis, age the frames and pick the sampling.
      */
     frame(camera: TownCamera) {
-      const next = townCloseupAt(camera.z, active);
+      const next = townCloseupAt(camera.z, resolution(), active);
       if (active && !next) textures.clear();
       active = next;
       textures.tick();
@@ -174,8 +185,9 @@ export function createTownCloseups(resolution: () => number) {
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
       settling = false;
       const limits = camera.limits;
+      const on = TOWN_CLOSEUP_ON / resolution();
       // At or past the switch's on zoom, close-ups show this frame.
-      if (!limits || camera.z < TOWN_CLOSEUP_ON) {
+      if (!limits || camera.z < on) {
         restingSince = null;
         return false;
       }
@@ -191,7 +203,7 @@ export function createTownCloseups(resolution: () => number) {
         TOWN_CLOSEUP_ART_PIXEL,
         resolution(),
         camera.z,
-        TOWN_CLOSEUP_ON,
+        on,
         limits.max,
       );
       if (
