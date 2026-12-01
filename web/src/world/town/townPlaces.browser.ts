@@ -109,26 +109,29 @@ export async function checkTownPlaces(
   if (phone) await civicApart("at home");
 
   // Zoom all the way out, so every building is on screen at once.
-  for (let step = 0; step < 40; step += 1) {
-    const before = town().zoom;
-    const box = rect();
-    canvas.dispatchEvent(
-      new WheelEvent("wheel", {
-        bubbles: true,
-        cancelable: true,
-        deltaY: 400,
-        clientX: box.left + box.width / 2,
-        clientY: box.top + box.height / 2,
-      }),
-    );
-    const drawn = town().frames;
-    await waitFor(
-      () => town().frames > drawn || town().zoom !== before,
-      "the wheel did not redraw Town",
-    );
-    await waitFor(() => !town().flying, "the camera kept flying");
-    if (Math.abs(town().zoom - before) < 1e-4) break;
-  }
+  const zoomOut = async () => {
+    for (let step = 0; step < 40; step += 1) {
+      const before = town().zoom;
+      const box = rect();
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: 400,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        }),
+      );
+      const drawn = town().frames;
+      await waitFor(
+        () => town().frames > drawn || town().zoom !== before,
+        "the wheel did not redraw Town",
+      );
+      await waitFor(() => !town().flying, "the camera kept flying");
+      if (Math.abs(town().zoom - before) < 1e-4) break;
+    }
+  };
+  await zoomOut();
 
   if (phone) await civicApart("zoomed out");
 
@@ -356,6 +359,9 @@ export async function checkTownPlaces(
     await waitFor(() => level() === "0", `Escape left the ${key} open`);
     await clock.advance(1_000);
     await waitFor(() => !town().flying, `the camera kept flying from ${key}`);
+    // Stepping out leaves the camera on the place (#1589): out again, so
+    // the next building is on screen.
+    await zoomOut();
   };
   for (const key of keys) {
     const name = WINDOWS[key];
