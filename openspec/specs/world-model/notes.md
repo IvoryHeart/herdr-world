@@ -51,8 +51,12 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   runtimes", each naming its host; World's host order, endpoint anchors and the
   view Town shows; derived in every `world.snapshot` reply, never stored)
 - `shared/worldNames.ts` (one name per agent, terminal and tab, in its documented
-  fallback order; `withNames` adds `name` to every pane and tab row of each
-  `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it
+  fallback order: an agent alone at a desk a person named takes the desk's name over
+  its runtime's name and harness, and a default title (blank, a number, `Tab N`, the
+  room's name, the harness) is no name; `withNames` adds `name` to every pane and tab
+  row of each `world.snapshot` reply, never stored; `storedAgentName` in
+  `server/src/world/agent-resolver.ts` reads a stored name that is only the harness
+  as no name; `web/src/world/worldObject.ts` reads it
   through `web/src/world/worldNamed.ts` and derives none)
 - `shared/worldFacts.ts` (the facts every view shows of a room, terminal and host,
   derived in every `world.snapshot` reply, never stored: `withFacts` adds `name` to

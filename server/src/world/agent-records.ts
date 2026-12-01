@@ -12,6 +12,7 @@ import {
   type AgentObservation,
   type AgentOccupant,
   type AgentState,
+  storedAgentName,
 } from "./agent-resolver";
 import type {
   WorldAgentEntry,
@@ -269,7 +270,7 @@ export function createAgentRecords(deps: {
       for (const [agent, earlier] of agentOffers(records, states))
         offers.set(agent, {
           agent_id: earlier,
-          name: byId.get(earlier)?.name?.name ?? null,
+          name: byId.get(earlier) ? storedAgentName(byId.get(earlier)!) : null,
         });
       const seated = new Map<string, string>();
       for (const agent of records)
@@ -285,9 +286,11 @@ export function createAgentRecords(deps: {
       // A live agent's stored name is its row's name and, when it is its
       // tab's only agent, the tab's (shared/worldNames.ts gives the rest).
       const stored = new Map<string, string>();
-      for (const agent of records)
-        if (agent.name && states.get(agent.id) === "live")
-          stored.set(agent.id, agent.name.name);
+      for (const agent of records) {
+        const name = storedAgentName(agent);
+        if (name !== null && states.get(agent.id) === "live")
+          stored.set(agent.id, name);
+      }
       const attributed = connections.map((connection) => {
         const snapshot = connection.snapshot;
         if (!snapshot) return connection;
@@ -339,10 +342,12 @@ export function createAgentRecords(deps: {
           // A stored name; until World stores one, the name World publishes
           // on the seat's row (shared/worldNames.ts).
           name:
-            agent.name?.name ??
+            storedAgentName(agent) ??
             (state === "live" && pane ? (text(pane.name) ?? null) : null),
           // The runtime still shows another name: its write did not land.
-          ...(agent.name && agent.name.mirror !== agent.name.name
+          ...(agent.name &&
+          storedAgentName(agent) !== null &&
+          agent.name.mirror !== agent.name.name
             ? { runtime_name: agent.name.mirror }
             : {}),
           conversation: {

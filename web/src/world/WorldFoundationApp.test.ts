@@ -881,9 +881,10 @@ describe("World view preference", () => {
     expect(opening).toMatchObject({ view: "terminal", awaitChatSession: true });
     expect(worldNodeOpenView(world.spaces[0], "chat")).toBe("files");
     expect(worldNodeOpenView(world.hosts[0], "chat")).toBeNull();
+    // The window's heading is its desk's name, as its tab shows (#1599).
     expect(worldInspectorContext(agent)).toMatchObject({
       kind: "agent",
-      label: "codex",
+      label: "Work",
       stateLabel: "working",
       locationLabel: "Shared · Host A",
       agent: "codex",

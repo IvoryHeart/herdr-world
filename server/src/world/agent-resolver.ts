@@ -78,6 +78,23 @@ export type AgentAppearance = {
  */
 export type AgentName = { name: string; mirror: string | null };
 
+/**
+ * The name World publishes from an agent's record, if any. A stored name
+ * that is only the agent's harness ("claude") is not a name a person gave:
+ * World reads it as no name, so the tab's or runtime's name shows instead
+ * (shared/worldNames.ts). Nothing is rewritten; a later rename replaces it.
+ */
+export function storedAgentName(
+  agent: Pick<AgentRecord, "harness" | "name">,
+): string | null {
+  const name = agent.name?.name;
+  if (!name) return null;
+  return name.trim().toLocaleLowerCase() ===
+    agent.harness.trim().toLocaleLowerCase()
+    ? null
+    : name;
+}
+
 /** One harness occupant of a listed terminal. */
 export type AgentOccupant = {
   terminal_id: string;
