@@ -20,6 +20,7 @@ import { readCoverageScope } from "./coverage-scope";
 import {
   worldBrowserSuites,
   worldBrowserShards,
+  worldPerformanceSuites,
   worldRuntimeSuites,
   webBrowserSuites,
 } from "./world-browser-suites";
@@ -307,6 +308,23 @@ test("unknown paths, configuration and empty main selections run the full matrix
   expect(
     selectValidation(graph, ["package.json", chat], () => false, [chat]).full,
   ).toBe(true);
+});
+
+test("performance suites never join the unit lane, which always ignores them", () => {
+  const budget = worldPerformanceSuites[0]!;
+  const withBudget: Graph = {
+    ...graph,
+    files: new Set([...graph.files, budget]),
+    deps: new Map([...graph.deps, [budget, new Set([scene])]]),
+  };
+  for (const paths of [[scene], [budget], ["package.json"]]) {
+    const selection = selectValidation(withBudget, paths);
+    expect(selection.unit).not.toContain(budget);
+    expect(selection.world).not.toContain(budget);
+    expect(selection.web).not.toContain(budget);
+  }
+  expect(selectValidation(withBudget, [scene]).unit).toContain(unit);
+  expect(selectValidation(withBudget, [budget]).full).toBe(false);
 });
 
 test("ordinary docs skip suites and the tooling exception still runs its fallback inventory", () => {
