@@ -23,7 +23,7 @@
 - `server/src/sources/actions.test.ts`
 - `server/src/sources/pullRequestDetail.test.ts`
 - `server/src/sources/links.test.ts`
-- `server/src/sources/service.test.ts`, `shared/worldSources.test.ts`, `web/src/world/worldSources.test.ts` (bays, author, `baysChangeAt`)
+- `server/src/sources/service.test.ts`, `shared/worldSources.test.ts`, `web/src/world/worldSources.test.ts` (bays, author, `baysChangeAt`, the change notice); `server/src/sources/pullRequestFreshness.test.ts` (scheduled expiry on the service clock)
 
 **Pitfalls:**
 
@@ -75,7 +75,11 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   read with its own clock (`withPullRequestBays` in `shared/worldSources.ts`)
   and publishes it on the work item with the author's login (read in the
   same GitHub calls; a missing one is unknown) and `baysChangeAt`, the next
-  detail expiry, so the browser reads again then. Town's warehouse reads it;
+  detail expiry. The service's scheduler wakes then (at most a minute apart,
+  re-armed until its clock reaches it), recomputes the bays and broadcasts
+  `world_sources_changed`; every browser reads again at once, even with an
+  older read still on its way. A browser that cannot reach the service keeps
+  the bays World last published and derives none. Town's warehouse reads it;
   Board's Work lens keeps its lanes.
 - **Your open pull requests** get a card in Work with CI on the head (a dot
   per check), each explicitly attributed rev agent's latest `RESULT #N: …`

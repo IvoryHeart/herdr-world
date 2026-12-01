@@ -3,7 +3,8 @@ import { pullRequestReadiness } from "../../../shared/pullRequests";
 import { refreshGitHub, type ProcessResult, type RunProcess } from "./github";
 import { CheckoutResolver } from "./links";
 import { DETAIL_MAX_AGE_MS, type CachedDetail } from "./pullRequestDetail";
-import { SourcesService } from "./service";
+import type { Scheduler } from "../service/ports";
+import { SourcesService, type SourcesServiceOptions } from "./service";
 
 const HEAD = "c".repeat(40);
 const ok = (data: unknown): ProcessResult => ({
@@ -299,8 +300,13 @@ describe("PR detail freshness is independent of list success", () => {
   });
 });
 
-function serviceFor(run: RunProcess, clock: () => number) {
+function serviceFor(
+  run: RunProcess,
+  clock: () => number,
+  timing: Pick<SourcesServiceOptions, "scheduler" | "changed"> = {},
+) {
   return new SourcesService({
+    ...timing,
     settings: { jira: { enabled: false } },
     persistSettings: async () => {},
     secrets: { read: () => ({}), write: () => {} },
@@ -311,6 +317,67 @@ function serviceFor(run: RunProcess, clock: () => number) {
     waitMs: 1,
   });
 }
+
+describe("a bay's expiry on the service clock", () => {
+  test("the scheduler moves Ready to Waiting when the detail expires, and World says so", async () => {
+    const fx = fixture();
+    let now = 1000;
+    // The service's scheduler, driven by hand: each task waits for its time.
+    let tasks: { at: number; run(): void; cancelled: boolean }[] = [];
+    const scheduler: Scheduler = {
+      schedule(run, delayMs) {
+        const task = { at: now + delayMs, run, cancelled: false };
+        tasks.push(task);
+        return {
+          cancel: () => {
+            task.cancelled = true;
+          },
+        };
+      },
+    };
+    const live = () => tasks.filter((task) => !task.cancelled);
+    let changes = 0;
+    const service = serviceFor(fx.run, () => now, {
+      scheduler,
+      changed: () => {
+        changes += 1;
+      },
+    });
+    const first = await service.snapshot();
+    expect(first.items[0]!.bay).toEqual({
+      name: "ready",
+      why: "ready to merge",
+      unknown: false,
+    });
+    const expires = 1000 + DETAIL_MAX_AGE_MS;
+    expect(first.baysChangeAt).toBe(expires);
+    // One timer, however often it is read; wakes are at most a minute apart.
+    service.current();
+    expect(live()).toHaveLength(1);
+    expect(live()[0]!.at).toBe(now + 60_000);
+    while (changes === 0) {
+      const [task] = live().sort((a, b) => a.at - b.at);
+      expect(task).toBeDefined();
+      tasks = tasks.filter((entry) => entry !== task);
+      now = task!.at;
+      task!.run();
+      if (now < expires)
+        expect(service.current().items[0]!.bay!.name).toBe("ready");
+    }
+    // Woken at expiry, with no read in between: World recomputed the bay.
+    expect(now).toBe(expires);
+    expect(changes).toBe(1);
+    expect(service.current().items[0]!.bay).toEqual({
+      name: "waiting",
+      why: "details out of date",
+      unknown: true,
+    });
+    // Nothing else expires, and closing leaves no timer behind.
+    expect(live()).toHaveLength(0);
+    service.close();
+    expect(live()).toHaveLength(0);
+  });
+});
 
 describe("detail cache configuration and action admission", () => {
   test.each(["re-enable", "merged window"])(

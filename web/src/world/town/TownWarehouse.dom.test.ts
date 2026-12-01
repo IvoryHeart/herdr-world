@@ -435,6 +435,107 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await office.close();
   });
 
+  test("the card and its choices belong to the pressed pull request, and the filter keeps it while it matches", async () => {
+    // #1 and #11 share one head (one branch, two bases).
+    const items = [
+      fixturePullRequest(1, { title: "Synthetic ready change" }),
+      fixturePullRequest(11, { checks: "pending", updatedAt: 9 }),
+    ];
+    expect(items[0]!.headSha).toBe(items[1]!.headSha);
+    await publish(items);
+    const office = await mount();
+    await office.press(office.sign());
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
+    const button = (text: string) =>
+      [...office.card()!.querySelectorAll("button")].find(
+        (entry) => entry.textContent === text,
+      ) ?? null;
+    await office.press(button("Details"));
+    await office.press(button("Close…"));
+    expect(office.card()!.querySelector('[data-verb="close"]')).not.toBeNull();
+    // Another pull request on the same head: its card starts with no confirm.
+    await office.press(office.control(`row:${items[1]!.key}`));
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#11 Synthetic card change 11",
+    );
+    expect(office.card()!.querySelector("[data-verb]")).toBeNull();
+    // A filter or sort that still matches #11 keeps it docked (D5)...
+    await office.choose("Your role", "author");
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#11 Synthetic card change 11",
+    );
+    await office.choose("Sort", "number");
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#11 Synthetic card change 11",
+    );
+    // ...and one that excludes it shows the new top one.
+    await office.choose("State", "ready");
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
+    await office.close();
+  });
+
+  test("upstairs, every repository's aisle and every merged day stay reachable", async () => {
+    const repos = Array.from(
+      { length: 8 },
+      (_, index) => `example-org/repo-${index + 1}`,
+    );
+    const open = repos.map((repo, index) =>
+      fixturePullRequest(index + 1, {
+        key: `github:pr:${repo}#${index + 1}`,
+        ref: `${repo}#${index + 1}`,
+        repo,
+        url: `https://github.com/${repo}/pull/${index + 1}`,
+      }),
+    );
+    // Ten merged days inside a fourteen-day window.
+    const merged = Array.from({ length: 10 }, (_, index) =>
+      fixturePullRequest(100 + index, {
+        lane: "merged",
+        status: "merged",
+        finishedAt: new Date(2026, 0, 20 - index, 12).getTime(),
+      }),
+    );
+    await publish([...open, ...merged]);
+    const office = await mount();
+    await office.press(office.sign());
+    await office.press(office.control("up"));
+    expect(office.level()).toBe("2");
+    expect(office.label("title:aisles")).toBe(
+      "By repository · 2 more: choose one in Repository",
+    );
+    expect(office.label("aisle-head:example-org/repo-8")).toBeNull();
+    // The eighth repository, chosen in Repository, has its aisle and row.
+    await office.choose("Repository", "example-org/repo-8");
+    expect(office.label("aisle-head:example-org/repo-8")).toBe("repo-8 · 1");
+    expect(office.control(`aisle:${open[7]!.key}`)).not.toBeNull();
+    expect(office.label("aisle-head:example-org/repo-1")).toBeNull();
+
+    // Six days to a page; the last slot pages to the older ones.
+    const days = () => office.controls().filter((id) => id.startsWith("day:"));
+    expect(days()).toHaveLength(6);
+    expect(office.control("more:days")!.getAttribute("aria-label")).toBe(
+      "4 older days",
+    );
+    const newest = days();
+    await office.press(office.control("more:days"));
+    const older = days();
+    expect(older).toHaveLength(4);
+    expect(new Set([...newest, ...older]).size).toBe(10);
+    // The oldest day opens its merged pull request.
+    await office.press(office.control(older[3]!));
+    expect(office.control(`merged:${merged[9]!.key}`)).not.toBeNull();
+    expect(office.control("more:days")!.getAttribute("aria-label")).toBe(
+      "Newest days",
+    );
+    await office.press(office.control("more:days"));
+    expect(days()).toEqual(newest);
+    await office.close();
+  });
+
   test("details out of date: the yard, the sign and the floor read World's bay alike", async () => {
     const ready = fixturePullRequest(1);
     await publish([ready]);

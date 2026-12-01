@@ -313,16 +313,20 @@
     already open in the docked card, today's pull request card with every
     action, confirm and refusal (**Details**, **Merge…** and the rest); a
     crate opens with its own pull request docked instead. Press a row or a
-    crate to swap the card. The **filter board** above the building has
+    crate to swap the card; each pull request gets its own card, so an open
+    confirm never carries to another. The **filter board** above the building has
     **Repository**, **Your role**, **State**, **Checks**, **Author** (You
     or a login), **Search** and **Sort**; it dims crates that don't match,
     shows a bay's count as "1 of 2", says "Showing n of m" and offers
-    **Clear**. The filter lives in this browser tab only, for this visit:
+    **Clear**; the docked pull request stays while it still matches. The
+    filter lives in this browser tab only, for this visit:
     no setting, no storage and nothing another view reads. **Up to the
     aisles ↑** grows the second level: **Merged this week** (the GitHub
-    source's merged window, one board per day, its pull requests on a card)
-    and **By repository**, an aisle per repository (six at most; choose
-    others in **Repository**). **Loading floor ↓**, the path, Back and
+    source's merged window, one board per day, its pull requests on a card;
+    past seven days, the last slot pages to **+N older** and back to
+    **Newest**) and **By repository**, an aisle per repository (six at
+    most; a filter shows only the aisles it matches, so a repository
+    chosen in **Repository** always has its aisle). **Loading floor ↓**, the path, Back and
     Escape step out one level at a time (the card first). No agents stand
     in the warehouse. On a phone the board is behind a **Filter** button and
     opens as a sheet, and the docked card is a bottom sheet. Crates are for

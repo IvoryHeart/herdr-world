@@ -720,6 +720,8 @@ async function compose(
       return null;
     },
     now: () => clock.now(),
+    scheduler,
+    notify: (line) => stopping || broadcast(line, "world-sources-changed"),
   });
   // Shipyard's lanes are the projects open in the runtimes (#1226).
   const shipyardProjects = new ShipyardProjects({
@@ -958,6 +960,7 @@ async function compose(
     stopping = true;
     watch.now?.stop();
     worldSources.weather.close();
+    worldSources.close();
     shipyard.stop();
     askPeers.stop();
     const featuresStopped = features!.stop("quiesce");

@@ -72,7 +72,13 @@ const link = (
 
 describe("World sources in the browser", () => {
   test("service transport failure retains detail links but withdraws fresh authority", async () => {
+    const bay: NonNullable<WorkItem["bay"]> = {
+      name: "ready",
+      why: "ready to merge",
+      unknown: false,
+    };
     const entry = pr(7, {
+      bay,
       headSha: "c".repeat(40),
       prObservation: {
         source: "github",
@@ -103,13 +109,9 @@ describe("World sources in the browser", () => {
         state: "stale",
         readAt: 1000,
       });
-      // World's rule for an observation it cannot renew: it waits, unknown.
-      expect(retained.bay).toEqual({
-        name: "waiting",
-        why: "GitHub out of date",
-        unknown: true,
-      });
-      expect(worldSourcesStore.snapshot().baysChangeAt).toBeNull();
+      // The bay is World's: the browser keeps what the service published
+      // and derives none of its own.
+      expect(retained.bay).toEqual(bay);
     } finally {
       worldSourcesStore.useFetch(fetch);
       worldSourcesStore.publishSettled(snapshot([]));
@@ -392,6 +394,57 @@ describe("World sources in the browser", () => {
       workItemsByPane(snapshot([ticket], links), () => ({ generation: 2 }))
         .size,
     ).toBe(0);
+  });
+
+  test("the service's change notice reads again, even past an answer still on its way", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    worldSourcesStore.useFetch(
+      () => new Promise<Response>((resolve) => answers.push(resolve)),
+    );
+    let notice: (() => void) | null = null;
+    let stopped = 0;
+    worldSourcesStore.useChanges((changed) => {
+      notice = changed;
+      return () => {
+        stopped += 1;
+        notice = null;
+      };
+    });
+    const ready = pr(8, {
+      bay: { name: "ready", why: "ready to merge", unknown: false },
+    });
+    const waiting = pr(8, {
+      bay: { name: "waiting", why: "details out of date", unknown: true },
+    });
+    let published: () => void = () => {};
+    const stop = worldSourcesStore.subscribe(() => published());
+    const next = () =>
+      new Promise<void>((resolve) => {
+        published = resolve;
+      });
+    try {
+      // A read started before the detail expired is still on its way when
+      // World says its bay changed: the notice starts a newer read.
+      expect(answers).toHaveLength(1);
+      notice!();
+      expect(answers).toHaveLength(2);
+      // The late answer read before expiry shows Ready only until the
+      // newer read, after World's notice, publishes Waiting.
+      let shown = next();
+      answers[0]!(Response.json(snapshot([ready])));
+      await shown;
+      expect(worldSourcesStore.snapshot().items[0]!.bay).toEqual(ready.bay!);
+      shown = next();
+      answers[1]!(Response.json(snapshot([waiting])));
+      await shown;
+      expect(worldSourcesStore.snapshot().items[0]!.bay).toEqual(waiting.bay!);
+    } finally {
+      stop();
+      expect(stopped).toBe(1);
+      expect(notice).toBeNull();
+      worldSourcesStore.useChanges(() => () => {});
+      worldSourcesStore.publishSettled(snapshot([]));
+    }
   });
 
   test("a settings save wins over a refresh that started before it", async () => {

@@ -216,12 +216,23 @@ export function useTownWarehouseInside({
           }),
         );
     });
-    const aisles = townWarehouseAisles(parcels, filter).slice(
-      0,
-      TOWN_WAREHOUSE_AISLES,
+    // A filter keeps only the aisles it matches before the bound, so a
+    // repository chosen in Repository always has its aisle.
+    const reachable = townWarehouseAisles(parcels, filter).filter(
+      (aisle) => !filtered || aisle.matching.length > 0,
     );
-    const days = merged.slice(0, TOWN_WAREHOUSE_DAYS);
-    const openDay = days[Math.min(day, Math.max(0, days.length - 1))];
+    const aisles = reachable.slice(0, TOWN_WAREHOUSE_AISLES);
+    // Every day in the source's merged window is reachable: past a week's
+    // boards, the last slot pages to older days.
+    const perPage =
+      merged.length > TOWN_WAREHOUSE_DAYS
+        ? TOWN_WAREHOUSE_DAYS - 1
+        : TOWN_WAREHOUSE_DAYS;
+    const dayPages = Math.max(1, Math.ceil(merged.length / perPage));
+    const firstDay = (page("days") % dayPages) * perPage;
+    const days = merged.slice(firstDay, firstDay + perPage);
+    const openIndex = Math.min(day, Math.max(0, merged.length - 1));
+    const openDay = merged[openIndex];
     const github = snapshot.sources.find((source) => source.id === "github");
     const mergedDays =
       github?.config.kind === "github" ? (github.config.mergedDays ?? 7) : 7;
@@ -242,7 +253,10 @@ export function useTownWarehouseInside({
                 title: name,
                 body: (
                   <div className="town-warehouse-docked">
-                    <PullRequestCard item={docked} />
+                    {/* Keyed by the pull request: a confirmation, comment
+                        or refusal never carries over to another one, even
+                        on the same head. */}
+                    <PullRequestCard key={docked.key} item={docked} />
                   </div>
                 ),
               },
@@ -256,8 +270,13 @@ export function useTownWarehouseInside({
         filter={filter}
         onChange={(next) => {
           setFilter(next);
-          setPages({});
-          setChosen(null);
+          // List pages start over; the merged days are not filtered.
+          setPages(({ days = 0, day = 0 }) => ({ days, day }));
+          // The docked pull request stays while it still matches (D5).
+          setChosen((key) => {
+            const parcel = parcels.find((entry) => entry.key === key);
+            return parcel && !townWarehouseMatches(parcel, next) ? null : key;
+          });
         }}
         shown={floor.shown}
         total={floor.total}
@@ -383,18 +402,33 @@ export function useTownWarehouseInside({
           id: `day:${entry.day}`,
           label: `${DAY.format(entry.day)}: ${entry.items.length} merged`,
           box: townWarehouseDay(inside, index),
-          look: index === day ? "day-open" : "day",
+          look: firstDay + index === openIndex ? "day-open" : "day",
           content: (
             <span className="town-warehouse-in town-warehouse-in-day">
               {DAY.format(entry.day)} · {entry.items.length}
             </span>
           ),
           run: () => {
-            setDay(index);
+            setDay(firstDay + index);
             setPages((all) => ({ ...all, day: 0 }));
           },
         });
       });
+      if (dayPages > 1) {
+        const older = merged.length - firstDay - days.length;
+        controls.push({
+          id: "more:days",
+          label: older > 0 ? `${older} older days` : "Newest days",
+          box: townWarehouseDay(inside, perPage),
+          look: "more",
+          content: (
+            <span className="town-warehouse-in town-warehouse-in-more">
+              {older > 0 ? `+${older} older` : "Newest"}
+            </span>
+          ),
+          run: () => turn("days", merged.length, perPage),
+        });
+      }
       if (openDay) {
         const start = page("day") * TOWN_WAREHOUSE_DAY_ROWS;
         const rows = openDay.items.slice(
@@ -577,11 +611,11 @@ export function useTownWarehouseInside({
           content: (
             <span className="town-warehouse-in town-warehouse-in-title">
               By repository
-              {repos.length > TOWN_WAREHOUSE_AISLES ? (
+              {reachable.length > TOWN_WAREHOUSE_AISLES ? (
                 <i>
                   {" "}
-                  · {repos.length - TOWN_WAREHOUSE_AISLES} more: choose one in
-                  Repository
+                  · {reachable.length - TOWN_WAREHOUSE_AISLES} more: choose one
+                  in Repository
                 </i>
               ) : null}
             </span>
