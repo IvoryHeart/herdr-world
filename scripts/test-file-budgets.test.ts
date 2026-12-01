@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -15,6 +16,7 @@ import {
   parseBudgets,
   parseTimings,
   reportTimings,
+  selectsNoTests,
   timingProblems,
 } from "./test-file-budgets";
 
@@ -431,6 +433,108 @@ test.each([false, true])(
     }
   },
 );
+
+test("only a scoped selection without unit, web or World tests needs no JUnit", () => {
+  const empty = { full: false, unit: [], web: [], world: [] };
+  expect(selectsNoTests(empty)).toBe(true);
+  expect(selectsNoTests(null)).toBe(false);
+  expect(selectsNoTests({ ...empty, full: true })).toBe(false);
+  expect(selectsNoTests({ ...empty, unit: [unit] })).toBe(false);
+  expect(selectsNoTests({ ...empty, web: [browserFile] })).toBe(false);
+  expect(selectsNoTests({ ...empty, world: [browserFile] })).toBe(false);
+  expect(selectsNoTests({ full: false })).toBe(false);
+});
+
+test("real CLI passes a scoped run that selected no tests and stays closed otherwise", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-budgets-empty-"));
+  const script = join(import.meta.dir, "check-test-budgets.ts");
+  try {
+    const git = (...args: string[]) => {
+      const child = Bun.spawnSync(["git", "-C", root, ...args], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(child.exitCode).toBe(0);
+    };
+    git("init", "--quiet");
+    mkdirSync(join(root, "scripts"));
+    mkdirSync(join(root, "docs/design/images"), { recursive: true });
+    writeFileSync(
+      join(root, "scripts/test-file-budgets.json"),
+      JSON.stringify(policy()),
+    );
+    const committed = {
+      version: 1,
+      sourceRuns: ["https://github.com/IvoryHeart/herdr-world/actions/runs/42"],
+      files: { [unit]: 1 },
+    };
+    writeFileSync(
+      join(root, "scripts/test-file-timings.json"),
+      JSON.stringify(committed),
+    );
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "baseline",
+    );
+    writeFileSync(join(root, "docs/design/style-guide.md"), "# Style\n");
+    writeFileSync(join(root, "docs/design/images/sample.png"), "png");
+    const run = (selection: object) =>
+      Bun.spawnSync(
+        [
+          process.execPath,
+          script,
+          "--reports",
+          "runner-evidence",
+          "--reports",
+          "browser-evidence",
+          "--write",
+          "observed.json",
+          "--run-url",
+          "https://github.com/IvoryHeart/herdr-world/actions/runs/43",
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            HERDR_WORLD_RATCHET_TARGET: "HEAD",
+            HERDR_CI_SELECTION: JSON.stringify(selection),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+    const empty = { full: false, unit: [], web: [], world: [] };
+    const none = run(empty);
+    expect(none.stderr.toString()).toBe("");
+    expect(none.exitCode).toBe(0);
+    expect(none.stdout.toString()).toContain("no tests selected");
+    expect(
+      JSON.parse(readFileSync(join(root, "observed.json"), "utf8")),
+    ).toEqual(committed);
+    rmSync(join(root, "observed.json"));
+    for (const selection of [
+      { ...empty, unit: [unit] },
+      { ...empty, world: [browserFile] },
+      { ...empty, full: true },
+    ]) {
+      const missing = run(selection);
+      expect(missing.exitCode).not.toBe(0);
+      expect(missing.stderr.toString()).toContain(
+        "Missing CI JUnit file timings",
+      );
+      expect(existsSync(join(root, "observed.json"))).toBe(false);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("workflow gates current JUnit and static checks without adding a PR runner", () => {
   const ci = Bun.YAML.parse(
