@@ -4,8 +4,9 @@ Today the post office is a red-brick house on the first street, left of the
 town center. Its roof sign counts what Needs you lists ("? 2 questions",
 "! 1 blocked", "✓ 3 to review", "✉ 1 to check"). Its yard holds one letter
 per open question, and the mail trolley holds answers still on their way.
-Pressing the sign, the house or a letter opens the Needs you tab (in the
-place window since `town-place-windows`). It is not a second inbox. See
+Pressing the sign or the house opens the Needs you tab (in the place window
+since `town-place-windows`); a letter opens a card with **Answer in Needs
+you**, and the trolley opens the Outbox. It is not a second inbox. See
 `openspec/specs/world-surfaces/town/notes.md` ("Town's post office").
 
 What World has for messages today:
@@ -28,14 +29,18 @@ any external channel can only carry a copy.
 Requested on 2026-11-30: the post office becomes where three kinds of
 message reach the user (agents' messages, the user's email, the user's
 chats), and where the user connects those accounts. Its exterior stays as it
-is today; the inside follows the University's pattern and the close-up art
-rules. The concept below was drawn before the product was designed, so only
-part of it is decided.
+is today; it opens in place under the Town requirement *Places that open in
+place* (change `agent-university`), and its inside follows "Town art at every
+zoom" in `docs/design/style-guide.md`. The concept below was drawn before the
+product was designed, so only part of it is decided.
 
 ## Screens (concept art from a prototype with synthetic data)
 
 The prototype's exterior is a stand-in. The real post office keeps today's
-house and sign.
+house and sign. The screens also predate the close-up direction: their agents
+and counter are Town art enlarged, which the style guide rules out. The built
+counter is drawn for the close-up and its agents are close-up characters
+(D4).
 
 | Screen | Shows |
 | --- | --- |
@@ -51,31 +56,42 @@ house and sign.
 
 ### D1. Opens in place, exterior unchanged
 
-A press on the post office's sign or house opens it in Town, not in the place
-window. The camera settles on the house, the front wall fades and the counter
-shows. The rest of Town dims. Back, Escape and the location path step out one
-level at a time. The sign, its counts, the yard letters and the trolley stay
-as they are outside. Upper floors grow upward when they exist, never onto the
-street.
+A press on the post office's sign or house opens it in place, not in the
+place window. Its levels, dimming, way out and keyboard controls are those of
+the Town requirement *Places that open in place*; this design says only what
+its levels hold. The counter is the first level. Phase 0 has no second level;
+the Accounts and Forwarding floors would be it in later phases, since
+configuration sits on a place's second level. The sign, its counts, the yard
+letters and the trolley stay as they are outside and open what they open
+today.
 
 ### D2. The Agents window is Needs you, answered in place
 
 The Agents window shows exactly the Needs you items the tab shows, in the
-same order, from the hosts the Hosts filter admits. Each item is a letter
-held by its agent, drawn with the shared close-up agent
-(`town-closeup-agents`). Up to three agents queue at the window; the rest
-fold into "+N more". The agent's name tag opens the letter. A letter uses the
-tab's answer controls: quick replies or typed text for a question, Chat's
-checked answer for a blocked agent, Mark reviewed for finished work, and the
-same receipts, warnings and Dismiss. An answer goes through the existing
-delivery and appears on the mail trolley (the Outbox) until confirmed; the
-agent then walks out of the door. Nothing new is stored, and the Needs you
-tab keeps working everywhere else.
+same order. Each item is a letter held by its agent, drawn as its close-up
+character in the "hold a letter" pose (`town-closeup-agents`). Up to three
+agents queue at the window; the rest fold into "+N more", which shows them a
+bounded page at a time as the tab does. The agent's name tag opens the
+letter. A letter uses the tab's answer controls: quick replies or typed text
+for a question, Chat's checked answer for a blocked agent, Mark reviewed for
+finished work, and the same receipts, warnings and Dismiss. An answer to a
+question goes through the existing delivery and rides the mail trolley (the
+Outbox) until the service confirms it; a blocked agent's answer shows Chat's
+receipt. An agent walks out of the door when its item leaves Needs you.
+Nothing new is stored, and the Needs you tab keeps working everywhere else.
 
 ### D3. Mail and Chats wait for the product decisions
 
 The counter shows only the Agents window until Q1 to Q7 are decided. The
 concept art keeps three windows, so the counter's layout leaves room for them.
+
+### D4. Close-up art
+
+The exterior keeps today's Town art. The counter, seen only up close, is drawn
+for the close-up at four art pixels per Town pixel, never enlarged from the
+exterior; the post office's own design may draw the scene larger. Names,
+counts and actions are text labels and buttons over the art, and an agent's
+state is told by its name tag's text, never by its pose alone.
 
 ## Open questions
 
@@ -130,7 +146,7 @@ Each has options and a suggestion. They decide phases 1 to 3.
 
 | Phase | Ships | Needs |
 | --- | --- | --- |
-| 0 | D1 and D2: in-place post office with the Agents window | Nothing new stored |
+| 0 | D1, D2 and D4: in-place post office with the Agents window | Nothing new stored |
 | 1 | Accounts floor and one email and one chat channel as a triage desk (Q1, Q3, Q5) | Channel accounts store and vault names (approval) |
 | 2 | Forwarding rules: copies of agent asks to a phone app, with delays and Focus hold (Q4a) | Rules store (approval); Web Push preferences widened |
 | 3 | Answers from external apps (Q4b), agents acting on messages (Q2) | Identity verification design |
@@ -159,8 +175,14 @@ entry in `server/src/storage/catalog.ts`:
 
 - Scope: three message kinds can turn the post office into a mail client.
   The triage desk keeps it small.
-- `town-place-windows` still lists the post office as a place-window
-  building. That row changes here, and the two changes archive in order.
+- `town-place-windows` (scenarios "Press the post office building" and
+  "Same frame for every place", and its Needs you window clause) and
+  `town-phone-civic-buildings` (scenario "Tap a civic building on a phone")
+  still open the post office in the place window. Both are built and wait to
+  be synchronized; once they are in the current spec, this change adds
+  MODIFIED deltas that take the post office out of the place window (tasks
+  2.1). It cannot modify them before, because a MODIFIED delta names a
+  requirement in the current spec.
 - Phones: three windows side by side do not fit; on a phone the counter shows
   one window at a time with tabs (to design with phase 1).
 
@@ -172,4 +194,7 @@ entry in `server/src/storage/catalog.ts`:
 - `openspec/changes/town-place-windows/`
 - `server/src/integrations/vault.ts`, `shared/integrations.ts`,
   `server/src/notifications/web-push.ts`
-- Style guide: "Town art at every zoom" (PR #1534); change `town-closeup-agents`
+- `docs/design/style-guide.md`: "Town art at every zoom"
+- `openspec/changes/agent-university/`: Places that open in place
+- `openspec/changes/town-closeup-agents/`: close-up characters
+- `openspec/changes/town-phone-civic-buildings/`

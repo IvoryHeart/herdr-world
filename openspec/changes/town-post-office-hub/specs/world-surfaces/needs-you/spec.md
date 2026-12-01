@@ -3,9 +3,9 @@
 ### Requirement: Answering at the post office counter
 
 An item answered at Town's post office counter SHALL be the same Needs you
-item answered with the same controls, receipts, delivery, Outbox and alert
+item, answered with the same controls, receipts, delivery, Outbox and alert
 rules as in the Needs you tab. The post office SHALL NOT keep its own list,
-counts or answers: both read the published items, and an answer in either
+counts or answers: it shows the items the tab shows, and an answer in either
 place SHALL clear the item in both.
 
 #### Scenario: One list, two places
