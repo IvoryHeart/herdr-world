@@ -113,7 +113,7 @@ export const createLightTownRenderer: typeof createTownRenderer = async (
       return townLevel(camera.z, camera.limits!);
     },
     // It draws no agents, so DOM riders keep today's character.
-    closeup: false,
+    closeupAt: () => false,
     apply(next) {
       scene = next;
       const { model, layout, state, dirty } = next;

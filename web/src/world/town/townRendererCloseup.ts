@@ -55,6 +55,24 @@ export function townCloseupAt(zoom: number, before: boolean) {
   return before ? zoom >= TOWN_CLOSEUP_OFF : zoom >= TOWN_CLOSEUP_ON;
 }
 
+/**
+ * Whether a Town point lies on screen, or within `reach` Town pixels of it:
+ * DOM-drawn agents (bus riders, arrivals) get close-up frames only there.
+ */
+export function townOnScreen(
+  camera: TownCamera,
+  x: number,
+  y: number,
+  reach: number,
+) {
+  const at = camera.toScreen(x, y);
+  const pad = reach * camera.z;
+  const { width, height } = camera.viewport;
+  return (
+    at.x >= -pad && at.y >= -pad && at.x <= width + pad && at.y <= height + pad
+  );
+}
+
 export type TownCloseups = ReturnType<typeof createTownCloseups>;
 
 /** `resolution`: the renderer's canvas pixels per CSS pixel. */
@@ -141,11 +159,14 @@ export function createTownCloseups(resolution: () => number) {
     /**
      * Settle the camera on the nearest crisp zoom once it has rested for a
      * moment with no finger or button held, when that zoom is within range and close by.
-     * Returns whether it started settling.
+     * Returns whether it started settling. It runs before `frame`, so it
+     * judges by the zoom alone: a zoom that jumped past the switch at once
+     * (reduced motion) already asks for the frame that settles it.
      */
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
       const limits = camera.limits;
-      if (!active || !limits || camera.z < TOWN_CLOSEUP_ON) {
+      // At or past the switch's on zoom, close-ups show this frame.
+      if (!limits || camera.z < TOWN_CLOSEUP_ON) {
         restingSince = null;
         return false;
       }

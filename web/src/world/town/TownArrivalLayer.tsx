@@ -26,6 +26,9 @@ import type { TownRendererHandle } from "./townRenderer";
 import type { TownLook } from "./townSprites";
 import "./townArrivals.css";
 
+/** How far off screen, in Town pixels, an arriving agent still turns up close. */
+const ARRIVAL_REACH = 32;
+
 const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -145,7 +148,8 @@ export const TownArrivalLayer = memo(function TownArrivalLayer({
             lookOf(arrival.agentKey),
             pose.dir,
             pose.frame,
-            renderer.current?.closeup ?? false,
+            // Up close with the agents indoors, only while on screen.
+            renderer.current?.closeupAt(pose.x, pose.y, ARRIVAL_REACH) ?? false,
           );
         }
         const welcome = welcomes.current.get(arrival.id);

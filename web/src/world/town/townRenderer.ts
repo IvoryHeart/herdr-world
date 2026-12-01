@@ -26,7 +26,7 @@ import {
 import { registerTownFrames } from "./townFrameLifecycle";
 import { createTownDragEffects } from "./townRendererDrag";
 import { createTownActorViews, townTypes } from "./townRendererActors";
-import { createTownCloseups } from "./townRendererCloseup";
+import { createTownCloseups, townOnScreen } from "./townRendererCloseup";
 import { textureOf } from "./townRendererScene";
 import { createTownTopology } from "./townRendererTopology";
 import type { TownSceneState } from "./scene/townSceneDiff";
@@ -909,9 +909,8 @@ export async function createTownRenderer(
         request("scene");
       } else request("scene-state");
     },
-    get closeup() {
-      return closeups.active;
-    },
+    closeupAt: (x, y, reach) =>
+      closeups.active && townOnScreen(camera, x, y, reach),
     setViewport(viewport) {
       app.renderer.resize(
         Math.max(1, viewport.width),

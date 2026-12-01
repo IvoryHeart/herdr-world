@@ -8,6 +8,7 @@ import {
   createTownCloseups,
   TOWN_CLOSEUP_ART_PIXEL,
   townCloseupAt,
+  townOnScreen,
 } from "./townRendererCloseup";
 import type { TownLook } from "./townSprites";
 
@@ -177,4 +178,40 @@ test("at rest the camera settles on the nearest crisp zoom, when in range", () =
   fresh.settle(far, 0, new TownAmbient(0));
   expect(fresh.settle(far, 1, new TownAmbient(1))).toBe(false);
   expect(far.z).toBe(1.2);
+});
+
+test("a zoom that jumps past the switch at once still settles", () => {
+  // Reduced motion: one wheel step from 1.9 lands on 2.6 before the frame
+  // that turns close-ups on. Settle runs before that frame's switch.
+  const closeups = createTownCloseups(() => 1);
+  const camera = cameraAt(1.9);
+  camera.reducedMotion = true;
+  closeups.frame(camera);
+  expect(closeups.active).toBe(false);
+  camera.zoomAt(2.6 / 1.9, 400, 300);
+  expect(camera.z).toBeCloseTo(2.6);
+  const ambient = new TownAmbient(10);
+  expect(closeups.settle(camera, 10, ambient)).toBe(false);
+  expect(camera.update(1 / 60)).toBe(false);
+  closeups.frame(camera);
+  expect(closeups.active).toBe(true);
+  // The resting scene still asks for the frame that settles it.
+  expect(Number.isFinite(ambient.change)).toBe(true);
+  expect(
+    closeups.settle(camera, ambient.change, new TownAmbient(ambient.change)),
+  ).toBe(true);
+  expect(camera.z).toBeCloseTo(20 / 7);
+});
+
+test("DOM-drawn agents count as on screen only near the viewport", () => {
+  const camera = cameraAt(2);
+  camera.x = 1000;
+  camera.y = 500;
+  // The viewport is 800 by 600 at zoom 2: Town 800..1200 by 350..650.
+  expect(townOnScreen(camera, 1000, 500, 0)).toBe(true);
+  expect(townOnScreen(camera, 1199, 649, 0)).toBe(true);
+  expect(townOnScreen(camera, 1220, 500, 0)).toBe(false);
+  expect(townOnScreen(camera, 1220, 500, 32)).toBe(true);
+  expect(townOnScreen(camera, 760, 500, 32)).toBe(false);
+  expect(townOnScreen(camera, 1000, 300, 32)).toBe(false);
 });
