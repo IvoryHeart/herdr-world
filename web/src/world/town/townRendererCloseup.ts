@@ -186,9 +186,15 @@ export function createTownCloseups(resolution: () => number) {
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
       settling = false;
       const limits = camera.limits;
-      const on = TOWN_CLOSEUP_ON / resolution();
+      // A place open in place (townInPlace.ts) owns the settle: its own
+      // art-pixel size, at any zoom, never past the zoom that fits it.
+      const place = camera.place;
+      const art = place?.artPixel ?? TOWN_CLOSEUP_ART_PIXEL;
+      const floor = place
+        ? (limits?.min ?? 0)
+        : TOWN_CLOSEUP_ON / resolution();
       // At or past the switch's on zoom, close-ups show this frame.
-      if (!limits || camera.z < on) {
+      if (!limits || camera.z < floor) {
         restingSince = null;
         return false;
       }
@@ -201,11 +207,11 @@ export function createTownCloseups(resolution: () => number) {
         return false;
       }
       const target = townCrispZoom(
-        TOWN_CLOSEUP_ART_PIXEL,
+        art,
         resolution(),
         camera.z,
-        on,
-        limits.max,
+        floor,
+        place && camera.z <= place.fit + 1e-6 ? place.fit : limits.max,
       );
       if (
         target === null ||

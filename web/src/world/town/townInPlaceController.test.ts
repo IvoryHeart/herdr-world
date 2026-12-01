@@ -1,0 +1,125 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { injectClock } from "../../clock";
+import { TownCamera } from "./townCamera";
+import {
+  requestTownPlace,
+  TownInPlaceController,
+  type TownInPlacePlace,
+} from "./TownInPlaceLayer";
+import {
+  TOWN_IN_PLACE_DENSITY as D,
+  townInPlaceFrame,
+  type TownBox,
+} from "./townInPlace";
+import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
+import type { TownRendererHandle } from "./townRendererHandle";
+
+let restore = () => {};
+const globals = globalThis as { devicePixelRatio?: number };
+const ratio = globals.devicePixelRatio;
+beforeAll(() => {
+  // Frames never run: the motion is driven by each step's own call.
+  restore = injectClock({
+    monotonic: () => 0,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+  });
+  globals.devicePixelRatio = 1;
+});
+afterAll(() => {
+  restore();
+  globals.devicePixelRatio = ratio;
+});
+
+const box: TownBox = { x0: 160, y0: 96, x1: 256, y1: 160 };
+const place: TownInPlacePlace = {
+  key: "observatory",
+  name: "Test place",
+  shape: {
+    box,
+    wall: { ...box, y0: box.y0 + T },
+    keep: null,
+    rise: 6 * T,
+    artPixel: 1 / D,
+    door: { x: 208, y: 160 },
+  },
+  layers: [],
+  controls: () => [],
+  steps: () => [],
+};
+
+/** A renderer stand-in: a real camera at rest, and every settle it gets. */
+function renderer() {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const camera = new TownCamera();
+  camera.reducedMotion = true;
+  camera.configure(layout, {
+    width: 1440,
+    height: 900,
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+  });
+  camera.jumpTo(layout.width * 8, layout.height * 8, camera.limits!.home);
+  const settled: TownBox[] = [];
+  const settleOn = camera.settleOn.bind(camera);
+  camera.settleOn = (area, ...rest) => {
+    settled.push(area);
+    return settleOn(area, ...rest);
+  };
+  const handle = { camera, invalidate: () => {} };
+  return { handle: handle as unknown as TownRendererHandle, camera, settled };
+}
+
+test("a place requested before Town's renderer starts settles on its first frame", () => {
+  const ref: { current: TownRendererHandle | null } = { current: null };
+  const controller = new TownInPlaceController(ref);
+  const detach = controller.attach();
+  // Another view asks first; the place comes, then the renderer.
+  requestTownPlace("observatory", { from: "view", level: 2, target: "b" });
+  controller.define(place);
+  expect(controller.state.open).toMatchObject({ level: 2, target: "b" });
+  const { handle, camera, settled } = renderer();
+  ref.current = handle;
+  controller.drew(camera);
+  expect(settled).toEqual([townInPlaceFrame(place.shape, 2)]);
+  expect(camera.place).not.toBeNull();
+  // Later frames do not settle it again.
+  controller.drew(camera);
+  expect(settled).toHaveLength(1);
+  detach();
+});
+
+test("zooming out folds the second level, then returns to Town, where the user put the camera", () => {
+  const { handle, camera, settled } = renderer();
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  controller.define(place);
+  controller.enter("observatory", { from: "sign", level: 2 });
+  expect(settled).toHaveLength(1);
+  const at = camera.z;
+  // A little zoom out keeps the place open.
+  camera.setZoom(at * 0.9, 720, 450);
+  controller.drew(camera);
+  expect(controller.state.open?.level).toBe(2);
+  // Further out folds to the first level, without the camera flying back.
+  camera.setZoom(at * 0.7, 720, 450);
+  controller.drew(camera);
+  expect(controller.state.open?.level).toBe(1);
+  expect(settled).toHaveLength(1);
+  expect(camera.z).toBeCloseTo(at * 0.7);
+  // A quarter further out from there returns to Town.
+  camera.setZoom(at * 0.7 * 0.8, 720, 450);
+  controller.drew(camera);
+  expect(controller.state.open?.level).toBe(1);
+  camera.setZoom(at * 0.7 * 0.7, 720, 450);
+  controller.drew(camera);
+  expect(controller.state.open).toBeNull();
+  expect(camera.place).toBeNull();
+  expect(camera.z).toBeCloseTo(at * 0.7 * 0.7);
+  detach();
+});

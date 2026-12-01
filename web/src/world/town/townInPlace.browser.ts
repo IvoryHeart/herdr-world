@@ -342,6 +342,49 @@ export async function checkTownInPlace(
   );
   check(town().camera.y >= 0, "the camera stayed above the town");
 
+  // Zooming out steps out too (design D1): the second level folds back to
+  // the first, then Town returns, where the user's zoom put the camera.
+  const wheelOut = async (until: () => boolean, what: string) => {
+    for (let step = 0; step < 12 && !until(); step += 1) {
+      const before = town().zoom;
+      const box = view();
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: 100,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        }),
+      );
+      await waitFor(
+        () => town().zoom !== before || until(),
+        `the wheel did not zoom out ${what}`,
+      );
+      await clock.advance(50);
+    }
+    check(until(), `zooming out did not step out ${what}`);
+  };
+  sign?.click();
+  await waitFor(() => level() === "1", "the sign did not open it to zoom out");
+  await settle("onto the first level to zoom out");
+  control("up")?.click();
+  await waitFor(() => level() === "2", "Up did not grow it to zoom out");
+  await settle("onto the second level to zoom out");
+  await wheelOut(() => level() === "1", "to the first level");
+  const folded = town().zoom;
+  await settle("folding on a zoom out");
+  check(motion("--rise") === 0, "zooming out did not fold the building back");
+  check(motion("--open") === 1, "the first zoom-out step closed the place");
+  check(
+    Math.abs(town().zoom - folded) / folded < 0.2,
+    `the camera flew back after a zoom out: ${folded} -> ${town().zoom}`,
+  );
+  await wheelOut(() => level() === "0", "to Town");
+  await settle("back to Town on a zoom out");
+  check(stage() === null, "zooming out left Town dimmed");
+  check(openLayerCount() === 0, "zooming out left a layer open");
+
   // Back steps out too.
   sign?.click();
   await waitFor(() => level() === "1", "the sign did not open it again");

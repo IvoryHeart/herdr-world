@@ -295,6 +295,13 @@ export class TownCamera {
   above = 0;
   /** Back within the town once the flight there ends (settleBack). */
   private leaving = false;
+  /**
+   * While a place is open in place (settleOn): its art-pixel size and the
+   * zoom that fits it. Town's automatic crisp settle then keeps the place's
+   * art crisp instead of the agents' and does not zoom past the fit
+   * (townRendererCloseup.ts); null when no place is open.
+   */
+  place: { artPixel: number; fit: number } | null = null;
 
   configure(layout: TownLayout, viewport: TownViewport) {
     this.viewport = viewport;
@@ -426,7 +433,7 @@ export class TownCamera {
    * at the largest zoom that fits where one of its art pixels (`artPixel`
    * Town pixels) lands on whole canvas pixels at `resolution`
    * (townCrispZoom), else at the zoom that fits. The camera may go above the
-   * town to frame a place grown over its top.
+   * town to frame a place grown over its top. Returns the zoom it settles on.
    */
   settleOn(
     area: TownBox,
@@ -462,11 +469,14 @@ export class TownCamera {
     const centre = this.centreFor(wx, wy, z);
     this.leaving = false;
     this.above = Math.max(this.above, -centre.y, 0);
+    this.place = { artPixel, fit };
     this.flyTo(wx, wy, z, duration, { level: true });
+    return this.clampZoom(z);
   }
 
   /** The place closed: back within the town if the camera is above it. */
   settleBack(duration = 0.45) {
+    this.place = null;
     if (this.above === 0) return;
     const { x, y, z } = this.destination;
     if (y < 0) {
