@@ -25,7 +25,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 
 - `scripts/check-delivery.ts`, `scripts/gate-commands.test.ts` (static file-budget command, retained command groups and failure propagation)
 
-- `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard; scoped selections that run no tests keep the committed table)
+- `scripts/test-file-budgets.ts`, `scripts/test-file-budgets.test.ts`, `scripts/check-test-budgets.ts`, `scripts/test-file-budgets.json`, `scripts/test-file-timings.json` (per-file CI observations, lane ceilings, owner approval ratchet and current-run JUnit enforcement using the newest available attempt per shard)
 - `scripts/ci-wall-time-report.ts`, `scripts/ci-wall-time-report.test.ts`, `.github/workflows/ci-wall-time.yml` (daily advisory wall-time/job percentiles and one managed tracking issue)
 - `scripts/check-clock-ports.ts`, `scripts/check-clock-ports.test.ts`, `scripts/clock-ports-allowlist.json` (existing production timer guard and shrinking exact counts)
 - `scripts/web-asset-headroom.ts`, `scripts/web-asset-headroom.test.ts`, `scripts/check-web-assets.mjs`, `scripts/check-web-assets.test.js` (reviewable same-PR budget edits and growth summaries)
