@@ -28,6 +28,8 @@ import { connectCapture } from "../testing/connectCapture";
  * and frames shown with undrawn tiles while panning and zooming, and Town
  * draws while typing in the composer. The close-up case zooms across the
  * switch to close-up agents with a full room in view (townRendererCloseup.ts).
+ * The in-place case opens the synthetic test place (TownInPlaceFixture.tsx)
+ * over the dimmed scale town and grows its second level (#1589).
  */
 
 const chrome =
@@ -88,10 +90,16 @@ const CLOSEUP_FRAME_LIMIT = 256;
  * from one or two close-up frames (typing, a blink).
  */
 const CLOSEUP_FULL_ROOM = 6;
+/**
+ * Dim rectangles around an open place: the town less three holes (the
+ * building, its second level and the area it keeps undimmed), plus the
+ * dim above the town (townInPlace.ts townDimRects).
+ */
+const DIM_RECTANGLES = 16;
 
 test
   .skipIf(!chrome)
-  .each(["home-pan", "zoom", "desk-pan", "composer", "closeup"])(
+  .each(["home-pan", "zoom", "desk-pan", "composer", "closeup", "in-place"])(
   "Town frame budget (%s): display-rate pans, bounded zoom restyles, close-ups and composer quiet",
   async (phase) => {
     const phases = casePhases(`TownFrameBudget ${phase}`);
@@ -141,7 +149,12 @@ test
           "--no-first-run",
           "--no-default-browser-check",
           `--user-data-dir=${profile}`,
-          server.url.href + (phase === "composer" ? "?clock=manual" : ""),
+          server.url.href +
+            (phase === "composer"
+              ? "?clock=manual"
+              : phase === "in-place"
+                ? "?townInPlaceFixture"
+                : ""),
         ],
         { stdout: "ignore", stderr: Bun.file(log) },
         { exclusive: true },
@@ -366,6 +379,25 @@ test
         while (!closeups.at(-1)!.closeup && closeups.length < 16);
         closeups.push(await zoomKey("+"));
       }
+      /** Opens the test place or goes up, traced until it rests. */
+      const place = async (action: "open" | "up") => {
+        const run = await trace(async () => {
+          const before = await draws();
+          const state = await evaluate(
+            `window.townScale.inPlace(${JSON.stringify(action)})`,
+            MEASURE_DEADLINE_MS,
+          );
+          return { ...state, draws: (await draws()) - before };
+        });
+        return {
+          ...run.result,
+          restyled: restyled(run.events),
+          ...shownFrames(run.events),
+          forced: forced(run.events),
+        };
+      };
+      const places =
+        phase === "in-place" ? [await place("open"), await place("up")] : [];
       let idleDraws = 0,
         typingDraws = 0,
         resumedDraws = 0,
@@ -414,6 +446,7 @@ test
           pans,
           zooms,
           closeups,
+          places,
           idleDraws,
           typingDraws,
           resumedDraws,
@@ -489,6 +522,26 @@ test
               CLOSEUP_FULL_ROOM,
             );
           else expect(zoom.closeupFrames).toBe(0);
+        }
+      }
+      if (phase === "in-place") {
+        expect(places.map((open) => open.level)).toEqual([1, 2]);
+        for (const open of places) {
+          // The camera flies and the place fades or grows, frame by frame.
+          expect(open.draws).toBeGreaterThan(5);
+          // Its motion restyles the place, not the dimmed town under it.
+          expect(open.restyled).toBeLessThan(RESTYLED_PER_ZOOM_FRAME_CEILING);
+          expect(open.shown).toBeGreaterThan(0);
+          expect(open.undrawn).toBeLessThanOrEqual(
+            Math.ceil(open.shown * UNDRAWN_SHARE),
+          );
+          expect(open.forced).toBe(0);
+          // The inside layers are cached: painted once, not per frame, as
+          // the camera settles and the second level grows.
+          expect(open.paints).toEqual({ hall: 1, floors: 1 });
+          // A handful of rectangles dim the town around the place.
+          expect(open.dims).toBeGreaterThan(0);
+          expect(open.dims).toBeLessThanOrEqual(DIM_RECTANGLES);
         }
       }
       if (phase === "composer") {

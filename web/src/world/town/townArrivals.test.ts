@@ -281,3 +281,52 @@ test("an arrival walks at walking pace and hurries along a long way", () => {
     walking: false,
   });
 });
+
+test("an agent started inside an open place walks out of its door to its desk", () => {
+  const arrivals = new TownArrivals(new Set());
+  const door = { x: 200, y: 96 };
+  const fromDoor = { ...start("t1", 0, "elsewhere"), door };
+  const walks: unknown[] = [];
+  arrivals.update(
+    [fromDoor],
+    townAgentsByTerminal(modelOf("t1")),
+    (...args) => {
+      walks.push(args);
+      return 1500;
+    },
+    0,
+    false,
+  );
+  expect(walks).toEqual([["agent-t1", "door", door]]);
+  expect(arrivals.arrivals[0]).toMatchObject({ from: "door", door, end: 1500 });
+  // Under reduced motion it does not walk: the desk gets a still welcome.
+  const still = new TownArrivals(new Set());
+  plan(still, [{ ...fromDoor, id: ++ids }], modelOf("t1"), 0, true);
+  expect(still.arrivals[0]).toMatchObject({
+    from: "door",
+    end: 0,
+    still: true,
+  });
+  // The way runs from the door to the nearest pavement, then along the grid.
+  for (const shape of [TOWN_SHAPES.phone, TOWN_SHAPES.wide]) {
+    const { layout } = layoutTown(town({ a: 2, b: 1 }), shape);
+    const route = townBusRoute(layout);
+    for (const building of layout.buildings) {
+      const agent = { hostKey: building.hostKey, roomKey: "r" };
+      const away = { x: building.entryX * T + 8, y: layout.height * T - 8 };
+      const path = townArrivalPath(layout, route, agent, "door", away)!;
+      expect(path[0]).toEqual(away);
+      expect(path[path.length - 1]).toEqual({
+        x: building.entryX * T + 8,
+        y: (building.y + 1) * T + 13,
+      });
+      for (let index = 1; index < path.length; index += 1) {
+        const a = path[index - 1]!;
+        const b = path[index]!;
+        expect(a.x === b.x || a.y === b.y).toBe(true);
+      }
+      // Without a door there is no way out of one.
+      expect(townArrivalPath(layout, route, agent, "door")).toBeNull();
+    }
+  }
+});
