@@ -30,6 +30,10 @@ import { handleWorldCreate } from "../rpc/world-create";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import { worldAct } from "../../../shared/worldActions";
+import { memoryApartmentsPort } from "../storage/apartments";
+import { WorldApartments } from "./apartments";
+import { bindResumedAgent } from "./agent-resume";
+import type { ApartmentResident } from "../../../shared/apartments";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -3974,6 +3978,117 @@ test("same agent: World offers the earlier agent once; one command confirms it e
       JSON.parse(await world.cli(["undo", change.id, "--json"])),
     ).toMatchObject({ ok: false, error: expect.stringContaining("final") });
   // Nothing went to a runtime.
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
+test("resume agents: after a runtime restart World's resume brings back the same agent; Apartments, every view and the CLI agree", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const session = "019a0000-0000-7000-8000-0000000000d2";
+  // Before the restart the agent ran this conversation on the laptop.
+  const listing = (terminals: string[]) => ({
+    connection_id: "tui",
+    generation: 1,
+    terminals,
+    occupants: terminals.map((terminal_id) => ({
+      terminal_id,
+      harness: "claude",
+      folder: "/work/synthetic",
+      conversation: `claude/${session}`,
+      source: "herdr:claude",
+    })),
+  });
+  const [agent] = await store.port.observe("herdr", listing(["tui-before"]));
+  // The runtime restarts: its terminal is gone, the agent is away.
+  await store.port.observe("herdr", listing([]));
+  await store.settled();
+  // A runtime restart is no ending Apartments sees: the away agent moves in
+  // from World's record of it, naming itself.
+  const apartments = new WorldApartments({
+    port: memoryApartmentsPort([], () => 1_000),
+    now: () => 1_000,
+    host: () => ({ label: "Laptop", runtime: "herdr" }),
+    publish: () => {},
+    agents: () => store.port.list(),
+  });
+  apartments.agentsChanged();
+  await apartments.settled();
+  expect(apartments.list().residents).toMatchObject([
+    {
+      harness: "claude",
+      session_id: session,
+      connection_id: "tui",
+      away_agent_id: agent!.id,
+    },
+  ]);
+  const resident: ApartmentResident = apartments.list().residents[0]!;
+
+  // Resume agents: World launched the resume and its reply named the
+  // terminal; World's result binds the same agent there (world.launch).
+  const world = service(
+    { ...twoMachines, processes: { tui: session } },
+    store.port,
+  );
+  expect(
+    await bindResumedAgent(store.port, resident, {
+      adapter: "herdr",
+      connection_id: "tui",
+      terminal_id: "tui-w1",
+      launched_at: 1_000,
+    }),
+  ).toBe(agent!.id);
+  apartments.agentsChanged();
+  expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
+
+  // The next listing shows its harness there: the same agent, live, with
+  // its conversation and no "Same agent?" offer, in every view.
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  type Reply = {
+    agents?: {
+      agent_id: string;
+      state: string;
+      seat: { connection_id: string; terminal_id: string } | null;
+      conversation: { item: string | null };
+      offer?: unknown;
+    }[];
+  };
+  const reply = (await world.reply()) as Reply;
+  const laptop = reply.agents!.find(
+    (each) => each.seat?.connection_id === "tui",
+  )!;
+  expect(laptop).toMatchObject({
+    agent_id: agent!.id,
+    state: "live",
+    seat: { terminal_id: "tui-w1" },
+    conversation: { item: `claude/${session}` },
+  });
+  expect(laptop.offer).toBeUndefined();
+  expect(
+    store.port.list().filter((each) => each.ended_at === null),
+  ).toHaveLength(reply.agents!.length);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  expect(
+    replica
+      .get()
+      .connections.find((each) => each.connectionId === "tui")!
+      .snapshot!.panes.find((pane) => pane.agent)!.agent_id,
+  ).toBe(agent!.id);
+  type Listed = {
+    connections: {
+      connection_id: string;
+      workspaces: { tabs: { panes: { agent_id?: string }[] }[] }[];
+    }[];
+  };
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as Listed;
+  expect(
+    listed.connections.find((each) => each.connection_id === "tui")!
+      .workspaces[0]!.tabs[0]!.panes[0]!.agent_id,
+  ).toBe(agent!.id);
+  // Resume launches through World; nothing else went to a runtime.
   expect(world.writes).toEqual([]);
   store.close();
 });

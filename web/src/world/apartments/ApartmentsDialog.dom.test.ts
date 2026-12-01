@@ -73,7 +73,8 @@ if (process.env.APARTMENTS_DOM !== "1") {
     resetUsageStores();
   }
   setApartmentsClient(fixtureApartmentsClient(Date.now()));
-  const { ApartmentsDialog, resumeRooms } = await import("./ApartmentsDialog");
+  const { ApartmentsDialog } = await import("./ApartmentsDialog");
+  const { awayAgentResumes, resumeRooms } = await import("./ResumeAgents");
   const { fixtureHost, fixtureWorld } = await import("../board/boardFixture");
 
   const world = fixtureWorld([
@@ -461,5 +462,61 @@ if (process.env.APARTMENTS_DOM !== "1") {
     ).toEqual(["alpha"]);
     expect(resumeRooms(world, { connection_id: "other" })).toEqual([]);
     expect(resumeRooms(stale, { connection_id: "local" })).toEqual([]);
+  });
+
+  test("Resume agents offers each away World agent once, newest run, in its room or the host's first", () => {
+    const [ada, grace, third] = fixtureResidents(Date.now()).filter(
+      (resident) => resident.session_id,
+    );
+    const here = { connection_id: "local", connection_label: "Fixture host" };
+    const residents = [
+      // Its newest run sat in a room still there.
+      { ...ada!, ...here, room: "alpha", away_agent_id: "a-1" },
+      { ...grace!, ...here, moved_out_at: 1, away_agent_id: "a-1" },
+      // Its room is gone: the host's first room.
+      { ...grace!, ...here, id: "r-other", room: "gone", away_agent_id: "a-2" },
+      // Not an away World agent, or on a host not connected here.
+      { ...third!, ...here },
+      { ...third!, id: "r-far", away_agent_id: "a-3" },
+    ];
+    expect(
+      awayAgentResumes(world, residents).map(({ resident, room }) => [
+        resident.id,
+        room.label,
+      ]),
+    ).toEqual([
+      [ada!.id, "alpha"],
+      ["r-other", "alpha"],
+    ]);
+  });
+
+  test("an away agent's resident shows Resume agents; a failed resume says why and stays", async () => {
+    const now = Date.now();
+    const away = {
+      ...fixtureResidents(now)[0]!,
+      id: "r-away",
+      name: "grace",
+      connection_id: "local",
+      room: null,
+      move_out: "found" as const,
+      away_agent_id: "a-away",
+    };
+    setApartmentsClient(fixtureApartmentsClient(now, [away]));
+    const view = await mount();
+    const panel = () =>
+      document.body.querySelector<HTMLElement>('[aria-label="Away agents"]');
+    expect(panel()?.textContent).toContain("1 agent is away");
+    // The service is not reached here: the launch fails and says so.
+    await act(async () => view.button("Resume agents").click());
+    expect(panel()?.querySelector('[role="alert"]')?.textContent).toContain(
+      "grace: no service in this test",
+    );
+    expect(view.closed()).toBe(0);
+    await act(async () => view.button("grace").click());
+    expect(view.dialog().textContent).toContain(
+      "Away: its terminal is gone; Resume agents brings it back",
+    );
+    await view.unmount();
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
   });
 }

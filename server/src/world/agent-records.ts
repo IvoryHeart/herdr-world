@@ -34,6 +34,7 @@ function agentObservation(
   generation: number,
   panes: readonly Row[],
   tabs?: readonly Row[],
+  readAt?: number,
 ): AgentObservation | null {
   const terminals: string[] = [];
   const occupants: AgentOccupant[] = [];
@@ -56,7 +57,13 @@ function agentObservation(
       runtime_name: runtimeName(pane),
     });
   }
-  return { connection_id: connectionId, generation, terminals, occupants };
+  return {
+    connection_id: connectionId,
+    generation,
+    terminals,
+    occupants,
+    ...(readAt === undefined ? {} : { read_at: readAt }),
+  };
 }
 
 /**
@@ -179,18 +186,23 @@ export function createAgentRecords(deps: {
   };
 
   return {
-    /** A complete pane listing admitted for a connection (both runtimes). */
+    /**
+     * A complete pane listing admitted for a connection (both runtimes),
+     * read from `readAt` (World's clock).
+     */
     observeComplete(
       connectionId: string,
       generation: number,
       panes: readonly Row[],
       tabs?: readonly Row[],
+      readAt?: number,
     ) {
       const observation = agentObservation(
         connectionId,
         generation,
         panes,
         tabs,
+        readAt,
       );
       if (!observation || agentObservationAmbiguous(observation)) {
         // World cannot tell: every agent seated here is unresolved. What it

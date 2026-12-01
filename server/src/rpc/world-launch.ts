@@ -3,6 +3,7 @@ import type { BridgeRpcContext } from "./context";
 import { handleCoreRpc } from "./core";
 import { handleLauncherRpc } from "./launcher";
 import { createdIds } from "./world-create";
+import { bindResumedAgent } from "../world/agent-resume";
 import type { WorldCreated } from "../../../shared/worldCreated";
 
 /**
@@ -43,6 +44,59 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
   const { services } = rpc;
   const connectionId =
     typeof p.connection_id === "string" ? p.connection_id : "";
+  // A resume's launch time: a newcomer World admits after it is this launch.
+  const launchedAt =
+    typeof p.resume_resident === "string" ? services.clock.now() : 0;
+  const core =
+    !services.connectionManager.has(connectionId) &&
+    !!services.coreControl?.manager.has(connectionId);
+  // A resume of a resident an away World agent ran brings that agent back
+  // in the terminal this launch started (task 9.2). A failure leaves the
+  // new agent with a "Same agent?" offer instead; the launch still stands.
+  const resumed = (terminalId: string) => {
+    const resident =
+      typeof p.resume_resident === "string"
+        ? services.apartments?.apartments.get(p.resume_resident)
+        : undefined;
+    if (!resident) return;
+    void bindResumedAgent(services.agents?.(), resident, {
+      adapter: core ? "herdr-core" : "herdr",
+      connection_id: connectionId,
+      terminal_id: terminalId,
+      launched_at: launchedAt,
+    })
+      .then((agent) => {
+        if (!agent) return;
+        services.publishWorld?.();
+        services.apartments?.apartments.agentsChanged();
+      })
+      .catch((error) =>
+        services.logger.warn("resumed agent not bound", {
+          error: (error as Error).message,
+        }),
+      );
+  };
+  const generationIsCurrent = () => {
+    if (core) {
+      const lease =
+        services.coreControl?.manager.readyRuntimeLease(connectionId);
+      return (
+        !!lease &&
+        lease.generation === p.connection_generation &&
+        lease.isCurrent()
+      );
+    }
+    try {
+      resolveReadyConnection(
+        services.connectionManager,
+        connectionId,
+        p.connection_generation,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const record = (result: unknown, failure?: unknown) =>
     services.worldCli
       .recordRuntimeChange({
@@ -67,6 +121,11 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
     void record(message.result);
     const ids = createdIds(message.result);
     if (!ids.terminal_id) return rpc.sendReply(message, context);
+    // Only a started launch on a still-current generation is World's resume
+    // result; a refusal (a missing executable) or a stale reply that still
+    // names a terminal leaves the away agent away and resumable.
+    if (STARTED.has((message.result as Outcome | undefined)?.status as string))
+      if (generationIsCurrent()) resumed(ids.terminal_id);
     const created: WorldCreated = {
       connection_id: connectionId,
       connection_generation: Number(p.connection_generation),
@@ -84,10 +143,7 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
     void record(undefined, error);
     rpc.sendError(context, error);
   };
-  if (
-    !services.connectionManager.has(connectionId) &&
-    services.coreControl?.manager.has(connectionId)
-  )
+  if (core)
     return handleCoreRpc({
       ...rpc,
       method: "world.core.launch",

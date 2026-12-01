@@ -18,6 +18,7 @@ import {
   type AgentName,
   type AgentObservation,
   type AgentRecord,
+  type AgentResume,
 } from "../world/agent-resolver";
 import type {
   BindingEvent,
@@ -71,6 +72,19 @@ function agentName(body: unknown): AgentName {
   )
     throw new Error("expected an agent name");
   return { name: value.name as string, mirror: value.mirror as string | null };
+}
+function agentResume(body: unknown): AgentResume | null {
+  if (body === null) return null;
+  const value = body as Record<string, unknown>;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof value.terminal_id !== "string" ||
+    !value.terminal_id ||
+    !Number.isSafeInteger(value.since)
+  )
+    throw new Error("expected an agent resume");
+  return { terminal_id: value.terminal_id, since: value.since as number };
 }
 const observed = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
@@ -130,6 +144,20 @@ export const agentFields = {
     lifetime: "native",
     syncScope: ["world"],
   }),
+  /**
+   * A resume World performed (task 9.2): the terminal its launch result
+   * named and when, until a listing witnesses its harness there (null).
+   */
+  resume: declareData({
+    feature: "agents",
+    name: "resume",
+    kind: "fact",
+    owner: "world",
+    validate: agentResume,
+    limit: null,
+    lifetime: "native",
+    syncScope: ["world"],
+  }),
 } as const;
 type AgentField = keyof typeof agentFields;
 
@@ -143,6 +171,18 @@ export type AgentStoreOperation =
    * newcomer `agent`'s seat and the newcomer ends (task 9.1).
    */
   | { type: "same"; agent: string; earlier: string }
+  /**
+   * World's resume result (task 9.2): the away agent takes the terminal
+   * World's launch started for its conversation at or after `launched_at`.
+   */
+  | {
+      type: "resume";
+      agent: string;
+      adapter: string;
+      connection_id: string;
+      terminal_id: string;
+      launched_at: number;
+    }
   /** A rename command's name for a live agent (the command executor). */
   | { type: "rename"; agent: string; name: AgentName }
   /** A colour, look or status command's value for a live agent (8.2). */
@@ -195,19 +235,45 @@ function readAgent(db: Database, id: string): AgentRecord | null {
     )
     .get(id) as Pick<AgentRecord, "id" | "created_at" | "ended_at"> | null;
   if (!row) return null;
+  const rows = factRows(db, id);
   const facts = new Map(
-    factRows(db, id)
+    rows
       .filter((fact) => fact.item === "")
       .map((fact) => [fact.field, JSON.parse(fact.value) as unknown]),
   );
+  const conversation =
+    (facts.get("conversation.current") as string | null | undefined) ?? null;
+  const seat = row.ended_at === null ? seatOf(db, id) : null;
+  // An away agent: where its conversation ran (task 7.5).
+  const entry =
+    row.ended_at === null && !seat && conversation
+      ? rows.find(
+          (fact) => fact.field === "conversation" && fact.item === conversation,
+        )
+      : undefined;
+  const away = entry
+    ? (JSON.parse(entry.value) as Record<string, unknown>)
+    : null;
   return {
     ...row,
     harness: String(facts.get("harness") ?? ""),
     folder: (facts.get("folder") as string | null | undefined) ?? null,
-    conversation:
-      (facts.get("conversation.current") as string | null | undefined) ?? null,
-    seat: row.ended_at === null ? seatOf(db, id) : null,
+    conversation,
+    seat,
+    ...(away
+      ? {
+          away_from: {
+            connection_id: String(away.connection_id),
+            first_seen: Number(away.first_seen),
+            last_seen:
+              typeof away.last_seen === "number" ? away.last_seen : null,
+          },
+        }
+      : {}),
     name: (facts.get("name") as AgentName | undefined) ?? null,
+    ...(facts.get("resume")
+      ? { resume: facts.get("resume") as AgentResume }
+      : {}),
     ...appearanceOf(facts),
   };
 }
@@ -432,67 +498,143 @@ function sameAgent(
   resolveSeat(db, stores, newcomer, { type: "user-detach" }, null, at);
   closeConversation(db, agent, at);
   db.query("UPDATE entities SET ended_at=? WHERE id=?").run(at, newcomer);
+  seatAgain(db, stores, earlier, seat, at);
+  reopenConversation(db, earlier, agent.conversation!, at);
+  return [newcomer, earlier];
+}
+
+/**
+ * A new seat binding for an agent that has none, in `seat`'s terminal. A
+ * user's choice or World's own result is not a runtime observation: the
+ * next listing attaches it.
+ */
+function seatAgain(
+  db: Database,
+  stores: Stores,
+  agent: string,
+  seat: Pick<SourceBinding, "adapter" | "instance" | "native_id" | "evidence">,
+  at: number,
+) {
   const slots = (
     db
       .query(
         "SELECT count(*) AS n FROM world_bindings WHERE record_id=? AND json_extract(body,'$.policy')='seat'",
       )
-      .get(earlier) as { n: number }
+      .get(agent) as { n: number }
   ).n;
+  const target = {
+    adapter: seat.adapter,
+    instance: seat.instance,
+    kind: "terminal" as const,
+    native_id: seat.native_id,
+    evidence: structuredClone(seat.evidence),
+  };
   const created = stores.bindings.execute(
     {
       type: "create",
       input: {
-        record_id: earlier,
+        record_id: agent,
         slot: `seat/${slots + 1}`,
         policy: "seat",
-        adapter: seat.adapter,
-        instance: seat.instance,
-        kind: "terminal",
-        native_id: seat.native_id,
-        evidence: structuredClone(seat.evidence),
+        ...structuredClone(target),
       },
     },
     at,
   ) as SourceBinding;
-  // The user's choice is not a runtime observation: the next listing
-  // attaches the seat.
   stores.bindings.execute(
     {
       type: "resolve",
       id: created.id,
-      event: {
-        type: "user-keep",
-        target: {
-          adapter: seat.adapter,
-          instance: seat.instance,
-          kind: "terminal",
-          native_id: seat.native_id,
-          evidence: structuredClone(seat.evidence),
-        },
-      },
+      event: { type: "user-keep", target },
       current: null,
       expectedRevision: created.revision,
     },
     at,
   );
-  const item = agent.conversation!;
+}
+
+/** `item` is the agent's current conversation again, open. */
+function reopenConversation(
+  db: Database,
+  agent: string,
+  item: string,
+  at: number,
+) {
   const entry = db
     .query(
       "SELECT value FROM facts WHERE entity_id=? AND field='conversation' AND item=?",
     )
-    .get(earlier, item) as { value: string } | null;
+    .get(agent, item) as { value: string } | null;
   if (entry)
     setAgentFact(
       db,
-      earlier,
+      agent,
       "conversation",
       item,
       { ...JSON.parse(entry.value), last_seen: null },
       at,
     );
-  setAgentFact(db, earlier, "conversation.current", "", item, at);
-  return [newcomer, earlier];
+  setAgentFact(db, agent, "conversation.current", "", item, at);
+}
+
+/**
+ * World's resume result (task 9.2, design §2): an away agent with a known
+ * conversation takes the terminal World's launch started for it. A
+ * newcomer World admitted in that terminal before this commit (a listing
+ * read between the launch and its result) is the same process: it ends,
+ * as a confirmed "Same agent" newcomer does. Any other holder refuses.
+ */
+function resumeAgent(
+  db: Database,
+  stores: Stores,
+  operation: Extract<AgentStoreOperation, { type: "resume" }>,
+  at: number,
+) {
+  const record = readAgent(db, operation.agent);
+  if (
+    !record ||
+    record.ended_at !== null ||
+    record.seat ||
+    !record.conversation
+  )
+    throw new Error("That agent is no longer away with a conversation.");
+  const holders = readAgents(db).filter(
+    (each) =>
+      each.seat?.connection_id === operation.connection_id &&
+      each.seat.terminal_id === operation.terminal_id,
+  );
+  for (const holder of holders) {
+    if (
+      holder.created_at < operation.launched_at ||
+      holder.harness !== record.harness
+    )
+      throw new Error("Another agent already sits in that terminal.");
+    resolveSeat(db, stores, holder.id, { type: "user-detach" }, null, at);
+    closeConversation(db, holder, at);
+    db.query("UPDATE entities SET ended_at=? WHERE id=?").run(at, holder.id);
+  }
+  seatAgain(
+    db,
+    stores,
+    record.id,
+    {
+      adapter: operation.adapter,
+      instance: operation.connection_id,
+      native_id: operation.terminal_id,
+      evidence: { terminals: [operation.terminal_id] },
+    },
+    at,
+  );
+  reopenConversation(db, record.id, record.conversation, at);
+  setAgentFact(
+    db,
+    record.id,
+    "resume",
+    "",
+    { terminal_id: operation.terminal_id, since: at },
+    at,
+  );
+  return [record.id, ...holders.map((each) => each.id)];
 }
 
 /** Final: the record stays, its seat binding ends, it never returns. */
@@ -600,7 +742,9 @@ function observe(
     const record = readAgent(db, change.agent);
     if (!record) continue;
     touched.push(record.id);
-    if (change.type === "folder")
+    if (change.type === "resumed")
+      setAgentFact(db, record.id, "resume", "", null, at);
+    else if (change.type === "folder")
       setAgentLabel(db, record.id, "folder", change.folder, at);
     else if (change.type === "conversation")
       appendConversation(
@@ -623,6 +767,7 @@ function observe(
       if (seat?.binding.state !== "ended")
         throw new Error("an agent's seat did not end with its terminal");
       closeConversation(db, record, at);
+      if (record.resume) setAgentFact(db, record.id, "resume", "", null, at);
       if (change.type === "end")
         db.query("UPDATE entities SET ended_at=? WHERE id=?").run(
           at,
@@ -684,7 +829,9 @@ export function writeAgents(
           [operation.agent])
         : operation.type === "same"
           ? sameAgent(db, stores, operation.agent, operation.earlier, at)
-          : (endAgent(db, stores, operation.agent, at), [operation.agent]);
+          : operation.type === "resume"
+            ? resumeAgent(db, stores, operation, at)
+            : (endAgent(db, stores, operation.agent, at), [operation.agent]);
   return {
     changed: [...new Set(touched)].flatMap((id) => readAgent(db, id) ?? []),
   };
@@ -701,6 +848,10 @@ export type AgentsPort = {
   end(agent: string): Promise<AgentRecord[]>;
   /** The user's "Same agent as …?" (task 9.1). */
   same(agent: string, earlier: string): Promise<AgentRecord[]>;
+  /** World's resume result (task 9.2). */
+  resume(
+    operation: Omit<Extract<AgentStoreOperation, { type: "resume" }>, "type">,
+  ): Promise<AgentRecord[]>;
   /** A rename command's name (the command executor only). */
   rename(agent: string, name: AgentName): Promise<AgentRecord[]>;
   /** A colour, look or status command's value (the command executor only). */
@@ -746,6 +897,7 @@ export function createAgentsPort(
       write({ type: "observe", adapter, observation }),
     end: (agent) => write({ type: "end", agent }),
     same: (agent, earlier) => write({ type: "same", agent, earlier }),
+    resume: (operation) => write({ type: "resume", ...operation }),
     rename: (agent, name) => write({ type: "rename", agent, name }),
     appearance: (agent, field, value) =>
       write({ type: "appearance", agent, field, value }),

@@ -87,6 +87,9 @@ function residentOf(value: unknown): ApartmentResident | null {
     appearance: parseApartmentAppearance(value.appearance),
     shown_look: parseResidentShownLook(value.shown_look),
     usage_agent_ids: apartmentUsageAgentIds(value.usage_agent_ids),
+    ...(text(value.away_agent_id)
+      ? { away_agent_id: text(value.away_agent_id)! }
+      : {}),
   };
 }
 

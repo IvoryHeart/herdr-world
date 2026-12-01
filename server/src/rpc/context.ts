@@ -113,6 +113,8 @@ export type RpcServices = {
   worldSnapshots: ObservedSnapshots | null;
   /** Publish World's own values (settings, commands) under a new revision. */
   publishWorld?(): void;
+  /** World's agent records; absent without World storage. */
+  agents?(): import("../storage/agent-store").AgentsPort | undefined;
   /** World commands (world.command); absent in narrow test services. */
   worldCommands?: import("../world/commands").WorldCommands;
   /** World's own settings changed by command (world.command, setting). */

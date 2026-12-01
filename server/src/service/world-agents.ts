@@ -61,6 +61,8 @@ export function composeAgentRecords(deps: {
   };
   log(message: string): void;
   clock: Pick<Clock, "now">;
+  /** Agent records changed (Apartments names away agents). */
+  agentsChanged?(): void;
 }) {
   const adapter = (id: string) =>
     deps.connectionManager.has(id) ? "herdr" : "herdr-core";
@@ -83,6 +85,7 @@ export function composeAgentRecords(deps: {
     publish: () => {
       deps.publication().publishWorld();
       void copies.agentsChanged();
+      deps.agentsChanged?.();
     },
     log: deps.log,
     renamed: (change) => deps.publication().runtimeRenamed(change),
@@ -97,12 +100,13 @@ export function composeAgentRecords(deps: {
   type Args = Parameters<typeof records.observeComplete>;
   /** Each TUI connection's newest listing, re-observed when a read lands. */
   const listings = new Map<string, Args>();
-  const observe = (...[id, generation, panes, tabs]: Args) =>
+  const observe = (...[id, generation, panes, tabs, readAt]: Args) =>
     records.observeComplete(
       id,
       generation,
       withProcessSessions(panes, processes.claims(id, generation, panes)),
       tabs,
+      readAt,
     );
   const processes = createProcessConversations({
     now: () => deps.clock.now(),

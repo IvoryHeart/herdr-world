@@ -7,7 +7,11 @@ import { openWorldWriter } from "./world-writer";
 import { worldMigrations } from "./world-schema";
 import type { AgentStoreOperation, AgentWriteResult } from "./agent-store";
 import { agentFields, setAgentFact } from "./agent-store";
-import type { AgentObservation, AgentOccupant } from "../world/agent-resolver";
+import {
+  AGENT_RESUME_START_MS,
+  type AgentObservation,
+  type AgentOccupant,
+} from "../world/agent-resolver";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -159,7 +163,12 @@ test("a closed terminal leaves an agent away, or ends it with nothing to resume;
   const away = changed.find((agent) => agent.id === byTerminal.get("t1"))!;
   const ended = changed.find((agent) => agent.id === byTerminal.get("t2"))!;
   expect(away).toMatchObject({ ended_at: null, seat: null });
+  // Where its conversation ran, for Apartments and Resume agents (7.5).
+  expect(away.away_from).toMatchObject({ last_seen: 3000 });
+  expect(away.away_from!.connection_id).toBe(created[0]!.seat!.connection_id);
   expect(ended).toMatchObject({ ended_at: 3000, seat: null });
+  expect(ended.away_from).toBeUndefined();
+  expect(created.every((agent) => agent.away_from === undefined)).toBe(true);
   expect(writer.read().agents!.map((agent) => agent.id)).toEqual([away.id]);
   // An ended agent never returns: the same terminal gets a new agent.
   const [next] = observe(writer, ["t2"], [occupant("t2")], 4000);
@@ -260,6 +269,135 @@ test("Same agent: the away agent takes the newcomer's seat, the newcomer ends; o
   ).toEqual([{ last_seen: null }]);
 });
 
+/** One listing read from `readAt` (World's clock), committed at `at`. */
+const observeRead = (
+  writer: Writer,
+  terminals: string[],
+  occupants: AgentOccupant[],
+  at: number,
+  readAt: number,
+) =>
+  write(
+    writer,
+    {
+      type: "observe",
+      adapter: "herdr",
+      observation: {
+        connection_id: "studio",
+        generation: 2,
+        terminals,
+        occupants,
+        read_at: readAt,
+      } satisfies AgentObservation,
+    },
+    at,
+  );
+const resume = (agent: string, terminal_id: string, launched_at: number) =>
+  ({
+    type: "resume",
+    agent,
+    adapter: "herdr",
+    connection_id: "studio",
+    terminal_id,
+    launched_at,
+  }) satisfies AgentStoreOperation;
+
+test("World's resume: the away agent takes the terminal its launch named and waits for its harness there", () => {
+  const { database, open } = fresh();
+  const writer = open();
+  const [agent] = observe(writer, ["t1"], [occupant("t1", "claude/c1")]);
+  // The runtime restarts: no terminal runs it now.
+  observe(writer, [], [], 3000, 2);
+  const [resumed] = write(writer, resume(agent!.id, "t5", 3500), 4000);
+  expect(resumed).toMatchObject({
+    id: agent!.id,
+    conversation: "claude/c1",
+    seat: { connection_id: "studio", terminal_id: "t5" },
+    resume: { terminal_id: "t5", since: 4000 },
+  });
+  // A listing read before the result cannot show it: it waits.
+  expect(observeRead(writer, [], [], 4100, 3900)).toEqual([]);
+  // Listed, its harness not started yet: it waits.
+  expect(observeRead(writer, ["t5"], [], 4300, 4200)).toEqual([]);
+  // Its harness runs there: witnessed, the same agent, nothing new.
+  const [witnessed] = observeRead(
+    writer,
+    ["t5"],
+    [occupant("t5", "claude/c1")],
+    4500,
+    4400,
+  );
+  expect(witnessed!.id).toBe(agent!.id);
+  expect(witnessed!.resume).toBeUndefined();
+  expect(writer.read().agents!.map((each) => each.id)).toEqual([agent!.id]);
+  // Its conversation is open again.
+  writer.close();
+  expect(
+    query<{ last_seen: number | null }>(
+      database,
+      `SELECT json_extract(value,'$.last_seen') AS last_seen FROM facts WHERE entity_id='${agent!.id}' AND field='conversation'`,
+    ),
+  ).toEqual([{ last_seen: null }]);
+});
+
+test("World's resume ends a newcomer its launch made before the result, and refuses anything else", () => {
+  const { open } = fresh();
+  const writer = open();
+  const [agent] = observe(writer, ["t1"], [occupant("t1", "claude/c1")]);
+  const [other] = observe(
+    writer,
+    ["t1", "t2"],
+    [occupant("t1", "claude/c1"), occupant("t2", "claude/c2")],
+  );
+  observe(writer, ["t2"], [occupant("t2", "claude/c2")], 3000);
+  const refuse = (operation: AgentStoreOperation, reason: string) => {
+    const [result] = writer.batch(
+      [{ ticket: 0, request: { type: "agents", operation } }],
+      3200,
+    );
+    expect(String(result!.error)).toContain(reason);
+  };
+  // A seated agent is not away; an agent already in that terminal stays.
+  refuse(resume(other!.id, "t9", 3100), "no longer away");
+  refuse(resume(agent!.id, "t2", 3100), "Another agent already sits");
+  // A listing between the launch (3500) and its result admitted the new
+  // terminal's harness as a newcomer: the result names the same process.
+  const [newcomer] = observe(
+    writer,
+    ["t2", "t5"],
+    [occupant("t2", "claude/c2"), occupant("t5", "claude/c1")],
+    3600,
+  );
+  const changed = write(writer, resume(agent!.id, "t5", 3500), 4000);
+  expect(changed.find((each) => each.id === newcomer!.id)).toMatchObject({
+    ended_at: 4000,
+    seat: null,
+  });
+  expect(
+    writer.read().agents!.find((each) => each.id === agent!.id),
+  ).toMatchObject({ seat: { terminal_id: "t5" } });
+  writer.close();
+});
+
+test("a resumed seat whose harness never starts leaves the agent away again", () => {
+  const { open } = fresh();
+  const writer = open();
+  const [agent] = observe(writer, ["t1"], [occupant("t1", "claude/c1")]);
+  observe(writer, [], [], 3000, 2);
+  write(writer, resume(agent!.id, "t5", 3500), 4000);
+  expect(observeRead(writer, ["t5"], [], 5000, 4900)).toEqual([]);
+  const [away] = observeRead(
+    writer,
+    ["t5"],
+    [],
+    4000 + AGENT_RESUME_START_MS + 100,
+    4000 + AGENT_RESUME_START_MS,
+  );
+  expect(away).toMatchObject({ id: agent!.id, ended_at: null, seat: null });
+  expect(away!.resume).toBeUndefined();
+  writer.close();
+});
+
 test("facts refuse undeclared fields and values over the limit", () => {
   const { database, open } = fresh();
   const writer = open();
@@ -283,6 +421,8 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "observed",
     // The agent's name: World's own, mirrored both ways (world-one-object 5.2).
     "world",
+    // World's own resume result, pending until witnessed (task 9.2).
+    "world",
   ]);
-  expect(Object.keys(agentFields).at(-1)).toBe("name");
+  expect(Object.keys(agentFields).slice(-2)).toEqual(["name", "resume"]);
 });
