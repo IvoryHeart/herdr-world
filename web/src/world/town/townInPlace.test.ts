@@ -172,6 +172,28 @@ test("the state opens one place at a level and steps out one level at a time", (
   expect(changes).toBe(before + 1);
 });
 
+test("a first-level entry keeps its target and card, and gets it back when the second folds", () => {
+  const state = new TownInPlaceState<Place>((place) => place.upper);
+  const place: Place = { key: "observatory", upper: true };
+  // The Library at a host and reader; the Warehouse with a pull request docked.
+  state.enter(place, { from: "view", target: "reader-7", card: "desk-1" });
+  expect(state.open).toMatchObject({
+    level: 1,
+    target: "reader-7",
+    card: "desk-1",
+  });
+  state.stepTo(2, "b");
+  expect(state.open).toMatchObject({ level: 2, target: "b", card: null });
+  // Folding (Escape, Back, the path's place segment) restores the first's.
+  state.stepTo(1);
+  expect(state.open).toMatchObject({ level: 1, target: "reader-7" });
+  // A path segment that names another target moves to it.
+  state.stepTo(1, null);
+  expect(state.open?.target).toBeNull();
+  state.stepTo(2);
+  expect(state.open?.target).toBeNull();
+});
+
 test("the camera settles crisp on the place, above the town if it must, and comes back", () => {
   const { layout } = layoutTown(
     {

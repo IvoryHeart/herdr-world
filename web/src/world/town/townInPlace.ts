@@ -33,8 +33,13 @@ export type TownInPlaceEntry = {
   from: TownInPlaceFrom;
   /** Open straight at the second level; the first by default. */
   level?: TownInPlaceLevel;
-  /** What the second level opens on (the place's own key, such as a floor). */
+  /**
+   * What the entry level opens on, in the place's own keys: a floor at the
+   * second level, a host and reader or a docked pull request at the first.
+   */
   target?: string | null;
+  /** A control whose card opens with the place. */
+  card?: string | null;
 };
 
 /** Art pixels per Town pixel in a place's inside layers (style guide). */
@@ -57,8 +62,9 @@ export type TownInPlaceShape = {
 };
 
 /**
- * One step of the location path after Town: a label, the level it opens and,
- * at the second level, what it opens on (null: the level itself).
+ * One step of the location path after Town: a label, the level it opens and
+ * what it opens on (null: the level itself; left out: what that level last
+ * opened on).
  */
 export type TownInPlaceStep = {
   label: string;
@@ -211,7 +217,10 @@ export class TownInPlaceMotion {
 export type TownInPlaceOpen<P> = {
   place: P;
   level: TownInPlaceLevel;
+  /** What the open level opens on (TownInPlaceEntry.target). */
   target: string | null;
+  /** What the first level opens on, kept while the second is open. */
+  first: string | null;
   /** The control whose card is open, if any. */
   card: string | null;
   from: TownInPlaceFrom;
@@ -248,11 +257,14 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   enter(place: P, entry: TownInPlaceEntry) {
     const level =
       entry.level === 2 && this.hasUpper(place) ? 2 : (1 as TownInPlaceLevel);
+    // A second level's target means nothing on a place without one.
+    const target = (entry.level ?? 1) === level ? (entry.target ?? null) : null;
     this.open = {
       place,
       level,
-      target: level === 2 ? (entry.target ?? null) : null,
-      card: null,
+      target,
+      first: level === 1 ? target : null,
+      card: entry.card ?? null,
       from: entry.from,
     };
     this.shown = place;
@@ -260,22 +272,27 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   }
 
   /**
-   * Go to `level` of the open place; 0 leaves it. At the second level,
-   * `target` is what it opens on: undefined keeps the current one.
+   * Go to `level` of the open place; 0 leaves it. `target` is what that level
+   * opens on: undefined keeps what it opened on last (the first level's
+   * target comes back when the second folds).
    */
   stepTo(level: 0 | TownInPlaceLevel, target?: string | null) {
     const open = this.open;
     if (!open) return;
     if (level === 0) this.open = null;
     else if (level === 2 && !this.hasUpper(open.place)) return;
-    else
+    else {
+      const kept =
+        level === 1 ? open.first : open.level === 2 ? open.target : null;
+      const next = target === undefined ? kept : target;
       this.open = {
         ...open,
         level,
-        target:
-          level === 2 ? (target === undefined ? open.target : target) : null,
+        target: next,
+        first: level === 1 ? next : open.first,
         card: null,
       };
+    }
     this.changed();
   }
 
