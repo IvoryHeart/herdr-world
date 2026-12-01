@@ -4490,3 +4490,79 @@ test("reads never write: a spawn is recorded by World's observation and by the l
   await replica.refresh();
   expect(replica.get().relations).toHaveLength(2);
 });
+
+test("one usage read: the observatory's gauges, stars and skyline and the CLI's usage say the same paces, run flags and runs at once", async () => {
+  const { usageFixture } = await import(
+    "../../../web/src/world/usage/usageFixture"
+  );
+  const { townDomeGauges, townSky, townSkyline } = await import(
+    "../../../web/src/world/town/townObservatoryInsideModel"
+  );
+  const { usageFlagText, usageHarnessName, usageRunList } = await import(
+    "../../../shared/usageDerived"
+  );
+  // The service's derived read, as the browser replica and the CLI get it.
+  const now = Date.UTC(2026, 10, 18, 12);
+  const data = usageFixture(now, "busy", { group_by: "run", window: "7d" });
+  const out: string[] = [];
+  const context = {
+    version: "0.0.0-test",
+    runtime: { env: {} },
+    log: (line: string) => out.push(line),
+    error: (line: string) => out.push(line),
+  } as unknown as CliContext;
+  await runWorldCommand(
+    "usage",
+    ["--window", "7d", "--group-by", "run"],
+    context,
+    async () => ({ ok: true, result: data }),
+    true,
+  );
+  const printed = out.join("\n");
+  // Each gauge's pace is the CLI's pace line for that harness.
+  const gauges = townDomeGauges(data, new Map(), now);
+  expect(gauges.length).toBeGreaterThan(1);
+  for (const gauge of gauges)
+    for (const ring of gauge.rings) {
+      if (!ring.pace) continue;
+      const minutes = ring.label === "5 h" ? 300 : 10080;
+      expect(printed).toContain(
+        `Pace ${usageHarnessName(gauge.harness)} ${minutes} min on ${ring.pace.connection_id}: `,
+      );
+      expect(printed).toMatch(
+        new RegExp(
+          `Pace ${usageHarnessName(gauge.harness)} ${minutes} min on [^:]+: [^\\n]*, ${ring.pace.verdict}: `,
+        ),
+      );
+    }
+  // Every star is a run line, with the same flags in the same words.
+  const sky = townSky(data, "agent", {
+    agent: () => null,
+    room: () => null,
+  });
+  expect(sky.stars).toHaveLength(usageRunList(data.rows).length);
+  const flagged = sky.stars.filter((star) => star.row.run.flags.length);
+  expect(flagged.length).toBeGreaterThan(0);
+  for (const star of sky.stars) {
+    const line = printed
+      .split("\n")
+      .find((l) => l.startsWith(`${star.row.dimension}: `));
+    expect(line).toBeDefined();
+    for (const flag of star.row.run.flags)
+      expect(line).toContain(usageFlagText(flag));
+  }
+  // The skyline's last hours are the CLI's runs at once.
+  for (const hour of townSkyline(data, "claude").slice(-24)) {
+    const counts = data.runs!.at_once.hours.find((h) => h.start === hour.start)
+      ?.harnesses.claude;
+    if (!counts) continue;
+    expect([hour.building, hour.checking, hour.other]).toEqual([
+      counts.building,
+      counts.checking,
+      counts.other,
+    ]);
+    expect(printed).toContain(
+      `claude ${hour.building}/${hour.checking}/${hour.other}`,
+    );
+  }
+});

@@ -1,0 +1,232 @@
+import { expect, test } from "bun:test";
+import { usageRunList } from "../../../../shared/usageDerived";
+import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
+import { usageFixture } from "../usage/usageFixture";
+import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
+import type { UsageReadState } from "../usage/usageStore";
+import { townInPlaceUpper } from "./townInPlace";
+import { layoutTown } from "./townLayout";
+import {
+  TOWN_DOME_AGENTS,
+  townDomeFixtures,
+  townDomeGauges,
+  townDomeSpots,
+  townObservatoryInsideShape,
+  townSky,
+  townSkyAreas,
+  townSkyline,
+} from "./townObservatoryInsideModel";
+import { townObservatoryWorking } from "./townObservatoryModel";
+import { townObservatoryPlace } from "./TownObservatoryInside";
+import { townPlaceBoxes } from "./townPlaces";
+import { TOWN_SHAPES } from "./townShape";
+import type { TownLook } from "./townSprites";
+
+const NOW = Date.UTC(2026, 10, 18, 12);
+const read = (mode: "busy" | "stale" | "empty") =>
+  usageFixture(NOW, mode, { group_by: "run", window: "7d" });
+
+/** A synthetic agent at work in a fixture run's pane. */
+function agent(index: number, harness: string): OfficeAgent {
+  return {
+    key: `a${index}`,
+    agentId: `fixture-agent-${index}`,
+    displayLabel: `agent ${index}`,
+    harness,
+    semanticStatus: "working",
+    currentPaneRef: {
+      connectionId: "fixture",
+      generation: 1,
+      nativeId: `fixture-pane-${index}`,
+    },
+  } as unknown as OfficeAgent;
+}
+// The live Claude fixer on its third round, and the Pi scout.
+const AGENTS = new Map([
+  ["a13", agent(13, "claude")],
+  ["a15", agent(15, "pi")],
+]);
+const NO_NAMES = { agent: () => null, room: () => null };
+
+test("the dome's gauges: Claude early, Codex on track, Pi covered and why, stale dimmed without a pace", () => {
+  const working = townObservatoryWorking(AGENTS.values());
+  const gauges = townDomeGauges(read("busy"), working, NOW);
+  const by = new Map(gauges.map((gauge) => [gauge.harness, gauge]));
+  const claude = by.get("claude")!;
+  expect(claude.covered).toBe(false);
+  expect(claude.rings[0].tone).toBe("early");
+  expect(claude.rings[0].pace?.verdict).toBe("early");
+  // The even-use tick sits below what is used when early.
+  expect(claude.rings[0].even).toBeLessThan(
+    claude.rings[0].cell.kind === "used" ? claude.rings[0].cell.used : 0,
+  );
+  expect(by.get("codex")!.rings[0].pace?.verdict).toBe("on-track");
+  expect(by.get("codex")!.rings[0].tone).toBe("normal");
+  const pi = by.get("pi")!;
+  expect(pi.covered).toBe(true);
+  expect(pi.why).toBe("World has no limits reader for Pi.");
+  expect(pi.atWork).toBe(1);
+  // Unknown is never zero: a covered ring has no cell value to draw.
+  expect(pi.rings.every((ring) => ring.cell.kind === "none")).toBe(true);
+
+  const stale = townDomeGauges(read("stale"), working, NOW);
+  const old = stale.find((gauge) => gauge.harness === "claude")!;
+  expect(old.stale).toBe(true);
+  expect(old.rings.every((ring) => ring.even === null)).toBe(true);
+});
+
+test("the dome's room holds every gauge, plate and agent spot, the telescope and the sky plaque", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const house = townPlaceBoxes(layout).find(
+    ([key]) => key === "observatory",
+  )![1];
+  const shape = townObservatoryInsideShape(house);
+  const wall = shape.wall!;
+  const inside = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+    b.x0 >= wall.x0 && b.x1 <= wall.x1 && b.y0 >= wall.y0 && b.y1 <= wall.y1;
+  for (const count of [1, 3, 5]) {
+    const spots = townDomeSpots(shape, count);
+    expect(spots).toHaveLength(count);
+    for (const spot of spots) {
+      expect(inside(spot.gauge)).toBe(true);
+      expect(inside(spot.plate)).toBe(true);
+      expect(spot.feet).toHaveLength(TOWN_DOME_AGENTS);
+      for (const foot of spot.feet)
+        expect(inside({ x0: foot.x, y0: foot.y, x1: foot.x, y1: foot.y })).toBe(
+          true,
+        );
+    }
+    // No two gauges overlap.
+    for (const [i, a] of spots.entries())
+      for (const b of spots.slice(i + 1))
+        expect(
+          a.gauge.x1 <= b.gauge.x0 ||
+            b.gauge.x1 <= a.gauge.x0 ||
+            a.gauge.y1 <= b.gauge.y0 ||
+            b.gauge.y1 <= a.gauge.y0,
+        ).toBe(true);
+  }
+  const fixtures = townDomeFixtures(shape);
+  expect(inside(fixtures.telescope)).toBe(true);
+  expect(inside(fixtures.plaque)).toBe(true);
+  // The sky chart is wider than the building, its stars above the skyline.
+  const upper = townInPlaceUpper(shape)!;
+  expect(upper.x1 - upper.x0).toBeGreaterThan(house.x1 - house.x0);
+  const sky = townSkyAreas(upper);
+  expect(sky.stars.y1).toBeLessThanOrEqual(sky.skyline.y0);
+  expect(sky.skyline.y1).toBeLessThanOrEqual(upper.y1);
+});
+
+test("the sky has one star per run, grouped by agent, with fixer lines, rings and hollow stars", () => {
+  const data = read("busy");
+  const runs = usageRunList(data.rows);
+  const sky = townSky(data, "agent", NO_NAMES);
+  expect(sky.stars.map((star) => star.key).sort()).toEqual(
+    runs.map((row) => row.key).sort(),
+  );
+  // Every star stands in its constellation's slot, inside the sky.
+  for (const c of sky.constellations)
+    for (const star of c.stars) {
+      expect(star.group).toBe(c.key);
+      expect(star.x).toBeGreaterThanOrEqual(c.x0);
+      expect(star.x).toBeLessThanOrEqual(c.x1);
+      expect(star.y).toBeGreaterThanOrEqual(0);
+      expect(star.y).toBeLessThanOrEqual(1);
+    }
+  expect(sky.constellations.map((c) => c.key)).toContain(
+    "agent:fixture-agent-13",
+  );
+  // The fixer's rounds on one item are joined, in order.
+  expect(sky.lines.some((line) => line.keys.length >= 3)).toBe(true);
+  // The third-round fixer with a near-full context is ringed.
+  const fixer = sky.stars.find(
+    (star) => star.row.identity?.agent_id === "fixture-agent-13",
+  )!;
+  expect(fixer.ringed).toBe(true);
+  expect(fixer.live).toBe(true);
+  // A harness whose tokens World does not read is a hollow star, never 0.
+  const cursor = sky.stars.find((star) => star.row.run.harness === "cursor");
+  expect(cursor?.hollow).toBe(true);
+  // Grid ticks climb from 1k.
+  expect(sky.ticks[0]?.label).toBe("1k");
+  // By day: seven slots, a constellation per day with runs.
+  const days = townSky(data, "day", NO_NAMES);
+  expect(days.constellations.every((c) => c.key.startsWith("day:"))).toBe(true);
+});
+
+test("the horizon's skyline counts runs at once per hour, for one harness or all", () => {
+  const data = read("busy");
+  const all = townSkyline(data, null);
+  const claude = townSkyline(data, "claude");
+  expect(all.length).toBeGreaterThan(0);
+  expect(claude).toHaveLength(all.length);
+  const sum = (h: { building: number; checking: number; other: number }) =>
+    h.building + h.checking + h.other;
+  for (const [i, hour] of claude.entries())
+    expect(sum(hour)).toBeLessThanOrEqual(sum(all[i]!));
+  expect(all.some((hour) => sum(hour) > 0)).toBe(true);
+  // Nothing observed is an empty skyline, not a skyline of zeros.
+  expect(townSkyline(read("empty"), null).some((h) => sum(h) > 0)).toBe(false);
+});
+
+test("the place: gauges and agents at level 1, groupings, stars and their cards at level 2, as usage lines open them", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const state: UsageReadState = {
+    status: "ready",
+    data: read("busy"),
+    receivedAt: NOW,
+  } as UsageReadState;
+  const place = (target: string | null) =>
+    townObservatoryPlace({
+      layout,
+      agents: AGENTS,
+      rooms: new Map<string, OfficeRoom>(),
+      state,
+      now: NOW,
+      target,
+      skyline: null,
+      setSkyline: () => {},
+      lookOf: () => ({}) as TownLook,
+    });
+  const first = place(null);
+  expect(first.key).toBe("observatory");
+  const ids = first.controls(1, null).map((control) => control.id);
+  expect(ids).toContain("telescope");
+  expect(ids).toContain("sky");
+  expect(ids).toContain("gauge:claude");
+  expect(ids).toContain("gauge:pi");
+  expect(ids).toContain("agent:a13");
+  // Gauges are reached by keyboard; their tags repeat them for the pointer.
+  const tag = first.controls(1, null).find((c) => c.id === "tag:claude")!;
+  expect(tag.tab).toBe(false);
+  expect(tag.card?.title).toBe("Claude budget");
+
+  const byAgent = place("agent").controls(2, "agent");
+  const level2 = byAgent.map((control) => control.id);
+  for (const by of ["by:day", "by:agent", "by:project", "by:room"])
+    expect(level2).toContain(by);
+  expect(level2).toContain("table");
+  expect(level2).toContain("skyline:all");
+  // A peek's run card and an Apartments resident's constellation card are
+  // controls of the sky chart by agent.
+  const fixer = usageRunList(state.status === "ready" ? state.data.rows : [])
+    .filter((row) => row.identity?.agent_id === "fixture-agent-13")
+    .at(-1)!;
+  expect(level2).toContain(usageRunCard(fixer.key));
+  expect(level2).toContain(usageAgentCard("fixture-agent-13"));
+  expect(byAgent.find((control) => control.id === "by:agent")?.pressed).toBe(
+    true,
+  );
+});
