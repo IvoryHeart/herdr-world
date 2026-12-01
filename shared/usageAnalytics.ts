@@ -50,7 +50,7 @@ export type UsageAnalyticsIdentity = {
  * One run (a harness session) in `group_by: "run"`: what it is, how hard it
  * worked and when. Numbers only; the role is a fixed word, never prompt text.
  */
-export type UsageAnalyticsRun = {
+export type UsageAnalyticsRunRead = {
   /**
    * `session-log`: the harness's own session log, with World's measured
    * activity joined in; `world`: World's measurement alone (time at work,
@@ -88,13 +88,146 @@ export type UsageAnalyticsRun = {
   /** Its pane's current context, when it is running in a pane now. */
   context: { used_tokens: number; window_tokens: number | null } | null;
 };
-export type UsageAnalyticsRow = UsageAnalyticsMetrics & {
+
+/**
+ * What a run worked on: its validated pull request, else its branch, else
+ * none. `key` groups runs on one item; an ambiguous run joins none.
+ */
+export type UsageItem = {
+  key: string;
+  /** "#42", a branch name, or "No branch". */
+  label: string;
+  number: number | null;
+};
+
+/** What may be waste in a run, with its numbers (shared/usageDerived.ts). */
+export type UsageRunFlag =
+  /** The second or later fixer run on one item. */
+  | { kind: "round"; round: number; item: string }
+  /** Calls at least `multiple` times the typical run of its role and harness. */
+  | {
+      kind: "calls";
+      calls: number;
+      typical: number;
+      multiple: number;
+      role: UsageRunRole | null;
+    }
+  /** Its context nearly full. */
+  | { kind: "context"; percent: number };
+
+/**
+ * A run as the read gives it: what was read, and what World derives from
+ * it once for every view and the CLI (shared/usageDerived.ts).
+ */
+export type UsageAnalyticsRun = UsageAnalyticsRunRead & {
+  item: UsageItem;
+  /** Its fixer round on its item, counting from the first fixer run. */
+  round: number | null;
+  flags: UsageRunFlag[];
+  /** It answered within the last ten minutes, or runs in a pane now. */
+  live: boolean;
+  /** How full its context is, 0–100; null when not running or unknown. */
+  context_percent: number | null;
+  /**
+   * World's measurement alone whose work a log run plainly counts (the
+   * log run's key): views and totals of runs leave it out.
+   */
+  counted_in: string | null;
+};
+type UsageRowOf<R> = UsageAnalyticsMetrics & {
   key: string;
   /** Null is the explicit unattributed bucket, including for project/agent. */
   dimension: string | null;
   identity: UsageAnalyticsIdentity | null;
   /** Present on `group_by: "run"` rows with a run. */
-  run?: UsageAnalyticsRun;
+  run?: R;
+};
+export type UsageAnalyticsRow = UsageRowOf<UsageAnalyticsRun>;
+/** A row before World's derivations (shared/usageDerived.ts). */
+export type UsageAnalyticsReadRow = UsageRowOf<UsageAnalyticsRunRead>;
+
+/** Building is worker and fixer runs; checking is reviewer and checker runs. */
+export type UsageWork = "building" | "checking" | "other";
+
+export type UsagePaceVerdict =
+  /** The harness refused work: the limit is used up until it resets. */
+  | "reached"
+  /** At this pace it runs out before it resets. */
+  | "early"
+  /** At this pace most of it is used by the reset. */
+  | "on-track"
+  /** At this pace a fair share is left unused at the reset. */
+  | "unused"
+  /** Too little of the window has passed to tell. */
+  | "too-soon"
+  /** Too old, or no reset time: no pace is claimed. */
+  | "unknown";
+
+/** One limit window's pace on one host, judged when the read was made. */
+export type UsagePace = {
+  connection_id: string;
+  connection_generation: number;
+  harness: UsageLimit["harness"];
+  observed_at: number;
+  /** The window's length; null for a refusal that names none. */
+  window_minutes: number | null;
+  /** Percent used when last seen; null for a refusal. */
+  used_percent: number | null;
+  resets_at: number | null;
+  /** Where even use would be at the read: the share of the window passed. */
+  even_percent: number | null;
+  verdict: UsagePaceVerdict;
+  /** Percent used by the reset at the pace so far. */
+  projected_percent: number | null;
+  /** When it runs out at the pace so far, for `early`. */
+  runs_out_at: number | null;
+};
+
+/** Runs going at the busiest moment, split by work. */
+export type UsageWorkCounts = Record<UsageWork, number>;
+
+/**
+ * Runs at once: per harness, the most runs going at one moment of each of
+ * the last 24 hours (ending with the read's hour), and of the whole window.
+ */
+export type UsageRunsAtOnce = {
+  hours: { start: number; harnesses: Record<string, UsageWorkCounts> }[];
+  /** Harnesses with any run in the read, Claude and Codex first. */
+  harnesses: string[];
+  /** The busiest of the 24 hours per harness. */
+  day_peaks: Record<string, { count: number; start: number }>;
+  /** The busiest hour of the whole window per harness. */
+  week_peaks: Record<string, { count: number; start: number }>;
+  /** The tallest stack of the 24 hours across harnesses. */
+  max: number;
+};
+
+export type UsageRoleTotal = {
+  role: UsageRunRole | null;
+  runs: number;
+  /** Sum over runs with known tokens; null when none is known. */
+  tokens: number | null;
+  /** The typical (median) run's tokens. */
+  per_run: number | null;
+  calls_per_run: number | null;
+};
+
+export type UsageItemTotal = {
+  item: UsageItem;
+  runs: number;
+  tokens: number | null;
+  roles: { role: UsageRunRole | null; runs: number }[];
+  /** Fixer runs on it; more than one is a review loop worth a look. */
+  fixer_rounds: number;
+  live: boolean;
+};
+
+/** The read's runs summed up, on `group_by: "run"` reads. */
+export type UsageRunsSummary = {
+  at_once: UsageRunsAtOnce;
+  by_role: UsageRoleTotal[];
+  /** Items heaviest first, at most 64. */
+  by_item: UsageItemTotal[];
 };
 export type UsageProject = {
   id: string;
@@ -115,6 +248,10 @@ export type WorldUsageAnalytics = {
   projects: UsageProject[];
   sources: UsageSource[];
   limits: UsageLimit[];
+  /** Each limit window's pace, per host (shared/usageDerived.ts). */
+  paces: UsagePace[];
+  /** On `group_by: "run"` reads: runs at once, by role and by item. */
+  runs: UsageRunsSummary | null;
   coverage: {
     truncated: boolean;
     activity: "partial" | "unknown";
@@ -136,3 +273,9 @@ export type WorldUsageAnalytics = {
     time_basis: "observed-runtime-status";
   };
 };
+
+/** A read before World's derivations (shared/usageDerived.ts). */
+export type WorldUsageAnalyticsRead = Omit<
+  WorldUsageAnalytics,
+  "rows" | "paces" | "runs"
+> & { rows: UsageAnalyticsReadRow[] };

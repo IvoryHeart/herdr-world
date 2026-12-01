@@ -2,6 +2,12 @@ import { parseCommandArgs, UsageError } from "../../cli/command";
 import { parseAnalyticsQuery, UsageQueryError } from "../../usage/analytics";
 import { usageAnalyticsFixture } from "../../usage/fixture";
 import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
+import {
+  usageFlagText,
+  usageHarnessName,
+  usagePaceText,
+  usageRoleLabel,
+} from "../../../../shared/usageDerived";
 import { CliError } from "../../world/world-cli-errors";
 import type { FeatureCli } from "../cli-contract";
 import { usageKey } from "./register";
@@ -60,12 +66,44 @@ function parseUsageArgs(args: string[]) {
 function usageHuman(result: unknown) {
   const usage = result as WorldUsageAnalytics;
   const number = (v: number | null) => (v === null ? "unknown" : String(v));
+  const at = usage.observed_at;
+  const time = (t: number) => new Date(t).toISOString().slice(0, 16) + "Z";
+  const runs = usage.runs;
   return [
     `Usage ${usage.window.kind} by ${usage.group_by} (observed subtotals; gaps remain unknown)`,
+    ...(usage.paces ?? []).map(
+      (p) =>
+        `Pace ${usageHarnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
+    ),
     ...usage.rows.map(
       (r) =>
-        `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${r.run ? `, ${r.run.harness} ${r.run.role ?? "unknown role"}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}` : ""}`,
+        `${r.dimension ?? "unattributed"}: active ${number(r.active_ms.value)} ms, waiting ${number(r.waiting_on_you_ms.value)} ms, tokens ${number(r.total_tokens.value)}, reported USD ${number(r.reported_cost_usd.value)}, estimated USD ${number(r.estimated_cost_usd.value)}, PRs opened ${number(r.prs_opened.value)}, merged ${number(r.prs_merged.value)}${
+          r.run
+            ? `, ${r.run.harness} ${r.run.role ?? "unknown role"}, item ${r.run.item.label}${r.run.round === null ? "" : `, fixer round ${r.run.round}`}, branch ${r.run.branch ?? "unknown"}, calls ${number(r.run.calls)}, largest prompt ${number(r.run.max_prompt_tokens)}${r.run.live ? ", live" : ""}${r.run.flags.length ? `, flags: ${r.run.flags.map(usageFlagText).join("; ")}` : ""}${r.run.counted_in ? `, counted in ${r.run.counted_in}` : ""}`
+            : ""
+        }`,
     ),
+    ...(runs
+      ? [
+          `Runs at once, last 24 hours (UTC hour: harness building/checking/other):`,
+          ...runs.at_once.hours.flatMap((hour) => {
+            const cells = Object.entries(hour.harnesses).map(
+              ([h, c]) => `${h} ${c.building}/${c.checking}/${c.other}`,
+            );
+            return cells.length
+              ? [`  ${time(hour.start)}: ${cells.join(", ")}`]
+              : [];
+          }),
+          ...Object.entries(runs.at_once.week_peaks).map(
+            ([h, peak]) =>
+              `Busiest hour this window, ${h}: ${peak.count} at once at ${time(peak.start)}`,
+          ),
+          ...runs.by_role.map(
+            (r) =>
+              `Role ${usageRoleLabel(r.role)}: ${r.runs} runs, tokens ${number(r.tokens)}, typical run ${number(r.per_run)}, typical calls ${number(r.calls_per_run)}`,
+          ),
+        ]
+      : []),
     ...(usage.coverage.truncated
       ? ["Coverage truncated; totals include omitted groups."]
       : []),

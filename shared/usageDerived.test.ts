@@ -1,0 +1,469 @@
+import { expect, test } from "bun:test";
+import type { UsageLimit, UsageRunRole } from "./usage";
+import type {
+  UsageAnalyticsReadRow,
+  UsageMetric,
+  WorldUsageAnalyticsRead,
+} from "./usageAnalytics";
+import {
+  residentUsageGap,
+  residentUsageSharing,
+  usageAgentFacts,
+  usageByItem,
+  usageByRole,
+  usageCostText,
+  usageCount,
+  usageDerive,
+  usageDuration,
+  usageFlagText,
+  usagePaceAt,
+  usagePaceShort,
+  usagePaceText,
+  usagePaces,
+  usagePeakAtOnce,
+  usageRunFacts,
+  usageRunForPane,
+  usageRunList,
+  usageSumRows,
+  usageWindowPace,
+} from "./usageDerived";
+
+const now = Date.parse("2026-11-20T15:20:00Z");
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+const time = (at: number) => new Date(at).toISOString().slice(11, 16);
+
+const metric = (value: number | null): UsageMetric =>
+  value === null
+    ? { value: null, coverage: "unknown" }
+    : { value, coverage: "partial" };
+
+let serial = 0;
+function row(run: {
+  harness?: string;
+  role?: UsageRunRole | null;
+  pr?: number;
+  branch?: string;
+  from: number;
+  to: number;
+  tokens?: number | null;
+  calls?: number | null;
+  world?: boolean;
+  context?: [number, number | null];
+  pane?: string | null;
+  agent?: string;
+}): UsageAnalyticsReadRow {
+  const key = `run_${serial++}`;
+  const first = now - run.from * HOUR;
+  const last = now - run.to * HOUR;
+  return {
+    key,
+    dimension: key,
+    identity: {
+      connection_id: "alpha",
+      connection_generation: 1,
+      agent_id: run.agent ?? `agent_${key}`,
+      pane_id: run.pane === undefined ? `pane_${key}` : run.pane,
+      workspace_id: "room-1",
+      project_id: "project-1",
+    },
+    active_ms: metric((run.from - run.to) * HOUR),
+    waiting_on_you_ms: metric(null),
+    observed_ms: (run.from - run.to) * HOUR,
+    tokens: null,
+    total_tokens: metric(run.world ? null : (run.tokens ?? 1000)),
+    reported_cost_usd: metric(null),
+    estimated_cost_usd: metric(null),
+    prs_opened: metric(null),
+    prs_merged: metric(null),
+    run: {
+      source: run.world ? "world" : "session-log",
+      harness: run.harness ?? "claude",
+      models: [],
+      role: run.role ?? null,
+      branch: run.pr ? `crew/${run.pr}` : (run.branch ?? null),
+      pull_request: run.pr
+        ? { key: `github:pr:example/app#${run.pr}`, number: run.pr }
+        : null,
+      attribution: run.pr ? "link" : "none",
+      calls: run.world ? null : (run.calls ?? 10),
+      first_at: first,
+      last_at: last,
+      max_prompt_tokens: null,
+      spans: [[first, last]],
+      context: run.context
+        ? { used_tokens: run.context[0], window_tokens: run.context[1] }
+        : null,
+    },
+  };
+}
+
+function read(
+  rows: UsageAnalyticsReadRow[],
+  limits: UsageLimit[] = [],
+): WorldUsageAnalyticsRead {
+  return {
+    version: 1,
+    incarnation: "test",
+    observed_at: now,
+    window: { kind: "7d", from: now - 7 * DAY, until: now },
+    retention_days: 7,
+    group_by: "run",
+    total: usageSumRows(rows),
+    rows,
+    projects: [],
+    sources: [],
+    limits,
+    coverage: {
+      truncated: false,
+      activity: "partial",
+      pull_requests: "unknown",
+      pull_request_source: {
+        state: "unavailable",
+        checked_at: null,
+        last_success_at: null,
+        refreshing: false,
+      },
+      project_lookups_truncated: false,
+      history: "available",
+      time_basis: "observed-runtime-status",
+    },
+  };
+}
+
+const limit = (
+  harness: UsageLimit["harness"],
+  windows: UsageLimit["windows"],
+  extra: Partial<UsageLimit> = {},
+): UsageLimit => ({
+  connection_id: "alpha",
+  connection_generation: 1,
+  harness,
+  state: "available",
+  source: harness === "claude" ? "claude-status-line" : "codex-session-log",
+  reason: null,
+  observed_at: now - 60_000,
+  windows,
+  reached: null,
+  ...extra,
+});
+
+test("pace: early, on track, unused, too soon, reached and unknown are told apart", () => {
+  const week = 10080;
+  const at = (used: number, resetIn: number) =>
+    usageWindowPace(
+      { window_minutes: week, used_percent: used, resets_at: now + resetIn },
+      now,
+    );
+  // 4 of 7 days gone, 71% used: 124% by the reset, out ~1.3 days early.
+  const early = at(71, 3 * DAY);
+  expect(early.verdict).toBe("early");
+  expect(Math.round(early.projected_percent!)).toBe(124);
+  expect(early.runs_out_at! - now).toBeCloseTo(((100 - 71) * 4 * DAY) / 71, -3);
+  expect(at(52, 3 * DAY).verdict).toBe("on-track");
+  expect(at(18, 2 * DAY).verdict).toBe("unused");
+  expect(at(3, 6.5 * DAY).verdict).toBe("too-soon");
+  expect(at(100, DAY).verdict).toBe("reached");
+  expect(
+    usageWindowPace(
+      { window_minutes: week, used_percent: 50, resets_at: null },
+      now,
+    ).verdict,
+  ).toBe("unknown");
+});
+
+test("pace of each limit window: where even use is now, a verdict, and nothing claimed from an old reading", () => {
+  // Claude's 5 h: 62% used, 2.4 h of 5 gone: even use 48%, runs out early.
+  const claude = limit("claude", [
+    { window_minutes: 300, used_percent: 62, resets_at: now + 2.6 * HOUR },
+    { window_minutes: 10080, used_percent: 40, resets_at: null },
+  ]);
+  const codex = limit("codex", [
+    { window_minutes: 300, used_percent: 36, resets_at: now + 3 * HOUR },
+  ]);
+  const paces = usagePaces(
+    [
+      claude,
+      codex,
+      { ...codex, state: "unsupported", observed_at: null, windows: [] },
+    ],
+    now,
+  );
+  expect(paces.map((p) => [p.harness, p.window_minutes, p.verdict])).toEqual([
+    ["claude", 10080, "unknown"],
+    ["claude", 300, "early"],
+    ["codex", 300, "on-track"],
+  ]);
+  const five = paces[1]!;
+  expect(Math.round(five.even_percent!)).toBe(48);
+  expect(five.used_percent).toBe(62);
+  expect(usagePaceShort(five, now)).toMatch(/^Runs out around /);
+  expect(usagePaceText(five, now, time)).toMatch(
+    /^Runs out around \d\d:\d\d, \d+ (h|min)/,
+  );
+  expect(usagePaceText(paces[0]!, now)).toBe("Pace unknown: no reset time");
+  expect(usagePaceShort(paces[2]!, now)).toBe("On track");
+  // A reading four hours old claims no pace; nor does one that ages there.
+  const old = usagePaces([{ ...claude, observed_at: now - 4 * HOUR }], now);
+  expect(old.every((p) => p.verdict === "unknown")).toBe(true);
+  expect(usagePaceText(old[1]!, now)).toBe(
+    "Pace unknown: the last reading is too old",
+  );
+  expect(usagePaceAt(five, now + 4 * HOUR).verdict).toBe("unknown");
+  expect(usagePaceAt(five, now + 60_000)).toBe(five);
+  // A refusal is reached until its reset, never a level.
+  const reached = usagePaces(
+    [
+      limit("claude", [], {
+        reached: { window_minutes: 300, resets_at: now + 40 * 60_000 },
+      }),
+    ],
+    now,
+  );
+  expect(reached).toMatchObject([{ verdict: "reached", used_percent: null }]);
+});
+
+test("runs: items, fixer rounds, near-full context and heavy calls carry their numbers", () => {
+  const rows = [
+    row({ role: "worker", pr: 101, from: 30, to: 27, calls: 20 }),
+    row({ role: "fixer", pr: 101, from: 26, to: 24, calls: 30 }),
+    row({ role: "fixer", pr: 101, from: 9, to: 6, calls: 30 }),
+    row({
+      role: "fixer",
+      pr: 101,
+      from: 3,
+      to: 0,
+      calls: 96,
+      context: [172_000, 200_000],
+    }),
+    row({ role: "fixer", branch: "crew/7", from: 5, to: 4, calls: 25 }),
+    row({ role: "reviewer", from: 5, to: 4, calls: 5 }),
+    row({ role: "reviewer", from: 5, to: 4, calls: 6 }),
+    row({ role: "reviewer", from: 5, to: 4, calls: 18 }),
+  ];
+  const data = usageDerive(read(rows));
+  const runs = usageRunList(data.rows);
+  const latest = runs.find((r) => r.run.calls === 96)!;
+  expect(latest.run).toMatchObject({
+    item: { label: "#101", number: 101 },
+    round: 3,
+    live: true,
+    context_percent: 86,
+  });
+  expect(latest.run.flags.map(usageFlagText)).toEqual([
+    "fixer round 3 on #101",
+    "96 calls, 3× a typical fixer run",
+    "context 86% full",
+  ]);
+  expect(runs.find((r) => r.run.branch === "crew/7")!.run).toMatchObject({
+    item: { label: "crew/7" },
+    round: 1,
+    flags: [],
+  });
+  // Three times the typical calls, but under twenty: not flagged.
+  expect(runs.find((r) => r.run.calls === 18)!.run.flags).toEqual([]);
+  expect(data.runs!.by_item[0]).toMatchObject({
+    item: { label: "#101" },
+    fixer_rounds: 3,
+    live: true,
+  });
+  expect(
+    data.runs!.by_role.map((r) => [r.role, r.runs, r.calls_per_run]),
+  ).toEqual([
+    ["worker", 1, 20],
+    ["fixer", 4, 30],
+    ["reviewer", 3, 6],
+  ]);
+  expect(
+    usageRunForPane(runs, {
+      connectionId: "alpha",
+      generation: 1,
+      paneId: latest.identity!.pane_id!,
+    })?.key,
+  ).toBe(latest.key);
+  // A read grouped otherwise has no run summary.
+  expect(usageDerive({ ...read([]), group_by: "agent" }).runs).toBeNull();
+});
+
+test("runs whose calls are not read carry no calls flag", () => {
+  const rows = [
+    ...[10, 11, 12].map((calls) =>
+      row({ harness: "cursor", role: "worker", from: 3, to: 2, calls }),
+    ),
+    row({ harness: "cursor", role: "worker", from: 3, to: 2, world: true }),
+  ];
+  const runs = usageRunList(usageDerive(read(rows)).rows);
+  expect(runs.find((r) => r.run.calls === null)!.run.flags).toEqual([]);
+});
+
+test("runs at once: the busiest moment of each hour, split by harness and work", () => {
+  const rows = [
+    row({ harness: "claude", role: "fixer", from: 0.5, to: 0 }),
+    row({ harness: "claude", role: "reviewer", from: 0.4, to: 0 }),
+    row({ harness: "codex", role: "worker", from: 3, to: 0 }),
+    row({ harness: "cursor", role: null, from: 2, to: 0, world: true }),
+    row({ harness: "claude", role: "worker", from: 60, to: 58 }),
+  ];
+  const at = usageDerive(read(rows)).runs!.at_once;
+  expect(at.hours).toHaveLength(24);
+  expect(at.harnesses).toEqual(["claude", "codex", "cursor"]);
+  const current = at.hours[at.hours.length - 1]!;
+  expect(current.harnesses).toEqual({
+    claude: { building: 1, checking: 1, other: 0 },
+    codex: { building: 1, checking: 0, other: 0 },
+    cursor: { building: 0, checking: 0, other: 1 },
+  });
+  expect(at.max).toBe(2);
+  expect(at.day_peaks.claude!.count).toBe(2);
+  // The window's busiest hour reaches back past the last 24.
+  expect(at.week_peaks.claude!.count).toBe(2);
+  expect(at.hours[0]!.harnesses).toEqual({});
+});
+
+test("runs at once counts overlap, not runs that answered somewhere in the hour", () => {
+  const h = Date.parse("2026-11-20T12:00:00Z");
+  const run = (
+    from: number,
+    to: number,
+    work: "building" | "checking" = "building",
+  ) => ({
+    spans: [[h + from * 60_000, h + to * 60_000]] as [number, number][],
+    work,
+  });
+  expect(usagePeakAtOnce([run(5, 6), run(30, 31)], h, h + HOUR)).toEqual({
+    building: 1,
+    checking: 0,
+    other: 0,
+  });
+  expect(
+    usagePeakAtOnce([run(5, 40), run(40, 50, "checking")], h, h + HOUR),
+  ).toEqual({ building: 1, checking: 1, other: 0 });
+  expect(usagePeakAtOnce([run(5, 40), run(30, 31)], h, h + HOUR)).toEqual({
+    building: 2,
+    checking: 0,
+    other: 0,
+  });
+  const long = [run(-90, 70)];
+  expect(usagePeakAtOnce(long, h - HOUR, h)?.building).toBe(1);
+  expect(usagePeakAtOnce(long, h + HOUR, h + 2 * HOUR)?.building).toBe(1);
+  expect(usagePeakAtOnce(long, h + 2 * HOUR, h + 3 * HOUR)).toBeNull();
+});
+
+test("World's measurement alone: tokens not available, never zero, and not counted twice", () => {
+  const cursor = row({ harness: "cursor", from: 5, to: 0, world: true });
+  const runs = usageRunList(usageDerive(read([cursor])).rows);
+  expect(runs[0]!.run).toMatchObject({
+    source: "world",
+    calls: null,
+    live: true,
+  });
+  expect(usageRunFacts(runs[0]!)).toContain(
+    "tokens and cost not available for this harness",
+  );
+  expect(usageRunFacts(runs[0]!)).not.toMatch(/\b0 tokens/);
+  // An agent of a harness World reads whose log has no run yet.
+  const early = row({
+    harness: "claude",
+    from: 1,
+    to: 0,
+    world: true,
+    agent: "a1",
+    pane: "p1",
+  });
+  expect(
+    usageRunFacts(usageRunList(usageDerive(read([early])).rows)[0]!),
+  ).toContain("tokens unknown");
+  // A log run World could not tie to the agent (its pane is gone) that went
+  // at the same time on the same connection counts that work: not twice.
+  const log = row({
+    harness: "claude",
+    from: 1,
+    to: 0,
+    agent: "a1",
+    pane: null,
+  });
+  const derived = usageDerive(read([early, log]));
+  expect(derived.rows.find((r) => r.key === early.key)!.run!.counted_in).toBe(
+    log.key,
+  );
+  expect(usageRunList(derived.rows).map((r) => r.key)).toEqual([log.key]);
+  // Another pane's log run is someone else's work: both stay.
+  const other = row({
+    harness: "claude",
+    from: 1,
+    to: 0,
+    agent: "a1",
+    pane: "p2",
+  });
+  expect(usageRunList(usageDerive(read([early, other])).rows)).toHaveLength(2);
+});
+
+test("words: unknown is never zero, and estimated cost is apart from reported", () => {
+  expect(usageCount(null)).toBe("unknown");
+  expect(usageCount(0)).toBe("0");
+  expect(usageCount(1_234_567)).toBe("1.2M");
+  expect(usageCount(56_400)).toBe("56k");
+  expect(usageDuration(45 * 60_000)).toBe("45 min");
+  expect(usageDuration(90 * 60_000)).toBe("1.5 h");
+  expect(usageDuration(30 * HOUR)).toBe("30 h");
+  const base = row({ from: 1, to: 0 });
+  expect(usageCostText(base)).toBe("unknown");
+  expect(usageCostText({ ...base, estimated_cost_usd: metric(4.2) })).toBe(
+    "est. $4.20 (partly read)",
+  );
+  expect(
+    usageCostText({
+      ...base,
+      estimated_cost_usd: metric(4.2),
+      reported_cost_usd: { value: 12, coverage: "observed" },
+    }),
+  ).toBe("$12 reported");
+  expect(usageByRole([])).toEqual([]);
+  expect(usageByItem([])).toEqual([]);
+});
+
+test("one agent's week in words, and why a resident has none", () => {
+  const a = row({ from: 3, to: 0, tokens: 9_400_000 });
+  const b = row({ from: 2, to: 0, tokens: 4_800_000 });
+  const sum = usageSumRows([a, b]);
+  expect(sum.active_ms).toEqual({ value: 5 * HOUR, coverage: "partial" });
+  expect(usageAgentFacts(sum, "claude")).toBe(
+    "This week: at work 5 h · waiting on you unknown · 14M tokens",
+  );
+  expect(usageAgentFacts(sum, "cursor")).toContain(
+    "tokens and cost not available for this harness",
+  );
+  expect(usageAgentFacts(null, "claude")).toBe("This week: usage unknown");
+  expect(
+    usageAgentFacts(null, "claude", residentUsageGap({ move_out: "found" })),
+  ).toBe("Usage unknown: found in its history, World kept no usage for it");
+  expect(residentUsageGap({ move_out: "ended", usage_agent_ids: [] })).toBe(
+    "World did not record it while it ran",
+  );
+  expect(
+    residentUsageGap({ move_out: "found", usage_agent_ids: ["agent_gone"] }),
+  ).toBe("nothing recorded this week");
+  const sharing = residentUsageSharing([
+    { id: "a", usage_agent_ids: ["agent_shell", "agent_a"] },
+    { id: "b", usage_agent_ids: ["agent_shell"] },
+    { id: "c", usage_agent_ids: ["agent_shell"] },
+    { id: "d", usage_agent_ids: ["agent_d"] },
+    { id: "e" },
+  ]);
+  expect(Object.fromEntries(sharing)).toEqual({ a: 2, b: 2, c: 2 });
+  expect(usageAgentFacts(sum, "codex", null, 1)).toStartWith(
+    "This week, with 1 other run in its terminal: at work",
+  );
+  const observed = {
+    ...sum,
+    total_tokens: { value: 5, coverage: "observed" as const },
+  };
+  expect(usageSumRows([observed, observed]).total_tokens).toEqual({
+    value: 10,
+    coverage: "observed",
+  });
+  expect(usageSumRows([]).total_tokens).toEqual({
+    value: null,
+    coverage: "unknown",
+  });
+});

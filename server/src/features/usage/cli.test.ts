@@ -62,6 +62,26 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
       true,
     );
     expect(cli.output[0]).toContain("reported USD unknown");
+    // The derived facts print as every view shows them: pace, run items,
+    // runs at once and totals by role.
+    expect(cli.output[0]).toContain(
+      "Pace Codex 300 min on fixture: 100% used, even use 80%, reached: Limit reached; resets 2026-11-19T13:00Z",
+    );
+    cli.output.length = 0;
+    await runWorldCommand(
+      "usage",
+      ["--fixture", "--group-by", "run"],
+      cli.context,
+      async () => {
+        throw new Error("offline");
+      },
+      true,
+    );
+    expect(cli.output[0]).toContain("claude unknown role, item No branch");
+    expect(cli.output[0]).toContain(", live");
+    expect(cli.output[0]).toContain("Runs at once, last 24 hours");
+    expect(cli.output[0]).toContain("2026-11-19T11:00Z: claude 0/0/1");
+    expect(cli.output[0]).toContain("Role Unknown role: 1 runs");
   } finally {
     cli.cleanup();
   }

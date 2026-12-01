@@ -2,27 +2,32 @@ import type { UsageLimit, UsageRunRole } from "../../../../shared/usage";
 import type {
   UsageAnalyticsMetrics,
   UsageAnalyticsQuery,
-  UsageAnalyticsRow,
+  UsageAnalyticsReadRow,
   UsageMetric,
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
+import { usageDerive } from "../../../../shared/usageDerived";
 
 /**
- * A testing-only switch for the Usage screens and Town's observatory (#1029):
- * open World with `?usageFixture` and every `world.usage.analytics` read
- * answers with synthetic runs, limits and projects instead of the service's,
- * until the page reloads. The page drops the parameter at once.
+ * A testing-only switch for Town's observatory (#1029, #1591): open World
+ * with `?usageFixture` and every `world.usage.analytics` read answers with
+ * synthetic runs, limits and projects instead of the service's, until the
+ * page reloads. The page drops the parameter at once. The answer goes
+ * through the same derivations as the service's (shared/usageDerived.ts).
  *
- * - `?usageFixture` (or `=busy`): a busy week. Claude's week runs out early,
- *   its 5 h window and Codex's week are under-used, Codex's 5 h window is too
- *   new to judge; a fixer is on its third round with a near-full context.
+ * - `?usageFixture` (or `=busy`): a busy week. Claude runs out early in both
+ *   windows (5 h: 62 % used where even use is 48 %); Codex is on track; a
+ *   Pi agent is at work, whose limits World cannot read; a fixer is on its
+ *   third round with a near-full context and three times the typical calls.
+ * - `?usageFixture=stale`: the busy week with readings four hours old, so
+ *   both gauges are out of date and claim no pace.
  * - `?usageFixture=reached`: Claude refused work; its limit resets soon.
  * - `?usageFixture=empty`: nothing observed, so every number is unknown.
  *
  * Only analytics reads change; `world.usage.get`, settings and transcripts are
  * untouched. Names, branches and pull requests are synthetic.
  */
-export type UsageFixtureMode = "busy" | "reached" | "empty";
+export type UsageFixtureMode = "busy" | "stale" | "reached" | "empty";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;
@@ -35,7 +40,10 @@ export function usageFixtureMode(): UsageFixtureMode | null {
   const url = new URL(location.href);
   const value = url.searchParams.get(PARAM);
   if (value === null) return mode;
-  mode = value === "reached" || value === "empty" ? value : "busy";
+  mode =
+    value === "reached" || value === "empty" || value === "stale"
+      ? value
+      : "busy";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return mode;
@@ -285,6 +293,16 @@ const RUNS: Run[] = [
     room: 2,
   },
   {
+    harness: "pi",
+    role: "scout",
+    from: 1,
+    to: 0,
+    tokens: 600_000,
+    calls: 14,
+    prompt: 50_000,
+    room: 2,
+  },
+  {
     harness: "opencode",
     role: null,
     from: 28,
@@ -303,7 +321,7 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
     connection_id: CONNECTION,
     connection_generation: 1,
     reason: null,
-    observed_at: now - 2 * 60_000,
+    observed_at: now - (mode === "stale" ? 4 * HOUR : 2 * 60_000),
   };
   return [
     mode === "reached"
@@ -324,8 +342,8 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
           windows: [
             {
               window_minutes: 300,
-              used_percent: 40,
-              resets_at: now + 2 * HOUR,
+              used_percent: 62,
+              resets_at: now + 2.6 * HOUR,
             },
             {
               window_minutes: 10080,
@@ -341,8 +359,8 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
       source: "codex-session-log",
       reached: null,
       windows: [
-        { window_minutes: 300, used_percent: 4, resets_at: now + 4.7 * HOUR },
-        { window_minutes: 10080, used_percent: 18, resets_at: now + 2 * DAY },
+        { window_minutes: 300, used_percent: 36, resets_at: now + 3 * HOUR },
+        { window_minutes: 10080, used_percent: 62, resets_at: now + 2 * DAY },
       ],
     },
   ];
@@ -360,7 +378,7 @@ export function usageFixture(
   const today = Math.floor(now / DAY) * DAY;
   const from = window === "7d" ? today - 6 * DAY : today;
   const runs = mode === "empty" ? [] : RUNS;
-  const runRows: UsageAnalyticsRow[] = runs.map((run, index) => {
+  const runRows: UsageAnalyticsReadRow[] = runs.map((run, index) => {
     const first = now - run.from * HOUR - 7 * 60_000;
     const last = now - run.to * HOUR - (run.to ? 3 * 60_000 : 60_000);
     const live = run.to === 0;
@@ -412,7 +430,7 @@ export function usageFixture(
   });
   const inWindow = runRows.filter((row) => row.run!.last_at >= from);
   const add = (
-    rows: UsageAnalyticsRow[],
+    rows: UsageAnalyticsReadRow[],
     key: keyof UsageAnalyticsMetrics,
   ): number | null => {
     const known = rows.flatMap((r) => {
@@ -421,7 +439,7 @@ export function usageFixture(
     });
     return known.length ? known.reduce((a, b) => a + b, 0) : null;
   };
-  const merged = (rows: UsageAnalyticsRow[]) => {
+  const merged = (rows: UsageAnalyticsReadRow[]) => {
     const tokens = add(rows, "total_tokens");
     return metrics(tokens, add(rows, "active_ms"), {
       waiting: add(rows, "waiting_on_you_ms"),
@@ -431,10 +449,12 @@ export function usageFixture(
     });
   };
   const byKey = (
-    keyOf: (row: UsageAnalyticsRow) => string,
-    identityOf: (row: UsageAnalyticsRow) => UsageAnalyticsRow["identity"],
+    keyOf: (row: UsageAnalyticsReadRow) => string,
+    identityOf: (
+      row: UsageAnalyticsReadRow,
+    ) => UsageAnalyticsReadRow["identity"],
   ) => {
-    const groups = new Map<string, UsageAnalyticsRow[]>();
+    const groups = new Map<string, UsageAnalyticsReadRow[]>();
     for (const row of inWindow)
       groups.set(keyOf(row), [...(groups.get(keyOf(row)) ?? []), row]);
     return [...groups].map(([key, list]) => ({
@@ -444,7 +464,7 @@ export function usageFixture(
       ...merged(list),
     }));
   };
-  let rows: UsageAnalyticsRow[];
+  let rows: UsageAnalyticsReadRow[];
   if (group === "run") rows = inWindow;
   else if (group === "day") {
     rows = [];
@@ -480,7 +500,7 @@ export function usageFixture(
       () => "project_fixture",
       () => null,
     );
-  return {
+  return usageDerive({
     version: 1,
     incarnation: "usage-fixture",
     observed_at: now,
@@ -515,5 +535,5 @@ export function usageFixture(
       history: "available",
       time_basis: "observed-runtime-status",
     },
-  };
+  });
 }

@@ -4,12 +4,14 @@ import {
   type UsageAnalyticsIdentity,
   type UsageAnalyticsMetrics,
   type UsageAnalyticsQuery,
-  type UsageAnalyticsRow,
-  type UsageAnalyticsRun,
+  type UsageAnalyticsReadRow,
+  type UsageAnalyticsRunRead,
   type UsageMetric,
   type UsageProject,
   type WorldUsageAnalytics,
+  type WorldUsageAnalyticsRead,
 } from "../../../shared/usageAnalytics";
+import { usageDerive } from "../../../shared/usageDerived";
 import type { WorldSourcesSnapshot } from "../../../shared/worldSources";
 import type { WorldSnapshotResult } from "../world/snapshot";
 import {
@@ -459,7 +461,7 @@ export class WorldUsageAnalyticsService {
         bucket.identity = i;
       groups.set(key, bucket);
     }
-    const rows: UsageAnalyticsRow[] = [...groups.entries()]
+    const rows: UsageAnalyticsReadRow[] = [...groups.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, b]) => ({
         key,
@@ -499,7 +501,7 @@ export class WorldUsageAnalyticsService {
       );
     else rows.sort((a, b) => a.key.localeCompare(b.key));
     const github = work.sources.find((s) => s.id === "github");
-    const response: WorldUsageAnalytics = {
+    const read: WorldUsageAnalyticsRead = {
       version: 1,
       incarnation: usage.incarnation,
       observed_at: now,
@@ -507,7 +509,7 @@ export class WorldUsageAnalyticsService {
       retention_days: 7,
       group_by: group,
       total: metrics(selected),
-      rows: rows.slice(0, 512),
+      rows,
       projects: [...projects.values()].filter(
         (p) =>
           (query.project_id === undefined || p.id === query.project_id) &&
@@ -549,6 +551,10 @@ export class WorldUsageAnalyticsService {
         time_basis: "observed-runtime-status",
       },
     };
+    // Derived over every run before clipping, so runs at once, rounds and
+    // flags count the clipped runs too.
+    const response: WorldUsageAnalytics = usageDerive(read);
+    response.rows = response.rows.slice(0, 512);
     while (
       Buffer.byteLength(JSON.stringify(response)) > 768 * 1024 &&
       response.rows.length
@@ -578,7 +584,7 @@ function runDetail(
   usage: WorldUsageSnapshot,
   work: WorldSourcesSnapshot,
   linkedItem: string | null,
-): UsageAnalyticsRun {
+): UsageAnalyticsRunRead {
   const rows = facts.flatMap((f) => (f.usage ? [f.usage] : []));
   const activity = facts.flatMap((f) => (f.activity ? [f.activity] : []));
   const models = new Map<string, number>();
