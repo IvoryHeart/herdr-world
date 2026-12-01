@@ -326,6 +326,11 @@
       "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (fold-protected, 0ms zoom frames)": 4.302816,
       "the Office town renders, queues blocked agents and zooms into rooms at 960px by 1080px (fold, 0ms zoom frames)": 6.957615
     },
+    "web/src/world/town/TownCanvas.in-place.test.ts": {
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (in-place, 0ms zoom frames)": 9,
+      "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (in-place-reduced, 0ms zoom frames)": 6,
+      "the Office town renders, queues blocked agents and zooms into rooms at 390px by 844px (in-place, 0ms zoom frames)": 7.5
+    },
     "web/src/world/town/TownCanvas.max-activation.test.ts": {
       "the Office town renders, queues blocked agents and zooms into rooms at 1440px by 900px (max-activation, 0ms zoom frames)": 15
     },
@@ -394,7 +399,8 @@
       "Town frame budget (home-pan): display-rate pans, bounded zoom restyles and composer quiet": 20.44119,
       "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet": 20.44119,
       "Town frame budget (closeup): close-ups switch at desk level without restyles and stay within the frame cache": 47,
-      "Town frame budget (closeup-2x): a phone's desk level shows close-ups within the frame cache": 23
+      "Town frame budget (closeup-2x): a phone's desk level shows close-ups within the frame cache": 23,
+      "Town frame budget (in-place): an open place fades, grows and dims Town without restyling it": 30
     },
     "web/src/world/useSpacesTabWindowArrangement.browser.test.ts": {
       "Spaces arrangement keeps terminal windows scoped and hands focus to the right owner": 3.098049
@@ -458,6 +464,7 @@
     "town/TownCanvas.desktop-summary": 9.70362,
     "town/TownCanvas.extended": 204.988276,
     "town/TownCanvas.fold": 48.585447,
+    "town/TownCanvas.in-place": 25,
     "town/TownCanvas.max-activation": 15,
     "town/TownCanvas.max-lighting": 12,
     "town/TownCanvas.max-moves": 9.882815,

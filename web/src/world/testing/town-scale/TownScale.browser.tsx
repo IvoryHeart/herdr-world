@@ -2,6 +2,7 @@
  * The Town scale scene in the production TownCanvas, for the legibility
  * report's captures and pan frame-time measurement (scripts/town-scale.ts).
  * Real time, real motion: this page measures, it does not compare pixels.
+ * `?townInPlaceFixture` adds the synthetic test place (TownInPlaceFixture.tsx).
  */
 window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
 
@@ -277,6 +278,45 @@ async function zoomKey(key: "+" | "-", limit = 10_000) {
   };
 }
 
+/**
+ * With `?townInPlaceFixture`: opens the synthetic test place from its sign
+ * ("open") or goes up to its second level ("up") over the dimmed scale town,
+ * and waits until the camera and the place rest. Returns the open level, how
+ * often each inside layer has painted and how many dim rectangles there are.
+ */
+async function inPlace(action: "open" | "up", limit = 10_000) {
+  const target = document.querySelector<HTMLElement>(
+    action === "open"
+      ? ".town-in-place-fixture-sign"
+      : '.town-in-place-control[data-control="up"]',
+  );
+  if (!target) throw new Error(`Nothing to ${action} the test place with`);
+  target.click();
+  const stage = () => document.querySelector<HTMLElement>(".town-in-place");
+  const pose = () =>
+    `${stats().zoom}:${stage()?.style.getPropertyValue("--open")}:${stage()?.style.getPropertyValue("--rise")}`;
+  const began = performance.now();
+  let last = pose();
+  let calm = 0;
+  while (performance.now() - began < limit) {
+    await frame();
+    calm = stats().flying || pose() !== last ? 0 : calm + 1;
+    last = pose();
+    if (calm >= 30) break;
+  }
+  const paints = (layer: string) =>
+    Number(
+      document.querySelector<HTMLElement>(`[data-layer="${layer}"]`)?.dataset
+        .paints ?? 0,
+    );
+  return {
+    level: Number(stage()?.dataset.level ?? 0),
+    zoom: stats().zoom,
+    paints: { hall: paints("hall"), floors: paints("floors") },
+    dims: document.querySelectorAll(".town-in-place-dim > div").length,
+  };
+}
+
 /** Records `frames` frames of the scene with no input. */
 async function idle(frames: number) {
   const recording = scale.record();
@@ -290,6 +330,7 @@ Object.assign(window, {
     pan,
     idle,
     zoomKey,
+    inPlace,
     ready: fixtureClock
       ? withTestClock(fixtureClock, scale.ready)
       : scale.ready,
