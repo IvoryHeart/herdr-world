@@ -6666,7 +6666,7 @@ Sources:
 
 Sources:
 
-- `cross-spawn@7.1.0` — `LICENSE`
+- `cross-spawn@7.1.2` — `LICENSE`
 - `proper-lockfile@4.1.2` — `LICENSE`
 
     The MIT License (MIT)
