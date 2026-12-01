@@ -71,7 +71,7 @@ import { worldInspectorWindowId } from "./worldTerminalPresentation";
 import type { BoardDocument } from "./board/boardDocument";
 import { interestKey, type StoredInterest } from "../../../shared/interest";
 import { publishedInterest } from "../../../shared/worldInterest";
-import { withNames } from "../../../shared/worldNames";
+import { publishedConnection } from "./testing/publishedNames";
 import {
   WORKSPACE_INSPECTOR_REQUEST_EVENT,
   WORKSPACE_INSPECTOR_CLOSE_EVENT,
@@ -526,8 +526,7 @@ let client: ConnectionClient = {
             snapshot_generation: runtimeGeneration,
             stale,
             actionable: !stale,
-            // Named as the service names world.snapshot rows.
-            snapshot: withNames({
+            snapshot: {
               workspaces: [currentWorkspace()],
               tabs: read.tabs,
               // World seats the reviewer's agent, so its interest is a command.
@@ -540,7 +539,7 @@ let client: ConnectionClient = {
               coverage: currentWorldCoverage(),
               navigation: { mode: navigationMode },
               layouts: read.layouts,
-            }),
+            },
           },
         ],
       };
@@ -554,8 +553,12 @@ let client: ConnectionClient = {
           snapshot_generation: secondHostGeneration,
         });
       // The service publishes the grouping of the hosts it holds.
+      // Named, described and authorised as the service publishes its rows.
       return {
         ...observation,
+        connections: observation.connections.map((each) =>
+          publishedConnection(each as never),
+        ),
         commands: publishedCommands,
         interest: publishedInterest(
           boardDocument.layout,

@@ -19,6 +19,7 @@ import { initializeLayoutPreferences } from "../layoutPreferences";
 import { initializeShortcutPreferences } from "../shortcutPreferences";
 import type { Pane, Tab, Workspace } from "../types";
 import { readWorldObject, taskSummarySessionFingerprint } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { worldRuntimeStore } from "./runtimeStore";
 import WorldFoundationApp from "./WorldFoundationApp";
@@ -264,35 +265,37 @@ function worldSnapshot() {
   return {
     revision: ++revision,
     observed_at: Date.now(),
-    connections: hosts.map((host) => ({
-      connection_id: host,
-      label: host,
-      source: "test",
-      is_default: host === "alpha",
-      state: "ready",
-      generation: 7,
-      snapshot_generation: 7,
-      stale: false,
-      actionable: true,
-      snapshot: {
-        workspaces: workspaces(host),
-        tabs: runtime.get(host)!.tabs,
-        panes: runtime.get(host)!.panes,
-        agents: [],
-        coverage: coverage(host),
-        navigation: {
-          mode: "browser-local",
-          tab_move_supported: false,
-          endpoint_availability: endpointAvailability(host),
+    connections: hosts.map((host) =>
+      publishedConnection({
+        connection_id: host,
+        label: host,
+        source: "test",
+        is_default: host === "alpha",
+        state: "ready",
+        generation: 7,
+        snapshot_generation: 7,
+        stale: false,
+        actionable: true,
+        snapshot: {
+          workspaces: workspaces(host),
+          tabs: runtime.get(host)!.tabs,
+          panes: runtime.get(host)!.panes,
+          agents: [],
+          coverage: coverage(host),
+          navigation: {
+            mode: "browser-local",
+            tab_move_supported: false,
+            endpoint_availability: endpointAvailability(host),
+          },
+          layouts: runtime.get(host)!.workspaces.flatMap((workspace) => {
+            const pane = runtime
+              .get(host)!
+              .panes.find((pane) => pane.tab_id === workspace.active_tab_id);
+            return pane ? [layoutOf(host, pane)] : [];
+          }),
         },
-        layouts: runtime.get(host)!.workspaces.flatMap((workspace) => {
-          const pane = runtime
-            .get(host)!
-            .panes.find((pane) => pane.tab_id === workspace.active_tab_id);
-          return pane ? [layoutOf(host, pane)] : [];
-        }),
-      },
-    })),
+      } as never),
+    ),
   };
 }
 const clients = new Map<string, ConnectionClient>();

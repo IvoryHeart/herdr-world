@@ -130,6 +130,8 @@ async function fakeHerdr(
                   workspaces: [
                     {
                       workspace_id: "shared-workspace",
+                      // Herdr's room name, which World publishes as `name`.
+                      label: `from-${id}`,
                       name: `from-${id}`,
                     },
                   ],

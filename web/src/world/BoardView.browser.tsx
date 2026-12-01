@@ -57,6 +57,7 @@ import {
   type PaneMoveCall,
 } from "./testing/boardFollowupsAcceptance";
 import { publishedNeedsYou } from "./testing/needsYouFixture";
+import { publishedConnection } from "./testing/publishedNames";
 import { publishNeedsYouForFixture } from "./useWorldNeedsYou";
 import "./world.css";
 
@@ -366,43 +367,48 @@ const publishWorld = async () => {
   );
 };
 const ZERO = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
-/** The fixture hosts as World publishes them: rooms and tabs, no panes. */
+/**
+ * The fixture hosts as World publishes them: rooms and tabs, no panes, named
+ * and authorised by the service's rules.
+ */
 const publishedWorld = () => ({
   revision: serviceRevision,
   observed_at: 1,
-  connections: world.hosts.map((host, index) => ({
-    connection_id: host.nativeId,
-    label: host.label,
-    source: "test",
-    is_default: index === 0,
-    state: "ready",
-    generation: 1,
-    snapshot_generation: 1,
-    stale: false,
-    actionable: true,
-    snapshot: {
-      workspaces: host.spaces.map((space) => ({
-        workspace_id: space.nativeId,
-        label: space.label,
-      })),
-      tabs: host.spaces.flatMap((space) =>
-        space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
-      ),
-      panes: [],
-      agents: [],
-      coverage: {
-        workspaces: host.spaces.length,
-        tabs: host.spaces.reduce(
-          (total, space) => total + space.tabs.length,
-          0,
+  connections: world.hosts.map((host, index) =>
+    publishedConnection({
+      connection_id: host.nativeId,
+      label: host.label,
+      source: "test",
+      is_default: index === 0,
+      state: "ready",
+      generation: 1,
+      snapshot_generation: 1,
+      stale: false,
+      actionable: true,
+      snapshot: {
+        workspaces: host.spaces.map((space) => ({
+          workspace_id: space.nativeId,
+          label: space.label,
+        })),
+        tabs: host.spaces.flatMap((space) =>
+          space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
         ),
-        panes: 0,
-        agent_panes: 0,
-        status: ZERO,
-        by_workspace: [],
+        panes: [],
+        agents: [],
+        coverage: {
+          workspaces: host.spaces.length,
+          tabs: host.spaces.reduce(
+            (total, space) => total + space.tabs.length,
+            0,
+          ),
+          panes: 0,
+          agent_panes: 0,
+          status: ZERO,
+          by_workspace: [],
+        },
       },
-    },
-  })),
+    } as never),
+  ),
   pins: structuredClone(servicePins),
   appearance: publishedAppearance(),
   // Which terminals know each other, from the saved claims and groups and
