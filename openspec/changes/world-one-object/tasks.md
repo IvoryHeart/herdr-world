@@ -377,8 +377,8 @@ Town, Desk, Board, Spaces and the CLI.
   `server/src/world/world-cross-view.test.ts`. The check for World facts kept in
   browser storage is the storage catalog's (`server/src/storage/catalog.ts`).
   The browser World builder is gone: the service publishes the facts it
-  derived (`shared/worldFacts.ts`, applied in
-  `server/src/world/snapshot-records.ts` and `server/src/world/snapshot.ts`).
+  derived (`shared/worldFacts.ts`, applied in `server/src/world/snapshot.ts`
+  to the rows the bounds publish, so a large host costs only what it sends).
   Each workspace row carries the room's `name`. Each pane row carries `facts`:
   its kind, title, agent label and name, harness thread title, model, task
   summary (admitted only for the session that wrote it), session identity,
