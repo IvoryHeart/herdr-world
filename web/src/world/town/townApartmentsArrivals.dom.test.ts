@@ -71,7 +71,7 @@ if (process.env.TOWN_ARRIVALS_DOM !== "1") {
     let count = -1;
     const Sign = () => {
       const { pending, now } = useTownApartmentsArrivals();
-      count = townApartmentsCount([], pending, now);
+      count = townApartmentsCount(0, [], pending, now);
       return null;
     };
     const root = createRoot(document.createElement("div") as never);

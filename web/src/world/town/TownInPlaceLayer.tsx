@@ -99,6 +99,12 @@ export type TownInPlacePlace = {
   ): readonly TownInPlaceStep[];
   /** A control in the location path, such as a host picker. */
   slot?: ReactNode;
+  /**
+   * What moves inside the place for a moment, in world pixels, such as an
+   * agent walking from its seat to the door before Town's own walk takes it
+   * on (agentStarts.ts `door`).
+   */
+  overlay?: ReactNode;
 };
 
 const reducedMotion = () =>
@@ -470,6 +476,11 @@ export function TownInPlaceStage({
               ) : null}
             </button>
           ))}
+        </div>
+      ) : null}
+      {open && shown.overlay ? (
+        <div className="town-in-place-overlay" aria-hidden="true">
+          {shown.overlay}
         </div>
       ) : null}
       {card?.card && !phone ? (

@@ -7,6 +7,7 @@ import {
 import { store } from "../../store";
 import { launchAgent, type LaunchTarget } from "../agentProfiles";
 import { launchConfirmedTerminal, noteAgentStarted } from "../agentStarts";
+import type { TownPoint } from "../town/townLayout";
 import type { WorldObject, WorldSpaceObject } from "../worldObject";
 
 /** Rooms that can start an agent on this resident's host. */
@@ -54,18 +55,21 @@ export function awayAgentResumes(
 }
 
 /**
- * "Resume agents": after a runtime restart its agents are away; one click
+ * "Resume agents": after a runtime restart its agents are away; one press
  * resumes each in a new terminal through `world.launch`, and World binds
- * the same agent to it (its own resume result).
+ * the same agent to it (its own resume result). `door`: resumed inside a
+ * place open in Town, where each agent steps out to walk to its desk.
  */
-export function ResumeAgents({
+function useResumeAgents({
   world,
   residents,
   onDone,
+  door,
 }: {
   world: WorldObject;
   residents: readonly ApartmentResident[];
   onDone(): void;
+  door?: TownPoint;
 }) {
   const resumes = useMemo(
     () => awayAgentResumes(world, residents),
@@ -80,7 +84,6 @@ export function ResumeAgents({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!resumes.length && !error) return null;
 
   const resumeAll = async () => {
     if (busy) return;
@@ -113,6 +116,7 @@ export function ResumeAgents({
           generation: target.generation,
           terminalId,
           from: "elsewhere",
+          ...(door ? { door } : {}),
         });
       } catch (cause) {
         failed.push(
@@ -131,6 +135,18 @@ export function ResumeAgents({
     if (failed.length) setError(failed.join("\n"));
     else onDone();
   };
+  return { resumes, busy, error, resumeAll };
+}
+
+/** The away line with **Resume agents** (useResumeAgents), and its reasons. */
+export function ResumeAgents(props: {
+  world: WorldObject;
+  residents: readonly ApartmentResident[];
+  onDone(): void;
+  door?: TownPoint;
+}) {
+  const { resumes, busy, error, resumeAll } = useResumeAgents(props);
+  if (!resumes.length && !error) return null;
 
   return (
     <section className="apartments-resume-agents" aria-label="Away agents">

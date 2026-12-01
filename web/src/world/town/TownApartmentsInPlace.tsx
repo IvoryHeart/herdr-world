@@ -1,0 +1,758 @@
+import {
+  type CSSProperties,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  type ApartmentBlock,
+  type ApartmentBlocksQuery,
+  type ApartmentFloor,
+  apartmentBlockName,
+  apartmentBlockOf,
+  type WorldApartmentCounts,
+} from "../../../../shared/apartmentBlocks";
+import type { ApartmentResident } from "../../../../shared/apartments";
+import { lazyWithReload } from "../../lazyWithReload";
+import { UI_LOCALE } from "../../uiLocale";
+import { noteAgentStarted } from "../agentStarts";
+import { residentLook } from "../apartments/residentLook";
+import { ResumeAgents } from "../apartments/ResumeAgents";
+import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
+import { useMediaQuery } from "../deskMediaQuery";
+import { TERMINAL_COLOR_HEX } from "../terminalColor";
+import {
+  type TownInPlaceControl,
+  TownInPlaceContext,
+  type TownInPlaceLayer,
+  type TownInPlacePlace,
+  useTownInPlace,
+} from "./TownInPlaceLayer";
+import {
+  paintTownApartmentsBlock,
+  paintTownApartmentsLobby,
+  TOWN_APARTMENTS_BLANKET,
+  TOWN_APARTMENTS_BLOCKS_WIDE,
+  TOWN_APARTMENTS_WALKER,
+  type TownApartmentsFloorBox,
+  type TownApartmentsSleeper,
+  townApartmentsBlocks,
+  townApartmentsDayLabel,
+  townApartmentsFlats,
+  townApartmentsFloorText,
+  townApartmentsLobby,
+  townApartmentsShape,
+  townApartmentsUpper,
+  townApartmentsWalk,
+} from "./townApartmentsInside";
+import { townCloseupFrame } from "./townCloseup";
+import { type TownBox, townInPlaceUpper } from "./townInPlace";
+import type { TownPoint } from "./townLayout";
+import { type TownLook, townLookFor } from "./townSprites";
+import { TownWorldObjectContext } from "./townWorldObject";
+import "./townApartmentsInside.css";
+
+/**
+ * Apartments opened in place (openspec town-apartments-blocks): the front
+ * wall fades to the lobby and one block per harness; a block's plate grows it
+ * upward to its older floors. Counts come from `world.snapshot`, floors from
+ * the service's `world.apartments.list` query, so this file neither counts
+ * residents nor picks a floor's residents. The open level, the chosen block
+ * and the open card are this browser's presentation.
+ */
+
+// The cards load when the first opens, not with Town's first frame (#1479).
+const cards = () => import("./TownApartmentsCards");
+const ResidentBody = lazyWithReload("town-apartments-resident", () =>
+  cards().then((module) => ({ default: module.TownApartmentsResident })),
+);
+const DayBody = lazyWithReload("town-apartments-day", () =>
+  cards().then((module) => ({ default: module.TownApartmentsDay })),
+);
+const DirectoryBody = lazyWithReload("town-apartments-directory", () =>
+  cards().then((module) => ({ default: module.TownApartmentsDirectory })),
+);
+const SearchBody = lazyWithReload("town-apartments-search", () =>
+  cards().then((module) => ({ default: module.TownApartmentsSearch })),
+);
+
+const reading = <p className="town-apartments-note">Reading…</p>;
+
+/** The second level's target: a block, its directory page, a resident. */
+type OlderTarget = { h: string | null; p?: number; r?: string };
+
+/** @internal exported for tests. */
+export function townApartmentsTarget(value: string | null): OlderTarget | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Partial<OlderTarget>;
+    if (parsed.h !== null && typeof parsed.h !== "string") return null;
+    return {
+      h: parsed.h,
+      ...(Number.isInteger(parsed.p) && parsed.p! >= 0 ? { p: parsed.p } : {}),
+      ...(typeof parsed.r === "string" ? { r: parsed.r } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const olderTarget = (target: OlderTarget) => JSON.stringify(target);
+
+/**
+ * The query a level asks the service for: the lobby's, or a block's.
+ * @internal
+ */
+export function townApartmentsQuery(
+  target: OlderTarget | null,
+  flats: number,
+): ApartmentBlocksQuery {
+  if (!target) return { flats };
+  return {
+    harness: target.h,
+    ...(target.p !== undefined ? { page: target.p } : {}),
+    ...(target.r ? { resident: target.r } : {}),
+    flats: 3,
+  };
+}
+
+const blockKey = (harness: string | null) => JSON.stringify(harness);
+
+const time = (at: number) =>
+  new Date(at).toLocaleTimeString(UI_LOCALE, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+const short = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+const sleeper = (resident: ApartmentResident): TownApartmentsSleeper => ({
+  look: residentLook(resident),
+  blanket:
+    (resident.appearance?.color &&
+      TERMINAL_COLOR_HEX[resident.appearance.color]) ||
+    TOWN_APARTMENTS_BLANKET,
+});
+
+/** What a painted floor depends on: its residents' looks and blankets. */
+const floorFacts = (residents: readonly ApartmentResident[]) =>
+  residents
+    .map(
+      (r) =>
+        `${r.id}:${JSON.stringify(r.shown_look?.look ?? null)}:${r.appearance?.color ?? ""}`,
+    )
+    .join(",");
+
+const CONCIERGE: TownLook = townLookFor("apartments-concierge");
+
+const reducedMotion = () =>
+  typeof matchMedia === "function" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Started = {
+  connectionId: string;
+  generation: number;
+  terminalId: string;
+};
+
+type Leaving = {
+  look: TownLook;
+  flat: TownBox;
+  started: Started;
+};
+
+/**
+ * A resumed resident walking from its bed to the door, its two close-up
+ * walking frames stepping as it goes; Town's own walk takes it on from the
+ * door. Leaving early (the place closed) hands over at once.
+ */
+function TownApartmentsWalker({
+  leaving,
+  door,
+  onDone,
+}: {
+  leaving: Leaving;
+  door: TownPoint;
+  onDone(): void;
+}) {
+  const strip = useMemo(() => {
+    const a = townCloseupFrame(leaving.look, "down", 0, "stand", false);
+    const b = townCloseupFrame(leaving.look, "down", 1, "stand", false);
+    const canvas = document.createElement("canvas");
+    canvas.width = a.width * 2;
+    canvas.height = a.height;
+    const context = canvas.getContext("2d");
+    context?.drawImage(a, 0, 0);
+    context?.drawImage(b, a.width, 0);
+    return canvas.toDataURL();
+  }, [leaving.look]);
+  const done = useRef(onDone);
+  done.current = onDone;
+  const handed = useRef(false);
+  const hand = useCallback(() => {
+    if (handed.current) return;
+    handed.current = true;
+    done.current();
+  }, []);
+  useEffect(() => hand, [hand]);
+  const walk = townApartmentsWalk(leaving.flat, door);
+  const legs =
+    Math.abs(walk.turn.x - walk.from.x) + Math.abs(walk.to.y - walk.from.y);
+  return (
+    <span
+      className="town-apartments-walker"
+      data-walking=""
+      style={
+        {
+          width: TOWN_APARTMENTS_WALKER.w,
+          height: TOWN_APARTMENTS_WALKER.h,
+          backgroundImage: `url(${strip})`,
+          "--from-x": `${walk.from.x}px`,
+          "--from-y": `${walk.from.y}px`,
+          "--turn-x": `${walk.turn.x}px`,
+          "--to-y": `${walk.to.y}px`,
+          "--walk-ms": `${Math.round(Math.min(3200, Math.max(1200, legs * 25)))}ms`,
+        } as CSSProperties
+      }
+      onAnimationEnd={(event) => {
+        if (event.animationName === "town-apartments-walk") hand();
+      }}
+    />
+  );
+}
+
+/** One floor's controls: its plate (the day's list), then its flats. */
+function floorControls({
+  floor,
+  box,
+  harness,
+  page,
+  flats,
+  today,
+  yesterday,
+  residents,
+  residentCard,
+  pick,
+}: {
+  floor: ApartmentFloor;
+  box: TownApartmentsFloorBox;
+  harness: string | null;
+  page: number;
+  flats: number;
+  today: string;
+  yesterday: string;
+  residents: readonly ApartmentResident[];
+  residentCard(resident: ApartmentResident, flat: TownBox): TownInPlaceControl;
+  pick(resident: ApartmentResident): void;
+}): TownInPlaceControl[] {
+  const label = townApartmentsDayLabel(floor.day, today, yesterday);
+  const full = townApartmentsFloorText(label, floor.count, residents.length);
+  const more = floor.count - residents.length;
+  const plate: TownInPlaceControl = {
+    id: `day:${blockKey(harness)}:${floor.day}`,
+    label: `${apartmentBlockName(harness)}, ${full}. List them`,
+    box: box.plate,
+    text:
+      flats >= 3
+        ? full
+        : `${label} · ${floor.count.toLocaleString("en-US")}${more > 0 ? ` · +${more.toLocaleString("en-US")}` : ""}`,
+    card: {
+      title: `${label}: ${floor.count.toLocaleString("en-US")} moved in`,
+      body: (
+        <Suspense fallback={reading}>
+          <DayBody
+            harness={harness}
+            day={floor.day}
+            page={page}
+            onPick={pick}
+          />
+        </Suspense>
+      ),
+    },
+  };
+  return [
+    plate,
+    ...residents.map((resident, index) =>
+      residentCard(resident, box.flats[index]!),
+    ),
+  ];
+}
+
+/**
+ * The Apartments building opened in place, over its box with its door.
+ * Returns how its sign opens it, or null outside Town.
+ */
+export function useTownApartmentsInPlace({
+  box,
+  door,
+  counts,
+}: {
+  box: TownBox;
+  door: TownPoint;
+  counts: WorldApartmentCounts | null;
+}) {
+  const controller = useContext(TownInPlaceContext);
+  const world = useContext(TownWorldObjectContext);
+  const subscribe = controller?.state.subscribe ?? noSubscribe;
+  const snapshot = controller?.state.snapshot ?? noSnapshot;
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+  const state = controller?.state;
+  const shown = state?.shown?.key === "apartments";
+  const open = state?.open?.place.key === "apartments" ? state.open : null;
+  const level = open?.level ?? 1;
+  const target =
+    level === 2 ? townApartmentsTarget(open?.target ?? null) : null;
+  const phone = useMediaQuery("(max-width: 640px)");
+  const wide = phone ? 1 : TOWN_APARTMENTS_BLOCKS_WIDE;
+  const harnesses = counts?.harnesses.filter((h) => h.total > 0) ?? [];
+  const slots = Math.max(1, Math.min(harnesses.length, wide));
+  const flats = townApartmentsFlats((box.x1 - box.x0) / slots);
+  const lobby = useApartmentBlocks(
+    shown ? townApartmentsQuery(null, flats) : null,
+  );
+  const older = useApartmentBlocks(
+    shown && target ? townApartmentsQuery(target, flats) : null,
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  /** Residents resumed at a revision: hidden until the next one. */
+  const [gone, setGone] = useState<ReadonlyMap<string, number>>(new Map());
+  /** A resident search jumped to, whose card opens once its floor shows. */
+  const wanted = useRef<string | null>(null);
+  /** The flats on screen, for search to open one in place. */
+  const onScreen = useRef<ReadonlySet<string>>(new Set());
+
+  const pick = useCallback(
+    (resident: ApartmentResident) => {
+      if (!controller) return;
+      const id = `flat:${resident.id}`;
+      if (onScreen.current.has(resident.id)) {
+        controller.showCard(id);
+        return;
+      }
+      wanted.current = resident.id;
+      controller.stepTo(
+        2,
+        olderTarget({ h: apartmentBlockOf(resident), r: resident.id }),
+      );
+    },
+    [controller],
+  );
+
+  // A search jump: once its floor shows, open the resident (or its day).
+  const olderResult = older.result;
+  useEffect(() => {
+    const id = wanted.current;
+    if (!controller || !id || !olderResult) return;
+    wanted.current = null;
+    if (onScreen.current.has(id)) controller.showCard(`flat:${id}`);
+    else if (olderResult.day)
+      controller.showCard(
+        `day:${blockKey(olderResult.blocks[0]?.harness ?? null)}:${olderResult.day.day}`,
+      );
+  }, [controller, olderResult]);
+
+  // An empty town says so as it opens, with how agents move in.
+  const empty = counts?.total === 0;
+  const opened = open ? `${open.level}:${open.from}` : "";
+  useEffect(() => {
+    if (controller && empty && opened.startsWith("1:"))
+      controller.showCard("empty");
+  }, [controller, empty, opened]);
+
+  const place = useMemo<TownInPlacePlace>(() => {
+    const shape = townApartmentsShape(box, door);
+    const wall = shape.wall!;
+    const lobbyBox = townApartmentsLobby(wall, door);
+    const result = lobby.result;
+    const revision = result?.revision ?? -1;
+    const today = result?.today ?? "";
+    const yesterday = result?.yesterday ?? "";
+    const blocks = result?.blocks ?? [];
+    const at = Math.max(
+      0,
+      blocks.findIndex((block) => blockKey(block.harness) === chosen),
+    );
+    const start = Math.max(0, Math.min(at, blocks.length - wide));
+    const shownBlocks = blocks.slice(start, start + wide);
+    const grown = target ? blockKey(target.h) : null;
+    const geometry = townApartmentsBlocks(wall, shownBlocks.length);
+    const visible = (list: readonly ApartmentResident[], at: number) =>
+      list.filter((r) => gone.get(r.id) !== at).slice(0, geometry.flats);
+    const olderBlock: ApartmentBlock | undefined = older.result?.blocks[0];
+    const olderRevision = older.result?.revision ?? -1;
+    const upper = townInPlaceUpper(shape)!;
+    const olderGeometry = townApartmentsUpper(
+      upper,
+      olderBlock?.floors.length ?? 0,
+    );
+    const page = older.result?.directory?.page ?? 0;
+
+    const residentCard = (
+      resident: ApartmentResident,
+      flat: TownBox,
+    ): TownInPlaceControl => {
+      const moved = time(resident.moved_out_at);
+      const away = resident.away_agent_id ? "away" : moved;
+      return {
+        id: `flat:${resident.id}`,
+        label: `${resident.name}, ${resident.away_agent_id ? "away" : `moved in ${moved}`}. Open`,
+        box: flat,
+        text: `${short(resident.name, 16)} · ${away}`,
+        card: {
+          title: resident.name,
+          body: world ? (
+            <Suspense fallback={reading}>
+              <ResidentBody
+                resident={resident}
+                world={world}
+                onClose={() => controller?.showCard(null)}
+                onResumed={(started) => {
+                  controller?.showCard(null);
+                  setGone((before) =>
+                    new Map(before).set(
+                      resident.id,
+                      level === 2 ? olderRevision : revision,
+                    ),
+                  );
+                  if (reducedMotion())
+                    noteAgentStarted({ ...started, from: "elsewhere", door });
+                  else
+                    setLeaving({ look: residentLook(resident), flat, started });
+                }}
+              />
+            </Suspense>
+          ) : (
+            reading
+          ),
+        },
+      };
+    };
+
+    // The first level: one layer per block, dimmed while another grows.
+    const blockLayers: TownInPlaceLayer[] = shownBlocks.map((block, index) => {
+      const boxes = geometry.blocks[index]!;
+      const floors = block.floors.map((floor) =>
+        visible(floor.residents, revision),
+      );
+      const dim = grown !== null && grown !== blockKey(block.harness);
+      return {
+        id: `block-${index}`,
+        level: 1,
+        box: boxes.box,
+        facts: `${blockKey(block.harness)}|${dim}|${floors.map(floorFacts).join("/")}`,
+        paint(context) {
+          paintTownApartmentsBlock(
+            context,
+            boxes,
+            floors.map((list) => list.map(sleeper)),
+            start + index,
+            dim,
+          );
+        },
+      };
+    });
+    const olderFloors =
+      olderBlock?.floors.map((floor) =>
+        visible(floor.residents, olderRevision).slice(0, olderGeometry.flats),
+      ) ?? [];
+    const olderIndex = olderBlock
+      ? Math.max(
+          0,
+          blocks.findIndex(
+            (block) => blockKey(block.harness) === blockKey(olderBlock.harness),
+          ),
+        )
+      : 0;
+    const layers: TownInPlaceLayer[] = [
+      {
+        id: "lobby",
+        level: 1,
+        box: lobbyBox.box,
+        facts: "lobby",
+        paint(context) {
+          paintTownApartmentsLobby(context, lobbyBox, door, CONCIERGE);
+        },
+      },
+      ...blockLayers,
+      {
+        id: "older",
+        level: 2,
+        box: upper,
+        facts: `${grown}|${page}|${olderFloors.map(floorFacts).join("/")}`,
+        paint(context) {
+          if (!olderBlock) return;
+          paintTownApartmentsBlock(
+            context,
+            olderGeometry,
+            olderFloors.map((list) => list.map(sleeper)),
+            olderIndex,
+            false,
+          );
+        },
+      },
+    ];
+
+    const lobbyControls: TownInPlaceControl[] = [
+      {
+        id: "concierge",
+        label: "Concierge: search everyone",
+        box: lobbyBox.concierge,
+        text: "Search",
+        card: {
+          title: "Search everyone",
+          body: (
+            <Suspense fallback={reading}>
+              <SearchBody onPick={pick} />
+            </Suspense>
+          ),
+        },
+      },
+      {
+        id: "board",
+        label: "Resident board",
+        box: lobbyBox.board,
+        text: "Board",
+        card: {
+          title: "Residents",
+          body: (
+            <ul className="town-apartments-board">
+              {(counts?.harnesses ?? []).map((h) => (
+                <li key={blockKey(h.harness)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChosen(blockKey(h.harness));
+                      controller?.stepTo(2, olderTarget({ h: h.harness }));
+                    }}
+                  >
+                    <span>{apartmentBlockName(h.harness)}</span>
+                    <span>{h.total.toLocaleString("en-US")}</span>
+                    <small>
+                      today {h.today.toLocaleString("en-US")} · yesterday{" "}
+                      {h.yesterday.toLocaleString("en-US")}
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ),
+        },
+      },
+    ];
+    const blocksArea: TownBox = {
+      x0: wall.x0,
+      y0: wall.y0,
+      x1: wall.x1,
+      y1: lobbyBox.box.y0,
+    };
+    const emptyControl: TownInPlaceControl = {
+      id: "empty",
+      label: "No one lives here yet",
+      box: blocksArea,
+      text: "No one lives here yet",
+      card: {
+        title: "No one lives here yet",
+        body: (
+          <p>
+            An agent moves in when its session ends: when Town sees it finish,
+            when the bus retires it, or when World finds its conversation in a
+            harness's history. Each harness gets a block here, and Resume in
+            room brings an agent back.
+          </p>
+        ),
+      },
+    };
+    const plates = (onlyOthers: boolean) =>
+      shownBlocks.flatMap((block, index): TownInPlaceControl[] => {
+        if (onlyOthers && blockKey(block.harness) === grown) return [];
+        const name = apartmentBlockName(block.harness);
+        const count = block.count.toLocaleString("en-US");
+        return [
+          {
+            id: `plate:${blockKey(block.harness)}`,
+            label: `${name}: ${count} residents. Older floors`,
+            box: geometry.blocks[index]!.plate,
+            text: `${shownBlocks.length > 2 ? short(name, 9) : name} ${count}`,
+            up: { target: olderTarget({ h: block.harness }) },
+          },
+        ];
+      });
+    const firstLevel = (): TownInPlaceControl[] => {
+      if (empty) return [...lobbyControls, emptyControl];
+      return [
+        ...lobbyControls,
+        ...shownBlocks.flatMap((block, index) => {
+          const boxes = geometry.blocks[index]!;
+          const plate = plates(false)[index]!;
+          return [
+            plate,
+            ...block.floors.flatMap((floor, at) =>
+              floorControls({
+                floor,
+                box: boxes.floors[at]!,
+                harness: block.harness,
+                page: 0,
+                flats: geometry.flats,
+                today,
+                yesterday,
+                residents: visible(floor.residents, revision),
+                residentCard,
+                pick,
+              }),
+            ),
+          ];
+        }),
+      ];
+    };
+    const secondLevel = (): TownInPlaceControl[] => {
+      if (!olderBlock) return [];
+      const directory = older.result?.directory;
+      const name = apartmentBlockName(olderBlock.harness);
+      const label = (day: string) =>
+        townApartmentsDayLabel(day, today, yesterday);
+      return [
+        {
+          id: "directory",
+          label: `${name} directory`,
+          box: olderGeometry.directory,
+          text: `${name} · ${olderBlock.count.toLocaleString("en-US")} · Directory`,
+          card: directory
+            ? {
+                title: `${name} directory`,
+                body: (
+                  <Suspense fallback={reading}>
+                    <DirectoryBody
+                      directory={directory}
+                      label={label}
+                      onPage={(next) =>
+                        controller?.stepTo(
+                          2,
+                          olderTarget({ h: olderBlock.harness, p: next }),
+                        )
+                      }
+                    />
+                  </Suspense>
+                ),
+              }
+            : undefined,
+        },
+        ...olderBlock.floors.flatMap((floor, at) =>
+          floorControls({
+            floor,
+            box: olderGeometry.floors[at]!,
+            harness: olderBlock.harness,
+            page,
+            flats: olderGeometry.flats,
+            today,
+            yesterday,
+            residents: olderFloors[at] ?? [],
+            residentCard,
+            pick,
+          }),
+        ),
+        ...plates(true),
+      ];
+    };
+    const first = firstLevel();
+    const second = secondLevel();
+    onScreen.current = new Set(
+      (level === 2 ? second : first)
+        .filter((control) => control.id.startsWith("flat:"))
+        .map((control) => control.id.slice(5)),
+    );
+
+    const away = (level === 2 ? older.result : result)?.away ?? [];
+    const chooser = phone || blocks.length > wide;
+    return {
+      key: "apartments",
+      name: "Apartments",
+      shape,
+      layers,
+      controls: (at) => (at === 2 ? second : first),
+      steps: (at, value) => {
+        if (at === 1) return [];
+        const next = townApartmentsTarget(value);
+        return next
+          ? [
+              {
+                label: `${apartmentBlockName(next.h)} older floors`,
+                level: 2,
+                target: value,
+              },
+            ]
+          : [];
+      },
+      slot:
+        (world && away.length) || (chooser && level === 1 && blocks.length) ? (
+          <div className="town-apartments-slot">
+            {world && away.length ? (
+              <ResumeAgents
+                world={world}
+                residents={away}
+                door={door}
+                onDone={noop}
+              />
+            ) : null}
+            {chooser && level === 1 && blocks.length ? (
+              <select
+                className="town-apartments-chooser"
+                aria-label="Block"
+                value={blockKey(shownBlocks[0]?.harness ?? null)}
+                onChange={(event) => setChosen(event.currentTarget.value)}
+              >
+                {blocks.map((block) => (
+                  <option
+                    key={blockKey(block.harness)}
+                    value={blockKey(block.harness)}
+                  >
+                    {apartmentBlockName(block.harness)} ·{" "}
+                    {block.count.toLocaleString("en-US")}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+        ) : undefined,
+      overlay: leaving ? (
+        <TownApartmentsWalker
+          key={leaving.started.terminalId}
+          leaving={leaving}
+          door={door}
+          onDone={() => {
+            noteAgentStarted({ ...leaving.started, from: "elsewhere", door });
+            setLeaving(null);
+          }}
+        />
+      ) : undefined,
+    };
+  }, [
+    box,
+    door,
+    counts,
+    lobby.result,
+    older.result,
+    chosen,
+    gone,
+    leaving,
+    level,
+    target?.h,
+    phone,
+    wide,
+    world,
+    controller,
+    empty,
+    pick,
+  ]);
+  return useTownInPlace(place);
+}
+
+const noop = () => undefined;
+const noSubscribe = () => noop;
+const noSnapshot = () => 0;
