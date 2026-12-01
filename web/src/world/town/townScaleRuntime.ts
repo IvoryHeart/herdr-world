@@ -23,6 +23,7 @@ import {
 import type { Pane, Tab, Workspace } from "../../types";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import {
+  publishSceneSnapshot,
   townScaleConnections,
   townScaleSceneConnection,
   townScaleSceneRequested,
@@ -441,7 +442,11 @@ export class TownScaleRuntime {
         ? {
             ...c,
             snapshotGeneration: (c.snapshotGeneration ?? 0) + 1,
-            snapshot: { ...snapshot, ...changed, workspaces },
+            snapshot: publishSceneSnapshot({
+              ...snapshot,
+              ...changed,
+              workspaces,
+            }),
           }
         : c,
     );

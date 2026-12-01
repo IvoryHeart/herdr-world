@@ -8,7 +8,8 @@ import { bridge } from "../api";
 import { store } from "../store";
 import { AgentLauncherDialog } from "../world/AgentLauncherDialog";
 import type { LaunchOutcome } from "../world/agentProfiles";
-import { readWorldObject, type WorldObject } from "../world/worldObject";
+import { publishedWorldObject } from "../world/testing/publishedNames";
+import type { WorldObject } from "../world/worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
@@ -33,7 +34,7 @@ const world = {
 /** The room as World observes it; `uncertain` is a ready host whose latest
  * observation was invalidated in flight (stale, not actionable). */
 const observedWorld = (uncertain: boolean) =>
-  readWorldObject(
+  publishedWorldObject(
     [
       {
         connectionId: "alpha",
@@ -82,7 +83,7 @@ const observedWorld = (uncertain: boolean) =>
           agents: [],
         },
       },
-    ] as Parameters<typeof readWorldObject>[0],
+    ] as unknown as Parameters<typeof publishedWorldObject>[0],
     "alpha",
   );
 async function run() {
