@@ -8,9 +8,10 @@
  * phone's desk level (zoom about 1.26 at resolution 2) shows close-ups as a
  * 1x laptop's zoom 2 does. Close-up textures are kept in
  * a bounded cache, made only for agents on screen and released once no
- * longer shown. At rest on a crisp zoom the art is sampled nearest; while
- * moving, or at a zoom where art pixels fall between canvas pixels, it is
- * smoothed so shrinking art never drops rows of pixels. The camera settles
+ * longer shown. At rest the art is sampled nearest where one art pixel
+ * covers 2 or more canvas pixels, or exactly a whole number; while moving,
+ * or shrinking below 2 canvas pixels between whole numbers, it is smoothed
+ * so shrinking art never drops rows of pixels. The camera settles
  * on the nearest crisp zoom when it is within range and close by.
  */
 
@@ -22,8 +23,8 @@ import {
   TOWN_CLOSEUP_ART,
   townCloseup,
   townCloseupKey,
+  townArtSharp,
   townCrispZoom,
-  townIsCrisp,
 } from "./townCloseup";
 import { TOWN_AGENT_SCALE } from "./townLayout";
 import { textureOf } from "./townRendererScene";
@@ -89,7 +90,7 @@ export type TownCloseups = ReturnType<typeof createTownCloseups>;
 /** `resolution`: the renderer's canvas pixels per CSS pixel. */
 export function createTownCloseups(resolution: () => number) {
   let active = false;
-  let crisp = false;
+  let sharp = false;
   let restingSince: number | null = null;
   let settling = false;
   const textures = createTownFrameCache<Texture>({
@@ -100,7 +101,7 @@ export function createTownCloseups(resolution: () => number) {
     evict: (texture) => texture.source.unload(),
   });
   const sample = (texture: Texture) => {
-    const mode = crisp ? "nearest" : "linear";
+    const mode = sharp ? "nearest" : "linear";
     if (texture.source.scaleMode === mode) return;
     texture.source.scaleMode = mode;
     texture.source.style.update();
@@ -130,12 +131,12 @@ export function createTownCloseups(resolution: () => number) {
       if (active && !next) textures.clear();
       active = next;
       textures.tick();
-      const nowCrisp =
+      const nowSharp =
         active &&
         !camera.moving &&
-        townIsCrisp(TOWN_CLOSEUP_ART_PIXEL, resolution(), camera.z);
-      if (nowCrisp !== crisp) {
-        crisp = nowCrisp;
+        townArtSharp(TOWN_CLOSEUP_ART_PIXEL * resolution() * camera.z);
+      if (nowSharp !== sharp) {
+        sharp = nowSharp;
         textures.forEach(sample);
       }
     },
@@ -161,7 +162,7 @@ export function createTownCloseups(resolution: () => number) {
             new Texture({
               source: new CanvasSource({
                 resource: townCloseup(look, dir, frame, pose, blink),
-                scaleMode: crisp ? "nearest" : "linear",
+                scaleMode: sharp ? "nearest" : "linear",
               }),
             }),
         );

@@ -151,9 +151,14 @@ within the view's allowed range and within 15% of where the camera rests;
 the art is then drawn without smoothing. With today's scale that is a zoom of
 20/7 (about 2.86) at resolution 1, and 10/7 (about 1.43) or 20/7 at
 resolution 2, within the range of wide and narrow Towns. Crisp zooms lie 2.86 apart at resolution 1, so without the 15% reach a
-zoom out from 2.86 to 2.2 would settle straight back. While the camera moves, or when no
-such zoom fits, the art is drawn smoothed as it shrinks, so it never drops
-rows of pixels. Far zooms keep today's nearest-neighbour Town art.
+zoom out from 2.86 to 2.2 would settle straight back. While the camera moves
+the art is drawn smoothed. At rest where no such zoom fits, it is drawn
+smoothed only as it shrinks below 2 canvas pixels per art pixel, so it never
+drops rows of pixels and nearest does not draw them uneven; from 2 canvas
+pixels per art pixel it is drawn sharp, as smoothing would blur the outline
+(the wide desk step rests at zoom 3.6, 2.52 canvas pixels per art pixel at
+resolution 2, with no crisp zoom close by). Far zooms keep today's
+nearest-neighbour Town art.
 
 ### D5. Generating and caching frames
 

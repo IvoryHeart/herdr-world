@@ -31,7 +31,9 @@ Building exteriors SHALL keep today's art.
   zoom where one art pixel covers a whole number of Town's canvas pixels when
   that zoom is within the view's allowed range and close to where the camera
   rests, so a settle never undoes a zoom out; while moving, and when no such
-  zoom fits, the shrinking art SHALL be smoothed rather than drop pixels.
+  zoom fits and one art pixel covers fewer than two canvas pixels, the
+  shrinking art SHALL be smoothed rather than drop pixels. At rest with two or
+  more canvas pixels per art pixel the art SHALL be drawn sharp, not smoothed.
   Status SHALL stay conveyed by marks, text and accessible names, never by the
   character alone.
 

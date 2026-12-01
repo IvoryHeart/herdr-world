@@ -852,12 +852,15 @@ export function townCrispZoom(
   return best >= min - 1e-9 && best <= max + 1e-9 ? best : null;
 }
 
-/** Whether art at `artPixel` Town pixels lands on whole canvas pixels at `zoom`. */
-export function townIsCrisp(
-  artPixel: number,
-  resolution: number,
-  zoom: number,
-) {
-  const pixels = artPixel * resolution * zoom;
-  return Math.abs(pixels - Math.round(pixels)) < 1e-3 && pixels >= 1 - 1e-3;
+/**
+ * Whether art covering `pixels` canvas pixels per art pixel is sampled
+ * nearest (sharp edges) rather than smoothed: at 2 or more canvas pixels, or
+ * exactly a whole number. Only art shrinking below 2 canvas pixels between
+ * whole numbers is smoothed; nearest there draws uneven pixels.
+ */
+export function townArtSharp(pixels: number) {
+  return (
+    pixels >= 2 - 1e-3 ||
+    (Math.abs(pixels - Math.round(pixels)) < 1e-3 && pixels >= 1 - 1e-3)
+  );
 }

@@ -141,6 +141,30 @@ test("close-ups are crisp at rest on a crisp zoom and smoothed otherwise", () =>
   expect(sprite.texture.source.scaleMode).toBe("linear");
 });
 
+test("enlarged close-ups at rest stay sharp between crisp zooms", () => {
+  // The wide desk step at resolution 2: zoom 3.6 puts 2.52 canvas pixels
+  // under each art pixel, and the crisp zooms 20/7 and 30/7 lie too far to
+  // settle on.
+  const closeups = createTownCloseups(() => 2);
+  const camera = cameraAt(3.6);
+  closeups.frame(camera);
+  const sprite = new Sprite();
+  closeups.dress(sprite, look, "down", 0, "stand", false, true);
+  expect(sprite.texture.source.scaleMode).toBe("nearest");
+  // Moving it is smoothed, and sharp again once it rests.
+  camera.zoomAt(1.2, 400, 300);
+  closeups.frame(camera);
+  expect(sprite.texture.source.scaleMode).toBe("linear");
+  camera.update(10);
+  closeups.frame(camera);
+  expect(sprite.texture.source.scaleMode).toBe("nearest");
+  // A 1x screen at 3.6: 1.26 canvas pixels per art pixel, smoothed.
+  const coarse = createTownCloseups(() => 1);
+  coarse.frame(cameraAt(3.6));
+  coarse.dress(sprite, look, "down", 0, "stand", false, true);
+  expect(sprite.texture.source.scaleMode).toBe("linear");
+});
+
 test("at rest the camera settles on the nearest crisp zoom, when in range", () => {
   const closeups = createTownCloseups(() => 1);
   const camera = cameraAt(2.6);
