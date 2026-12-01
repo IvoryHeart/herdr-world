@@ -78,7 +78,10 @@ export type TownApartmentsLobbyBox = {
   board: TownBox;
 };
 
-/** How many flats a floor `width` Town pixels wide holds. */
+/**
+ * How many flats a floor `width` Town pixels wide holds.
+ * @internal
+ */
 export function townApartmentsFlats(width: number) {
   return Math.max(1, Math.min(FLATS_MAX, Math.floor(width / FLAT_MIN)));
 }
