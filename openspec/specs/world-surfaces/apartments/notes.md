@@ -20,7 +20,7 @@
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts`
-- `server/src/storage/agent-store.ts` (`readAgentConversations`: every agent's recorded conversation items, ended agents' included, newest first and bounded by the building's capacity; the agents port keeps them current from each write)
+- `server/src/storage/agent-conversations.ts` (`readAgentConversations`: every agent's recorded conversation items, ended agents' included, newest first and bounded by the building's capacity; the agents port keeps them current from each write)
 - `web/src/world/apartments/ApartmentsDialog.tsx`
 - `web/src/world/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`

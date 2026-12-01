@@ -158,7 +158,7 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   Delivered so far: Apartments lists every conversation item agent records
   hold that nothing runs now: an agent's earlier conversations while it
   lives, an away agent's current one and every one of an ended agent.
-  `readAgentConversations` (`server/src/storage/agent-store.ts`) reads them
+  `readAgentConversations` (`server/src/storage/agent-conversations.ts`) reads them
   newest first, bounded by the building's capacity, with where each ran and
   when it was first and last seen; the snapshot loads them and each agent
   write returns its agents' items, so `AgentsPort.conversations()` stays
