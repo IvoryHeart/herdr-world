@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="Pixelify Sans, system-ui, sans-serif" font-size="13">
+  <title>Town University placement in the civic row, in tiles</title>
+  <rect width="1200" height="640" fill="#f6f1e4"/>
+  <text x="24" y="34" font-size="18" fill="#2a211b">Civic row on the first street, in Town tiles (1 tile = 16 px)</text>
+
+  <!-- wide town, today -->
+  <text x="24" y="78" font-size="15" fill="#2a211b">Wide Town today</text>
+  <g transform="translate(24,90)">
+    <rect x="0" y="0" width="1140" height="2" fill="#bfb49a"/>
+    <rect x="0" y="62" width="1140" height="16" fill="#3d4048"/>
+    <text x="1080" y="74" font-size="11" fill="#f0c445">first street</text>
+    <rect x="0" y="10" width="144" height="50" fill="#a5543f"/><text x="10" y="40" fill="#fff">Post office · 12</text>
+    <rect x="168" y="10" width="240" height="50" fill="#6b5a9b"/><text x="178" y="40" fill="#fff">Town center · its width</text>
+    <rect x="432" y="10" width="144" height="50" fill="#cdb991"/><text x="442" y="40" fill="#2a211b">Library · 12</text>
+    <rect x="600" y="10" width="120" height="50" fill="#4c5976"/><text x="608" y="40" fill="#fff">Observatory · 10</text>
+    <text x="408" y="8" font-size="11" fill="#7a6a55">2</text><text x="576" y="8" font-size="11" fill="#7a6a55">2</text>
+  </g>
+
+  <!-- wide town, with the University -->
+  <text x="24" y="210" font-size="15" fill="#2a211b">With the University: the library and observatory move 18 tiles right; nothing else moves</text>
+  <g transform="translate(24,222)">
+    <rect x="0" y="0" width="1140" height="2" fill="#bfb49a"/>
+    <rect x="0" y="92" width="1140" height="16" fill="#3d4048"/>
+    <rect x="0" y="40" width="144" height="50" fill="#a5543f"/><text x="10" y="70" fill="#fff">Post office · 12</text>
+    <rect x="168" y="40" width="240" height="50" fill="#6b5a9b"/><text x="178" y="70" fill="#fff">Town center</text>
+    <rect x="432" y="40" width="192" height="50" fill="#e3d2ae" stroke="#7a2633" stroke-width="3"/>
+    <rect x="512" y="4" width="32" height="36" fill="#e3d2ae" stroke="#7a2633" stroke-width="3"/>
+    <text x="442" y="62" fill="#7a2633">University · 16</text>
+    <text x="442" y="80" font-size="11" fill="#7a2633">7 + 4 forecourt rows; tower +5</text>
+    <rect x="648" y="40" width="144" height="50" fill="#cdb991"/><text x="658" y="70" fill="#2a211b">Library · 12</text>
+    <rect x="816" y="40" width="120" height="50" fill="#4c5976"/><text x="824" y="70" fill="#fff">Observatory · 10</text>
+    <text x="408" y="38" font-size="11" fill="#7a6a55">2</text><text x="624" y="38" font-size="11" fill="#7a6a55">2</text><text x="792" y="38" font-size="11" fill="#7a6a55">2</text>
+    <path d="M504 128 H720" stroke="#7a2633" stroke-width="2" marker-end="url(#a)"/>
+    <text x="520" y="148" font-size="12" fill="#7a2633">TOWN_UNIVERSITY_ROOM = 2 + 16 = 18 tiles; the town grows by 18 columns</text>
+  </g>
+
+  <!-- narrow town -->
+  <text x="24" y="418" font-size="15" fill="#2a211b">Narrow (phone) Town: the same order right of the column; reached by panning right</text>
+  <g transform="translate(24,430)">
+    <rect x="0" y="0" width="280" height="190" fill="#e8e1d2" stroke="#bfb49a"/>
+    <text x="10" y="20" fill="#2a211b">Column: post office, center,</text>
+    <text x="10" y="38" fill="#2a211b">rooms stacked below</text>
+    <rect x="10" y="50" width="96" height="40" fill="#a5543f"/><text x="16" y="74" font-size="11" fill="#fff">Post office</text>
+    <rect x="120" y="50" width="150" height="40" fill="#6b5a9b"/><text x="128" y="74" font-size="11" fill="#fff">Town center</text>
+    <rect x="10" y="104" width="260" height="76" fill="#d6ccb8"/><text x="18" y="146" font-size="11" fill="#2a211b">Rooms</text>
+    <rect x="290" y="50" width="128" height="40" fill="#e3d2ae" stroke="#7a2633" stroke-width="3"/><text x="298" y="74" font-size="11" fill="#7a2633">University</text>
+    <rect x="434" y="50" width="96" height="40" fill="#cdb991"/><text x="442" y="74" font-size="11" fill="#2a211b">Library</text>
+    <rect x="546" y="50" width="80" height="40" fill="#4c5976"/><text x="552" y="74" font-size="11" fill="#fff">Observatory</text>
+    <rect x="0" y="92" width="640" height="8" fill="#3d4048"/>
+    <text x="290" y="124" font-size="12" fill="#2a211b">Each building at least 44 CSS px at home zoom, sign readable,</text>
+    <text x="290" y="142" font-size="12" fill="#2a211b">overlapping no room, center, other civic building or bus stop</text>
+    <text x="290" y="160" font-size="12" fill="#2a211b">(town-phone-civic-buildings).</text>
+  </g>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7a2633"/></marker></defs>
+</svg>
