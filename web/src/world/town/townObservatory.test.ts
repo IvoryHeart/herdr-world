@@ -107,6 +107,7 @@ test("with nothing observed, an agent at work still shows its harness as unknown
       stale: false,
       atWork: 1,
       note: null,
+      reading: null,
     },
   ]);
   expect(townObservatorySpoken(observatory)).not.toMatch(/\d%/);

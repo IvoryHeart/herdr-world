@@ -189,16 +189,26 @@ export type UsageWorkCounts = Record<UsageWork, number>;
 /**
  * Runs at once: per harness, the most runs going at one moment of each of
  * the last 24 hours (ending with the read's hour), and of the whole window.
+ * `all` is the same over every harness's spans together: the most runs
+ * going at one moment, never a sum of each harness's own busiest moment.
  */
 export type UsageRunsAtOnce = {
-  hours: { start: number; harnesses: Record<string, UsageWorkCounts> }[];
+  hours: {
+    start: number;
+    harnesses: Record<string, UsageWorkCounts>;
+    /** Every harness together; null when no run was going that hour. */
+    all: UsageWorkCounts | null;
+  }[];
   /** Harnesses with any run in the read, Claude and Codex first. */
   harnesses: string[];
   /** The busiest of the 24 hours per harness. */
   day_peaks: Record<string, { count: number; start: number }>;
   /** The busiest hour of the whole window per harness. */
   week_peaks: Record<string, { count: number; start: number }>;
-  /** The tallest stack of the 24 hours across harnesses. */
+  /** The busiest of the 24 hours and of the whole window, every harness together. */
+  day_peak_all: { count: number; start: number } | null;
+  week_peak_all: { count: number; start: number } | null;
+  /** The tallest stack of the 24 hours, every harness together. */
   max: number;
 };
 
@@ -222,12 +232,33 @@ export type UsageItemTotal = {
   live: boolean;
 };
 
+/** The groupings a run read also gives: the sky chart's constellations. */
+export const USAGE_RUN_GROUPINGS = ["day", "agent", "project", "room"] as const;
+export type UsageRunGrouping = (typeof USAGE_RUN_GROUPINGS)[number];
+
+/**
+ * One group of a run read's runs. Its metrics are the service's read grouped
+ * the same way (every fact of the group, pull request events included), so
+ * they can count more than its runs' rows; `runs` are the row keys of the
+ * runs that join it, by the run's identity (by day: the UTC day it began).
+ * Only groups with a run are listed; days in order, the rest heaviest first.
+ */
+export type UsageRunGroup = UsageAnalyticsMetrics & {
+  key: string;
+  /** Null is the unattributed group. */
+  dimension: string | null;
+  identity: UsageAnalyticsIdentity | null;
+  runs: string[];
+};
+
 /** The read's runs summed up, on `group_by: "run"` reads. */
 export type UsageRunsSummary = {
   at_once: UsageRunsAtOnce;
   by_role: UsageRoleTotal[];
   /** Items heaviest first, at most 64. */
   by_item: UsageItemTotal[];
+  /** The runs by day, agent, project and room, with each group's facts. */
+  groups: Record<UsageRunGrouping, UsageRunGroup[]>;
 };
 export type UsageProject = {
   id: string;
@@ -278,4 +309,12 @@ export type WorldUsageAnalytics = {
 export type WorldUsageAnalyticsRead = Omit<
   WorldUsageAnalytics,
   "rows" | "paces" | "runs"
-> & { rows: UsageAnalyticsReadRow[] };
+> & {
+  rows: UsageAnalyticsReadRow[];
+  /**
+   * On `group_by: "run"` reads: the same facts grouped by day, agent,
+   * project and room (rows as those reads give them), which the
+   * derivations join the runs to.
+   */
+  groups?: Record<UsageRunGrouping, UsageAnalyticsReadRow[]>;
+};

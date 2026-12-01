@@ -1,7 +1,9 @@
 import type { UsageRunRole } from "../../../../shared/usage";
 import type {
+  UsageAnalyticsIdentity,
   UsageAnalyticsMetrics,
   UsagePace,
+  UsageRunGroup,
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import {
@@ -10,7 +12,6 @@ import {
   usageHarnessName,
   usagePaceAt,
   usageRunList,
-  usageSumRows,
   type UsageRunRow,
 } from "../../../../shared/usageDerived";
 import {
@@ -33,9 +34,10 @@ import {
  * The observatory inside (change town-observatory-inside): what its dome and
  * its sky chart show, from the one usage read and Town's agents. Every fact
  * here (pace, item, round, flags, runs at once, totals) comes derived from
- * the service (shared/usageDerived.ts); this file only places them: which
- * gauges stand in the dome, where each star sits and which constellation it
- * joins. Unknown stays unknown: a covered gauge, a hollow star, never 0.
+ * the service (shared/usageDerived.ts), the constellations too (which runs
+ * join a group and the group's facts); this file only places them: which
+ * gauges stand in the dome and where each star and constellation sits.
+ * Unknown stays unknown: a covered gauge, a hollow star, never 0.
  *
  * Pure: geometry and the read model for TownObservatoryInside.tsx and tests.
  */
@@ -81,19 +83,30 @@ function townDomeCoveredWhy(harness: string, note: string | null) {
 function ring(
   label: "5 h" | "week",
   cell: TownObservatoryCell,
+  dial: TownObservatoryDial,
   paces: readonly UsagePace[],
-  stale: boolean,
   now: number,
 ): TownDomeRing {
   const minutes = label === "5 h" ? 300 : 10080;
-  // The host whose reading the gauge shows: the one with the least left.
-  const mine = paces
-    .filter((p) => p.window_minutes === minutes || p.window_minutes === null)
-    .sort((a, b) => (b.used_percent ?? 101) - (a.used_percent ?? 101));
-  const raw = mine[0] ?? null;
+  // The pace of the very reading the cell shows: the same host connection,
+  // generation, observation and window, never another host's.
+  const reading = dial.reading;
+  const raw =
+    reading && cell.kind !== "none"
+      ? (paces.find(
+          (p) =>
+            p.connection_id === reading.connectionId &&
+            p.connection_generation === reading.generation &&
+            p.observed_at === reading.observedAt &&
+            (cell.kind === "reached"
+              ? p.used_percent === null &&
+                (p.window_minutes === minutes || p.window_minutes === null)
+              : p.used_percent !== null && p.window_minutes === minutes),
+        ) ?? null)
+      : null;
   const pace = raw ? usagePaceAt(raw, now) : null;
   const even =
-    pace && !stale && pace.verdict !== "unknown"
+    pace && !dial.stale && pace.verdict !== "unknown"
       ? usageEvenPercent(minutes, pace.resets_at, now)
       : null;
   let tone: TownDomeRing["tone"] = "normal";
@@ -122,8 +135,8 @@ export function townDomeGauges(
       why: covered ? townDomeCoveredWhy(dial.harness, dial.note) : null,
       stale: dial.stale,
       rings: [
-        ring("5 h", dial.cells[0]!, hosts, dial.stale, now),
-        ring("week", dial.cells[1]!, hosts, dial.stale, now),
+        ring("5 h", dial.cells[0]!, dial, hosts, now),
+        ring("week", dial.cells[1]!, dial, hosts, now),
       ],
       atWork: dial.atWork,
       hosts,
@@ -287,8 +300,8 @@ export const townSkyGroupOf = (target: string | null): TownSkyGroup =>
 
 /** Names World gives the things a star belongs to (Town's own read of World). */
 export type TownSkyNames = {
-  agent(row: UsageRunRow): string | null;
-  room(row: UsageRunRow): string | null;
+  agent(identity: UsageAnalyticsIdentity | null): string | null;
+  room(identity: UsageAnalyticsIdentity | null): string | null;
 };
 
 export type TownStar = {
@@ -316,6 +329,7 @@ export type TownConstellation = {
   x0: number;
   x1: number;
   stars: TownStar[];
+  /** The service's facts for the whole group (pull requests included). */
   metrics: UsageAnalyticsMetrics;
   /** "1.2M tokens · est. $4.20". */
   caption: string;
@@ -340,52 +354,25 @@ const dayLabel = new Intl.DateTimeFormat(undefined, {
   timeZone: "UTC",
 });
 
-function groupKey(
-  row: UsageRunRow,
+/** A group's card id after `group:`; a day is its index in the window. */
+function constellationKey(
   group: TownSkyGroup,
+  facts: UsageRunGroup,
   from: number,
-): [string, number] {
-  const id = row.identity;
-  switch (group) {
-    case "day":
-      return [
-        `day:${Math.floor((row.run.first_at - from) / DAY_MS)}`,
-        row.run.first_at,
-      ];
-    case "agent":
-      return [
-        id?.agent_id
-          ? `agent:${id.agent_id}`
-          : id?.pane_id
-            ? `pane:${id.connection_id}:${id.pane_id}`
-            : "agent:none",
-        0,
-      ];
-    case "project":
-      return [`project:${id?.project_id ?? "none"}`, 0];
-    case "room":
-      return [
-        id?.workspace_id
-          ? `room:${id.connection_id}:${id.workspace_id}`
-          : "room:none",
-        0,
-      ];
-  }
+) {
+  if (group === "day")
+    return `day:${Math.round((Date.parse(facts.dimension!) - from) / DAY_MS)}`;
+  return `${group}:${facts.dimension ?? "none"}`;
 }
 
 function groupLabel(
-  key: string,
   group: TownSkyGroup,
-  row: UsageRunRow,
+  facts: UsageRunGroup,
   data: WorldUsageAnalytics,
   names: TownSkyNames,
-  from: number,
 ) {
-  if (group === "day") {
-    const index = Number(key.slice(4));
-    return dayLabel.format(from + index * DAY_MS);
-  }
-  if (key.endsWith(":none"))
+  if (group === "day") return dayLabel.format(Date.parse(facts.dimension!));
+  if (facts.dimension === null)
     return group === "agent"
       ? "No agent"
       : group === "project"
@@ -393,11 +380,11 @@ function groupLabel(
         : "No room";
   if (group === "project")
     return (
-      data.projects.find((p) => p.id === row.identity?.project_id)?.label ??
+      data.projects.find((p) => p.id === facts.dimension)?.label ??
       "Earlier project"
     );
-  if (group === "agent") return names.agent(row) ?? "Earlier agent";
-  return names.room(row) ?? "Earlier room";
+  if (group === "agent") return names.agent(facts.identity) ?? "Earlier agent";
+  return names.room(facts.identity) ?? "Earlier room";
 }
 
 /** Log scale for tokens: 1k at the bottom, the week's heaviest at the top. */
@@ -414,76 +401,67 @@ function heights(rows: readonly UsageRunRow[]) {
     );
 }
 
-/** The week's runs as stars, grouped into constellations by `group`. */
+/**
+ * The week's runs as stars in the service's groups (`runs.groups`): which
+ * runs join a constellation, its facts and their order all come from the
+ * read; this places them.
+ */
 export function townSky(
   data: WorldUsageAnalytics,
   group: TownSkyGroup,
   names: TownSkyNames,
 ): TownSky {
-  const runs = usageRunList(data.rows);
+  const runs = new Map(usageRunList(data.rows).map((row) => [row.key, row]));
   const from = data.window.from;
   const until = Math.max(data.window.until, from + 7 * DAY_MS);
-  const height = heights(runs);
-  const groups = new Map<string, UsageRunRow[]>();
-  for (const row of runs) {
-    const [key] = groupKey(row, group, from);
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-  // Days in order; other groupings heaviest first.
-  const keys = [...groups.keys()];
-  const tokens = (key: string) =>
-    groups.get(key)!.reduce((t, r) => t + (r.total_tokens.value ?? 0), 0);
-  if (group === "day")
-    keys.sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
-  else
-    keys.sort(
-      (a, b) =>
-        tokens(b) - tokens(a) ||
-        groups.get(b)!.length - groups.get(a)!.length ||
-        a.localeCompare(b),
-    );
-  const stars: TownStar[] = [];
-  const constellations: TownConstellation[] = keys.map((key, index) => {
-    const rows = groups.get(key)!;
-    const slots = group === "day" ? 7 : keys.length;
-    const slot = group === "day" ? Number(key.slice(4)) : index;
-    const x0 = Math.max(0, Math.min(slots - 1, slot)) / slots;
-    const x1 = x0 + 1 / slots;
-    const span =
-      group === "day" ? { from: from + slot * DAY_MS, length: DAY_MS } : null;
-    const mine = rows.map((row): TownStar => {
-      const t = span
-        ? (row.run.first_at - span.from) / span.length
-        : (row.run.first_at - from) / (until - from);
-      const tokens = row.total_tokens.value;
-      const hollow = tokens === null || !usageReadsTokens(row.run.harness);
-      return {
-        key: row.key,
-        row,
-        group: key,
-        x: x0 + (0.08 + 0.84 * Math.min(1, Math.max(0, t))) * (x1 - x0),
-        y: hollow ? 0.05 : 0.12 + 0.8 * height(tokens!),
-        r: hollow ? 0.008 : 0.008 + 0.012 * height(tokens!),
-        role: row.run.role,
-        hollow,
-        ringed: row.run.flags.some((f) => f.kind !== "round"),
-        live: row.run.live,
-      };
-    });
-    stars.push(...mine);
-    const metrics = usageSumRows(rows);
-    return {
-      key,
-      label: groupLabel(key, group, rows[0]!, data, names, from),
-      x0,
-      x1,
-      stars: mine,
-      metrics,
-      caption: `${skyCount(metrics.total_tokens.value)} tokens · ${usageCostText(metrics)}`,
-    };
+  const height = heights([...runs.values()]);
+  const groups = (data.runs?.groups[group] ?? []).flatMap((facts) => {
+    const rows = facts.runs.flatMap((key) => runs.get(key) ?? []);
+    return rows.length ? [{ facts, rows }] : [];
   });
+  const stars: TownStar[] = [];
+  const constellations: TownConstellation[] = groups.map(
+    ({ facts, rows }, index) => {
+      const key = constellationKey(group, facts, from);
+      const slots = group === "day" ? 7 : groups.length;
+      const slot = group === "day" ? Number(key.slice(4)) : index;
+      const x0 = Math.max(0, Math.min(slots - 1, slot)) / slots;
+      const x1 = x0 + 1 / slots;
+      const span =
+        group === "day" ? { from: from + slot * DAY_MS, length: DAY_MS } : null;
+      const mine = rows.map((row): TownStar => {
+        const t = span
+          ? (row.run.first_at - span.from) / span.length
+          : (row.run.first_at - from) / (until - from);
+        const tokens = row.total_tokens.value;
+        const hollow = tokens === null || !usageReadsTokens(row.run.harness);
+        return {
+          key: row.key,
+          row,
+          group: key,
+          x: x0 + (0.08 + 0.84 * Math.min(1, Math.max(0, t))) * (x1 - x0),
+          y: hollow ? 0.05 : 0.12 + 0.8 * height(tokens!),
+          r: hollow ? 0.008 : 0.008 + 0.012 * height(tokens!),
+          role: row.run.role,
+          hollow,
+          ringed: row.run.flags.some((f) => f.kind !== "round"),
+          live: row.run.live,
+        };
+      });
+      stars.push(...mine);
+      return {
+        key,
+        label: groupLabel(group, facts, data, names),
+        x0,
+        x1,
+        stars: mine,
+        metrics: facts,
+        caption: `${skyCount(facts.total_tokens.value)} tokens · ${usageCostText(facts)}`,
+      };
+    },
+  );
   const lines = new Map<string, UsageRunRow[]>();
-  for (const row of runs)
+  for (const row of runs.values())
     if (row.run.role === "fixer" && row.run.item.key !== "none")
       lines.set(row.run.item.key, [
         ...(lines.get(row.run.item.key) ?? []),
@@ -538,22 +516,22 @@ export function townStarTitle(star: TownStar) {
     .join(" · ");
 }
 
-/** Hours of the horizon: per hour, the stack for one harness or all. */
+/**
+ * Hours of the horizon: per hour, the stack for one harness, or for every
+ * harness together as the service counted it over all spans at once.
+ */
 export function townSkyline(
   data: WorldUsageAnalytics,
   harness: string | null,
 ): { start: number; building: number; checking: number; other: number }[] {
   const hours = data.runs?.at_once.hours ?? [];
   return hours.map((hour) => {
-    const pick = harness
-      ? [hour.harnesses[harness]].filter(Boolean)
-      : Object.values(hour.harnesses);
-    const sum = { building: 0, checking: 0, other: 0 };
-    for (const counts of pick) {
-      sum.building += counts!.building;
-      sum.checking += counts!.checking;
-      sum.other += counts!.other;
-    }
-    return { start: hour.start, ...sum };
+    const counts = harness ? hour.harnesses[harness] : hour.all;
+    return {
+      start: hour.start,
+      building: counts?.building ?? 0,
+      checking: counts?.checking ?? 0,
+      other: counts?.other ?? 0,
+    };
   });
 }

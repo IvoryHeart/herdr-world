@@ -17,7 +17,7 @@
 - `web/src/world/useDeskPins.ts`
 - Names: `web/src/world/officeAgent.ts` (agents) and `web/src/world/officeRoom.ts` (desks, pane devices) show World's published `name` (`shared/worldNames.ts`); `web/src/world/worldSearch.ts` finds tables by it
 - `web/src/world/town/townLens.test.ts`
-- Observatory inside (#1591): `web/src/world/town/TownObservatoryInside.tsx` (the place: `townObservatoryPlace` gives its controls and cards per level; the dome's gauges, tags and agents, the sky chart's stars, constellations, fixer lines and horizon skyline), `web/src/world/town/TownObservatoryCards.tsx` (the budget, run and constellation cards, Table, By role and What World can read), `web/src/world/town/townObservatoryInsideModel.ts` (`townDomeGauges`, `townDomeSpots`, `townDomeFixtures`, `townSky`, `townSkyAreas`, `townSkyline`: layout and grouping only, every fact from the read), `web/src/world/town/townObservatoryInsidePaint.ts` (the dome's close-up art, painted at the place's art pixel), `web/src/world/town/townObservatoryInside.css` (stars as SVG vectors; twinkle and pulse only without reduced motion). The exterior stays `townObservatoryPaint.ts`, the sign `TownObservatory.tsx`. Opening a place from another view: `web/src/world/town/townPlaceRequest.ts` (`requestTownPlace(key, entry)` keeps the request for the Town that takes it and sends `herdr-world:show-town`, on which `WorldFoundationApp.tsx` shows Town); `web/src/world/usage/usageOpener.ts` (`openUsage(card)`, card ids `run:<row key>` and `group:agent:<agent id>`), used by `AgentUsageLine.tsx` and `ResidentUsageLine.tsx`.
+- Observatory inside (#1591): `web/src/world/town/TownObservatoryInside.tsx` (the place: `townObservatoryPlace` gives its controls and cards per level; the dome's gauges, tags and agents, the sky chart's stars, constellations, fixer lines and horizon skyline), `web/src/world/town/TownObservatoryCards.tsx` (the budget, run and constellation cards, Table with a run-card opener per run, By role and What World can read; `TownObservatoryTable.dom.test.ts`), `web/src/world/town/townObservatoryInsideModel.ts` (`townDomeGauges`, `townDomeSpots`, `townDomeFixtures`, `townSky`, `townSkyAreas`, `townSkyline`: layout only; constellations are the read's `runs.groups`, the All skyline its `all` overlap, each gauge's pace the one of its own host reading), `web/src/world/town/townObservatoryInsidePaint.ts` (the dome's close-up art, painted at the place's art pixel), `web/src/world/town/townObservatoryInside.css` (stars as SVG vectors; twinkle and pulse only without reduced motion). The exterior stays `townObservatoryPaint.ts`, the sign `TownObservatory.tsx`. Opening a place from another view: `web/src/world/town/townPlaceRequest.ts` (`requestTownPlace(key, entry)` keeps the request for the Town that takes it and sends `herdr-world:show-town`, on which `WorldFoundationApp.tsx` shows Town); `web/src/world/usage/usageOpener.ts` (`openUsage(card)`, card ids `run:<row key>` and `group:agent:<agent id>`), used by `AgentUsageLine.tsx` and `ResidentUsageLine.tsx`.
 - `web/src/world/town/TownObservatory.tsx`
 - Usage and observatory tests: `shared/usageDerived.test.ts`, `web/src/world/town/townObservatoryInside.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/apartments/ApartmentsDialog.dom.test.ts` (a resident's line opens the sky chart), the observatory in `web/src/world/town/townPlaces.browser.ts`, and the one usage read across the observatory and the CLI in `server/src/world/world-cross-view.test.ts`
 - `web/src/world/TownView.tsx`; `web/src/features/setup/WorldStatus.tsx`, `web/src/features/setup/TownSetupOffer.tsx`, `web/src/features/setup/mount.tsx`, `web/src/features/setup/WorldStatus.test.ts` (existing setup panel through the Town slot; shared connection status and welcome markup); `web/src/features/town-master/` (Town-slot figure, shared greeting panel and tests); `web/src/features/FeatureHosts.tsx` (Town slot, no DOM wrapper); `web/src/world/TownMasterGreetingHost.tsx` (shared greeting placement and lifecycle)
@@ -359,12 +359,17 @@
       World does not read is a hollow star, never 0. **Stars by** Day,
       Agent, Project or Room regroups them into labelled constellations,
       each with a card (time at work, waiting on you, tokens, cost reported
-      or "est.", pull requests opened and merged). A star opens its run
+      or "est.", pull requests opened and merged, as the service counts the
+      group). A star opens its run
       card: item, role, agent, harness, tokens, calls, context fill, cost
       and its flags in words. The horizon's skyline shows the most runs at
       once in each hour of the last 24, building against checking, for
-      every harness or one (the harness switch). **Table** lists every run
-      shown as stars; **By role** and **What World can read** are cards.
+      every harness together (All: their overlap) or one (the harness
+      switch). A gauge's level, reset, pace and even-use mark are one
+      host's reading. **Table** lists every run shown as stars, each a
+      button that opens its run card (keyboard: Tab to it, Enter; focus
+      lands on its star); **By role** and **What World can read** are
+      cards.
     An agent's usage line in its peek opens the sky chart by Agent with its
     run card open; a resident's line in Apartments, from Town or Board,
     shows Town and opens it with that agent's constellation card. Every

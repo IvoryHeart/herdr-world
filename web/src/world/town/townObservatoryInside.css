@@ -291,6 +291,17 @@ dl.town-sky-card,
   overflow: auto;
 }
 
+.town-sky-run-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
 .town-sky-dot {
   display: inline-block;
   width: 8px;

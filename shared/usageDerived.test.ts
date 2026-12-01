@@ -27,6 +27,7 @@ import {
   usageSumRows,
   usageWindowPace,
 } from "./usageDerived";
+import { usageClipRows } from "./usageRunGroups";
 
 const now = Date.parse("2026-11-20T15:20:00Z");
 const HOUR = 3_600_000;
@@ -313,11 +314,71 @@ test("runs at once: the busiest moment of each hour, split by harness and work",
     codex: { building: 1, checking: 0, other: 0 },
     cursor: { building: 0, checking: 0, other: 1 },
   });
-  expect(at.max).toBe(2);
+  // Every harness at once is one overlap peak, which here is all four runs.
+  expect(current.all).toEqual({ building: 2, checking: 1, other: 1 });
+  expect(at.max).toBe(4);
+  expect(at.day_peak_all!.count).toBe(4);
   expect(at.day_peaks.claude!.count).toBe(2);
   // The window's busiest hour reaches back past the last 24.
   expect(at.week_peaks.claude!.count).toBe(2);
   expect(at.hours[0]!.harnesses).toEqual({});
+  expect(at.hours[0]!.all).toBeNull();
+});
+
+test("runs at once with every harness is their overlap, not the sum of each harness's peak", () => {
+  // Claude 15:05–15:08 and Codex 15:14–15:17: one of each, never both.
+  const rows = [
+    row({ harness: "claude", role: "worker", from: 0.25, to: 0.2 }),
+    row({ harness: "codex", role: "worker", from: 0.1, to: 0.05 }),
+  ];
+  const at = usageDerive(read(rows)).runs!.at_once;
+  const current = at.hours[at.hours.length - 1]!;
+  expect(current.harnesses.claude!.building).toBe(1);
+  expect(current.harnesses.codex!.building).toBe(1);
+  expect(current.all).toEqual({ building: 1, checking: 0, other: 0 });
+  expect(at.max).toBe(1);
+  expect(at.day_peak_all!.count).toBe(1);
+  expect(at.week_peak_all!.count).toBe(1);
+});
+
+test("a run read's groups are the service's group facts, joined by each run's dimension", () => {
+  const a = row({ from: 3, to: 2, agent: "a1" });
+  const b = row({ from: 2, to: 1, agent: "a1" });
+  const c = row({ from: 1, to: 0, agent: "a2" });
+  const facts = (key: string, tokens: number, prs: number) => ({
+    ...usageSumRows([]),
+    key,
+    dimension: key,
+    identity: null,
+    total_tokens: metric(tokens),
+    prs_opened: { value: prs, coverage: "observed" as const },
+  });
+  const derived = usageDerive({
+    ...read([a, b, c]),
+    groups: {
+      day: [facts("2026-11-20", 3000, 1)],
+      // The agent's authored pull request counts in its group, though no run
+      // carries it.
+      agent: [facts("a1", 2000, 1)],
+      project: [],
+      room: [],
+    },
+  });
+  const agents = derived.runs!.groups.agent;
+  expect(agents.map((g) => [g.key, g.runs.length])).toEqual([
+    ["a1", 2],
+    ["a2", 1],
+  ]);
+  expect(agents[0]!.prs_opened.value).toBe(1);
+  expect(agents[0]!.total_tokens.value).toBe(2000);
+  // A group the service has no facts for is unknown, never zero.
+  expect(agents[1]!.total_tokens).toEqual({ value: null, coverage: "unknown" });
+  expect(derived.runs!.groups.day.map((g) => g.key)).toEqual(["2026-11-20"]);
+  expect(derived.runs!.groups.project[0]!.runs).toHaveLength(3);
+  // Clipping the rows prunes the groups to the runs kept.
+  const kept = derived.rows.slice(0, 1).map((r) => r.key);
+  usageClipRows(derived, 1);
+  expect(derived.runs!.groups.agent.flatMap((g) => g.runs)).toEqual(kept);
 });
 
 test("runs at once counts overlap, not runs that answered somewhere in the hour", () => {

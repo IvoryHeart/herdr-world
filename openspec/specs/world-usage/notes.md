@@ -18,10 +18,16 @@
   `analytics.ts`, before rows are clipped): each limit window's pace
   (`paces`: even use now and a verdict; a stale reading or one without a
   reset is `unknown`), each run's item, fixer round, flags, liveness and
-  context fill, and `runs` (by role and runs at once per harness per UTC
-  hour over the last 24 hours, with the window's busiest hour); plus the
-  wording helpers (`usagePaceText`, `usageFlagText`, `usageRoleLabel`,
-  `usageRunList`, `usageRunForPane`) every view and `cli.ts` print with.
+  context fill, and `runs` (by role and runs at once per harness and for
+  every harness together, as one overlap, per UTC hour over the last 24
+  hours, with the window's busiest hour); plus the wording helpers
+  (`usagePaceText`, `usageFlagText`, `usageRoleLabel`, `usageRunList`,
+  `usageRunForPane`) every view and `cli.ts` print with.
+- `shared/usageRunGroups.ts`: a run read's `runs.groups` (day, agent,
+  project, room): the service's group rows for each grouping (`groups` on
+  the read, from the same grouping as `group_by` reads, pull requests
+  included) joined to the runs by `usageRunDimension`; a group without facts
+  is unknown, never zero. `usageClipRows` keeps groups to the runs kept.
 - Views: Town's observatory (`web/src/world/town/TownObservatoryInside.tsx`),
   agent cards and peeks (`web/src/world/usage/AgentUsageLine.tsx`) and
   Apartments residents (`web/src/world/usage/ResidentUsageLine.tsx`) only

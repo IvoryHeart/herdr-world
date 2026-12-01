@@ -4565,4 +4565,25 @@ test("one usage read: the observatory's gauges, stars and skyline and the CLI's 
       `claude ${hour.building}/${hour.checking}/${hour.other}`,
     );
   }
+  // The All skyline is the CLI's every-harness overlap, hour by hour.
+  let all = 0;
+  for (const hour of townSkyline(data, null).slice(-24)) {
+    if (!hour.building && !hour.checking && !hour.other) continue;
+    all += 1;
+    expect(printed).toContain(
+      `all ${hour.building}/${hour.checking}/${hour.other}`,
+    );
+  }
+  expect(all).toBeGreaterThan(0);
+  expect(printed).toContain(
+    `Busiest hour this window, every harness: ${data.runs!.at_once.week_peak_all!.count} at once`,
+  );
+  // Each constellation's totals are the service's group facts, PRs too.
+  for (const c of sky.constellations) {
+    const group = data.runs!.groups.agent.find(
+      (g) => `agent:${g.dimension ?? "none"}` === c.key,
+    )!;
+    expect(c.metrics.prs_opened).toEqual(group.prs_opened);
+    expect(c.metrics.total_tokens).toEqual(group.total_tokens);
+  }
 });

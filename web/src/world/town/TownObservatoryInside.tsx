@@ -121,16 +121,14 @@ function townSkyNames(
       room,
     );
   return {
-    agent(row) {
-      const id = row.identity;
+    agent(id) {
       if (!id) return null;
       const agent =
         (id.agent_id ? byId.get(id.agent_id) : undefined) ??
         (id.pane_id ? byPane.get(`${id.connection_id}:${id.pane_id}`) : null);
       return agent?.displayLabel ?? null;
     },
-    room(row) {
-      const id = row.identity;
+    room(id) {
       if (!id?.workspace_id) return null;
       return (
         byRoom.get(`${id.connection_id}:${id.workspace_id}`)?.displayLabel ??

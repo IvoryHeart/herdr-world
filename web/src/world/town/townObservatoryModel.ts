@@ -54,6 +54,15 @@ export type TownObservatoryDial = {
   /** The 5 h window, then the week, each as read or "none". */
   cells: TownObservatoryCell[];
   stale: boolean;
+  /**
+   * The one reading its cells show: its host's connection and generation
+   * and when it was seen; null without one.
+   */
+  reading: {
+    connectionId: string;
+    generation: number;
+    observedAt: number;
+  } | null;
   /** Agents at work on this harness now. */
   atWork: number;
   /** Why it keeps no readable limits, when it does not. */
@@ -159,6 +168,11 @@ export function townObservatoryFrom(
         ),
       ),
       stale: gauge.stale,
+      reading: {
+        connectionId: gauge.connectionId,
+        generation: gauge.connectionGeneration,
+        observedAt: gauge.observedAt,
+      },
       atWork: atWork.find((l) => l.harness === gauge.harness)?.count ?? 0,
       note: null,
     };
@@ -186,6 +200,7 @@ function noReading(
     name: usageHarnessName(harness),
     cells: WINDOWS.map(({ label }) => ({ kind: "none", label })),
     stale: false,
+    reading: null,
     atWork: atWork.find((l) => l.harness === harness)?.count ?? 0,
     note,
   };

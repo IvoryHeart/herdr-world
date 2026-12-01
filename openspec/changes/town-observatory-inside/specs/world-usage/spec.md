@@ -3,9 +3,12 @@
 ### Requirement: Usage facts derived once for every view
 
 The shared usage read SHALL carry the derived facts views show: the pace of
-each limit window, each run's item, fixer round and flags, and runs at once
-per harness per hour over the last 24 hours. No view SHALL derive these
-itself, so every view and the CLI that shows one shows the same words.
+each limit window, each run's item, fixer round and flags, runs at once
+per harness and for every harness together per hour over the last 24
+hours, and, on a read of runs, each grouping's groups (day, agent, project,
+room) with the runs that join them and the group's own facts. No view SHALL
+derive these itself, so every view and the CLI that shows one shows the
+same words.
 
 #### Scenario: Pace of a limit window
 
@@ -21,3 +24,9 @@ itself, so every view and the CLI that shows one shows the same words.
 
 - **WHEN** the read covers the last 24 hours
 - **THEN** it gives, per harness and per hour, the most runs going at the same moment in that hour, split into building, reviewing and checking, and other or unknown role, where a run is going during its spans
+- **AND** it gives, per hour, the most runs of every harness going at the same moment, which is never the harnesses' own peaks added when they were not at the same moment
+
+#### Scenario: Groups of runs
+
+- **WHEN** a read of runs is grouped by agent and an agent opened a pull request its session is linked to
+- **THEN** the agent's group lists that agent's runs and counts the pull request opened, though no run carries it, and a group the service has no facts for is unknown, never zero

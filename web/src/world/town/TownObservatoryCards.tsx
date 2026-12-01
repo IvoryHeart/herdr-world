@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { UsageRunRole } from "../../../../shared/usage";
 import type {
   UsageAnalyticsMetrics,
@@ -24,6 +24,8 @@ import {
   usageReadsTokens,
 } from "../../../../shared/usageHarnesses";
 import type { OfficeAgent } from "../officeProjectionTypes";
+import { usageRunCard } from "../usage/usageOpener";
+import { TownInPlaceContext } from "./TownInPlaceLayer";
 import { townLimitSourceName, townResetTime, townSeenAge } from "./townLimits";
 import {
   TOWN_SKY_GROUP_LABEL,
@@ -217,7 +219,7 @@ export function RunCard({
         />
         {usageRoleLabel(run.role)}
       </Fact>
-      <Fact name="Agent">{names.agent(row) ?? "Earlier agent"}</Fact>
+      <Fact name="Agent">{names.agent(row.identity) ?? "Earlier agent"}</Fact>
       <Fact name="Harness">{usageHarnessName(run.harness)}</Fact>
       <Fact name="Project">{project}</Fact>
       <Fact name="When">
@@ -303,6 +305,17 @@ export function TableCard({
   data: WorldUsageAnalytics;
 }) {
   const items = (data.runs?.by_item ?? []).slice(0, 5);
+  const controller = useContext(TownInPlaceContext);
+  // Every run opens its card from here, so a run whose star is out of the
+  // Tab order is still one key press away; focus lands on its star.
+  const open = (key: string) => {
+    const id = usageRunCard(key);
+    controller?.showCard(id);
+    const star = Array.from(
+      controller?.stage?.querySelectorAll<HTMLElement>("[data-control]") ?? [],
+    ).find((element) => element.dataset.control === id);
+    star?.focus({ preventScroll: true });
+  };
   return (
     <div className="town-sky-card town-sky-table">
       <table>
@@ -330,11 +343,17 @@ export function TableCard({
             {c.stars.map((star) => (
               <tr key={star.key} data-run={star.key}>
                 <th scope="row">
-                  {usageTime(star.row.run.first_at)} · {townStarTitle(star)}
-                  {star.row.run.flags.length
-                    ? ` · ${star.row.run.flags.map(usageFlagText).join("; ")}`
-                    : ""}
-                  {star.live ? " · running" : ""}
+                  <button
+                    type="button"
+                    className="town-sky-run-open"
+                    onClick={() => open(star.key)}
+                  >
+                    {usageTime(star.row.run.first_at)} · {townStarTitle(star)}
+                    {star.row.run.flags.length
+                      ? ` · ${star.row.run.flags.map(usageFlagText).join("; ")}`
+                      : ""}
+                    {star.live ? " · running" : ""}
+                  </button>
                 </th>
                 <td>
                   {star.hollow

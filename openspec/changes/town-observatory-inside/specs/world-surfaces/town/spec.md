@@ -109,8 +109,11 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
   coloured by role, ring runs with a calls or context flag, join fixer
   rounds on one item, regroup by Day, Agent, Project or Room with a card per
   group, and show, per harness, the most runs at once in each hour of the
-  last 24 hours. Table, By role and What World can read SHALL open as cards;
-  Table SHALL list every run shown as stars.
+  last 24 hours or, under All, every harness's runs at once together. Each
+  gauge's level, reset, pace and even-use mark SHALL be one host's reading.
+  Table, By role and What World can read SHALL open as cards; Table SHALL
+  list every run shown as stars, and each run SHALL open its card from there
+  by keyboard.
 
   Close-up art SHALL follow the Town art rules; percents, times, names and
   actions SHALL be text, not painted.
@@ -128,7 +131,7 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
 #### Scenario: Group the stars by agent
 
 - **WHEN** the user opens the sky chart and presses Stars by Agent
-- **THEN** the stars gather into one labelled constellation per agent with its tokens and cost, and pressing Builder's label opens Builder's time at work, time waiting on you, tokens, cost and pull requests opened and merged for the week
+- **THEN** the stars gather into one labelled constellation per agent with its tokens and cost, and pressing Builder's label opens Builder's time at work, time waiting on you, tokens, cost and pull requests opened and merged for the week, as the service counts Builder's group
 
 #### Scenario: Open a flagged run
 

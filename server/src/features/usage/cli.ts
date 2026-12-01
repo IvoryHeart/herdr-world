@@ -90,6 +90,11 @@ function usageHuman(result: unknown) {
             const cells = Object.entries(hour.harnesses).map(
               ([h, c]) => `${h} ${c.building}/${c.checking}/${c.other}`,
             );
+            // Every harness together is their overlap, not the cells added.
+            if (hour.all)
+              cells.push(
+                `all ${hour.all.building}/${hour.all.checking}/${hour.all.other}`,
+              );
             return cells.length
               ? [`  ${time(hour.start)}: ${cells.join(", ")}`]
               : [];
@@ -98,6 +103,11 @@ function usageHuman(result: unknown) {
             ([h, peak]) =>
               `Busiest hour this window, ${h}: ${peak.count} at once at ${time(peak.start)}`,
           ),
+          ...(runs.at_once.week_peak_all
+            ? [
+                `Busiest hour this window, every harness: ${runs.at_once.week_peak_all.count} at once at ${time(runs.at_once.week_peak_all.start)}`,
+              ]
+            : []),
           ...runs.by_role.map(
             (r) =>
               `Role ${usageRoleLabel(r.role)}: ${r.runs} runs, tokens ${number(r.tokens)}, typical run ${number(r.per_run)}, typical calls ${number(r.calls_per_run)}`,

@@ -164,7 +164,11 @@ window's `even_percent` (the share of the window passed), a `verdict`
 `projected_percent`, `too-soon`, `unknown`) judged at `observed_at`; a reading
 too old or without a reset is `unknown`. On `group_by:"run"` reads, `runs`
 gives runs at once per harness per UTC hour of the last 24 (building,
-checking, other) with the window's busiest hour, tokens by role and by item.
+checking, other) with the window's busiest hour, the same for every harness
+together (`all`, `day_peak_all`, `week_peak_all`: the overlap of their runs,
+never their peaks added), tokens by role and by item, and `groups`: per
+grouping (day, agent, project, room) each group's facts as a `group_by`
+read counts them, pull requests included, with the runs that join it.
 The CLI prints the same words: `Pace …`, run flags and `Runs at once` lines.
 
 Every harness World supports gets World's own measurement: time `working` and

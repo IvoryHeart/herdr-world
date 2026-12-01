@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { usageRunList } from "../../../../shared/usageDerived";
+import type { UsageLimit } from "../../../../shared/usage";
+import { usagePaces, usageRunList } from "../../../../shared/usageDerived";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import { usageFixture } from "../usage/usageFixture";
 import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
@@ -73,6 +74,57 @@ test("the dome's gauges: Claude early, Codex on track, Pi covered and why, stale
   const old = stale.find((gauge) => gauge.harness === "claude")!;
   expect(old.stale).toBe(true);
   expect(old.rings.every((ring) => ring.even === null)).toBe(true);
+});
+
+test("a gauge's level, reset, pace and even-use mark are one host's reading", () => {
+  const HOUR = 3_600_000;
+  const host = (id: string, five: number, week: number): UsageLimit => ({
+    connection_id: id,
+    connection_generation: 3,
+    harness: "claude",
+    state: "available",
+    source: "claude-status-line",
+    reason: null,
+    observed_at: NOW - 60_000,
+    reached: null,
+    windows: [
+      { window_minutes: 300, used_percent: five, resets_at: NOW + 4 * HOUR },
+      { window_minutes: 10080, used_percent: week, resets_at: NOW + 24 * HOUR },
+    ],
+  });
+  // Alpha has the least left (its week); Beta used more of its 5 h.
+  const limits = [host("alpha", 10, 90), host("beta", 60, 20)];
+  const data = { ...read("busy"), limits, paces: usagePaces(limits, NOW) };
+  const claude = townDomeGauges(data, new Map(), NOW).find(
+    (gauge) => gauge.harness === "claude",
+  )!;
+  for (const [ring, used] of [
+    [claude.rings[0], 10],
+    [claude.rings[1], 90],
+  ] as const) {
+    expect(ring.cell).toMatchObject({ kind: "used", used });
+    expect(ring.pace).toMatchObject({
+      connection_id: "alpha",
+      connection_generation: 3,
+      used_percent: used,
+    });
+  }
+  // Another generation of the same host is not this reading.
+  const moved = limits.map((l) =>
+    l.connection_id === "alpha" ? l : { ...l, connection_generation: 4 },
+  );
+  const paces = usagePaces(moved, NOW).map((p) =>
+    p.connection_id === "alpha" ? { ...p, connection_generation: 2 } : p,
+  );
+  const unbound = townDomeGauges(
+    { ...data, limits, paces },
+    new Map(),
+    NOW,
+  ).find((gauge) => gauge.harness === "claude")!;
+  expect(unbound.rings.map((ring) => [ring.pace, ring.even])).toEqual([
+    [null, null],
+    [null, null],
+  ]);
 });
 
 test("the dome's room holds every gauge, plate and agent spot, the telescope and the sky plaque", () => {
@@ -170,6 +222,10 @@ test("the horizon's skyline counts runs at once per hour, for one harness or all
     h.building + h.checking + h.other;
   for (const [i, hour] of claude.entries())
     expect(sum(hour)).toBeLessThanOrEqual(sum(all[i]!));
+  // All is the service's overlap peak, never the harnesses' peaks added.
+  const at = data.runs!.at_once;
+  for (const [i, hour] of at.hours.entries())
+    expect(sum(all[i]!)).toBe(hour.all ? sum(hour.all) : 0);
   expect(all.some((hour) => sum(hour) > 0)).toBe(true);
   // Nothing observed is an empty skyline, not a skyline of zeros.
   expect(townSkyline(read("empty"), null).some((h) => sum(h) > 0)).toBe(false);

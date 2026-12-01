@@ -25,6 +25,7 @@ import type {
   WorldUsageAnalyticsRead,
 } from "./usageAnalytics";
 import { usageReadsTokens } from "./usageHarnesses";
+import { usageRunGroups } from "./usageRunGroups";
 
 /**
  * The facts World derives from a usage read once, on the service, for every
@@ -638,34 +639,47 @@ function hourly(
   const hours = Array.from({ length: span }, (_, i) => ({
     start: first + i * HOUR_MS,
     harnesses: {} as Record<string, UsageWorkCounts>,
+    all: null as UsageWorkCounts | null,
   }));
+  const recent = (list: readonly UsageAnalyticsRun[]) =>
+    list
+      .filter((run) => run.spans.some(([, b]) => b >= first))
+      .map((run) => ({ spans: run.spans, work: usageWork(run.role) }));
   const byHarness = new Map<string, UsageAnalyticsRun[]>();
   for (const run of runs)
     byHarness.set(run.harness, [...(byHarness.get(run.harness) ?? []), run]);
   for (const [harness, list] of byHarness) {
-    const recent = list
-      .filter((run) => run.spans.some(([, b]) => b >= first))
-      .map((run) => ({ spans: run.spans, work: usageWork(run.role) }));
+    const mine = recent(list);
     for (const hour of hours) {
-      const peak = usagePeakAtOnce(recent, hour.start, hour.start + HOUR_MS);
+      const peak = usagePeakAtOnce(mine, hour.start, hour.start + HOUR_MS);
       if (peak) hour.harnesses[harness] = peak;
     }
   }
-  const peaks: Record<string, { count: number; start: number }> = {};
-  let max = 0;
+  // Every harness together: one sweep over all spans, so runs that never
+  // overlap never count as at once.
+  const every = recent(runs);
   for (const hour of hours)
-    for (const [harness, counts] of Object.entries(hour.harnesses)) {
-      max = Math.max(max, total(counts));
+    hour.all = usagePeakAtOnce(every, hour.start, hour.start + HOUR_MS);
+  const peaks: Record<string, { count: number; start: number }> = {};
+  let peakAll: { count: number; start: number } | null = null;
+  let max = 0;
+  for (const hour of hours) {
+    for (const [harness, counts] of Object.entries(hour.harnesses))
       if (total(counts) > (peaks[harness]?.count ?? 0))
         peaks[harness] = { count: total(counts), start: hour.start };
+    if (hour.all) {
+      max = Math.max(max, total(hour.all));
+      if (total(hour.all) > (peakAll?.count ?? 0))
+        peakAll = { count: total(hour.all), start: hour.start };
     }
-  return { hours, harnesses: [...byHarness.keys()], peaks, max };
+  }
+  return { hours, harnesses: [...byHarness.keys()], peaks, peakAll, max };
 }
 
 /**
  * Runs at once in each of the last 24 hours (ending with the read's hour),
- * per harness at the busiest moment of each hour, from each run's spans;
- * and the busiest hour of the whole window per harness.
+ * per harness and every harness together at the busiest moment of each
+ * hour, from each run's spans; and the busiest hour of the whole window.
  */
 function usageRunsAtOnce(
   runs: readonly UsageAnalyticsRun[],
@@ -687,6 +701,8 @@ function usageRunsAtOnce(
     ),
     day_peaks: day.peaks,
     week_peaks: week.peaks,
+    day_peak_all: day.peakAll,
+    week_peak_all: week.peakAll,
     max: day.max,
   };
 }
@@ -766,6 +782,7 @@ export function usageLiveByHarness(runs: readonly UsageRunRow[]) {
 export function usageDerive(
   read: WorldUsageAnalyticsRead,
 ): WorldUsageAnalytics {
+  const { groups, ...rest } = read;
   const rows = usageDeriveRuns(read.rows, read.observed_at);
   let runs: UsageRunsSummary | null = null;
   if (read.group_by === "run") {
@@ -778,10 +795,11 @@ export function usageDerive(
       ),
       by_role: usageByRole(list),
       by_item: usageByItem(list).slice(0, 64),
+      groups: usageRunGroups(list, groups, read.window.from),
     };
   }
   return {
-    ...read,
+    ...rest,
     rows,
     paces: usagePaces(read.limits, read.observed_at),
     runs,

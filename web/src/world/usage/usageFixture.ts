@@ -1,12 +1,17 @@
 import type { UsageLimit, UsageRunRole } from "../../../../shared/usage";
-import type {
-  UsageAnalyticsMetrics,
-  UsageAnalyticsQuery,
-  UsageAnalyticsReadRow,
-  UsageMetric,
-  WorldUsageAnalytics,
+import {
+  USAGE_RUN_GROUPINGS,
+  type UsageAnalyticsMetrics,
+  type UsageAnalyticsQuery,
+  type UsageAnalyticsReadRow,
+  type UsageMetric,
+  type UsageRunGrouping,
+  type WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import { usageDerive } from "../../../../shared/usageDerived";
+import { usageRunDimension } from "../../../../shared/usageRunGroups";
+
+type RunReadRow = Parameters<typeof usageRunDimension>[0];
 
 /**
  * A testing-only switch for Town's observatory (#1029, #1591): open World
@@ -552,6 +557,45 @@ export function usageFixture(
     rows: rows.map(({ run, ...row }) =>
       group === "run" ? { ...row, run } : row,
     ),
+    // The run read's groups, as the service gives them with a run read.
+    ...(group === "run"
+      ? {
+          groups: Object.fromEntries(
+            USAGE_RUN_GROUPINGS.map((by) => {
+              const lists = new Map<string, UsageAnalyticsReadRow[]>();
+              for (const row of inWindow) {
+                const key =
+                  usageRunDimension(row as RunReadRow, by, from) ??
+                  "unattributed";
+                lists.set(key, [...(lists.get(key) ?? []), row]);
+              }
+              return [
+                by,
+                [...lists].map(([key, list]) => ({
+                  key,
+                  dimension: key === "unattributed" ? null : key,
+                  identity:
+                    by === "agent"
+                      ? {
+                          ...list[0]!.identity!,
+                          workspace_id: null,
+                          project_id: null,
+                        }
+                      : by === "room"
+                        ? {
+                            ...list[0]!.identity!,
+                            agent_id: null,
+                            pane_id: null,
+                            project_id: null,
+                          }
+                        : null,
+                  ...merged(list),
+                })),
+              ];
+            }),
+          ) as Record<UsageRunGrouping, UsageAnalyticsReadRow[]>,
+        }
+      : {}),
     projects: [
       {
         id: "project_fixture",
