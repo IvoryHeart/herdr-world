@@ -2,8 +2,8 @@ import type { WorldUsageAnalytics } from "../../../../shared/usageAnalytics";
 import {
   usageHarnessName,
   usageLiveByHarness,
-  usageRuns,
-} from "../usage/usageModel";
+  usageRunList,
+} from "../../../../shared/usageDerived";
 import type { UsageReadState } from "../usage/usageStore";
 import {
   townFuelGauges,
@@ -142,7 +142,7 @@ export function townObservatoryFrom(
   working: ReadonlyMap<string, number>,
   now: number,
 ): TownObservatory {
-  const atWork = lights(working, usageLiveByHarness(usageRuns(data)));
+  const atWork = lights(working, usageLiveByHarness(usageRunList(data.rows)));
   const gauges = townFuelGauges(data.limits, now);
   const notes = townFuelNotes(data.limits, gauges);
   const dials: TownObservatoryDial[] = gauges.map((gauge) => {
