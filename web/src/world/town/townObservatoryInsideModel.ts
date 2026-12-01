@@ -11,7 +11,6 @@ import {
   usagePaceAt,
   usageRunList,
   usageSumRows,
-  usageWork,
   type UsageRunRow,
 } from "../../../../shared/usageDerived";
 import {
@@ -72,7 +71,7 @@ export type TownDomeGauge = {
 };
 
 /** Why a covered gauge has no reading. */
-export function townDomeCoveredWhy(harness: string, note: string | null) {
+function townDomeCoveredWhy(harness: string, note: string | null) {
   if (note) return note;
   return usageReader(harness).limits
     ? "No reading seen on this host yet."
@@ -133,7 +132,7 @@ export function townDomeGauges(
 }
 
 /** Where `count` gauges stand inside `room`: rows of up to four. */
-export function townDomeGaugeBoxes(room: TownBox, count: number): TownBox[] {
+function townDomeGaugeBoxes(room: TownBox, count: number): TownBox[] {
   if (!count) return [];
   const perRow = Math.min(4, count);
   const rows = Math.ceil(count / perRow);
@@ -538,9 +537,6 @@ export function townStarTitle(star: TownStar) {
     .filter(Boolean)
     .join(" · ");
 }
-
-/** The roles' colours, by work, so the legend and the stars agree. */
-export const townStarWork = (role: UsageRunRole | null) => usageWork(role);
 
 /** Hours of the horizon: per hour, the stack for one harness or all. */
 export function townSkyline(

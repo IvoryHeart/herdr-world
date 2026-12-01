@@ -105,7 +105,7 @@ export function usageDuration(ms: number) {
 }
 
 /** Days and hours until a time, in words: "2 d 4 h", "3 h 10 min". */
-export function usageSpan(ms: number) {
+function usageSpan(ms: number) {
   const minutes = Math.max(0, Math.round(ms / 60_000));
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
@@ -126,7 +126,7 @@ const clockTime = new Intl.DateTimeFormat(undefined, {
 /** "Tue 14:00", in the reader's time zone. */
 export const usageTime = (at: number) => dayTime.format(at);
 /** "14:00" within a day of `now`, else "Tue 14:00". */
-export const usageClock = (at: number, now: number) =>
+const usageClock = (at: number, now: number) =>
   Math.abs(at - now) < DAY_MS - HOUR_MS
     ? clockTime.format(at)
     : dayTime.format(at);
@@ -160,9 +160,9 @@ export function usageCostText(metrics: UsageAnalyticsMetrics) {
 // ── Pace ────────────────────────────────────────────────────────────────
 
 /** Under this projected share at the reset, the window is left unused. */
-export const USAGE_PACE_UNUSED_PERCENT = 80;
+const USAGE_PACE_UNUSED_PERCENT = 80;
 /** Before this share of a window has passed, its pace is not judged. */
-export const USAGE_PACE_MIN_ELAPSED = 0.1;
+const USAGE_PACE_MIN_ELAPSED = 0.1;
 
 type PaceJudgement = Pick<
   UsagePace,
@@ -174,7 +174,7 @@ const UNKNOWN: PaceJudgement = {
   runs_out_at: null,
 };
 
-/** One window's pace from its level when it was last seen. */
+/** @internal One window's pace from its level when it was last seen. */
 export function usageWindowPace(
   window: UsageLimitWindow,
   observedAt: number,
@@ -224,6 +224,8 @@ export function usageEvenPercent(
  * Every limit window's pace, per host, judged at `now` (the read's time). A
  * refusal is "reached"; a reading too old or past its reset, and a window
  * without a reset time, is "unknown", never another verdict.
+ *
+ * @internal Exported for its tests.
  */
 export function usagePaces(
   limits: readonly UsageLimit[],
@@ -355,16 +357,16 @@ export function usagePaceShort(pace: UsagePace, now: number) {
 // ── Runs ────────────────────────────────────────────────────────────────
 
 /** A run that answered within this long of the read counts as live. */
-export const USAGE_LIVE_MS = 10 * 60_000;
+const USAGE_LIVE_MS = 10 * 60_000;
 /** A context this full is flagged: the run is carrying a lot each call. */
-export const USAGE_CONTEXT_FULL = 0.8;
+const USAGE_CONTEXT_FULL = 0.8;
 /** A run with this many times its role's typical calls is flagged. */
-export const USAGE_CALLS_MULTIPLE = 3;
+const USAGE_CALLS_MULTIPLE = 3;
 /** ...and at least this many calls. */
-export const USAGE_CALLS_MIN = 20;
+const USAGE_CALLS_MIN = 20;
 
 /** A run's item: its validated pull request, else its branch, else none. */
-export function usageItem(run: UsageAnalyticsRunRead, key = ""): UsageItem {
+function usageItem(run: UsageAnalyticsRunRead, key = ""): UsageItem {
   // A pull request has its branch but no validated link proves it: name
   // none, and join no other run.
   if (run.attribution === "ambiguous" && run.branch)
@@ -425,7 +427,7 @@ function sameWork(world: UsageAnalyticsReadRow, log: UsageAnalyticsReadRow) {
   );
 }
 
-export function median(values: readonly number[]) {
+function median(values: readonly number[]) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length >> 1;
@@ -446,7 +448,7 @@ export type UsageRunRow = UsageAnalyticsRow & {
  * read, or an agent whose log has no run yet); it is `counted_in` a log run
  * World could not join it to that plainly counts the same work.
  */
-export function usageDeriveRuns(
+function usageDeriveRuns(
   rows: readonly UsageAnalyticsReadRow[],
   observedAt: number,
 ): UsageAnalyticsRow[] {
@@ -594,6 +596,8 @@ const emptyWork = (): UsageWorkCounts => ({
 /**
  * The most runs going at one moment within [from, until), per work: a sweep
  * over each run's spans. Spans are closed, so runs that touch overlap.
+ *
+ * @internal Exported for its tests.
  */
 export function usagePeakAtOnce(
   runs: readonly { spans: readonly [number, number][]; work: UsageWork }[],
@@ -663,7 +667,7 @@ function hourly(
  * per harness at the busiest moment of each hour, from each run's spans;
  * and the busiest hour of the whole window per harness.
  */
-export function usageRunsAtOnce(
+function usageRunsAtOnce(
   runs: readonly UsageAnalyticsRun[],
   observedAt: number,
   windowFrom: number,
@@ -696,6 +700,7 @@ const known = (rows: readonly UsageRunRow[]) =>
 const sum = (values: readonly number[]) =>
   values.length ? values.reduce((a, b) => a + b, 0) : null;
 
+/** @internal Exported for its tests. */
 export function usageByRole(runs: readonly UsageRunRow[]): UsageRoleTotal[] {
   return ROLE_ORDER.flatMap((role) => {
     const list = runs.filter((row) => row.run.role === role);
@@ -717,6 +722,7 @@ export function usageByRole(runs: readonly UsageRunRow[]): UsageRoleTotal[] {
   });
 }
 
+/** @internal Exported for its tests. */
 export function usageByItem(runs: readonly UsageRunRow[]): UsageItemTotal[] {
   const items = new Map<string, UsageRunRow[]>();
   for (const row of runs)

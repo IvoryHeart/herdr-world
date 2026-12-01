@@ -35,7 +35,7 @@ const INK = "#1d2440";
 const EVEN = "#ffffff";
 
 /** The ring colours: the harness's, orange when early, red when low. */
-export const TOWN_DOME_HARNESS_COLOUR: Readonly<Record<string, string>> = {
+const TOWN_DOME_HARNESS_COLOUR: Readonly<Record<string, string>> = {
   claude: "#e0a33c",
   codex: "#4fb6d9",
 };
@@ -43,7 +43,7 @@ const OTHER_HARNESS = "#c9b8e8";
 const EARLY = "#f08a24";
 const LOW = "#d9463e";
 
-export const townDomeHarnessColour = (harness: string) =>
+const townDomeHarnessColour = (harness: string) =>
   TOWN_DOME_HARNESS_COLOUR[harness] ?? OTHER_HARNESS;
 
 /** A rectangle in art pixels from `at` (world pixels). */

@@ -114,7 +114,7 @@ const TOWN_FUEL_AGED_DEFAULT_MS = 30 * 60_000;
 export const townLimitSourceName = (source: UsageLimit["source"]) =>
   source ? (SOURCE_NAMES[source] ?? source) : "";
 
-/** A window's length in words: 300 minutes is "5 h", 10,080 is "week". */
+/** @internal A window's length in words: 300 minutes is "5 h", 10,080 is "week". */
 export function townWindowLabel(minutes: number) {
   if (minutes === 10080) return "week";
   if (minutes === 1440) return "day";

@@ -149,7 +149,7 @@ export type UsageAnalyticsReadRow = UsageRowOf<UsageAnalyticsRunRead>;
 /** Building is worker and fixer runs; checking is reviewer and checker runs. */
 export type UsageWork = "building" | "checking" | "other";
 
-export type UsagePaceVerdict =
+type UsagePaceVerdict =
   /** The harness refused work: the limit is used up until it resets. */
   | "reached"
   /** At this pace it runs out before it resets. */

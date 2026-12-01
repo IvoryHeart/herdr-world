@@ -99,7 +99,7 @@ const ROLE_COLOUR: Record<UsageRunRole | "none", string> = {
   scout: "#d7a6ff",
   none: "#b8bcc8",
 };
-export const townStarColour = (role: UsageRunRole | null) =>
+const townStarColour = (role: UsageRunRole | null) =>
   ROLE_COLOUR[role ?? "none"];
 const WORK_COLOUR = {
   building: "#ffb347",
@@ -114,7 +114,7 @@ const twinkles = (key: string) => {
   return Math.abs(h) % 4 === 0;
 };
 
-export type TownObservatoryInsideInput = {
+type TownObservatoryInsideInput = {
   layout: TownLayout;
   agents: ReadonlyMap<string, OfficeAgent>;
   rooms: ReadonlyMap<string, OfficeRoom>;
@@ -128,7 +128,7 @@ export type TownObservatoryInsideInput = {
 };
 
 /** Town's names for what a run belongs to: World's agents and rooms. */
-export function townSkyNames(
+function townSkyNames(
   agents: ReadonlyMap<string, OfficeAgent>,
   rooms: ReadonlyMap<string, OfficeRoom>,
 ): TownSkyNames {
@@ -189,7 +189,7 @@ function gaugeSpoken(gauge: TownDomeGauge, now: number) {
   return `${gauge.name}: 5 h ${cellText(five)}, week ${cellText(week)}${pace}${gauge.stale ? ". Out of date" : ""}`;
 }
 
-/** The observatory as a place that opens in place. */
+/** @internal The observatory as a place that opens in place. */
 export function townObservatoryPlace(
   input: TownObservatoryInsideInput,
 ): TownInPlacePlace {
