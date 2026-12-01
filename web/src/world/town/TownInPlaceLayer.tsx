@@ -75,7 +75,7 @@ export type TownInPlaceControl = {
   /** Its object, in world pixels. */
   box: TownBox;
   /** A visible tag, if the object has one. */
-  text?: string;
+  text?: ReactNode;
   /** Pressing it opens this card beside its object (a sheet on a phone). */
   card?: { title: string; body: ReactNode };
   /** Pressing it goes up to the second level, opened on `target`. */

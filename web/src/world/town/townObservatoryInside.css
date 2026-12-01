@@ -1,0 +1,324 @@
+/*
+ * The observatory inside (TownObservatoryInside.tsx). Its text lies over the
+ * close-up art in world pixels, so it zooms with the dome; tags and cards
+ * use the shared in-place frame (townInPlace.css). Stars twinkle and running
+ * stars pulse only without reduced motion; a running star keeps a still ring.
+ */
+
+.town-dome-readouts {
+  position: absolute;
+  inset: 0;
+  color: #1d2440;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  pointer-events: none;
+}
+
+.town-dome-readouts [data-stale] {
+  opacity: 0.55;
+}
+
+.town-dome-plate,
+.town-dome-dial,
+.town-dome-more,
+.town-dome-waiting {
+  position: absolute;
+  margin: 0;
+  line-height: 1.05;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.town-dome-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d2440;
+  font-weight: 600;
+}
+
+.town-dome-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.town-dome-dial strong {
+  line-height: 1;
+}
+
+.town-dome-dial[data-tone="early"] strong {
+  color: #b85a00;
+}
+
+.town-dome-dial[data-tone="low"] strong,
+.town-dome-dial[data-tone="reached"] strong {
+  color: #a8261e;
+}
+
+.town-dome-dial em {
+  font-style: normal;
+  color: #f3ecd8;
+}
+
+.town-dome-more {
+  color: #f3ecd8;
+  font-size: 5px;
+}
+
+.town-dome-waiting {
+  left: 0;
+  right: 0;
+  color: #f3ecd8;
+  font-size: 6px;
+}
+
+/* A gauge's tag under the building: one line per fact. */
+.town-world .town-dome-tag > * {
+  display: block;
+}
+
+.town-dome-tag [data-tone="early"] {
+  color: #f6a85a;
+}
+
+.town-dome-tag [data-tone="low"],
+.town-dome-tag [data-tone="reached"] {
+  color: #ff8a80;
+}
+
+.town-dome-tag[data-stale] {
+  opacity: 0.6;
+}
+
+.town-dome-tag-short {
+  display: none;
+}
+
+/* A phone's tags show the harness and its 5-hour percent. */
+@media (max-width: 640px) {
+  .town-world .town-dome-tag .town-dome-tag-more {
+    display: none;
+  }
+
+  .town-dome-tag-short {
+    display: inline;
+  }
+}
+
+/* The sky chart's marks, drawn crisp at screen resolution. */
+.town-sky {
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+}
+
+.town-sky text {
+  fill: #c9cde0;
+  font-size: 4px;
+}
+
+.town-sky .town-sky-note {
+  font-size: 7px;
+  text-anchor: middle;
+}
+
+.town-sky-grid line,
+.town-sky-slot,
+.town-sky-grid-base {
+  stroke: rgb(201 205 224 / 0.18);
+  stroke-width: 0.3;
+}
+
+.town-sky-grid text {
+  text-anchor: end;
+}
+
+.town-skyline text {
+  text-anchor: middle;
+  font-size: 3.5px;
+}
+
+.town-sky-round {
+  fill: none;
+  stroke: #ff9f5a;
+  stroke-width: 0.5;
+  stroke-dasharray: 1.5 1;
+}
+
+.town-star-flag {
+  fill: none;
+  stroke: #ff5f56;
+  stroke-width: 0.5;
+}
+
+.town-star-live {
+  fill: none;
+  stroke-width: 0.4;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: town-star-pulse 1.6s ease-in-out infinite;
+}
+
+.town-star[data-twinkle] > circle:first-child {
+  animation: town-star-twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes town-star-pulse {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+}
+
+@keyframes town-star-twinkle {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-star-live,
+  .town-star[data-twinkle] > circle:first-child {
+    animation: none;
+  }
+}
+
+/* Cards. */
+.town-dome-card h4,
+.town-sky-card h4 {
+  margin: 8px 0 2px;
+  font-size: 12px;
+}
+
+.town-dome-card p,
+.town-sky-card p {
+  margin: 2px 0;
+}
+
+.town-dome-card ul,
+.town-sky-card ul {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+.town-dome-card [data-tone="early"] {
+  color: #f6a85a;
+}
+
+.town-dome-card [data-tone="low"],
+.town-dome-card [data-tone="reached"] {
+  color: #ff8a80;
+}
+
+.town-dome-seen {
+  opacity: 0.75;
+}
+
+.town-dome-bar {
+  position: relative;
+  height: 8px;
+  margin: 3px 0;
+  background: #343a48;
+  border-radius: 2px;
+}
+
+.town-dome-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #7fd3ff;
+  border-radius: 2px;
+}
+
+.town-dome-bar[data-tone="early"] > i {
+  background: #f08a24;
+}
+
+.town-dome-bar[data-tone="low"] > i,
+.town-dome-bar[data-tone="reached"] > i {
+  background: #d9463e;
+}
+
+.town-dome-bar > b {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: #fff;
+}
+
+dl.town-sky-card,
+.town-sky-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.town-sky-card dt {
+  opacity: 0.7;
+}
+
+.town-sky-card dd {
+  margin: 0;
+}
+
+.town-sky-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.town-sky-card th,
+.town-sky-card td {
+  padding: 1px 4px 1px 0;
+  text-align: left;
+  font-weight: normal;
+  vertical-align: top;
+}
+
+.town-sky-card thead th,
+.town-sky-table-group th,
+.town-sky-table-group td {
+  font-weight: 600;
+}
+
+.town-sky-card caption {
+  text-align: left;
+  opacity: 0.75;
+}
+
+.town-sky-table {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.town-sky-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+}
+
+.town-sky-legend {
+  list-style: none;
+  padding-left: 0;
+}
+
+.town-sky-read li + li {
+  margin-top: 4px;
+}
+
+/* A constellation's label: its name over its tokens and cost. */
+.town-in-place-control[data-control^="group:"] .town-in-place-tag > * {
+  display: block;
+  text-align: center;
+}
+
+.town-in-place-control[data-control^="group:"] small {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.town-in-place-control[aria-pressed="true"] .town-in-place-tag {
+  background: #8a6420;
+}

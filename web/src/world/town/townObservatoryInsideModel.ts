@@ -18,7 +18,12 @@ import {
   usageReader,
   usageReadsTokens,
 } from "../../../../shared/usageHarnesses";
-import type { TownBox } from "./townInPlace";
+import {
+  TOWN_IN_PLACE_DENSITY as D,
+  type TownBox,
+  type TownInPlaceShape,
+} from "./townInPlace";
+import { TOWN_TILE as T } from "./townLayout";
 import {
   townObservatoryFrom,
   type TownObservatoryCell,
@@ -152,6 +157,118 @@ export function townDomeGaugeBoxes(room: TownBox, count: number): TownBox[] {
   return boxes;
 }
 
+// ── Where things stand ─────────────────────────────────────────────────
+
+/** The observatory's in-place shape over its building's box (townPlaces). */
+export function townObservatoryInsideShape(house: TownBox): TownInPlaceShape {
+  return {
+    // The tags under the building are part of what the first level frames.
+    box: { ...house, y1: house.y1 + TAGS },
+    wall: { ...house, y0: house.y0 + T },
+    keep: null,
+    rise: 14 * T,
+    spread: 8 * T,
+    artPixel: 1 / D,
+    door: { x: (house.x0 + house.x1) / 2, y: house.y1 },
+  };
+}
+
+/** How far below the building its gauge tags reach, in world pixels. */
+const TAGS = 3 * T;
+
+export type TownDomeSpot = {
+  gauge: TownBox;
+  plate: TownBox;
+  /** Where its tag hangs under the building (the tag sits above it). */
+  tag: TownBox;
+  /** Where agents at work stand under it: their feet's x and y. */
+  feet: { x: number; y: number }[];
+};
+
+/** Close-up agents at most per gauge; the rest are a count. */
+export const TOWN_DOME_AGENTS = 3;
+
+/** Where the dome's gauges, plates, tags and agents stand inside `wall`. */
+export function townDomeSpots(
+  shape: TownInPlaceShape,
+  count: number,
+): TownDomeSpot[] {
+  const wall = shape.wall!;
+  const room = {
+    x0: wall.x0 + 6,
+    y0: wall.y0 + 76,
+    x1: wall.x1 - 6,
+    y1: wall.y0 + 136,
+  };
+  const under = {
+    x0: shape.box.x0 - T,
+    x1: shape.box.x1 + T,
+    y: shape.box.y1 - 1,
+  };
+  const step = (under.x1 - under.x0) / Math.max(1, count);
+  return townDomeGaugeBoxes(room, count).map((gauge, index) => {
+    const cx = (gauge.x0 + gauge.x1) / 2;
+    return {
+      gauge,
+      plate: {
+        x0: gauge.x0 + 1,
+        y0: gauge.y0 - 7,
+        x1: gauge.x1 - 1,
+        y1: gauge.y0 - 1,
+      },
+      tag: {
+        x0: under.x0 + index * step + 2,
+        y0: under.y,
+        x1: under.x0 + (index + 1) * step - 2,
+        y1: under.y + 1,
+      },
+      feet: Array.from({ length: TOWN_DOME_AGENTS }, (_, i) => ({
+        x: cx + (i - 1) * 12,
+        y: wall.y0 + 184,
+      })),
+    };
+  });
+}
+
+/** The plaque that opens the sky chart and the telescope, inside `wall`. */
+export function townDomeFixtures(shape: TownInPlaceShape) {
+  const wall = shape.wall!;
+  const cx = (wall.x0 + wall.x1) / 2;
+  return {
+    plaque: {
+      x0: wall.x0 + 8,
+      y0: wall.y0 + 44,
+      x1: wall.x0 + 40,
+      y1: wall.y0 + 60,
+    },
+    telescope: { x0: cx - 6, y0: wall.y0 + 30, x1: cx + 14, y1: wall.y0 + 70 },
+  };
+}
+
+/**
+ * The sky chart's areas in the second level `upper`: the stars inside the
+ * planetarium's half-disc and the horizon skyline along its base.
+ */
+export function townSkyAreas(upper: TownBox) {
+  const w = upper.x1 - upper.x0;
+  const h = upper.y1 - upper.y0;
+  const side = Math.round(w * 0.115);
+  return {
+    stars: {
+      x0: upper.x0 + side,
+      y0: upper.y0 + h * 0.43,
+      x1: upper.x1 - side,
+      y1: upper.y0 + h - 28,
+    },
+    skyline: {
+      x0: upper.x0 + side,
+      y0: upper.y0 + h - 26,
+      x1: upper.x1 - side,
+      y1: upper.y0 + h - 4,
+    },
+  };
+}
+
 // ── The sky chart ──────────────────────────────────────────────────────
 
 export const TOWN_SKY_GROUPS = ["day", "agent", "project", "room"] as const;
@@ -213,6 +330,8 @@ export type TownSky = {
   constellations: TownConstellation[];
   /** Fixer rounds on one item, in order: a line joins them. */
   lines: { item: string; keys: string[] }[];
+  /** Grid lines across the sky: a token count and its height, 0–1. */
+  ticks: { label: string; y: number }[];
 };
 
 const DAY_MS = 86_400_000;
@@ -371,12 +490,19 @@ export function townSky(
         ...(lines.get(row.run.item.key) ?? []),
         row,
       ]);
+  const ticks: TownSky["ticks"] = [];
+  for (let t = 1_000; t <= 1e9; t *= 10) {
+    const y = 0.12 + 0.8 * height(t);
+    if (y > 0.93) break;
+    ticks.push({ label: skyCount(t), y });
+  }
   return {
     group,
     from,
     until,
     stars,
     constellations,
+    ticks,
     lines: [...lines.values()]
       .filter((list) => list.length > 1)
       .map((list) => ({

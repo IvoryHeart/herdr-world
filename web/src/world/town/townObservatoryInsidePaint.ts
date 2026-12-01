@@ -13,7 +13,7 @@
  */
 
 import { TOWN_IN_PLACE_DENSITY as D, type TownBox } from "./townInPlace";
-import type { TownDomeRing } from "./townObservatoryInside";
+import type { TownDomeRing } from "./townObservatoryInsideModel";
 
 const STONE = "#3a3f5c";
 const STONE_LIGHT = "#474d6e";

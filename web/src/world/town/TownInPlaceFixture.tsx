@@ -33,6 +33,12 @@ type TownInPlaceFixtureMode = "open" | "upper";
 const PARAM = "townInPlaceFixture";
 let mode: TownInPlaceFixtureMode | null | undefined;
 
+/**
+ * The test place is on for this page load: it holds the observatory's key,
+ * so the observatory itself stays out of the in-place layer.
+ */
+export const townInPlaceFixtureOn = () => townInPlaceFixtureMode() !== null;
+
 /** The switch, read once per page load; the parameter is removed. */
 function townInPlaceFixtureMode(): TownInPlaceFixtureMode | null {
   if (mode !== undefined) return mode;
@@ -276,6 +282,6 @@ export const TownInPlaceFixture = memo(function TownInPlaceFixture(props: {
   layout: TownLayout;
   agents: ReadonlyMap<string, OfficeAgent>;
 }) {
-  const [on] = useState(() => townInPlaceFixtureMode() !== null);
+  const [on] = useState(townInPlaceFixtureOn);
   return on ? <TownInPlaceFixtureWith {...props} /> : null;
 });
