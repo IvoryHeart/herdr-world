@@ -73,9 +73,10 @@ agent, and two live claims are not a conflict.
 
 ## Limits
 
-World resume, World move and the user's confirmation are modelled but not
-built yet (world-agent-identity tasks 8 and 9); the runtime-restart and
-resume-by-hand scenarios replay up to that step. The conversation comes only
+World resume replays through the agent store's resume operation, as
+`world.launch` commits it (world-agent-identity task 9.2), including the wait
+for its harness to start. World move and the user's confirmation are modelled
+but not replayed; the resume-by-hand scenario replays up to the confirmation. The conversation comes only
 from the runtime's session report until the task-2 readers land. herdr-core
 and several connections use the same resolver and store; they are covered by
 `server/src/world/world-cross-view.test.ts` and unit tests, not replay.

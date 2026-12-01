@@ -149,6 +149,12 @@ export type ApartmentResident = {
    * for residents found in a harness's history: their usage is unknown.
    */
   usage_agent_ids?: string[];
+  /**
+   * The World agent that ran this conversation and is away now
+   * (world-agent-identity task 9.2), as World listed the residents:
+   * resuming it brings that same agent back. Absent otherwise.
+   */
+  away_agent_id?: string;
 };
 
 /**

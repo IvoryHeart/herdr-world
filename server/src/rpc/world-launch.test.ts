@@ -47,7 +47,11 @@ const tuiRegistry = {
       : null,
 };
 
-async function launch(params: Record<string, unknown>, w?: World) {
+async function launch(
+  params: Record<string, unknown>,
+  w?: World,
+  extra: Record<string, unknown> = {},
+) {
   const replies: Record<string, unknown>[] = [];
   const errors: string[] = [];
   const history: { command: string; summary: string; connection_id: string }[] =
@@ -79,6 +83,7 @@ async function launch(params: Record<string, unknown>, w?: World) {
           return `c${history.length}`;
         },
       },
+      ...extra,
     },
   } as unknown as BridgeRpcContext);
   return { reply: replies[0], error: errors[0], history };
@@ -177,4 +182,160 @@ test("the history line names the agent and its outcome", () => {
   expect(launchSummary({}, { status: "uncertain", message: "no reply" })).toBe(
     "Starting agent “agent” is uncertain: no reply",
   );
+});
+
+test("resuming a resident an away World agent ran binds that agent to the new terminal (task 9.2)", async () => {
+  const w = await coreWorld();
+  worlds.push(w);
+  await w.connect();
+  const resident = {
+    id: "r1",
+    name: "Ada",
+    harness: "codex",
+    session_id: "0f0e0d0c-0000-4000-8000-000000000001",
+    connection_id: "box",
+    connection_label: "Example host",
+  };
+  const resumes: Record<string, unknown>[] = [];
+  let published!: () => void;
+  const bound = new Promise<void>((resolve) => (published = resolve));
+  const agents = {
+    list: () => [
+      // Away: no seat, its conversation is the resident's session.
+      {
+        id: "a-away",
+        ended_at: null,
+        seat: null,
+        conversation: `codex/${resident.session_id}`,
+      },
+      // Seated with the same conversation elsewhere: not the one resumed.
+      {
+        id: "a-live",
+        ended_at: null,
+        seat: { connection_id: "box", terminal_id: "t0", binding_id: "b" },
+        conversation: `codex/${resident.session_id}`,
+      },
+    ],
+    resume: async (operation: Record<string, unknown>) => {
+      resumes.push(operation);
+      return [];
+    },
+  };
+  const result = await launch(
+    {
+      connection_id: "box",
+      connection_generation: w.lease().generation,
+      workspace_id: "hc:unplaced",
+      resume_resident: "r1",
+      label: "Ada",
+      text: "",
+    },
+    w,
+    {
+      clock: { now: () => 7000 },
+      apartments: {
+        apartments: {
+          get: (id: string) => (id === "r1" ? resident : undefined),
+          agentsChanged: () => {},
+        },
+      },
+      agents: () => agents,
+      publishWorld: () => published(),
+    },
+  );
+  expect(result.error).toBeUndefined();
+  const terminal = (result.reply!.result as { terminal_id: string })
+    .terminal_id;
+  await bound;
+  expect(resumes).toEqual([
+    {
+      agent: "a-away",
+      adapter: "herdr-core",
+      connection_id: "box",
+      terminal_id: terminal,
+      launched_at: 7000,
+    },
+  ]);
+});
+
+test("a refused resume leaves the away agent away, even with a created terminal (task 9.2)", async () => {
+  const resident = {
+    id: "r1",
+    name: "Ada",
+    harness: "codex",
+    session_id: "0f0e0d0c-0000-4000-8000-000000000002",
+    connection_id: "alpha",
+    connection_label: "Example host",
+  };
+  const resumes: unknown[] = [];
+  const calls: string[] = [];
+  // Herdr creates the tab, then refuses to start the harness in it.
+  const tui = {
+    call: async (method: string) => {
+      calls.push(method);
+      if (method === "agent.list") return { agents: [] };
+      if (method === "tab.create")
+        return {
+          tab: { tab_id: "w1:t9" },
+          root_pane: { pane_id: "w1:p9", terminal_id: "term-9" },
+        };
+      if (method === "agent.start")
+        throw new Error("agent_command_missing: codex was not found");
+      throw new Error(`unexpected ${method}`);
+    },
+  };
+  const result = await launch(
+    {
+      connection_id: "alpha",
+      connection_generation: 3,
+      workspace_id: "w1",
+      resume_resident: "r1",
+      label: "Ada",
+      text: "",
+    },
+    undefined,
+    {
+      clock: { now: () => 7000 },
+      connectionManager: {
+        ...tuiRegistry,
+        readyRuntimeLease: (id: string) =>
+          id === "alpha"
+            ? {
+                connectionId: "alpha",
+                generation: 3,
+                isCurrent: () => true,
+                runtime: { tui, sshHost: () => undefined },
+              }
+            : null,
+      },
+      apartments: {
+        apartments: {
+          get: (id: string) => (id === "r1" ? resident : undefined),
+          agentsChanged: () => {},
+        },
+      },
+      agents: () => ({
+        list: () => [
+          {
+            id: "a-away",
+            ended_at: null,
+            seat: null,
+            conversation: `codex/${resident.session_id}`,
+          },
+        ],
+        resume: async (operation: unknown) => {
+          resumes.push(operation);
+          return [];
+        },
+      }),
+      publishWorld: () => {},
+    },
+  );
+  expect(calls).toContain("agent.start");
+  expect(result.error).toBeUndefined();
+  expect(result.reply?.result).toMatchObject({
+    status: "failed",
+    terminal_id: "term-9",
+  });
+  expect(resumes).toEqual([]);
 });

@@ -64,7 +64,18 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
   /** The agent profiles World launches from, and their assignment. */
   profiles?(): { get(): Pick<ProfilesDocument, "profiles" | "assignments"> };
   /** World's agents: each one's own colour, look and status (8.2). */
-  agents?(): readonly Pick<AgentRecord, "seat" | "appearance">[];
+  agents?(): readonly Pick<
+    AgentRecord,
+    | "id"
+    | "seat"
+    | "appearance"
+    | "conversation"
+    | "ended_at"
+    | "harness"
+    | "folder"
+    | "name"
+    | "away_from"
+  >[];
   publish(revision: number): void;
   log(message: string): void;
 }) {
@@ -208,6 +219,7 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
       ).report;
     },
     profiles: () => deps.profiles?.().get().profiles ?? [],
+    agents: () => deps.agents?.() ?? [],
     publish: deps.publish,
     log: deps.log,
   });

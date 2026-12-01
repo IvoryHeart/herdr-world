@@ -38,7 +38,28 @@ export type AgentRecord = {
    * stay with the agent across native moves and a confirmed resume.
    */
   appearance?: AgentAppearance;
+  /**
+   * A resume World performed (task 9.2): the terminal World started for it
+   * and when World's launch result named it. Until a listing read after
+   * `since` shows its harness there, the seat waits instead of leaving.
+   */
+  resume?: AgentResume | null;
+  /**
+   * An away agent's current conversation entry: the connection it ran on
+   * and when World first and last saw it there (task 7.5), so Apartments
+   * lists it and Resume agents brings it back on its host.
+   */
+  away_from?: AgentAwayFrom;
 };
+
+type AgentAwayFrom = {
+  connection_id: string;
+  first_seen: number;
+  last_seen: number | null;
+};
+
+/** World's own resume result, pending until its harness is witnessed. */
+export type AgentResume = { terminal_id: string; since: number };
 
 /** The appearance facts an agent owns; an absent key is one World never held. */
 export type AgentAppearance = {
@@ -77,6 +98,8 @@ export type AgentObservation = {
   /** Every listed terminal, duplicates kept. */
   terminals: readonly string[];
   occupants: readonly AgentOccupant[];
+  /** When the read began (World's clock): it witnesses nothing earlier. */
+  read_at?: number;
 };
 
 export type AgentChange =
@@ -89,6 +112,8 @@ export type AgentChange =
     }
   | { type: "folder"; agent: string; folder: string | null }
   | { type: "conversation"; agent: string; conversation: string | null }
+  /** World's resume is witnessed: its harness runs in the terminal. */
+  | { type: "resumed"; agent: string }
   /** No terminal runs it now; its conversation is known, so it can resume. */
   | { type: "leave"; agent: string }
   /** It left with nothing to resume: final. */
@@ -138,6 +163,11 @@ export function resolveAgentObservation(
     if (!held(agent) || agent.seat!.connection_id !== observation.connection_id)
       continue;
     const occupant = occupantOf(agent, observation);
+    const resuming = resumePending(agent, observation, !!occupant);
+    if (resuming === "wait") {
+      kept.add(agent.seat!.terminal_id);
+      continue;
+    }
     if (!occupant) {
       changes.push({
         type: agent.conversation ? "leave" : "end",
@@ -146,6 +176,8 @@ export function resolveAgentObservation(
       continue;
     }
     kept.add(occupant.terminal_id);
+    if (resuming === "witnessed")
+      changes.push({ type: "resumed", agent: agent.id });
     if (occupant.folder !== agent.folder)
       changes.push({
         type: "folder",
@@ -169,6 +201,41 @@ export function resolveAgentObservation(
         conversation: occupant.conversation,
       });
   return changes;
+}
+
+/**
+ * How long a resumed seat's terminal may run no harness before the agent
+ * leaves again: a harness that never started (a refused session, a missing
+ * binary) leaves it away, not held for ever.
+ * @internal exported for the store's tests.
+ */
+export const AGENT_RESUME_START_MS = 120_000;
+
+/**
+ * A seat World's resume made (task 9.2) waits for its harness: a listing
+ * read before World's launch result cannot show the new terminal, and a
+ * terminal whose harness has not started yet runs nothing to witness. It
+ * leaves as any seat does once a later listing shows the terminal gone or
+ * running another harness, or still none after AGENT_RESUME_START_MS.
+ */
+function resumePending(
+  agent: AgentRecord,
+  observation: AgentObservation,
+  witnessed: boolean,
+): "wait" | "witnessed" | null {
+  const resume = agent.resume;
+  if (!resume || resume.terminal_id !== agent.seat!.terminal_id) return null;
+  if (observation.read_at !== undefined && observation.read_at < resume.since)
+    return "wait";
+  if (witnessed) return "witnessed";
+  const listed = observation.terminals.includes(resume.terminal_id);
+  const occupied = observation.occupants.some(
+    (each) => each.terminal_id === resume.terminal_id,
+  );
+  const starting =
+    observation.read_at === undefined ||
+    observation.read_at - resume.since < AGENT_RESUME_START_MS;
+  return listed && !occupied && starting ? "wait" : null;
 }
 
 /**
