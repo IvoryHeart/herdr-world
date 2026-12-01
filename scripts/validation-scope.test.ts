@@ -22,6 +22,7 @@ import {
   worldBrowserShards,
   worldRuntimeSuites,
   webBrowserSuites,
+  worldPerformanceSuites,
 } from "./world-browser-suites";
 import { ciTestBatches, selectedCITests } from "./ci-tests";
 import { goldenInputsChanged } from "./ci-golden-scope";
@@ -372,6 +373,21 @@ test("CI unit and web partitions are disjoint and exhaustive", () => {
       selectedCITests(selection, lane, `${count + 1}/${count}`),
     ).toThrow();
   }
+});
+
+test("performance suites stay out of the unit lane, which never runs them", () => {
+  const performance = worldPerformanceSuites[0]!;
+  const withPerformance: Graph = {
+    ...graph,
+    files: new Set([...graph.files, performance]),
+  };
+  const full = selectValidation(withPerformance, ["package.json"]);
+  expect(full.full).toBe(true);
+  expect(full.unit).toContain(unit);
+  expect(full.unit).not.toContain(performance);
+  expect(selectValidation(withPerformance, [performance]).unit).not.toContain(
+    performance,
+  );
 });
 
 test("unit scheduling and timing inputs always select full validation", () => {
