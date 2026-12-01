@@ -201,36 +201,36 @@
       "Needs you expands, opens its asker, badges the phone counter and the tab": 1.805388
     },
     "web/src/world/ProductionContexts.animated.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":1440}": 31.855569,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":390}": 31.467928
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":1440}": 26.5,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":390}": 15.6
     },
     "web/src/world/ProductionContexts.board.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":1440}": 31.379417,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":390}": 30.207924,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":1440}": 24.760671,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":390}": 24.764009
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":1440}": 15.5,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":390}": 12.4,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":1440}": 7.9,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":390}": 4.9
     },
     "web/src/world/ProductionContexts.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":1440}": 2.251783,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":390}": 2.010035,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":1440}": 2.715893,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":390}": 2.461256,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":1440}": 2.530275,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":390}": 2.049646
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":1440}": 2.3,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":390}": 2.2,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":1440}": 5.1,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":390}": 4.3,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":1440}": 2.7,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":390}": 2.7
     },
     "web/src/world/ProductionContexts.town.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":1440}": 47.991704,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":390}": 37.131623,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":1440}": 29.14611,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":390}": 27.931632
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":1440}": 22.6,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":390}": 20.7,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":1440}": 5.5,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":390}": 5.6
     },
     "web/src/world/SharedViewCreation.test.ts": {
-      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)": 21.380128,
+      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)": 11.6,
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (creation)": 41.929634,
-      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)": 21.380128,
-      "rendering, focus and terminal lifecycle: shared creation across views at 390px (chat)": 16.25076,
+      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)": 6.7,
+      "rendering, focus and terminal lifecycle: shared creation across views at 390px (chat)": 16.8,
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)": 25.938376,
-      "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)": 16.25076
+      "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)": 7.6
     },
     "web/src/world/ShipyardLighthouse.browser.test.ts": {
       "every Shipyard lighthouse lamp shows above ships at every zoom, on a phone and a desktop (#1148)": 22.92571
@@ -428,11 +428,11 @@
     "HostsFilter": 172.038424,
     "HostsFilter.timeouts": 4.468196,
     "NeedsYouCard.browser": 4.207991,
-    "ProductionContexts.animated": 63.323497,
-    "ProductionContexts.board": 111.112021,
-    "ProductionContexts": 14.018888,
-    "ProductionContexts.town": 142.201069,
-    "SharedViewCreation": 143.129786,
+    "ProductionContexts.animated": 42.1,
+    "ProductionContexts.board": 40.7,
+    "ProductionContexts": 19.3,
+    "ProductionContexts.town": 54.4,
+    "SharedViewCreation": 110.56801,
     "ShipyardLighthouse.browser": 22.92571,
     "TownOwnerTopology.machine1.browser": 31,
     "TownOwnerTopology.machine2.browser": 31,
@@ -476,7 +476,7 @@
     "windows/WindowFrame": 12.87183,
     "windows/WorldPanel": 1.719482
   },
-  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3–8 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence.",
+  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit.",
   "estimatedCases": {
     "web/src/world/WorldTerminalHandoff.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (shell)",
