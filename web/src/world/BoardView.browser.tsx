@@ -40,7 +40,7 @@ import {
   type FixtureSpace,
 } from "./board/boardFixture";
 import { defaultRoomColor } from "./terminalColor";
-import { CORE_VIEW_ONLY_REASON } from "./worldObject";
+import { CORE_VIEW_ONLY_REASON } from "../../../shared/worldFacts";
 import {
   publishedRelationsAndTeams,
   worldObservations,

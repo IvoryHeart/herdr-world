@@ -10,7 +10,7 @@ import { bridge } from "../api";
 import { worldLocalStorage } from "../browserStorage";
 import { shallowEqual, useStoreSelector } from "../store";
 import { useWorldRuntime, worldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject, worldObjectWithWatches } from "./worldObject";
+import { readWorldObject, worldObjectWithWatches } from "./worldObject";
 import { worldObjectForHosts, worldObjectForWatches } from "./worldFilters";
 import { useWorldWatchlist, WorldWatchlistStore } from "./watchlistStore";
 import { useHostsFilter } from "./hostsFilter";
@@ -83,8 +83,8 @@ export function useWorldObservation({ onPresentedWorldChange }: Input) {
     () =>
       worldWithAppearance(
         scene
-          ? buildWorldObject(scene, scene[0]!.connectionId)
-          : buildWorldObject(
+          ? readWorldObject(scene, scene[0]!.connectionId)
+          : readWorldObject(
               runtime.connections,
               connectionSelection.activeConnectionId,
             ),

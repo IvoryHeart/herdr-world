@@ -1,5 +1,5 @@
 import type { WorldObject } from "../worldObject";
-import { CORE_VIEW_ONLY_REASON } from "../worldObject";
+import { CORE_VIEW_ONLY_REASON } from "../../../../shared/worldFacts";
 
 /**
  * Tapping a live herdr-core desk opens it as a Herdr desk opens (#1006): a

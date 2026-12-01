@@ -7,7 +7,7 @@ import { AgentLauncherDialog } from "./AgentLauncherDialog";
 import { putInBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { WorldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject, type WorldLeafObject } from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -474,7 +474,7 @@ async function run() {
     async () => {},
   );
   await withTestClock(fixtureTime, store.refresh());
-  const world = buildWorldObject(store.get().connections);
+  const world = readWorldObject(store.get().connections);
   const root = document.createElement("div");
   document.body.append(root);
   const scene = new URLSearchParams(location.search).get("scene");

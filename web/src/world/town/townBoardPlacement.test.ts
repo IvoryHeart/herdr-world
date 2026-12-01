@@ -24,7 +24,7 @@ import { town, working } from "./scene/townScene.fixture";
 import { TownSceneCamera, townViewport } from "./scene/townSceneCamera";
 import { TownCamera } from "./townCamera";
 import { townScaleConnections } from "./townScaleScene";
-import { buildWorldObject } from "../worldObject";
+import { readWorldObject } from "../worldObject";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -36,7 +36,7 @@ const rooms = { a: working(4), b: working(3), c: working(2), d: working(4) };
 const scale = () => {
   const hosts = townScaleConnections();
   return projectWorldOffice(
-    buildWorldObject(hosts, hosts[0]!.connectionId),
+    readWorldObject(hosts, hosts[0]!.connectionId),
     1,
     null,
     TOWN_PRESENTATION_BOUNDS,

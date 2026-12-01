@@ -22,7 +22,7 @@ import type { Pane, Tab, Workspace } from "../types";
 import BoardView from "./BoardView";
 import TownView from "./TownView";
 import { WorldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject, type WorldObject } from "./worldObject";
+import { readWorldObject, type WorldObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vendor.css";
@@ -643,7 +643,7 @@ async function run() {
         performance.mark("acceptance-projection-complete", {
           detail: { phase: stage },
         });
-      const world: WorldObject = buildWorldObject(runtime.get().connections);
+      const world: WorldObject = readWorldObject(runtime.get().connections);
       check(
         world.hosts.length === (maximumScale ? 3 : 64),
         "Actual Bridge lost catalogue roots",

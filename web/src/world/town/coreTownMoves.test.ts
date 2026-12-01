@@ -6,7 +6,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { townDragFor, townDropTarget } from "./townDrag";
 import { canHandoffDesk } from "./townMoveEligibility";
 import { townModelFromProjection } from "./townModel";
@@ -60,7 +60,7 @@ async function setup(counted = true) {
     })),
     agents: [],
   };
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       {
         connectionId: "box",

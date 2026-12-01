@@ -65,7 +65,7 @@ const isWorldAction = (verb: unknown): verb is WorldAction =>
  * An empty alternative means the host itself is the target.
  */
 const HOST: readonly (readonly string[])[] = [[]];
-export const WORLD_ACTION_TARGETS: Record<
+const WORLD_ACTION_TARGETS: Record<
   WorldAction,
   readonly (readonly string[])[]
 > = {

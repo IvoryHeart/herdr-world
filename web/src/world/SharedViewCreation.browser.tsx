@@ -18,7 +18,7 @@ import { creationSources, subscribeCreations } from "../creationRequests";
 import { initializeLayoutPreferences } from "../layoutPreferences";
 import { initializeShortcutPreferences } from "../shortcutPreferences";
 import type { Pane, Tab, Workspace } from "../types";
-import { buildWorldObject, taskSummarySessionFingerprint } from "./worldObject";
+import { readWorldObject, taskSummarySessionFingerprint } from "./worldObject";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { worldRuntimeStore } from "./runtimeStore";
 import WorldFoundationApp from "./WorldFoundationApp";
@@ -1055,7 +1055,7 @@ async function run() {
         () => document.querySelector(".agent-launcher-card"),
         "room launcher Terminal choice",
       );
-      const expected = buildWorldObject(
+      const expected = readWorldObject(
         worldRuntimeStore.get().connections,
         "alpha",
       ).spaces.find(
@@ -1109,7 +1109,7 @@ async function run() {
       "Ninth tab was not created",
     );
     const projection = projectWorldOffice(
-      buildWorldObject(worldRuntimeStore.get().connections, "alpha"),
+      readWorldObject(worldRuntimeStore.get().connections, "alpha"),
       Date.now(),
     );
     check(

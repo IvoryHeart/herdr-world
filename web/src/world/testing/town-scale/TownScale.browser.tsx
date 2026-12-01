@@ -8,7 +8,7 @@ window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
 import { createRoot } from "react-dom/client";
 import { WebGLRenderer } from "pixi.js";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
-import { buildWorldObject } from "../../worldObject";
+import { readWorldObject } from "../../worldObject";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -134,7 +134,7 @@ function SceneSteps({
 
 const scale = {
   ready: (async () => {
-    const world = buildWorldObject(townScaleConnections(), "scene-atlas");
+    const world = readWorldObject(townScaleConnections(), "scene-atlas");
     const projection = projectWorldOffice(
       world,
       Date.now(),

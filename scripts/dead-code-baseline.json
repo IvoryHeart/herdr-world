@@ -1485,8 +1485,6 @@
       "web/src/world/worldInspectorGeometry.ts#visualInspectorTerminalActive",
       "web/src/world/worldInspectorSelection.ts#chooseWorldSelectedConnection",
       "web/src/world/worldInspectorSelection.ts#selectedHostStatusLabel",
-      "web/src/world/worldObject.ts#CORE_VIEW_ONLY_REASON",
-      "web/src/world/worldObject.ts#agentThreadTitle",
       "web/src/world/worldObject.ts#worldObjectForConnection",
       "web/src/world/worldSearch.ts#WORLD_SEARCH_EXCERPT",
       "web/src/world/worldSearch.ts#worldSearchExcerpt",

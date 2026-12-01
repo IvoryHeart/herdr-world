@@ -356,7 +356,7 @@ Town, Desk, Board, Spaces and the CLI.
 
 ## 14. Close the boundary
 
-- [ ] 14.1 Remove the runtime-tier write verbs from the browser's allowed list
+- [x] 14.1 Remove the runtime-tier write verbs from the browser's allowed list
   (terminal input and focus stay). A check fails when `web/src/` calls one or keeps a
   World fact in browser storage. Delete what is left of the browser World builder,
   update the capability notes and archive this change.
@@ -376,9 +376,24 @@ Town, Desk, Board, Spaces and the CLI.
   closed verb fails; cross-view fact "actions" in
   `server/src/world/world-cross-view.test.ts`. The check for World facts kept in
   browser storage is the storage catalog's (`server/src/storage/catalog.ts`).
-  Pending: the browser World builder (`web/src/world/worldObject.ts`) still
-  assembles every view's object from the published per-connection topology;
-  deleting it needs the service to publish the assembled object first.
+  The browser World builder is gone: the service publishes the facts it
+  derived (`shared/worldFacts.ts`, applied in
+  `server/src/world/snapshot-records.ts` and `server/src/world/snapshot.ts`).
+  Each workspace row carries the room's `name`. Each pane row carries `facts`:
+  its kind, title, agent label and name, harness thread title, model, task
+  summary (admitted only for the session that wrote it), session identity,
+  last activity, state labels and a herdr-core terminal's watch address. Each
+  connection carries `authority`: ready, reconnecting or offline-stale, why a
+  herdr-core host is view-only, and the actions each kind of node allows.
+  `readWorldObject` (`web/src/world/worldObject.ts`) only indexes those rows
+  into hosts, rooms and terminals for Town, Desk, Board, Spaces and the
+  Inspector. Only this browser's own facts stay there: which host it focuses
+  and whether its own link to a host is down. `herdr-world ls --json` lists
+  the same `host_state`, room `name` and terminal `title` and `task_summary`.
+  No storage is added. Cross-view fact 14 ("published facts") checks room
+  names, terminal titles, view-only hosts and a host going offline across the
+  reply, every view and the CLI. Archiving this change follows through the
+  reviewed archive PR once it is merged.
 
 ## 3. Colour and look (last)
 

@@ -54,7 +54,7 @@ import {
 import WorldFoundationApp from "./WorldFoundationApp";
 import TownView from "./TownView";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
-import { buildWorldObject, worldObjectId } from "./worldObject";
+import { readWorldObject, worldObjectId } from "./worldObject";
 import { publishedConnection } from "./testing/publishedNames";
 import { worldFinder } from "./worldFinder";
 import { WORLD_COMMAND_FINDS } from "./worldCommandBox";
@@ -700,7 +700,7 @@ async function operationalScenario(unmount: () => void) {
     const render = () =>
       town.render(
         <TownView
-          world={buildWorldObject(
+          world={readWorldObject(
             parseWorldSnapshotResult(snapshot())!.connections,
             "alpha",
           )}

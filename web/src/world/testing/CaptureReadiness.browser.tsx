@@ -7,7 +7,7 @@ import BoardView from "../BoardView";
 import { DeskBoard } from "../DeskView";
 import { WorldDeskStore } from "../deskStateStore";
 import { TownCanvas, type TownRoomActions } from "../town/TownCanvas";
-import { buildWorldObject } from "../worldObject";
+import { readWorldObject } from "../worldObject";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -56,10 +56,10 @@ worldSourcesStore.subscribe = () => () => {};
 shipyardStore.state = () => EMPTY_SHIPYARD;
 shipyardStore.subscribe = () => () => {};
 
-const world = buildWorldObject(goldenConnections(), "host-0");
+const world = readWorldObject(goldenConnections(), "host-0");
 // World's needs-you set for these hosts, as the service would publish it.
 publishFixtureNeedsYou(goldenConnections(), []);
-const empty = buildWorldObject([], null);
+const empty = readWorldObject([], null);
 const noAction = () => {};
 const unavailable = async () => "returned" as const;
 const roomActions: TownRoomActions = {

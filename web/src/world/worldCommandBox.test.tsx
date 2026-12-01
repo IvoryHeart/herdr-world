@@ -21,13 +21,13 @@ import {
   type WorldFindHereDeps,
   type WorldFindOpenDeps,
 } from "./worldCommandBox";
-import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { worldObjectForHosts } from "./worldFilters";
 import { worldNodeForWorkspaceSurfaceSelection } from "./worldInspectorSelection";
 import { worldSearchResults } from "./worldSearch";
 
 const scene = townScaleConnections();
-const world = buildWorldObject(scene, scene[0]!.connectionId);
+const world = readWorldObject(scene, scene[0]!.connectionId);
 
 const none = { open: () => {} };
 
@@ -294,7 +294,7 @@ describe("the command box finds what the views' search finds", () => {
       new Set(codex.map((leaf) => leaf.id)),
     );
     const mixed = [...scene, coreHost()];
-    const both = buildWorldObject(mixed, scene[0]!.connectionId);
+    const both = readWorldObject(mixed, scene[0]!.connectionId);
     const core = worldSearchResults(both, "herdr-core").filter(
       (result) => result.kind === "agent",
     );
@@ -316,7 +316,7 @@ describe("the command box finds what the views' search finds", () => {
         label: `${connection.label}-2`,
       })),
     ];
-    const large = buildWorldObject(many, many[0]!.connectionId);
+    const large = readWorldObject(many, many[0]!.connectionId);
     expect(
       large.leaves.filter((leaf) => leaf.kind === "agent").length,
     ).toBeGreaterThanOrEqual(300);
@@ -336,7 +336,7 @@ describe("opening a find", () => {
     variant(1, "returning", { state: "reconnecting" }),
     coreHost(),
   ];
-  const all = buildWorldObject(mixed, scene[0]!.connectionId);
+  const all = readWorldObject(mixed, scene[0]!.connectionId);
   const agentOn = (connectionId: string) =>
     all.leaves.find(
       (leaf) => leaf.kind === "agent" && leaf.connectionId === connectionId,

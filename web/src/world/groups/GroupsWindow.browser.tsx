@@ -16,7 +16,7 @@ import {
 import { WindowFrame } from "../windows/WindowFrame";
 import { WindowSurface } from "../windows/WindowSurface";
 import { useWindowManager } from "../windows/useWindowManager";
-import { buildWorldObject, type WorldObject } from "../worldObject";
+import { readWorldObject, type WorldObject } from "../worldObject";
 import { worldRuntimeStore } from "../runtimeStore";
 import { parseWorldSnapshotResult } from "../runtimeDecode";
 import { GroupsWindow } from "./GroupsWindow";
@@ -241,7 +241,7 @@ async function run() {
     );
   const payload = await (await fetch("/snapshot")).json();
   const observed = parseWorldSnapshotResult(payload)!;
-  const world = buildWorldObject(observed.connections);
+  const world = readWorldObject(observed.connections);
   worldRuntimeStore.start();
   await worldRuntimeStore.refresh();
   if (worldRuntimeStore.get().status !== "ready")

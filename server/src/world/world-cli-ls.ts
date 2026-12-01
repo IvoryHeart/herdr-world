@@ -6,6 +6,7 @@ import {
   parseAgentOrderSetting,
 } from "../../../shared/worldAgentOrder";
 import { isTownMaster, profileOf } from "../../../shared/worldProfiles";
+import type { WorldLeafFacts } from "../../../shared/worldFacts";
 import type { WorldSnapshotResult } from "./snapshot";
 
 /**
@@ -51,12 +52,19 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       label: connection.label,
       generation: connection.generation,
       current: connection.actionable && !connection.stale,
+      // What World may do on the host, as every view reads it
+      // (shared/worldFacts.ts).
+      ...(connection.authority
+        ? { host_state: connection.authority.state }
+        : {}),
       ...(agentOrderOf(agentOrder, id).length
         ? { agent_order: agentOrderOf(agentOrder, id) }
         : {}),
       workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
         workspace_id: ws.workspace_id,
         label: ws.label,
+        // The room's one name (shared/worldFacts.ts).
+        ...(typeof ws.name === "string" ? { name: ws.name } : {}),
         ...(pins?.rooms.includes(cardKey(id, String(ws.workspace_id)))
           ? { pinned: true }
           : {}),
@@ -92,6 +100,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                   : {}),
                 name: pane.name,
                 ...(pane.agent ? { agent: pane.agent } : {}),
+                // Its title and task summary, as every view shows them
+                // (shared/worldFacts.ts).
+                ...leafFields(pane.facts as WorldLeafFacts | undefined),
                 ...profileFields(
                   profiles,
                   id,
@@ -152,6 +163,15 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         connections,
       }
     : connections;
+}
+
+/** A terminal's title and task summary, as World published them. */
+function leafFields(facts: WorldLeafFacts | undefined) {
+  if (!facts) return {};
+  return {
+    title: facts.title,
+    ...(facts.task_summary ? { task_summary: facts.task_summary } : {}),
+  };
 }
 
 /** The launch profile and Town master role World published for a pane. */

@@ -5,10 +5,9 @@ import {
 } from "../storage/testing/legacy-review-fixture";
 import { reviewStopFixture } from "./testing/review-stop-fixture";
 import { LEGACY_REVIEW_TTL_MS } from "../storage/legacy-review-archive";
-import {
-  buildWorldObject,
-  type WorldLeafObject,
-} from "../../../web/src/world/worldObject";
+import type { WorldLeafObject } from "../../../web/src/world/worldObject";
+// The fixture host as World publishes it in world.snapshot.
+import { publishedWorldObject as readWorldObject } from "../../../web/src/world/testing/publishedNames";
 import {
   isReviewedStop,
   reviewStop,
@@ -31,7 +30,7 @@ function worldLeaf(
   agents: Record<string, unknown>[],
   generation = 1,
 ): WorldLeafObject {
-  return buildWorldObject([
+  return readWorldObject([
     {
       connectionId: "alpha",
       label: "Synthetic",

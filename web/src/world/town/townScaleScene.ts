@@ -9,7 +9,13 @@
  */
 
 import type { Pane, Tab, Workspace } from "../../types";
-import type { WorldRuntimeConnection } from "../runtimeStore";
+import type {
+  WorldRuntimeConnection,
+  WorldRuntimeSnapshot,
+} from "../runtimeStore";
+import { withNames } from "../../../../shared/worldNames";
+import { withStatuses } from "../../../../shared/agentStatus";
+import { hostAuthority, withFacts } from "../../../../shared/worldFacts";
 import type { TownStep, TownStepKind } from "./townSteps";
 
 export const TOWN_SCALE_SCENE = "town-scale";
@@ -190,6 +196,13 @@ function host(
       agent_status: "working",
     });
   });
+  // The scene stands in for World's publication, so its rows carry what
+  // World publishes: names, statuses and facts, and its authority
+  // (shared/worldNames.ts, shared/agentStatus.ts, shared/worldFacts.ts).
+  const rows = { workspaces, tabs, panes, agents: [] } as unknown as Parameters<
+    typeof withNames
+  >[0] &
+    Parameters<typeof withFacts>[0];
   return {
     connectionId: `scene-${name}`,
     label: name,
@@ -200,7 +213,16 @@ function host(
     snapshotGeneration: 1,
     stale: false,
     actionable: true,
-    snapshot: { workspaces, tabs, panes, agents: [] },
+    authority: hostAuthority({
+      state: "ready",
+      actionable: true,
+      stale: false,
+      generation: 1,
+      snapshot_generation: 1,
+    }),
+    snapshot: withFacts(
+      withStatuses(withNames(rows)),
+    ) as unknown as WorldRuntimeSnapshot,
   };
 }
 

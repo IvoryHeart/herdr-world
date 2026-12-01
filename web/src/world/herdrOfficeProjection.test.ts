@@ -8,7 +8,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "./herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { officePresentationKey } from "./officeSelection";
 import { townModelFromProjection } from "./town/townModel";
 import { layoutTown, TOWN_SHAPES } from "./town/townLayout";
@@ -19,7 +19,7 @@ describe("Pixel Office projection", () => {
     const sources = Array.from({ length: 9 }, (_, index) =>
       boundedConnection(index),
     );
-    const world = buildWorldObject(sources, "host-0");
+    const world = readWorldObject(sources, "host-0");
     await prepareWorldOffice(world);
     const project = createOfficeProjector(TOWN_PRESENTATION_BOUNDS);
     const pins = new Set<string>();
@@ -74,7 +74,7 @@ describe("Pixel Office projection", () => {
         (room) => room.key,
       ),
     ).toEqual(cleared.rooms.map((room) => room.key));
-    const removedWorld = buildWorldObject(sources.slice(0, -1), "host-0");
+    const removedWorld = readWorldObject(sources.slice(0, -1), "host-0");
     const removed = project(
       removedWorld,
       6,
@@ -90,7 +90,7 @@ describe("Pixel Office projection", () => {
   });
 
   test("prepared presentation lookup matches complete roster resolution and canonical-key priority", async () => {
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         [tab("shared", 1)],
@@ -138,7 +138,7 @@ describe("Pixel Office projection", () => {
         name: "firstmate",
       },
     ];
-    const world = buildWorldObject([source]);
+    const world = readWorldObject([source]);
     // Window titles name who you talk to before what runs it.
     expect(world.spaces[0]!.children[0]!.label).toBe("firstmate · claude");
     const office = projectWorldOffice(world, 1);
@@ -175,7 +175,7 @@ describe("Pixel Office projection", () => {
             ]
           : [],
       );
-      return projectWorldOffice(buildWorldObject([source]), 1).rooms[0]!
+      return projectWorldOffice(readWorldObject([source]), 1).rooms[0]!
         .desks[0]!.displayLabel;
     };
 
@@ -199,14 +199,14 @@ describe("Pixel Office projection", () => {
         name: "rev1",
       },
     ];
-    const office = projectWorldOffice(buildWorldObject([source]), 1);
+    const office = projectWorldOffice(readWorldObject([source]), 1);
     const waiting = office.receptions.flatMap((entry) => entry.waitingAgents);
     expect(waiting.map((agent) => agent.displayLabel)).toEqual(["rev1"]);
   });
 
   test("desks follow Herdr's tab list order, not tab numbers", () => {
     // After tab.move Herdr lists tabs in their new order; numbers stay.
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         [tab("third", 3), tab("first", 1), tab("second", 2)],
@@ -225,7 +225,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: 3 }, (_, index) =>
       tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -262,7 +262,7 @@ describe("Pixel Office projection", () => {
       { length: OFFICE_PRESENTATION_BOUNDS.desksPerRoom + 2 },
       (_, index) => tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -287,7 +287,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: 160 }, (_, index) =>
       tab(`ordered-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -320,7 +320,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: 160 }, (_, index) =>
       tab(`step-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -361,7 +361,7 @@ describe("Pixel Office projection", () => {
       { length: OFFICE_PRESENTATION_BOUNDS.desksPerRoom + 3 },
       (_, index) => tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -417,7 +417,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: limit + 3 }, (_, index) =>
       tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -472,7 +472,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: 3 }, (_, index) =>
       tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         tabs,
@@ -498,7 +498,7 @@ describe("Pixel Office projection", () => {
   });
 
   test("revealing an omitted pane preserves bounded device order", () => {
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "alpha",
         [tab("shared", 1)],
@@ -525,7 +525,7 @@ describe("Pixel Office projection", () => {
   });
 
   test("terminal and room selections preserve the positions of admitted workspaces", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       ["alpha", "beta", "gamma"].map((id) =>
         connection(id, [tab("shared", 1)], [pane("shared", "working", id)]),
       ),
@@ -539,7 +539,7 @@ describe("Pixel Office projection", () => {
   });
 
   test("revealing an omitted room retains the stable order of admitted rooms", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       Array.from({ length: 9 }, (_, index) => boundedConnection(index)),
     );
     const selected = world.spaces[world.spaces.length - 1]!;
@@ -553,7 +553,7 @@ describe("Pixel Office projection", () => {
   });
 
   test("prepared scenes reuse qualified pane devices from the complete roster", async () => {
-    const world = buildWorldObject([
+    const world = readWorldObject([
       connection(
         "reuse",
         [tab("tab", 1)],
@@ -573,7 +573,7 @@ describe("Pixel Office projection", () => {
     expect(office.paneRoster[0]!.device.order).toBe(0);
   });
   test("cooperative roster preparation preserves selected-room ordering and every qualified flag", async () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       Array.from({ length: 9 }, (_, index) => boundedConnection(index)),
     );
     const selected = world.spaces[world.spaces.length - 1]!.id;
@@ -588,11 +588,11 @@ describe("Pixel Office projection", () => {
     const panes = tabs.map((entry) =>
       pane(entry.tab_id, "idle", "Synthetic agent"),
     );
-    const world = buildWorldObject([connection("beta", tabs, panes)]);
+    const world = readWorldObject([connection("beta", tabs, panes)]);
     await prepareWorldOffice(world);
     const ordinary = projectWorldOffice(world, 1);
     const reordered = projectWorldOffice(
-      buildWorldObject([connection("beta", tabs, [...panes].reverse())]),
+      readWorldObject([connection("beta", tabs, [...panes].reverse())]),
       1,
     );
     expect(ordinary.barAgents.map((agent) => agent.key)).toEqual(
@@ -627,7 +627,7 @@ describe("Pixel Office projection", () => {
     const panes = tabs.map((entry, index) =>
       pane(entry.tab_id, "working", `Synthetic ${index}`),
     );
-    const world = buildWorldObject([connection("beta", tabs, panes)], null);
+    const world = readWorldObject([connection("beta", tabs, panes)], null);
     await prepareWorldOffice(world);
     // Among equally busy desks the newest stay, so the oldest is omitted.
     const selected = world.leaves[0]!;
@@ -656,7 +656,7 @@ describe("Pixel Office projection", () => {
   });
   test("aggregate Office exposes qualified resources on both compatible ready hosts", () => {
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         ["alpha", "beta"].map((id) =>
           connection(id, [tab("shared", 1)], [pane("shared", "working", id)]),
         ),
@@ -692,7 +692,7 @@ describe("Pixel Office projection", () => {
       pane("done", "done", "Grok"),
       { ...pane("shell", "unknown"), agent: undefined },
     ];
-    const world = buildWorldObject([connection("local", tabs, panes)], "local");
+    const world = readWorldObject([connection("local", tabs, panes)], "local");
 
     const office = projectWorldOffice(world, 42);
 
@@ -725,7 +725,7 @@ describe("Pixel Office projection", () => {
       [{ ...tab("shared", 1), pane_count: 5 }],
       panes,
     );
-    const before = projectWorldOffice(buildWorldObject([source], "local"), 1);
+    const before = projectWorldOffice(readWorldObject([source], "local"), 1);
     const desk = before.rooms[0].desks[0];
     expect(desk.paneDevices).toHaveLength(4);
     expect(desk.omittedPaneCount).toBe(1);
@@ -741,7 +741,7 @@ describe("Pixel Office projection", () => {
     panes[0].agent_status = "blocked";
     panes[1].agent_status = "done";
     panes[2].agent_status = "idle";
-    const after = projectWorldOffice(buildWorldObject([source], "local"), 2);
+    const after = projectWorldOffice(readWorldObject([source], "local"), 2);
     expect(after.rooms[0].desks[0].paneDevices.map(({ key }) => key)).toEqual(
       deviceKeys,
     );
@@ -756,14 +756,14 @@ describe("Pixel Office projection", () => {
     expect(after.rooms[0].desks[0].completionAgentKeys).toHaveLength(1);
     source.snapshot!.panes = panes.slice(1);
     source.snapshot!.tabs[0].pane_count = 4;
-    const closed = projectWorldOffice(buildWorldObject([source], "local"), 3);
+    const closed = projectWorldOffice(readWorldObject([source], "local"), 3);
     expect(
       closed.paneRoster.some(({ device }) => device.key === deviceKeys[0]),
     ).toBe(false);
     expect(closed.rooms[0].desks[0].omittedPaneCount).toBe(0);
     const newGeneration = { ...source, generation: 8, snapshotGeneration: 8 };
     const retired = projectWorldOffice(
-      buildWorldObject([newGeneration], "local"),
+      readWorldObject([newGeneration], "local"),
       4,
     );
     expect(
@@ -776,7 +776,7 @@ describe("Pixel Office projection", () => {
 
   test("pane targets distinguish hosts even with colliding native IDs", () => {
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         ["local", "other"].map((id) =>
           connection(
             id,
@@ -803,7 +803,7 @@ describe("Pixel Office projection", () => {
     const sources = ["host-a", "host-b"].map((id) =>
       connection(id, [tab("shared", 1)], [pane("shared", "working", id)]),
     );
-    const office = projectWorldOffice(buildWorldObject(sources, "host-a"), 1);
+    const office = projectWorldOffice(readWorldObject(sources, "host-a"), 1);
 
     expect(new Set(office.hosts.map(({ key }) => key)).size).toBe(2);
     expect(new Set(office.rooms.map(({ key }) => key)).size).toBe(2);
@@ -832,7 +832,7 @@ describe("Pixel Office projection", () => {
       ),
     );
     const office = projectWorldOffice(
-      buildWorldObject([connection("local", tabs, panes)], "local"),
+      readWorldObject([connection("local", tabs, panes)], "local"),
       1,
     );
     const room = office.rooms[0];
@@ -891,7 +891,7 @@ describe("Pixel Office projection", () => {
       ],
     };
 
-    const office = projectWorldOffice(buildWorldObject([source], "local"), 1);
+    const office = projectWorldOffice(readWorldObject([source], "local"), 1);
 
     expect(office.rooms[0]).toMatchObject({
       observedDeskCount: 9,
@@ -919,7 +919,7 @@ describe("Pixel Office projection", () => {
       const tabs = Array.from({ length: count }, (_, index) =>
         tab(`tab-${index}`, index + 1),
       );
-      return buildWorldObject(
+      return readWorldObject(
         [
           connection(
             "local",
@@ -983,7 +983,7 @@ describe("Pixel Office projection", () => {
       const tabs = Array.from({ length: count }, (_, index) =>
         tab(`tab-${index}`, index + 1),
       );
-      const world = buildWorldObject(
+      const world = readWorldObject(
         [
           connection(
             "local",
@@ -1017,7 +1017,7 @@ describe("Pixel Office projection", () => {
     const tabs = Array.from({ length: 40 }, (_, index) =>
       tab(`tab-${index}`, index + 1),
     );
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         connection(
           "local",
@@ -1068,7 +1068,7 @@ describe("Pixel Office projection", () => {
     );
     const outside = pane("tab-5", "unknown", "outside", 3);
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         [connection("local", tabs, [unknown, working, outside, ...busy])],
         "local",
       ),
@@ -1109,7 +1109,7 @@ describe("Pixel Office projection", () => {
     source.state = "reconnecting";
     source.stale = true;
     source.actionable = false;
-    const office = projectWorldOffice(buildWorldObject([source], "remote"), 1);
+    const office = projectWorldOffice(readWorldObject([source], "remote"), 1);
 
     expect(office.hosts[0]).toMatchObject({
       connectionState: "reconnecting",
@@ -1139,8 +1139,8 @@ describe("Pixel Office projection", () => {
           },
         ],
       );
-      return projectWorldOffice(buildWorldObject([source], "local"), 1)
-        .roster[0].agent;
+      return projectWorldOffice(readWorldObject([source], "local"), 1).roster[0]
+        .agent;
     };
     const first = project("old-pane");
     const moved = project("new-pane");
@@ -1156,7 +1156,7 @@ describe("Pixel Office projection", () => {
 
   test("enforces every scene bound while retaining complete semantic rosters", () => {
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         Array.from({ length: 7 }, (_, hostIndex) =>
           boundedConnection(hostIndex),
         ),
@@ -1197,7 +1197,7 @@ describe("Pixel Office projection", () => {
 
   test("reserves bounded room and reception capacity for the selected host", () => {
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         Array.from({ length: 7 }, (_, hostIndex) =>
           boundedConnection(hostIndex),
         ),
@@ -1222,7 +1222,7 @@ describe("Pixel Office projection", () => {
 
   test("counts every host before applying the reception presentation bound", () => {
     const office = projectWorldOffice(
-      buildWorldObject(
+      readWorldObject(
         Array.from({ length: 129 }, (_, hostIndex) =>
           connection(`host-${hostIndex}`, [], []),
         ),
@@ -1250,7 +1250,7 @@ describe("Pixel Office projection", () => {
       [{ ...tab("work", 1), label: `  Work\u0000${" item".repeat(100)}  ` }],
       [pane("work", "working", "Codex")],
     );
-    const world = buildWorldObject([source], "local");
+    const world = readWorldObject([source], "local");
     const office = projectWorldOffice(world, 1);
 
     expect(office.rooms[0].desks[0].displayLabel.length).toBeLessThanOrEqual(

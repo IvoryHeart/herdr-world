@@ -10,6 +10,7 @@ import type { WorldInterest } from "../../../shared/worldInterest";
 import type { WorldPins } from "../../../shared/worldPins";
 import type { WorldAppearance } from "../../../shared/worldAppearance";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
@@ -120,6 +121,8 @@ export type WorldConnectionSnapshot = {
   error?: { message: string };
   snapshot_error?: string;
   snapshot: WorldSnapshot | null;
+  /** What World may do on this host, as published (shared/worldFacts.ts). */
+  authority?: WorldHostAuthority;
 };
 
 /**

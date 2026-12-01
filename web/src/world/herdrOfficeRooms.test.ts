@@ -9,7 +9,7 @@ import {
 import type { OfficeAgent } from "./officeProjectionTypes";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import {
-  buildWorldObject,
+  readWorldObject,
   type WorldLeafObject,
   type WorldObject,
   type WorldObjectNode,
@@ -102,7 +102,7 @@ function randomWorld(seed: number): WorldObject {
         revision: 1,
       })),
   );
-  return withAppearance(buildWorldObject([connection]), next);
+  return withAppearance(readWorldObject([connection]), next);
 }
 
 /** Some leaves carry a saved appearance status, as worldWithAppearance adds. */
@@ -209,7 +209,7 @@ test("indexed rooms derive every desk as a per-desk scan does", async () => {
 });
 
 function oneRoom(desks: number, panesPerDesk: number) {
-  return buildWorldObject([
+  return readWorldObject([
     host(
       "large",
       1,

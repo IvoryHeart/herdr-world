@@ -1,4 +1,10 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import {
+  WORLD_ACTIONS,
+  WORLD_OBJECT_KINDS,
+  type WorldAction,
+  type WorldHostAuthority,
+} from "../../../shared/worldFacts";
 import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
@@ -68,6 +74,41 @@ function parseStatusCounts(value: unknown): WorldRuntimeStatusCounts | null {
     unknown === null
     ? null
     : { working, idle, blocked, done, unknown };
+}
+
+const AUTHORITY_STATES = new Set(["ready", "reconnecting", "offline-stale"]);
+const ACTIONS = new Set<string>(WORLD_ACTIONS);
+
+/** What World published it may do on a host; undefined when malformed. */
+function parseAuthority(value: unknown): WorldHostAuthority | undefined {
+  const item = record(value);
+  if (
+    !item ||
+    typeof item.state !== "string" ||
+    !AUTHORITY_STATES.has(item.state) ||
+    (item.view_only !== undefined && typeof item.view_only !== "string")
+  )
+    return undefined;
+  const published = item.actions === undefined ? {} : record(item.actions);
+  if (!published) return undefined;
+  const actions: NonNullable<WorldHostAuthority["actions"]> = {};
+  for (const kind of WORLD_OBJECT_KINDS) {
+    const list = published[kind];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) return undefined;
+    // An action this browser does not know is one it cannot offer.
+    actions[kind] = list.filter(
+      (action): action is WorldAction =>
+        typeof action === "string" && ACTIONS.has(action),
+    );
+  }
+  return {
+    state: item.state as WorldHostAuthority["state"],
+    ...(typeof item.view_only === "string"
+      ? { view_only: item.view_only }
+      : {}),
+    ...(Object.keys(actions).length ? { actions } : {}),
+  };
 }
 
 function parseCoverage(value: unknown): WorldRuntimeCoverage | null {
@@ -225,6 +266,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
   if (rawSnapshot?.watch_admission !== undefined && !watchAdmission)
     return null;
   const error = record(item.error)?.message;
+  const authority = parseAuthority(item.authority);
   return {
     connectionId: item.connection_id,
     label: item.label,
@@ -238,6 +280,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     snapshotGeneration: item.snapshot_generation as number | null,
     stale: item.stale,
     actionable: item.actionable,
+    ...(authority ? { authority } : {}),
     ...(typeof error === "string" ? { error } : {}),
     ...(typeof item.snapshot_error === "string"
       ? { snapshotError: item.snapshot_error }

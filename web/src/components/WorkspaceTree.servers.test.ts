@@ -354,7 +354,11 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
       await act(async () => localChip.click());
       expect(clientCalls).toContainEqual(["tab.focus", { tab_id: "w2:t2" }]);
       expect(focusTab).not.toHaveBeenCalled();
-      expect(onSelect).toHaveBeenLastCalledWith(snapshots[0].workspaces[1]);
+      // The room as World published it, with its one name.
+      expect(onSelect).toHaveBeenLastCalledWith({
+        ...snapshots[0].workspaces[1],
+        name: "alpha w2",
+      });
 
       await write(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY, "nested");
       await act(async () =>

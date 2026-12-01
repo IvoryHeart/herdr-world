@@ -21,6 +21,7 @@ export type {
   WorldHostSnapshot,
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
+import { hostAuthority } from "../../../shared/worldFacts";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
@@ -382,7 +383,11 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       ...(attributed ? { agents: attributed.agents } : {}),
       revision,
       observed_at: this.now(),
-      connections,
+      // What World may do on each host (shared/worldFacts.ts).
+      connections: connections.map((connection) => ({
+        ...connection,
+        authority: hostAuthority(connection),
+      })),
       ...(this.registry.hosts
         ? { hosts: groupHostSnapshots(this.registry.hosts(), connections) }
         : {}),

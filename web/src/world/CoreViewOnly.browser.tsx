@@ -11,7 +11,7 @@ import { WorldRuntimeStore } from "./runtimeStore";
 import { TownPeek } from "./town/TownPeek";
 import { FloatShellOverlay } from "../components/FloatShellOverlay";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
-import { buildWorldObject, type WorldLeafObject } from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import type { WorldAsksStore } from "./worldAsks";
 import "../styles/tokens.css";
 import "../styles/base.css";
@@ -267,7 +267,7 @@ async function run() {
     async () => {},
   );
   await store.refresh();
-  const world = buildWorldObject(store.get().connections);
+  const world = readWorldObject(store.get().connections);
   const core = world.leaves.filter((leaf) => leaf.kind === "agent");
   const named = (name: string) =>
     core.find((leaf) => leaf.agentName === name) as WorldLeafObject & {

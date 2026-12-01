@@ -7,7 +7,7 @@ import {
 import { useEffect, useRef } from "react";
 import { connectionSnapshot, store } from "../store";
 import { worldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject } from "./worldObject";
+import { readWorldObject } from "./worldObject";
 
 type Input = {
   active: boolean;
@@ -65,7 +65,7 @@ export function useWorldCreatedTerminal({
     const admission = new AbortController();
     creationAdmissions.current.add(admission);
     const latestWorld = () =>
-      buildWorldObject(
+      readWorldObject(
         worldRuntimeStore.get().connections,
         store.get().activeConnectionId,
       );

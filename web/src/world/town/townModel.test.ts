@@ -5,7 +5,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { readWorldObject } from "../worldObject";
 import {
   keepPlaceColors,
   NO_PLACE_COLORS,
@@ -59,7 +59,7 @@ function projection(ids = ["w1", "w2"], tabsPerWorkspace = 1) {
     snapshot: { workspaces, tabs, panes, agents: [] },
   };
   return projectWorldOffice(
-    buildWorldObject([connection], "studio"),
+    readWorldObject([connection], "studio"),
     1,
     null,
     TOWN_PRESENTATION_BOUNDS,

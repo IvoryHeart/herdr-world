@@ -64,7 +64,7 @@ import {
 } from "./inspectorTerminalHandoff";
 import { worldRuntimeStore } from "./runtimeStore";
 import { CREATED_PANE_ADMISSION_TIMEOUT_MS } from "./officeRoomActions";
-import { buildWorldObject, worldObjectId } from "./worldObject";
+import { readWorldObject, worldObjectId } from "./worldObject";
 import WorldFoundationApp from "./WorldFoundationApp";
 import { runSharedInspectorChecks } from "./testing/sharedInspectorBrowser";
 import { worldInspectorWindowId } from "./worldTerminalPresentation";
@@ -6629,7 +6629,7 @@ async function run() {
     // A refresh already in flight can queue this catalog's observation, so
     // wait for both its qualified node and its rendered target.
     const betaTarget = () => {
-      const betaNode = buildWorldObject(
+      const betaNode = readWorldObject(
         worldRuntimeStore.get().connections,
         "local",
       ).leaves.find(

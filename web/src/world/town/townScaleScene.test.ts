@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import {
   townScaleConnections,
   townScaleSceneConnection,
@@ -50,7 +50,7 @@ test("the scene mixes every agent state and is identical on each load", () => {
 
 test("World builds the scene into hosts, rooms and agents", () => {
   const hosts = townScaleConnections();
-  const world = buildWorldObject(hosts, hosts[0]!.connectionId);
+  const world = readWorldObject(hosts, hosts[0]!.connectionId);
   expect(world.hosts).toHaveLength(3);
   expect(world.leaves.filter((leaf) => leaf.kind === "agent").length).toBe(
     hosts.flatMap((h) => h.snapshot!.panes).filter((pane) => pane.agent).length,
@@ -97,9 +97,14 @@ test("given its load time, a few working agents went quiet 15–40 minutes befor
   const panes = townScaleConnections(loadedAt).flatMap(
     (h) => h.snapshot!.panes,
   );
-  // The quiet agents change nothing else in the scene.
+  // The quiet agents change nothing else in the scene (World publishes the
+  // activity time in each agent's facts too).
   expect(
-    panes.map((pane): unknown => ({ ...pane, last_activity_at: undefined })),
+    panes.map((pane): unknown => ({
+      ...pane,
+      last_activity_at: undefined,
+      facts: { ...pane.facts, last_activity_at: undefined },
+    })),
   ).toEqual(plain);
   const quiet = panes.filter((pane) => pane.last_activity_at !== undefined);
   const working = panes.filter((pane) => pane.agent_status === "working");
@@ -116,7 +121,7 @@ test("given its load time, a few working agents went quiet 15–40 minutes befor
   expect(over30).toBeGreaterThan(0);
   expect(over30).toBeLessThan(quiet.length);
   // Town reads them as its leaves' activity.
-  const world = buildWorldObject(townScaleConnections(loadedAt), "scene-atlas");
+  const world = readWorldObject(townScaleConnections(loadedAt), "scene-atlas");
   expect(
     world.leaves.filter((leaf) => leaf.lastActivityAt !== undefined).length,
   ).toBe(quiet.length);

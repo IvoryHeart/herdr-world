@@ -11,7 +11,7 @@ import {
   type WorldRuntimeConnection,
   type WorldRuntimeState,
 } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { createTownBuildings, townBuildingOf } from "./townBuildings";
 import { townRoomDrag, townRoomDropTarget } from "./townDrag";
 import { layoutTown, TOWN_TILE } from "./townLayout";
@@ -83,7 +83,7 @@ function setup(mode: "machine" | "runtime") {
       agents: [],
     },
   }));
-  const world = buildWorldObject(connections, "tui");
+  const world = readWorldObject(connections, "tui");
   const office = createTownBuildings()(
     projectWorldOffice(world, 0),
     deriveHostGrouping(

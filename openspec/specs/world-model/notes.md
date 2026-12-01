@@ -52,8 +52,17 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   view Town shows; derived in every `world.snapshot` reply, never stored)
 - `shared/worldNames.ts` (one name per agent, terminal and tab, in its documented
   fallback order; `withNames` adds `name` to every pane and tab row of each
-  `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it and
-  names only unnamed fixture rows the same way)
+  `world.snapshot` reply, never stored; `web/src/world/worldObject.ts` reads it
+  through `web/src/world/worldNamed.ts` and derives none)
+- `shared/worldFacts.ts` (the facts every view shows of a room, terminal and host,
+  derived in every `world.snapshot` reply, never stored: `withFacts` adds `name` to
+  each workspace row and `facts` to each pane row (kind, title, agent label and
+  name, harness thread title, model, task summary admitted for its session,
+  session identity, last activity, state labels, a core terminal's watch
+  address); `hostAuthority` gives each connection's `authority` (ready,
+  reconnecting or offline-stale, view-only reason, each kind's allowed actions);
+  `herdr-world ls --json` lists them as `host_state`, room `name`, pane `title`
+  and `task_summary`)
 - `shared/agentStatus.ts` (one status: `withStatuses` adds `status` to every pane
   row; the stale rule in `publishedStatus`/`publishedCounts`, applied by
   `worldObject.ts` and `world-cli-ls.ts`; `STATUS_ORDER`, `compareStatus` and
@@ -205,8 +214,11 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
   and Board); `web/src/world/town/legacyTownMaster.ts` (the one-time upload of
   the retired browser Town master name)
 - `web/src/store/uiSettings.ts` (settings read from the World publication)
-- `web/src/world/worldObject.ts` (derivation that moves to the service; reads the
-  published `name` through `web/src/world/worldNamed.ts` and derives none)
+- `web/src/world/worldObject.ts` (`readWorldObject` indexes the published rows
+  into hosts, rooms and terminals for every view and derives no fact; only this
+  browser's focused host and its own link health are its own, the latter as
+  `unreachedAuthority` from `web/src/world/runtimeStore.ts`); fixtures publish
+  their rows by the service's rules with `web/src/world/testing/publishedNames.ts`
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
   `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
   gives Board's zones Town's buildings)
@@ -216,7 +228,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every
   view and the CLI; facts so far: grouping, agents, names, renames, status,
   needs you, pins, colours, one agent, relations and interest, groups, moves,
-  order, agent order with undo, profiles, reads never write)
+  order, agent order with undo, profiles, reads never write, published facts)
 - `quint/world-write-path.qnt`, `quint/world-write-path.ts` (maintained write-path model
   and its replay adapter; `verification/contracts/world-write-path.md`)
 

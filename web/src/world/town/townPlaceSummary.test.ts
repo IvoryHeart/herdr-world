@@ -13,7 +13,7 @@ import {
 } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedNeedsYou } from "../testing/needsYouFixture";
-import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
 import { TownDeskTitle } from "./TownDeskTitle";
@@ -90,7 +90,7 @@ function host(id: string, rooms: Record<string, string[]>) {
  * someone working and someone waiting, the lab only quiet agents.
  */
 async function twoBuildings() {
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       host("studio", { alpha: ["working", "blocked"] }),
       host("lab", { beta: ["idle", "idle", "idle"] }),

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { initializeLayoutPreferences } from "../layoutPreferences";
 import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { WorldNavigator } from "./WorldNavigator";
-import { buildWorldObject } from "./worldObject";
+import { readWorldObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -134,7 +134,7 @@ const mount = document.createElement("main");
 document.body.append(mount);
 createRoot(mount).render(
   <WorldNavigator
-    world={buildWorldObject(observation?.connections ?? [], null)}
+    world={readWorldObject(observation?.connections ?? [], null)}
     onSelect={(node, view) => {
       selected.push(`${node.kind} ${node.nativeId} ${view ?? ""}`.trim());
     }}
