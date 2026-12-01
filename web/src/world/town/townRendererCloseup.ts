@@ -1,0 +1,176 @@
+/**
+ * The Town renderer's close-up agents (townCloseup.ts): when the camera is
+ * close enough, every agent Town draws (seated, standing, walking, dragged)
+ * wears its close-up frame instead of today's character, at the same scale,
+ * anchor and footprint. The switch has hysteresis (on at zoom 2, off below
+ * 1.75) so a pinch across it does not flicker. Close-up textures are kept in
+ * a bounded cache, made only for agents on screen and released once no
+ * longer shown. At rest on a crisp zoom the art is sampled nearest; while
+ * moving, or at a zoom where art pixels fall between canvas pixels, it is
+ * smoothed so shrinking art never drops rows of pixels. The camera settles
+ * on the nearest crisp zoom when it is within range.
+ */
+
+import { CanvasSource, Texture, type Sprite } from "pixi.js";
+import type { TownAmbient } from "./townAmbient";
+import type { TownCamera } from "./townCamera";
+import {
+  createTownFrameCache,
+  TOWN_CLOSEUP_ART,
+  townCloseup,
+  townCloseupKey,
+  townCrispZoom,
+  townIsCrisp,
+} from "./townCloseup";
+import { TOWN_AGENT_SCALE } from "./townLayout";
+import { textureOf } from "./townRendererScene";
+import {
+  townCharacter,
+  type TownDirection,
+  type TownLook,
+  type TownPose,
+} from "./townSprites";
+
+/** The zoom at which agents turn to their close-ups. */
+const TOWN_CLOSEUP_ON = 2;
+/** The zoom below which they return to today's character. */
+const TOWN_CLOSEUP_OFF = 1.75;
+/** @internal One close-up art pixel, in Town pixels at zoom 1. */
+export const TOWN_CLOSEUP_ART_PIXEL = TOWN_AGENT_SCALE / TOWN_CLOSEUP_ART;
+/** Frames kept at once (about 18 KB of texture each). */
+const LIMIT = 256;
+/** Drawn frames a close-up frame outlives its last use (a walk or a blink). */
+const KEEP = 120;
+/** Seconds the camera rests before it settles on a crisp zoom. */
+const SETTLE_DELAY = 0.25;
+
+/** @internal Whether a zoom shows close-ups, given whether it showed them before. */
+export function townCloseupAt(zoom: number, before: boolean) {
+  return before ? zoom >= TOWN_CLOSEUP_OFF : zoom >= TOWN_CLOSEUP_ON;
+}
+
+export type TownCloseups = ReturnType<typeof createTownCloseups>;
+
+/** `resolution`: the renderer's canvas pixels per CSS pixel. */
+export function createTownCloseups(resolution: () => number) {
+  let active = false;
+  let crisp = false;
+  let restingSince: number | null = null;
+  const textures = createTownFrameCache<Texture>({
+    limit: LIMIT,
+    keep: KEEP,
+    // A sprite in a hidden building may still hold it: unloading frees the
+    // GPU copy and uploads it again if that sprite is ever drawn.
+    evict: (texture) => texture.source.unload(),
+  });
+  const sample = (texture: Texture) => {
+    const mode = crisp ? "nearest" : "linear";
+    if (texture.source.scaleMode === mode) return;
+    texture.source.scaleMode = mode;
+    texture.source.style.update();
+  };
+  return {
+    /** Whether agents are drawn as close-ups this frame. */
+    get active() {
+      return active;
+    },
+    /** Frames held now. */
+    get frames() {
+      return textures.size;
+    },
+    /**
+     * Once per drawn frame, after the camera moved and before agents are
+     * placed: switch with hysteresis, age the frames and pick the sampling.
+     */
+    frame(camera: TownCamera) {
+      const next = townCloseupAt(camera.z, active);
+      if (active && !next) textures.clear();
+      active = next;
+      textures.tick();
+      const nowCrisp =
+        active &&
+        !camera.moving &&
+        townIsCrisp(TOWN_CLOSEUP_ART_PIXEL, resolution(), camera.z);
+      if (nowCrisp !== crisp) {
+        crisp = nowCrisp;
+        textures.forEach(sample);
+      }
+    },
+    /**
+     * Show `look` on `sprite`: its close-up when close-ups are on and the
+     * sprite is on screen, else today's character. `scale` is the
+     * character's scale in Town pixels per pixel of today's character.
+     */
+    dress(
+      sprite: Sprite,
+      look: TownLook,
+      dir: TownDirection,
+      frame: number,
+      pose: TownPose,
+      blink: boolean,
+      onScreen: boolean,
+      scale = TOWN_AGENT_SCALE,
+    ) {
+      if (active && onScreen) {
+        const texture = textures.get(
+          townCloseupKey(look, dir, frame, pose, blink),
+          () =>
+            new Texture({
+              source: new CanvasSource({
+                resource: townCloseup(look, dir, frame, pose, blink),
+                scaleMode: crisp ? "nearest" : "linear",
+              }),
+            }),
+        );
+        sample(texture);
+        sprite.texture = texture;
+        sprite.scale.set(scale / TOWN_CLOSEUP_ART);
+      } else {
+        sprite.texture = textureOf(
+          townCharacter(look, dir, frame, pose, blink),
+        );
+        sprite.scale.set(scale);
+      }
+    },
+    /**
+     * Settle the camera on the nearest crisp zoom once it has rested for a
+     * moment with no finger or button held, when that zoom is within range.
+     * Returns whether it started settling.
+     */
+    settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
+      const limits = camera.limits;
+      if (!active || !limits || camera.z < TOWN_CLOSEUP_ON) {
+        restingSince = null;
+        return false;
+      }
+      if (camera.moving || camera.held) {
+        restingSince = null;
+        if (camera.held) ambient.changeAt(clock + SETTLE_DELAY);
+        return false;
+      }
+      const target = townCrispZoom(
+        TOWN_CLOSEUP_ART_PIXEL,
+        resolution(),
+        camera.z,
+        TOWN_CLOSEUP_ON,
+        limits.max,
+      );
+      if (target === null || Math.abs(target - camera.z) < 1e-6) {
+        restingSince = null;
+        return false;
+      }
+      restingSince ??= clock;
+      if (clock - restingSince < SETTLE_DELAY) {
+        ambient.changeAt(restingSince + SETTLE_DELAY + 1e-4);
+        return false;
+      }
+      restingSince = null;
+      const { width, height } = camera.viewport;
+      camera.zoomAt(target / camera.z, width / 2, height / 2);
+      return true;
+    },
+    dispose() {
+      textures.clear();
+    },
+  };
+}

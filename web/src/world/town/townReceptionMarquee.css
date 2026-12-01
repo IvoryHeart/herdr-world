@@ -91,7 +91,8 @@
   width: 24px;
   height: 34px;
   margin: 1px 0 0 -3px;
-  image-rendering: pixelated;
+  /* A close-up portrait (townCloseup.ts), smoothed. */
+  image-rendering: auto;
 }
 
 .town-reception-marquee-more {

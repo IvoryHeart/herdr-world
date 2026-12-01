@@ -6,6 +6,8 @@ import type { TownSceneFrame } from "./scene/townSceneDiff";
 export type TownRendererHandle = {
   camera: TownCamera;
   readonly level: TownLevel;
+  /** Agents are drawn up close (townRendererCloseup.ts): DOM-drawn riders follow. */
+  readonly closeup: boolean;
   /** The town now and what changed since the last frame applied (scene/townSceneDiff.ts). */
   apply(frame: TownSceneFrame): void;
   setViewport(viewport: TownViewport): void;

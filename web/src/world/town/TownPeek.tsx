@@ -13,7 +13,7 @@ import { agentStateWord } from "../agentMarks";
 import { AgentLatestMessage } from "../AgentHoverCard";
 import { CORE_WATCH_TITLE as WATCH_TITLE } from "../viewOnly";
 import type { TownChoice, TownConversation } from "./townChat";
-import { townPortrait } from "./townSprites";
+import { useTownPortraits } from "./townAppearance";
 import "./townOverlay.css";
 import { store } from "../../store";
 import { canOpenRoomShell, openRoomShell } from "../floatShell";
@@ -122,6 +122,7 @@ export function TownPeek({
 }) {
   const card = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
+  const portrait = useTownPortraits();
   // Follow the newest message unless the reader has scrolled up in it.
   const follow = useRef(true);
   const latest = conversation?.latest ?? null;
@@ -184,7 +185,7 @@ export function TownPeek({
       onFocus={() => onHold(true)}
     >
       <div className="town-peek-head">
-        <img src={townPortrait(agent.key)} alt="" />
+        <img src={portrait(agent)} alt="" />
         <div>
           <b>{agent.displayLabel}</b>
           <small>

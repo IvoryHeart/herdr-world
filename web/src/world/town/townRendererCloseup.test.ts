@@ -1,0 +1,174 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Sprite } from "pixi.js";
+import { TownAmbient } from "./townAmbient";
+import { TownCamera } from "./townCamera";
+import { TOWN_CLOSEUP_SIZE } from "./townCloseup";
+import { TOWN_AGENT_SCALE } from "./townLayout";
+import {
+  createTownCloseups,
+  TOWN_CLOSEUP_ART_PIXEL,
+  townCloseupAt,
+} from "./townRendererCloseup";
+import type { TownLook } from "./townSprites";
+
+/** A canvas stand-in: the painters only fill rectangles and copy canvases. */
+class FakeCanvas {
+  width = 0;
+  height = 0;
+  getContext() {
+    return new Proxy({}, { get: () => () => {}, set: () => true });
+  }
+}
+const realDocument = globalThis.document;
+beforeAll(() => {
+  globalThis.document = {
+    createElement: () => new FakeCanvas(),
+  } as unknown as Document;
+});
+afterAll(() => {
+  globalThis.document = realDocument;
+});
+
+const look: TownLook = {
+  skin: "#e3ad80",
+  hair: "#5a3825",
+  shirt: "#59a86b",
+  pants: "#2e3447",
+  style: 1,
+  outfit: "coat",
+  accessory: "glasses",
+};
+
+/** A camera at rest at `z`, within a range that holds every crisp zoom. */
+const cameraAt = (z: number) => {
+  const camera = new TownCamera();
+  camera.viewport = {
+    width: 800,
+    height: 600,
+    inset: { top: 0, right: 0, bottom: 0, left: 0 },
+  };
+  camera.limits = {
+    min: 0.2,
+    max: 5,
+    roof: 0.5,
+    card: 0.9,
+    desk: 1.6,
+  } as TownCamera["limits"];
+  camera.setZoom(z, 400, 300);
+  return camera;
+};
+
+test("agents turn to close-ups at zoom 2 and back only below 1.75", () => {
+  expect(townCloseupAt(1.9, false)).toBe(false);
+  expect(townCloseupAt(2, false)).toBe(true);
+  expect(townCloseupAt(1.8, true)).toBe(true);
+  expect(townCloseupAt(1.74, true)).toBe(false);
+  const closeups = createTownCloseups(() => 1);
+  const camera = cameraAt(1.9);
+  const zooms = [1.9, 2.05, 1.8, 1.76, 1.95, 1.7, 1.9, 2];
+  const seen = zooms.map((z) => {
+    camera.setZoom(z, 400, 300);
+    closeups.frame(camera);
+    return closeups.active;
+  });
+  // A pinch wobbling across the switch does not flicker.
+  expect(seen).toEqual([false, true, true, true, true, false, false, true]);
+});
+
+test("only agents on screen get close-up frames, at today's footprint", () => {
+  const closeups = createTownCloseups(() => 2);
+  const camera = cameraAt(1);
+  closeups.frame(camera);
+  const sprite = new Sprite();
+  closeups.dress(sprite, look, "down", 0, "sit", false, true);
+  // Far away: today's character.
+  expect([sprite.texture.width, sprite.texture.height]).toEqual([14, 20]);
+  expect(sprite.scale.x).toBeCloseTo(TOWN_AGENT_SCALE);
+  expect(closeups.frames).toBe(0);
+  camera.setZoom(2.5, 400, 300);
+  closeups.frame(camera);
+  closeups.dress(sprite, look, "down", 0, "sit", false, true);
+  expect([sprite.texture.width, sprite.texture.height]).toEqual([
+    TOWN_CLOSEUP_SIZE.width,
+    TOWN_CLOSEUP_SIZE.height,
+  ]);
+  // The same size on screen as today's character.
+  expect(sprite.texture.width * sprite.scale.x).toBeCloseTo(
+    14 * TOWN_AGENT_SCALE,
+  );
+  expect(closeups.frames).toBe(1);
+  // Off screen it keeps today's character and makes no close-up frame.
+  const away = new Sprite();
+  closeups.dress(away, look, "up", 1, "sit", false, false);
+  expect(away.texture.width).toBe(14);
+  expect(closeups.frames).toBe(1);
+  // A dragged agent keeps its own scale relation.
+  closeups.dress(away, look, "down", 0, "stand", false, true, 2);
+  expect(away.scale.x).toBeCloseTo(2 / 4);
+  // Frames no longer shown are released; zooming out releases them all.
+  for (let i = 0; i < 130; i += 1) {
+    closeups.frame(camera);
+    closeups.dress(sprite, look, "down", 0, "sit", false, true);
+  }
+  expect(closeups.frames).toBe(1);
+  camera.setZoom(1.5, 400, 300);
+  closeups.frame(camera);
+  expect(closeups.frames).toBe(0);
+});
+
+test("close-ups are crisp at rest on a crisp zoom and smoothed otherwise", () => {
+  const closeups = createTownCloseups(() => 1);
+  const crisp = 1 / TOWN_CLOSEUP_ART_PIXEL;
+  const camera = cameraAt(crisp);
+  closeups.frame(camera);
+  const sprite = new Sprite();
+  closeups.dress(sprite, look, "down", 0, "stand", false, true);
+  expect(sprite.texture.source.scaleMode).toBe("nearest");
+  // Easing towards another zoom: smoothed, the frames already made too.
+  camera.zoomAt(1.2, 400, 300);
+  closeups.frame(camera);
+  expect(sprite.texture.source.scaleMode).toBe("linear");
+  camera.update(10);
+  closeups.frame(camera);
+  // At rest between crisp zooms the art stays smoothed.
+  expect(sprite.texture.source.scaleMode).toBe("linear");
+});
+
+test("at rest the camera settles on the nearest crisp zoom, when in range", () => {
+  const closeups = createTownCloseups(() => 1);
+  const camera = cameraAt(2.6);
+  camera.reducedMotion = true;
+  closeups.frame(camera);
+  // It waits a moment at rest first, and asks for a frame then.
+  let ambient = new TownAmbient(10);
+  expect(closeups.settle(camera, 10, ambient)).toBe(false);
+  expect(ambient.change).toBeGreaterThan(10);
+  ambient = new TownAmbient(10.1);
+  expect(closeups.settle(camera, 10.1, ambient)).toBe(false);
+  // A held finger keeps it where it is.
+  camera.held = true;
+  ambient = new TownAmbient(10.5);
+  expect(closeups.settle(camera, 10.5, ambient)).toBe(false);
+  expect(camera.z).toBe(2.6);
+  camera.held = false;
+  closeups.settle(camera, 10.6, new TownAmbient(10.6));
+  expect(closeups.settle(camera, 11, new TownAmbient(11))).toBe(true);
+  // Reduced motion: the zoom applies at once.
+  expect(camera.z).toBeCloseTo(20 / 7);
+  closeups.frame(camera);
+  expect(closeups.settle(camera, 12, new TownAmbient(12))).toBe(false);
+  // No crisp zoom in range: it stays, smoothed.
+  const tight = cameraAt(2.05);
+  tight.limits = { ...tight.limits!, max: 2.2 };
+  closeups.frame(tight);
+  closeups.settle(tight, 0, new TownAmbient(0));
+  expect(closeups.settle(tight, 1, new TownAmbient(1))).toBe(false);
+  expect(tight.z).toBe(2.05);
+  // Below desk level nothing settles.
+  const far = cameraAt(1.2);
+  const fresh = createTownCloseups(() => 1);
+  fresh.frame(far);
+  fresh.settle(far, 0, new TownAmbient(0));
+  expect(fresh.settle(far, 1, new TownAmbient(1))).toBe(false);
+  expect(far.z).toBe(1.2);
+});

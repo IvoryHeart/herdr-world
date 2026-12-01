@@ -4,6 +4,10 @@
   image-rendering: pixelated;
   flex: none;
 }
+/* The close-up is drawn for its size, then smoothed (town/townCloseup.ts). */
+.profile-sprite[data-closeup] {
+  image-rendering: auto;
+}
 
 .agent-field {
   display: flex;

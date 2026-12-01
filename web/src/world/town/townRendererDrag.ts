@@ -35,11 +35,8 @@ import type { TownRoomPlacement } from "./townRoomPlace";
 import type { TownMoveResult } from "./townMoves";
 import { createTownRoomGlide } from "./townRendererGlide";
 import { textureOf, type PodView } from "./townRendererScene";
-import {
-  townCharacter,
-  type TownLook,
-  type TownStaticSprites,
-} from "./townSprites";
+import type { TownCloseups } from "./townRendererCloseup";
+import type { TownLook, TownStaticSprites } from "./townSprites";
 
 /** What the drag effects read from the renderer that owns them. */
 export type TownDragContext = {
@@ -62,6 +59,8 @@ export type TownDragContext = {
   roofAlpha(hostKey: string): number;
   deskColor(deskKey: string): TerminalColor;
   lookOf(key: string): TownLook;
+  /** Agents seen up close (townRendererCloseup.ts). */
+  closeups: TownCloseups;
   /** The renderer's animation clock, in seconds. */
   clock(): number;
   request(reason: string): void;
@@ -69,7 +68,7 @@ export type TownDragContext = {
 
 export function createTownDragEffects(ctx: TownDragContext) {
   const { camera, sprites, actors, dragLayer, puffLayer, stats, request } = ctx;
-  const { deskColor, lookOf } = ctx;
+  const { deskColor, lookOf, closeups } = ctx;
   type Puff = { x: number; y: number; vx: number; vy: number; life: number };
   const puffs: Puff[] = [];
   const quiet = () => camera.reducedMotion || ctx.state().calm;
@@ -197,11 +196,9 @@ export function createTownDragEffects(ctx: TownDragContext) {
         home = { x: geometry.cx, y: geometry.seatedY - 10 };
       } else if (actor) home = { x: actor.x, y: actor.y - 10 };
       // Held by the scruff: it hangs from the top and swings.
-      image = new Sprite(
-        textureOf(townCharacter(lookOf(key), "down", 0, "stand", false)),
-      );
+      image = new Sprite();
+      closeups.dress(image, lookOf(key), "down", 0, "stand", false, true);
       image.anchor.set(0.5, 0.1);
-      image.scale.set(TOWN_AGENT_SCALE);
       image.y = -0.7 * 18 * TOWN_AGENT_SCALE;
       ghost.addChild(image);
     }
@@ -431,8 +428,15 @@ export function createTownDragEffects(ctx: TownDragContext) {
       const frame = kicking
         ? Math.floor(clock * (Math.hypot(drag.vx, drag.vy) > 60 ? 12 : 5)) % 4
         : 0;
-      drag.agent.sprite.texture = textureOf(
-        townCharacter(drag.agent.look, "down", frame, "stand", false),
+      // Held under the pointer, so on screen.
+      closeups.dress(
+        drag.agent.sprite,
+        drag.agent.look,
+        "down",
+        frame,
+        "stand",
+        false,
+        true,
       );
       drag.agent.sprite.rotation = kicking
         ? Math.max(-0.5, Math.min(0.5, drag.vx * 0.002))

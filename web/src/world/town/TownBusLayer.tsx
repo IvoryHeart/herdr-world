@@ -46,6 +46,7 @@ import {
 import { townApartmentsArrive } from "./townApartmentsArrivals";
 import { TOWN_WALK_SPEED } from "./townActors";
 import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
+import { TOWN_CLOSEUP_ART, townCloseupFrame } from "./townCloseup";
 import {
   TOWN_AGENT_SCALE,
   type TownLayout,
@@ -213,21 +214,36 @@ export function useTownBin(model: TownModel, layout: TownLayout) {
 
 /**
  * Paint an agent's character frame onto a rider's, passenger's or arriving
- * agent's canvas (TownArrivalLayer).
+ * agent's canvas (TownArrivalLayer): its close-up when the renderer draws
+ * agents up close (townRendererCloseup.ts), in the same CSS box.
  */
 export function paintTownRider(
   canvas: HTMLCanvasElement,
   look: TownLook,
   dir: TownDirection,
   frame: number,
+  closeup = false,
 ) {
-  const key = `${townLookKey(look)}|${dir}|${frame}`;
+  const key = `${townLookKey(look)}|${dir}|${frame}|${closeup ? "near" : "far"}`;
   if (canvas.dataset.frame === key) return;
   canvas.dataset.frame = key;
+  const scale = closeup ? TOWN_CLOSEUP_ART : 1;
+  // A canvas of the frame's size: resizing clears it.
+  if (canvas.width !== SPRITE.width * scale) {
+    canvas.width = SPRITE.width * scale;
+    canvas.height = SPRITE.height * scale;
+  }
+  canvas.toggleAttribute("data-closeup", closeup);
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(townCharacter(look, dir, frame, "stand", false), 0, 0);
+  context.drawImage(
+    closeup
+      ? townCloseupFrame(look, dir, frame, "stand", false)
+      : townCharacter(look, dir, frame, "stand", false),
+    0,
+    0,
+  );
 }
 
 /** A character frame's size in pixels (townCharacter). */
@@ -461,6 +477,9 @@ export const TownBusLayer = memo(function TownBusLayer({
       }
       const handle = renderer.current;
       handle?.setWaitingStops(waitingStops);
+      // Riders switch to close-ups with the agents indoors; this runs on
+      // every drawn frame (framed).
+      const closeup = handle?.closeup ?? false;
       const gone = new Set<string>();
       for (const rider of riders) {
         const id = rider.entry.id;
@@ -571,17 +590,17 @@ export const TownBusLayer = memo(function TownBusLayer({
         const bob = pose.walking && pose.frame % 2 ? -1 : 0;
         node.style.translate = `${pose.x - rider.at.x}px ${pose.y - rider.at.y + bob}px`;
         const look = lookOf(rider.agentKey);
-        paintTownRider(canvas, look, pose.dir, pose.frame);
+        paintTownRider(canvas, look, pose.dir, pose.frame, closeup);
         const passenger = passengerRefs.current.get(id);
         if (passenger) {
-          paintTownRider(passenger, look, "right", 0);
+          paintTownRider(passenger, look, "right", 0, closeup);
           const seen = ride === "aboard";
           if (passenger.hasAttribute("data-boarded") !== seen)
             passenger.toggleAttribute("data-boarded", seen);
         }
         const ahead = endRefs.current.get(id);
         if (ahead) {
-          paintTownRider(ahead, look, endDir, 0);
+          paintTownRider(ahead, look, endDir, 0, closeup);
           const seen = ride === "aboard";
           if (ahead.hasAttribute("data-boarded") !== seen)
             ahead.toggleAttribute("data-boarded", seen);
@@ -611,7 +630,13 @@ export const TownBusLayer = memo(function TownBusLayer({
           node.toggleAttribute("data-out", pose.walking);
         const bob = pose.walking && pose.frame % 2 ? -1 : 0;
         node.style.translate = `${pose.x - rider.at.x}px ${pose.y - rider.at.y + bob}px`;
-        paintTownRider(canvas, lookOf(rider.agentKey), pose.dir, pose.frame);
+        paintTownRider(
+          canvas,
+          lookOf(rider.agentKey),
+          pose.dir,
+          pose.frame,
+          closeup,
+        );
       }
       if (busy) frame = requestAnimationFrame(tick);
     };

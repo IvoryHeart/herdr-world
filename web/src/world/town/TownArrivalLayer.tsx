@@ -145,6 +145,7 @@ export const TownArrivalLayer = memo(function TownArrivalLayer({
             lookOf(arrival.agentKey),
             pose.dir,
             pose.frame,
+            renderer.current?.closeup ?? false,
           );
         }
         const welcome = welcomes.current.get(arrival.id);

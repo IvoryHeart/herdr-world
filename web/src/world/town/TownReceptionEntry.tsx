@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { OfficeAgent } from "../herdrOfficeProjection";
-import { townPortrait } from "./townSprites";
+import { useTownPortraits } from "./townAppearance";
 import { townReceptionName } from "./townNameplates";
-
-export const portrait = townPortrait;
 
 function ago(since: number, now: number) {
   const seconds = Math.max(0, Math.round((now - since) / 1000));
@@ -35,6 +33,7 @@ export function ReceptionEntry({
   onHoverEntry(key: string | null, rect?: DOMRect): void;
 }) {
   const ref = useRef<HTMLButtonElement | null>(null);
+  const portrait = useTownPortraits();
   const { name, title } = townReceptionName(agent, room, desk);
   useLayoutEffect(() => {
     if (selected) ref.current?.setAttribute("data-selected", "true");
@@ -63,7 +62,7 @@ export function ReceptionEntry({
       }
       onMouseLeave={() => onHoverEntry(null)}
     >
-      <img src={portrait(agent.key)} alt="" width={28} height={40} />
+      <img src={portrait(agent)} alt="" width={28} height={40} />
       <span>{name}</span>
       <small>
         {asking

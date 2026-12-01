@@ -11,7 +11,8 @@ import { useTownAges } from "./useTownHud";
 import { TownBuildingSign } from "./TownBuildingSign";
 import type { TownBuildingSigns } from "./townBuildingSigns";
 import type { TownRoomActions } from "./TownCanvas";
-import { ReceptionEntry, portrait } from "./TownReceptionEntry";
+import { ReceptionEntry } from "./TownReceptionEntry";
+import { useTownPortraits } from "./townAppearance";
 import { TownReceptionMarquee } from "./TownReceptionMarquee";
 import {
   TownRoomOverviewSummary,
@@ -243,6 +244,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
 }) {
   // Context fills, for a tired look at nearly full agents' seats.
   const usage = useContextUsage(true);
+  const portrait = useTownPortraits();
   const terminalAsksByHost = useMemo(() => {
     type Device = (typeof model.projection.paneRoster)[number]["device"];
     const byHost = new Map<string, Device[]>();
@@ -422,6 +424,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                 waiting={queue.length}
                 faces={visitors.map((agent) => ({
                   key: agent.key,
+                  portrait: portrait(agent),
                   done:
                     "semanticStatus" in agent &&
                     agent.semanticStatus === "done" &&
@@ -501,7 +504,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                           onClick={() => onActivateAsk?.(agent.nodeId)}
                         >
                           <img
-                            src={portrait(agent.key)}
+                            src={portrait(agent)}
                             alt=""
                             width={28}
                             height={40}
