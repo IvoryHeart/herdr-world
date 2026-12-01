@@ -19,7 +19,7 @@ import {
   worldIntentViews,
 } from "./worldInspectorSelection";
 import {
-  buildWorldObject,
+  readWorldObject,
   inspectorAdmits,
   type WorldLeafObject,
   type WorldSpaceObject,
@@ -108,7 +108,7 @@ function typeInto(input: HTMLInputElement, value: string) {
 
 async function world() {
   await worldRuntimeStore.refresh();
-  return buildWorldObject(worldRuntimeStore.get().connections);
+  return readWorldObject(worldRuntimeStore.get().connections);
 }
 
 /** The window as WorldControlPlane wires it: its view changes stick, a core

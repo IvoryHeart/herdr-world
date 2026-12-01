@@ -21,6 +21,8 @@ export type GitStatusSummary = {
   unstaged: number;
   untracked: number;
   conflicted: number;
+  /** Files with any change, each counted once (what the views show). */
+  changed: number;
   dirty: boolean;
   error?: string;
 };
@@ -192,6 +194,7 @@ export function createStatusEnricher(args: {
       unstaged: 0,
       untracked: 0,
       conflicted: 0,
+      changed: 0,
       dirty: false,
     };
   }
@@ -221,6 +224,7 @@ export function createStatusEnricher(args: {
 
       const x = line[0];
       const y = line[1];
+      summary.changed += 1;
       if (x === "?" && y === "?") {
         summary.untracked += 1;
         continue;

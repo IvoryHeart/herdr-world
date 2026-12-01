@@ -1,5 +1,6 @@
 import { AGENT_NAME, type AgentLook, parseLook } from "./agentProfile";
 import { TERMINAL_COLOR_NAMES, type TerminalColorName } from "./terminalColor";
+import type { ResidentShownLook } from "./worldAppearance";
 
 /**
  * Apartments: where finished agents live. When an agent's terminal ends, or
@@ -137,12 +138,23 @@ export type ApartmentResident = {
    */
   appearance: ApartmentAppearance | null;
   /**
+   * The look the Apartments window shows, as World resolved it when it
+   * listed the residents (residentShownLook, shared/worldAppearance.ts).
+   */
+  shown_look?: ResidentShownLook;
+  /**
    * The agent IDs `world.usage.analytics` counted it under while it ran
    * (group `agent`), newest last; a new harness session in the same terminal
    * is a new ID. Absent or empty for records from before World kept them and
    * for residents found in a harness's history: their usage is unknown.
    */
   usage_agent_ids?: string[];
+  /**
+   * The World agent that ran this conversation and is away now
+   * (world-agent-identity task 9.2), as World listed the residents:
+   * resuming it brings that same agent back. Absent otherwise.
+   */
+  away_agent_id?: string;
 };
 
 /**

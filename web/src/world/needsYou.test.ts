@@ -13,6 +13,7 @@ import {
   openNeedsYou,
   resetNeedsYouForTest,
 } from "./needsYou";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
 import type { WorldAsk, WorldAsksStore } from "./worldAsks";
 import type { WorldLeafObject } from "./worldObject";
 
@@ -42,6 +43,7 @@ const leaf = (
     generation: 1,
     label: `${id}-claude`,
     agentName: id,
+    name: id,
     hostLabel: "Example host",
     spaceLabel: "example",
     tabLabel: `${id} tab`,
@@ -84,6 +86,17 @@ const world = {
   leaves,
   nodeById: new Map(leaves.map((entry) => [entry.id, entry])),
 };
+const byId = (id: string) => leaves.find((entry) => entry.id === id)!;
+// What World published (shared/needsYou.ts): questions oldest first, then
+// blocked agents on live hosts oldest first. The stale host's agent and the
+// blocked shell are not in it.
+const published = publishedNeedsYou({
+  asks: [
+    ["earlier", 10],
+    ["later", 20],
+  ],
+  blocked: [byId("early-blocked"), byId("late-blocked")],
+});
 
 test("Needs you lists asks, then blocked agents, then work to review", () => {
   // The caller decides what awaits review (useReviewedWork): here done
@@ -94,6 +107,7 @@ test("Needs you lists asks, then blocked agents, then work to review", () => {
     (entry) =>
       (entry.status === "done" || entry.id === "idle-finished") &&
       entry.id !== "reviewed",
+    published,
   );
   expect(items.map((item) => item.key)).toEqual([
     "ask:earlier",
@@ -124,6 +138,10 @@ test("each item names its agent, marks unverified asks and answers in place", ()
   const html = renderToStaticMarkup(
     createElement(NeedsYouList, {
       world,
+      needsYou: publishedNeedsYou({
+        asks: [["q-1", 0]],
+        blocked: [byId("early-blocked"), byId("late-blocked")],
+      }),
       request: { sequence: 0 },
       now: 60_000,
       onChat: () => {},
@@ -185,6 +203,7 @@ test("an opener's item past the limit opens at its page, and the others stay a p
   const html = renderToStaticMarkup(
     createElement(NeedsYouList, {
       world: crowd,
+      needsYou: publishedNeedsYou({ blocked }),
       request: { itemKey: "leaf:b32", sequence: 1 },
       now: 60_000,
       onChat: () => {},

@@ -80,7 +80,7 @@ export function parseAppearanceTarget(value: unknown): AppearanceTarget {
     ...(value.kind === "tab" ? { color_key: value.color_key as string } : {}),
   };
 }
-export function parseAppearanceFields(
+function parseAppearanceFields(
   value: unknown,
   kind: AppearanceTarget["kind"],
 ): AppearanceFields {

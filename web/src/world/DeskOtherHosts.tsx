@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
-import { agentName, where } from "./deskAgentLabels";
+import { where } from "./deskAgentLabels";
 import { deskRevealUnavailable, type DeskRevealResult } from "./deskReveal";
+import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   otherHostSummaries,
   type DeskHostGroupOf,
@@ -33,7 +34,8 @@ export function DeskOtherHosts({
   const [error, setError] = useState<{ id: string; message: string } | null>(
     null,
   );
-  const others = otherHostSummaries(world, filtered, groupOf);
+  const published = useWorldNeedsYou();
+  const others = otherHostSummaries(world, filtered, groupOf, published);
   const reveal = async (leaf: WorldLeafObject) => {
     setBusy(true);
     setError(null);
@@ -117,7 +119,7 @@ export function DeskOtherHosts({
               return (
                 <li key={leaf.id}>
                   <div>
-                    <strong>{agentName(leaf)}</strong>
+                    <strong>{leaf.name}</strong>
                     <small>
                       {where(leaf)} · {leaf.status}
                     </small>
@@ -130,7 +132,7 @@ export function DeskOtherHosts({
                     }
                     onClick={() => void reveal(leaf)}
                   >
-                    Reveal &amp; open {agentName(leaf)} on {leaf.hostLabel}
+                    Reveal &amp; open {leaf.name} on {leaf.hostLabel}
                   </button>
                 </li>
               );

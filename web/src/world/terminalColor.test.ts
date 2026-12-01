@@ -12,7 +12,6 @@ import {
   terminalColorKey,
   type TerminalColor,
 } from "./terminalColor";
-import { keepColors } from "./useTerminalColors";
 
 const tab = (tabId: string, connectionId = "studio") => ({
   connectionId,
@@ -76,14 +75,6 @@ describe("terminal colour", () => {
     expect(
       resolveTerminal({ "studio:w1:t1": "teal" }, tab("w1:t1", "lab")).own,
     ).toBe(false);
-  });
-
-  test("a Board revision that changes no colour keeps the same colours object", () => {
-    const last = { "studio:w1:t1": "teal" } as const;
-    expect(keepColors(last, { "studio:w1:t1": "teal" })).toBe(last);
-    const changed = { "studio:w1:t1": "pink" } as const;
-    expect(keepColors(last, changed)).toBe(changed);
-    expect(keepColors(last, {})).toEqual({});
   });
 });
 

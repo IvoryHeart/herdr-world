@@ -1,10 +1,16 @@
+import { WORLD_ACT_METHOD } from "../../shared/worldActions";
 import { RuntimeGenerationCatalogue } from "./runtimeGenerations";
 import { answersOnCore, coreHostRefusal } from "../../shared/coreHostMethods";
 import { createConnectionBackgroundLanes, type RpcLane } from "./rpcLanes";
 import { isBridgeHello } from "./bridgeHello";
 import type { BridgeControlMsg } from "./bridgeControl";
 export type { BridgeControlMsg } from "./bridgeControl";
-import { UncertainRequestError } from "./uncertainRequest";
+import {
+  lostRequestError,
+  runtimeRetired,
+  type Pending,
+  type RequestOwner,
+} from "./bridgePending";
 import type { ConnectionClient } from "./connectionClient";
 import { isValidPopupPayload } from "./popupPayload";
 import {
@@ -104,23 +110,6 @@ export interface TerminalClosedPush {
   reason?: string;
 }
 
-type Pending = {
-  resolve: (v: any) => void;
-  reject: (e: Error) => void;
-  timer: ReturnType<typeof setTimeout> | null;
-  connectionId: string | null;
-  clientGeneration: number;
-  serverRuntimeGeneration: number | null;
-  transportEpoch: number;
-  legacyActiveLease: boolean;
-  method: string;
-  runtimeLease: object | undefined;
-  chunks?: { total: number; parts: string[] };
-  acceptsChunks: boolean;
-  acceptsChunkAdmission: boolean;
-  decodeAbort?: AbortController;
-};
-
 export { UncertainRequestError } from "./uncertainRequest";
 export type { ConnectionClient } from "./connectionClient";
 
@@ -131,11 +120,16 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = 6000;
 const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Methods that carry no connection identity. `world.act` is World's action
+ * on one host's runtime, so it names the connection and generation the view
+ * showed (shared/worldActions.ts).
+ */
 export function isBridgeGlobalMethod(method: string): boolean {
   return (
     method.startsWith("bridge.") ||
     method.startsWith("connections.") ||
-    method.startsWith("world.")
+    (method.startsWith("world.") && method !== WORLD_ACT_METHOD)
   );
 }
 
@@ -273,13 +267,8 @@ export class Bridge {
     this.rejectRetiredRuntimeRequests();
   }
   private rejectRetiredRuntimeRequests(): void {
-    this.rejectPending(
-      "connection runtime generation is unavailable",
-      (pending) =>
-        pending.connectionId !== null &&
-        pending.serverRuntimeGeneration !== null &&
-        this.runtimeGenerations.get(pending.connectionId) !==
-          pending.serverRuntimeGeneration,
+    this.rejectPending("connection runtime generation is unavailable", (p) =>
+      runtimeRetired(p, this.runtimeGenerations),
     );
   }
 
@@ -360,8 +349,11 @@ export class Bridge {
       }
       // A herdr-core connection answers only Files, Git, worktrees and Chat;
       // a Herdr-only call never leaves the page for it.
-      if (this.runtimeCatalogue.isCore(connectionId) && !answersOnCore(method))
-        return Promise.reject(new Error(coreHostRefusal(method)));
+      // World's action names the method it runs (shared/worldActions.ts).
+      const runs =
+        method === WORLD_ACT_METHOD ? String(params.verb ?? method) : method;
+      if (this.runtimeCatalogue.isCore(connectionId) && !answersOnCore(runs))
+        return Promise.reject(new Error(coreHostRefusal(runs)));
       if (
         transportEpoch !== this.transportEpoch ||
         (legacyActiveLease &&
@@ -392,7 +384,6 @@ export class Bridge {
         params,
         timeoutMs,
         legacyActiveLease,
-        options?.focusedObservation === true,
         options?.lane ?? "interactive",
       );
     };
@@ -405,7 +396,7 @@ export class Bridge {
           return send(method, params, timeoutMs, options);
         return this.backgroundLanes.run(
           connectionId,
-          `${transportEpoch}:${generation}:${serverRuntimeGeneration}:${options.focusedObservation === true}`,
+          `${transportEpoch}:${generation}:${serverRuntimeGeneration}`,
           method,
           params,
           () => send(method, params, timeoutMs, options),
@@ -575,11 +566,7 @@ export class Bridge {
       if (!predicate(pending)) continue;
       if (pending.timer !== null) clearTimeout(pending.timer);
       pending.decodeAbort?.abort();
-      pending.reject(
-        pending.connectionId === null
-          ? new Error(message)
-          : new UncertainRequestError(pending.method, message),
-      );
+      pending.reject(lostRequestError(pending, message));
       this.pending.delete(id);
     }
   }
@@ -1015,8 +1002,8 @@ export class Bridge {
     params: Record<string, unknown>,
     timeoutMs: number | null,
     legacyActiveLease = false,
-    focusedObservation = false,
     lane: RpcLane = "interactive",
+    owner?: RequestOwner,
   ): Promise<any> {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -1034,11 +1021,8 @@ export class Bridge {
           : setTimeout(() => {
               this.pending.get(id)?.decodeAbort?.abort();
               if (this.pending.delete(id)) {
-                reject(
-                  connectionId === null
-                    ? new Error(`timeout: ${method}`)
-                    : new UncertainRequestError(method, `timeout: ${method}`),
-                );
+                const lost = { connectionId, owner, method };
+                reject(lostRequestError(lost, `timeout: ${method}`));
               }
             }, timeoutMs);
       this.pending.set(id, {
@@ -1051,6 +1035,7 @@ export class Bridge {
         transportEpoch: this.transportEpoch,
         legacyActiveLease,
         method,
+        owner,
         acceptsChunks:
           connectionId === null &&
           method === "world.snapshot" &&
@@ -1072,14 +1057,6 @@ export class Bridge {
             method,
             params,
             ...(lane === "background" ? { lane } : {}),
-            ...(focusedObservation &&
-            connectionId !== null &&
-            this._hello?.capabilities.world_shared_acquisition === true &&
-            ["workspace.list", "tab.list", "pane.list", "agent.list"].includes(
-              method,
-            )
-              ? { focused_observation: true }
-              : {}),
             ...(connectionId === null &&
             method === "world.snapshot" &&
             this._hello?.capabilities.world_snapshot_chunks === true
@@ -1106,9 +1083,9 @@ export class Bridge {
         this.pending.delete(id);
         this.forceReconnect("bridge send failed");
         reject(
-          connectionId === null
+          connectionId === null && !owner
             ? (error as Error)
-            : new UncertainRequestError(method, "bridge send failed"),
+            : lostRequestError({ connectionId, owner, method }, "send failed"),
         );
       }
     });
@@ -1122,7 +1099,6 @@ export class Bridge {
     params: Record<string, unknown>,
     timeoutMs: number | null,
     legacyActiveLease = false,
-    focusedObservation = false,
     lane: RpcLane = "interactive",
   ): Promise<any> {
     if (isBridgeGlobalMethod(method)) {
@@ -1138,7 +1114,6 @@ export class Bridge {
       params,
       timeoutMs,
       legacyActiveLease,
-      focusedObservation,
       lane,
     );
   }
@@ -1151,7 +1126,10 @@ export class Bridge {
     method: string,
     params: Record<string, unknown> = {},
     timeoutMs: number | null = RPC_TIMEOUT_MS,
-    options?: Parameters<ConnectionClient["call"]>[3],
+    options?: Parameters<ConnectionClient["call"]>[3] & {
+      /** A global World write for one runtime (bridgePending.ts). */
+      owner?: RequestOwner;
+    },
   ): Promise<any> {
     if (isBridgeGlobalMethod(method)) {
       return this.sendCall(
@@ -1161,6 +1139,9 @@ export class Bridge {
         method,
         params,
         timeoutMs,
+        false,
+        "interactive",
+        options?.owner,
       );
     }
     if (!this.helloAcceptedForSocket) {
@@ -1203,7 +1184,6 @@ export class Bridge {
         params,
         timeoutMs,
         true,
-        options?.focusedObservation === true,
         options?.lane ?? "interactive",
       );
     };

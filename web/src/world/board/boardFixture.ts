@@ -1,4 +1,3 @@
-import type { Tab } from "../../types";
 import type {
   WorldAgentStatus,
   WorldHostObject,
@@ -7,6 +6,7 @@ import type {
   WorldObservedCoverage,
   WorldSpaceObject,
 } from "../worldObject";
+import type { WorldTab } from "../worldNamed";
 
 /**
  * Synthetic World objects for Board tests, shaped like Herdr's own IDs
@@ -72,11 +72,15 @@ export function fixtureHost(
   const builtSpaces = spaces.map((space, s) => {
     const wid = `w${s + 1}`;
     let paneIndex = 0;
-    const tabs: Tab[] = [];
+    const tabs: WorldTab[] = [];
     const children: WorldLeafObject[] = [];
     space.tabs.forEach((tab, t) => {
       const tabId = `${wid}:t${t + 1}`;
-      tabs.push({ tab_id: tabId, label: tab.label } as Tab);
+      tabs.push({
+        tab_id: tabId,
+        label: tab.label,
+        name: tab.label,
+      } as WorldTab);
       for (const [status, isAgent = true] of tab.panes) {
         paneIndex += 1;
         const paneId = `${wid}:p${paneIndex}`;
@@ -87,6 +91,8 @@ export function fixtureHost(
           kind: isAgent ? "agent" : "terminal",
           parentId: `space:${connectionId}:${wid}`,
           label: `${tab.label} ${paneIndex}`,
+          // World's name for it (shared/worldNames.ts): the harness.
+          name: isAgent ? "codex" : `${tab.label} ${paneIndex}`,
           pane: {
             pane_id: paneId,
             workspace_id: wid,
@@ -98,7 +104,8 @@ export function fixtureHost(
           workspaceId: wid,
           tabId,
           terminalId: `term_${connectionId}_${paneId}`,
-          status,
+          // World publishes a stale host's agents as unknown (shared/agentStatus.ts).
+          status: stale ? "unknown" : status,
           focused: false,
           stateLabels: {},
           spaceLabel: space.label,

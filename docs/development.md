@@ -192,7 +192,8 @@ ambient animation continues and stale receipts still fail without saving an imag
 Layout, scrolling and media-query checks explicitly await native frames after
 stepping test time. Browser-wide traces and native-input acceptance have exclusive admission.
 The latter retains its five-second RPC deadline: parallel SwiftShader work under
-CPU contention can starve replies past it. Ordinary behaviour cases share up to
+CPU contention can starve replies past it. The World runner starts exclusive cases
+first, one at a time, so no shared case waits behind one. Ordinary behaviour cases share up to
 eight contexts locally, bounded by available cores; the separate latency-trend
 workflow measures delays on a quiet runner. Pointer
 fixtures use native per-page touch emulation, retaining actual CSS media queries.

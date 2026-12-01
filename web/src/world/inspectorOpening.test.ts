@@ -3,7 +3,7 @@ import { injectClock } from "../clock";
 import { __storeTesting, store } from "../store";
 import { createInspectorOpening } from "./inspectorOpening";
 import { observedInspectorConversation } from "./coreInspector";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject } from "./testing/publishedNames";
 import { conversationForWorldNode } from "./worldInspectorSelection";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import type { WorldInspectorConversation } from "./worldTerminalPresentation";
@@ -60,7 +60,7 @@ function fixture() {
       agents: [],
     },
   };
-  const world = buildWorldObject([connection], "fixture");
+  const world = publishedWorldObject([connection], "fixture");
   const conversations = world.leaves.map((node) => ({
     ...conversationForWorldNode(node, "terminal", world)!,
     focusPending: true,

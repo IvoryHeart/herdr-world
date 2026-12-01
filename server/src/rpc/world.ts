@@ -3,26 +3,49 @@ import { handleBoardElementsRpc } from "./board-elements";
 import { featureMethods } from "../features/catalog";
 import { planBoardPatch } from "../world/board-plan";
 import { parseObservationBase } from "../world/observation-v1";
-import { pruneSnapshotAppearance } from "../world/appearance-prune";
-import {
-  legacyAppearanceObservations,
-  legacyAppearanceObservationOps,
-} from "../world/appearance-observation";
 import { handleCoreWatchRpc } from "./core-watch";
 import { handleBinRpc } from "./bin";
 import { handleCoreRpc } from "./core";
+import { handleWorldCreate } from "./world-create";
+import { handleWorldLaunch } from "./world-launch";
 import { handleFloatRpc } from "./float";
 import { handleIdeRpc } from "./ide";
 import { handleCoreSharedRpc } from "./core-shared";
 import { profileWrite } from "../agent/profile-store";
-import { recordSpawnClaims } from "../world/relations";
 import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
 import { sendWorldSnapshotReply } from "../bridge/world-snapshot-reply";
 import { BoardConflictError, clientBoardOps } from "../world/board-store";
 import type { BridgeRpcContext } from "./context";
-import { worldRuntimeLease } from "../world/runtime-lease";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
+import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
+import type { ObservedSnapshots } from "./context";
+import type { TerminalSettings } from "../agent/terminal-settings";
+
+/**
+ * Upload a legacy browser Town master name: "held" when World already has a
+ * Town master, "invalid" for no usable name, "unmatched" when no single
+ * current agent has that name (the browser keeps it for a later load), else
+ * the terminal World picked is assigned.
+ * @internal exported for the cross-view test
+ */
+export async function claimLegacyTownMaster(
+  name: unknown,
+  settings: Pick<TerminalSettings, "settled" | "setMaster">,
+  snapshots: ObservedSnapshots | null,
+) {
+  if ((await settings.settled()).town_master) return { legacy: "held" };
+  if (typeof name !== "string" || !name.trim() || name.length > 64)
+    return { legacy: "invalid" };
+  if (!snapshots) return { legacy: "unmatched" };
+  const target = legacyTownMasterTarget(
+    name,
+    (await snapshots.snapshot({})).connections,
+  );
+  if (!target) return { legacy: "unmatched" };
+  await settings.setMaster({ terminal: target, replace: false });
+  return { legacy: "assigned" };
+}
 
 /** Aggregate World methods: snapshot, board document, profiles, watchlist (world.*). */
 export function handleWorldRpc(
@@ -57,15 +80,6 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
     worldWatchlist,
     worldCli,
   } = rpc.services;
-  if (method === "world.focused.observe") {
-    try {
-      rpc.services.focusedAcquisition.declare(ws, params);
-      sendReply({ id, result: { ok: true } }, method);
-    } catch (error) {
-      sendError(`${method}-error`, error);
-    }
-    return;
-  }
   if (method === "world.agent.move") return handleAgentMoveRpc(rpc);
   if (method.startsWith("world.focus.")) {
     try {
@@ -97,6 +111,8 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   )
     return handleCoreWatchRpc(rpc);
   if (method.startsWith("world.bin.")) return handleBinRpc(rpc);
+  if (method === "world.launch") return handleWorldLaunch(rpc);
+  if (method === "world.create") return handleWorldCreate(rpc);
   if (method.startsWith("world.core.")) return handleCoreRpc(rpc);
   if (method.startsWith("world.float.")) return handleFloatRpc(rpc);
   if (method.startsWith("world.ide.")) return handleIdeRpc(rpc);
@@ -121,10 +137,6 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
     return;
   }
   if (method === "world.snapshot") {
-    const runtimeFor = (connectionId: string, generation: number) =>
-      worldRuntimeLease(rpc.services, connectionId, generation);
-    const isCurrent = (connectionId: string, generation: number) =>
-      Boolean(runtimeFor(connectionId, generation));
     let transfer: ReturnType<WorldSnapshotAdmission["open"]> | undefined;
     try {
       const base = parseObservationBase(params);
@@ -135,55 +147,9 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         req.accept_world_snapshot_chunk_admission === true
       )
         transfer = snapshotAdmission.open(ws, id);
-      const beforeAppearanceRead = board().get();
+      // Reading writes nothing: what a read witnesses is recorded in World's
+      // observation stage (server/src/world/observation-writes.ts).
       const snapshot = await snapshots.snapshot(params);
-      void pruneSnapshotAppearance(
-        board(),
-        beforeAppearanceRead,
-        snapshot,
-        (connectionId, generation) => {
-          const resolved = runtimeFor(connectionId, generation);
-          return resolved
-            ? {
-                call: () => resolved.lease.runtime.operations.listTerminals(),
-                isCurrent: resolved.isCurrent,
-              }
-            : null;
-        },
-        publishBoardChanged,
-      ).catch((error) =>
-        logger.warn("World could not prune absent appearance", {
-          detail: String(error),
-        }),
-      );
-      await recordSpawnClaims(
-        board(),
-        snapshot,
-        publishBoardChanged,
-        logger,
-        rpc.services.clock.now(),
-        isCurrent,
-      );
-      try {
-        const observations = legacyAppearanceObservations(snapshot);
-        let changed = false;
-        const document = await board().patch(
-          planBoardPatch([observations], (current) => {
-            const appearanceOps = legacyAppearanceObservationOps(
-              current,
-              observations,
-              isCurrent,
-            );
-            changed = appearanceOps.length > 0;
-            return changed ? appearanceOps : null;
-          }),
-        );
-        if (changed) publishBoardChanged(document.revision);
-      } catch (error) {
-        logger.warn("World could not bind legacy tab colours", {
-          detail: String(error),
-        });
-      }
       await sendWorldSnapshotReply(
         id,
         snapshots.observation.reply(snapshot, base),
@@ -201,6 +167,9 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   }
   if (
     method === "world.asks.get" ||
+    method === "world.history.get" ||
+    method === "world.history.undo" ||
+    method === "world.history.clear" ||
     method === "world.ask.answer" ||
     method === "world.ask.dismiss" ||
     method === "world.ask.deliveries.get" ||
@@ -291,6 +260,24 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
   }
   if (method === "world.town_master.set") {
     try {
+      const legacy = (params as { legacy_name?: unknown } | undefined)
+        ?.legacy_name;
+      if (legacy !== undefined) {
+        // A browser's legacy Town master name: World picks the terminal
+        // (world-one-object 12.1) and never replaces a holder.
+        sendReply(
+          {
+            id,
+            result: await claimLegacyTownMaster(
+              legacy,
+              terminalSettings(),
+              worldSnapshots,
+            ),
+          },
+          "world-town-master-set",
+        );
+        return;
+      }
       const result = await terminalSettings().setMaster(params ?? {});
       sendReply({ id, result }, "world-town-master-set");
     } catch (error) {

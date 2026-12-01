@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { WebGLRenderer } from "pixi.js";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
 import { TownPostProvider } from "../../town/TownPostOffice";
-import { buildWorldObject } from "../../worldObject";
+import { publishedWorldObject } from "../publishedNames";
+import { publishFixtureNeedsYou } from "../needsYouFixture";
 import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
@@ -122,8 +123,13 @@ async function prepare() {
   );
   setTownDaylightMode(scene?.time ?? "night");
   setTownWeatherMode(scene?.weather ?? "real");
+  const connections = goldenConnections();
+  // Who needs you, as World publishes it for these rows (shared/needsYou.ts):
+  // the scene's blocked agents and no open question.
+  publishFixtureNeedsYou(connections, []);
   const projection = projectWorldOffice(
-    buildWorldObject(goldenConnections(), "host-0"),
+    // Named as World publishes the snapshot; Town derives no name itself.
+    publishedWorldObject(connections, "host-0"),
     Date.now(),
     null,
     TOWN_PRESENTATION_BOUNDS,

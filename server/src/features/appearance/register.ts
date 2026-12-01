@@ -1,7 +1,5 @@
 import { defineFeature, featureKey } from "../contract";
 import type { createProfileServices } from "./service";
-import { handleAppearanceRpc } from "./rpc";
-import { appearanceVerbs } from "./verbs";
 
 export const appearanceKey =
   featureKey<ReturnType<typeof createProfileServices>>("appearance");
@@ -9,7 +7,9 @@ export const feature = defineFeature({
   id: appearanceKey,
   capability: "world-surfaces/appearance",
   requires: [],
-  verbs: appearanceVerbs,
+  // Colour, status and look change only through World commands
+  // (server/src/service/world-colours.ts, world-one-object task 3.2).
+  verbs: [],
   create(kernel) {
     // Profiles stay World's; per-terminal settings live in Herdr pane metadata.
     const appearance = kernel.createAppearance(
@@ -18,18 +18,9 @@ export const feature = defineFeature({
       kernel.storage.profiles,
       () => kernel.clock.now(),
     );
-    const services = {
-      ...kernel.appearanceRpc,
-      connectionManager: kernel.connections(),
-    };
     return {
       api: appearance,
-      rpc: Object.fromEntries(
-        appearanceVerbs.map(({ name }) => [
-          name,
-          (rpc) => handleAppearanceRpc(rpc, services),
-        ]),
-      ),
+      rpc: {},
       // Lazy services have no background resources; writes drain with the root.
     };
   },

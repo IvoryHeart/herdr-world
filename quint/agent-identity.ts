@@ -26,9 +26,10 @@ import type {
  * Herdr connection whose terminals and harness conversations the scenario
  * drives, exactly like the model's runtime events. The model's
  * `observeComplete` then `admit` is one complete listing here: World admits
- * newcomers in the same commit. World's own resume and move and the user's
- * confirmation are not built yet (world-agent-identity tasks 8 and 9), so
- * the scenarios that end with them replay up to that step.
+ * newcomers in the same commit. World's resume (task 9.2) replays through
+ * the store's resume operation, as `world.launch` commits it. World's own
+ * move and the user's confirmation are not replayed: the scenario that ends
+ * with the confirmation replays up to that step.
  */
 
 type Implementation = {
@@ -155,8 +156,19 @@ function world(impl: Implementation, root: string) {
       writer.close();
     },
     async observe(generation: number, panes: Record<string, unknown>[]) {
-      records.observeComplete(HOST, generation, panes);
+      // Read now: it witnesses nothing committed later.
+      records.observeComplete(HOST, generation, panes, undefined, now);
       await last;
+    },
+    /** World's resume result: what `world.launch` commits (task 9.2). */
+    resume(agent: string, terminal_id: string) {
+      return port.resume({
+        agent,
+        adapter: "herdr",
+        connection_id: HOST,
+        terminal_id,
+        launched_at: now,
+      });
     },
     publish(generation: number, panes: Record<string, unknown>[]) {
       const connection: WorldConnectionSnapshot = {
@@ -185,7 +197,7 @@ function world(impl: Implementation, root: string) {
 export const identityScenarios = [
   "renamedOrRestartedKeepsAgent",
   "newConversationKeepsAgent",
-  "runtimeRestartLeavesAgentAway",
+  "runtimeRestartThenWorldResume",
   "resumeByHandIsOfferedNotMerged",
   "duplicateBindsNothing",
   "sameConversationTwiceConflicts",
@@ -280,7 +292,7 @@ export async function replayAgentIdentity(
           agent(2).state === "free",
         "the same agent takes the new conversation",
       );
-    } else if (scenario === "runtimeRestartLeavesAgentAway") {
+    } else if (scenario === "runtimeRestartThenWorldResume") {
       await seatOne();
       rt.restart();
       await observe();
@@ -289,6 +301,30 @@ export async function replayAgentIdentity(
           agent(1).terminal === null &&
           agent(1).conversation?.item === "claude/c1",
         "away with its conversation after the runtime restarts",
+      );
+      // World launches its resume in a new terminal; the reply names it.
+      rt.open(2);
+      await observe();
+      await w.resume(agent(1).id!, terminal(2)!);
+      read();
+      check(
+        agent(1).terminal === terminal(2) && issued.length === 1,
+        "World's result seats the same agent in the new terminal",
+      );
+      // Its harness has not started yet: it waits in that seat.
+      await observe();
+      check(
+        agent(1).terminal === terminal(2) && agent(1).state === "unresolved",
+        "the resumed seat waits for its harness",
+      );
+      rt.start(2, 1);
+      await observe();
+      check(
+        agent(1).state === "live" &&
+          agent(1).terminal === terminal(2) &&
+          agent(1).conversation?.item === "claude/c1" &&
+          issued.length === 1,
+        "the same agent, live in its new seat with its conversation",
       );
     } else if (scenario === "resumeByHandIsOfferedNotMerged") {
       await seatOne();

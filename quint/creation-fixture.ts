@@ -94,16 +94,19 @@ export function creationFixture(subjects = defaults) {
     Promise.withResolvers<void>(),
     Promise.withResolvers<void>(),
   ];
+  // Creation goes through World (world-one-object 11.2): one `world.create`
+  // naming the owner's connection and generation in its parameters.
   fixture.sockets[0]!.onSend = (message) => {
-    const host = ids.indexOf(message.connection_id);
-    if (["tab.create", "workspace.create"].includes(message.method)) {
+    if (message.method === "world.create") {
+      const host = ids.indexOf(message.params?.connection_id);
       assert(host >= 0, "Creation has no qualified owner");
       calls.push({
         host,
         id: message.id,
-        generation: message.connection_generation,
+        generation: message.params.connection_generation,
         params: message.params,
-        method: message.method,
+        method:
+          message.params.kind === "room" ? "workspace.create" : "tab.create",
       });
       entered[host]!.resolve();
     } else throw new Error(`Unexpected creation fixture RPC ${message.method}`);
@@ -148,14 +151,18 @@ export function creationFixture(subjects = defaults) {
       terminal_id: "created-terminal",
     },
   });
+  /** World's reply: the runtime's, with what it made on that owner. */
+  const worldResult = (h: number) => ({
+    ...result(),
+    created: {
+      connection_id: ids[h]!,
+      connection_generation: 1,
+      ...result().root_pane,
+    },
+  });
   const reply = (h: number) => {
     const call = calls.find((call) => call.host === h)!;
-    fixture.sockets[0]!.receive({
-      id: call.id,
-      connection_id: ids[h],
-      connection_generation: 1,
-      result: result(),
-    });
+    fixture.sockets[0]!.receive({ id: call.id, result: worldResult(h) });
   };
   return {
     subjects,
@@ -170,6 +177,7 @@ export function creationFixture(subjects = defaults) {
     retire,
     reply,
     result,
+    worldResult,
     snapshot: (h: number) => connectionSnapshot(store.get(), ids[h]!),
     restore: () => {
       try {

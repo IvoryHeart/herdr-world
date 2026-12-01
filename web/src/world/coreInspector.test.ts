@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { store } from "../store";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject } from "./testing/publishedNames";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { conversationForWorldNode } from "./worldInspectorSelection";
 import { observedInspectorConversation } from "./coreInspector";
@@ -54,7 +54,7 @@ test("a focused list cannot retire a presented window until native focus settles
       agents: [],
     },
   };
-  const world = buildWorldObject([connection], "fixture");
+  const world = publishedWorldObject([connection], "fixture");
   const observed = conversationForWorldNode(
     world.leaves[0]!,
     "terminal",

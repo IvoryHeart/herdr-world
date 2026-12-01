@@ -74,6 +74,12 @@ if (process.env.NEEDS_YOU_HOST_DOM !== "1") {
     onStatus: () => () => {},
   });
   const { NeedsYouHost } = await import("./NeedsYouTab");
+  const { publishedNeedsYou } = await import("./testing/needsYouFixture");
+  const { publishNeedsYouForFixture } = await import("./useWorldNeedsYou");
+  // World's set: the one question, unplaced (it names no pane).
+  publishNeedsYouForFixture(
+    publishedNeedsYou({ asks: [["q-draft1", asks.asks[0]!.at]] }),
+  );
   const { closeNeedsYou, openNeedsYou } = await import("./needsYou");
   type World = Parameters<typeof NeedsYouHost>[0]["world"];
 

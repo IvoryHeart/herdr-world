@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
 import type { WorldAsk } from "../worldAsks";
 import type { WorldLeafObject } from "../worldObject";
 import { townAskers } from "./townAskers";
@@ -55,7 +56,9 @@ test("empty questions return no askers without reading the World or office roste
     },
   };
 
-  expect(townAskers([], world, office)).toEqual(new Map());
+  expect(townAskers([], world, office, publishedNeedsYou({}))).toEqual(
+    new Map(),
+  );
   expect(reads).toEqual({ leaves: 0, agents: 0, terminals: 0 });
 });
 
@@ -82,6 +85,16 @@ test("every placed asker is named as Town labels its desk, others by what they c
     ],
     world,
     office,
+    // World placed the first three; the others are unplaced.
+    publishedNeedsYou({
+      asks: [
+        ["q-agent", 1, world.leaves[0]],
+        ["q-agent-again", 1, world.leaves[0]],
+        ["q-shell", 1, world.leaves[1]],
+        ["q-gone", 1],
+        ["q-bare", 1],
+      ],
+    }),
   );
   expect(Object.fromEntries(askers)).toEqual({
     "q-agent": { name: "dispatch", key: "agent-leaf", terminal: false },

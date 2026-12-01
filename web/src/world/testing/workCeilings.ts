@@ -59,14 +59,9 @@ export function productionWorkCeilings(view: string): WorkByPhase {
       ? { ...BOARD_HOSTS, "board.project": 1, "board.room-project": 32_768 }
       : { "office.project": 1 }),
   };
-  if (view === "board") return { initial: stage, refresh: stage };
-  // Terminal colours are derived once per colour hook when its inputs change
-  // (useTerminalColors.ts), never per render: Town's two hooks on mount, and
-  // on refresh only the one whose connections come from the refreshed World.
-  return {
-    initial: { ...stage, "colors.derive": 2 },
-    refresh: { ...stage, "colors.derive": 1 },
-  };
+  // Terminal colours are World's published ones (useTerminalColors.ts): the
+  // browser derives none.
+  return { initial: stage, refresh: stage };
 }
 
 /**

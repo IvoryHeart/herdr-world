@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { HostGrouping } from "../../../shared/hostGrouping";
-import { type HostGroupOf, hostGroupOf } from "../worldHosts";
+import { buildingGroupOf, type HostGroupOf, hostGroupOf } from "../worldHosts";
 import { worldRuntimeStore } from "./runtimeStore";
 
 const publishedHostGrouping = () => worldRuntimeStore.get().hostGrouping;
@@ -26,4 +26,9 @@ export function useHostGrouping(): HostGrouping | undefined {
  */
 export function useHostGroupOf(): HostGroupOf {
   return hostGroupOf(useHostGrouping());
+}
+
+/** Each connection's published building ("Group runtimes"): Board's zones. */
+export function useBuildingGroupOf(): HostGroupOf {
+  return buildingGroupOf(useHostGrouping());
 }

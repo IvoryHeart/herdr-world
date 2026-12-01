@@ -84,10 +84,12 @@ def default_connection(world, runtime):
 
 
 def room(world, connection, runtime):
-    if runtime == 'herdr-core':
-        return world.rpc('world.core.room.create', dict(connection_id=connection['connection_id'],
-                         connection_generation=connection['generation'], label='Release walk core room'))['workspace_id']
-    return world.rpc('workspace.create', {'label': 'Release walk TUI room', 'cwd': str(world.home)}, connection)['workspace']['workspace_id']
+    # One creation route for both runtimes, as every view uses (world.create).
+    params = dict(connection_id=connection['connection_id'], connection_generation=connection['generation'],
+                  kind='room', label='Release walk core room')
+    if runtime != 'herdr-core':
+        params.update(label='Release walk TUI room', cwd=str(world.home))
+    return world.rpc('world.create', params)['created']['workspace_id']
 
 
 def profile(world, kind, marker):
@@ -150,11 +152,9 @@ def launch(world, fixture, connection, runtime, kind, workspace, quick=False):
     params = dict(workspace_id=workspace, kind=kind, label='Walk ' + kind + ' ' + marker[:6], text='')
     if value:
         params['profile_id'] = value['id']
-    if runtime == 'herdr-core':
-        params.update(connection_id=connection['connection_id'], connection_generation=connection['generation'])
-        result = world.rpc('world.core.launch', params)
-    else:
-        result = world.rpc('launcher.start', params, connection)
+    # One World launch route for both runtimes, as the browser uses.
+    params.update(connection_id=connection['connection_id'], connection_generation=connection['generation'])
+    result = world.rpc('world.launch', params)
     world.last_launch = result
     _, invocation = fixture.telemetry.wait(lambda item: item['event'] == 'invoked' and item['kind'] == kind,
                                           start, timeout=15, reason='agent never started')

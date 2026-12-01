@@ -17,12 +17,7 @@ import { AgentIcon } from "../../components/AgentIcon";
 import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
 import type { WorldLeafObject, WorldObject } from "../worldObject";
-import {
-  type CodeProject,
-  codeProjects,
-  displayFolder,
-  leafName,
-} from "./codeProjects";
+import { type CodeProject, codeProjects, displayFolder } from "./codeProjects";
 import {
   type IdeClient,
   type IdeInstance,
@@ -960,11 +955,7 @@ function ContextGroup({
                   className="code-view-leaf"
                   data-status={leaf.status}
                   disabled={!live}
-                  title={
-                    live
-                      ? `Open ${leafName(leaf)}`
-                      : `${leafName(leaf)} is stale`
-                  }
+                  title={live ? `Open ${leaf.name}` : `${leaf.name} is stale`}
                   onClick={() => {
                     // Opening reports its own failures in the Inspector.
                     void Promise.resolve(onOpen(leaf.id)).catch(
@@ -981,7 +972,7 @@ function ContextGroup({
                   ) : (
                     <SquareTerminal size={14} aria-hidden />
                   )}
-                  <span className="code-view-leaf-name">{leafName(leaf)}</span>
+                  <span className="code-view-leaf-name">{leaf.name}</span>
                   {leaf.kind === "agent" ? (
                     <span className="code-view-leaf-status">
                       {STATUS_LABELS[leaf.status]}

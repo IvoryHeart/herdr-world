@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Info, RefreshCw, Trash2 } from "lucide-react";
 import {
@@ -231,7 +232,10 @@ export function AgentIntegrationsSettings({
       return;
     const source = document.activeElement;
     const operation: Promise<IntegrationChangeOutcome> = client
-      .call(`integration.${action}`, { target: item.target })
+      .call(
+        "world.act",
+        worldAct(`integration.${action}`, { target: item.target }),
+      )
       .then((result) => {
         if (
           result?.target !== item.target ||

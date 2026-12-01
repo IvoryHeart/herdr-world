@@ -89,7 +89,7 @@ test("a resident keeps its avatar, its profile and its table's colour", async ()
       }),
     }),
     profiles: () => ({
-      profile: (id) => STARTER_PROFILES.find((profile) => profile.id === id),
+      get: () => ({ profiles: STARTER_PROFILES, assignments: [] }),
     }),
     publish: () => {},
     log: () => {},
@@ -209,4 +209,73 @@ test("a spawned resident keeps the colour it inherited from its parent", async (
       ]),
   );
   expect(colors).toEqual({ t1: "teal", t2: "teal", t3: "teal", t4: "pink" });
+});
+
+/**
+ * The look the Apartments window shows is World's (residentShownLook): the
+ * kept one, else the nearest from the profiles it has now.
+ */
+test("World lists each resident with the look it shows", async () => {
+  const { STARTER_PROFILES } = await import("../../../shared/agentProfile");
+  const reviewer = STARTER_PROFILES.find((item) => item.harness === "codex")!;
+  const builder = STARTER_PROFILES.find((item) => item.harness === "claude")!;
+  const resident = (
+    id: string,
+    harness: string,
+    appearance: import("../../../shared/apartments").ApartmentAppearance | null,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id,
+    name: id,
+    harness,
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "This computer",
+    runtime: "herdr",
+    terminal_id: `t-${id}`,
+    first_seen_at: NOW - 2000,
+    moved_out_at: NOW - 1000,
+    move_out: "ended",
+    summary: null,
+    last_report: null,
+    links: [],
+    session_id: null,
+    appearance,
+  });
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
+  const service = createApartmentsService({
+    port: memoryApartmentsPort(
+      [
+        resident("kept", "claude", {
+          profile_id: null,
+          look: builder.look,
+          color: null,
+        }),
+        resident("old", "codex", null),
+      ],
+      () => NOW,
+    ),
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    profiles: () => ({
+      get: () => ({ profiles: STARTER_PROFILES, assignments: [] }),
+    }),
+    publish: () => {},
+    log: () => {},
+  });
+  const shown = Object.fromEntries(
+    service.apartments
+      .list()
+      .residents.map((item) => [item.id, item.shown_look]),
+  );
+  expect(shown).toEqual({
+    kept: { look: builder.look, source: "own" },
+    old: { look: reviewer.look, source: "harness", profile: reviewer.name },
+  });
 });

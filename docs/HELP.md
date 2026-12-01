@@ -123,6 +123,7 @@ Agents that are not running live on in the apartment building beside the town ce
 2. Press its green APARTMENTS sign.
 3. Search residents by name, project, summary, pull request or date.
 4. Open one to read its history; resume a Claude or Codex agent into a room, or evict it.
+5. After a runtime restart, press Resume agents to bring every away agent back as the same agent.
 
 Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.7.
 

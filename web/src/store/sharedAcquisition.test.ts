@@ -10,6 +10,7 @@ import {
 } from "./testing/simulatedWorld";
 import { relisted, storeReaches } from "./testing/storeSignals";
 import { hostFixture } from "./testing/syntheticHosts";
+import { servePublishedWorld } from "./testing/worldService";
 
 const clock = new ManualClock(),
   page = new SimulatedDocument();
@@ -19,8 +20,7 @@ const world = new SimulatedWorld([
 ]);
 const beta = { connection_id: "beta", connection_generation: 3 };
 let restore = () => {};
-const owners = () =>
-  world.declarations[world.declarations.length - 1]?.owners as unknown[];
+const restoreWorld = servePublishedWorld();
 const calls = (method: string, since: number, id?: string) =>
   world.callsSince(since, id).filter((call) => call.method === method);
 beforeAll(async () => {
@@ -35,49 +35,38 @@ afterAll(() => {
   bridge.disconnect("shared acquisition tests complete");
   clock.uninstall();
   restore();
+  restoreWorld();
 });
 
-test("Inspector admissions hold independently, refresh an already-held owner and receive its recency", async () => {
-  expect(owners()).not.toContainEqual(beta);
-  const declared = world.nextCall("world.focused.observe"),
-    firstRead = relisted("beta");
+test("an Inspector hold shows its owner from World's publication without moving the active host", async () => {
+  const active = store.get().activeConnectionId;
+  const firstRead = relisted("beta");
   const first = store.holdFocusedOwner(beta);
   try {
-    await settles(declared, "Inspector declares beta");
     await clock.flushTimeouts();
     await firstRead;
-    expect(owners()).toContainEqual(beta);
-    const active = store.get().activeConnectionId;
     world.host("beta").activity.set("p-beta-a", 9000);
-    world.pushActivity("beta");
-    await storeReaches(
-      () =>
-        store
-          .getConnection("beta")
-          .panes.find((pane) => pane.pane_id === "p-beta-a")
-          ?.last_activity_at === 9000,
-      "Inspector receives recency",
-    );
     const again = relisted("beta"),
       second = store.holdFocusedOwner(beta);
     try {
       await clock.flushTimeouts();
       await again;
+      expect(
+        store
+          .getConnection("beta")
+          .panes.find((pane) => pane.pane_id === "p-beta-a")?.last_activity_at,
+      ).toBe(9000);
       first();
-      await clock.flushTimeouts();
-      expect(owners()).toContainEqual(beta);
       expect(store.get().activeConnectionId).toBe(active);
     } finally {
       second();
     }
-    await clock.flushTimeouts();
-    expect(owners()).not.toContainEqual(beta);
   } finally {
     first();
   }
 });
 
-test("showing the page refreshes every held owner; obsolete and unknown holds never acquire", async () => {
+test("showing the page refreshes every held owner; obsolete and unknown holds never read", async () => {
   const release = store.holdFocusedOwner(beta);
   const old = store.holdFocusedOwner({ ...beta, connection_generation: 2 });
   const unknown = store.holdFocusedOwner({ ...beta, connection_id: "unknown" });
@@ -85,86 +74,26 @@ test("showing the page refreshes every held owner; obsolete and unknown holds ne
     await clock.flushTimeouts();
     page.setVisibility("hidden");
     await clock.flushTimeouts();
-    expect(owners()).toEqual([]);
+    const since = world.calls.length;
     const alphaRead = relisted("alpha"),
       betaRead = relisted("beta");
     page.setVisibility("visible");
     await clock.flushTimeouts();
     await Promise.all([alphaRead, betaRead]);
-    expect(owners()).toEqual([
-      { connection_id: "alpha", connection_generation: 7 },
-      beta,
-    ]);
-    const since = world.calls.length;
-    world.deliverToAll({
-      type: "world_focused_changed",
-      ...beta,
-      connection_generation: 2,
-    });
-    world.deliverToAll({
-      type: "world_focused_changed",
-      ...beta,
-      connection_id: "unknown",
-    });
-    await clock.flushTimeouts();
-    expect(world.callsSince(since)).toEqual([]);
+    expect(
+      world
+        .callsSince(since)
+        .filter(
+          (call) =>
+            call.connectionId === "unknown" ||
+            (call.connectionId === "beta" && call.generation === 2),
+        ),
+    ).toEqual([]);
   } finally {
     release();
     old();
     unknown();
     await clock.flushTimeouts();
-  }
-});
-
-test("failed Inspector re-lists retry per period, stop on success and cancel on last release or hide", async () => {
-  const release = store.holdFocusedOwner(beta);
-  try {
-    await clock.flushTimeouts();
-    const since = world.calls.length;
-    world.failNext("beta", "workspace.list", 2);
-    world.notifyFocused("beta");
-    await clock.flushTimeouts();
-    await storeReaches(
-      () => !!store.getConnection("beta").error,
-      "held read fails",
-    );
-    await clock.advance(5000);
-    expect(calls("workspace.list", since, "beta")).toHaveLength(2);
-    await clock.advance(5000);
-    await storeReaches(
-      () => store.getConnection("beta").error === null,
-      "held retry succeeds",
-    );
-    await clock.advance(15000);
-    expect(calls("workspace.list", since, "beta")).toHaveLength(3);
-    world.failNext("beta", "workspace.list");
-    world.notifyFocused("beta");
-    await clock.flushTimeouts();
-    await storeReaches(
-      () => !!store.getConnection("beta").error,
-      "next read fails",
-    );
-    const dropped = world.calls.length;
-    release();
-    await clock.advance(10000);
-    expect(calls("workspace.list", dropped, "beta")).toEqual([]);
-    world.failNext("alpha", "workspace.list");
-    world.notifyFocused("alpha");
-    await clock.flushTimeouts();
-    await storeReaches(
-      () => !!store.getConnection("alpha").error,
-      "active read fails",
-    );
-    page.setVisibility("hidden");
-    const hidden = world.calls.length;
-    await clock.advance(10000);
-    expect(calls("workspace.list", hidden)).toEqual([]);
-    page.setVisibility("visible");
-    await clock.flushTimeouts();
-    await storeReaches(() => !store.get().error, "show repairs active host");
-  } finally {
-    release();
-    page.setVisibility("visible");
   }
 });
 

@@ -1,17 +1,14 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import {
   inspectorAdmits,
-  type WorldAgentStatus,
   type WorldLeafObject,
   type WorldObjectNode,
 } from "./worldObject";
 
 /**
- * Switch to lists the agents waiting on you, then finished ones, then the
- * rest; pinned ones first within each.
+ * Switch to lists agents in World's one status order (shared/agentStatus.ts),
+ * pinned ones first within each.
  */
-function switchToRank(status: WorldAgentStatus) {
-  return status === "blocked" ? 0 : status === "done" ? 1 : 2;
-}
 
 /**
  * A phone's ⋯ switch list from a window: the live agents and terminals the
@@ -38,7 +35,7 @@ export function worldSwitchTargets(
     .map((node) => ({ node, pinned: pinned(node) }))
     .sort(
       (a, b) =>
-        switchToRank(a.node.status) - switchToRank(b.node.status) ||
+        compareStatus(a.node.status, b.node.status) ||
         Number(b.pinned) - Number(a.pinned),
     )
     .map(({ node }) => node)

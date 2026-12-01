@@ -2,6 +2,7 @@ import { bridge } from "../../api";
 import { set, store, captureConnectionLease } from "../../store";
 import { stampPendingFocusWorkspace, refreshAfterCurrent } from "../refresh";
 import { ManualClock, SimulatedDocument } from "./simulatedWorld";
+import { servePublishedWorld } from "./worldService";
 
 // Native I/O stays real. The manual clock owns only browser scheduling.
 const clock = new ManualClock(),
@@ -99,6 +100,9 @@ async function command(method: string, params: any): Promise<unknown> {
       return nativeFetch(url, { ...init, headers });
     }) as typeof fetch;
     clock.install();
+    // Spaces reads the real service's world.snapshot. The browser replica's
+    // preparation yields need real task turns, which the manual clock owns.
+    servePublishedWorld();
     store.init();
     await when(["state", "catalogueReady"], true);
     await when(["alpha", "panes", 1, "pane_id"], "p-alpha-a");

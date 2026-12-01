@@ -11,7 +11,7 @@ import "../styles/base.css";
 import "./world.css";
 
 // Apartments' residents with their avatars, real CSS in real Chrome: one
-// resident per way an avatar is found (apartments/residentLook.ts), on a
+// resident per way World finds an avatar (residentShownLook), on a
 // phone and a desktop. Synthetic residents and starter profiles only.
 
 const failures: string[] = [];
@@ -37,7 +37,8 @@ Object.assign(bridge, {
   onControl: () => () => undefined,
   onStatus: () => () => undefined,
 });
-setApartmentsClient(fixtureApartmentsClient(Date.now()));
+// World lists the residents with the looks it resolved from these profiles.
+setApartmentsClient(fixtureApartmentsClient(Date.now(), [], STARTER_PROFILES));
 
 const frame = () =>
   new Promise((resolve) =>

@@ -27,6 +27,18 @@ test("the scale scene's hosts rename, close and reorder rooms and desks", async 
   expect(
     atlas().workspaces.find((w) => w.workspace_id === "atlas-orbit")?.label,
   ).toBe("orbit two");
+  // World republishes the name and coverage with the change.
+  expect(
+    (
+      atlas().workspaces.find((w) => w.workspace_id === "atlas-orbit") as {
+        name?: string;
+      }
+    ).name,
+  ).toBe("orbit two");
+  expect(
+    (atlas() as unknown as { coverage: { workspaces: number } }).coverage
+      .workspaces,
+  ).toBeGreaterThan(0);
 
   // Herdr inserts before the room at insert_index, counted before removal.
   await client.call("workspace.move", {

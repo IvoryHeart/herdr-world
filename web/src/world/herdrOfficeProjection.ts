@@ -1,3 +1,4 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import { presentOfficeRoom } from "./officeRoomPresentation";
 import { DEVTOOLS } from "./devtools/flag";
 import { countWorldWork } from "./devtools/renderer";
@@ -29,11 +30,7 @@ export type {
   OfficeRoomRosterEntry,
   OfficeRosterEntry,
 } from "./officeProjectionTypes";
-import type {
-  WorldAgentStatus,
-  WorldObject,
-  WorldSpaceObject,
-} from "./worldObject";
+import type { WorldObject, WorldSpaceObject } from "./worldObject";
 import {
   boundedWithPriority,
   boundedSorted,
@@ -924,10 +921,8 @@ function compareRooms(left: ProjectedRoom, right: ProjectedRoom) {
 const NO_EXPANDED_ROOMS: ReadonlySet<string> = new Set();
 
 function compareBarAgents(left: OfficeAgent, right: OfficeAgent) {
-  const rank = (status: WorldAgentStatus) =>
-    status === "idle" ? 0 : status === "done" ? 1 : 2;
   return (
-    rank(left.semanticStatus) - rank(right.semanticStatus) ||
+    compareStatus(left.semanticStatus, right.semanticStatus) ||
     left.key.localeCompare(right.key)
   );
 }

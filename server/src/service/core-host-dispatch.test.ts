@@ -117,7 +117,6 @@ async function setup() {
         }),
       },
       snapshotAdmission: { acknowledge: () => false },
-      focusedAcquisition: { recordReply() {} },
       markRpcError() {},
       safeSend(_socket: unknown, payload: string) {
         sent.push(JSON.parse(payload));

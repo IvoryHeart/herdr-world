@@ -1,13 +1,18 @@
-import type { ConnectionStatus } from "../connections/types";
+import type { ConnectionId, ConnectionStatus } from "../connections/types";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
 
-export type WorldAgentStatus =
-  | "working"
-  | "idle"
-  | "blocked"
-  | "done"
-  | "unknown";
+import type { WorldAgentStatus } from "../../../shared/agentStatus";
+import type { WorldNeedsYou } from "../../../shared/needsYou";
+import type { Relation } from "../../../shared/relations";
+import type { WorldGroups } from "../../../shared/worldGroups";
+import type { WorldInterest } from "../../../shared/worldInterest";
+import type { WorldPins } from "../../../shared/worldPins";
+import type { WorldAppearance } from "../../../shared/worldAppearance";
+import type { WorldProfiles } from "../../../shared/worldProfiles";
+import type { WorldHostAuthority } from "../../../shared/worldFacts";
+import type { WorldPullRequest } from "../../../shared/worldPullRequests";
+
 export type WorldAgentStatusCounts = Record<WorldAgentStatus, number>;
 
 export type WorldSnapshotPriority = {
@@ -34,6 +39,50 @@ export type WorldSnapshotCoverage = {
   by_workspace: WorldWorkspaceCoverage[];
 };
 
+/**
+ * How a host's views navigate it, as its runtime reports (Herdr TUI only):
+ * shared focus or each browser's own, whether tabs move between rooms, and
+ * which terminal endpoints the host advertises.
+ */
+export type WorldHostNavigation = {
+  mode: "shared" | "browser-local";
+  tab_move_supported: boolean;
+  endpoint_availability?: unknown;
+};
+
+/** Facts a host read adds beside its four lists (`HostReader`). */
+export type WorldHostFacts = {
+  navigation?: WorldHostNavigation;
+  /** `pane.layout` of each split tab and each room's active tab. */
+  layouts?: Record<string, unknown>[];
+};
+
+export type RuntimeLease<Runtime> = {
+  connectionId: ConnectionId;
+  generation: number;
+  runtime: Runtime;
+  isCurrent(): boolean;
+};
+
+/** Workspaces, tabs, panes and agents as listed, then the host's own facts. */
+export type RawHostSnapshot = readonly [
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  WorldHostFacts?,
+];
+
+/**
+ * Reads one host. `previous` is this generation's newest admitted read when
+ * no change event arrived since (only activity), so a reader may reuse facts
+ * such as split geometry that only change with an event.
+ */
+export type HostReader<Runtime> = (
+  lease: RuntimeLease<Runtime>,
+  previous: RawHostSnapshot | null,
+) => Promise<RawHostSnapshot>;
+
 export type WorldSnapshot = {
   workspaces: Record<string, unknown>[];
   tabs: Record<string, unknown>[];
@@ -41,6 +90,10 @@ export type WorldSnapshot = {
   agents: Record<string, unknown>[];
   coverage: WorldSnapshotCoverage;
   watch_admission: WorldWatchAdmission;
+  /** Present when the host read reports it (Herdr TUI). */
+  navigation?: WorldHostNavigation;
+  /** Geometry of each published split tab and each room's active tab. */
+  layouts?: Record<string, unknown>[];
 };
 
 export type WorldWatchAdmission = {
@@ -68,6 +121,8 @@ export type WorldConnectionSnapshot = {
   error?: { message: string };
   snapshot_error?: string;
   snapshot: WorldSnapshot | null;
+  /** What World may do on this host, as published (shared/worldFacts.ts). */
+  authority?: WorldHostAuthority;
 };
 
 /**
@@ -80,13 +135,33 @@ export type WorldAgentEntry = {
   state: "live" | "away" | "unresolved" | "ended";
   harness: string;
   folder: string | null;
-  /** The seat's runtime name while live; World stores no name yet. */
+  /**
+   * The name a rename command stored, else the seat pane's one name while
+   * live (shared/worldNames.ts).
+   */
   name: string | null;
+  /** The runtime's own name, when it still differs from the stored one. */
+  runtime_name?: string | null;
   conversation: {
-    state: "known" | "unknown" | "conflict";
+    /**
+     * `empty`: a verified source names it but the harness saved no turn yet;
+     * `unknown` carries its reason (world-agent-identity 2.3).
+     */
+    state: "known" | "empty" | "unknown" | "conflict";
     /** `<harness>/<conversation ID>`. */
     item: string | null;
+    /** Who named the live agent's conversation: the runtime's report or `process`. */
+    source?: string;
+    /** Why World cannot tell the conversation. */
+    reason?: string;
+    /** `conflict` between sources: what each one names. */
+    sources?: { source: string; item: string }[];
   };
+  /**
+   * "Same agent as …?": the one away agent that ran this live agent's
+   * conversation. Only the user's choice binds it (world-agent-identity 9.1).
+   */
+  offer?: { agent_id: string; name: string | null };
   seat: {
     connection_id: string;
     terminal_id: string;
@@ -106,6 +181,27 @@ export type WorldSnapshotResult = {
   hosts?: WorldHostSnapshot[];
   /** How every view groups the runtimes, derived under this revision. */
   host_grouping?: HostGrouping;
+  /** Who needs you under this revision (shared/needsYou.ts). */
+  needs_you?: WorldNeedsYou;
+  /**
+   * World's own settings (settings.json `ui`) with their commit order, among
+   * them the agent order (shared/worldAgentOrder.ts).
+   */
+  ui_settings?: { ui?: Record<string, unknown>; revision?: number };
+  /** Each pinned tab and room under this revision (shared/worldPins.ts). */
+  pins?: WorldPins;
+  /** Each colour and agent look under this revision (shared/worldAppearance.ts). */
+  appearance?: WorldAppearance;
+  /** Each agent's launch profile and the Town master (shared/worldProfiles.ts). */
+  profiles?: WorldProfiles;
+  /** Which terminals know each other under this revision (shared/relations.ts). */
+  relations?: Relation[];
+  /** Each agent's effective interest under this revision (shared/worldInterest.ts). */
+  /** World's groups and teams (shared/worldGroups.ts). */
+  groups?: WorldGroups;
+  interest?: WorldInterest;
+  /** Each room's pull request under this revision (shared/worldPullRequests.ts). */
+  pull_requests?: WorldPullRequest[];
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {

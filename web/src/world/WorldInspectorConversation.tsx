@@ -3,13 +3,14 @@ import { useInspectorFileIntent } from "./useInspectorFileIntent";
 import { watchConversation } from "../conversationWatch";
 import { harnessLabel } from "./agentProfiles";
 import { WorldLoader } from "./WorldLoader";
-import { useCoreRuntimeConnection, worldRuntimeStore } from "./runtimeStore";
+import { useCoreRuntimeConnection } from "./runtimeHooks";
+import { worldRuntimeStore } from "./runtimeStore";
 import { useCoreSeen } from "./coreSeen";
 import { coreSharedOf } from "./coreShared";
 import { useEffectCallback } from "../useEffectCallback";
 import type { Conversation } from "../components/chat/types";
 import { TerminalAppearanceEditor } from "./TerminalAppearanceEditor";
-import { leafAppearance, useAppearanceDocument } from "./appearance";
+import { terminalAppearance, usePublishedTerminals } from "./appearance";
 import { useAgentWorktree } from "../useAgentWorktree";
 import { requestChatInputFocus } from "../chatFocus";
 import type { ManagedWindowControls } from "./windows/WindowControls";
@@ -38,6 +39,7 @@ import type { ActiveFilePreviewSelection } from "../components/FilePreviewConten
 import { lazyWithReload } from "../lazyWithReload";
 import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
 import { ThemeScope } from "../themeScope";
+import { AgentIdentityChoices } from "./AgentIdentityChoices";
 import { AgentProfileLink } from "./AgentProfileLink";
 import { AgentMemoryLink } from "./memory/AgentMemoryLink";
 import { InspectorPaneSelector } from "./InspectorPaneSelector";
@@ -214,7 +216,7 @@ function InspectorResources({
     baseConnectionClient,
     "world-inspector",
   );
-  const appearance = useAppearanceDocument();
+  const appearance = usePublishedTerminals();
   // An agent window's context fill, under its icon in the bar.
   const contextFill = useAgentContextFill(
     conversation.context.kind === "agent" && conversation.paneId
@@ -252,6 +254,7 @@ function InspectorResources({
         catalogueReady: coreLive,
       }
     : hostTopology;
+  const tabLabel = tabs.find((tab) => tab.tab_id === conversation.tabId)?.label;
   const workspace = workspaces.find(
     (candidate) => candidate.workspace_id === conversation.workspaceId,
   );
@@ -899,10 +902,7 @@ function InspectorResources({
                         (workspace) => workspace.workspace_id,
                       )}
                       tabName={
-                        tabs.find((tab) => tab.tab_id === conversation.tabId)
-                          ?.label ??
-                        conversation.context.tabName ??
-                        "Terminal"
+                        tabLabel ?? conversation.context.tabName ?? "Terminal"
                       }
                       color={terminalColor}
                       disabled={presentationStale}
@@ -917,6 +917,10 @@ function InspectorResources({
                             harness={conversation.context.agent}
                             connectionId={conversation.connectionId}
                             agentId={conversation.paneId}
+                          />
+                          <AgentIdentityChoices
+                            connectionId={conversation.connectionId}
+                            terminalId={conversation.terminalId}
                           />
                         </>
                       ) : null}
@@ -957,22 +961,18 @@ function InspectorResources({
                     : conversation.context),
                   contextFill: presentationStale ? null : contextFill,
                   tabName:
-                    tabs.find((tab) => tab.tab_id === conversation.tabId)
-                      ?.label ??
-                    conversation.context.tabName ??
-                    "Terminal",
+                    tabLabel ?? conversation.context.tabName ?? "Terminal",
                   appearanceAvatar:
                     conversation.paneId &&
                     conversation.terminalId &&
                     conversation.tabId
-                      ? leafAppearance(appearance, {
-                          connectionId: conversation.connectionId,
-                          tabId: conversation.tabId,
-                          nativeId: conversation.paneId,
-                          terminalId: conversation.terminalId,
-                          stale: presentationStale,
-                          actionable: !presentationStale,
-                        })?.avatar
+                      ? presentationStale
+                        ? undefined
+                        : terminalAppearance(
+                            appearance,
+                            conversation.connectionId,
+                            conversation.terminalId,
+                          )?.avatar
                       : undefined,
                 }}
                 agentWorktree={worktree.view}

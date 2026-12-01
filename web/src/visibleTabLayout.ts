@@ -1,18 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  shallowEqual,
-  useOperationalStore,
-  useStoreSelector,
-  type State,
-} from "./store";
-import {
-  drawableTabLayout,
-  provisionalTabLayout,
-  rememberTabLayout,
-  tabLayoutFor,
-} from "./tabLayout";
+import { useMemo, useSyncExternalStore } from "react";
+import { shallowEqual, useStoreSelector, type State } from "./store";
+import { drawableTabLayout, provisionalTabLayout } from "./tabLayout";
 import type { PaneLayout } from "./types";
-import { useConnectionClient } from "./useConnectionClient";
+import { shownPublishedHost, subscribeShownHosts } from "./store/refresh";
 
 type TabIdentity = {
   connectionId: string;
@@ -21,109 +11,6 @@ type TabIdentity = {
   workspaceId: string;
   tabId: string;
 };
-
-function tabIdentityKey(identity: TabIdentity) {
-  return JSON.stringify([
-    identity.connectionId,
-    identity.runtimeGeneration,
-    identity.workspaceId,
-    identity.tabId,
-  ]);
-}
-
-const MAX_CONCURRENT_VISIBLE_LAYOUT_READS = 4;
-let activeVisibleLayoutReads = 0;
-const pendingVisibleLayoutReads: Array<() => void> = [];
-
-function startVisibleLayoutReads() {
-  while (
-    activeVisibleLayoutReads < MAX_CONCURRENT_VISIBLE_LAYOUT_READS &&
-    pendingVisibleLayoutReads.length > 0
-  ) {
-    pendingVisibleLayoutReads.shift()?.();
-  }
-}
-
-/** Bound concurrent tab-layout RPCs even when many Spaces tabs are visible. */
-export function queueVisibleTabLayoutRead<T>(
-  read: () => Promise<T>,
-  stillNeeded: () => boolean,
-): Promise<{ skipped: true } | { skipped: false; value: T }> {
-  return new Promise((resolve, reject) => {
-    pendingVisibleLayoutReads.push(() => {
-      if (!stillNeeded()) {
-        resolve({ skipped: true });
-        return;
-      }
-      activeVisibleLayoutReads++;
-      void Promise.resolve()
-        .then(read)
-        .then((value) => resolve({ skipped: false, value }), reject)
-        .finally(() => {
-          activeVisibleLayoutReads--;
-          startVisibleLayoutReads();
-        });
-    });
-    startVisibleLayoutReads();
-  });
-}
-
-type VisibleTabLayoutRead = ReturnType<typeof queueVisibleTabLayoutRead>;
-type LayoutReader = {
-  read: () => Promise<unknown>;
-  stillNeeded: () => boolean;
-};
-const queuedVisibleLayoutReads = new Map<
-  string,
-  { readers: LayoutReader[]; result: VisibleTabLayoutRead }
->();
-
-/**
- * One queued read per tab: a window's terminal and its title map observe the
- * same tab, so a second caller joins a read still waiting in the queue
- * instead of queueing another. When it starts, the read is the newest caller
- * that still needs it (an earlier caller may have read a pane since closed),
- * and from then on a new caller queues a fresh read rather than receive a
- * reply to an older observation.
- */
-export function shareVisibleTabLayoutRead(
-  key: string,
-  read: () => Promise<unknown>,
-  stillNeeded: () => boolean,
-): VisibleTabLayoutRead {
-  const queued = queuedVisibleLayoutReads.get(key);
-  if (queued) {
-    queued.readers.push({ read, stillNeeded });
-    return queued.result;
-  }
-  // Registered before the read is queued: a free queue checks stillNeeded
-  // at once, and a read skipped then must not stay behind for later callers.
-  const entry = { readers: [{ read, stillNeeded }] as LayoutReader[] } as {
-    readers: LayoutReader[];
-    result: VisibleTabLayoutRead;
-  };
-  const release = () => {
-    if (queuedVisibleLayoutReads.get(key) === entry)
-      queuedVisibleLayoutReads.delete(key);
-  };
-  queuedVisibleLayoutReads.set(key, entry);
-  entry.result = queueVisibleTabLayoutRead(
-    () => {
-      release();
-      const newest = [...entry.readers].reverse();
-      const reader =
-        newest.find((candidate) => candidate.stillNeeded()) ?? newest[0]!;
-      return reader.read();
-    },
-    () => {
-      const needed = entry.readers.some((candidate) => candidate.stillNeeded());
-      if (!needed) release();
-      return needed;
-    },
-  );
-  entry.result.then(release, release);
-  return entry.result;
-}
 
 /** Reject a layout after a lease change, pane move, split or close. */
 export function tabLayoutMatchesSnapshot(
@@ -208,20 +95,45 @@ export function tabLayoutMatchesSnapshot(
   );
 }
 
-/** Read-only observation while a tab has a visible presentation. */
+/** The geometry World publishes for one tab of a host, if any. */
+export function publishedTabLayout(
+  connectionId: string,
+  runtimeGeneration: number | null,
+  tabId: string | undefined,
+): PaneLayout | null {
+  const host = shownPublishedHost(connectionId);
+  if (!tabId || !host || host.generation !== runtimeGeneration) return null;
+  return (
+    host.snapshot?.layouts?.find((layout) => layout.tab_id === tabId) ?? null
+  );
+}
+
+function usePublishedTabLayout(
+  connectionId: string,
+  runtimeGeneration: number | null,
+  tabId: string,
+): PaneLayout | null {
+  const select = () =>
+    publishedTabLayout(connectionId, runtimeGeneration, tabId);
+  return useSyncExternalStore(subscribeShownHosts, select, select);
+}
+
+/**
+ * A visible tab's geometry, as World publishes it: the store's active layout
+ * (World's, projected for this browser's selection) or the published layout
+ * of that tab. Views never read geometry from the runtime; until World has
+ * read a split tab's geometry the tab is loading, and a single pane fills
+ * its tab.
+ */
 export function useVisibleTabLayoutState(
   workspaceId: string,
   tabId: string,
 ): { layout: PaneLayout | null; error: string | null } {
-  const store = useOperationalStore();
-  const client = useConnectionClient();
   const snapshot = useStoreSelector(
     (state) => ({
       activeConnectionId: state.activeConnectionId,
       connectionGeneration: state.connectionGeneration,
       serverRuntimeGeneration: state.serverRuntimeGeneration,
-      status: state.status,
-      lastRefresh: state.lastRefresh,
       workspaces: state.workspaces,
       tabs: state.tabs,
       panes: state.panes,
@@ -229,11 +141,6 @@ export function useVisibleTabLayoutState(
     }),
     shallowEqual,
   );
-  const [observed, setObserved] = useState<{
-    key: string;
-    layout: PaneLayout;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const identity: TabIdentity = {
     connectionId: snapshot.activeConnectionId,
     connectionGeneration: snapshot.connectionGeneration,
@@ -241,22 +148,18 @@ export function useVisibleTabLayoutState(
     workspaceId,
     tabId,
   };
-  const identityKey = tabIdentityKey(identity);
-  const activeLayout = tabLayoutMatchesSnapshot(
+  const published = usePublishedTabLayout(
+    identity.connectionId,
+    identity.runtimeGeneration,
+    tabId,
+  );
+  const candidate = tabLayoutMatchesSnapshot(
     snapshot.layout,
     identity,
     snapshot,
   )
     ? snapshot.layout
-    : null;
-  const candidate =
-    activeLayout ??
-    (observed?.key === identityKey ? observed.layout : null) ??
-    tabLayoutFor(
-      identity.connectionId,
-      identity.runtimeGeneration ?? identity.connectionGeneration,
-      tabId,
-    );
+    : published;
   const provisional = provisionalTabLayout(candidate, snapshot.panes, tabId);
   const observedLayout = tabLayoutMatchesSnapshot(
     provisional,
@@ -269,96 +172,9 @@ export function useVisibleTabLayoutState(
     () => (observedLayout ? drawableTabLayout(observedLayout) : null),
     [observedLayout],
   );
-
-  useEffect(() => {
-    if (
-      snapshot.status !== "connected" ||
-      activeLayout ||
-      !snapshot.workspaces.some(
-        (workspace) => workspace.workspace_id === workspaceId,
-      ) ||
-      !snapshot.tabs.some(
-        (tab) => tab.tab_id === tabId && tab.workspace_id === workspaceId,
-      )
-    )
-      return;
-    const pane =
-      snapshot.panes.find(
-        (item) =>
-          item.workspace_id === workspaceId &&
-          item.tab_id === tabId &&
-          item.focused,
-      ) ??
-      snapshot.panes.find(
-        (item) => item.workspace_id === workspaceId && item.tab_id === tabId,
-      );
-    if (!pane) return;
-    setError(null);
-    const requestIdentity: TabIdentity = {
-      connectionId: snapshot.activeConnectionId,
-      connectionGeneration: snapshot.connectionGeneration,
-      runtimeGeneration: snapshot.serverRuntimeGeneration,
-      workspaceId,
-      tabId,
-    };
-    let cancelled = false;
-    void shareVisibleTabLayoutRead(
-      tabIdentityKey(requestIdentity),
-      () => client.call("pane.layout", { pane_id: pane.pane_id }),
-      () => !cancelled && client.isCurrent(),
-    )
-      .then((read) => {
-        if (read.skipped || cancelled || !client.isCurrent()) return;
-        const result = read.value as { layout?: unknown } | null;
-        const next = (result?.layout ?? null) as PaneLayout | null;
-        if (!tabLayoutMatchesSnapshot(next, requestIdentity, store.get())) {
-          setError("Tab layout is unavailable.");
-          return;
-        }
-        rememberTabLayout(
-          requestIdentity.connectionId,
-          requestIdentity.runtimeGeneration ??
-            requestIdentity.connectionGeneration,
-          next,
-        );
-        setObserved({ key: tabIdentityKey(requestIdentity), layout: next });
-        setError(null);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Tab layout is unavailable.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    client,
-    store,
-    snapshot.activeConnectionId,
-    workspaceId,
-    tabId,
-    snapshot.status,
-    snapshot.lastRefresh,
-    snapshot.connectionGeneration,
-    snapshot.serverRuntimeGeneration,
-    snapshot.workspaces,
-    snapshot.tabs,
-    snapshot.panes,
-    activeLayout,
-  ]);
   return {
     layout,
-    error: layout
-      ? null
-      : observedLayout
-        ? "Tab layout is unavailable."
-        : error,
+    // Published geometry no pane can be drawn in (see drawableTabLayout).
+    error: !layout && observedLayout ? "Tab layout is unavailable." : null,
   };
-}
-
-/** Layout-only convenience for an Inspector with its own loading UI. */
-export function useVisibleTabLayout(
-  workspaceId: string,
-  tabId: string,
-): PaneLayout | null {
-  return useVisibleTabLayoutState(workspaceId, tabId).layout;
 }

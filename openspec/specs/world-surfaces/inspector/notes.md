@@ -26,6 +26,7 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
+- Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
@@ -45,7 +46,6 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
 - `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.*.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
 - `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
-
 - `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
 - `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
 - `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`, `server/src/agent/worktree.test.ts`

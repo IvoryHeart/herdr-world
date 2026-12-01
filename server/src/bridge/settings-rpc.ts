@@ -136,14 +136,22 @@ export function createSettingsRpcHandler(args: {
     method: string,
     params: Record<string, unknown>,
     requestIsCurrent: () => boolean = () => true,
+    /** A World action's outcome (world-one-object 14.1, rpc-dispatch.ts). */
+    outcome?: (failure?: string) => void,
   ) {
     const { fail, reply } = commandReplies({
       id,
       method,
       current: requestIsCurrent,
       error: (message) => args.markRpcError(ws, id, message),
-      send: (message, context) =>
-        args.safeSend(ws, serialize(message), context),
+      send: (message, context) => {
+        outcome?.(
+          message.error
+            ? String((message.error as { message?: unknown }).message)
+            : undefined,
+        );
+        return args.safeSend(ws, serialize(message), context);
+      },
     });
     try {
       if (!requestIsCurrent()) return fail(CONNECTION_CHANGED_DURING_REQUEST);

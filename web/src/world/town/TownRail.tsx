@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { OfficeAgent, OfficeRosterEntry } from "../herdrOfficeProjection";
 import { askDeliveryMessage, askerName, type WorldAsk } from "../worldAsks";
 import type { TownAsker } from "./townAskers";
+import type { TownCall } from "./townSummary";
 import "./townAsks.css";
 import "./answerDeliveries.css";
 
@@ -12,16 +13,6 @@ export function townLocation(
 ) {
   return entry ? `${entry.roomLabel} · ${entry.hostLabel}` : "";
 }
-
-export type TownCall = {
-  agent: OfficeAgent;
-  kind: "blocked" | "done";
-  since: number;
-  hostKey: string;
-  hostLabel: string;
-  roomKey: string;
-  roomLabel: string;
-};
 
 /**
  * The agent Next moves to: the next waiting agent after the current one in

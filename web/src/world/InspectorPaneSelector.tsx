@@ -19,6 +19,7 @@ export function InspectorPaneSelector({
   if (!conversation.tabId || !onSelect) return null;
   return (
     <InspectorPaneMap
+      connectionId={conversation.connectionId}
       workspaceId={conversation.workspaceId}
       tabId={conversation.tabId}
       tabLabel={tabs.find((tab) => tab.tab_id === conversation.tabId)?.label}

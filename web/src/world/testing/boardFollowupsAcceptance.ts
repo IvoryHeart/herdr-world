@@ -1,6 +1,8 @@
 import type { WorldObject } from "../worldObject";
 import { fixtureHost, fixtureWorld } from "../board/boardFixture";
 import { HOLD_MS } from "../board/boardGesture";
+import { publishNeedsYouForFixture } from "../useWorldNeedsYou";
+import { publishedNeedsYou } from "./needsYouFixture";
 
 export type PaneMoveCall = {
   paneId: string;
@@ -58,6 +60,13 @@ export async function boardFollowupsAcceptance({
     if (!choice) throw new Error(`Missing ${label}`);
     choice.click();
   };
+  // World's "needs you" set for this fixture (shared/needsYou.ts): its
+  // blocked agent, as the service would publish it.
+  publishNeedsYouForFixture(
+    publishedNeedsYou({
+      blocked: world.leaves.filter((leaf) => leaf.status === "blocked"),
+    }),
+  );
   mount(9100, world);
   await waitFor(
     () => host.querySelectorAll(".board-tab").length === 2,
@@ -399,4 +408,5 @@ export async function boardFollowupsAcceptance({
     "single-pane touch hold reaches the last-room warning without a confirmed retry",
   );
   await advance(10_000); // Let the transient move notice expire before visual capture.
+  publishNeedsYouForFixture(null);
 }

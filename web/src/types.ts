@@ -1,3 +1,5 @@
+import type { WorldAgentStatus } from "../../shared/agentStatus";
+import type { WorldLeafFacts } from "../../shared/worldFacts";
 // Shapes confirmed against a running Herdr 0.7.0 server (protocol 14).
 
 export interface WorktreeInfo {
@@ -23,6 +25,8 @@ export interface GitStatusSummary {
   unstaged: number;
   untracked: number;
   conflicted: number;
+  /** Files with any change, each counted once; World counts them. */
+  changed: number;
   dirty: boolean;
   error?: string;
 }
@@ -66,6 +70,8 @@ export interface Workspace {
    * evidence (herdr-core's unnamed app spaces). Never written back.
    */
   label_derived_from?: "folder" | "tab" | "agent";
+  /** Its one name, published by World (shared/worldFacts.ts). */
+  name?: string;
   /**
    * Why the room can't be renamed or closed from World now (herdr-core's
    * shared app layout and folder rooms); absent when it can.
@@ -79,6 +85,8 @@ export interface Tab {
   workspace_id: string;
   number: number;
   label: string;
+  /** Its one name (a Town desk's), published by World (shared/worldNames.ts). */
+  name?: string;
   focused: boolean;
   pane_count: number;
   agent_status: string;
@@ -97,6 +105,13 @@ export interface Pane {
   workspace_id: string;
   tab_id: string;
   focused: boolean;
+  /** World's agent seated here (world-agent-identity), as World publishes it. */
+  agent_id?: string;
+  /**
+   * "Same agent as …?": the earlier agent World offers this one as; only
+   * the user's choice binds it (world-agent-identity 9.1).
+   */
+  agent_offer?: { agent_id: string; name: string | null };
   cwd?: string;
   foreground_cwd?: string;
   agent?: string;
@@ -106,6 +121,13 @@ export interface Pane {
   display_agent?: string;
   /** The name Herdr gives this agent ("reviewer"), joined from agent.list. */
   agent_name?: string;
+  /** Its one name, published by World (shared/worldNames.ts). */
+  name?: string;
+  /**
+   * Its kind, title, task summary and labels, published by World
+   * (shared/worldFacts.ts); views read them and never derive one.
+   */
+  facts?: WorldLeafFacts;
   /** Optional model metadata; absent when the runtime does not report it. */
   model?: string;
   model_name?: string;
@@ -114,6 +136,8 @@ export interface Pane {
   /** Runtime-provided labels for known semantic agent states. */
   state_labels?: Record<string, string>;
   agent_status: string;
+  /** Its status, published by World (shared/agentStatus.ts). */
+  status?: WorldAgentStatus;
   /**
    * The terminal's own name from its runtime (a herdr-core terminal's name),
    * labelling a plain terminal in every view. Herdr TUI panes give none.

@@ -48,11 +48,11 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { projectWorldTree } from "./treeProjection";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import {
-  buildWorldObject,
+  readWorldObject,
   prepareWorldObject,
   yieldWorldTask,
 } from "./worldObject";
@@ -586,7 +586,7 @@ async function run() {
   if (!prepared) throw new Error("dense world preparation retired");
   await prepareWorldOffice(prepared);
   await prepareWorldBoard(prepared);
-  const world = buildWorldObject(observed.connections);
+  const world = readWorldObject(observed.connections);
   measurements.worldBuildMs = performance.now() - buildStart;
   const treeStart = performance.now();
   const tree = projectWorldTree(world);
@@ -666,9 +666,11 @@ async function run() {
     ...connection,
     snapshot: connection.snapshot && {
       ...connection.snapshot,
+      // The runtime's word and the status World publishes from it (7.1).
       panes: connection.snapshot.panes.map((pane) => ({
         ...pane,
         agent_status: "working" as const,
+        status: "working" as const,
       })),
     },
   }));

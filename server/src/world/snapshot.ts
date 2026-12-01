@@ -1,5 +1,8 @@
 import { groupHostSnapshots } from "./host-snapshots";
 import type {
+  HostReader,
+  RawHostSnapshot,
+  RuntimeLease,
   WorldSnapshotPriority,
   WorldSnapshot,
   WorldConnectionSnapshot,
@@ -18,13 +21,18 @@ export type {
   WorldHostSnapshot,
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
+import { hostAuthority, withFacts } from "../../../shared/worldFacts";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
 import {
+  fallbackConnection,
   boundedRecords,
   boundedReservedRelevantRecords,
+  publishedHostFacts,
+  matchWatchedPanes,
   isAgentPane,
+  namedRecords,
   paneParentRelevance,
   paneStatusPriority,
   rankedRelevantRecords,
@@ -45,7 +53,8 @@ import type { WorldHost } from "../../../shared/hosts";
 import * as timing from "../service/clock";
 import { settleSnapshotObservations } from "./snapshot-deadline";
 const MAX_WORKSPACES = 512;
-const MAX_TABS = 2_048;
+/** Tabs one host publishes; its read publishes geometry for as many. */
+export const MAX_TABS = 2_048;
 const MAX_PANES = 4_096;
 const MAX_AGENTS = 4_096;
 const MAX_CONCURRENT_CONNECTIONS = 4;
@@ -56,13 +65,6 @@ const MAX_PRESENTED_TABS_PER_SPACE = 8;
 const MAX_PRESENTED_LEAVES_PER_SPACE = 16;
 
 type RuntimeWithOperations = { operations: RuntimeReader };
-
-type RuntimeLease<Runtime> = {
-  connectionId: ConnectionId;
-  generation: number;
-  runtime: Runtime;
-  isCurrent(): boolean;
-};
 
 type Registry<Runtime> = {
   list(): WorldRuntimeStatus[];
@@ -80,8 +82,9 @@ type CachedSnapshot = {
   dirty: boolean;
   /** Every room the admitted read returned, before any view bound. */
   rooms: readonly Record<string, unknown>[];
-  /** The admitted read this entry holds, and its raw result. */
+  /** The admitted read this entry holds, its host epoch and raw result. */
   readNumber: number;
+  epoch: number;
   raw: RawHostSnapshot;
 };
 
@@ -95,9 +98,13 @@ export type AdmittedRead = {
   /** The host epoch the read began in (its invalidation version). */
   epoch: number;
   rooms: readonly Record<string, unknown>[];
+  /** The read's tab rows, as the runtime listed them. */
+  tabs: readonly Record<string, unknown>[];
+  /** The read's pane rows (a herdr-core tab's pin is on its terminals). */
+  panes: readonly Record<string, unknown>[];
+  snapshot?: WorldSnapshot;
 };
 
-type RawHostSnapshot = readonly [unknown, unknown, unknown, unknown];
 type HostOutcome = { raw: RawHostSnapshot } | { error: string };
 type HostWork<Runtime> = {
   status: WorldRuntimeStatus;
@@ -139,6 +146,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   private readonly lastApplied = new Map<string, number>();
   private admittedReadHook?: (read: AdmittedRead) => boolean;
   private publication?: WorldPublication;
+  private lastPriorities: readonly WorldSnapshotPriority[] = [];
+  private readHost: HostReader<Runtime> = (lease) =>
+    readRuntimeSnapshot(lease.runtime.operations);
   /** The admitted read each built connection shows (none: no snapshot). */
   private readonly sourceReads = new WeakMap<
     WorldConnectionSnapshot,
@@ -166,6 +176,11 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     this.observation = new WorldObservation(incarnation);
   }
 
+  /** How each host is read (default: its four lists, nothing more). */
+  readWith(reader: HostReader<Runtime>) {
+    this.readHost = reader;
+  }
+
   /** World's own values beside topology (settings, commands, grouping). */
   publishWith(publication: WorldPublication) {
     this.publication = publication;
@@ -182,6 +197,22 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     return this.revision;
   }
 
+  /** Re-read expired hosts with the newest request's view priorities. */
+  async reread(): Promise<void> {
+    await this.snapshot({ priorities: this.lastPriorities });
+  }
+
+  /** The newest revision; it advances only when a published value changed. */
+  currentRevision(): number {
+    return this.revision;
+  }
+
+  /** Re-read this host next time; only a changed fact advances the revision. */
+  expire(connectionId: string): void {
+    const cached = this.cache.get(connectionId);
+    if (cached) cached.freshUntil = 0;
+  }
+
   /** The host's epoch: reads that began before it are never applied. */
   epoch(connectionId: string): number {
     return this.invalidationVersions.get(connectionId) ?? 0;
@@ -194,6 +225,17 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   ): readonly Record<string, unknown>[] | null {
     const cached = this.cache.get(connectionId);
     return cached && cached.generation === generation ? cached.rooms : null;
+  }
+
+  /**
+   * The newest admitted read of this generation, every tab and pane named
+   * (shared/worldNames.ts) and rooms as listed; null if World has none.
+   */
+  topology(connectionId: string, generation: number) {
+    const cached = this.cache.get(connectionId);
+    if (!cached || cached.generation !== generation) return null;
+    const [tabs, panes] = namedRecords(cached.raw);
+    return { rooms: cached.rooms, tabs, panes };
   }
 
   /** Activity refreshes the cache without rejecting a read; late results only notify. */
@@ -229,6 +271,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const priorities = requestedPriorities.filter((priority) =>
       managedIds.has(priority.connection_id),
     );
+    this.lastPriorities = priorities;
     const priorityIds = new Set([
       ...priorityConnectionIds.filter((id) => managedIds.has(id)),
       ...(selectedConnectionId ? [selectedConnectionId] : []),
@@ -340,7 +383,11 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       ...(attributed ? { agents: attributed.agents } : {}),
       revision,
       observed_at: this.now(),
-      connections,
+      // What World may do on each host (shared/worldFacts.ts).
+      connections: connections.map((connection) => ({
+        ...connection,
+        authority: hostAuthority(connection),
+      })),
       ...(this.registry.hosts
         ? { hosts: groupHostSnapshots(this.registry.hosts(), connections) }
         : {}),
@@ -567,8 +614,13 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     work.readNumber = ++this.readNumber;
     let outcome: HostOutcome;
     try {
-      const raw: RawHostSnapshot = await readRuntimeSnapshot(
-        work.lease.runtime.operations,
+      const before = this.cache.get(work.status.id);
+      const raw = await this.readHost(
+        work.lease,
+        before?.generation === work.lease.generation &&
+          before.epoch === work.invalidationVersion
+          ? before.raw
+          : null,
       );
       // An expired catalogue can complete every downstream read immediately.
       // Break that microtask chain before host projection/digest work so native
@@ -611,6 +663,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             work.activityVersion,
           rooms,
           readNumber: work.readNumber,
+          epoch: work.invalidationVersion,
           raw,
         });
         observation.complete(
@@ -618,6 +671,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
           work.lease,
           raw[2],
           observedAt,
+          raw[1],
         );
         this.onFreshObservation?.(
           work.status.id,
@@ -635,6 +689,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             generation: work.lease.generation,
             epoch: work.invalidationVersion,
             rooms,
+            tabs: records(raw[1], "tabs"),
+            panes: records(raw[2], "panes"),
+            snapshot,
           }) === true;
         if (changed || settled) this.revision += 1;
         if (work.late && changed) {
@@ -747,29 +804,10 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     );
   }
 
-  private fallback(
-    status: WorldRuntimeStatus,
-    snapshotError?: string,
-  ): WorldConnectionSnapshot {
+  private fallback(status: WorldRuntimeStatus, snapshotError?: string) {
     const cached = this.cache.get(status.id);
-    return this.sourced(
-      {
-        connection_id: status.id,
-        label: status.label,
-        source: status.source,
-        ...runtimeOf(status),
-        is_default: status.is_default,
-        state: status.state,
-        generation: status.generation,
-        snapshot_generation: cached?.generation ?? null,
-        stale: Boolean(cached),
-        actionable: false,
-        ...(status.error ? { error: status.error } : {}),
-        ...(snapshotError ? { snapshot_error: snapshotError } : {}),
-        snapshot: cached?.snapshot ?? null,
-      },
-      cached?.readNumber,
-    );
+    const row = fallbackConnection(status, cached, snapshotError);
+    return this.sourced(row, cached?.readNumber);
   }
 
   private projectSnapshot(
@@ -788,66 +826,22 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     const cached = projections?.get(key);
     if (cached) return cached;
     if (!projections) this.projections.set(raw, (projections = new Map()));
-    const [workspaceResult, tabResult, paneResult, agentResult] = raw;
     const connectionPriorities = priorities.filter(
       ({ connection_id }) => connection_id === status.id,
     );
-    const allWorkspaces = records(workspaceResult, "workspaces");
-    const allTabs = records(tabResult, "tabs");
-    const allPanes = records(paneResult, "panes");
-    const allAgents = records(agentResult, "agents");
+    const [allTabs, allPanes, allAgents, allWorkspaces] = namedRecords(raw);
     const watched = watchlist.records.filter(
       (watch) =>
         watch.connection_id === status.id &&
         watch.connection_generation === status.generation,
     );
-    const workspacesById = new Map<string, Record<string, unknown>[]>();
-    const tabsById = new Map<string, Record<string, unknown>[]>();
-    for (const workspace of allWorkspaces) {
-      const id = nativeId(workspace.workspace_id);
-      if (id)
-        workspacesById.set(id, [...(workspacesById.get(id) ?? []), workspace]);
-    }
-    for (const tab of allTabs) {
-      const id = nativeId(tab.tab_id);
-      if (id) tabsById.set(id, [...(tabsById.get(id) ?? []), tab]);
-    }
-    const matchedWatchedPanes = new Set<Record<string, unknown>>();
-    const watchedWorkspaceIds = new Set<string>();
-    const watchedTabIds = new Set<string>();
-    let missing = 0;
-    let unresolved = 0;
-    for (const watch of watched) {
-      const candidates = allPanes.filter(
-        (pane) => pane.terminal_id === watch.terminal_id,
-      );
-      if (candidates.length === 0) {
-        missing += 1;
-        continue;
-      }
-      const pane = candidates.length === 1 ? candidates[0] : null;
-      const workspaceId = pane && nativeId(pane.workspace_id);
-      const tabId = pane && nativeId(pane.tab_id);
-      const workspace = workspaceId
-        ? workspacesById.get(workspaceId)
-        : undefined;
-      const tab = tabId ? tabsById.get(tabId) : undefined;
-      if (
-        !pane ||
-        !nativeId(pane.pane_id) ||
-        !workspaceId ||
-        !tabId ||
-        workspace?.length !== 1 ||
-        tab?.length !== 1 ||
-        tab[0].workspace_id !== workspaceId
-      ) {
-        unresolved += 1;
-        continue;
-      }
-      matchedWatchedPanes.add(pane);
-      watchedWorkspaceIds.add(workspaceId);
-      watchedTabIds.add(tabId);
-    }
+    const {
+      matchedWatchedPanes,
+      watchedWorkspaceIds,
+      watchedTabIds,
+      missing,
+      unresolved,
+    } = matchWatchedPanes(watched, allWorkspaces, allTabs, allPanes);
     const matched = matchedWatchedPanes.size;
     const explicitPanes = allPanes.filter((pane) =>
       connectionPriorities.some(
@@ -970,9 +964,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       panes.includes(pane),
     ).length;
     const snapshot: WorldSnapshot = {
-      workspaces,
+      ...withFacts({ workspaces, panes, agents: allAgents }),
       tabs,
-      panes,
       agents: boundedRecords(
         allAgents,
         MAX_AGENTS,
@@ -995,6 +988,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         admitted,
         admission_failed: matched - admitted,
       },
+      ...publishedHostFacts(raw[4], tabs),
     };
     // Concurrent browsers may request distinct projections of the same acquired host.
     // Bound retained projection variants even if many sockets share one read.

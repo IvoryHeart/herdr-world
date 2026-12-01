@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { FocusState } from "../../../../shared/focus";
 import { dismissFocusRecap, resetFocusForTests } from "../focus";
 import { sharedPresence } from "../presence";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
+import { publishNeedsYouForFixture } from "../useWorldNeedsYou";
 import type { WorldLeafObject } from "../worldObject";
 import {
   TownFocusMark,
@@ -22,6 +24,7 @@ beforeAll(() => {
     Object.assign(globalThis, { [name]: browser[name] });
 });
 afterEach(() => {
+  publishNeedsYouForFixture(null);
   resetFocusForTests();
   globalThis.localStorage?.clear();
   sharedPresence().reload();
@@ -78,6 +81,8 @@ const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
 
 test("a session that ended shows While you focused with what arrived in it", () => {
   resetFocusForTests(ended);
+  // World published the blocked agent as needing you; the recap only reads it.
+  publishNeedsYouForFixture(publishedNeedsYou({ blocked: [leaves[0]!] }));
   const sign = render(
     createElement(TownFocusRecap, { world, variant: "board" }),
   );

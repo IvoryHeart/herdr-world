@@ -1,4 +1,4 @@
-import { agentAttentionPriority } from "./agentOrder";
+import { mostUrgentStatus } from "../../shared/agentStatus";
 import {
   type AgentStateKind,
   agentStateKind,
@@ -34,18 +34,18 @@ export function workspaceTabChips(
   const chips = new Map<string, WorkspaceTabChip[]>();
   for (const tab of tabs) {
     const tabPanes = panesByTab.get(tab.tab_id) ?? [];
-    let status: AgentStateKind = "unknown";
-    for (const pane of tabPanes) {
-      if (!paneHasAgentHistory(pane)) continue;
-      const candidate = agentStateKind(pane.agent_status);
-      if (agentAttentionPriority(candidate) < agentAttentionPriority(status)) {
-        status = candidate;
-      }
-    }
+    // The most urgent of its agents, by World's one order and mapping.
+    const statuses = tabPanes
+      .filter(paneHasAgentHistory)
+      .map((pane) => agentStateKind(pane.agent_status));
+    const status: AgentStateKind = statuses.length
+      ? mostUrgentStatus(statuses)
+      : "unknown";
     const chip: WorkspaceTabChip = {
       tabId: tab.tab_id,
       number: tab.number,
-      label: tab.label,
+      // World's published desk name; a runtime row not yet World's keeps its label.
+      label: tab.name ?? tab.label,
       focused: tab.focused,
       status,
       paneId: (tabPanes.find((pane) => pane.focused) ?? tabPanes[0])?.pane_id,

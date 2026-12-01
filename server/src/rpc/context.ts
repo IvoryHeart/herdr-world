@@ -17,7 +17,6 @@ import type { BoardOp, BoardStorePort } from "../world/board-store";
 import type { createMoveQueue } from "../world/desk-move";
 import type { createWorldDeskService } from "../world/desk-service";
 import type { WorldSnapshotService } from "../world/snapshot";
-import type { FocusedAcquisition } from "../world/focused-acquisition";
 import type { AgentActivityCache } from "../world/agent-activity-cache";
 import type { DeskWatches } from "../world/desk-watches";
 import type { WorldWatchlistRegistry } from "../world/watchlist";
@@ -66,7 +65,6 @@ export type RpcServices = {
   coreControl?: import("./core").CoreRpcServices;
   /** Confirmed herdr-core installs from World's UI (connections.core_install). */
   coreInstall?: import("../herdr-core/install").CoreInstall;
-  focusedAcquisition: FocusedAcquisition<Socket>;
   agentActivity: AgentActivityCache;
   deskWatches: DeskWatches<Socket>;
   conversationWatchers: WeakMap<Socket, Set<{ unwatch(owner: object): void }>>;
@@ -115,6 +113,8 @@ export type RpcServices = {
   worldSnapshots: ObservedSnapshots | null;
   /** Publish World's own values (settings, commands) under a new revision. */
   publishWorld?(): void;
+  /** World's agent records; absent without World storage. */
+  agents?(): import("../storage/agent-store").AgentsPort | undefined;
   /** World commands (world.command); absent in narrow test services. */
   worldCommands?: import("../world/commands").WorldCommands;
   /** World's own settings changed by command (world.command, setting). */

@@ -50,3 +50,21 @@ export function createProfileServices(
     observeTerminalSettings,
   };
 }
+
+/**
+ * The profile services, republishing World after each profile or Town
+ * master change, so its published `profiles` follow (world-one-object 12.1).
+ */
+export const republishingProfileServices =
+  (republish: () => void): typeof createProfileServices =>
+  (publisher, ...rest) =>
+    createProfileServices(
+      (type, context) => {
+        const send = publisher(type, context);
+        return (revision) => {
+          send(revision);
+          republish();
+        };
+      },
+      ...rest,
+    );

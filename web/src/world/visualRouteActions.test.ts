@@ -1,5 +1,5 @@
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { describe, expect, test } from "bun:test";
-import { buildWorldObject } from "./worldObject";
 import {
   resolveVisualRouteActionTarget,
   visualRouteActionsForNode,
@@ -7,7 +7,7 @@ import {
 } from "./visualRouteActions";
 
 function world(connectionId = "alpha.example", generation = 4) {
-  return buildWorldObject(
+  return readWorldObject(
     [
       {
         connectionId,
@@ -65,7 +65,7 @@ describe("visual-route Actions", () => {
   test("an admitted sibling host's captured action survives another host's command focus", () => {
     const alpha = world("alpha.example", 4).hosts[0]!.connection;
     const beta = world("beta.example", 6).hosts[0]!.connection;
-    const aggregate = buildWorldObject([alpha, beta], "alpha.example");
+    const aggregate = readWorldObject([alpha, beta], "alpha.example");
     const node = aggregate.leaves.find(
       (leaf) => leaf.connectionId === "beta.example" && leaf.kind === "agent",
     )!;
@@ -82,12 +82,12 @@ describe("visual-route Actions", () => {
   test("a captured target is not rebound to colliding native IDs when its own runtime retires", () => {
     const alpha = world("alpha.example", 4).hosts[0]!.connection;
     const beta = world("beta.example", 6).hosts[0]!.connection;
-    const before = buildWorldObject([alpha, beta], "alpha.example");
+    const before = readWorldObject([alpha, beta], "alpha.example");
     const node = before.leaves.find(
       (leaf) => leaf.connectionId === "beta.example",
     )!;
     const target = visualRouteActionTarget(node)!;
-    const replaced = buildWorldObject(
+    const replaced = readWorldObject(
       [alpha, world("beta.example", 7).hosts[0]!.connection],
       "alpha.example",
     );
@@ -187,7 +187,7 @@ describe("visual-route Actions", () => {
       }).node?.id,
     ).toBe(agent.id);
 
-    const withoutAgent = buildWorldObject(
+    const withoutAgent = readWorldObject(
       [
         {
           ...world().hosts[0]!.connection,

@@ -15,8 +15,9 @@
  * With weather off, or the real weather unavailable or out of date, the sky
  * is exactly the time of day's: Town looks as it did without weather.
  *
- * Everything here but the small stores is pure.
+ * Everything here but the small stores and their hook is pure.
  */
+import { useEffect } from "react";
 
 import { worldLocalStorage } from "../../browserStorage";
 import {
@@ -108,11 +109,20 @@ const readingKey = (snapshot: WeatherSnapshot) =>
     snapshot.location?.label,
   ].join("|");
 
+/** @internal Exported for its tests; Town calls useTownRealWeather. */
 export function setTownRealWeather(next: WeatherSnapshot) {
   // The same reading again (each poll sends one) changes nothing.
   if (readingKey(next) === readingKey(real)) return;
   real = next;
   notify();
+}
+
+/** Town's sky reads the real weather World's sources give (worldSources.ts). */
+export function useTownRealWeather(weather: WeatherSnapshot | undefined) {
+  useEffect(
+    () => setTownRealWeather(weather ?? unavailableWeather("disabled")),
+    [weather],
+  );
 }
 
 /** Called when the mode or the real reading changes. */

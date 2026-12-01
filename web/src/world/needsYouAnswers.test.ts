@@ -67,6 +67,8 @@ async function registerDomTest() {
   const { deskIdentity } = await import("./useDeskState");
   const { reviewStop, useReviewedWork } = await import("./useReviewedWork");
   const { NeedsYouHost, NeedsYouList } = await import("./NeedsYouTab");
+  const { publishedNeedsYou } = await import("./testing/needsYouFixture");
+  const { publishNeedsYouForFixture } = await import("./useWorldNeedsYou");
   const { closeNeedsYou, openNeedsYou } = await import("./needsYou");
   const { useShownReport } = await import("./shownReport");
   const { initializeLayoutPreferences } = await import("../layoutPreferences");
@@ -164,6 +166,12 @@ async function registerDomTest() {
     onStatus: () => () => {},
   });
 
+  // World's published set for these leaves (shared/needsYou.ts): here no
+  // questions, and every blocked agent on its live host.
+  const published = (shown: { leaves: readonly Leaf[] }) =>
+    publishedNeedsYou({
+      blocked: shown.leaves.filter((entry) => entry.status === "blocked"),
+    });
   const done = leaf("done", "done");
   const world = {
     leaves: [leaf("raw", "blocked"), leaf("picky", "blocked"), done],
@@ -233,6 +241,7 @@ async function registerDomTest() {
     root.render(
       createElement(NeedsYouList, {
         world,
+        needsYou: published(world),
         request: { sequence: 0 },
         now: 2_000,
         onChat: (id) => opened.push(id),
@@ -361,6 +370,7 @@ async function registerDomTest() {
       pages.render(
         createElement(NeedsYouList, {
           world: dense,
+          needsYou: published(dense),
           request: { sequence: 0 },
           now: 2_000,
           onChat: () => {},
@@ -402,6 +412,7 @@ async function registerDomTest() {
         pages.render(
           createElement(NeedsYouList, {
             world: dense,
+            needsYou: published(dense),
             request: { itemKey: "leaf:r45", sequence },
             now: 2_000,
             onChat: () => {},
@@ -468,6 +479,7 @@ async function registerDomTest() {
       list.render(
         createElement(NeedsYouList, {
           world: { leaves: [quiet], nodeById: new Map() },
+          needsYou: published({ leaves: [quiet] }),
           request: { sequence: 0 },
           now: 2_000,
           onChat: () => {},
@@ -546,6 +558,7 @@ async function registerDomTest() {
         list.render(
           createElement(NeedsYouList, {
             world: { leaves: shown, nodeById: new Map() },
+            needsYou: published({ leaves: shown }),
             request: { sequence: 0 },
             now: 2_000,
             onChat: () => {},
@@ -696,6 +709,8 @@ async function registerDomTest() {
     });
     initializeLayoutPreferences();
     closeNeedsYou();
+    // The host reads World's set from the replica, as the app does.
+    publishNeedsYouForFixture(published(world));
     const app = document.createElement("div");
     document.body.append(app);
     const shell = createRoot(app);
@@ -766,6 +781,7 @@ async function registerDomTest() {
     expect(document.activeElement).toBe(counter);
     await act(async () => shell.unmount());
     app.remove();
+    publishNeedsYouForFixture(null);
   });
 
   test("Town's reviewed view ignores stop observations and follows review marks", async () => {

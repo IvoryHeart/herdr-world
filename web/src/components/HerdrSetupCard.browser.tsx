@@ -8,7 +8,7 @@ import { parseCoreConnections } from "../coreConnections";
 import { TownHerdrSetupOffer } from "../features/setup/TownSetupOffer";
 import { TownMasterFigure } from "../features/town-master/TownMasterFigure";
 import { TownMasterGreetingHost } from "../world/TownMasterGreetingHost";
-import { buildWorldObject, type WorldObject } from "../world/worldObject";
+import { readWorldObject, type WorldObject } from "../world/worldObject";
 import { worldObjectForHosts } from "../world/worldFilters";
 import type { WorldRuntimeConnection } from "../world/runtimeStore";
 import "../styles/tokens.css";
@@ -365,7 +365,7 @@ async function townPlacement() {
       actionable: false,
       snapshot: null,
     });
-    return buildWorldObject([
+    return readWorldObject([
       { ...connection("local"), ...local },
       { ...connection("remote"), state: remoteReady ? "ready" : "error" },
     ]);

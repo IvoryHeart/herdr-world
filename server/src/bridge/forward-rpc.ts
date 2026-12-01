@@ -94,15 +94,19 @@ export function createForwardRpcHandler(args: {
     method: string,
     params: Record<string, unknown>,
     requestIsCurrent: () => boolean,
+    /** A World action's outcome (world-one-object 14.1, rpc-dispatch.ts). */
+    outcome?: (failure?: string) => void,
   ) {
     const fail = (detail: string) => {
+      outcome?.(detail);
       args.markRpcError(ws, id, detail);
       args.safeSend(ws, serialize({ id, error: { message: detail } }), method);
     };
-    const reply = (result: Record<string, unknown>) =>
-      requestIsCurrent()
-        ? args.safeSend(ws, serialize({ id, result }), method)
-        : fail(CONNECTION_CHANGED_DURING_REQUEST);
+    const reply = (result: Record<string, unknown>) => {
+      if (!requestIsCurrent()) return fail(CONNECTION_CHANGED_DURING_REQUEST);
+      outcome?.();
+      return args.safeSend(ws, serialize({ id, result }), method);
+    };
 
     try {
       if (!requestIsCurrent()) return fail(CONNECTION_CHANGED_DURING_REQUEST);

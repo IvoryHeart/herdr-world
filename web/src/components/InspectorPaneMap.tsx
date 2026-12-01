@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, PanelsTopLeft } from "lucide-react";
 import type { Pane, PaneLayout, Workspace } from "../types";
 import { useVisibleTabLayoutState } from "../visibleTabLayout";
-import { agentName, inspectorAgentContext } from "./agentDisplayName";
+import { inspectorAgentContext } from "./agentDisplayName";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import "./InspectorPaneMap.css";
 
@@ -23,6 +24,8 @@ export function InspectorPaneMap({
   tabPanes,
   ...props
 }: {
+  /** The tab's connection, whose published pane names the map shows. */
+  connectionId: string;
   workspaceId: string;
   tabId: string;
   tabLabel?: string;
@@ -47,6 +50,7 @@ function TuiPaneMap(props: Parameters<typeof InspectorPaneMap>[0]) {
 }
 
 function PaneMapButton({
+  connectionId,
   tabLabel,
   tabPanes,
   workspace,
@@ -55,15 +59,19 @@ function PaneMapButton({
   layout,
 }: Parameters<typeof InspectorPaneMap>[0] & { layout: PaneLayout | null }) {
   const [open, setOpen] = useState(false);
-  const mapped = layout ? mapPanes(layout, tabPanes, workspace) : [];
+  const worldPanes = useWorldPanes(connectionId);
+  const mapped = layout
+    ? mapPanes(layout, tabPanes, workspace, worldPanes)
+    : [];
   const hasGeometry = mapped.length === tabPanes.length;
   const cells = hasGeometry
     ? mapped
     : tabPanes.map((pane) => {
-        const agent = inspectorAgentContext(pane, workspace);
+        const name = worldPaneName(worldPanes, pane);
+        const agent = inspectorAgentContext(pane, workspace, name);
         return {
           paneId: pane.pane_id,
-          name: agent ? agentName(agent) : (pane.label ?? "Terminal"),
+          name: agent?.label ?? name ?? "Terminal",
           stateLabel: agent?.stateLabel ?? "terminal",
           tone: agent?.statusTone ?? "unknown",
           style: {},
@@ -155,6 +163,7 @@ function mapPanes(
   layout: PaneLayout,
   tabPanes: readonly Pane[],
   workspace: Workspace | undefined,
+  worldPanes: readonly Pane[] | undefined,
 ): MapPane[] {
   const { area } = layout;
   const width = Math.max(1, area.width);
@@ -162,16 +171,13 @@ function mapPanes(
   return layout.panes.flatMap((layoutPane) => {
     const pane = tabPanes.find((item) => item.pane_id === layoutPane.pane_id);
     if (!pane) return [];
-    const agent = inspectorAgentContext(pane, workspace);
-    const cwd = pane.foreground_cwd ?? pane.cwd;
+    const name = worldPaneName(worldPanes, pane);
+    const agent = inspectorAgentContext(pane, workspace, name);
     const { rect } = layoutPane;
     return [
       {
         paneId: pane.pane_id,
-        name: agent
-          ? agentName(agent)
-          : (pane.label ??
-            (cwd?.split(/[\\/]/).filter(Boolean).pop() || "Terminal")),
+        name: agent?.label ?? name ?? "Terminal",
         stateLabel: agent?.stateLabel ?? "terminal",
         tone: agent?.statusTone ?? "unknown",
         style: {

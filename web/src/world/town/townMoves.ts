@@ -1,14 +1,18 @@
 /**
- * Town desk and agent moves. The World service runs the move (see
- * server/src/world/desk-move.ts); the browser only asks, on the exact
- * connection and runtime generation that owns the desk.
+ * Town desk and agent moves. A Herdr desk or agent moves through World
+ * (world-one-object 9.1): a `placement` World command on the exact
+ * connection and runtime generation that owns it, which the service runs
+ * (server/src/service/world-moves.ts) and every view follows in World's
+ * publication. herdr-core moves stay its runtime's own (`world.core.move`).
  */
 
 import { bridge } from "../../api";
-import { deskReorderIndex } from "../../../../shared/tabOrder";
-export { deskReorderIndex };
 import {
-  herdrWorkspaceOrderMoves,
+  placeThroughWorld,
+  type PlacedEntity,
+  type PlacementOutcome,
+} from "../worldCommands";
+import {
   requestTabReorder,
   requestWorkspaceOrder,
   type HerdrOrderOutcome,
@@ -81,7 +85,7 @@ const sameOwner = (
 const moveTimeoutMs = 90_000;
 
 /** Core derives unpinned app desk order from terminal addresses, not tab.move. */
-function coreOrderRefusal(): TownMoveOutcome {
+function coreOrderRefusal(): HerdrOrderOutcome {
   return {
     status: "refused",
     reason: "unsupported",
@@ -107,19 +111,84 @@ async function requestCoreMove(
   );
 }
 
-function parseOutcome(result: unknown): TownMoveOutcome {
+const reported = (result: unknown): TownMoveOutcome | undefined => {
   const value = result as Partial<TownMoveOutcome> & Record<string, unknown>;
-  if (
-    value?.status === "moved" ||
+  return value?.status === "moved" ||
     value?.status === "refused" ||
     value?.status === "failed"
-  )
-    return value as TownMoveOutcome;
-  return {
-    status: "failed",
-    message: "The host did not report the move's result.",
-    rolled_back: false,
-  };
+    ? (value as TownMoveOutcome)
+    : undefined;
+};
+
+function parseOutcome(result: unknown): TownMoveOutcome {
+  return (
+    reported(result) ?? {
+      status: "failed",
+      message: "The host did not report the move's result.",
+      rolled_back: false,
+    }
+  );
+}
+
+/**
+ * A World move's end as the drag and the notice read it: the runtime's own
+ * report when World saw the desk or agent where it went, else why not.
+ */
+function placementMoveOutcome(outcome: PlacementOutcome): TownMoveOutcome {
+  const { command } = outcome;
+  if (!command)
+    return outcome.replied
+      ? {
+          status: "failed",
+          message: outcome.detail,
+          rolled_back: false,
+          topology_known: false,
+        }
+      : { status: "refused", reason: "world", message: outcome.detail };
+  const report = reported(command.result);
+  const detail = command.detail ?? "World could not tell where it went.";
+  switch (command.state) {
+    case "observed":
+    case "stored":
+      if (command.observed === command.value && report?.status === "moved")
+        return report;
+      return report?.status === "failed"
+        ? report
+        : {
+            status: "failed",
+            message: detail,
+            rolled_back: false,
+            topology_known: false,
+          };
+    case "refused":
+      return report?.status === "refused"
+        ? report
+        : { status: "refused", reason: "world", message: detail };
+    case "failed":
+      return report?.status === "failed"
+        ? report
+        : { status: "failed", message: detail, rolled_back: false };
+    default:
+      // Uncertain (or, never, still in progress): its panes may be anywhere.
+      return {
+        status: "failed",
+        message: detail,
+        rolled_back: false,
+        topology_known: false,
+      };
+  }
+}
+
+/** Move a Herdr desk (tab) to a room, or an agent pane to a desk, through World. */
+export async function requestPlacement(
+  entity: PlacedEntity,
+  value: string,
+  options: { allow_close_room?: boolean; inherited_color?: boolean },
+  /** The room or desk the view shows it in. */
+  shown: string | undefined,
+  place: typeof placeThroughWorld = placeThroughWorld,
+): Promise<TownMoveOutcome> {
+  return placementMoveOutcome(await place(entity, value, options, shown));
 }
 
 export async function requestDeskMove(
@@ -128,6 +197,8 @@ export async function requestDeskMove(
   allowCloseRoom: boolean,
   /** The desk shows its parent's colour, which follows it on its own. */
   inheritedColor = false,
+  /** The room the view shows the desk in. */
+  from?: OfficeRoom | null,
 ): Promise<TownMoveOutcome> {
   if (!sameOwner(desk.tabRef, room.workspaceRef))
     return {
@@ -141,34 +212,32 @@ export async function requestDeskMove(
       tab_id: desk.tabRef.nativeId,
       workspace_id: room.workspaceRef.nativeId,
     });
-  const client = bridge.connection(
-    desk.tabRef.connectionId,
-    desk.tabRef.generation,
-  );
-  return parseOutcome(
-    await client.call(
-      "town.move_desk",
-      {
-        tab_id: desk.tabRef.nativeId,
-        workspace_id: room.workspaceRef.nativeId,
-        allow_close_room: allowCloseRoom,
-        ...(inheritedColor ? { inherited_color: true } : {}),
-      },
-      moveTimeoutMs,
-    ),
+  return requestPlacement(
+    {
+      kind: "tab",
+      connection_id: desk.tabRef.connectionId,
+      generation: desk.tabRef.generation,
+      tab_id: desk.tabRef.nativeId,
+    },
+    room.workspaceRef.nativeId,
+    {
+      allow_close_room: allowCloseRoom,
+      ...(inheritedColor ? { inherited_color: true } : {}),
+    },
+    from?.workspaceRef.nativeId,
   );
 }
 
 /**
  * Reorder a desk within its room: it takes `onto`'s slot, as a tab dragged
- * onto another in Spaces, or goes last when `onto` is null. Herdr's order
- * moves (herdrOrder.ts); Town shows no order of its own: desks move when
- * Herdr's new order arrives.
+ * onto another in Spaces, or goes last when `onto` is null, through a
+ * World order command (herdrOrder.ts); Town shows no order of its own: desks
+ * move when World publishes the new order.
  */
 export async function requestDeskReorder(
   desk: OfficeDesk,
   onto: OfficeDesk | null,
-): Promise<TownMoveOutcome> {
+): Promise<HerdrOrderOutcome> {
   if (
     onto &&
     (!sameOwner(desk.tabRef, onto.tabRef) || desk.roomKey !== onto.roomKey)
@@ -188,13 +257,10 @@ export async function requestDeskReorder(
 
 export type TownRoomMoveOutcome = HerdrOrderOutcome;
 
-/** Herdr's workspace order for a building's rooms (herdrOrder.ts). */
-export const townRoomOrderMoves = herdrWorkspaceOrderMoves;
-
 /**
  * Put a building's rooms (Herdr workspaces, in reading order) in that order
- * in Herdr, so Spaces lists them as Town shows them, on the rooms' exact
- * connection and runtime generation.
+ * in Herdr through World, so Spaces lists them as Town shows them, on the
+ * rooms' exact connection and runtime generation.
  */
 export async function requestRoomOrder(
   rooms: readonly OfficeRoom[],
@@ -272,6 +338,8 @@ export async function requestAgentMove(
   device: OfficePaneDevice,
   desk: OfficeDesk,
   allowCloseRoom: boolean,
+  /** The desk the view shows the agent at. */
+  from?: OfficeDesk | null,
 ): Promise<TownMoveOutcome> {
   if (!sameOwner(device.paneRef, desk.tabRef))
     return {
@@ -285,19 +353,15 @@ export async function requestAgentMove(
       pane_id: device.paneRef.nativeId,
       tab_id: desk.tabRef.nativeId,
     });
-  const client = bridge.connection(
-    device.paneRef.connectionId,
-    device.paneRef.generation,
-  );
-  return parseOutcome(
-    await client.call(
-      "town.move_pane",
-      {
-        pane_id: device.paneRef.nativeId,
-        tab_id: desk.tabRef.nativeId,
-        allow_close_room: allowCloseRoom,
-      },
-      moveTimeoutMs,
-    ),
+  return requestPlacement(
+    {
+      kind: "pane",
+      connection_id: device.paneRef.connectionId,
+      generation: device.paneRef.generation,
+      pane_id: device.paneRef.nativeId,
+    },
+    desk.tabRef.nativeId,
+    { allow_close_room: allowCloseRoom },
+    from?.tabRef.nativeId,
   );
 }

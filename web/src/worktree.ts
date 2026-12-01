@@ -76,12 +76,12 @@ export type WorkspaceHierarchy = {
 // bridge's explicit association and only use repo_key when it is unambiguous.
 export function buildWorkspaceHierarchy(
   workspaces: Workspace[],
-  pinnedWorkspaceKeys: ReadonlySet<string> = EMPTY_WORKSPACE_PINS,
+  pinnedRoomIds: ReadonlySet<string> = EMPTY_WORKSPACE_PINS,
 ): WorkspaceHierarchy {
   const childrenByParent = new Map<string, Workspace[]>();
   const topLevel: Workspace[] = [];
   const pinned = (workspace: Workspace) =>
-    isWorkspacePinned(pinnedWorkspaceKeys, workspace);
+    isWorkspacePinned(pinnedRoomIds, workspace);
   for (const workspace of workspaces) {
     if (!workspace.worktree?.is_linked_worktree || pinned(workspace)) {
       topLevel.push(workspace);

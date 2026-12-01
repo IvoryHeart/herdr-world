@@ -13,6 +13,7 @@
 
 - `web/src/world/board/`
 - `web/src/world/board/boardAttention.ts`
+- Names: `web/src/world/board/boardRoom.ts` (tab titles), `web/src/world/board/useBoardHerdrActions.tsx`, `web/src/world/board/BoardHub.tsx`, `web/src/world/board/useBoardPaneMoves.tsx`, `web/src/world/board/workLensModel.ts` show World's published `name` (`shared/worldNames.ts`)
 - `web/src/world/BoardView.tsx`
 - `web/src/world/BoardView.browser.tsx`, `web/src/world/testing/BoardView.ts`, `web/src/world/testing/boardJourneys.ts`, `web/src/world/testing/boardJourneys.test.ts` (individual native scenarios in ten bounded file registrations; exact scenario ownership and completion at every original full viewport/motion setting)
 - `web/src/world/board/BoardSketch.tsx`
@@ -54,7 +55,8 @@
     names the machine once, with a row per runtime (colour, counts, its own
     **+** or recovery banner); dragging the zone label moves both runtimes.
     Each runtime keeps its own cards, saved positions and operations
-    (`groupBoardZones` / `zoneHostKeys` in `boardModel.ts`), so switching the
+    (`groupBoardZones` / `zoneHostKeys` in `boardModel.ts`, over World's
+    published buildings through `buildingGroupOf`), so switching the
     setting moves no card; a runtime that joins later is placed under its
     machine's cards (`boardPlacement.ts`).
   - **Town's facts on Board.** Board reads the same read models as Town, so

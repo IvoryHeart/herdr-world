@@ -1,6 +1,7 @@
 import { applyAppearance } from "../../../shared/appearance";
 import { STARTER_PROFILES } from "../../../shared/agentProfile";
 import { worldWithAppearance } from "./appearance";
+import { publishedAppearance } from "./testing/publishedAppearance";
 import { worldObjectWithWatches } from "./worldObject";
 import {
   prepareWorldOffice,
@@ -8,12 +9,12 @@ import {
 } from "./herdrOfficeProjection";
 import { withTownFinished } from "./town/townFinished";
 import { createTownLookResolver } from "./town/townAppearance";
-import type { ProfilesDocument } from "./agentProfiles";
+import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";
 import { expect, test } from "bun:test";
 import { observationFixture } from "./testing/observationFixture";
 import { countedWorldWork } from "./testing/countedWorldWork";
-import { buildWorldObject } from "./worldObject";
+import { readWorldObject } from "./worldObject";
 import {
   createOfficeProjector,
   TOWN_PRESENTATION_BOUNDS,
@@ -35,14 +36,14 @@ test("Town: one status change prepares one of twenty rooms, reusing every other 
     release = f.store.retainView("town");
   try {
     await f.store.refresh();
-    const before = buildWorldObject(f.store.get().connections);
+    const before = readWorldObject(f.store.get().connections);
     const project = createOfficeProjector(TOWN_PRESENTATION_BOUNDS);
     const office = project(before, f.clock.now(), null);
     changeFirstRoom(f);
-    let after!: ReturnType<typeof buildWorldObject>, next!: typeof office;
+    let after!: ReturnType<typeof readWorldObject>, next!: typeof office;
     const work = await countedWorldWork(async () => {
       await f.store.refresh();
-      after = buildWorldObject(f.store.get().connections);
+      after = readWorldObject(f.store.get().connections);
       next = project(after, f.clock.now(), null);
     });
     expect(
@@ -69,14 +70,14 @@ test("Board: only its mounted consumer prepares topology and unchanged rooms kee
   try {
     let first!: ReturnType<typeof projectBoard>;
     const mount = await countedWorldWork(() => {
-      first = projectBoard(buildWorldObject(f.store.get().connections));
+      first = projectBoard(readWorldObject(f.store.get().connections));
     });
     expect(mount["board.host-project"]).toBe(2);
     changeFirstRoom(f);
     let next!: typeof first;
     const work = await countedWorldWork(async () => {
       await f.store.refresh();
-      next = projectBoard(buildWorldObject(f.store.get().connections));
+      next = projectBoard(readWorldObject(f.store.get().connections));
     });
     expect(
       next.workspaces.filter((room, i) => room !== first.workspaces[i]),
@@ -91,7 +92,7 @@ test("Board: only its mounted consumer prepares topology and unchanged rooms kee
 test("appearance and watch edits prepare only their room and reuse unrelated document projections", async () => {
   const f = observationFixture();
   await f.store.refresh();
-  const world = buildWorldObject(f.store.get().connections);
+  const world = readWorldObject(f.store.get().connections);
   const document: AppearanceDocument = { appearance: {}, layout: {} };
   const leaf = world.leaves[0]!;
   const project = createOfficeProjector(TOWN_PRESENTATION_BOUNDS);
@@ -108,7 +109,10 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
   );
   let decorated!: typeof world, office!: typeof before;
   const work = await countedWorldWork(async () => {
-    decorated = worldWithAppearance(world, document);
+    decorated = worldWithAppearance(
+      world,
+      publishedAppearance(document, f.store.get().connections),
+    );
     await prepareWorldOffice(
       decorated,
       () => true,
@@ -135,7 +139,12 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
     },
     { avatar: "designer" },
   );
-  expect(worldWithAppearance(world, unrelated)).toBe(decorated);
+  expect(
+    worldWithAppearance(
+      world,
+      publishedAppearance(unrelated, f.store.get().connections),
+    ),
+  ).toBe(decorated);
   const watches = [
     {
       connectionId: leaf.connectionId,
@@ -155,30 +164,42 @@ test("appearance and watch edits prepare only their room and reuse unrelated doc
   ).toBe(watched);
 });
 
-test("a profile edit keeps every unrelated actor look prepared, even with a new document revision", async () => {
+test("a profile edit keeps every unrelated actor look prepared, even with a new publication", async () => {
   const f = observationFixture();
   await f.store.refresh();
   const office = projectWorldOffice(
-    buildWorldObject(f.store.get().connections),
+    readWorldObject(f.store.get().connections),
     1,
   );
   const profiles = [
     structuredClone(STARTER_PROFILES[0]!),
     structuredClone(STARTER_PROFILES[1]!),
   ];
-  const document = {
-    revision: 1,
-    profiles,
-    assignments: office.roster.map(({ agent }, i) => ({
-      connection_id: agent.currentTerminalRef.connectionId,
-      terminal_id: agent.currentTerminalRef.nativeId,
-      profile_id: profiles[i % 5 === 0 ? 0 : 1]!.id,
-    })),
-  } as ProfilesDocument;
-  const resolve = createTownLookResolver(() => document);
+  // World's published looks: every publication carries new entry objects.
+  const publish = () =>
+    Object.fromEntries(
+      office.roster.map(({ agent }, i) => {
+        const profile = profiles[i % 5 === 0 ? 0 : 1]!;
+        return [
+          terminalKey({
+            connection_id: agent.currentTerminalRef.connectionId,
+            terminal_id: agent.currentTerminalRef.nativeId,
+          }),
+          {
+            colour: null,
+            look: structuredClone(profile.look),
+            profile_id: profile.id,
+            avatar: null,
+            status_text: null,
+          },
+        ];
+      }),
+    );
+  let looks = publish();
+  const resolve = createTownLookResolver(() => looks);
   const before = office.roster.map(({ agent }) => resolve(agent, agent.key));
   profiles[0]!.look.shirt = "#123456";
-  document.revision++;
+  looks = publish();
   await f.clock.advance(16);
   const after = office.roster.map(({ agent }) => resolve(agent, agent.key));
   expect(after.filter((look, i) => look !== before[i])).toHaveLength(4);
@@ -232,7 +253,7 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
           }
         }
         await f.store.refresh();
-        const world = buildWorldObject(f.store.get().connections);
+        const world = readWorldObject(f.store.get().connections);
         const leaf = world.hosts[hostIndex]!.spaces[room]!.children[0]!;
         if (step % 4 === 1)
           applyAppearance(
@@ -259,7 +280,10 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
         if (step % 4 === 3) checked = new Set([leaf.id]);
         const decorate = (source: typeof world) =>
           worldObjectWithWatches(
-            worldWithAppearance(source, appearance),
+            worldWithAppearance(
+              source,
+              publishedAppearance(appearance, f.store.get().connections),
+            ),
             watches,
           );
         const shown = decorate(world);
@@ -281,7 +305,7 @@ test("seeded observation, appearance, watch and seen sequences equal complete pr
           );
         const incremental = present(shown);
         const complete = decorate(
-          buildWorldObject(structuredClone(f.store.get().connections)),
+          readWorldObject(structuredClone(f.store.get().connections)),
         );
         expect(present(complete)).toEqual(incremental);
         expect(projectBoard(complete)).toEqual(projectBoard(shown));
@@ -322,7 +346,7 @@ for (const view of ["town", "board"] as const) {
       const watches = [
         { connectionId: "alpha", generation: 1, terminalId: "term-0" },
       ];
-      const projectWorld = (world: ReturnType<typeof buildWorldObject>) => {
+      const projectWorld = (world: ReturnType<typeof readWorldObject>) => {
         const shown = worldObjectForHosts(world, ["alpha"]);
         return scope !== "hosts"
           ? worldObjectForWatches(
@@ -337,7 +361,7 @@ for (const view of ["town", "board"] as const) {
         await f.store.refresh();
         const town = createOfficeProjector(TOWN_PRESENTATION_BOUNDS);
         const shown = () =>
-          projectWorld(buildWorldObject(f.store.get().connections));
+          projectWorld(readWorldObject(f.store.get().connections));
         const project = () =>
           view === "town"
             ? town(shown(), f.clock.now(), null)
@@ -374,7 +398,7 @@ for (const view of ["town", "board"] as const) {
         // Expanding scope must expose current content, including the hidden change.
         releaseProjection();
         f.store.setVisibleConnectionIds(["alpha", "beta"]);
-        const all = buildWorldObject(f.store.get().connections);
+        const all = readWorldObject(f.store.get().connections);
         expect(
           projectBoard(all)
             .tabs.flatMap((tab) => tab.panes)
@@ -397,7 +421,7 @@ test("watched host reuse follows consumed rooms and current runtime metadata", a
   const shown = () =>
     worldObjectForWatches(
       worldObjectWithWatches(
-        worldObjectForHosts(buildWorldObject(f.store.get().connections), [
+        worldObjectForHosts(readWorldObject(f.store.get().connections), [
           "alpha",
         ]),
         watches,

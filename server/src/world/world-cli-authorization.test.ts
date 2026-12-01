@@ -10,17 +10,30 @@ import type { WorldSnapshotResult } from "./snapshot";
 import { createAnswerRecorder } from "./answer-record";
 import { StorageWriteRejected } from "../storage/world-protocol";
 import { tabCardKey } from "../../../shared/terminalColor";
+import { WorldCommands } from "./commands";
+import { createCommandHistory } from "../service/world-command-history";
+import { createWorldOrder } from "../service/world-order";
 
+// A desk move is World's order command (world-one-object 9.2): the CLI
+// refuses while it reads World's topology; once World accepted the command,
+// its own check read, native send and history run to their outcome.
 const scenarios = [
+  {
+    at: "snapshot",
+    command: "town desk move",
+    params: { target: "tab:w1:t1", herdr: true },
+  },
   {
     at: "tab-list",
     command: "town desk move",
     params: { target: "tab:w1:t1", herdr: true },
+    outcome: "record",
   },
   {
     at: "native-send",
     command: "town desk move",
     params: { target: "tab:w1:t1", herdr: true },
+    outcome: "record",
   },
   {
     at: "snapshot",
@@ -78,7 +91,7 @@ const scenarios = [
     outcome: "superseded",
   },
   {
-    at: "tab-list",
+    at: "snapshot",
     command: "town desk move",
     params: { target: "tab:w1:t2", herdr: true },
   },
@@ -169,6 +182,7 @@ test.each(scenarios)(
       ],
     } as unknown as WorldSnapshotResult;
     const service = createWorldCliService({
+      appearance: worldOrder(queuedLedger, lease, board, tabs),
       ledger: () => queuedLedger,
       now: () => 1000,
       board: () => board,
@@ -230,7 +244,9 @@ test.each(scenarios)(
         const changes = ledger.get().changes;
         expect(changes).toHaveLength(command === "undo" ? 2 : 1);
         expect(changes.at(-1)?.id).toBe(body.result.id);
-        expect(changes.at(-1)?.command).toBe(command);
+        expect(changes.at(-1)?.command).toBe(
+          command === "town desk move" ? "room order" : command,
+        );
         if (command === "board card pin") {
           expect(board.get().layout.pinned[key]).toEqual({ x: 1, y: 2 });
           expect(changes[0]!.undo).toEqual([
@@ -348,3 +364,50 @@ test.each(["recipient", "id", "ledger"])(
     }
   },
 );
+
+/**
+ * World's order command over the test's ledger and lease (as
+ * service/world-commands.ts composes it): its check read and move run on
+ * the lease, its history on the ledger.
+ */
+function worldOrder(
+  ledger: LedgerStore,
+  lease: unknown,
+  board: BoardStore,
+  tabs: Record<string, unknown>[],
+) {
+  const topology = (id: string, generation: number) =>
+    id === "example" && generation === 1
+      ? { rooms: [{ workspace_id: "w1" }], tabs, panes: [] }
+      : null;
+  const order = createWorldOrder({
+    connectionManager: {
+      has: (id: string) => id === "example",
+      readyRuntimeLease: () => lease,
+    } as never,
+    snapshots: { topology } as never,
+    board: () => board,
+    publishBoard: () => {},
+  });
+  let id = 0;
+  const history = createCommandHistory({
+    ledger: () => ledger,
+    log: () => {},
+    own: () => undefined,
+    newId: () => `cli-${++id}`,
+  });
+  const commands = new WorldCommands({
+    now: () => 1000,
+    runtime: (connection) => (connection === "example" ? "herdr" : null),
+    rooms: (connection, generation) =>
+      topology(connection, generation)?.rooms ?? null,
+    ordered: (entity) => order.ordered(entity),
+    send: (command) => order.send(command),
+    acknowledged: () => 0,
+    publish: () => {},
+    record: history.record,
+    after: () => () => {},
+  });
+  history.bind(commands);
+  return history.change;
+}

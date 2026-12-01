@@ -2,10 +2,12 @@ import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtim
 import { describe, expect, test } from "bun:test";
 import type { BridgeControlMsg } from "../api";
 import { WorldSnapshotService } from "../../../server/src/world/snapshot";
-import { parseWorldSnapshotResult, WorldRuntimeStore } from "./runtimeStore";
+import { WorldRuntimeStore } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { countedWorldWork } from "./testing/countedWorldWork";
 import { workViolations } from "./testing/workCeilings";
-import { buildWorldObject, type WorldObject } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
+import { readWorldObject, type WorldObject } from "./worldObject";
 
 function admittedRevision(runtime: WorldRuntimeStore, revision: number) {
   if (runtime.get().revision === revision) return Promise.resolve();
@@ -90,10 +92,13 @@ function result(label: string, generation = 1) {
 describe("World aggregate runtime store", () => {
   test("refresh prepares the focused host's World, even one focused while preparing", async () => {
     const response = result("Synthetic presented selection");
-    response.connections = ["host-a", "host-b"].map((id) => ({
-      ...response.connections[0]!,
-      connection_id: id,
-    }));
+    // Each host as World publishes it, with its authority.
+    response.connections = ["host-a", "host-b"].map((id) =>
+      publishedConnection({
+        ...response.connections[0]!,
+        connection_id: id,
+      } as never),
+    );
     let focused = "host-a";
     let refocused = false;
     const runtime = new WorldRuntimeStore(
@@ -115,7 +120,7 @@ describe("World aggregate runtime store", () => {
     expect(refocused).toBe(true);
     let world: WorldObject | undefined;
     const render = await countedWorldWork(() => {
-      world = buildWorldObject(runtime.get().connections, focused);
+      world = readWorldObject(runtime.get().connections, focused);
     });
     expect(workViolations({ render }, { render: {} }, "World")).toEqual([]);
     expect(

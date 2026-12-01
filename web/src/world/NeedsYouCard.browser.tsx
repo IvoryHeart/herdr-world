@@ -11,6 +11,7 @@ import {
 } from "./officePreferences";
 import type { WorldAsk, WorldAsksStore } from "./worldAsks";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -32,6 +33,7 @@ const leaf = (id: string, status: WorldLeafObject["status"]) =>
     generation: 1,
     label: `${id}-claude`,
     agentName: id,
+    name: id,
     hostLabel: "Example host",
     spaceLabel: "example",
     tabLabel: `${id} tab`,
@@ -92,6 +94,15 @@ const world = {
     [prompted.id, prompted],
   ]),
 } as unknown as Pick<WorldObject, "leaves" | "nodeById">;
+// What World published: q-long placed on atlas, q-short unplaced, then the
+// two blocked agents.
+const needsYou = publishedNeedsYou({
+  asks: [
+    ["q-long", 0, asker],
+    ["q-short", 0],
+  ],
+  blocked: [blocked, prompted],
+});
 const asks = [
   ask("q-long", LONG, "atlas", ["Merge", "Wait"]),
   ask("q-short", "Use the staging host?", null, ["Yes", "No"]),
@@ -158,8 +169,11 @@ flushSync(() =>
       <header className="topbar-start fixture-bar" style={{ marginTop: 12 }}>
         <div className="world-topbar-control-plane">
           <span>Town</span>
-          <NeedsYouCounter world={world} compact />
-          <NeedsYouCounter world={{ leaves: [] }} compact />
+          <NeedsYouCounter
+            needsYou={publishedNeedsYou({ blocked: [blocked, prompted] })}
+            compact
+          />
+          <NeedsYouCounter needsYou={publishedNeedsYou({})} compact />
         </div>
       </header>
       <aside
@@ -168,6 +182,7 @@ flushSync(() =>
       >
         <NeedsYouList
           world={world}
+          needsYou={needsYou}
           request={{ sequence: 0 }}
           now={60_000}
           onChat={(id) => chats.push(id)}
@@ -317,8 +332,17 @@ async function tabBadge() {
   const host = document.createElement("div");
   document.body.append(host);
   const badgeRoot = createRoot(host);
+  // World publishes the blocked ones among these agents.
   const show = (leaves: WorldLeafObject[]) =>
-    flushSync(() => badgeRoot.render(<NeedsYouTabBadge world={{ leaves }} />));
+    flushSync(() =>
+      badgeRoot.render(
+        <NeedsYouTabBadge
+          needsYou={publishedNeedsYou({
+            blocked: leaves.filter((each) => each.status === "blocked"),
+          })}
+        />,
+      ),
+    );
   const badged = () =>
     document.head.querySelector<HTMLLinkElement>("link[data-attention-badge]");
   const setSwitch = (tabBadge: boolean) => {

@@ -1,6 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { bridge } from "../../api";
+import { clock as webClock } from "../../clock";
 import { townEconomyPreviewClient } from "./townEconomyPreview";
+import {
+  ServiceUsageRead,
+  sharedUsageRead,
+  type UsageRead,
+} from "../usage/usageStore";
 import type {
   UsageEntity,
   UsageRollup,
@@ -9,7 +15,8 @@ import type {
 import type { OfficeQualifiedTarget } from "../officeProjectionTypes";
 
 /**
- * Town's boards and place cards share the service's harness usage (`world.usage.get`, docs/usage.md):
+ * Town's boards and place cards share the service's harness usage (`world.usage.get`, docs/usage.md),
+ * read through the browser's one usage store (`../usage/usageStore.ts`):
  * today's tokens and estimated cost attributed to each Herdr workspace (a
  * room) and tab (a table), exactly as qualified by connection and generation.
  */
@@ -52,9 +59,6 @@ export type TownPlaceEconomy =
       /** Some of the place's usage could not be read in full. */
       partial: boolean;
     };
-
-/** The service refreshes usage at most every 30 seconds per runtime. */
-const REFRESH_MS = 30_000;
 
 /** `world.usage.get`'s windows: since UTC midnight, or the last 7 UTC days. */
 export type TownUsageWindow = "today" | "7d";
@@ -135,29 +139,60 @@ type UsageClient = {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
 };
 
+const isUsageSnapshot = (value: unknown): value is WorldUsageSnapshot =>
+  (value as WorldUsageSnapshot | null)?.version === 1 &&
+  Array.isArray((value as WorldUsageSnapshot).rollups);
+
+/** The service's read of one window as places read it (a stable object). */
+const placeReads = new WeakMap<object, TownUsageState>();
+function placeRead(read: UsageRead<WorldUsageSnapshot>): TownUsageState {
+  if (read.status !== "ready") return read;
+  let state = placeReads.get(read);
+  if (!state) {
+    state = {
+      status: "ready",
+      snapshot: read.data,
+      receivedAt: read.receivedAt,
+    };
+    placeReads.set(read, state);
+  }
+  return state;
+}
+
+/**
+ * Town's view of one window of the service's usage. It keeps no read of its
+ * own: the 7-day read is one `ServiceUsageRead` of the shared usage store, and
+ * "today" is a stable projection of it.
+ */
 export class TownUsageStore {
-  private state: TownUsageState = { status: "idle" };
-  private requestedAt = -Infinity;
-  private pending = false;
-  private readonly listeners = new Set<() => void>();
+  private readonly read?: ServiceUsageRead<WorldUsageSnapshot>;
 
   constructor(
-    private readonly client: UsageClient,
-    readonly clock: () => number = Date.now,
+    client: UsageClient | ServiceUsageRead<WorldUsageSnapshot>,
+    readonly clock: () => number = () => webClock.now(),
     readonly window: TownUsageWindow = "today",
     private readonly source?: TownUsageStore,
-  ) {}
+  ) {
+    if (!source)
+      this.read =
+        client instanceof ServiceUsageRead
+          ? client
+          : new ServiceUsageRead(
+              client,
+              "world.usage.get",
+              { window },
+              isUsageSnapshot,
+              clock,
+            );
+  }
 
-  subscribe = (listener: () => void): (() => void) => {
-    if (this.source) return this.source.subscribe(listener);
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  subscribe = (listener: () => void): (() => void) =>
+    this.source
+      ? this.source.subscribe(listener)
+      : this.read!.subscribe(listener);
 
   get = (): TownUsageState => {
-    if (!this.source) return this.state;
+    if (!this.source) return placeRead(this.read!.get());
     const state = this.source.get();
     if (state.status !== "ready") return state;
     let projected = todayReads.get(state);
@@ -190,44 +225,40 @@ export class TownUsageStore {
    */
   request(): void {
     if (this.source) return this.source.request();
-    const now = this.clock();
-    if (this.pending || now - this.requestedAt < REFRESH_MS) return;
-    this.requestedAt = now;
-    this.pending = true;
-    if (this.state.status !== "ready") this.set({ status: "loading" });
-    void this.client.call("world.usage.get", { window: this.window }).then(
-      (result) => {
-        this.pending = false;
-        const snapshot = result as WorldUsageSnapshot | null;
-        if (snapshot?.version === 1 && Array.isArray(snapshot.rollups))
-          this.set({ status: "ready", snapshot, receivedAt: this.clock() });
-        else if (this.state.status !== "ready") this.set({ status: "failed" });
-      },
-      () => {
-        this.pending = false;
-        if (this.state.status !== "ready") this.set({ status: "failed" });
-      },
-    );
-  }
-
-  private set(state: TownUsageState) {
-    this.state = state;
-    for (const listener of this.listeners) listener();
+    this.read!.request();
   }
 }
 
 const todayReads = new WeakMap<TownUsageState, TownUsageState>();
 const shared = new Map<TownUsageWindow, TownUsageStore>();
 /** One seven-day read, with a stable today projection shared by every board. */
-export function townUsageStore(window: TownUsageWindow = "today") {
+export function townUsageStore(
+  window: TownUsageWindow = "today",
+): TownUsageStore {
   let store = shared.get(window);
   if (!store) {
-    store = new TownUsageStore(
-      window === "7d" ? townEconomyPreviewClient(bridge) : bridge,
-      Date.now,
-      window,
-      window === "today" ? townUsageStore("7d") : undefined,
-    );
+    store =
+      window === "7d"
+        ? new TownUsageStore(
+            sharedUsageRead("world.usage.get:7d", () => {
+              const read: ServiceUsageRead<WorldUsageSnapshot> =
+                new ServiceUsageRead(
+                  townEconomyPreviewClient(bridge),
+                  "world.usage.get",
+                  { window: "7d" },
+                  isUsageSnapshot,
+                );
+              return read;
+            }),
+            () => webClock.now(),
+            "7d",
+          )
+        : new TownUsageStore(
+            bridge,
+            () => webClock.now(),
+            "today",
+            townUsageStore("7d"),
+          );
     shared.set(window, store);
   }
   return store;

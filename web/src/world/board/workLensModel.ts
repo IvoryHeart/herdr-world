@@ -106,7 +106,7 @@ export function workLensColumns(
       if (pinned(leaf)) pinnedIds.add(leaf.id);
       list.push({
         id: leaf.id,
-        label: leaf.agentName ?? leaf.agentLabel ?? leaf.tabLabel ?? leaf.label,
+        label: leaf.name,
         idle: leaf.status === "idle" || leaf.status === "done",
       });
     }

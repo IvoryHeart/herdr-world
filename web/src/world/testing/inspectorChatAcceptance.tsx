@@ -151,6 +151,7 @@ export async function runInspectorChatAcceptance(
       <ResourceConnectionClientContext.Provider value={client}>
         <header>
           <InspectorPaneMap
+            connectionId="fixture"
             workspaceId="w"
             tabId="t"
             tabPanes={
@@ -161,6 +162,7 @@ export async function runInspectorChatAcceptance(
                     agent: undefined,
                     agent_name: undefined,
                     label: index ? "Terminal Beta" : "Terminal Alpha",
+                    name: index ? "Terminal Beta" : "Terminal Alpha",
                   }))
                 : panes
             }

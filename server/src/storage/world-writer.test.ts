@@ -9,7 +9,7 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { openWorldWriter, writeGroup } from "./world-writer";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
 import type {
@@ -426,10 +426,11 @@ test("a retry deadline elapsed during a delayed commit remains immediately claim
 test("migrations preserve a private consistent snapshot and refuse future/foreign databases", () => {
   const paths = fixture();
   const db = new Database(paths.database);
+  let backupPath: string | undefined;
   try {
     db.exec("PRAGMA journal_mode=WAL");
     migrateWorldDatabase(db, paths.database);
-    const backupPath = migrateWorldDatabase(db, paths.database, [
+    backupPath = migrateWorldDatabase(db, paths.database, [
       ...worldMigrations,
       "CREATE TABLE extension(value TEXT)",
     ]);
@@ -450,8 +451,12 @@ test("migrations preserve a private consistent snapshot and refuse future/foreig
   } finally {
     db.close();
   }
+  // The older release refuses and names the snapshot that restores it.
   expect(() => openWorldWriter(paths.database, paths.legacy, 1000)).toThrow(
     "newer than this service supports",
+  );
+  expect(() => openWorldWriter(paths.database, paths.legacy, 1000)).toThrow(
+    `restore ${basename(backupPath!)} before downgrading`,
   );
   const foreign = fixture();
   const other = new Database(foreign.database);

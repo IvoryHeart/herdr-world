@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./world/worldCreate";
+import { createLikeWorld } from "./store/testing/worldService";
 import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { checkAnnotationUX } from "./annotations.browser";
 import { worldLocalStorage } from "./browserStorage";
@@ -379,6 +381,8 @@ async function run() {
   // Only this disposable loopback page's storage and transport are used.
   store.init = () => {};
   bridge.connection = () => client;
+  // Creation goes through World; its stand-in makes it on this client.
+  createThroughWorldWith(createLikeWorld);
   worldLocalStorage.setItem("diffViewMode", "split");
   worldLocalStorage.setItem("desktopDiffWrap", "false");
   worldLocalStorage.setItem("mobileDiffWrap", "true");

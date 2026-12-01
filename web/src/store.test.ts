@@ -1,4 +1,5 @@
-import { describe, expect, jest, test } from "bun:test";
+import { actingHost } from "./testing/actingHost";
+import { describe, expect, jest, spyOn, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient, UncertainRequestError } from "./api";
 import {
   __storeTesting,
@@ -18,7 +19,6 @@ import {
   mergeConnectionCatalog,
   nextRecentPaneIds,
   noticeAutoDismissDelay,
-  numberedCreatedTabRename,
   reconcileConnectionCatalogSessions,
   stabilizeRefreshPatch,
   type ServerSessionState,
@@ -38,7 +38,14 @@ import { parseHerdrTaskNotification } from "./herdrTaskNotification";
 import type { Pane } from "./types";
 import { removeTemporaryWorkspaceSafely } from "./worktreeLifecycle";
 import { registerTerminalConnectionDisposer } from "./terminalConnection";
-import { __resetTabPinsForTests, setTabPinned } from "./tabPins";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeState,
+} from "./world/runtimeStore";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
+
+// World reads each host on its fake runtime client, as the service does.
+afterAll(serveWorldFromRuntimeFakes());
 
 describe("upstream actions retain their World owner", () => {
   async function withOwners(
@@ -78,7 +85,7 @@ describe("upstream actions retain their World owner", () => {
               item.state === "ready",
           ),
       acceptsServerGeneration: (value: unknown) => value === generation,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         calls.push({ host, method });
         const own = snapshot.sessionsByConnectionId[host]!;
         if (method === "workspace.list")
@@ -86,67 +93,31 @@ describe("upstream actions retain their World owner", () => {
         if (method === "tab.list") return { tabs: own.tabs };
         if (method === "pane.list") return { panes: own.panes };
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       await run(calls);
     } finally {
       bridge.connection = connection;
       __storeTesting.replaceState(previous);
-      __resetTabPinsForTests();
       if (storage) Object.defineProperty(globalThis, "localStorage", storage);
       else Reflect.deleteProperty(globalThis, "localStorage");
     }
   }
 
-  test("tab reorder and pane movement on an inactive host never use the focused host", async () => {
+  // Tab order moves through World on its own connection and generation
+  // (world-one-object 9.2, server/src/service/world-order.test.ts).
+  test("pane movement on an inactive host never uses the focused host", async () => {
     await withOwners(async (calls) => {
       const beta = operationalStore({
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
-      expect(
-        calls.filter(
-          (item) => item.method === "tab.move" || item.method === "pane.swap",
-        ),
-      ).toEqual([
-        { host: "beta", method: "tab.move" },
+      expect(calls.filter((item) => item.method === "pane.swap")).toEqual([
         { host: "beta", method: "pane.swap" },
       ]);
       expect(store.get().activeConnectionId).toBe("alpha");
-    });
-  });
-
-  test("a tab reorder on a host Spaces has not observed lets Herdr answer", async () => {
-    await withOwners(async (calls) => {
-      const snapshot = store.get();
-      const beta = (lastRefresh: number) =>
-        __storeTesting.replaceState({
-          ...snapshot,
-          sessionsByConnectionId: {
-            ...snapshot.sessionsByConnectionId,
-            beta: {
-              ...snapshot.sessionsByConnectionId.beta!,
-              tabMoveSupported: false,
-              lastRefresh,
-            },
-          },
-        });
-      const owner = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
-      });
-      // Town reorders desks on any host: an unobserved host is asked.
-      beta(0);
-      await owner.moveTab("same-tab", 0);
-      // A host observed without tab.move is refused locally, as in Spaces.
-      beta(1);
-      await owner.moveTab("same-tab", 0);
-      expect(calls.filter((item) => item.method === "tab.move")).toEqual([
-        { host: "beta", method: "tab.move" },
-      ]);
     });
   });
 
@@ -202,21 +173,37 @@ describe("upstream actions retain their World owner", () => {
 
   test("a pin protects only its owning host's tab and last pane", async () => {
     await withOwners(async (calls) => {
-      setTabPinned("beta", "same-tab", true);
-      const beta = operationalStore({
-        connectionId: "beta",
-        runtimeGeneration: 1,
+      // World publishes beta's tab pinned; alpha shows the same tab ID.
+      const shown = (connectionId: string) => ({
+        connectionId,
+        snapshot: { workspaces: [], tabs: [{ tab_id: "same-tab" }], panes: [] },
       });
-      const alpha = operationalStore({
-        connectionId: "alpha",
-        runtimeGeneration: 1,
-      });
-      expect(beta.guardTabClose("same-tab")).toBe(false);
-      expect(beta.guardPaneClose("same-pane")).toBe(false);
-      expect(alpha.guardTabClose("same-tab")).toBe(true);
-      await beta.closeTab("same-tab");
-      await beta.closePane("same-pane");
-      expect(calls).toEqual([]);
+      const state = {
+        status: "ready",
+        connections: [shown("alpha"), shown("beta")],
+        pins: { tabs: { "beta:same-tab": { rank: null } }, rooms: [] },
+      } as unknown as WorldRuntimeState;
+      const pinned = spyOn(worldRuntimeStore, "get").mockImplementation(
+        () => state,
+      );
+      try {
+        const beta = operationalStore({
+          connectionId: "beta",
+          runtimeGeneration: 1,
+        });
+        const alpha = operationalStore({
+          connectionId: "alpha",
+          runtimeGeneration: 1,
+        });
+        expect(beta.guardTabClose("same-tab")).toBe(false);
+        expect(beta.guardPaneClose("same-pane")).toBe(false);
+        expect(alpha.guardTabClose("same-tab")).toBe(true);
+        await beta.closeTab("same-tab");
+        await beta.closePane("same-pane");
+        expect(calls).toEqual([]);
+      } finally {
+        pinned.mockRestore();
+      }
     });
   });
 
@@ -234,7 +221,6 @@ describe("upstream actions retain their World owner", () => {
             item.id === "beta" ? { ...item, generation: 2 } : item,
           ),
       });
-      await beta.moveTab("same-tab", 0);
       await beta.movePane("same-pane", "right");
       expect(calls).toEqual([]);
     });
@@ -875,7 +861,7 @@ describe("independent qualified operational sessions", () => {
               entry.generation === runtimeGeneration,
           ),
       acceptsServerGeneration: (value: unknown) => value === runtimeGeneration,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         calls.push({ host: connectionId, method });
         if (method === "workspace.focus") {
           const job = held.promise;
@@ -897,7 +883,7 @@ describe("independent qualified operational sessions", () => {
         if (method === "pane.list")
           return { panes: session(connectionId).panes };
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -941,48 +927,50 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params: Record<string, unknown>) => {
-              const result = await client.call(method, params);
-              if (method === "worktree.create" || method === "worktree.open")
-                return held.promise;
-              if (method === "workspace.list")
-                return {
-                  navigation_mode: "browser-local",
-                  workspaces: [
-                    ...session("beta").workspaces,
-                    {
-                      ...session("beta").workspaces[0]!,
-                      workspace_id: "created-workspace",
-                      active_tab_id: "created-tab",
-                    },
-                  ],
-                };
-              if (method === "tab.list")
-                return {
-                  tabs: [
-                    ...session("beta").tabs,
-                    {
-                      ...session("beta").tabs[0]!,
-                      workspace_id: "created-workspace",
-                      tab_id: "created-tab",
-                    },
-                  ],
-                };
-              if (method === "pane.list")
-                return {
-                  panes: [
-                    ...session("beta").panes,
-                    {
-                      ...pane("beta", "idle"),
-                      workspace_id: "created-workspace",
-                      tab_id: "created-tab",
-                      pane_id: "created-pane",
-                      terminal_id: "created-terminal",
-                    },
-                  ],
-                };
-              return result;
-            },
+            call: actingHost(
+              async (method: string, params: Record<string, unknown>) => {
+                const result = await client.call(method, params);
+                if (method === "worktree.create" || method === "worktree.open")
+                  return held.promise;
+                if (method === "workspace.list")
+                  return {
+                    navigation_mode: "browser-local",
+                    workspaces: [
+                      ...session("beta").workspaces,
+                      {
+                        ...session("beta").workspaces[0]!,
+                        workspace_id: "created-workspace",
+                        active_tab_id: "created-tab",
+                      },
+                    ],
+                  };
+                if (method === "tab.list")
+                  return {
+                    tabs: [
+                      ...session("beta").tabs,
+                      {
+                        ...session("beta").tabs[0]!,
+                        workspace_id: "created-workspace",
+                        tab_id: "created-tab",
+                      },
+                    ],
+                  };
+                if (method === "pane.list")
+                  return {
+                    panes: [
+                      ...session("beta").panes,
+                      {
+                        ...pane("beta", "idle"),
+                        workspace_id: "created-workspace",
+                        tab_id: "created-tab",
+                        pane_id: "created-pane",
+                        terminal_id: "created-terminal",
+                      },
+                    ],
+                  };
+                return result;
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const owned = operationalStore({
@@ -1041,13 +1029,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, ...args: unknown[]) => {
+          call: actingHost(async (method: string, ...args: unknown[]) => {
             const result = await client.call(
               method,
               ...(args as [Record<string, unknown>]),
             );
             return method === "worktree.open" ? held.promise : result;
-          },
+          }),
         };
       }) as typeof bridge.connection;
       const owned = operationalStore({
@@ -1085,18 +1073,20 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (
-                method === "git.file_action" ||
-                method === "git.repo_action"
-              ) {
-                calls.push({ host: id!, method });
-                if (kind === "batch" && ++submitted === 1) return {};
-                sent.resolve();
-                return held.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (
+                  method === "git.file_action" ||
+                  method === "git.repo_action"
+                ) {
+                  calls.push({ host: id!, method });
+                  if (kind === "batch" && ++submitted === 1) return {};
+                  sent.resolve();
+                  return held.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const owned = operationalStore({
@@ -1158,7 +1148,7 @@ describe("independent qualified operational sessions", () => {
         const connection = bridge.connection;
         bridge.connection = ((id, generation) => ({
           ...connection(id, generation),
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ host: id!, method });
             if (method === "popup.close") throw new Error("popup_not_open");
             if (method === "workspace.focus")
@@ -1166,7 +1156,7 @@ describe("independent qualified operational sessions", () => {
                 ? new UncertainRequestError(method, "Synthetic focus failure")
                 : new Error("Synthetic focus failure");
             return {};
-          },
+          }),
         })) as typeof bridge.connection;
         const owned = operationalStore({
           connectionId: "beta",
@@ -1200,10 +1190,10 @@ describe("independent qualified operational sessions", () => {
         const connection = bridge.connection;
         bridge.connection = ((id, generation) => ({
           ...connection(id, generation),
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ host: id!, method });
             throw new Error("Synthetic temporary workspace close failure");
-          },
+          }),
         })) as typeof bridge.connection;
         const owned = operationalStore({
           connectionId: "beta",
@@ -1231,18 +1221,15 @@ describe("independent qualified operational sessions", () => {
       const connection = bridge.connection;
       bridge.connection = ((id, generation) => ({
         ...connection(id, generation),
-        call: async () => {
+        call: actingHost(async () => {
           throw new Error("Synthetic workspace command failed");
-        },
+        }),
       })) as typeof bridge.connection;
       const owned = operationalStore({
         connectionId: "beta",
         runtimeGeneration: 1,
       });
-      for (const pending of [
-        () => owned.renameTab("same-tab", "Synthetic name"),
-        () => owned.closeWorkspace("same-workspace"),
-      ]) {
+      for (const pending of [() => owned.closeWorkspace("same-workspace")]) {
         expect(await pending()).toBeUndefined();
         expect(owned.get().error).toBe("Synthetic workspace command failed");
         expect(store.get().notice).toMatchObject({
@@ -1262,8 +1249,12 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) =>
-            method === "git.pull" ? held.promise : client.call(method, params),
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) =>
+              method === "git.pull"
+                ? held.promise
+                : client.call(method, params),
+          ),
         };
       }) as typeof bridge.connection;
       const owned = operationalStore({
@@ -1282,9 +1273,9 @@ describe("independent qualified operational sessions", () => {
       });
       bridge.connection = ((id, generation) => ({
         ...connection(id, generation),
-        call: async () => {
+        call: actingHost(async () => {
           throw new Error("Synthetic pull conflict");
-        },
+        }),
       })) as typeof bridge.connection;
       const failed = operationalStore({
         connectionId: "beta",
@@ -1308,15 +1299,14 @@ describe("independent qualified operational sessions", () => {
         runtimeGeneration: 1,
       });
       await owned.openWorktree("same-workspace", "/synthetic/checkout");
-      await owned.renameTab("same-tab", "Synthetic renamed");
       await owned.closeTab("same-tab");
       expect(
         calls
           .filter((call) =>
-            ["worktree.open", "tab.rename", "tab.close"].includes(call.method),
+            ["worktree.open", "tab.close"].includes(call.method),
           )
           .map((call) => call.host),
-      ).toEqual(["beta", "beta", "beta"]);
+      ).toEqual(["beta", "beta"]);
       expect(store.get().activeConnectionId).toBe("alpha");
       const snapshot = store.get();
       __storeTesting.replaceState({
@@ -1329,9 +1319,6 @@ describe("independent qualified operational sessions", () => {
       await expect(
         owned.openWorktree("same-workspace", "/synthetic/checkout"),
       ).rejects.toThrow();
-      await expect(
-        owned.renameTab("same-tab", "Replacement must stay intact"),
-      ).resolves.toBeUndefined();
       await expect(owned.closeTab("same-tab")).resolves.toBeUndefined();
       expect(calls.length).toBe(count);
       expect(store.get().activeConnectionId).toBe("alpha");
@@ -1421,13 +1408,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(...args);
         return {
           ...client,
-          call: async (method: string, params = {}) => {
+          call: actingHost(async (method: string, params = {}) => {
             if (method === "workspace.list" && first) {
               first = false;
               return topology.promise;
             }
             return client.call(method, params);
-          },
+          }),
         };
       }) as typeof bridge.connection;
       const snapshot = partitionState();
@@ -1528,26 +1515,28 @@ describe("independent qualified operational sessions", () => {
           const client = original(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === "pane.get") {
-                paneReads++;
-                calls.push({ host: id, method });
-                return {
-                  pane: {
-                    ...captured.pane,
-                    agent_session:
-                      paneReads === 1 || replaceAt === "session"
-                        ? capturedSession
-                        : replacementSession,
-                  },
-                };
-              }
-              if (id === "beta" && method === "agent_session.get") {
-                calls.push({ host: id, method });
-                return { session: replacementSession };
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === "pane.get") {
+                  paneReads++;
+                  calls.push({ host: id, method });
+                  return {
+                    pane: {
+                      ...captured.pane,
+                      agent_session:
+                        paneReads === 1 || replaceAt === "session"
+                          ? capturedSession
+                          : replacementSession,
+                    },
+                  };
+                }
+                if (id === "beta" && method === "agent_session.get") {
+                  calls.push({ host: id, method });
+                  return { session: replacementSession };
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         const world = { nodeById: new Map([[captured.id, captured]]) } as any;
@@ -1598,13 +1587,15 @@ describe("independent qualified operational sessions", () => {
           const client = original(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === heldMethod) {
-                started.resolve();
-                await held.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === heldMethod) {
+                  started.resolve();
+                  await held.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         try {
@@ -1785,13 +1776,15 @@ describe("independent qualified operational sessions", () => {
           const client = connection(id, generation);
           return {
             ...client,
-            call: async (method: string, params?: Record<string, unknown>) => {
-              if (id === "beta" && method === "pane.get") {
-                betaStarted.resolve();
-                await betaLookup.promise;
-              }
-              return client.call(method, params);
-            },
+            call: actingHost(
+              async (method: string, params?: Record<string, unknown>) => {
+                if (id === "beta" && method === "pane.get") {
+                  betaStarted.resolve();
+                  await betaLookup.promise;
+                }
+                return client.call(method, params);
+              },
+            ),
           };
         }) as typeof bridge.connection;
         let request = 1;
@@ -1847,11 +1840,13 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) => {
-            if (id === "alpha" && method === "workspace.focus")
-              alphaStarted.resolve();
-            return client.call(method, params);
-          },
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) => {
+              if (id === "alpha" && method === "workspace.focus")
+                alphaStarted.resolve();
+              return client.call(method, params);
+            },
+          ),
         };
       }) as typeof bridge.connection;
       const first = store.focusQualifiedTarget({
@@ -1925,21 +1920,26 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) => {
-            if (method === "workspace.focus") focusStarted.resolve();
-            if (method === "agent_session.get") {
-              const captured = identity;
-              sessionRead.resolve();
-              return { session: { value: captured } };
-            }
-            const result = await client.call(method, params);
-            return method === "pane.get"
-              ? {
-                  ...result,
-                  pane: { ...result.pane, agent_session: { value: identity } },
-                }
-              : result;
-          },
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) => {
+              if (method === "workspace.focus") focusStarted.resolve();
+              if (method === "agent_session.get") {
+                const captured = identity;
+                sessionRead.resolve();
+                return { session: { value: captured } };
+              }
+              const result = await client.call(method, params);
+              return method === "pane.get"
+                ? {
+                    ...result,
+                    pane: {
+                      ...result.pane,
+                      agent_session: { value: identity },
+                    },
+                  }
+                : result;
+            },
+          ),
         };
       }) as typeof bridge.connection;
       const first = store.focusQualifiedTarget({
@@ -1978,10 +1978,12 @@ describe("independent qualified operational sessions", () => {
         const client = connection(id, generation);
         return {
           ...client,
-          call: async (method: string, params?: Record<string, unknown>) =>
-            method === "pane.list"
-              ? { panes: [pane("alpha", status)] }
-              : client.call(method, params),
+          call: actingHost(
+            async (method: string, params?: Record<string, unknown>) =>
+              method === "pane.list"
+                ? { panes: [pane("alpha", status)] }
+                : client.call(method, params),
+          ),
         };
       }) as typeof bridge.connection;
       __storeTesting.replaceState({
@@ -2235,7 +2237,7 @@ describe("Git folder actions", () => {
         serverRuntimeGeneration: 1,
         isCurrent: () => true,
         acceptsServerGeneration: (generation) => generation === 1,
-        call: async (method, params) => {
+        call: actingHost(async (method, params) => {
           if (method === "git.file_action") {
             mutations.push(params!);
             if (mutations.length - 1 === failAt)
@@ -2244,7 +2246,7 @@ describe("Git folder actions", () => {
           }
           refreshCalls.push(method);
           return {};
-        },
+        }),
       });
       try {
         __storeTesting.replaceState(partitionState());
@@ -2801,10 +2803,10 @@ describe("connection-partitioned store state", () => {
         connectionId: "beta",
         generation: 11,
         serverRuntimeGeneration: 1,
-        call: async (method: string) => {
+        call: actingHost(async (method: string) => {
           preDispatchCalls.push(method);
           return {};
-        },
+        }),
         isCurrent: () => true,
         acceptsServerGeneration: (generation: unknown) => generation === 1,
       })) as typeof bridge.connection;
@@ -2825,12 +2827,12 @@ describe("connection-partitioned store state", () => {
           connectionId,
           generation: 10,
           serverRuntimeGeneration: 1,
-          call: async (method: string) => {
+          call: actingHost(async (method: string) => {
             calls.push({ connectionId, method });
             started.resolve();
             await gate.promise;
             return {};
-          },
+          }),
           isCurrent: () => true,
           acceptsServerGeneration: (generation: unknown) => generation === 1,
         })) as typeof bridge.connection;
@@ -2852,7 +2854,10 @@ describe("connection-partitioned store state", () => {
           mutation.method === "tab.create" ||
           mutation.method === "workspace.create"
         ) {
-          expect(await pending).toEqual({});
+          // Acknowledged: World's reply names only the connection it ran on.
+          expect(await pending).toEqual({
+            created: { connection_id: "alpha", connection_generation: 1 },
+          });
         } else {
           await expect(pending).rejects.toThrow("selected host changed");
         }
@@ -2932,11 +2937,11 @@ describe("connection-partitioned store state", () => {
         isCurrent: () =>
           activeConnectionId === connectionId &&
           browserGeneration === generation,
-        call: (async (method: string) => {
+        call: actingHost((async (method: string) => {
           calls.push(`${connectionId}:${method}`);
           if (method === "pane.get") return { pane: pane("alpha", "idle") };
           return {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       };
     }) as typeof bridge.connection;
     bridge.setActiveConnection = ((connectionId: string) => {
@@ -2992,11 +2997,11 @@ describe("plugin popup toggle", () => {
       serverRuntimeGeneration: runtimeGeneration,
       isCurrent: () => true,
       acceptsServerGeneration: (value: unknown) => value === runtimeGeneration,
-      call: async (method: string) => {
+      call: actingHost(async (method: string) => {
         methods.push(method);
         if (method === "popup.close") throw new Error("popup_not_open");
         return {};
-      },
+      }),
     })) as typeof bridge.connection;
     try {
       // The workspace is already marked focused, as browser-local navigation
@@ -3106,7 +3111,7 @@ describe("stabilizeRefreshPatch", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.list") {
           return { workspaces: structuredClone(snapshot.workspaces) };
         }
@@ -3118,7 +3123,7 @@ describe("stabilizeRefreshPatch", () => {
         }
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(snapshot);
@@ -3470,39 +3475,6 @@ describe("Herdr upgrade", () => {
   });
 });
 
-describe("numbered tab creation", () => {
-  test("uses the authoritative number returned by Herdr", () => {
-    expect(
-      numberedCreatedTabRename({
-        type: "tab_created",
-        tab: { tab_id: "w1:t7", number: 7, label: "7" },
-      }),
-    ).toEqual({ tabId: "w1:t7", label: "Tab 7" });
-  });
-
-  test("rejects malformed or unrelated responses", () => {
-    expect(numberedCreatedTabRename(null)).toBeNull();
-    expect(
-      numberedCreatedTabRename({
-        type: "tab_info",
-        tab: { tab_id: "w1:t2", number: 2 },
-      }),
-    ).toBeNull();
-    expect(
-      numberedCreatedTabRename({
-        type: "tab_created",
-        tab: { tab_id: "w1:t2" },
-      }),
-    ).toBeNull();
-    expect(
-      numberedCreatedTabRename({
-        type: "tab_created",
-        tab: { tab_id: "w1:t2", number: 0 },
-      }),
-    ).toBeNull();
-  });
-});
-
 describe("worktree removal notices", () => {
   test("keeps a removed-hook failure visible after stale checkout recovery", () => {
     expect(
@@ -3579,7 +3551,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => true,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.focus") {
           const deferred = Promise.withResolvers<unknown>();
           focusDeferreds.push(deferred);
@@ -3592,7 +3564,7 @@ describe("pending workspace focus settlement", () => {
         if (method === "pane.list") return { panes: [] };
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     return {
       focusDeferreds,
@@ -3627,11 +3599,11 @@ describe("pending workspace focus settlement", () => {
         isCurrent: () =>
           connectionId === activeConnectionId &&
           generation === browserGeneration,
-        call: (async (method: string) => {
+        call: actingHost((async (method: string) => {
           if (method !== "workspace.focus") return {};
           calls.push(connectionId);
           return connectionId === "alpha" ? firstAttempt.promise : {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       };
     }) as typeof bridge.connection;
     bridge.setActiveConnection = ((connectionId: string) => {
@@ -3759,7 +3731,7 @@ describe("pending workspace focus settlement", () => {
           connectionId,
           generation,
           isCurrent: () => true,
-          call: (async (method: string) => {
+          call: actingHost((async (method: string) => {
             if (method === "workspace.list") return { workspaces };
             if (method === "tab.list") return { tabs: snapshot.tabs };
             if (method === "pane.list") return { panes: snapshot.panes };
@@ -3769,7 +3741,7 @@ describe("pending workspace focus settlement", () => {
             }
             if (method === "workspace.focus") return focusResult.promise;
             return {};
-          }) as ConnectionClient["call"],
+          }) as ConnectionClient["call"]),
         })) as typeof bridge.connection;
         try {
           __storeTesting.replaceState({
@@ -3825,12 +3797,12 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => false,
-      call: (async (method: string) => {
+      call: actingHost((async (method: string) => {
         if (method === "workspace.focus") {
           throw new Error("socket gone");
         }
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3849,7 +3821,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => true,
-      call: (async () => ({})) as ConnectionClient["call"],
+      call: actingHost((async () => ({})) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState({
@@ -3871,7 +3843,7 @@ describe("pending workspace focus settlement", () => {
       connectionId,
       generation,
       isCurrent: () => false,
-      call: (async () => ({})) as ConnectionClient["call"],
+      call: actingHost((async () => ({})) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3894,12 +3866,12 @@ describe("basic Herdr 0.9 compatibility", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method, params) => {
+      call: actingHost((async (method, params) => {
         calls.push({ method, params });
         throw new Error(
           "workspace_group_close_required: workspace has linked worktrees",
         );
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(partitionState());
@@ -3952,7 +3924,7 @@ describe("basic Herdr 0.9 compatibility", () => {
         connectionId: "alpha",
         generation: 10,
         isCurrent: () => true,
-        call: (async (method) => {
+        call: actingHost((async (method) => {
           if (method === "workspace.list") {
             lists += 1;
             if (lists === 1) await gate;
@@ -3965,7 +3937,7 @@ describe("basic Herdr 0.9 compatibility", () => {
           if (method === "pane.list") return { panes: snapshot.panes };
           if (method === "pane.layout") return { layout: null };
           return {};
-        }) as ConnectionClient["call"],
+        }) as ConnectionClient["call"]),
       })) as typeof bridge.connection;
       try {
         __storeTesting.replaceState(snapshot);
@@ -3995,7 +3967,9 @@ describe("basic Herdr 0.9 compatibility", () => {
 });
 
 describe("agent activity refresh", () => {
-  test("reloads recency and retains its maximum when metadata is older or unavailable", async () => {
+  // World keeps each session's maximum (server agent-activity-cache.ts); Spaces
+  // shows what World publishes and keeps no activity history of its own.
+  test("reloads recency and shows the activity World publishes, older or unavailable included", async () => {
     const originalConnection = bridge.connection;
     const snapshot = partitionState();
     let sequence = 42;
@@ -4005,7 +3979,7 @@ describe("agent activity refresh", () => {
       connectionId: "alpha",
       generation: 10,
       isCurrent: () => true,
-      call: (async (method) => {
+      call: actingHost((async (method) => {
         if (method === "workspace.list")
           return { workspaces: structuredClone(snapshot.workspaces) };
         if (method === "tab.list")
@@ -4024,14 +3998,14 @@ describe("agent activity refresh", () => {
         }
         if (method === "pane.layout") return { layout: null };
         return {};
-      }) as ConnectionClient["call"],
+      }) as ConnectionClient["call"]),
     })) as typeof bridge.connection;
     try {
       __storeTesting.replaceState(snapshot);
       await store.refresh();
       expect(store.get().panes[0]?.state_change_seq).toBe(42);
       expect(store.get().panes[0]?.last_activity_at).toBe(1234);
-      __storeTesting.replaceState(snapshot); // Fresh browser snapshot has no activity history.
+      __storeTesting.replaceState(snapshot); // A fresh browser shows the same.
       await store.refresh();
       expect(store.get().panes[0]?.state_change_seq).toBe(42);
       expect(store.get().panes[0]?.last_activity_at).toBe(1234);
@@ -4042,15 +4016,13 @@ describe("agent activity refresh", () => {
       activity = 2345;
       await store.refresh();
       expect(store.get().panes[0]?.last_activity_at).toBe(2345);
-      activity = 1234;
+      activity = 1234; // This stand-in World publishes its reading as is.
       await store.refresh();
-      expect(store.get().panes[0]?.last_activity_at).toBe(2345);
+      expect(store.get().panes[0]?.last_activity_at).toBe(1234);
       unavailable = true;
       await store.refresh();
       expect(store.get().error).toBeNull();
-      expect(store.get().panes).toEqual(
-        snapshot.panes.map((pane) => ({ ...pane, last_activity_at: 2345 })),
-      );
+      expect(store.get().panes).toEqual(snapshot.panes);
     } finally {
       bridge.connection = originalConnection;
       __storeTesting.replaceState(partitionState());

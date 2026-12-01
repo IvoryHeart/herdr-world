@@ -4,14 +4,21 @@
 
 **Surfaces:**
 
-- Manage connections, Hosts filter, aggregate observations and focused runtime acquisition.
+- Manage connections, Hosts filter, aggregate observations and World's host read and watch.
 
 **Code:**
 
 - `server/src/notifications/herdr-notification-listener.ts`
 - `server/src/notifications/web-push.test.ts`
-- `server/src/world/focused-acquisition.ts`
-- `server/src/world/focused-acquisition.test.ts`
+- `server/src/world/host-read.ts`
+- `server/src/world/host-read.test.ts`
+- `server/src/world/host-watch.ts`
+- `server/src/world/host-watch.test.ts`
+- `server/src/world/world-watches.ts` (starts and stops the host watch and the pull request watch together)
+- `server/src/world/pull-request-watch.ts`
+- `server/src/world/pull-request-watch.test.ts`
+- `server/src/world/agent-activity-cache.ts` (per-session activity maximum World publishes)
+- `server/src/world/agent-activity-cache.test.ts`
 - `server/src/world/snapshot.ts`
 - `server/src/world/snapshot.test.ts`
 - `server/src/connections/registry-ownership.ts`
@@ -177,7 +184,12 @@
   Core's pin is shared with Herdr apps. Pinning a desk pins its agents (or
   terminals if none are agents); unpinning clears every terminal in the tab.
   Pinned desks and cards go first; offline hosts show their last pins and
-  refuse changes. TUI pins and **Mark reviewed** stay World-only.
+  refuse changes. TUI tab pins, room pins and **Mark reviewed** stay World-only.
+  Each tab and room has one pin, published by World: Town's desk, Board's card,
+  Spaces' tab bar, room list and phone sheet, close guards, the Bin and
+  `herdr-world ls --json` all read it, and every view pins through
+  `world.command`. Pins this browser kept before (`tabPins.v1`,
+  `workspacePins.v1`) are pinned through World once and then removed.
 - **Core files, changes and worktrees.** Files and Changes follow the
   program's current folder and Git worktree, using World's tools on that
   connection's Unix host. A replaced program asks you to refresh. A core
@@ -255,6 +267,10 @@
   and no `--sound`. While World chimes, its notifications are silent; Herdr's
   own client may still play its sound (`[ui.sound] enabled = false` turns it
   off).
+  An agent's interest (World's published `interest`) gates its toast and
+  system notification as it gates its chime: a muted agent raises none, and
+  while a focused agent is reachable only focused agents and the Town master's
+  needs-you do.
   Muting this device also silences push while World is open, including just
   after enabling notifications. Changes to device settings apply across open
   tabs, and queued burst sounds obey your current sound settings.

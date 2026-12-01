@@ -1,3 +1,4 @@
+import { actedVerb, worldAct } from "../../shared/worldActions";
 import type { ConnectionClient } from "./connectionClient";
 import type { Pane } from "./types";
 
@@ -37,13 +38,23 @@ export function chatClient(
     get serverRuntimeGeneration() {
       return client.serverRuntimeGeneration;
     },
-    call: (method, params, timeoutMs, options) =>
-      client.call(
+    call: (method, params, timeoutMs, options) => {
+      // An action asked for through World carries its own parameters.
+      const acted = actedVerb(method, params);
+      return client.call(
         method,
-        INPUT.has(method) ? { ...params, recipient } : params,
+        acted && INPUT.has(acted)
+          ? worldAct(acted, {
+              ...(params?.params as Record<string, unknown> | undefined),
+              recipient,
+            })
+          : INPUT.has(method)
+            ? { ...params, recipient }
+            : params,
         timeoutMs,
         options,
-      ),
+      );
+    },
     isCurrent: () => client.isCurrent(),
     acceptsServerGeneration: (value) => client.acceptsServerGeneration(value),
   };

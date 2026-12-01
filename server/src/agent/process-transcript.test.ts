@@ -78,6 +78,72 @@ test("only unique writable native sessions name the foreground conversation", ()
   ).toBeNull();
 });
 
+const THIRD = "019a0000-0000-7000-8000-000000000003";
+const lock = (id: string) =>
+  `/home/example/.codex/thread-writer-locks/${id}.lock`;
+const header = (source: "user" | "subagent") =>
+  source === "user" ? "hm\0" : "hs\0";
+/** A Codex rollout's first line, as codex-cli 0.172 writes it. */
+const meta = (source: "user" | "subagent") =>
+  source === "user"
+    ? `{"type":"session_meta","payload":{"thread_source":"user","source":"cli"}}`
+    : `{"type":"session_meta","payload":{"thread_source":"subagent","parent_thread_id":"${ID}","source":{"subagent":{"thread_spawn":{}}}}}`;
+
+test("Codex: the one main thread names the conversation; sub-agent threads do not", () => {
+  const home = "/home/example/.codex";
+  // A main thread with two sub-agents, each holding its lock and rollout.
+  const busy =
+    descriptor(lock(ID), "u") +
+    descriptor(rollout(ID), "u") +
+    header("user") +
+    descriptor(lock(OTHER), "u") +
+    descriptor(rollout(OTHER), "u") +
+    header("subagent") +
+    descriptor(lock(THIRD), "u") +
+    descriptor(rollout(THIRD), "u") +
+    header("subagent");
+  expect(processTranscriptSession("codex", evidence(busy))).toEqual({
+    kind: "path",
+    value: rollout(ID),
+    home,
+  });
+  // Before its first turn the main thread holds only its lock.
+  expect(
+    processTranscriptSession(
+      "codex",
+      evidence(
+        descriptor(lock(ID), "u") +
+          descriptor(lock(OTHER), "u") +
+          descriptor(rollout(OTHER), "u") +
+          header("subagent"),
+      ),
+    ),
+  ).toEqual({ kind: "id", value: ID, home });
+  for (const fds of [
+    // Two main threads: unknown.
+    descriptor(lock(ID), "u") + descriptor(lock(THIRD), "u"),
+    descriptor(rollout(ID)) +
+      header("user") +
+      descriptor(rollout(THIRD)) +
+      header("user"),
+    // Without headers (macOS lsof) a sub-agent cannot be told apart.
+    descriptor(rollout(ID)) + descriptor(rollout(OTHER)),
+    // Only sub-agents, or a read-only lock.
+    descriptor(rollout(OTHER)) + header("subagent"),
+    descriptor(lock(ID), "r"),
+    descriptor("/home/example/.codex/thread-writer-locks/notes.lock", "u"),
+  ])
+    expect(processTranscriptSession("codex", evidence(fds))).toBeNull();
+  // A rollout header means nothing to Claude evidence.
+  const transcript = `/config/projects/-work-demo/${ID}.jsonl`;
+  expect(
+    processTranscriptSession(
+      "claude",
+      evidence(descriptor(transcript) + header("subagent")),
+    ),
+  ).toEqual({ kind: "path", value: transcript });
+});
+
 test("macOS lsof field records preserve spaces and newlines in paths", () => {
   const path = rollout().replace("/demo/", "/demo space\n/preview/../");
   expect(
@@ -171,6 +237,51 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
       );
       expect(await gone.exited).toBe(44);
     }
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "a native Codex process with sub-agents names its main thread by lock and header",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "world-process-codex-"));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const home = join(root, "codex-home");
+    await mkdir(join(home, "thread-writer-locks"), { recursive: true });
+    const main = join(root, rollout(ID).split("/").at(-1)!);
+    const sub = join(root, rollout(OTHER).split("/").at(-1)!);
+    await writeFile(main, `${meta("user")}\n{"type":"event"}\n`);
+    await writeFile(sub, `${meta("subagent")}${" ".repeat(8000)}\n`);
+    const locks = [ID, OTHER].map((id) =>
+      join(home, "thread-writer-locks", `${id}.lock`),
+    );
+    const child = Bun.spawn(
+      [
+        "sh",
+        "-c",
+        `exec 3<>${quote(locks[0]!)} 4>>${quote(main)} 5<>${quote(locks[1]!)} 6>>${quote(sub)}; printf ready; read line`,
+      ],
+      { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+    );
+    cleanups.push(async () => {
+      child.kill();
+      await child.exited;
+    });
+    const reader = child.stdout.getReader();
+    await reader.read();
+    reader.releaseLock();
+    const command = Bun.spawn(
+      ["sh", "-c", processTranscriptCommand(child.pid)],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const output = Buffer.from(
+      await new Response(command.stdout).arrayBuffer(),
+    );
+    expect(await command.exited).toBe(0);
+    expect(processTranscriptSession("codex", output)).toEqual({
+      kind: "path",
+      value: main,
+      home,
+    });
   },
 );
 

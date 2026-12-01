@@ -39,9 +39,6 @@
       "core control: the launcher starts in core and the bin names what ends (bin)": 2.197357,
       "core control: the launcher starts in core and the bin names what ends (launcher)": 2.966206
     },
-    "web/src/world/CoreSharedState.browser.test.ts": {
-      "core agents: seen and the one pin round-trip with Herdr's apps from Town's and Board's peeks": 5.611518
-    },
     "web/src/world/CoreTerminalWatch.browser.test.ts": {
       "a core Terminal tab holds its fitted size while open, draws an app's grid readably, and takes the first key": 5.568817
     },
@@ -204,44 +201,50 @@
       "Needs you expands, opens its asker, badges the phone counter and the tab": 1.805388
     },
     "web/src/world/ProductionContexts.animated.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":1440}": 31.855569,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":390}": 31.467928
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":1440}": 26.5,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"animated\",\"width\":390}": 15.6
     },
     "web/src/world/ProductionContexts.board.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":1440}": 31.379417,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":390}": 30.207924,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":1440}": 24.760671,
-      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":390}": 24.764009
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":1440}": 15.5,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"\",\"width\":390}": 12.4,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":1440}": 7.9,
+      "production transport and mounted acceptance: {\"view\":\"board\",\"entry\":\"maximum-scale\",\"width\":390}": 4.9
     },
     "web/src/world/ProductionContexts.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":1440}": 2.251783,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":390}": 2.010035,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":1440}": 2.715893,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":390}": 2.461256,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":1440}": 2.530275,
-      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":390}": 2.049646
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":1440}": 2.3,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"fallback\",\"width\":390}": 2.2,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":1440}": 5.1,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"popup\",\"width\":390}": 4.3,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":1440}": 2.7,
+      "production transport and mounted acceptance: {\"view\":\"uncertain\",\"entry\":\"typing\",\"width\":390}": 2.7
     },
     "web/src/world/ProductionContexts.town.test.ts": {
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":1440}": 47.991704,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":390}": 37.131623,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":1440}": 29.14611,
-      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":390}": 27.931632
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":1440}": 22.6,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"\",\"width\":390}": 20.7,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":1440}": 5.5,
+      "production transport and mounted acceptance: {\"view\":\"town\",\"entry\":\"maximum-scale\",\"width\":390}": 5.6
     },
     "web/src/world/SharedViewCreation.test.ts": {
-      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)": 21.380128,
+      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)": 11.6,
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (creation)": 41.929634,
-      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)": 21.380128,
-      "rendering, focus and terminal lifecycle: shared creation across views at 390px (chat)": 16.25076,
+      "rendering, focus and terminal lifecycle: shared creation across views at 1440px (retention)": 6.7,
+      "rendering, focus and terminal lifecycle: shared creation across views at 390px (chat)": 16.8,
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)": 25.938376,
-      "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)": 16.25076
+      "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)": 7.6
     },
     "web/src/world/ShipyardLighthouse.browser.test.ts": {
       "every Shipyard lighthouse lamp shows above ships at every zoom, on a phone and a desktop (#1148)": 22.92571
     },
-    "web/src/world/TownOwnerTopology.browser.test.ts": {
-      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31,
-      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31,
-      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31,
+    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": {
+      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": {
+      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": {
+      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start": 31
+    },
+    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": {
       "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start": 31
     },
     "web/src/world/WorldNavigatorWorktree.test.ts": {
@@ -422,7 +425,6 @@
     "ComposerTypingStyle.browser": 2.528776,
     "ConcurrentContexts": 32.409961,
     "CoreControl.browser": 46.692705,
-    "CoreSharedState.browser": 5.611518,
     "CoreTerminalWatch.browser": 5.568817,
     "CoreViewOnly.browser": 1.629111,
     "DeskView.browser": 13.989945,
@@ -438,13 +440,16 @@
     "HostsFilter.resources": 36.691155,
     "HostsFilter.timeouts": 4.468196,
     "NeedsYouCard.browser": 4.207991,
-    "ProductionContexts": 14.018888,
-    "ProductionContexts.animated": 63.323497,
-    "ProductionContexts.board": 111.112021,
-    "ProductionContexts.town": 142.201069,
-    "SharedViewCreation": 143.129786,
+    "ProductionContexts.animated": 42.1,
+    "ProductionContexts.board": 40.7,
+    "ProductionContexts": 19.3,
+    "ProductionContexts.town": 54.4,
+    "SharedViewCreation": 110.56801,
     "ShipyardLighthouse.browser": 22.92571,
-    "TownOwnerTopology.browser": 124,
+    "TownOwnerTopology.machine1.browser": 31,
+    "TownOwnerTopology.machine2.browser": 31,
+    "TownOwnerTopology.runtime1.browser": 31,
+    "TownOwnerTopology.runtime2.browser": 31,
     "WorldNavigatorWorktree": 4.986124,
     "WorldTerminalHandoff.admission": 27.725456,
     "WorldTerminalHandoff.authority": 27.725456,
@@ -489,12 +494,24 @@
     "windows/WindowFrame": 12.87183,
     "windows/WorldPanel": 1.719482
   },
-  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3–8 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence.",
+  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit.",
   "estimatedCases": {
     "web/src/world/BoardView.test.ts": [
       "capture readiness (assets): controlled assets, resize/view fences and negative controls",
       "capture readiness (views): controlled assets, resize/view fences and negative controls",
       "capture readiness (recovery): controlled assets, resize/view fences and negative controls"
+    ],
+    "web/src/world/TownOwnerTopology.machine1.browser.test.ts": [
+      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.machine2.browser.test.ts": [
+      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.runtime1.browser.test.ts": [
+      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start"
+    ],
+    "web/src/world/TownOwnerTopology.runtime2.browser.test.ts": [
+      "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
     "web/src/world/SharedViewCreation.test.ts": [
       "rendering, focus and terminal lifecycle: shared creation across views at 1440px (chat)",
@@ -503,12 +520,6 @@
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (chat)",
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (creation)",
       "rendering, focus and terminal lifecycle: shared creation across views at 390px (retention)"
-    ],
-    "web/src/world/TownOwnerTopology.browser.test.ts": [
-      "Town on its owner's topology (machine, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (machine, rooms 2/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (runtime, rooms 1/2): every room's controls, one TUI, square buildings, a core start",
-      "Town on its owner's topology (runtime, rooms 2/2): every room's controls, one TUI, square buildings, a core start"
     ],
     "web/src/world/WorldTerminalHandoff.admission.test.ts": [
       "rendering, focus, geometry and terminal lifecycle: World navigator and managed windows (admission)"

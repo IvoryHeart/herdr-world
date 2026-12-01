@@ -15,6 +15,7 @@ import type { WorldInspectorConversation } from "./worldTerminalPresentation";
 import Inspector from "./WorldInspectorConversation";
 import { observeCondition } from "./testing/browserEvents";
 import { runInspectorChatAcceptance } from "./testing/inspectorChatAcceptance";
+import { publishedConnection } from "./testing/publishedNames";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/vendor.css";
@@ -129,7 +130,7 @@ const rpc = async (
       revision: 1,
       observed_at: 1,
       connections: [
-        {
+        publishedConnection({
           connection_id: owner.id,
           label: owner.label,
           source: "test",
@@ -146,7 +147,7 @@ const rpc = async (
             agents: [],
             coverage,
           },
-        },
+        } as never),
       ],
     };
   if (method === "workspace.list") return { workspaces: [workspace] };
@@ -204,6 +205,7 @@ let open: (() => Promise<boolean>) | undefined;
 let reset: (() => void) | undefined;
 let openFloating: ((paneId?: string) => Promise<void>) | undefined;
 let selectPane: ((paneId: string) => Promise<boolean>) | undefined;
+let hasPublishedPanes: ((paneIds: readonly string[]) => boolean) | undefined;
 let presented: WorldInspectorConversation[] = [];
 function Fixture() {
   const [conversations, change] = useState<WorldInspectorConversation[]>([]);
@@ -228,6 +230,12 @@ function Fixture() {
   });
   useLayoutEffect(() => {
     presented = conversations;
+    hasPublishedPanes = (paneIds) =>
+      paneIds.every((paneId) =>
+        controller.aggregateWorld.leaves.some(
+          (candidate) => candidate.pane.pane_id === paneId,
+        ),
+      );
     const leaf = controller.aggregateWorld.leaves[0];
     open = leaf
       ? () =>
@@ -372,6 +380,10 @@ try {
     await worldRuntimeStore.refresh();
     flushSync(() =>
       __storeTesting.replaceState({ ...store.get(), tabs, panes }),
+    );
+    await observeCondition(
+      () => hasPublishedPanes?.(["p", "sibling", "other"]) === true,
+      "Published World targets reached the Inspector controller",
     );
     for (const phase of ["before paint", "during focus"]) {
       flushSync(() => reset!());

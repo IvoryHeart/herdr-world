@@ -26,4 +26,5 @@ export const worktreeCommandPage = {
 
 export const connectionPage = { load: () => import("./ConnectionPage") };
 export const runtimePage = { load: () => import("./RuntimePage") };
+export const historyPage = { load: () => import("./HistoryPage") };
 export const integrationsPage = { load: () => import("./IntegrationsPage") };

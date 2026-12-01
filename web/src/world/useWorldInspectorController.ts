@@ -15,7 +15,7 @@ import { operationalStore, store } from "../store";
 import type { InspectorView } from "../workspaceResource";
 import { worldRuntimeStore, type WorldRuntimePriority } from "./runtimeStore";
 import {
-  buildWorldObject,
+  readWorldObject,
   inspectorAdmits,
   type WorldObjectNode,
 } from "./worldObject";
@@ -667,7 +667,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
       ])
       .then(() => {
         if (request.signal?.aborted) return false;
-        const refreshedWorld = buildWorldObject(
+        const refreshedWorld = readWorldObject(
           worldRuntimeStore.get().connections,
           connectionSelection.activeConnectionId,
         );

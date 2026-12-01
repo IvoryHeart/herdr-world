@@ -4,7 +4,7 @@ import type {
   OfficeRoom,
 } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import { groupTerminals, ungroupTerminals } from "../relations";
 import { terminalColorKey } from "../terminalColor";
 import {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { buildWorldObject, worldObjectForConnection } from "./worldObject";
+import { worldObjectForConnection } from "./worldObject";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { worldSearchMatches } from "./worldSearch";
 
 function connection(
@@ -65,7 +66,7 @@ describe("shared World search", () => {
       task_summary:
         index === 39 ? "Needle late in observation" : "Ordinary work",
     }));
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [connection("alpha", "Synthetic Alpha", "Other work"), source],
       "alpha",
     );
@@ -78,7 +79,7 @@ describe("shared World search", () => {
     expect(world.coverage.leaves).toBe(41);
   });
   test("searches only the selected-host projection", () => {
-    const aggregate = buildWorldObject(
+    const aggregate = readWorldObject(
       [
         connection("alpha", "Linux", "Repair billing"),
         connection("beta", "MacBook", "Publish release"),

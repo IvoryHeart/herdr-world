@@ -9,11 +9,8 @@ import {
 import { useLayer } from "../../layerStack";
 import { setBinDock } from "./binDock";
 import { store } from "../../store";
-import { tabPinsFor } from "../../tabPins";
 import type { BinStop, BinView } from "../../../../shared/bin";
-import { tabCardKey } from "../../../../shared/terminalColor";
-import { sharedBoardStore } from "../board/boardDocument";
-import type { WorldLeafObject, WorldObject } from "../worldObject";
+import type { WorldLeafObject } from "../worldObject";
 import { binAddRequest, binBusLabel, binCloseLabel } from "./binStore";
 import {
   coreKillConfirmation,
@@ -28,23 +25,16 @@ import { WORLD_BIN_OPEN_EVENT } from "./worldBinEvents";
 import "./bin.css";
 
 /**
- * Put an agent in the bin: it is held, and Town's next bus takes it. A
- * pinned desk (`pinnedDesk`) or a tab pinned in Spaces never loses its last
- * pane. Dropped on a Town bus stop (`stop`), it waits there. True once held.
+ * Put an agent in the bin: it is held, and Town's next bus takes it. World
+ * keeps a tab it publishes pinned from losing its last pane. Dropped on a
+ * Town bus stop (`stop`), it waits there. True once held.
  */
 export async function putInBin(
   leaf: WorldLeafObject,
   view: BinView,
-  pinnedDesk: boolean,
   stop?: BinStop | null,
 ) {
-  const request = binAddRequest(
-    leaf,
-    view,
-    pinnedDesk,
-    tabPinsFor(leaf.connectionId),
-    stop,
-  );
+  const request = binAddRequest(leaf, view, stop);
   let error: string | null;
   if (leaf.coreControl) {
     // A herdr-core agent: the bus's close is a native kill, which ends its
@@ -101,27 +91,6 @@ async function confirmCoreBin(leaf: WorldLeafObject) {
   )
     return null;
   return coreKillConfirmation(plan);
-}
-
-/**
- * Put an agent in the bin from a view's drag: its tab is kept when its desk
- * is pinned in Town (by the tab's card key) or its tab in Spaces. One
- * dropped on a Town bus stop (`stop`) waits there.
- */
-export function putAgentInBin(
-  leaf: WorldLeafObject,
-  view: BinView,
-  world: Pick<WorldObject, "spaces">,
-  stop?: BinStop | null,
-) {
-  const workspaceIds = new Set(
-    world.spaces
-      .filter((space) => space.connectionId === leaf.connectionId)
-      .map((space) => space.nativeId),
-  );
-  const pins = sharedBoardStore().get().document?.layout.desk_pins ?? {};
-  const key = tabCardKey(leaf.connectionId, leaf.tabId, workspaceIds);
-  return putInBin(leaf, view, Boolean(pins[key]), stop);
 }
 
 const OUTCOME: Record<string, string> = {

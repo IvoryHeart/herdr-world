@@ -9,7 +9,7 @@ import type {
 import { setOfficeReadModel } from "../officeReadModel";
 import { boundedDesks } from "../officeDesks";
 import type { WorldAsk } from "../worldAsks";
-import type { TownCall } from "./TownRail";
+import type { TownCall } from "./townSummary";
 import { townFoldedActivity } from "./townFoldedActivity";
 import { TownFoldIndicators } from "./TownFoldIndicators";
 

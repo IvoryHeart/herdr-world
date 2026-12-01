@@ -1,6 +1,8 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
+import type { WorldCreated } from "../../../shared/worldCreated";
 import { bridge } from "../api";
-import { coreCatalog, launchInCore } from "./coreControl";
+import { coreCatalog } from "./coreControl";
 import {
   HARNESS_CHOICES,
   type AgentLook,
@@ -127,7 +129,7 @@ export type LaunchTarget = {
   generation: number;
   workspaceId: string;
   workspaceLabel: string;
-  /** A herdr-core room: started there through world.core.launch. */
+  /** A herdr-core room; world.launch runs it on that core. */
   runtime?: "herdr-core";
 };
 export type LaunchOutcome = {
@@ -137,6 +139,8 @@ export type LaunchOutcome = {
   pane_id?: string;
   terminal_id?: string;
   agent_name?: string;
+  /** The terminal it started, on the room's connection and generation. */
+  created?: WorldCreated;
 };
 
 /**
@@ -232,8 +236,8 @@ export async function openHarnessLogin(target: LaunchTarget, kind: string) {
   return (await bridge
     .connection(target.connectionId, target.generation)
     .call(
-      "launcher.login",
-      { workspace_id: target.workspaceId, kind },
+      "world.act",
+      worldAct("launcher.login", { workspace_id: target.workspaceId, kind }),
       30_000,
     )) as {
     tab_id: string;
@@ -244,6 +248,11 @@ export async function openHarnessLogin(target: LaunchTarget, kind: string) {
   };
 }
 
+/**
+ * Start an agent in a room: one World route (world-one-object 11.2) on the
+ * room's own connection and generation. The service runs it on that host's
+ * runtime, Herdr or herdr-core, and records it in World's history.
+ */
 export async function launchAgent(
   target: LaunchTarget,
   choice: {
@@ -257,14 +266,11 @@ export async function launchAgent(
     resumeResident?: string;
   },
 ): Promise<LaunchOutcome> {
-  if (target.runtime === "herdr-core")
-    return launchInCore(target, {
-      ...choice,
-      ...(choice.parent ? { parentPaneId: choice.parent.paneId } : {}),
-    });
-  return (await bridge.connection(target.connectionId, target.generation).call(
-    "launcher.start",
+  return (await bridge.call(
+    "world.launch",
     {
+      connection_id: target.connectionId,
+      connection_generation: target.generation,
       workspace_id: target.workspaceId,
       profile_id: choice.profileId ?? "",
       kind: choice.kind ?? "",
@@ -282,6 +288,7 @@ export async function launchAgent(
           }
         : {}),
     },
+    // Host resolution + run + foreground observation + native send window.
     150_000,
   )) as LaunchOutcome;
 }
@@ -330,34 +337,6 @@ export function townLookOf(look: AgentLook): TownLook {
     outfit: look.outfit,
     accessory: look.accessory,
   };
-}
-
-/** The look of the profile an agent was launched from, if any. */
-/** The profile a terminal was launched from, if World launched it. */
-export function profileFor(
-  document: ProfilesDocument | null,
-  connectionId: string,
-  terminalId: string,
-): AgentProfile | null {
-  if (!document) return null;
-  // The service keeps one assignment per terminal.
-  const assignment = document.assignments.find(
-    (a) => a.connection_id === connectionId && a.terminal_id === terminalId,
-  );
-  return (
-    (assignment &&
-      document.profiles.find((p) => p.id === assignment.profile_id)) ??
-    null
-  );
-}
-
-export function profileLookFor(
-  document: ProfilesDocument | null,
-  connectionId: string,
-  terminalId: string,
-): TownLook | null {
-  const profile = profileFor(document, connectionId, terminalId);
-  return profile ? townLookOf(profile.look) : null;
 }
 
 export const harnessLabel = (kind: string) =>

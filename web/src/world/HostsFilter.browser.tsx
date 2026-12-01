@@ -1,3 +1,6 @@
+import { actingHost } from "../testing/actingHost";
+import { createThroughWorldWith } from "./worldCreate";
+import { createLikeWorld } from "../store/testing/worldService";
 import { installTownMasterFixture } from "./testing/townMasterFixture";
 // First: the page runs on test time (see testing/testClock.ts).
 import { clock } from "./testing/installHostsFilterClock";
@@ -42,7 +45,8 @@ import {
 import { TASK_NOTIFICATION_ACTIVATE_EVENT } from "../taskNotifications";
 import type { Pane, Tab, Workspace } from "../types";
 import { writeHostsFilter } from "./hostsFilter";
-import { parseWorldSnapshotResult, worldRuntimeStore } from "./runtimeStore";
+import { worldRuntimeStore } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import {
   TOWN_IDLE_WORK_CEILINGS,
   workViolations,
@@ -50,7 +54,8 @@ import {
 import WorldFoundationApp from "./WorldFoundationApp";
 import TownView from "./TownView";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
-import { buildWorldObject, worldObjectId } from "./worldObject";
+import { readWorldObject, worldObjectId } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
 import { worldFinder } from "./worldFinder";
 import { WORLD_COMMAND_FINDS } from "./worldCommandBox";
 import type { WorldCanvasAnchor } from "./worldConnectorGeometry";
@@ -262,79 +267,98 @@ const coverage = {
     },
   ],
 };
+/** World's publication of the fixture: named, with statuses (snapshot-records.ts). */
 function snapshot() {
   return {
     revision: ++revision,
     observed_at: Date.now(),
-    connections: catalogue.map((id) => ({
-      connection_id: id,
-      label: `Synthetic ${id}`,
-      source: "saved-profile",
-      is_default: id === "alpha",
-      state: id === "offline" || offline ? "disconnected" : "ready",
-      generation: 7,
-      snapshot_generation:
-        id === "offline" && operation !== "desk-reveal" ? null : 7,
-      stale:
-        (offline && id !== "offline") ||
-        (operation === "desk-reveal" && id === "offline"),
-      actionable: !offline && id !== "offline",
-      snapshot:
-        id === "offline" && operation !== "desk-reveal"
-          ? null
-          : {
-              workspaces: [
-                workspace,
-                ...(id === "beta" && resourceWorkspaceOpen
-                  ? [resourceWorkspace]
-                  : []),
-              ],
-              tabs: fixtureTabs,
-              panes: dense && id === "beta" ? densePanes : fixturePanes,
-              // Beta's agent is the Town master, by its Herdr name.
-              agents:
-                coldMaster && id === "beta"
-                  ? [
-                      {
-                        pane_id: "shared",
-                        terminal_id: "shared",
-                        agent: "codex",
-                        name: "betamaster",
-                      },
-                    ]
-                  : [],
-              ...(operation === "watch-unavailable"
-                ? {
-                    watch_admission: {
-                      revision: watches.length,
-                      registered: 1,
-                      missing: 0,
-                      unresolved: 0,
-                      matched: 1,
-                      admitted: 1,
-                      admission_failed: 0,
-                    },
-                  }
-                : {}),
-              coverage:
-                dense && id === "beta"
-                  ? {
-                      ...coverage,
-                      panes: densePanes.length,
-                      agent_panes: densePanes.length,
-                      status: { ...statusCounts, idle: densePanes.length },
-                      by_workspace: [
+    connections: catalogue
+      .map((id) => ({
+        connection_id: id,
+        label: `Synthetic ${id}`,
+        source: "saved-profile",
+        is_default: id === "alpha",
+        state: id === "offline" || offline ? "disconnected" : "ready",
+        generation: 7,
+        snapshot_generation:
+          id === "offline" && operation !== "desk-reveal" ? null : 7,
+        stale:
+          (offline && id !== "offline") ||
+          (operation === "desk-reveal" && id === "offline"),
+        actionable: !offline && id !== "offline",
+        snapshot:
+          id === "offline" && operation !== "desk-reveal"
+            ? null
+            : {
+                workspaces: [
+                  workspace,
+                  ...(id === "beta" && resourceWorkspaceOpen
+                    ? [resourceWorkspace]
+                    : []),
+                  ...(observedPendingWorkspace
+                    ? [
                         {
-                          ...coverage.by_workspace[0],
-                          panes: densePanes.length,
-                          agent_panes: densePanes.length,
-                          status: { ...statusCounts, idle: densePanes.length },
+                          ...workspace,
+                          workspace_id: "unobserved",
+                          focused: false,
                         },
-                      ],
+                      ]
+                    : []),
+                ],
+                // World publishes each host's navigation and admitted layouts;
+                // Spaces reads them from here, not from the runtime.
+                navigation: { mode: coldHost ? "browser-local" : "shared" },
+                layouts: [layout],
+                tabs: fixtureTabs,
+                panes: dense && id === "beta" ? densePanes : fixturePanes,
+                // Beta's agent is the Town master, by its Herdr name.
+                agents:
+                  coldMaster && id === "beta"
+                    ? [
+                        {
+                          pane_id: "shared",
+                          terminal_id: "shared",
+                          agent: "codex",
+                          name: "betamaster",
+                        },
+                      ]
+                    : [],
+                ...(operation === "watch-unavailable"
+                  ? {
+                      watch_admission: {
+                        revision: watches.length,
+                        registered: 1,
+                        missing: 0,
+                        unresolved: 0,
+                        matched: 1,
+                        admitted: 1,
+                        admission_failed: 0,
+                      },
                     }
-                  : coverage,
-            },
-    })),
+                  : {}),
+                coverage:
+                  dense && id === "beta"
+                    ? {
+                        ...coverage,
+                        panes: densePanes.length,
+                        agent_panes: densePanes.length,
+                        status: { ...statusCounts, idle: densePanes.length },
+                        by_workspace: [
+                          {
+                            ...coverage.by_workspace[0],
+                            panes: densePanes.length,
+                            agent_panes: densePanes.length,
+                            status: {
+                              ...statusCounts,
+                              idle: densePanes.length,
+                            },
+                          },
+                        ],
+                      }
+                    : coverage,
+              },
+      }))
+      .map((row) => publishedConnection(row as never) as typeof row),
   };
 }
 /** Advance test time until the condition holds, for at most `timeoutMs`. */
@@ -676,7 +700,7 @@ async function operationalScenario(unmount: () => void) {
     const render = () =>
       town.render(
         <TownView
-          world={buildWorldObject(
+          world={readWorldObject(
             parseWorldSnapshotResult(snapshot())!.connections,
             "alpha",
           )}
@@ -2752,7 +2776,7 @@ async function run() {
     serverRuntimeGeneration: 7,
     isCurrent: () => true,
     acceptsServerGeneration: (value) => value === 7,
-    call: async (method, params = {}) => {
+    call: actingHost(async (method, params = {}) => {
       calls.push(method);
       globals.push({ method, params });
       if (operation === "desk-reveal" && method.startsWith("world.desk."))
@@ -2793,7 +2817,7 @@ async function run() {
         return { panes: dense ? densePanes : fixturePanes };
       if (method === "tab.list") return { tabs: fixtureTabs };
       return {};
-    },
+    }),
   };
   bridge.connection = (
     id = store.get().activeConnectionId,
@@ -2816,7 +2840,7 @@ async function run() {
             connection.state === "ready" &&
             connection.generation === generation,
         ),
-    call: async (method, params = {}) => {
+    call: actingHost(async (method, params = {}) => {
       calls.push(method);
       dispatches.push({ connectionId: id, generation, method, params });
       if (
@@ -3001,7 +3025,7 @@ async function run() {
       if (method === "git.diff_summary")
         return { workspace_id: "shared", entries: [], counts: {} };
       return client.call(method, params);
-    },
+    }),
   });
   const focusQualifiedTarget = store.focusQualifiedTarget;
   store.focusQualifiedTarget = async (target) => {
@@ -3028,7 +3052,15 @@ async function run() {
     return focusQualifiedTarget(target);
   };
   bridge.call = client.call;
-  installTownMasterFixture();
+  // Creation goes through World; its stand-in makes it on these clients.
+  createThroughWorldWith(createLikeWorld);
+  // World matches the retired name to beta's one agent of that name.
+  installTownMasterFixture({
+    legacy: (name) =>
+      coldMaster && name === "betamaster"
+        ? { connection_id: "beta", terminal_id: "shared" }
+        : null,
+  });
   __storeTesting.replaceState({
     ...store.get(),
     status: "connected",

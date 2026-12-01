@@ -1,17 +1,18 @@
 import { useLayer } from "../layerStack";
-import { paneAgentTitle } from "../agentName";
-import type { Tab } from "../types";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { agentTitle } from "../agentName";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import {
   focusTreeItem,
   keyboardContextMenuPoint,
   treeKeyboardAction,
 } from "./treeKeyboard";
 import {
+  OperationalContext,
   store as sessionStore,
   useOperationalStore,
   useStoreSelector,
 } from "../store";
+import { useWorldPanes, worldPaneName } from "../world/runtimeHooks";
 import type { Pane } from "../types";
 import { agentClass, basename, shortId } from "../utils";
 import {
@@ -61,32 +62,41 @@ function meaningfulTabLabel(label: string): string {
   return /^(?:Tab )?\d+$/.test(trimmed) ? "" : trimmed;
 }
 
-function nestedAgentTitle(pane: Pane, tabLabel: string): string[] {
+/**
+ * A pane's one name as World publishes it (shared/worldNames.ts): the row's
+ * own `name`, else World's row for the same terminal on that connection.
+ * Spaces never names a pane itself; until World has, it reads "Agent" or
+ * "Terminal".
+ */
+export function usePublishedPaneName(
+  connectionId?: string,
+): (pane: Pane) => string {
+  const operational = useContext(OperationalContext);
+  const activeConnectionId = useStoreSelector(
+    (state) => state.activeConnectionId,
+  );
+  const worldPanes = useWorldPanes(
+    connectionId ?? operational?.connectionId ?? activeConnectionId,
+  );
+  return (pane) =>
+    worldPaneName(worldPanes, pane) || (pane.agent ? "Agent" : "Terminal");
+}
+
+function nestedAgentTitle(pane: Pane, name: string): string[] {
   const location = agentLocationName(pane);
-  const agent = pane.agent?.trim() || "Agent";
-  const name = pane.agent_name?.trim();
-  const primary = name || meaningfulTabLabel(tabLabel) || location || agent;
-  return [
-    ...new Set([primary, location, hasAgentIcon(pane.agent) ? "" : agent]),
-  ].filter(Boolean);
+  const harness = hasAgentIcon(pane.agent) ? "" : (pane.agent?.trim() ?? "");
+  return [...new Set([name, location, harness])].filter(Boolean);
 }
 
 // Panes belong to a single workspace, as grouped by WorkspaceTree.
 export function nestedAgentPaneIds(
   panes: readonly Pane[],
-  tabs: readonly Tab[],
+  nameOf: (pane: Pane) => string,
 ): Set<string> {
-  const tabLabels = new Map(
-    tabs
-      .filter((tab) => tab.workspace_id === panes[0]?.workspace_id)
-      .map((tab) => [tab.tab_id, tab.label]),
-  );
   const tabCounts = new Map<string, number>();
   const titleCounts = new Map<string, number>();
   const titles = panes.map((pane) => {
-    const title = nestedAgentTitle(pane, tabLabels.get(pane.tab_id) ?? "").join(
-      " · ",
-    );
+    const title = nestedAgentTitle(pane, nameOf(pane)).join(" · ");
     tabCounts.set(pane.tab_id, (tabCounts.get(pane.tab_id) ?? 0) + 1);
     titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
     return title;
@@ -152,6 +162,12 @@ export function AgentRow({
       "",
   );
   const tabLabel = meaningfulTabLabel(rawTabLabel);
+  const name = usePublishedPaneName(
+    "connectionId" in pane && typeof pane.connectionId === "string"
+      ? pane.connectionId
+      : undefined,
+  )(pane);
+  const agentLabel = agentTitle(name, pane.agent) || "Agent";
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStart = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggered = useRef(false);
@@ -176,12 +192,9 @@ export function AgentRow({
   };
   const showStatus = shouldShowAgentStatusLabel(pane.agent_status);
   const nested = variant === "nested";
-  const [primaryTitle, ...secondaryTitles] = nestedAgentTitle(
-    pane,
-    rawTabLabel,
-  );
+  const [primaryTitle, ...secondaryTitles] = nestedAgentTitle(pane, name);
   const details = [
-    `${paneAgentTitle(pane) || "Agent"} pane ${pane.pane_id}`,
+    `${agentLabel} pane ${pane.pane_id}`,
     rawTabLabel ? `tab ${rawTabLabel}` : `tab ${pane.tab_id}`,
     `status ${pane.agent_status}`,
     ...new Set([pane.foreground_cwd, pane.cwd].filter(Boolean)),
@@ -303,7 +316,7 @@ export function AgentRow({
       aria-label={
         nested
           ? details
-          : `${serverLabel ? `${serverLabel}, ` : ""}${paneAgentTitle(pane) || "Agent"} pane${tabLabel ? `, tab ${tabLabel}` : ""}, status ${pane.agent_status}`
+          : `${serverLabel ? `${serverLabel}, ` : ""}${agentLabel} pane${tabLabel ? `, tab ${tabLabel}` : ""}, status ${pane.agent_status}`
       }
     >
       <AgentStatusIcon agent={pane.agent} status={pane.agent_status} />
@@ -336,7 +349,7 @@ export function AgentRow({
         {!nested ? (
           <div className="agent-sub muted">
             {serverLabel ? `${serverLabel} · ` : ""}
-            {paneAgentTitle(pane) || "Terminal"}
+            {pane.agent ? agentLabel : name}
             {pane.cwd ? ` · ${basename(pane.cwd)}` : ""}
           </div>
         ) : null}
@@ -365,6 +378,7 @@ export function AgentContextMenu({
   onClosePane: (pane: Pane) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const nameOf = usePublishedPaneName(state?.source?.connectionId);
 
   useLayer(state !== null, onClose, { element: () => ref.current });
   useEffect(() => {
@@ -459,7 +473,7 @@ export function AgentContextMenu({
     top: state.y,
     zIndex: 1000,
   };
-  const agentName = paneAgentTitle(state.pane) || "Agent";
+  const agentName = agentTitle(nameOf(state.pane), state.pane.agent) || "Agent";
   const locationName = agentLocationName(state.pane);
 
   return (

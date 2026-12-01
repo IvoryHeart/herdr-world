@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import {
   clock as fixtureTime,
   restoreNativeMotion,
@@ -444,7 +445,7 @@ bridge.connection = (id) => {
     serverRuntimeGeneration: lease,
     isCurrent: () => leased && active === connectionId && lease === generation,
     acceptsServerGeneration: (value) => value === lease,
-    call: async (method, params) => {
+    call: actingHost(async (method, params) => {
       calls.push({ id: connectionId, method, params });
       if (method === "settings.agent_auto_rename.get")
         return { enabled: autoRenameSettings[connectionId] };
@@ -500,7 +501,7 @@ bridge.connection = (id) => {
       if (method === "settings.workspace_auto_sync.list")
         return { configs: [] };
       return {};
-    },
+    }),
   };
 };
 // A World view wraps the menu in its selection's context, or in an empty one

@@ -5,7 +5,7 @@ import {
   projectWorldOffice,
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownCenterAction } from "./TownCenterMenu";
 import { townLensReadout, townLensTargets, withLensAction } from "./TownLenses";
 import {
@@ -34,7 +34,7 @@ const NOW = Date.UTC(2026, 10, 8, 12);
 function scaleModel() {
   const hosts = townScaleConnections();
   const office = projectWorldOffice(
-    buildWorldObject(hosts, hosts[0]!.connectionId),
+    readWorldObject(hosts, hosts[0]!.connectionId),
     1,
     null,
     TOWN_PRESENTATION_BOUNDS,

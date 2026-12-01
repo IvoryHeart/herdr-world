@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./worldCreate";
+import { createLikeWorld } from "../store/testing/worldService";
 import { clock as fixtureTime } from "./testing/installLightTownRenderer";
 import { withTestClock } from "./testing/testClock";
 import { isBackPending } from "../systemBack";
@@ -16,7 +18,8 @@ import { creationSources, subscribeCreations } from "../creationRequests";
 import { initializeLayoutPreferences } from "../layoutPreferences";
 import { initializeShortcutPreferences } from "../shortcutPreferences";
 import type { Pane, Tab, Workspace } from "../types";
-import { buildWorldObject, taskSummarySessionFingerprint } from "./worldObject";
+import { readWorldObject, taskSummarySessionFingerprint } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { worldRuntimeStore } from "./runtimeStore";
 import WorldFoundationApp from "./WorldFoundationApp";
@@ -232,28 +235,67 @@ function coverage(host: string) {
     })),
   };
 }
+function endpointAvailability(host: string) {
+  return Object.fromEntries(
+    runtime
+      .get(host)!
+      .panes.map((pane) => [pane.terminal_id, { methods, capabilities: [] }]),
+  );
+}
+function layoutOf(host: string, pane: Pane) {
+  return {
+    workspace_id: pane.workspace_id,
+    tab_id: pane.tab_id,
+    zoomed: pane.tab_id === zoomedTabId,
+    area: { x: 0, y: 0, width: 100, height: 30 },
+    focused_pane_id: pane.pane_id,
+    panes: runtime
+      .get(host)!
+      .panes.filter((item) => item.tab_id === pane.tab_id)
+      .map((item) => ({
+        pane_id: item.pane_id,
+        focused: item.pane_id === pane.pane_id,
+        rect: { x: 0, y: 0, width: 100, height: 30 },
+      })),
+    splits: [],
+  };
+}
+/** World's published host: its lists, navigation and active tabs' geometry. */
 function worldSnapshot() {
   return {
     revision: ++revision,
     observed_at: Date.now(),
-    connections: hosts.map((host) => ({
-      connection_id: host,
-      label: host,
-      source: "test",
-      is_default: host === "alpha",
-      state: "ready",
-      generation: 7,
-      snapshot_generation: 7,
-      stale: false,
-      actionable: true,
-      snapshot: {
-        workspaces: workspaces(host),
-        tabs: runtime.get(host)!.tabs,
-        panes: runtime.get(host)!.panes,
-        agents: [],
-        coverage: coverage(host),
-      },
-    })),
+    connections: hosts.map((host) =>
+      publishedConnection({
+        connection_id: host,
+        label: host,
+        source: "test",
+        is_default: host === "alpha",
+        state: "ready",
+        generation: 7,
+        snapshot_generation: 7,
+        stale: false,
+        actionable: true,
+        snapshot: {
+          workspaces: workspaces(host),
+          tabs: runtime.get(host)!.tabs,
+          panes: runtime.get(host)!.panes,
+          agents: [],
+          coverage: coverage(host),
+          navigation: {
+            mode: "browser-local",
+            tab_move_supported: false,
+            endpoint_availability: endpointAvailability(host),
+          },
+          layouts: runtime.get(host)!.workspaces.flatMap((workspace) => {
+            const pane = runtime
+              .get(host)!
+              .panes.find((pane) => pane.tab_id === workspace.active_tab_id);
+            return pane ? [layoutOf(host, pane)] : [];
+          }),
+        },
+      } as never),
+    ),
   };
 }
 const clients = new Map<string, ConnectionClient>();
@@ -322,12 +364,7 @@ for (const host of hosts) {
         return {
           navigation_mode: "browser-local",
           workspaces: workspaces(host),
-          endpoint_availability: Object.fromEntries(
-            r.panes.map((pane) => [
-              pane.terminal_id,
-              { methods, capabilities: [] },
-            ]),
-          ),
+          endpoint_availability: endpointAvailability(host),
         };
       if (method === "workspace.path") {
         // The host resolves ~ and lists the folders inside.
@@ -363,23 +400,7 @@ for (const host of hosts) {
           r.panes.find((pane) => pane.pane_id === params.pane_id) ??
           r.panes.find((pane) => pane.pane_id === r.selectedPaneId) ??
           r.panes[0]!;
-        return {
-          layout: {
-            workspace_id: pane.workspace_id,
-            tab_id: pane.tab_id,
-            zoomed: pane.tab_id === zoomedTabId,
-            area: { x: 0, y: 0, width: 100, height: 30 },
-            focused_pane_id: pane.pane_id,
-            panes: r.panes
-              .filter((item) => item.tab_id === pane.tab_id)
-              .map((item) => ({
-                pane_id: item.pane_id,
-                focused: item.pane_id === pane.pane_id,
-                rect: { x: 0, y: 0, width: 100, height: 30 },
-              })),
-            splits: [],
-          },
-        };
+        return { layout: layoutOf(host, pane) };
       }
       if (method === "terminal.attach") {
         const id = String(params.terminal_id);
@@ -558,6 +579,8 @@ async function run() {
   store.init = () => {};
   bridge.connection = ((host = "alpha") =>
     clients.get(host)!) as typeof bridge.connection;
+  // Creation goes through World; its stand-in makes it on these clients.
+  createThroughWorldWith(createLikeWorld);
   bridge.call = async () => worldSnapshot();
   bridge.onStatus = (listener) => {
     listener("connected");
@@ -1035,7 +1058,7 @@ async function run() {
         () => document.querySelector(".agent-launcher-card"),
         "room launcher Terminal choice",
       );
-      const expected = buildWorldObject(
+      const expected = readWorldObject(
         worldRuntimeStore.get().connections,
         "alpha",
       ).spaces.find(
@@ -1089,7 +1112,7 @@ async function run() {
       "Ninth tab was not created",
     );
     const projection = projectWorldOffice(
-      buildWorldObject(worldRuntimeStore.get().connections, "alpha"),
+      readWorldObject(worldRuntimeStore.get().connections, "alpha"),
       Date.now(),
     );
     check(
@@ -1300,7 +1323,7 @@ async function run() {
     ] as const) {
       for (const kind of ["tab", "workspace"] as const) {
         await view(from);
-        await store.focusWorkspace("a");
+        await withTestClock<unknown>(fixtureTime, store.focusWorkspace("a"));
         const gate = Promise.withResolvers<void>();
         heldMutation = gate.promise;
         const before = created;
@@ -1350,14 +1373,14 @@ async function run() {
     };
     alpha.panes.push(sibling);
     await withTestClock(fixtureTime, store.refresh());
-    await store.focusPane(first.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(first.pane_id));
     await until(
       () => alpha.attached.has(first.terminal_id),
       "split source pane attached",
     );
     // Start with the source hidden: its new attachment must wait for the ACK,
     // independently of the selected mobile/zoomed pane.
-    await store.focusPane(sibling.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(sibling.pane_id));
     zoomedTabId = first.tab_id;
     await withTestClock(fixtureTime, store.refresh());
     await until(
@@ -1393,9 +1416,9 @@ async function run() {
     ).length;
     zoomedTabId = null;
     await withTestClock(fixtureTime, store.refresh());
-    await store.focusPane(first.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(first.pane_id));
     await until(() => visiblePane(first.pane_id), "preparing source visible");
-    await store.focusPane(sibling.pane_id);
+    await withTestClock<unknown>(fixtureTime, store.focusPane(sibling.pane_id));
     await until(
       () =>
         visiblePane(sibling.pane_id) && alpha.attached.has(sibling.terminal_id),

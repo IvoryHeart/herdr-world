@@ -1,5 +1,13 @@
 # Shared acquisition consumer evidence
 
+**Current state (World publication).** World now reads every host once for all
+views and publishes it in `world.snapshot`: topology, navigation facts, the
+geometry of split and active tabs, git status and agent activity. Browsers read
+no runtime lists and declare no focused interest; the focused-acquisition
+registry, its marked replies and `world_agent_activity` pushes are retired. The
+sections below record the earlier checkpoints; the World publication checkpoint
+at the end states the current evidence.
+
 The approved shared-acquisition change requires one observer per held runtime,
 interest independent of operation authority, and notices compared with each
 socket's received focused lists. The observer checkpoint delivers the service
@@ -30,22 +38,12 @@ checkpoints retained legacy acquisition until that activation.
 
 ## Direct evidence and bounds
 
-`server/src/world/focused-acquisition.test.ts` enumerates all 343 length-three
-traces over seven actions: two sockets declaring either of two owners, hiding
-the first, closing the second, and a generation bump. After each action, reads
-must equal the union of current declared owners. Named cases exercise holding
-both owners, duplicate/invalid declarations, missed-event changes, per-socket
-records, output/activity exclusions, failures, and deferred release, retirement,
-stop and reacquisition schedules.
-
-`server/src/service/focused-acquisition.test.ts` drives the real dispatcher and
-connection manager with two synthetic sockets and two synthetic runtimes. It
-checks actual enriched replies, frame-marker isolation from Herdr params,
-unmarked callers, failed sends and retirement. It also exercises the actual
-browser cleanup tracker and count callback.
-
-`server/src/world/focused-lists.test.ts` covers failed siblings draining before
-the observation settles and Windows avoiding local session enrichment.
+At this checkpoint a focused-acquisition registry test enumerated all 343
+length-three two-socket/two-owner traces, and a dispatcher test drove marked
+replies, failed sends and retirement. Both retired with the registry at the
+World publication checkpoint. `server/src/world/host-read.test.ts` (formerly the
+focused list reader's test) still covers failed siblings draining before the
+read settles and Windows avoiding local session enrichment.
 `server/src/connections/profile-notices.test.ts` uses the actual profile service
 and private temporary persistence to check create/edit/default/remove callbacks
 and rejection without a success notice.
@@ -71,38 +69,28 @@ work before starting another reading, and old leases cannot publish.
 
 `server/src/world/agent-activity-cache.test.ts` directly checks freshness, shared
 pending work, unchanged-map suppression, session replacement, failure recovery,
-and pending release/reacquire and retirement. The two-socket/two-host consumer in
-`server/src/service/agent-activity.test.ts` drives the actual focused observer and
-list reader with this cache. Existing `server/src/agent/agent-activity.test.ts`
+and pending release/reacquire and retirement. A two-socket/two-host focused-observer
+consumer covered this checkpoint and retired with the observer; the composed
+acceptance now drives the cache through World's host read. Existing `server/src/agent/agent-activity.test.ts`
 retains actual filesystem, remote-session, concurrency and deadline coverage.
 
-For one pane/terminal/agent/session identity, the browser merge must equal the
-maximum valid time received from either a list or a push. An entry for another
-identity cannot apply; a new runtime partition starts empty while separate
-read-only full-identity maxima remain available to rejoin after fresh admission.
-World restarting and resetting its generation counters cannot lower the same
-external session's time or grant operation authority. The merge runs at
-publication after layout acquisition, so a push received during that wait cannot
-be overwritten. Status agreement continues to gate the native sequence only.
+For one pane/terminal/agent/session identity on a host connection, World
+publishes the maximum valid time it has read; an older or unavailable reading,
+or a new runtime generation of the same connection, cannot lower it, and an
+entry for another identity or host cannot apply. Browsers show the published
+value and keep no maximum or history, so every browser, view and the CLI agree.
+A service restart starts from its first reading. Status agreement continues to
+gate the native sequence only.
 
-`web/src/agentRecency.test.ts` covers all 48 combinations of three timestamps'
-arrival order and list/push origin, plus identity replacements, early pushes,
-missing readings and invalid entries. `web/src/store/agentActivity.test.ts` uses
-the real Bridge and focused store on two ready synthetic hosts. It checks scoped
-push admission without re-listing or focus changes, rejected sessions/generations,
-an older re-list, and a push during a deferred layout read. These direct tests
-establish the maximum operation and the real publication boundary; they do not
-claim transport liveness. At the recency checkpoint, the remaining browser T2
-flows still needed Inspector interest, notices and timer removal. The
-original recency and hide/show T2 cases are normal passing tests through actual
-active-owner declarations and holder-routed pushes; five unrelated expected
-failures remained at that checkpoint. `web/src/store/recencyReconnect.test.ts` checks ordinary reconnect
-and generation-counter resets with older and unavailable readings, preserved
-ordering, and obsolete-generation rejection. `web/src/store/recencyCapability.test.ts`
-checks both initial capability absence and removal on reconnect. The real store
-initial-layout race retains A's maximum when B pushes for the same pane before A
-publishes. Active declarations retry a failed release once per period and stop
-on success. Q24 maps the Desk checkpoint below.
+`server/src/world/agent-activity-cache.test.ts` checks the published maximum
+across older, unavailable, new-generation, other-session and other-host
+readings. `web/src/agentOrder.test.ts` keeps the exact session identity checks
+(a status transition lends no sequence; another session's reply lends no
+timestamp). `web/src/store/agentActivity.test.ts` and
+`web/src/store/recencyReconnect.test.ts` check that Spaces shows World's
+published activity and order after publication changes, reconnect and a service
+restart. Active declarations retry a failed release once per period and stop on
+success. Q24 maps the Desk checkpoint below.
 
 ## Desk checkpoint
 
@@ -211,3 +199,33 @@ and maintained-spec gaps, not arbitrary transport liveness, all browser freeze
 schedules or external filesystem/session parsing. Existing original T2 fallback,
 Desk Chrome, runtime and filesystem consumers remain mandatory. Archive follows
 independent acceptance of the active change.
+
+## World publication checkpoint
+
+Spaces now shows only World's published host. The service's host reader
+(`server/src/world/host-read.ts`) reads each ready TUI host's four enriched
+lists, navigation facts and the geometry of split and active tabs, reusing
+geometry it already holds; pane scroll is not published, so terminal output
+never advances the revision. The host watch (`server/src/world/host-watch.ts`)
+replaces the focused 5-second observer: while at least one browser is
+connected it expires every ready host and re-reads the snapshot every five
+seconds, and announces `world_invalidated` only when the revision advanced.
+Successful runtime writes announce their own invalidation. The browser replica
+reads `world.snapshot` on that notice or its 15-second fallback.
+
+`server/src/world/host-watch.test.ts` checks the watch runs only while browsers
+are connected, never overlaps reads, announces only a changed revision, stops
+with the service and reschedules after a failed read. `host-read.test.ts`
+keeps the list reader's sibling and enrichment cases. The composed acceptance
+`server/src/service/shared-acquisition.test.ts` now checks, through the real
+service and a real Bridge/store Worker: published geometry equal to the
+store's, no announcement for an unchanged watch read or scroll-only output,
+announced activity, git status and endpoint changes, a failed World read
+consumed without browser reads, hidden pages reading no snapshot, retirement
+during a deferred watch read with no late old-generation reads, and no browser
+runtime list call at all. Browser store tests read through the published
+snapshot (`web/src/store/testing/worldService.ts`) rather than runtime fakes.
+
+These finite cases do not establish arbitrary transport liveness or external
+filesystem latency. The watch's five-second period and the replica's 15-second
+fallback are freshness bounds, not latency budgets.
