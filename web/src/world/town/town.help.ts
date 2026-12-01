@@ -122,6 +122,25 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     picture: { scene: "town", press: [".town-zoom-all"] },
   },
   {
+    id: "town.library",
+    title: "The Library: what agents read",
+    summary:
+      "The Library opens inside Town: agents read at tables, each with a tag counting the instructions, rules and memory it reads, and the shelves hold every memory file and what agents made.",
+    steps: [
+      "Press the library's sign, right of the town center; press ALL if it is out of view.",
+      "Type in the search bar: after two letters the matching books glow and a card lists them.",
+      "Press a count on an agent's tag to see those files, or its name for everything it reads.",
+      "Press All shelves to see every shelf, floor by floor; press a book to read or edit it.",
+      "Press Back or Escape to step out.",
+    ],
+    place: "town",
+    where:
+      "Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings",
+    control: "town.library",
+    since: "0.3.8",
+    picture: { scene: "town", press: ['[data-town-place="library"]'] },
+  },
+  {
     id: "town.quiet",
     title: "Quiet agents",
     summary:

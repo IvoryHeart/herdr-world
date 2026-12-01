@@ -38,6 +38,12 @@ import {
 } from "../../world/testing/site-shots/siteStage";
 import { setApartmentsClient } from "../../world/apartments/useApartments";
 import { fixtureApartmentsClient } from "../../world/testing/apartmentsFixture";
+import { setMemoryFixtureForTests } from "../../world/memory/memoryFixture";
+import {
+  type MemoryLibraryRequest,
+  WORLD_MEMORY_EVENT,
+} from "../../world/memory/memoryEvents";
+import { requestLibrary } from "../../world/memory/libraryRequest";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";
 import { findHelpTarget } from "../helpTry";
@@ -125,8 +131,16 @@ installSiteBridge(async (method, params) => {
 });
 quietGreetingForTest();
 // Town's Apartments sign counts synthetic residents rather than waiting.
-if (scene === "town")
+// Its Library reads the synthetic memory host (memoryFixture.ts) and opens
+// in place from its sign, as the Library's host (MemoryLibraryHost.tsx)
+// hands Town the request; the stage is Town already.
+if (scene === "town") {
   setApartmentsClient(fixtureApartmentsClient(Date.parse(AT)));
+  setMemoryFixtureForTests(true);
+  window.addEventListener(WORLD_MEMORY_EVENT, (event) =>
+    requestLibrary({ ...(event as CustomEvent<MemoryLibraryRequest>).detail }),
+  );
+}
 
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 const frames = async (count: number) => {
@@ -411,6 +425,13 @@ const helpShots = {
     ringed = null;
     for (const button of pressed.reverse()) button.click();
     pressed = [];
+    // A place open in Town (the Library) steps out one level per Back.
+    for (let step = 0; step < 4; step++) {
+      const back = document.querySelector<HTMLElement>(".town-in-place-back");
+      if (!back) break;
+      back.click();
+      await frames(20);
+    }
     setQuietShown(false);
     await frames(20);
     if (runtimesSwapped) await swapTown(false);

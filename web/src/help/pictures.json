@@ -116,6 +116,15 @@
       "town.focus.phone.dark.webp"
     ]
   },
+  "town.library": {
+    "fingerprint": "caa971adf846394a",
+    "files": [
+      "town.library.desktop.light.webp",
+      "town.library.desktop.dark.webp",
+      "town.library.phone.light.webp",
+      "town.library.phone.dark.webp"
+    ]
+  },
   "town.master": {
     "fingerprint": "f9917dac0fc5a84f",
     "files": [

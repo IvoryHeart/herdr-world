@@ -11,18 +11,9 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 3. [Talk to an agent](#chat-composer): Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.
 4. [What can I do here?](#world-help): Every screen answers what you can do on it, with a picture and a Try button for each thing.
 
-## New in 0.3.7
+## New in 0.3.8
 
-- [The town board as a chip](#town-board-chip)
-- [What's new from the Town Master](#town-master)
-- [The town center's ring](#town-center)
-- [Focus for a while](#town-focus)
-- [Apartments: finished agents](#town-apartments)
-- [Quiet agents](#town-quiet)
-- [Which runtime a room runs on](#town-runtimes)
-- [Your VS Code in World](#code-project)
-- [What can I do here?](#world-help)
-- [Hosts on a phone](#world-phone-hosts)
+- [The Library: what agents read](#town-library)
 
 ## Town
 
@@ -126,6 +117,22 @@ Agents that are not running live on in the apartment building beside the town ce
 5. After a runtime restart, press Resume agents to bring every away agent back as the same agent.
 
 Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.7.
+
+<a id="town-library"></a>
+
+### The Library: what agents read
+
+![The Library: what agents read](../web/public/help/town.library.desktop.light.webp)
+
+The Library opens inside Town: agents read at tables, each with a tag counting the instructions, rules and memory it reads, and the shelves hold every memory file and what agents made.
+
+1. Press the library's sign, right of the town center; press ALL if it is out of view.
+2. Type in the search bar: after two letters the matching books glow and a card lists them.
+3. Press a count on an agent's tag to see those files, or its name for everything it reads.
+4. Press All shelves to see every shelf, floor by floor; press a book to read or edit it.
+5. Press Back or Escape to step out.
+
+Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.3.8.
 
 <a id="town-quiet"></a>
 
