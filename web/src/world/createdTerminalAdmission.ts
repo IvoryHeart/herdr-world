@@ -27,10 +27,7 @@ export function createdTerminalIdentity(result: unknown) {
   };
 }
 
-/**
- * Wake on relevant observations; never repeatedly dispatch focus on a timer.
- * A failed attempt is retried only on an observation made after it settled.
- */
+/** Wake on relevant observations; never repeatedly dispatch focus on a timer. */
 export function admitCreatedTerminal({
   subscribe,
   current,
@@ -86,10 +83,6 @@ export function admitCreatedTerminal({
           () => finish(),
           (error) => {
             lastFailure = String(error);
-            // An attempt's own effects (the navigation it moves, the reads it
-            // starts) are not news: only a change after it settles wakes
-            // another attempt, so a failing open never feeds itself.
-            if (!settled) attemptedObservation = current().observation;
           },
         )
         .finally(() => {
