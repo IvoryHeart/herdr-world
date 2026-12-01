@@ -26,7 +26,8 @@ import { connectCapture } from "../testing/connectCapture";
  * SwiftShader: Town draws per animation frame while panning, elements
  * restyled per zoom frame, layouts forced inside Town's frames, raster work
  * and frames shown with undrawn tiles while panning and zooming, and Town
- * draws while typing in the composer.
+ * draws while typing in the composer. The close-up case zooms across the
+ * switch to close-up agents with a full room in view (townRendererCloseup.ts).
  */
 
 const chrome =
@@ -80,9 +81,18 @@ const RASTER_PER_PAN_FRAME = [1.5, 4];
  * (about 150 tasks per home pan) and fails RASTER_PER_PAN_FRAME.
  */
 const UNDRAWN_SHARE = 1 / 20;
+/** The close-up frame cache's bound (townRendererCloseup.ts). */
+const CLOSEUP_FRAME_LIMIT = 256;
+/**
+ * Agents a full room shows at desk level in the scale scene. Each is drawn
+ * from one or two close-up frames (typing, a blink).
+ */
+const CLOSEUP_FULL_ROOM = 6;
 
-test.skipIf(!chrome).each(["home-pan", "zoom", "desk-pan", "composer"])(
-  "Town frame budget (%s): display-rate pans, bounded zoom restyles and composer quiet",
+test
+  .skipIf(!chrome)
+  .each(["home-pan", "zoom", "desk-pan", "composer", "closeup"])(
+  "Town frame budget (%s): display-rate pans, bounded zoom restyles, close-ups and composer quiet",
   async (phase) => {
     const phases = casePhases(`TownFrameBudget ${phase}`);
     const dir = await mkdtemp(join(tmpdir(), "town-frame-budget-"));
@@ -310,6 +320,26 @@ test.skipIf(!chrome).each(["home-pan", "zoom", "desk-pan", "composer"])(
           forced: forced(run.events),
         };
       };
+      /**
+       * One keyboard zoom by 1.3 (+ or -), traced until the zoom rests: how
+       * Town draws its agents there and the frames it took to get there.
+       */
+      const zoomKey = async (key: "+" | "-") => {
+        const run = await trace(async () => {
+          const before = await draws();
+          const state = await evaluate(
+            `window.townScale.zoomKey(${JSON.stringify(key)})`,
+            MEASURE_DEADLINE_MS,
+          );
+          return { ...state, draws: (await draws()) - before };
+        });
+        return {
+          ...run.result,
+          restyled: restyled(run.events),
+          ...shownFrames(run.events),
+          forced: forced(run.events),
+        };
+      };
       const overlay = await evaluate(
         "document.querySelectorAll('.town-world *').length",
       );
@@ -318,12 +348,24 @@ test.skipIf(!chrome).each(["home-pan", "zoom", "desk-pan", "composer"])(
         phase === "zoom"
           ? [await zoomIn(), await zoomIn(), await zoomIn()]
           : [];
-      if (phase === "desk-pan" || phase === "composer") {
+      if (phase === "desk-pan" || phase === "composer" || phase === "closeup") {
         // Fresh fixture: reach desk scale without replaying another case's traces.
         for (let step = 0; step < 3; step++)
           await evaluate('window.townScale.zoom("in")', MEASURE_DEADLINE_MS);
       }
       if (phase === "desk-pan") pans.push(await pan());
+      // From the desk step, zoom out until the agents leave their close-ups,
+      // back in until they return, and once more: across the switch both ways.
+      const closeups: Awaited<ReturnType<typeof zoomKey>>[] = [];
+      if (phase === "closeup") {
+        const start = await evaluate("window.__HERDR_TOWN_RENDERER__.closeup");
+        expect(start).toBe(true);
+        do closeups.push(await zoomKey("-"));
+        while (closeups.at(-1)!.closeup && closeups.length < 8);
+        do closeups.push(await zoomKey("+"));
+        while (!closeups.at(-1)!.closeup && closeups.length < 16);
+        closeups.push(await zoomKey("+"));
+      }
       let idleDraws = 0,
         typingDraws = 0,
         resumedDraws = 0,
@@ -371,6 +413,7 @@ test.skipIf(!chrome).each(["home-pan", "zoom", "desk-pan", "composer"])(
           overlay,
           pans,
           zooms,
+          closeups,
           idleDraws,
           typingDraws,
           resumedDraws,
@@ -406,6 +449,47 @@ test.skipIf(!chrome).each(["home-pan", "zoom", "desk-pan", "composer"])(
           Math.ceil(zoom.shown * UNDRAWN_SHARE),
         );
         expect(zoom.forced).toBe(0);
+      }
+      if (phase === "closeup") {
+        // Off only below 1.75, on again only from 2: no flicker between.
+        const off = closeups.findIndex((zoom) => !zoom.closeup);
+        const on = closeups.length - 2;
+        expect(off).toBeGreaterThanOrEqual(0);
+        expect(closeups.map((zoom) => zoom.closeup).slice(off)).toEqual([
+          ...closeups.slice(off, on).map(() => false),
+          true,
+          true,
+        ]);
+        expect(closeups[off]!.zoom).toBeLessThan(1.75);
+        if (off > 0)
+          expect(closeups[off - 1]!.zoom).toBeGreaterThanOrEqual(1.75);
+        expect(closeups[on]!.zoom).toBeGreaterThanOrEqual(2);
+        expect(closeups[on - 1]!.zoom).toBeLessThan(2);
+        for (const zoom of closeups) {
+          // At rest it sits on a crisp zoom when one is close by (one art
+          // pixel is 0.35 Town pixels; this screen is 1x), else stays.
+          if (zoom.closeup) {
+            const crisp = Math.max(1, Math.round(zoom.zoom * 0.35)) / 0.35;
+            const off = Math.abs(crisp / zoom.zoom - 1);
+            expect(off < 1e-6 || off > 0.15 || crisp > 5).toBe(true);
+          }
+          expect(zoom.level).toBe("desk");
+          expect(zoom.draws).toBeGreaterThan(5);
+          // Swapping the agents' art restyles nothing and forces no layout.
+          expect(zoom.restyled).toBeLessThan(RESTYLED_PER_ZOOM_FRAME_CEILING);
+          expect(zoom.shown).toBeGreaterThan(0);
+          expect(zoom.undrawn).toBeLessThanOrEqual(
+            Math.ceil(zoom.shown * UNDRAWN_SHARE),
+          );
+          expect(zoom.forced).toBe(0);
+          // Frames only for agents on screen, a full room of them.
+          expect(zoom.closeupFrames).toBeLessThanOrEqual(CLOSEUP_FRAME_LIMIT);
+          if (zoom.closeup)
+            expect(zoom.closeupFrames).toBeGreaterThanOrEqual(
+              CLOSEUP_FULL_ROOM,
+            );
+          else expect(zoom.closeupFrames).toBe(0);
+        }
       }
       if (phase === "composer") {
         // Ambient motion keeps its own pace, not the display's.

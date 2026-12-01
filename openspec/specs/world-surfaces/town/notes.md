@@ -34,6 +34,7 @@
 - `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`
 - Bin and bus: `web/src/world/town/TownBusLayer.tsx` (the next trip's route report, the bus's speed and distance plate), `web/src/world/town/townBus.ts` (`townTourRouteM`, `townBusSign`, metres per pixel; `townBinStopOf`/`townBinStopAt`, the drop stop as a building corner), `web/src/world/town/townBinDrop.ts` and `TownCanvas.tsx` (the stop a drag was dropped on, kept as the bin entry's `stop` in `shared/bin.ts`), `web/src/world/town/townBusDrive.ts` (`townBusTimeline`, `townBusLeft`), `web/src/world/bin/binStore.ts` (`binBusClock`, the countdown labels); tests `townBus.test.ts`, `townBusCountdown.dom.test.ts`, `web/src/world/bin/binStore.test.ts`
 - `server/src/world/observability.ts`
+- Close-up agents: three small pieces in `web/src/world/town/townCloseup.ts`, reusable for other close scenes. The painter `townCloseup(look, dir, frame, pose, blink, { size, envelope, blanket })` draws today's `TownLook` at 4 art pixels per pixel of `townCharacter` (56 × 80; sleep 80 × 56), same feet anchor, `townCloseupFrame` caches shared frames and `townPortraitOf(look)` a front portrait; `townCrispZoom(art, resolution, zoom, min, max)` / `townIsCrisp` find zooms that put whole canvas pixels under each art pixel; `createTownFrameCache({ limit, keep, evict })` is the bounded cache (`get`, `tick`, `clear`). The renderer's switch, sampling and settle: `web/src/world/town/townRendererCloseup.ts` (`createTownCloseups`: `frame(camera)`, `dress(sprite, …, onScreen)`, `settle(camera, clock, ambient)`), used by `townRenderer.ts` (desks), `townRendererActors.ts` (walkers), `townRendererDrag.ts` (dragged) and, through the handle's `closeup`, `TownBusLayer.tsx`/`TownArrivalLayer.tsx` (riders); `camera.held` from `scene/townInteraction.ts`; `closeup`/`closeupFrames` in `townDiagnostics.ts`. Portraits: `townPortrait`/`useTownPortraits`/`townTerminalPortrait` in `web/src/world/town/townAppearance.ts` (the published look only) for `TownPeek.tsx`, `TownReceptionEntry.tsx`, `TownReceptionMarquee.tsx`, `TownWorldLayer.tsx` and the Inspector header (`web/src/world/WorldInspectorConversation.tsx`); `web/src/world/ProfileSprite.tsx` draws the close-up from scale 2 (profile editor, Apartments resident card, Town master figure). Tests `townCloseup.test.ts`, `townRendererCloseup.test.ts`, the `closeup` case of `TownFrameBudget.browser.test.ts`.
 
 **Tests:**
 
@@ -613,6 +614,19 @@
     On a development preview, after clearing the synced role in Sounds, open
     `/board?legacyTownMaster=<agent-name>` to exercise migration without editing
     browser storage; the parameter removes itself and never clears an existing role.
+  - **Close-up agents.** Zoomed in until one Town pixel covers two screen
+    pixels (zoom 2, past the desk step: pinch, scroll or **+**), every agent
+    Town draws (seated, standing, walking, dragged, riding the bus) turns into
+    its close-up: a face, its hair style, outfit and accessory drawn for that
+    size, in the same seat, size and direction. Zooming out below 1.75 brings
+    today's character back, so a pinch across the switch does not flicker.
+    At rest the camera eases onto the nearest zoom where the art is crisp when
+    one is within 15%; otherwise, and while moving, the art is smoothed.
+    Portraits use the same close-up facing front, from the agent's published
+    look: the peek, the reception entry and queue faces, the Inspector header,
+    the profile editor and the Apartments resident card. An agent with no
+    profile wears a shirt and no accessory. Under calm or reduced motion the
+    close-up holds still whatever today's character holds still.
   - Hovering an agent shows a small card as a preview: its latest message from
     Chat's conversation read model, rendered as Chat renders it (never terminal
     text; an unavailable conversation shows Chat's reason), a question when

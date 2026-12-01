@@ -8,7 +8,7 @@
  * longer shown. At rest on a crisp zoom the art is sampled nearest; while
  * moving, or at a zoom where art pixels fall between canvas pixels, it is
  * smoothed so shrinking art never drops rows of pixels. The camera settles
- * on the nearest crisp zoom when it is within range.
+ * on the nearest crisp zoom when it is within range and close by.
  */
 
 import { CanvasSource, Texture, type Sprite } from "pixi.js";
@@ -43,6 +43,12 @@ const LIMIT = 256;
 const KEEP = 120;
 /** Seconds the camera rests before it settles on a crisp zoom. */
 const SETTLE_DELAY = 0.25;
+/**
+ * How far, as a share of the zoom, the camera settles. Farther crisp zooms
+ * do not fit: on a 1x screen they lie 2.86 apart, and settling from 2.2 to
+ * 2.86 would undo a zoom out.
+ */
+const SETTLE_REACH = 0.15;
 
 /** @internal Whether a zoom shows close-ups, given whether it showed them before. */
 export function townCloseupAt(zoom: number, before: boolean) {
@@ -134,7 +140,7 @@ export function createTownCloseups(resolution: () => number) {
     },
     /**
      * Settle the camera on the nearest crisp zoom once it has rested for a
-     * moment with no finger or button held, when that zoom is within range.
+     * moment with no finger or button held, when that zoom is within range and close by.
      * Returns whether it started settling.
      */
     settle(camera: TownCamera, clock: number, ambient: TownAmbient) {
@@ -155,7 +161,11 @@ export function createTownCloseups(resolution: () => number) {
         TOWN_CLOSEUP_ON,
         limits.max,
       );
-      if (target === null || Math.abs(target - camera.z) < 1e-6) {
+      if (
+        target === null ||
+        Math.abs(target - camera.z) < 1e-6 ||
+        Math.abs(target / camera.z - 1) > SETTLE_REACH
+      ) {
         restingSince = null;
         return false;
       }

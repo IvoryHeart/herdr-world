@@ -157,6 +157,12 @@ test("at rest the camera settles on the nearest crisp zoom, when in range", () =
   expect(camera.z).toBeCloseTo(20 / 7);
   closeups.frame(camera);
   expect(closeups.settle(camera, 12, new TownAmbient(12))).toBe(false);
+  // A crisp zoom far off does not fit: zooming out to 2.2 stays at 2.2.
+  const out = cameraAt(2.2);
+  closeups.frame(out);
+  closeups.settle(out, 20, new TownAmbient(20));
+  expect(closeups.settle(out, 21, new TownAmbient(21))).toBe(false);
+  expect(out.z).toBe(2.2);
   // No crisp zoom in range: it stays, smoothed.
   const tight = cameraAt(2.05);
   tight.limits = { ...tight.limits!, max: 2.2 };

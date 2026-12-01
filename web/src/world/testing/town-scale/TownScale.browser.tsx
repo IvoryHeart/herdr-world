@@ -247,6 +247,36 @@ async function pan(frames: number) {
   return recording.stop();
 }
 
+/**
+ * Presses + or - on Town (a keyboard zoom by 1.3) and waits until the zoom
+ * rests, after any settle on a crisp zoom. Returns where it rested and how
+ * Town draws its agents there.
+ */
+async function zoomKey(key: "+" | "-", limit = 10_000) {
+  const host = document.querySelector<HTMLElement>(
+    '[aria-label^="Office town."]',
+  );
+  if (!host) throw new Error("No town host");
+  host.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const began = performance.now();
+  let zoom = stats().zoom;
+  let calm = 0;
+  while (performance.now() - began < limit) {
+    await frame();
+    const s = stats();
+    calm = s.flying || s.transitioning || s.zoom !== zoom ? 0 : calm + 1;
+    zoom = s.zoom;
+    if (calm >= 30) break;
+  }
+  const s = stats();
+  return {
+    level: s.level,
+    zoom: s.zoom,
+    closeup: s.closeup,
+    closeupFrames: s.closeupFrames,
+  };
+}
+
 /** Records `frames` frames of the scene with no input. */
 async function idle(frames: number) {
   const recording = scale.record();
@@ -259,6 +289,7 @@ Object.assign(window, {
     renders: () => renderCost.length,
     pan,
     idle,
+    zoomKey,
     ready: fixtureClock
       ? withTestClock(fixtureClock, scale.ready)
       : scale.ready,

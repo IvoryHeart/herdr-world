@@ -713,6 +713,8 @@ export async function createTownRenderer(
     stats.actors = actors.actors.size;
     const all = [...actors.actors.values()];
     stats.walking = all.filter((a) => a.mode === "walk").length;
+    stats.closeup = closeups.active;
+    stats.closeupFrames = closeups.frames;
     stats.seated = [...townPresence(all).seated];
     stats.roomLights = lighting.roomLights();
     stats.animation = {

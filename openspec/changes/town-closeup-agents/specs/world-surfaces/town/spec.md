@@ -25,7 +25,8 @@ Building exteriors SHALL keep today's art.
 
   When the camera settles at a close-up zoom, Town SHALL settle at the nearest
   zoom where one art pixel covers a whole number of Town's canvas pixels when
-  that zoom is within the view's allowed range; while moving, and when no such
+  that zoom is within the view's allowed range and close to where the camera
+  rests, so a settle never undoes a zoom out; while moving, and when no such
   zoom fits, the shrinking art SHALL be smoothed rather than drop pixels.
   Status SHALL stay conveyed by marks, text and accessible names, never by the
   character alone.
