@@ -64,6 +64,7 @@ behaviour to exercise in a running World instance.
 - [Tokens](#tokens)
 - [Components](#components)
 - [Layout and phone rules](#layout-and-phone-rules)
+- [Town art at every zoom](#town-art-at-every-zoom)
 - [Motion](#motion)
 - [Accessibility](#accessibility)
 - [Dos and don'ts](#dos-and-donts)
@@ -539,6 +540,52 @@ Check UI changes at the five
 [screenshot viewports](../SCREENSHOTS.md#pr-screenshot-viewports): phone 390 × 844,
 laptop 1512 × 982, half 1280 × 1440, wide 2560 × 1440 and portrait 1440 × 2560.
 
+## Town art at every zoom
+
+**Status: approved direction (2026-11-30); implementation follows in the
+buildings' and the close-up character's own changes.** Town is drawn for the
+zoom it is seen at. A closer view gets more detailed pixel art, not bigger
+pixels.
+
+![Left: a Town agent enlarged four times, which looks blocky. Middle: the same agent drawn as a close-up character. Right: close-up poses for standing, walking, sitting, reading, holding a letter and sleeping](images/town-closeup-agents.png)
+
+The specimen comes from a prototype with synthetic looks; its curly and bob
+hair are not World hair styles.
+
+- **Exteriors keep today's Town art.** A building's outside, seen from the
+  street, stays as it is now, and agents at farther zooms keep today's
+  character.
+- **Close-ups get their own art.** Art seen up close is drawn at four art
+  pixels per Town pixel, so the same on-screen size carries four times the
+  detail. Never enlarge Town art for a close-up. A building's inside is drawn
+  by that building's own design, which may draw its scene larger.
+- **Agents up close are close-up characters.** At the desk level (one Town
+  pixel covers two or more screen pixels), inside a building that opens in
+  place, and in portraits (peek, reception entry, Inspector header, profile
+  editor and Apartments resident card), an agent is its close-up character.
+  It is built only from the agent's Town look (its profile's look, or the
+  look Town derives from its identity), so one look gives the same agent in
+  every view: a face with eyes, brows, mouth and cheeks, its hair style,
+  outfit details and accessory. It has Town's poses (stand, walk, sit,
+  scratch, carry, slump) and the poses building insides use (read, hold a
+  letter, sleep).
+- **Crisp at rest.** A close-up view settles where one art pixel covers a
+  whole number of screen pixels when that zoom is within the view's allowed
+  range. Between levels, the art is smoothed as it shrinks instead of
+  dropping pixels.
+- **Text people read or press is real text.** Painted signs and plates may
+  carry short pixel lettering, but names, counts and actions are text labels
+  and buttons over the art. Status is shown by marks, text and accessible
+  names, never by the character alone.
+- **Places that open in place share one set of rules.** Their levels,
+  dimming, way out and keyboard controls follow the Town requirement *Places
+  that open in place*; a building's own design says only what its levels
+  hold.
+- **The everyday action comes first.** In a place that opens in place, its
+  first level shows what people do there most, with the agents or objects as
+  the clear actions (their name tags are the buttons). Configuration, where
+  the place has any, sits on its second level.
+
 ## Motion
 
 - **Micro feedback** (hover, press, focus): 120–140 ms ease.
@@ -606,6 +653,9 @@ For mockup review and later shipping UI changes:
       surface in both themes and the Town skin (4.5:1 for small text). Record
       gaps and pending colour decisions; labels do not replace this check.
 - [ ] A surface over Town wears the Town skin.
+- [ ] Town close-ups use close-up art and close-up characters, never enlarged
+      Town pixels; places that open in place follow the shared Town
+      requirement.
 - [ ] Phone: 44 px hit areas, Back at the top left, no new header bar.
 - [ ] Focus is visible, icon buttons have labels, and the change honours
       reduced motion.
