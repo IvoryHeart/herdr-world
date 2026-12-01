@@ -86,25 +86,21 @@ export function parseTimings(text: string): Timings {
   return value;
 }
 
-export type CiSelection = {
-  full?: boolean;
-  tooling?: boolean;
-  unit: string[];
-  web: string[];
-  world: string[];
-};
-
-/**
- * A scoped, non-tooling selection naming no unit, web or World test files runs
- * no tests, so it produces no JUnit. Anything else, or an unknown selection,
- * must bring current evidence.
- */
-export function selectionRunsTests(selection: CiSelection | null): boolean {
+/** @internal True only for a scoped CI selection that runs no unit, web or World browser test. */
+export function selectsNoTests(
+  selection: {
+    full?: boolean;
+    unit?: string[];
+    web?: string[];
+    world?: string[];
+  } | null,
+): boolean {
   return (
-    !selection ||
-    selection.full !== false ||
-    selection.tooling !== false ||
-    selection.unit.length + selection.web.length + selection.world.length > 0
+    !!selection &&
+    selection.full !== true &&
+    [selection.unit, selection.web, selection.world].every(
+      (files) => Array.isArray(files) && files.length === 0,
+    )
   );
 }
 

@@ -8,9 +8,8 @@ import {
   parseBudgets,
   parseTimings,
   reportTimings,
-  selectionRunsTests,
+  selectsNoTests,
   timingProblems,
-  type CiSelection,
 } from "./test-file-budgets";
 
 const POLICY = "scripts/test-file-budgets.json";
@@ -77,7 +76,7 @@ if (import.meta.main) {
   const committed = parseTimings(readFileSync(TIMINGS, "utf8"));
   const directories = values("--reports");
   let times = committed.files;
-  let current = false;
+  let observed = false;
   if (directories.length) {
     const reports = new Map<string, string>();
     for (const directory of directories) {
@@ -89,12 +88,16 @@ if (import.meta.main) {
         reports.set(path, readFileSync(path, "utf8"));
       }
     }
-    const selection = JSON.parse(
-      process.env.HERDR_CI_SELECTION || "null",
-    ) as CiSelection | null;
-    // A selection that ran no tests has no JUnit; it keeps the committed table.
-    current = reports.size > 0 || selectionRunsTests(selection);
-    if (current) times = reportTimings(reports);
+    const selection = JSON.parse(process.env.HERDR_CI_SELECTION || "null") as {
+      full?: boolean;
+      unit: string[];
+      web: string[];
+      world: string[];
+    } | null;
+    // A scoped run that selected no tests has no JUnit to read; any selected
+    // test, a full run or a missing selection still requires current reports.
+    observed = !(reports.size === 0 && selectsNoTests(selection));
+    times = observed ? reportTimings(reports) : {};
     if (selection) {
       const selected = new Set([
         ...selection.unit,
@@ -111,9 +114,10 @@ if (import.meta.main) {
       const table = parseTimings(
         JSON.stringify({
           version: 1,
-          sourceRuns: [
-            ...new Set([...committed.sourceRuns, ...(current ? [run] : [])]),
-          ],
+          // Without observations the committed table is retained unchanged.
+          sourceRuns: observed
+            ? [...new Set([...committed.sourceRuns, run])]
+            : committed.sourceRuns,
           files: Object.fromEntries(
             Object.entries({ ...committed.files, ...times }).sort(([a], [b]) =>
               a.localeCompare(b),
@@ -138,6 +142,6 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else
     console.info(
-      `test-file budgets: ${changed.length} changed paths checked; ${current ? "current CI JUnit" : "committed CI timings"}; unit ${policy.lanes.unit.milliseconds} ms, browser ${policy.lanes.browser.milliseconds} ms`,
+      `test-file budgets: ${changed.length} changed paths checked; ${observed ? "current CI JUnit" : directories.length ? "no tests selected" : "committed CI timings"}; unit ${policy.lanes.unit.milliseconds} ms, browser ${policy.lanes.browser.milliseconds} ms`,
     );
 }

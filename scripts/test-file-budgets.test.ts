@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -15,7 +16,7 @@ import {
   parseBudgets,
   parseTimings,
   reportTimings,
-  selectionRunsTests,
+  selectsNoTests,
   timingProblems,
 } from "./test-file-budgets";
 
@@ -433,26 +434,19 @@ test.each([false, true])(
   },
 );
 
-test("only a scoped selection naming no tests may run without current JUnit", () => {
-  const none = {
-    full: false,
-    tooling: false,
-    unit: [],
-    web: [],
-    world: [],
-  };
-  expect(selectionRunsTests(none)).toBe(false);
-  expect(selectionRunsTests(null)).toBe(true);
-  expect(selectionRunsTests({ ...none, full: true })).toBe(true);
-  expect(selectionRunsTests({ ...none, tooling: true })).toBe(true);
-  expect(selectionRunsTests({ unit: [], web: [], world: [] })).toBe(true);
-  expect(selectionRunsTests({ ...none, unit: [unit] })).toBe(true);
-  expect(selectionRunsTests({ ...none, web: [unit] })).toBe(true);
-  expect(selectionRunsTests({ ...none, world: [browserFile] })).toBe(true);
+test("only a scoped selection without unit, web or World tests needs no JUnit", () => {
+  const empty = { full: false, unit: [], web: [], world: [] };
+  expect(selectsNoTests(empty)).toBe(true);
+  expect(selectsNoTests(null)).toBe(false);
+  expect(selectsNoTests({ ...empty, full: true })).toBe(false);
+  expect(selectsNoTests({ ...empty, unit: [unit] })).toBe(false);
+  expect(selectsNoTests({ ...empty, web: [browserFile] })).toBe(false);
+  expect(selectsNoTests({ ...empty, world: [browserFile] })).toBe(false);
+  expect(selectsNoTests({ full: false })).toBe(false);
 });
 
-test("real CLI keeps the committed table when the selection ran no tests", () => {
-  const root = mkdtempSync(join(tmpdir(), "test-budgets-"));
+test("real CLI passes a scoped run that selected no tests and stays closed otherwise", () => {
+  const root = mkdtempSync(join(tmpdir(), "test-budgets-empty-"));
   const script = join(import.meta.dir, "check-test-budgets.ts");
   try {
     const git = (...args: string[]) => {
@@ -464,7 +458,7 @@ test("real CLI keeps the committed table when the selection ran no tests", () =>
     };
     git("init", "--quiet");
     mkdirSync(join(root, "scripts"));
-    mkdirSync(join(root, "reports"));
+    mkdirSync(join(root, "docs/design/images"), { recursive: true });
     writeFileSync(
       join(root, "scripts/test-file-budgets.json"),
       JSON.stringify(policy()),
@@ -489,15 +483,17 @@ test("real CLI keeps the committed table when the selection ran no tests", () =>
       "-m",
       "baseline",
     );
-    mkdirSync(join(root, "docs"));
-    writeFileSync(join(root, "docs/picture.png"), "not a test\n");
-    const check = (selection: object) =>
+    writeFileSync(join(root, "docs/design/style-guide.md"), "# Style\n");
+    writeFileSync(join(root, "docs/design/images/sample.png"), "png");
+    const run = (selection: object) =>
       Bun.spawnSync(
         [
           process.execPath,
           script,
           "--reports",
-          "reports",
+          "runner-evidence",
+          "--reports",
+          "browser-evidence",
           "--write",
           "observed.json",
           "--run-url",
@@ -514,19 +510,27 @@ test("real CLI keeps the committed table when the selection ran no tests", () =>
           stderr: "pipe",
         },
       );
-    const none = { full: false, tooling: false, unit: [], web: [], world: [] };
-    const quiet = check(none);
-    expect(quiet.exitCode).toBe(0);
-    expect(quiet.stdout.toString()).toContain("committed CI timings");
+    const empty = { full: false, unit: [], web: [], world: [] };
+    const none = run(empty);
+    expect(none.stderr.toString()).toBe("");
+    expect(none.exitCode).toBe(0);
+    expect(none.stdout.toString()).toContain("no tests selected");
     expect(
       JSON.parse(readFileSync(join(root, "observed.json"), "utf8")),
     ).toEqual(committed);
     rmSync(join(root, "observed.json"));
-    const selected = check({ ...none, unit: [unit] });
-    expect(selected.exitCode).not.toBe(0);
-    expect(selected.stderr.toString()).toContain(
-      "Missing CI JUnit file timings",
-    );
+    for (const selection of [
+      { ...empty, unit: [unit] },
+      { ...empty, world: [browserFile] },
+      { ...empty, full: true },
+    ]) {
+      const missing = run(selection);
+      expect(missing.exitCode).not.toBe(0);
+      expect(missing.stderr.toString()).toContain(
+        "Missing CI JUnit file timings",
+      );
+      expect(existsSync(join(root, "observed.json"))).toBe(false);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
