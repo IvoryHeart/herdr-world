@@ -4,7 +4,8 @@ import { expect, test } from "bun:test";
  * The Library's reader shows the shelf's current record (#1327): a made
  * file deleted at its source and read again shows as deleted, without the
  * old record's contents or its Open in Files. A host whose agents have all
- * stopped (#1342) still shows what they made. Runs in its own process with
+ * stopped (#1342) still shows what they made. Both open Town's Library in
+ * place (#1593) without Town's renderer. Runs in its own process with
  * happy-dom, so its globals never reach other tests.
  */
 if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
@@ -42,6 +43,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
       KeyboardEvent: browser.KeyboardEvent,
       CustomEvent: browser.CustomEvent,
       MutationObserver: browser.MutationObserver,
+      matchMedia: browser.matchMedia.bind(browser),
       ResizeObserver: class {
         observe() {}
         disconnect() {}
@@ -52,13 +54,72 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     return browser;
   };
 
+  /**
+   * Test time for the Library's clock port: timers and frames wait until
+   * `advance` passes them, so live search's pause is stepped, not slept.
+   */
+  const manualClock = async () => {
+    const { injectClock } = await import("../../clock");
+    let now = 0;
+    let next = 1;
+    const timers = new Map<number, { at: number; run: () => void }>();
+    const restore = injectClock({
+      now: () => now,
+      monotonic: () => now,
+      setTimeout: (run, delay = 0) => {
+        timers.set(next, { at: now + delay, run });
+        return next++;
+      },
+      clearTimeout: (id) => {
+        if (id !== undefined) timers.delete(id);
+      },
+      requestAnimationFrame: (run) => {
+        const id = next++;
+        timers.set(id, { at: now + 16, run: () => run(now) });
+        return id;
+      },
+      cancelAnimationFrame: (id) => {
+        timers.delete(id);
+      },
+    });
+    const advance = (ms: number) => {
+      const until = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, timer]) => timer.at <= until);
+        if (!due.length) break;
+        due.sort((a, b) => a[1].at - b[1].at);
+        const [id, timer] = due[0]!;
+        timers.delete(id);
+        now = Math.max(now, timer.at);
+        timer.run();
+      }
+      now = until;
+    };
+    return { advance, restore };
+  };
+
+  /** Town's Library opened in place at `request`, as an entry point asks. */
+  const openLibrary = async (
+    request: import("./memoryEvents").MemoryLibraryRequest,
+    route: import("./LibraryArtefacts").ArtefactRoute,
+  ) => {
+    const { requestLibrary, publishLibraryRoute } = await import(
+      "./libraryRequest"
+    );
+    const { LibraryInPlaceFixture, libraryFixtureLayout } = await import(
+      "../town/libraryInPlace.fixture"
+    );
+    publishLibraryRoute(route);
+    requestLibrary(request);
+    return <LibraryInPlaceFixture layout={libraryFixtureLayout()} />;
+  };
+
   test("a made file deleted and read again shows as deleted in the reader", async () => {
     const browser = await domWindow();
 
     const React = await import("react");
     const { act } = React;
     const { createRoot } = await import("react-dom/client");
-    const { MemoryLibrary } = await import("./MemoryLibrary");
     const { setMemoryClientForTests, publishMemoryHosts } = await import(
       "./memoryClient"
     );
@@ -107,6 +168,8 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
         sources: [],
         entries: [],
         unsupported: [],
+        readers: [],
+        past_readers: [],
         warnings: [],
         truncated: false,
         limits: MEMORY_LIMITS,
@@ -145,22 +208,20 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
           await new Promise((resolve) => setTimeout(resolve, 0));
         });
     };
-    // The Library is a dialog: it renders into the page, not the container.
     const page = browser.document.body;
     const text = () => page.textContent ?? "";
+    const time = await manualClock();
+    const library = await openLibrary(
+      { connectionId: "c1", wing: "artefacts" },
+      { workspace: () => "w1", openInFiles: () => () => {} },
+    );
     await act(async () => {
-      root.render(
-        <MemoryLibrary
-          request={{ connectionId: "c1", wing: "artefacts" }}
-          onClose={() => {}}
-          route={{
-            workspace: () => "w1",
-            openInFiles: () => () => {},
-          }}
-        />,
-      );
+      root.render(library);
     });
     await flushTasks();
+    expect(
+      page.querySelector('.town-in-place-card[data-card="made"]'),
+    ).not.toBeNull();
     const click = async (selector: string) => {
       const target = page.querySelector(selector) as unknown as {
         click(): void;
@@ -183,6 +244,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     expect(text()).not.toContain("Open in Files");
 
     await act(async () => root.unmount());
+    time.restore();
     setArtefactShelfClientForTests(null);
     setMemoryClientForTests(null);
   });
@@ -192,7 +254,6 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     const React = await import("react");
     const { act } = React;
     const { createRoot } = await import("react-dom/client");
-    const { MemoryLibrary } = await import("./MemoryLibrary");
     const { setMemoryClientForTests, publishMemoryHosts, libraryHosts } =
       await import("./memoryClient");
     const { setArtefactShelfClientForTests, requestArtefactShelf } =
@@ -239,6 +300,8 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
           sources: [],
           entries: [],
           unsupported: [],
+          readers: [],
+          past_readers: [],
           warnings: [],
           truncated: false,
           limits: MEMORY_LIMITS,
@@ -281,18 +344,25 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     };
     const page = browser.document.body;
     const text = () => page.textContent ?? "";
+    const time = await manualClock();
+    const library = await openLibrary(
+      {},
+      { workspace: () => "w1", openInFiles: () => null },
+    );
     await act(async () => {
-      root.render(
-        <MemoryLibrary
-          request={{}}
-          onClose={() => {}}
-          route={{ workspace: () => "w1", openInFiles: () => null }}
-        />,
-      );
+      root.render(library);
     });
     await flushTasks();
+    const pastReaders = () =>
+      [...page.querySelectorAll(".town-library-bar button")].some((button) =>
+        button.textContent?.startsWith("Past readers"),
+      );
     expect(catalogReads).toBe(0);
-    expect(page.querySelector('[role="tablist"]')).toBeNull();
+    // A host with only what agents made opens on its board.
+    expect(
+      page.querySelector('.town-in-place-card[data-card="made"]'),
+    ).not.toBeNull();
+    expect(pastReaders()).toBe(false);
     expect(text()).toContain("only what agents made is here");
     expect(text()).toContain("weekly-report.md");
     expect(text()).toContain("report-writer (gone)");
@@ -311,15 +381,13 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
         new browser.Event("input", { bubbles: true }) as never,
       );
     });
-    await act(async () => {
-      (
-        page.querySelector('form[role="search"]') as unknown as {
-          requestSubmit(): void;
-        }
-      ).requestSubmit();
-    });
+    // Typing alone searches, after a short pause.
+    await act(async () => time.advance(300));
     await flushTasks();
-    expect(text()).toContain("1 found for “launch”");
+    expect(
+      page.querySelector('.town-in-place-card[data-card="results"]'),
+    ).not.toBeNull();
+    expect(text()).toContain("Made by agents 1 found");
     expect(
       page.querySelector('[data-artefact-id="artefact-plan"]'),
     ).not.toBeNull();
@@ -342,9 +410,10 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     publishMemoryHosts([{ ...host, memory: true }]);
     await flushTasks();
     expect(catalogReads).toBe(1);
-    expect(page.querySelector('[role="tablist"]')).not.toBeNull();
+    expect(pastReaders()).toBe(true);
 
     await act(async () => root.unmount());
+    time.restore();
     setArtefactShelfClientForTests(null);
     setMemoryClientForTests(null);
   });

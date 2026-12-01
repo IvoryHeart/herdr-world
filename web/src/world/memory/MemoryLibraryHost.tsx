@@ -1,17 +1,15 @@
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { lazyWithReload } from "../../lazyWithReload";
+import { useEffect } from "react";
 import type { FeatureSlotProps } from "../../features/FeatureHosts";
 import { requestArtefactFile } from "../artefactOpen";
 import type { WorldObject } from "../worldObject";
 import type { ArtefactRoute } from "./LibraryArtefacts";
 import { type MemoryLibraryRequest, WORLD_MEMORY_EVENT } from "./memoryEvents";
 import { libraryAvailable, useMemoryHostPublisher } from "./memoryTargets";
-
-const MemoryLibrary = lazyWithReload("world-memory", () =>
-  import("./MemoryLibrary").then((module) => ({
-    default: module.MemoryLibrary,
-  })),
-);
+import {
+  publishLibraryRoute,
+  requestLibrary,
+  showTown,
+} from "./libraryRequest";
 
 /**
  * How the Library reaches a made file (#1327) through World's live agents
@@ -82,35 +80,29 @@ function artefactRoute(
 
 /**
  * Mounted once by FeatureHosts, whichever view is open: publishes the
- * hosts the Library may read and opens it on WORLD_MEMORY_EVENT.
+ * hosts the Library may read and, on WORLD_MEMORY_EVENT, switches to Town,
+ * where the Library opens in place at the asked host and reader
+ * (TownLibraryInPlace.tsx takes the request).
  */
 export function MemoryLibraryHost({
   world,
   onOpen,
 }: FeatureSlotProps["dialogs"]) {
-  const [request, setRequest] = useState<MemoryLibraryRequest | null>(null);
   useMemoryHostPublisher(world);
   useEffect(() => {
     const onOpenLibrary = (event: Event) => {
       const next = { ...(event as CustomEvent<MemoryLibraryRequest>).detail };
-      if (libraryAvailable(world, next)) setRequest(next);
+      if (!libraryAvailable(world, next)) return;
+      requestLibrary(next);
+      showTown();
     };
     window.addEventListener(WORLD_MEMORY_EVENT, onOpenLibrary);
     return () => window.removeEventListener(WORLD_MEMORY_EVENT, onOpenLibrary);
   }, [world]);
-  const route = useMemo(
-    () => artefactRoute(world, onOpen, () => setRequest(null)),
+  useEffect(
+    () => publishLibraryRoute(artefactRoute(world, onOpen, () => undefined)),
     [world, onOpen],
   );
-  if (!request) return null;
-  return (
-    <Suspense fallback={null}>
-      <MemoryLibrary
-        key={JSON.stringify(request)}
-        request={request}
-        route={route}
-        onClose={() => setRequest(null)}
-      />
-    </Suspense>
-  );
+  useEffect(() => () => publishLibraryRoute(null), []);
+  return null;
 }

@@ -19,142 +19,18 @@ import {
   KIND_LABELS,
   LOAD_LABELS,
   libraryWings,
-  readerRows,
-  sameReader,
   sharingText,
   shortPath,
   type MemoryAgentNames,
   type MemoryReader,
-  type MemoryReaderRow,
 } from "./memoryModel";
 import { TOWN_LIBRARY_SPINES } from "../town/townLibraryPaint";
 
 /**
- * The Library's left and middle (#1027): who reads (everything, a project,
- * an agent) and the shelves they read, as books with size, age and how
- * each agent loads them. An agent reader leads with what it would load.
+ * The Library's shelves (#1027), shown in Town's library cards
+ * (LibraryCards.tsx): each shelf as books with size, age and how each agent
+ * loads them. An agent reader leads with what it would load.
  */
-
-const readerValue = (reader: MemoryReader) =>
-  reader.kind === "all" ? "all" : `${reader.kind}:${reader.id}`;
-
-function readerFrom(value: string): MemoryReader {
-  if (value === "all") return { kind: "all" };
-  const [kind, ...rest] = value.split(":");
-  return { kind: kind as "project" | "agent", id: rest.join(":") };
-}
-
-function ReaderButton({
-  row,
-  selected,
-  onSelect,
-  nested = false,
-}: {
-  row: MemoryReaderRow;
-  selected: boolean;
-  onSelect(reader: MemoryReader): void;
-  nested?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={`memory-reader${nested ? " is-agent" : ""}`}
-      aria-pressed={selected}
-      onClick={() => onSelect(row.reader)}
-    >
-      <span className="memory-reader-label">{row.label}</span>
-      <span className="memory-reader-detail">{row.detail}</span>
-      <span className="memory-reader-count" aria-label={`${row.files} files`}>
-        {row.files}
-        {row.stale ? (
-          <span className="memory-stale-dot" title={`${row.stale} stale`} />
-        ) : null}
-      </span>
-    </button>
-  );
-}
-
-export function MemoryReaders({
-  catalog,
-  names,
-  reader,
-  onSelect,
-}: {
-  catalog: MemoryCatalog;
-  names: MemoryAgentNames;
-  reader: MemoryReader;
-  onSelect(reader: MemoryReader): void;
-}) {
-  const rows = readerRows(catalog, names);
-  return (
-    <>
-      <nav className="memory-readers" aria-label="Who reads">
-        {rows.map((row) => (
-          <div key={readerValue(row.reader)} className="memory-reader-group">
-            <ReaderButton
-              row={row}
-              selected={sameReader(row.reader, reader)}
-              onSelect={onSelect}
-            />
-            {row.agents?.map((agent) => (
-              <ReaderButton
-                key={readerValue(agent.reader)}
-                row={agent}
-                nested
-                selected={sameReader(agent.reader, reader)}
-                onSelect={onSelect}
-              />
-            ))}
-          </div>
-        ))}
-        {catalog.unsupported.length ? (
-          <p className="memory-unsupported">
-            {catalog.unsupported.map((item) => {
-              const agent = catalog.agents.find((a) => a.id === item.agent_id);
-              const name = agent
-                ? agentDisplayName(agent, names)
-                : (names[item.agent_id] ?? item.agent_id);
-              return (
-                <span key={item.agent_id}>
-                  {name}: {item.reason}
-                </span>
-              );
-            })}
-          </p>
-        ) : null}
-      </nav>
-      <label className="memory-reader-select">
-        <span>Who reads</span>
-        <select
-          value={readerValue(reader)}
-          onChange={(event) => onSelect(readerFrom(event.target.value))}
-        >
-          {rows.map((row) =>
-            row.agents ? (
-              <optgroup key={readerValue(row.reader)} label={row.label}>
-                <option value={readerValue(row.reader)}>
-                  {row.label} — whole project ({row.files})
-                </option>
-                {row.agents.map((agent) => (
-                  <option
-                    key={readerValue(agent.reader)}
-                    value={readerValue(agent.reader)}
-                  >
-                    {agent.label} · {agent.detail} ({agent.files})
-                  </option>
-                ))}
-              </optgroup>
-            ) : (
-              <option key="all" value="all">
-                {row.label} ({row.files})
-              </option>
-            ),
-          )}
-        </select>
-      </label>
-    </>
-  );
-}
 
 function AgentLoadCard({
   catalog,
@@ -259,10 +135,118 @@ function Book({
   );
 }
 
+/** One shelf (a source) as a card: its kind, path, sharing and books. */
+export function ShelfCard({
+  source,
+  entries,
+  bytes,
+  catalog,
+  names,
+  harness,
+  spine = 0,
+  selected,
+  onOpen,
+  onAdd,
+}: {
+  source: MemorySource;
+  entries: readonly MemoryEntry[];
+  bytes: number;
+  catalog: MemoryCatalog;
+  names: MemoryAgentNames;
+  /** The reading agent's harness, or undefined for every reader. */
+  harness: string | null | undefined;
+  /** The first book's spine colour. */
+  spine?: number;
+  selected: string | null;
+  onOpen(source: MemorySource, entry: MemoryEntry): void;
+  onAdd(source: MemorySource, path: string | null): void;
+}) {
+  return (
+    <div
+      className={`memory-shelf is-${source.state}`}
+      aria-label={`Shelf ${shortPath(source.path)}`}
+    >
+      <div className="memory-shelf-head">
+        <span className={`memory-kind is-${source.kind}`}>
+          {KIND_LABELS[source.kind]}
+        </span>
+        <span className="memory-shelf-name" title={source.path}>
+          {shortPath(source.path)}
+        </span>
+        <span className="memory-shelf-harness">
+          {source.harnesses.map(harnessLabel).join(" · ")}
+        </span>
+      </div>
+      <p className="memory-hint">
+        {source.details[memoryHarness(harness) ?? source.harnesses[0]!] ??
+          source.description}
+      </p>
+      <p className="memory-shelf-sharing">
+        {sharingText(source, catalog, names)}
+        {entries.length > 1
+          ? ` · ${entries.length} files, ${formatBytes(bytes)}`
+          : ""}
+      </p>
+      {source.state === "refused" ? (
+        <p className="memory-refused">
+          {source.reason ?? "World won't open it."}
+        </p>
+      ) : source.state === "missing" && source.shape === "file" ? (
+        <button
+          type="button"
+          className="memory-create"
+          onClick={() => onAdd(source, fileSourceName(source))}
+        >
+          <FilePlus2 size={14} aria-hidden="true" /> Create{" "}
+          {fileSourceName(source)}
+        </button>
+      ) : source.state === "missing" && memorySourceEditable(source) ? (
+        // A fresh project has no auto-memory folder yet; the first
+        // note creates it (the API makes a missing source folder).
+        <button
+          type="button"
+          className="memory-create"
+          onClick={() => onAdd(source, null)}
+        >
+          <FilePlus2 size={14} aria-hidden="true" /> Add the first note
+        </button>
+      ) : entries.length === 0 ? (
+        <p className="memory-hint">Empty shelf.</p>
+      ) : (
+        <ul className="memory-books">
+          {entries.map((entry, index) => (
+            <Book
+              key={entry.id}
+              entry={entry}
+              harness={harness}
+              index={spine + index}
+              selected={selected === entryKey(entry)}
+              onOpen={(chosen) => onOpen(source, chosen)}
+            />
+          ))}
+        </ul>
+      )}
+      {source.state === "available" &&
+      source.shape === "directory" &&
+      memorySourceEditable(source) ? (
+        <button
+          type="button"
+          className="memory-create memory-add"
+          onClick={() => onAdd(source, null)}
+          aria-label={`Add a note to ${shortPath(source.path)}`}
+        >
+          <Plus size={14} aria-hidden="true" /> Add a note
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function MemoryShelves({
   catalog,
   names,
   reader,
+  kind,
   selected,
   onOpen,
   onAdd,
@@ -270,11 +254,20 @@ export function MemoryShelves({
   catalog: MemoryCatalog;
   names: MemoryAgentNames;
   reader: MemoryReader;
+  /** Only this kind's shelves (a count chip's list). */
+  kind?: MemorySource["kind"];
   selected: string | null;
   onOpen(source: MemorySource, entry: MemoryEntry): void;
   onAdd(source: MemorySource, path: string | null): void;
 }) {
-  const wings = libraryWings(catalog, reader);
+  const wings = libraryWings(catalog, reader)
+    .map((wing) => ({
+      ...wing,
+      shelves: kind
+        ? wing.shelves.filter((shelf) => shelf.source.kind === kind)
+        : wing.shelves,
+    }))
+    .filter((wing) => wing.shelves.length);
   const harness =
     reader.kind === "agent"
       ? (catalog.agents.find((a) => a.id === reader.id)?.harness ?? null)
@@ -282,12 +275,15 @@ export function MemoryShelves({
   let spine = 0;
   return (
     <div className="memory-shelves">
-      {reader.kind === "agent" ? (
+      {reader.kind === "agent" && !kind ? (
         <AgentLoadCard catalog={catalog} agentId={reader.id} names={names} />
       ) : null}
       {wings.length === 0 ? (
         <p className="memory-empty-state">
-          <BookOpen size={18} aria-hidden="true" /> No memory files here yet.
+          <BookOpen size={18} aria-hidden="true" />{" "}
+          {kind
+            ? `No ${KIND_LABELS[kind].toLowerCase()} here.`
+            : "No memory files here yet."}
         </p>
       ) : null}
       {wings.map((wing) => (
@@ -299,88 +295,25 @@ export function MemoryShelves({
           <h4>
             {wing.title} <span>{wing.hint}</span>
           </h4>
-          {wing.shelves.map(({ source, entries, bytes }) => (
-            <div
-              key={source.id}
-              className={`memory-shelf is-${source.state}`}
-              aria-label={`Shelf ${shortPath(source.path)}`}
-            >
-              <div className="memory-shelf-head">
-                <span className={`memory-kind is-${source.kind}`}>
-                  {KIND_LABELS[source.kind]}
-                </span>
-                <span className="memory-shelf-name" title={source.path}>
-                  {shortPath(source.path)}
-                </span>
-                <span className="memory-shelf-harness">
-                  {source.harnesses.map(harnessLabel).join(" · ")}
-                </span>
-                {source.state === "available" &&
-                source.shape === "directory" &&
-                memorySourceEditable(source) ? (
-                  <button
-                    type="button"
-                    className="ghost memory-add"
-                    onClick={() => onAdd(source, null)}
-                    aria-label={`Add a note to ${shortPath(source.path)}`}
-                    title="Add a note"
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                  </button>
-                ) : null}
-              </div>
-              <p className="memory-hint">
-                {source.details[
-                  memoryHarness(harness) ?? source.harnesses[0]!
-                ] ?? source.description}
-              </p>
-              <p className="memory-shelf-sharing">
-                {sharingText(source, catalog, names)}
-                {entries.length > 1
-                  ? ` · ${entries.length} files, ${formatBytes(bytes)}`
-                  : ""}
-              </p>
-              {source.state === "refused" ? (
-                <p className="memory-refused">
-                  {source.reason ?? "World won't open it."}
-                </p>
-              ) : source.state === "missing" && source.shape === "file" ? (
-                <button
-                  type="button"
-                  className="memory-create"
-                  onClick={() => onAdd(source, fileSourceName(source))}
-                >
-                  <FilePlus2 size={14} aria-hidden="true" /> Create{" "}
-                  {fileSourceName(source)}
-                </button>
-              ) : source.state === "missing" && memorySourceEditable(source) ? (
-                // A fresh project has no auto-memory folder yet; the first
-                // note creates it (the API makes a missing source folder).
-                <button
-                  type="button"
-                  className="memory-create"
-                  onClick={() => onAdd(source, null)}
-                >
-                  <FilePlus2 size={14} aria-hidden="true" /> Add the first note
-                </button>
-              ) : entries.length === 0 ? (
-                <p className="memory-hint">Empty shelf.</p>
-              ) : (
-                <ul className="memory-books">
-                  {entries.map((entry) => (
-                    <Book
-                      key={entry.id}
-                      entry={entry}
-                      harness={harness}
-                      index={spine++}
-                      selected={selected === entryKey(entry)}
-                      onOpen={(chosen) => onOpen(source, chosen)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
+          {wing.shelves.map(({ source, entries, bytes }) => {
+            const first = spine;
+            spine += entries.length;
+            return (
+              <ShelfCard
+                key={source.id}
+                source={source}
+                entries={entries}
+                bytes={bytes}
+                catalog={catalog}
+                names={names}
+                harness={harness}
+                spine={first}
+                selected={selected}
+                onOpen={onOpen}
+                onAdd={onAdd}
+              />
+            );
+          })}
         </section>
       ))}
     </div>

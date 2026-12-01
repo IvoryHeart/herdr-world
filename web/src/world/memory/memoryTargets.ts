@@ -10,6 +10,7 @@ import {
   memoryHosts,
   memoryTargetKey,
   publishMemoryHosts,
+  type MemoryHostAgent,
   type MemoryHostTarget,
 } from "./memoryClient";
 import { requestArtefactShelf } from "./artefactShelfClient";
@@ -32,10 +33,17 @@ export function memoryHostsOf(world: WorldObject): MemoryHostTarget[] {
     .map((host) => {
       const names: Record<string, string> = {};
       const rooms: Record<string, string> = {};
+      const agents: Record<string, MemoryHostAgent> = {};
       for (const leaf of world.leaves)
         if (leaf.connectionId === host.connectionId) {
-          names[leaf.pane.pane_id ?? leaf.terminalId] = leaf.name;
+          const id = leaf.pane.pane_id ?? leaf.terminalId;
+          names[id] = leaf.name;
           rooms[leaf.workspaceId] = leaf.spaceLabel;
+          agents[id] = {
+            node: leaf.id,
+            terminal: leaf.terminalId,
+            activeAt: leaf.lastActivityAt ?? 0,
+          };
         }
       return {
         connection_id: host.connectionId,
@@ -43,6 +51,7 @@ export function memoryHostsOf(world: WorldObject): MemoryHostTarget[] {
         label: host.label,
         names,
         rooms,
+        agents,
         ...(worldHasMemory(world, { connectionId: host.connectionId })
           ? {}
           : { memory: false }),

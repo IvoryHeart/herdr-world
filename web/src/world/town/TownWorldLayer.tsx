@@ -35,6 +35,7 @@ import {
 import { TownApartments } from "./TownApartments";
 import { TownPostOffice } from "./TownPostOffice";
 import { TownLibrary } from "./TownLibrary";
+import { TownLibraryInside } from "./TownLibraryInPlace";
 import { TownShipyard } from "./TownShipyard";
 import { TownWarehouse } from "./TownWarehouse";
 import type { TownPlaces } from "./townPlaces";
@@ -316,6 +317,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
         <TownWarehouse layout={layout} renderer={renderer} />
         <TownShipyard layout={layout} renderer={renderer} />
         <TownLibrary layout={layout} />
+        <TownLibraryInside layout={layout} />
         <TownObservatory layout={layout} agents={model.agents} />
         <TownInPlaceFixture layout={layout} agents={model.agents} />
         <TownApartments layout={layout} />

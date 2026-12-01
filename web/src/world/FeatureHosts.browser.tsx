@@ -8,15 +8,19 @@ import { openProfileEditor } from "./agentProfiles";
 import { openApartments } from "./apartments/apartmentsStore";
 import { setApartmentsClient } from "./apartments/useApartments";
 import { fixtureHost, fixtureWorld } from "./board/boardFixture";
+import { onLibraryRequest, takeLibraryRequest } from "./memory/libraryRequest";
 import { openMemoryLibrary } from "./memory/memoryEvents";
 import { setMemoryFixtureForTests } from "./memory/memoryFixture";
 import { fixtureApartmentsClient } from "./testing/apartmentsFixture";
+import { WORLD_VIEW_PATHS } from "./worldViewRouting";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
 
 // The feature slots as AgentDialogs mounts them, real CSS in real Chrome:
-// Apartments, Memory Library and profiles retain their events and handoffs.
+// Apartments and profiles retain their events and handoffs, and the Memory
+// Library's request switches to Town, where it opens in place (its own
+// suite, memory/MemoryLibrary.browser.test.ts, covers that).
 // Synthetic residents, starter profiles and the memory fixture.
 
 const failures: string[] = [];
@@ -75,7 +79,11 @@ async function run() {
     </Suspense>,
   );
   await fixtureTime.advance(100);
-  check(!$(".apartments-dialog") && !$(".memory-library"), "opened unasked");
+  let library: unknown = null;
+  onLibraryRequest(() => {
+    library = takeLibraryRequest();
+  });
+  check(!$(".apartments-dialog") && !library, "opened unasked");
 
   openApartments("ada");
   await until(() => $(".apartments-dialog"), "Apartments to open");
@@ -88,10 +96,20 @@ async function run() {
   closeButton("Close apartments");
   await until(() => !$(".apartments-dialog"), "Apartments to close");
 
+  const view = location.pathname;
   openMemoryLibrary({ connectionId: "memory-fixture", agentId: "p1" });
-  await until(() => $(".memory-library"), "the Memory Library to open");
-  closeButton("Close library");
-  await until(() => !$(".memory-library"), "the Memory Library to close");
+  await until(() => library, "the Memory Library's request");
+  check(
+    JSON.stringify(library) ===
+      JSON.stringify({ connectionId: "memory-fixture", agentId: "p1" }),
+    "the Library's request lost its host or reader",
+  );
+  check(
+    location.pathname === WORLD_VIEW_PATHS.town,
+    "the Library did not switch to Town",
+  );
+  check(!$(".memory-library"), "the Library opened as a dialog");
+  history.replaceState(null, "", view);
 
   const profile = STARTER_PROFILES[1]!;
   openProfileEditor(profile.id);

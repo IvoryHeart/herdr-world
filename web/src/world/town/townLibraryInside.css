@@ -1,0 +1,331 @@
+/*
+ * The Library opened in place (TownLibraryInPlace.tsx): its search bar, the
+ * readers' tags below the building, each bookcase's label, the glow on the
+ * books a search found or an agent reads, and the shelf cards below a
+ * framed floor. Marks lie in world pixels; text keeps one size on screen as
+ * Town zooms (--z, --iz from TOWN_ZOOM_READERS).
+ */
+
+.town-library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: min(720px, calc(100vw - 24px));
+  padding: 6px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.town-library-search {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 10px;
+  color: inherit;
+  background: var(--input, #11141b);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.town-library-bar-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.town-library-bar button,
+.town-library-host {
+  min-height: 32px;
+  padding: 0 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border, #343a48);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.town-library-host {
+  margin-left: 6px;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+span.town-library-host {
+  display: inline-flex;
+  align-items: center;
+  border-color: transparent;
+  opacity: 0.8;
+  cursor: default;
+}
+
+.town-library-count {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgb(255 209 102 / 0.18);
+  font-size: 12px;
+}
+
+/* All shelves on the reading room; Reading room up on the floors. */
+.town-in-place-chrome[data-level="2"] .town-library-level-up,
+.town-in-place-chrome:not([data-level="2"]) .town-library-level-down {
+  display: none;
+}
+
+.town-library-reader {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  border-radius: 6px;
+  background: rgb(255 209 102 / 0.14);
+}
+
+.town-library-reader button {
+  min-width: 32px;
+  border: 0;
+}
+
+.town-library-status {
+  opacity: 0.75;
+}
+
+.town-library-refresh .is-spinning {
+  animation: town-library-spin 1s linear infinite;
+}
+
+@keyframes town-library-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Each bookcase's name and counts, above it. */
+.town-world .town-library-case-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1px 5px;
+  color: #f3ecd8;
+  background: rgb(29 36 64 / 0.92);
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  transform: translate(-50%, calc(-100% - 2px)) scale(var(--iz));
+  transform-origin: 50% 100%;
+  font:
+    500 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.town-library-case-label span {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.town-world .town-library-floor-label {
+  position: absolute;
+  padding: 1px 5px;
+  color: #f3ecd8;
+  background: rgb(29 36 64 / 0.92);
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  transform: translateX(calc(-100% - 4px)) scale(var(--iz));
+  transform-origin: 100% 0;
+  font:
+    500 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.town-library-floor-label[data-framed] {
+  border-color: #ffd166;
+}
+
+.town-library-marks > div {
+  position: absolute;
+}
+
+/* What a search found, and what the chosen agent reads. */
+.town-library-mark {
+  border-radius: 0.5px;
+  box-shadow: 0 0 2px 0.5px #ffd166;
+  background: rgb(255 224 160 / 0.5);
+}
+
+.town-library-mark[data-mark="needed"] {
+  box-shadow: 0 0 1.5px 0.5px #cfe6ff;
+  background: rgb(207 230 255 / 0.35);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .town-library-mark[data-mark="found"] {
+    animation: town-library-glow 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes town-library-glow {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* An agent is chosen: the cases dim so its books stand out. */
+.town-library-dim {
+  background: rgb(6 8 12 / 0.35);
+}
+
+.town-library-seat-mark {
+  border: 0.75px solid #ffd166;
+  border-radius: 2px;
+}
+
+/* The readers' tags below the building, one size on screen. */
+.town-world .town-library-tags {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: calc(var(--w) * var(--z) * 1px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: scale(var(--iz));
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+.town-library-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+  color: #f3ecd8;
+  background: rgb(29 36 64 / 0.94);
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.town-library-tag[data-chosen] {
+  border-color: #ffd166;
+}
+
+.town-library-tag button {
+  min-height: 24px;
+  padding: 0 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.town-library-tag button:hover {
+  background: rgb(255 209 102 / 0.14);
+}
+
+.town-library-tag-name {
+  font-weight: 600;
+}
+
+.town-library-tag-facts {
+  padding: 0 4px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.town-library-tag-chips {
+  display: flex;
+  gap: 2px;
+}
+
+.town-library-tag .town-library-chip {
+  padding: 0 5px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  font-size: 11px;
+}
+
+.town-library-tag.is-note {
+  justify-content: center;
+  opacity: 0.85;
+}
+
+/* A framed floor's shelves as cards, below it, one size on screen. */
+.town-world .town-library-cards {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  width: calc(var(--w) * var(--z) * 1px);
+  max-height: 320px;
+  overflow: auto;
+  transform: scale(var(--iz));
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+.town-library-cards .library-floor-card {
+  display: flex;
+  gap: 8px;
+}
+
+.town-library-cards .memory-shelf {
+  flex: 0 0 260px;
+  padding: 8px 10px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.town-library-cards .library-floor-card:focus .memory-shelf {
+  outline: 2px solid #ffd166;
+}
+
+/* The Library's cards are wider than a sign's and scroll inside. */
+.town-world .town-in-place[data-place="library"] .town-in-place-card {
+  width: 340px;
+}
+
+.town-in-place[data-place="library"] .town-in-place-card-body {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.town-library-cards .library-floor-card:focus {
+  outline: none;
+}
+
+/* A book or a made thing in a card always offers the way back. */
+.town-in-place[data-place="library"] .memory-back,
+.town-in-place-chrome[data-place="library"] .memory-back {
+  display: inline-flex;
+}
+
+/* While the Library is open its path names it: the sign, which grows with
+   Town's zoom, would cover the bookcases' labels. It shows again as the
+   Library closes. */
+.town-world:has(.town-in-place[data-place="library"]:not([data-level="0"]))
+  .town-library-sign {
+  visibility: hidden;
+}

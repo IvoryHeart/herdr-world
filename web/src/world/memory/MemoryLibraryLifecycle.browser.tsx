@@ -8,7 +8,11 @@ import {
   type MemoryCatalog,
   type MemoryTarget,
 } from "../../../../shared/memory";
-import { MemoryLibrary } from "./MemoryLibrary";
+import {
+  LibraryInPlaceFixture,
+  libraryFixtureLayout,
+} from "../town/libraryInPlace.fixture";
+import { requestLibrary } from "./libraryRequest";
 import type { MemoryLibraryRequest } from "./memoryEvents";
 import {
   type MemoryClient,
@@ -17,15 +21,16 @@ import {
 } from "./memoryClient";
 
 /*
- * The Library's (#1027) ordering and ownership rules, against a scripted
- * client whose replies the checks release by hand:
+ * The Library's (#1027) ordering and ownership rules, opened in place in
+ * Town (#1593), against a scripted client whose replies the checks release
+ * by hand:
  * - an uncertain save keeps the draft on the revision it started from, so a
  *   second Save cannot overwrite an edit it never showed; a save that did
  *   land is recognised and closes the editor;
  * - a named host that disconnects becomes unavailable, never another host's
  *   agent with the same native ID;
  * - a search still under way when the reader or host changes never shows
- *   its matches, and Search works again.
+ *   its matches, and live search runs again for the new one.
  * Limits: one desktop viewport, a scripted client rather than the service
  * (the service's own refusals are covered by server/src/memory tests).
  * Every name is invented.
@@ -107,7 +112,12 @@ function catalog(target: MemoryTarget): MemoryCatalog {
       },
     ],
     unsupported: [],
-    readers: [],
+    readers: ["p1", "p2"].map((agent_id) => ({
+      agent_id,
+      harness: "claude",
+      counts: { instructions: 0, rules: 0, memory: 1 },
+      files: [{ entry_id: "e1", kind: "memory", mode: "startup-candidate" }],
+    })),
     past_readers: [],
     warnings: [],
     truncated: false,
@@ -209,6 +219,10 @@ const byText = (selector: string, text: string | RegExp) =>
       : text.test(el.textContent ?? ""),
   );
 const content = () => $(".memory-content")?.textContent ?? "";
+/** The open card (one desktop viewport: beside the building). */
+const card = () => $(".town-in-place-card");
+const tag = (name: string) =>
+  $(`.town-library-tag-name[aria-label="${name}: what it reads"]`)!;
 const tick = () => fixtureTime.advance(60);
 
 async function waitFor<T>(
@@ -237,7 +251,10 @@ const mount = document.createElement("div");
 document.body.append(mount);
 let root: Root | null = null;
 
-/** A fresh Library over hosts A and B with untouched notes. */
+/**
+ * A fresh Library over hosts A and B with untouched notes, opened in place
+ * at `request` (as an agent window's Memory asks for it).
+ */
 async function open(request: MemoryLibraryRequest) {
   root?.unmount();
   setMemoryClientForTests(client);
@@ -250,13 +267,17 @@ async function open(request: MemoryLibraryRequest) {
     { ...A, label: "Host A", names },
     { ...B, label: "Host B", names },
   ]);
+  requestLibrary(request);
   root = createRoot(mount);
-  root.render(<MemoryLibrary request={request} onClose={() => {}} />);
-  await waitFor(() => $(".memory-book-row"), "the shelves never showed");
+  root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
+  await waitFor(
+    () => card()?.querySelector(".memory-book-row"),
+    "the shelves never showed",
+  );
 }
 
 async function openNote() {
-  $(".memory-book-row")!.click();
+  card()!.querySelector<HTMLElement>(".memory-book-row")!.click();
   await waitFor(
     () => content() && !$(".memory-content[aria-busy=true]"),
     "the note never read",
@@ -277,7 +298,7 @@ const updates = () =>
   calls.filter((c) => c.action === "update").map((c) => c.params.revision);
 
 async function uncertainLost() {
-  await open({ connectionId: "host-a" });
+  await open({ connectionId: "host-a", agentId: "p1" });
   await openNote();
   await edit("MINE");
   nextUpdate = "uncertain-lost";
@@ -311,7 +332,7 @@ async function uncertainLost() {
 }
 
 async function uncertainLanded() {
-  await open({ connectionId: "host-a" });
+  await open({ connectionId: "host-a", agentId: "p1" });
   await openNote();
   await edit("MINE");
   nextUpdate = "uncertain-landed";
@@ -341,54 +362,69 @@ async function hostGoes() {
   );
   check(!$(".memory-book-row"), "shelves still show for a lost host");
   check(
-    !$(".memory-host select"),
+    !$("select.town-library-host"),
     "a host picker shows another host as chosen",
   );
   byText(".memory-gone button", "Open Host B")!.click();
   await waitFor(
-    () => byText(".memory-book-row", "note.md") && $(".memory-host-name"),
+    () =>
+      calls.some(
+        (c) => c.action === "list" && c.target.connection_id === "host-b",
+      ) && byText(".town-library-host", "Host B"),
     "Open Host B never read host B",
   );
   check(
-    $('.memory-reader[aria-pressed="true"]')?.textContent?.includes(
-      "Everything",
-    ),
+    !$(".town-library-reader"),
     "opening host B kept host A's agent as the reader",
+  );
+  tag("alpha-agent").click();
+  await waitFor(
+    () => byText(".memory-book-row", "note.md"),
+    "host B's shelves never showed",
   );
 }
 
+/** Type into search; it starts by itself after a short pause. */
 async function search(words: string) {
   type($<HTMLInputElement>('input[aria-label="Search memory"]')!, words);
-  $<HTMLFormElement>(".memory-search")!.requestSubmit();
   await waitFor(
     () => held.find((c) => c.action === "search"),
     "the search never started",
   );
 }
-const searchButton = () => $<HTMLButtonElement>(".memory-search button")!;
+const searches = () => held.filter((c) => c.action === "search");
 
 async function readerChangesMidSearch() {
   await open({ connectionId: "host-a", agentId: "p1" });
   hold.add("search");
   await search("note");
-  byText(".memory-reader", "beta-agent")!.click();
+  tag("beta-agent").click();
   await tick();
-  const pending = held.find((c) => c.action === "search")!;
+  const pending = searches()[0]!;
   check(pending.params.agent_id === "p1", "the search did not name p1");
   pending.release();
   await tick();
   check(!$(".memory-match"), "p1's late matches showed with beta-agent chosen");
+  const next = await waitFor(
+    () => searches().find((c) => c.params.agent_id === "p2"),
+    "search never ran again for beta-agent",
+  );
+  next.release();
+  await waitFor(
+    () => byText(".memory-match", "found for p2"),
+    "beta-agent's matches never showed",
+  );
   check(
-    !searchButton().disabled,
-    "Search stayed disabled after a reader change",
+    !byText(".memory-match", "found for p1"),
+    "p1's matches showed beside beta-agent's",
   );
 }
 
 async function hostChangesMidSearch() {
-  await open({ connectionId: "host-a" });
+  await open({ connectionId: "host-a", agentId: "p1" });
   hold.add("search");
   await search("note");
-  const select = $<HTMLSelectElement>(".memory-host select")!;
+  const select = $<HTMLSelectElement>("select.town-library-host")!;
   select.value = "host-b";
   select.dispatchEvent(new Event("change", { bubbles: true }));
   await waitFor(
@@ -398,11 +434,15 @@ async function hostChangesMidSearch() {
       ),
     "choosing host B never read it",
   );
-  check(!searchButton().disabled, "Search stayed disabled after a host change");
-  held.find((c) => c.action === "search")!.release();
+  searches()[0]!.release();
   await tick();
   check(!$(".memory-match"), "host A's late matches showed on host B");
-  check(!searchButton().disabled, "Search disabled after the old one finished");
+  const next = await waitFor(
+    () => searches().find((c) => c.target.connection_id === "host-b"),
+    "search never ran again on host B",
+  );
+  next.release();
+  await waitFor(() => $(".memory-match"), "host B's matches never showed");
 }
 
 async function run() {

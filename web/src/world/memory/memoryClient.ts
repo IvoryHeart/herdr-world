@@ -196,11 +196,23 @@ export type MemoryHostTarget = MemoryTarget & {
   /** World's room names on the host (workspace ID → label). */
   rooms?: Readonly<Record<string, string>>;
   /**
+   * Each agent (pane ID) as World publishes it: its node and terminal (for
+   * its look) and when it was last active (Town's reading tables).
+   */
+  agents?: Readonly<Record<string, MemoryHostAgent>>;
+  /**
    * False when no agent whose harness keeps memory runs on the host now
    * (#1342): its memory is not read, but what agents made there, gone
    * makers' included, still is. Absent means it has memory.
    */
   memory?: boolean;
+};
+
+/** An agent on a memory host, as World publishes it. */
+export type MemoryHostAgent = {
+  node: string;
+  terminal: string;
+  activeAt: number;
 };
 
 /** Whether the Library reads `host`'s memory, not only what agents made. */

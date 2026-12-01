@@ -14,11 +14,15 @@ import {
   libraryWings,
   memorySummary,
   newEntryName,
-  readerRows,
   sharingList,
   sharingText,
   shortPath,
 } from "./memoryModel";
+import {
+  libraryTables,
+  librarySeats,
+  libraryWallCases,
+} from "../town/townLibraryInside";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {
@@ -30,28 +34,22 @@ afterAll(() => setMemoryFixtureForTests(undefined));
 
 const source = (id: string) => catalog.sources.find((s) => s.id === id)!;
 
-test("readers: everything, then each project with its agents by name", () => {
-  const rows = readerRows(catalog, NAMES);
-  expect(rows.map((row) => row.label)).toEqual([
-    "Everything",
-    "web-app",
-    "docs-site",
-    "opencode-app",
+test("readers: each agent that reads memory sits at its project's table", () => {
+  const seats = librarySeats(catalog, {});
+  expect(seats.map((seat) => seat.agent.id)).toEqual(["p1", "p2", "p3", "p5"]);
+  expect(libraryTables(seats).map((table) => table.project)).toEqual([
+    "w1",
+    "w2",
+    "w3",
   ]);
-  expect(rows[0]!.files).toBe(catalog.entries.length);
-  expect(rows[0]!.detail).toBe("3 projects, 4 agents");
-  expect(rows[1]!.agents!.map((a) => [a.label, a.detail])).toEqual([
-    ["web-builder", "Claude"],
-    ["web-reviewer", "Codex"],
-  ]);
-  // Old notes count as stale for whoever reads them.
-  expect(rows[1]!.stale).toBe(3);
-  // An agent World has not published a name for yet reads as its pane ID;
-  // the view never names it from its harness.
-  expect(readerRows(catalog)[1]!.agents![0]!.label).toBe("p1");
+  // Each reading list is the service's, not counted by the view.
+  for (const seat of seats)
+    expect(seat.reading).toBe(
+      catalog.readers.find((one) => one.agent_id === seat.agent.id)!,
+    );
 });
 
-test("shells read nothing and stay off the readers list", () => {
+test("shells read nothing and never sit", () => {
   const withShell: MemoryCatalog = {
     ...catalog,
     agents: [
@@ -59,12 +57,9 @@ test("shells read nothing and stay off the readers list", () => {
       { id: "t9", project_id: "w1", harness: null, path: "/workspace/web-app" },
     ],
   };
-  const web = readerRows(withShell, NAMES)[1]!;
-  expect(web.agents!.map((a) => a.reader)).not.toContainEqual({
-    kind: "agent",
-    id: "t9",
-  });
-  expect(readerRows(withShell)[0]!.detail).toBe("3 projects, 4 agents");
+  expect(
+    librarySeats(withShell, { t9: 9 }).map((seat) => seat.agent.id),
+  ).not.toContain("t9");
 });
 
 test("wings go yours, projects, agents; instructions first, the index first", () => {
@@ -226,7 +221,7 @@ test("sizes, ages and paths read short", () => {
   expect(shortPath("/a/b")).toBe("/a/b");
 });
 
-test("unsupported-only projects and unsupported agents have no reader or zero count", () => {
+test("unsupported-only projects and unsupported agents have no seat or bookcase", () => {
   const unsupported: MemoryCatalog = {
     ...catalog,
     projects: [
@@ -243,21 +238,14 @@ test("unsupported-only projects and unsupported agents have no reader or zero co
       },
     ],
   };
-  const rows = readerRows(unsupported);
+  const activity = { plain: 9, p4: 9 };
+  const seats = librarySeats(unsupported, activity);
+  expect(seats.some((seat) => ["p4", "plain"].includes(seat.agent.id))).toBe(
+    false,
+  );
   expect(
-    rows.some(
-      (row) => row.reader.kind === "project" && row.reader.id === "no-memory",
-    ),
-  ).toBe(false);
-  expect(
-    rows
-      .flatMap((row) => row.agents ?? [])
-      .some(
-        (row) =>
-          row.reader.kind === "agent" &&
-          ["p4", "plain"].includes(row.reader.id),
-      ),
-  ).toBe(false);
+    libraryWallCases(unsupported, activity).map((one) => one.id),
+  ).not.toContain("project:no-memory");
 });
 
 test("OpenCode fixture describes project and user instructions loaded at start", () => {

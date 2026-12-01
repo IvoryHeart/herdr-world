@@ -1,4 +1,3 @@
-import { memoryHarness } from "../../../../shared/memory";
 import type {
   MemoryAgent,
   MemoryCatalog,
@@ -131,88 +130,6 @@ export function readsSource(reader: MemoryReader, source: MemorySource) {
   if (reader.kind === "all") return true;
   if (reader.kind === "project") return source.project_ids.includes(reader.id);
   return source.agent_ids.includes(reader.id);
-}
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
-
-export type MemoryReaderRow = {
-  reader: MemoryReader;
-  label: string;
-  detail: string;
-  /** Files this reader can see. */
-  files: number;
-  stale: number;
-  agents?: MemoryReaderRow[];
-};
-
-/** Files and stale files in the sources `reader` reads. */
-function counts(catalog: MemoryCatalog, reader: MemoryReader) {
-  const sources = new Set(
-    catalog.sources.filter((s) => readsSource(reader, s)).map((s) => s.id),
-  );
-  let files = 0;
-  let stale = 0;
-  for (const entry of catalog.entries) {
-    if (!sources.has(entry.source_id)) continue;
-    files += 1;
-    if (entry.stale) stale += 1;
-  }
-  return { files, stale };
-}
-
-/** The reader list: everything, then each project with its agents. */
-export function readerRows(
-  catalog: MemoryCatalog,
-  names: MemoryAgentNames = {},
-): MemoryReaderRow[] {
-  const supported = catalog.agents.filter((agent) =>
-    memoryHarness(agent.harness),
-  );
-  const projects = catalog.projects.filter((project) =>
-    supported.some((agent) => agent.project_id === project.id),
-  );
-  if (!projects.length) return [];
-  const rows: MemoryReaderRow[] = [
-    {
-      reader: ALL_READERS,
-      label: "Everything",
-      detail:
-        plural(projects.length, "project") +
-        ", " +
-        plural(supported.length, "agent"),
-      ...counts(catalog, ALL_READERS),
-    },
-  ];
-  for (const project of projects) {
-    const reader: MemoryReader = { kind: "project", id: project.id };
-    // Shells have no harness and read no memory; they stay off the list.
-    const agents = supported
-      .filter((agent) => agent.project_id === project.id)
-      .map((agent): MemoryReaderRow => {
-        const own: MemoryReader = { kind: "agent", id: agent.id };
-        return {
-          reader: own,
-          label: agentDisplayName(agent, names),
-          detail: harnessLabel(agent.harness),
-          ...counts(catalog, own),
-        };
-      });
-    rows.push({
-      reader,
-      label: project.label,
-      detail: shortPath(project.path),
-      ...counts(catalog, reader),
-      agents,
-    });
-  }
-  return rows;
-}
-
-export function sameReader(a: MemoryReader, b: MemoryReader) {
-  return (
-    a.kind === b.kind && (a.kind === "all" || a.id === (b as { id: string }).id)
-  );
 }
 
 /** Who reads a source, in words: "Shared by 3 agents in 2 projects". */

@@ -20,7 +20,7 @@ import {
  */
 
 /** How many past readers a catalog lists, newest first. */
-export const MEMORY_PAST_READERS = 50;
+const MEMORY_PAST_READERS = 50;
 
 /** What a past reader needs from an Apartments resident. */
 export type MemoryResident = {
@@ -34,7 +34,7 @@ export type MemoryResident = {
 };
 
 /** One file's load for a harness: its evidence, else empty or refused. */
-export function memoryEntryMode(
+function memoryEntryMode(
   entry: MemoryEntry,
   harness: MemoryHarness,
 ): MemoryReadingList["files"][number]["mode"] {
@@ -45,16 +45,15 @@ export function memoryEntryMode(
 }
 
 /** Whether a mode counts: the harness would load it, at start or when needed. */
-export const memoryModeCounts = (
-  mode: MemoryReadingList["files"][number]["mode"],
-) => mode === "startup-candidate" || mode === "on-demand";
+const memoryModeCounts = (mode: MemoryReadingList["files"][number]["mode"]) =>
+  mode === "startup-candidate" || mode === "on-demand";
 
 /**
  * Each observed agent with a memory adapter (`supported`), with the files of
  * the sources it reads for its harness and its counts by kind. Hidden, empty
  * and refused files are listed and not counted.
  */
-export function memoryReadingLists(
+function memoryReadingLists(
   agents: readonly MemoryAgent[],
   sources: readonly MemorySource[],
   entries: readonly MemoryEntry[],
@@ -100,7 +99,7 @@ const inside = (cwd: string, root: string) =>
  * sources of its harness the catalog already holds and, while live agents
  * keep its project in the catalog, that project's.
  */
-export function memoryPastReaders(
+function memoryPastReaders(
   connectionId: string,
   residents: readonly MemoryResident[],
   projects: readonly MemoryProject[],

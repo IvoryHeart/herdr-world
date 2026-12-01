@@ -6,8 +6,7 @@
  * path, a bench, a flower bed and a cart of books waiting to be shelved.
  * The books stand for memory files; the art paints no counts or states, which
  * are the DOM sign's (TownLibrary.tsx). Painted once and shared; the renderer
- * places the house and the garden as two outdoor sprites, and the Library
- * dialog shows the same house as its banner (townLibraryBanner).
+ * places the house and the garden as two outdoor sprites.
  */
 
 import { TOWN_TILE as T } from "./townLayout";
@@ -49,7 +48,6 @@ export const TOWN_LIBRARY_SPINES = [
 
 let house: TownCanvas | null = null;
 let yard: TownCanvas | null = null;
-let banner: string | null = null;
 
 function painter(W: number, H: number) {
   const [canvas, g] = townCanvas(W, H);
@@ -79,20 +77,6 @@ export function paintTownLibraryYard(): TownCanvas {
   if (!yard)
     yard = paintYard(TOWN_LIBRARY_WIDTH * T, TOWN_LIBRARY_YARD_ROWS * T);
   return yard;
-}
-
-/**
- * The hall as an image URL for the Library dialog's banner, so the dialog
- * and the building are visibly one place. Null where there is no canvas.
- */
-export function townLibraryBanner(): string | null {
-  if (banner) return banner;
-  try {
-    banner = paintTownLibraryHouse().toDataURL("image/png");
-  } catch {
-    banner = null;
-  }
-  return banner;
 }
 
 /** A shelf of spines between x and x + w on baseline y, `h` tall at most. */
