@@ -253,7 +253,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | comma-separated-tokens | 2.0.3 | MIT |
 | commander | 14.0.3 | MIT |
 | crelt | 1.0.6 | MIT |
-| cross-spawn | 7.0.6 | MIT |
+| cross-spawn | 7.1.0 | MIT |
 | csstype | 3.2.3 | MIT |
 | data-uri-to-buffer | 4.0.1 | MIT |
 | data-urls | 8.0.0 | MIT |
