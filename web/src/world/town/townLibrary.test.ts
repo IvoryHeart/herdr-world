@@ -127,6 +127,7 @@ test("the Library reads live hosts only, at their current generation, with World
         workspaceId: "w1",
         spaceLabel: "web-app",
         agentName: "builder",
+        name: "builder",
         label: "pane 1",
       },
       {
@@ -138,6 +139,7 @@ test("the Library reads live hosts only, at their current generation, with World
         workspaceId: "w9",
         spaceLabel: "notes",
         agentName: "helper",
+        name: "helper",
         label: "pane 9",
       },
     ],

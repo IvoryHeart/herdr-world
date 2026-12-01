@@ -9,10 +9,8 @@ import { openStorage, type WorldStorage } from "../service/storage";
 import { systemClock, systemScheduler } from "../service/ports";
 import { STORAGE_BOUNDS } from "../storage/world-protocol";
 import { recordSpawnClaims, relationObservations } from "./relations";
-import { handleWorldRpc } from "../rpc/world";
-import type { BridgeRpcContext } from "../rpc/context";
+import { observationWrites } from "./observation-writes";
 import type { WorldSnapshotResult } from "./snapshot";
-import { WorldObservation } from "./observation-v1";
 import { planBoardPatch } from "./board-plan";
 import {
   legacyAppearanceObservations,
@@ -127,7 +125,7 @@ test("a maintained dense snapshot records a small spawn claim through the real s
   expect(warnings).toEqual([]);
 });
 
-test("the actual snapshot RPC adopts a legacy tab colour from maintained dense metadata", async () => {
+test("an observed read adopts a legacy tab colour from maintained dense metadata", async () => {
   const observed = completeHost();
   const store = await open(),
     board = store.board(),
@@ -144,26 +142,13 @@ test("the actual snapshot RPC adopts a legacy tab colour from maintained dense m
   );
   await board.patch([{ op: "card.color", key, color: "pink" }]);
   const warnings: unknown[] = [],
-    errors: unknown[] = [],
     published: number[] = [];
-  const ws = {};
-  await handleWorldRpc({
-    id: "synthetic-dense-snapshot",
-    method: "world.snapshot",
-    params: {},
-    req: { id: "synthetic-dense-snapshot", method: "world.snapshot" },
-    ws,
-    requestIsCurrent: () => true,
-    services: {
-      board: () => board,
-      clock: systemClock,
-      clients: new Set([ws]),
-      safeSend: () => true,
-      publishBoardChanged: (revision: number) => published.push(revision),
-      logger: {
-        warn: (message: string, fields: unknown) =>
-          warnings.push({ message, fields }),
-      },
+  await observationWrites({
+    board: () => board,
+    publishBoard: (revision) => published.push(revision),
+    log: (message) => warnings.push(message),
+    now: () => 1000,
+    services: () => ({
       connectionManager: {
         has: (id: string) =>
           observed.connections.some((h) => h.connection_id === id),
@@ -181,17 +166,19 @@ test("the actual snapshot RPC adopts a legacy tab colour from maintained dense m
               }
             : null;
         },
-      },
-      worldSnapshots: {
-        observation: new WorldObservation("synthetic-dense-service"),
-        snapshot: async () => observed,
-      },
-    },
-    sendReply: () => true,
-    sendError: (_context: string, error: unknown) => errors.push(error),
-  } as unknown as BridgeRpcContext);
+      } as never,
+      coreControl: undefined,
+    }),
+  })({
+    connectionId: host.connection_id,
+    generation: host.generation,
+    epoch: 0,
+    rooms: [],
+    tabs: [],
+    panes: [],
+    snapshot,
+  });
   expect(warnings).toEqual([]);
-  expect(errors).toEqual([]);
   expect(
     Object.values(board.get().appearance ?? {}).some(
       (record) => record.color_key === key,
@@ -199,7 +186,6 @@ test("the actual snapshot RPC adopts a legacy tab colour from maintained dense m
   ).toBe(true);
   expect(board.get().layout.colors[key]).toBe("pink");
   expect(warnings).toEqual([]);
-  expect(errors).toEqual([]);
   expect(published).toHaveLength(1);
 });
 

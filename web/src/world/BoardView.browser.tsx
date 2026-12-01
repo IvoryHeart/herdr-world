@@ -1,12 +1,16 @@
 // Install before any dependency can capture React's scheduler/timer ports.
 import { clock } from "./testing/installTestClock";
+import { withTestClock } from "./testing/testClock";
+import { worldRuntimeStore } from "./runtimeStore";
 import "./board/board.settings";
 import { registryEntry, type SettingsHost } from "../settings/registry";
+import { applyAppearance } from "../../../shared/appearance";
 import {
-  applyAppearance,
-  type AppearanceTarget,
-  type AppearanceFields,
-} from "../../../shared/appearance";
+  hostColorKey,
+  tabCardKey,
+  workspaceColorKey,
+} from "../../../shared/terminalColor";
+import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import { bridge } from "../api";
 import { sharedAsksStore, type WorldAsk } from "./worldAsks";
 import { fixturePullRequest as detailedPr } from "./testing/pullRequestFixture";
@@ -28,6 +32,7 @@ import {
   type BoardDocument,
   type BoardEnd,
   type BoardOp,
+  type CardColor,
 } from "./board/boardDocument";
 import {
   fixtureHost,
@@ -35,8 +40,11 @@ import {
   type FixtureSpace,
 } from "./board/boardFixture";
 import { defaultRoomColor } from "./terminalColor";
-import { CORE_VIEW_ONLY_REASON } from "./worldObject";
-import { worldRelationInputs } from "./relations";
+import { CORE_VIEW_ONLY_REASON } from "../../../shared/worldFacts";
+import {
+  publishedRelationsAndTeams,
+  worldObservations,
+} from "./testing/relationsFixture";
 import {
   joinGroup,
   leaveGroups,
@@ -48,6 +56,9 @@ import {
   boardFollowupsAcceptance,
   type PaneMoveCall,
 } from "./testing/boardFollowupsAcceptance";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
+import { publishedConnection } from "./testing/publishedNames";
+import { publishNeedsYouForFixture } from "./useWorldNeedsYou";
 import "./world.css";
 
 /*
@@ -304,9 +315,180 @@ const binState = () => ({
     next_measured: false,
   },
 });
+/**
+ * World's pins as the fake service publishes them in `world.snapshot`, with
+ * its revision; `world.command` pins a tab here and commits it (stored).
+ */
+const servicePins: { tabs: Record<string, { rank: null }>; rooms: string[] } = {
+  tabs: {},
+  rooms: [],
+};
+let serviceRevision = 1;
+/**
+ * Only the colour and pin scenarios read World's publication; the rest stay
+ * as they were.
+ */
+let publishingWorld = false;
+/** The colours World resolves from the saved Board, as it publishes them. */
+const publishedAppearance = () =>
+  resolveWorldAppearance(
+    { board: saved, profileOf: () => null },
+    world.hosts.map((host) => ({
+      connection_id: host.nativeId,
+      state: "ready",
+      generation: 1,
+      snapshot_generation: 1,
+      snapshot: {
+        workspaces: host.spaces.map((space) => ({
+          workspace_id: space.nativeId,
+        })),
+        tabs: host.spaces.flatMap((space) =>
+          space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
+        ),
+        panes: host.spaces.flatMap((space) =>
+          space.children.map((leaf) => ({ ...leaf.pane })),
+        ),
+      },
+    })),
+  );
+/** The Board changed: World republishes, as the service does on a save. */
+const boardSaved = async () => {
+  if (!publishingWorld) return;
+  serviceRevision++;
+  await withTestClock(clock, worldRuntimeStore.refresh());
+};
+/** From here on the Board reads World's publication. */
+const publishWorld = async () => {
+  publishingWorld = true;
+  await boardSaved();
+  check(
+    worldRuntimeStore.get().status === "ready",
+    `World's fixture publication is read: ${worldRuntimeStore.get().error}`,
+  );
+};
+const ZERO = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
+/**
+ * The fixture hosts as World publishes them: rooms and tabs, no panes, named
+ * and authorised by the service's rules.
+ */
+const publishedWorld = () => ({
+  revision: serviceRevision,
+  observed_at: 1,
+  connections: world.hosts.map((host, index) =>
+    publishedConnection({
+      connection_id: host.nativeId,
+      label: host.label,
+      source: "test",
+      is_default: index === 0,
+      state: "ready",
+      generation: 1,
+      snapshot_generation: 1,
+      stale: false,
+      actionable: true,
+      snapshot: {
+        workspaces: host.spaces.map((space) => ({
+          workspace_id: space.nativeId,
+          label: space.label,
+        })),
+        tabs: host.spaces.flatMap((space) =>
+          space.tabs.map((tab) => ({ ...tab, workspace_id: space.nativeId })),
+        ),
+        panes: [],
+        agents: [],
+        coverage: {
+          workspaces: host.spaces.length,
+          tabs: host.spaces.reduce(
+            (total, space) => total + space.tabs.length,
+            0,
+          ),
+          panes: 0,
+          agent_panes: 0,
+          status: ZERO,
+          by_workspace: [],
+        },
+      },
+    } as never),
+  ),
+  pins: structuredClone(servicePins),
+  appearance: publishedAppearance(),
+  // Which terminals know each other, from the saved claims and groups and
+  // the terminals the mounted Board shows (server/src/world/relations.ts).
+  ...publishedRelationsAndTeams(saved.relations, worldObservations(shownWorld)),
+});
+const pinCommand = (params: Record<string, unknown>) => {
+  const entity = params.entity as {
+    kind: string;
+    connection_id: string;
+    tab_id: string;
+  };
+  const key = `${entity.connection_id}:${entity.tab_id}`;
+  if (params.value === "true") servicePins.tabs[key] = { rank: null };
+  else delete servicePins.tabs[key];
+  serviceRevision++;
+  return { ...params, state: "stored", observed: params.value };
+};
+/**
+ * A host's, room's or tab's colour, committed to the Board as World's
+ * service does (server/src/service/world-colours.ts): a tab's bound to the
+ * terminals it holds, a room's or host's under its key.
+ */
+const colourCommand = (params: Record<string, unknown>) => {
+  const entity = params.entity as {
+    kind: "host" | "room" | "tab";
+    connection_id: string;
+    room_id?: string;
+    tab_id?: string;
+  };
+  const color = (String(params.value) || null) as CardColor | null;
+  const connection = world.hosts.find(
+    (each) => each.nativeId === entity.connection_id,
+  )!;
+  if (entity.kind !== "tab")
+    apply([
+      {
+        op: "card.color",
+        key:
+          entity.kind === "host"
+            ? hostColorKey(entity.connection_id)
+            : workspaceColorKey(entity.connection_id, entity.room_id!),
+        color,
+      },
+    ]);
+  else {
+    const next = structuredClone(saved);
+    applyAppearance(
+      next,
+      {
+        connection_id: entity.connection_id,
+        kind: "tab",
+        native_id: entity.tab_id!,
+        witness: connection.spaces.flatMap((space) =>
+          space.children.flatMap((leaf) =>
+            leaf.pane.tab_id === entity.tab_id ? [leaf.pane.terminal_id] : [],
+          ),
+        ),
+        color_key: tabCardKey(
+          entity.connection_id,
+          entity.tab_id!,
+          new Set(connection.spaces.map((space) => space.nativeId)),
+        ),
+      },
+      { color },
+    );
+    saved = { ...next, revision: next.revision + 1 };
+  }
+  serviceRevision++;
+  void boardSaved();
+  return { ...params, state: "stored", observed: params.value };
+};
 const originalAskCall = bridge.call.bind(bridge);
 bridge.call = (async (method: string, params?: Record<string, unknown>) => {
   if (method === "world.asks.get") return structuredClone(askLedger);
+  if (publishingWorld && method === "world.snapshot") return publishedWorld();
+  if (publishingWorld && method === "world.command")
+    return params?.field === "colour"
+      ? colourCommand(params)
+      : pinCommand(params ?? {});
   if (method.startsWith("world.bin.")) {
     binCalls.push(method);
     if (method === "world.bin.add") binAdds.push(params ?? {});
@@ -406,6 +588,7 @@ function apply(ops: BoardOp[]) {
   }
   next.revision = saved.revision + 1;
   saved = next;
+  void boardSaved();
   return { document: structuredClone(saved) };
 }
 /** How many of the next board writes the fake service rejects. */
@@ -417,21 +600,6 @@ let holdNextWrite: ((release: () => void) => void) | null = null;
  * one: a store keeps its document and refuses an older revision, so reusing
  * it would carry the last scenario's notes into the next.
  */
-function applyRequest(
-  method: string,
-  params: Record<string, unknown> | undefined,
-) {
-  if (method !== "world.appearance.patch")
-    return apply((params as { ops: BoardOp[] }).ops);
-  const next = structuredClone(saved);
-  applyAppearance(
-    next,
-    params as unknown as AppearanceTarget,
-    params?.fields as AppearanceFields,
-  );
-  saved = { ...next, revision: next.revision + 1 };
-  return { document: structuredClone(saved) };
-}
 const newStore = () =>
   new BoardDocumentStore({
     call: async (method, params) =>
@@ -440,12 +608,12 @@ const newStore = () =>
             const hold = holdNextWrite!;
             holdNextWrite = null;
             hold(resolve);
-          }).then(() => applyRequest(method, params))
+          }).then(() => apply((params as { ops: BoardOp[] }).ops))
         : method !== "world.board.get" && failingWrites > 0 && failingWrites--
           ? Promise.reject(new Error("write failed"))
           : method === "world.board.get"
             ? structuredClone(saved)
-            : applyRequest(method, params),
+            : apply((params as { ops: BoardOp[] }).ops),
     onControl: () => () => {},
     onStatus: () => () => {},
   });
@@ -484,8 +652,15 @@ const host = document.createElement("div");
 host.style.cssText = "position:fixed;inset:0";
 document.body.appendChild(host);
 const root = createRoot(host);
+/** The World the mounted Board shows; World publishes its relations. */
+let shownWorld = world;
 /** Mount Board; a new key remounts it, as a reload would. */
 function mount(key: number, shown = world, selectedId: string | null = null) {
+  // New topology: World republishes, as the service does on a read.
+  if (shown !== shownWorld) {
+    shownWorld = shown;
+    void boardSaved();
+  }
   flushSync(() =>
     root.render(
       <StrictMode>
@@ -730,7 +905,7 @@ const recordSpawns = (shown: ReturnType<typeof variant>) => {
     ...saved,
     relations: {
       groups: saved.relations?.groups ?? [],
-      spawns: observedSpawnClaims(worldRelationInputs(shown).observations, 1),
+      spawns: observedSpawnClaims(worldObservations(shown), 1),
     },
   };
   return shown;
@@ -759,6 +934,7 @@ async function fresh() {
   // failed after keeping one must not show it to the next.
   __boardDraftsTesting.clear();
   saved = emptyDocument();
+  await boardSaved();
   failingWrites = 0;
   holdNextWrite = null;
   replacedBy = null;
@@ -1327,6 +1503,13 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         },
       ];
       askLedger.revision++;
+      // World places it on the asking pane (shared/needsYou.ts); this
+      // fixture has no service, so it states that publication.
+      publishNeedsYouForFixture(
+        publishedNeedsYou({
+          asks: [["q-board", askLedger.asks[0]!.at, asker]],
+        }),
+      );
       await sharedAsksStore().refresh();
       await advance(100);
       check(
@@ -1335,6 +1518,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       );
       askLedger.asks[0]!.withdrawn = { at: Date.now() };
       askLedger.revision++;
+      publishNeedsYouForFixture(null);
       await sharedAsksStore().refresh();
       await advance(100);
       check(
@@ -2246,6 +2430,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
   [
     "a host's colour tints its zone and is saved under the host",
     async () => {
+      await publishWorld();
       const label = host.querySelector<HTMLElement>(
         ".board-zone-label[data-host]",
       )!;
@@ -2289,6 +2474,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
   [
     "colours",
     async () => {
+      await publishWorld();
       // Colours: the user picks a tab or workspace colour; status keeps its own.
       {
         const tabKey = "studio:w1:t2";
@@ -2393,7 +2579,8 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
           () => !saved.layout.colors?.[tabKey],
           "Default colour clears it",
         );
-        // Pin: the card stays where it is through Tidy, with a badge.
+        // Pin: the tab's one pin, through World; the card stays where it is
+        // through Tidy, with a badge.
         const pinButton = () =>
           host.querySelector<HTMLButtonElement>(
             '[aria-label="Colour of review"] .board-pin-toggle',
@@ -2401,8 +2588,8 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         check(!card(tabKey)!.querySelector(".board-pin"), "no badge unpinned");
         pinButton().click();
         await waitFor(
-          () => Boolean(saved.layout.pinned[tabKey]),
-          "the pin is saved",
+          () => Boolean(servicePins.tabs[tabKey]),
+          "World pins the tab",
         );
         check(
           Boolean(
@@ -2456,10 +2643,14 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
             `a pinned card dropped far away returns to its shelf (${Math.round(now.x - pinnedAt.x)}, ${Math.round(now.y - pinnedAt.y)})`,
           );
         }
+        check(
+          !Object.prototype.hasOwnProperty.call(saved.layout.pinned, tabKey),
+          "Board keeps no copy of the tab's pin",
+        );
         pinButton().click();
         await waitFor(
-          () => !saved.layout.pinned[tabKey],
-          "Unpin removes the pin",
+          () => !servicePins.tabs[tabKey],
+          "Unpin removes World's pin",
         );
         check(!card(tabKey)!.querySelector(".board-pin"), "unpinned, no badge");
         await rest();
@@ -2476,7 +2667,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         currentBoardCardPins().toggle!(tabKey);
         await waitFor(
           () =>
-            Boolean(saved.layout.pinned[tabKey]) &&
+            Boolean(servicePins.tabs[tabKey]) &&
             currentBoardCardPins().pinned.has(tabKey) &&
             Boolean(card(tabKey)!.querySelector(".board-pin")),
           "the window header pins the card",
@@ -2484,7 +2675,7 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
         currentBoardCardPins().toggle!(tabKey);
         await waitFor(
           () =>
-            !saved.layout.pinned[tabKey] &&
+            !servicePins.tabs[tabKey] &&
             !currentBoardCardPins().pinned.has(tabKey),
           "the window header unpins it",
         );
@@ -2518,6 +2709,8 @@ const scenarios: [name: string, run: () => Promise<void>][] = [
       const parentColor =
         defaultRoomColor("studio:w1") === "teal" ? "pink" : "teal";
       saved.layout.colors = { [parentKey]: parentColor };
+      // Relations are World's: the Board reads them from its publication.
+      await publishWorld();
       mount(2, recordSpawns(spawned), null);
       await rest();
       await bringIntoView(() => card("studio:w1:t2")!);
@@ -4259,6 +4452,7 @@ async function run() {
 // `?mode=preview`: the synthetic board with one spawn, for screenshots.
 if (mode === "preview")
   void fresh().then(async () => {
+    await publishWorld();
     mount(
       2,
       recordSpawns(

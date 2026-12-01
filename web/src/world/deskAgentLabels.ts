@@ -3,17 +3,14 @@ import type { WorldLeafObject } from "./worldObject";
 import { worldSearchWords, worldTextMatches } from "./worldSearch";
 
 /**
- * What the operator recognizes an agent by: the name they gave it, otherwise
- * the harness's own thread title, otherwise the harness.
+ * The harness's thread title, the harness unless it is already the agent's
+ * name (World's `leaf.name`), and the model: what the agent is doing and
+ * runs on.
  */
-export function agentName(leaf: WorldLeafObject) {
-  return leaf.agentName ?? leaf.terminalTitle ?? leaf.agentLabel ?? leaf.label;
-}
-
-/** Harness and model, so the operator can tell what each agent runs on. */
 export function agentRuntime(leaf: WorldLeafObject) {
   return [
-    leaf.agentName || leaf.terminalTitle ? leaf.agentLabel : null,
+    leaf.terminalTitle,
+    leaf.name === leaf.agentLabel ? null : leaf.agentLabel,
     leaf.modelLabel,
   ]
     .filter(Boolean)

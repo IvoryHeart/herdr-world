@@ -6,7 +6,7 @@
  * Hosts control and filter, Desk, the navigator, Board, `herdr-world ls`)
  * reads `hosts`. Within a host, the "Group runtimes" setting
  * (`ui.runtimeGrouping`, #1307) decides only how its runtimes are drawn: one
- * Town building per machine, or one per runtime (`groups`). It never changes
+ * Town building and Board zone per machine, or one per runtime (`groups`). It never changes
  * how many hosts there are.
  *
  * The service derives it once (service/world-commands.ts) and publishes it in
@@ -212,8 +212,8 @@ export type HostGrouping = {
    */
   hosts: HostGroup[];
   /**
-   * How Town draws the runtimes as buildings under the setting: one per
-   * host, or one per runtime. In the same order as `hosts`' runtimes.
+   * How Town draws the runtimes as buildings, and Board as zones, under the
+   * setting: one per host, or one per runtime. In the same order as `hosts`' runtimes.
    */
   groups: HostBuilding[];
   endpoints: HostEndpoint[];

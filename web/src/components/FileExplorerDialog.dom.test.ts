@@ -1,3 +1,4 @@
+import { hostRuns } from "../testing/actingHost";
 import { expect, spyOn, test } from "bun:test";
 import {
   mkdtemp,
@@ -90,7 +91,8 @@ if (process.env.ROAMGATE_FILE_EXPLORER_DOM_TEST !== "1") {
       serverRuntimeGeneration: 1,
       isCurrent: () => true,
       acceptsServerGeneration: () => true,
-      call(method, params = {}) {
+      call(sent, sentParams = {}) {
+        const { method, params } = hostRuns(sent, sentParams);
         calls.push({ method, params });
         const handlers: Record<
           string,

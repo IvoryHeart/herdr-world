@@ -5,9 +5,7 @@ import type { FileExplorerEntry, Workspace } from "../types";
 
 export function changedCount(workspace?: Workspace) {
   const status = workspace?.worktree?.git_status;
-  return status
-    ? status.staged + status.unstaged + status.untracked + status.conflicted
-    : 0;
+  return status?.changed ?? 0;
 }
 
 export function checkoutLabel(workspace?: Workspace) {

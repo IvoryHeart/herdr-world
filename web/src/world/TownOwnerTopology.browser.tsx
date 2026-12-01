@@ -14,7 +14,7 @@ import "./world.css";
 // read model. `?grouping=machine|runtime` is the Group runtimes setting the
 // service publishes, with the grouping it derives (host_grouping). The page
 // only renders and records; the runner drives it with real pointer input
-// (TownOwnerTopology.browser.test.ts). Nothing reaches a runtime.
+// (TownOwnerTopology.{machine,runtime}.browser.test.ts). Nothing reaches a runtime.
 
 const failures: string[] = [];
 window.addEventListener("error", (event) => failures.push(String(event.error)));
@@ -67,8 +67,9 @@ Object.assign(bridge, {
         skills: [],
       };
     }
-    if (method === "world.core.launch") {
-      // The service invalidates World's observation before it answers.
+    if (method === "world.create" && params.kind === "tab") {
+      // A core shell through World's creation route; the service
+      // invalidates World's observation before it answers.
       observed.snapshot = observed.started;
       for (const listener of controls)
         listener({
@@ -76,8 +77,22 @@ Object.assign(bridge, {
           connection_id: "core-local",
           connection_generation: 1,
         });
-      return { status: "started", terminal_id: "t9", placed: false };
+      return {
+        status: "started",
+        terminal_id: "t9",
+        placed: false,
+        created: {
+          connection_id: params.connection_id,
+          connection_generation: params.connection_generation,
+          terminal_id: "t9",
+        },
+      };
     }
+    if (method === "world.command" && params.field === "order")
+      // A room order through World (world-one-object 9.2): the service sends
+      // it on the room's own connection and generation and moves the Town
+      // spots with it; this fixture answers with the order already seen.
+      return { ...params, state: "observed", observed: params.value, at: 1 };
     if (method === "world.core.watch")
       return {
         stream: String(params.stream),

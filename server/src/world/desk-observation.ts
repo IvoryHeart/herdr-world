@@ -8,6 +8,10 @@ import {
   type DeskIdentity,
 } from "../../../shared/deskState";
 import type { WorldDeskRegistry } from "./desk-state";
+import {
+  agentStatus,
+  type WorldAgentStatus,
+} from "../../../shared/agentStatus";
 
 /** Same public-session digest used by turn receipts and World leaves. */
 export function deskSessionFingerprint(value: unknown): string | null {
@@ -17,20 +21,6 @@ export function deskSessionFingerprint(value: unknown): string | null {
   if (!fields.every((field) => typeof field === "string" && field.length > 0))
     return null;
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
-}
-
-/** Herdr's and harnesses' status words, as the states World observes. */
-export function observedAgentStatus(status: unknown) {
-  const word = String(status);
-  return ["working", "busy", "running"].includes(word)
-    ? "working"
-    : ["idle", "waiting"].includes(word)
-      ? "idle"
-      : ["blocked", "error"].includes(word)
-        ? "blocked"
-        : ["done", "completed"].includes(word)
-          ? "done"
-          : "unknown";
 }
 
 /**
@@ -69,7 +59,7 @@ export function admittedAgentPanes(
   const admitted: {
     terminalId: string;
     session: string | null;
-    status: ReturnType<typeof observedAgentStatus>;
+    status: WorldAgentStatus;
     sequence: unknown;
     lastActivityAt: number | null;
     activityMatchesWorld: boolean;
@@ -106,7 +96,7 @@ export function admittedAgentPanes(
     admitted.push({
       terminalId: pane.terminal_id,
       session: paneSession,
-      status: observedAgentStatus(
+      status: agentStatus(
         typeof agent?.agent_status === "string" && agent.agent_status
           ? agent.agent_status
           : pane.agent_status,

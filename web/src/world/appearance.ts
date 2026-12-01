@@ -1,149 +1,57 @@
 import { presentWorldRooms } from "./worldPresentation";
-import { useEffect, useRef } from "react";
-import {
-  appearanceFor,
-  appearanceColors,
-  type AppearanceTarget,
-  type AppearanceFields,
-} from "../../../shared/appearance";
-import { tabCardKey } from "../../../shared/terminalColor";
-import { bridge } from "../api";
-import {
-  sharedBoardStore,
-  useBoardDocument,
-  type BoardDocument,
-  type BoardDocumentStore,
-} from "./board/boardDocument";
-import type { WorldRuntimeConnection } from "./runtimeStore";
-import type {
-  WorldLeafObject,
-  WorldObject,
-  WorldSpaceObject,
-} from "./worldObject";
+import { useSyncExternalStore } from "react";
+import { terminalKey } from "../../../shared/relations";
+import type { WorldAppearance } from "../../../shared/worldAppearance";
+import { worldRuntimeStore } from "./runtimeStore";
+import type { WorldObject, WorldSpaceObject } from "./worldObject";
 
-export function useAppearanceDocument(
-  store: BoardDocumentStore = sharedBoardStore(),
-) {
-  useEffect(() => {
-    store.start();
-    return () => store.stop();
-  }, [store]);
-  const document = useBoardDocument(store).document;
-  const last = useRef<{
-    key: string;
-    value: Pick<BoardDocument, "appearance">;
-  }>({ key: "", value: {} });
-  const key = JSON.stringify(document?.appearance ?? {});
-  if (last.current.key !== key)
-    last.current = { key, value: { appearance: document?.appearance } };
-  return last.current.value;
+/** Every agent's published colour, look, status and avatar, by terminal. */
+type PublishedTerminals = WorldAppearance["terminals"];
+
+/**
+ * The status and avatar World publishes for every agent
+ * (shared/worldAppearance.ts); the object changes only when one does.
+ */
+export function usePublishedTerminals(): PublishedTerminals | null {
+  const read = () => worldRuntimeStore.get().appearance?.terminals ?? null;
+  return useSyncExternalStore(worldRuntimeStore.subscribe, read, read);
 }
-export function runtimeAppearanceTargets(
-  connections: readonly WorldRuntimeConnection[],
-): AppearanceTarget[] {
-  return connections.flatMap((connection) => {
-    const snapshot = connection.snapshot;
-    if (
-      !snapshot ||
-      !Array.isArray(snapshot.workspaces) ||
-      !Array.isArray(snapshot.tabs) ||
-      !Array.isArray(snapshot.panes) ||
-      connection.stale ||
-      !connection.actionable ||
-      connection.snapshotGeneration !== connection.generation
-    )
-      return [];
-    const workspaceIds = new Set(
-      snapshot.workspaces.map((workspace) => workspace.workspace_id),
-    );
-    return snapshot.tabs.flatMap((tab): AppearanceTarget[] => {
-      const panes = snapshot.panes.filter((pane) => pane.tab_id === tab.tab_id);
-      const witness = panes.map((pane) => pane.terminal_id);
-      if (!witness.length) return [];
-      return [
-        {
-          connection_id: connection.connectionId,
-          kind: "tab",
-          native_id: tab.tab_id,
-          color_key: tabCardKey(
-            connection.connectionId,
-            tab.tab_id,
-            workspaceIds,
-          ),
-          witness,
-        },
-        ...panes.map(
-          (pane): AppearanceTarget => ({
-            connection_id: connection.connectionId,
-            kind: "pane",
-            native_id: pane.pane_id,
-            witness: [pane.terminal_id],
-          }),
-        ),
-      ];
-    });
-  });
-}
-export function visibleAppearanceColors(
-  document: BoardDocument | null,
-  connections: readonly WorldRuntimeConnection[],
+
+/** One agent's published status and avatar, or undefined without either. */
+export function terminalAppearance(
+  terminals: PublishedTerminals | null,
+  connectionId: string,
+  terminalId: string,
 ) {
-  return document?.appearance
-    ? appearanceColors(document, runtimeAppearanceTargets(connections))
-    : (document?.layout.colors ?? {});
-}
-export function leafAppearance(
-  document: Pick<BoardDocument, "appearance"> | null,
-  leaf: Pick<
-    WorldLeafObject,
-    | "connectionId"
-    | "tabId"
-    | "nativeId"
-    | "terminalId"
-    | "stale"
-    | "actionable"
-  >,
-  tabWitness: readonly string[] = [leaf.terminalId],
-) {
-  if (!document?.appearance || leaf.stale || !leaf.actionable) return undefined;
-  const base = { connection_id: leaf.connectionId, witness: [leaf.terminalId] };
-  const tab = appearanceFor(document.appearance, {
-    ...base,
-    witness: [...tabWitness],
-    kind: "tab",
-    native_id: leaf.tabId,
-  });
-  const pane = appearanceFor(document.appearance, {
-    ...base,
-    kind: "pane",
-    native_id: leaf.nativeId,
-  });
-  return tab?.status || pane?.avatar
-    ? { status: tab?.status, avatar: pane?.avatar }
+  const shown =
+    terminals?.[
+      terminalKey({ connection_id: connectionId, terminal_id: terminalId })
+    ];
+  return shown?.status_text || shown?.avatar
+    ? {
+        status: shown.status_text ?? undefined,
+        avatar: shown.avatar ?? undefined,
+      }
     : undefined;
 }
 const appearanceRooms = new WeakMap<
   WorldSpaceObject,
   { key: string; room: WorldSpaceObject }
 >();
+/**
+ * World with each leaf's published status and avatar (`leaf.appearance`).
+ * Rooms whose values are unchanged keep their objects.
+ */
 export function worldWithAppearance(
   world: WorldObject,
-  document: Pick<BoardDocument, "appearance"> | null,
+  terminals: PublishedTerminals | null,
 ): WorldObject {
-  if (!document?.appearance || !Object.keys(document.appearance).length)
-    return world;
-  const witnesses = new Map<string, string[]>();
-  const keyOf = (leaf: WorldLeafObject) =>
-    JSON.stringify([leaf.connectionId, leaf.tabId]);
-  for (const leaf of world.leaves) {
-    const key = keyOf(leaf);
-    const ids = witnesses.get(key) ?? [];
-    ids.push(leaf.terminalId);
-    witnesses.set(key, ids);
-  }
+  if (!terminals || !Object.keys(terminals).length) return world;
   return presentWorldRooms(world, (space) => {
     const appearances = space.children.map((leaf) =>
-      leafAppearance(document, leaf, witnesses.get(keyOf(leaf))),
+      leaf.stale || !leaf.actionable
+        ? undefined
+        : terminalAppearance(terminals, leaf.connectionId, leaf.terminalId),
     );
     if (
       appearances.every(
@@ -168,21 +76,4 @@ export function worldWithAppearance(
     appearanceRooms.set(space, { key, room });
     return room;
   });
-}
-
-export type AppearanceIdentity = AppearanceTarget & {
-  connection_generation: number;
-};
-export async function saveAppearance(
-  identity: AppearanceIdentity,
-  fields: AppearanceFields,
-  store: BoardDocumentStore = sharedBoardStore(),
-): Promise<string | null> {
-  return store.appearance(identity, fields);
-}
-export async function renameAppearanceTab(
-  identity: AppearanceIdentity,
-  label: string,
-): Promise<void> {
-  await bridge.call("world.appearance.rename", { ...identity, label });
 }

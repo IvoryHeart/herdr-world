@@ -11,7 +11,9 @@
 
 **Code:**
 
-- `web/src/world/town/legacyTownMaster.ts`
+- `web/src/world/town/legacyTownMaster.ts` (uploads the retired name; the
+  service matches it: `shared/worldProfiles.ts`, `server/src/rpc/world.ts`)
+- `web/src/world/useWorldProfiles.ts` (the holder World published)
 - `web/src/world/town/useTownMaster.ts`
 - `web/src/world/town/useTownCenter.ts`
 - `web/src/world/board/BoardHub.tsx`
@@ -24,6 +26,7 @@
 **Tests:**
 
 - `web/src/world/town/legacyTownMaster.test.ts`
+- `shared/worldProfiles.test.ts`
 - `web/src/world/town/useTownMaster.test.ts`
 - `web/src/world/HostsFilter.cold.test.ts`
 - `web/src/world/townMasterGreeting.test.ts`

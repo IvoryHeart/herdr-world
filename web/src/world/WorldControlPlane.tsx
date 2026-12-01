@@ -25,7 +25,8 @@ import {
   writeFloatingTerminalGeometry,
 } from "./floatingTerminalPreferences";
 import { terminalColorKey } from "./terminalColor";
-import { leafPinnedBy, setDeskPinned, useDeskPins } from "./useDeskPins";
+import { leafPinnedBy } from "./deskPins";
+import { setDeskPinned, useDeskPins } from "./useDeskPins";
 import { putInBin, WorldBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { CoreWorktreesHost } from "./CoreWorktrees";
@@ -109,10 +110,11 @@ function AgentDialogs({
     | null
   >(null);
   const [sounds, setSounds] = useState(false);
-  // Chimes need the profiles document (Town master, profile chimes) and
-  // unlocked audio whichever view is open.
-  const profiles = useAgentProfiles();
-  useLegacyTownMaster(world, profiles.document);
+  // Chimes need the chime settings (the profiles document) and unlocked
+  // audio whichever view is open; the Town master and each agent's profile
+  // come from World's published `profiles`.
+  useAgentProfiles();
+  useLegacyTownMaster(world);
   useChimeHost();
   // Last seen and returns for "Since you left", whichever view is open.
   usePresenceWatch();
@@ -335,11 +337,10 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       : null;
   };
 
-  // An agent window puts its agent in the bin; a pinned desk or tab keeps
-  // its tab.
+  // An agent window puts its agent in the bin; World keeps a pinned tab's
+  // last pane.
   const inspectorBin = (conversation: WorldInspectorConversation) => {
     const node = presentedWorld.nodeById.get(conversation.nodeId);
-    const tab = inspectorTab(conversation);
     if (node?.kind !== "agent" || node.stale || !node.actionable) return null;
     return {
       onBin: () =>
@@ -347,7 +348,6 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
           node,
           featureView?.binOrigin ??
             (view === "town" || view === "board" ? view : "other"),
-          Boolean(tab && deskPins[terminalColorKey(tab)]),
         ).then((held) => {
           if (held) closeInspector(conversation);
         }),
@@ -500,7 +500,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       />
       {/* The browser tab and app icon count what Needs you lists, in every
           view (Spaces too) and in preview scenes. */}
-      <NeedsYouTabBadge world={world} />
+      <NeedsYouTabBadge />
       {connectionRequired ? (
         <WorldConnectionRequired status={connectionSelection.status} />
       ) : null}

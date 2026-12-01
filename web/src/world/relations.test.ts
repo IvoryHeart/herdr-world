@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
-import { joinGroup, relationsOf } from "../../../shared/relations";
-import { resolveTerminalColor } from "../../../shared/terminalColor";
 import {
-  anyRelation,
-  terminalsAreGrouped,
-  relationObservations,
-  relationsDeriver,
-  runtimeRelationInputs,
-  terminalPlaces,
+  joinGroup,
+  relationsOf,
   withInheritedColors,
-} from "./relations";
+} from "../../../shared/relations";
+import { resolveTerminalColor } from "../../../shared/terminalColor";
+import { relationsView, terminalsAreGrouped } from "./relations";
+import {
+  connectionObservations,
+  connectionPlaces,
+} from "./testing/relationsFixture";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 
 /** One host: w1 holds t1 (parent), t2 (child) and t3 (grandchild); w2 holds t4. */
@@ -60,8 +60,11 @@ function inherited(colors: Record<string, string>) {
   const connections = [connection()];
   return withInheritedColors(
     colors,
-    relationsOf({ spawns: [], groups: [] }, relationObservations(connections)),
-    terminalPlaces(connections),
+    relationsOf(
+      { spawns: [], groups: [] },
+      connectionObservations(connections),
+    ),
+    connectionPlaces(connections),
   );
 }
 
@@ -97,7 +100,7 @@ test("manual groups do not change colours", () => {
   );
   const relations = relationsOf(
     { spawns: [], groups },
-    relationObservations(connections),
+    connectionObservations(connections),
   ).filter((relation) =>
     relation.evidence.every((entry) => entry.kind === "manual"),
   );
@@ -105,35 +108,70 @@ test("manual groups do not change colours", () => {
     withInheritedColors(
       { "studio:w1:t2": "red" },
       relations,
-      terminalPlaces(connections),
+      connectionPlaces(connections),
     ),
   ).toEqual({ "studio:w1:t2": "red" });
 });
 
-test("a cached host is observed but not current", () => {
-  const [observation] = relationObservations([
-    connection({ stale: true, actionable: false }),
-  ]);
-  expect(observation?.current).toBe(false);
-  expect(observation?.panes[1]?.tokens).toEqual({ spawned_by: "w1:p1" });
+const shown = (connections: WorldRuntimeConnection[]) =>
+  ({
+    hosts: connections.map((c) => ({
+      connectionId: c.connectionId,
+      spaces: c.snapshot!.workspaces.map((workspace) => ({
+        nativeId: workspace.workspace_id,
+        children: c
+          .snapshot!.panes.filter(
+            (pane) => pane.workspace_id === workspace.workspace_id,
+          )
+          .map((pane) => ({
+            terminalId: pane.terminal_id,
+            workspaceId: pane.workspace_id,
+            tabId: pane.tab_id,
+            nativeId: pane.pane_id,
+          })),
+      })),
+    })),
+  }) as unknown as Parameters<ReturnType<typeof relationsView>>[1];
+
+const published = (connections: WorldRuntimeConnection[]) =>
+  relationsOf({ spawns: [], groups: [] }, connectionObservations(connections));
+
+test("published relations find their ends' places in the shown World, as the service's observations do", () => {
+  const show = relationsView();
+  const connections = [connection()];
+  const { relations, places } = show(
+    published(connections),
+    shown(connections),
+  );
+  expect(relations.length).toBeGreaterThan(0);
+  const expected = connectionPlaces(connections);
+  for (const [key, place] of places)
+    expect(place).toMatchObject({
+      connectionId: expected.get(key)!.connectionId,
+      workspaceId: expected.get(key)!.workspaceId,
+      tabId: expected.get(key)!.tabId,
+      paneId: expected.get(key)!.paneId,
+    });
+  expect([...places.keys()].sort()).toEqual([...expected.keys()].sort());
 });
 
-test("the derived relations keep their identity until something relevant changes", () => {
-  const derive = relationsDeriver();
-  const doc = { spawns: [], groups: [] };
-  const first = derive(doc, runtimeRelationInputs([connection()]));
-  // A new snapshot with the same relations and places.
-  expect(derive({ ...doc }, runtimeRelationInputs([connection()]))).toBe(first);
+test("the shown relations keep their identity until something relevant changes", () => {
+  const show = relationsView();
+  const first = show(published([connection()]), shown([connection()]));
+  // A new publication with the same relations and places.
+  expect(show(published([connection()]), shown([connection()]))).toBe(first);
   const moved = connection();
   moved.snapshot!.panes[1]!.tab_id = "w1:t9";
-  expect(derive(doc, runtimeRelationInputs([moved]))).not.toBe(first);
+  expect(show(published([moved]), shown([moved]))).not.toBe(first);
+  // No published relation: nothing is looked up.
+  expect(show([], shown([connection()])).relations).toEqual([]);
 });
 
-test("Pod-only state neither scans terminal topology nor enables the magnetic Ungroup action", () => {
+test("Pod membership never enables the magnetic Ungroup action", () => {
   const groups = [
     {
       id: "pod",
-      kind: "pod",
+      kind: "pod" as const,
       name: "Reviewers",
       created_at: 1,
       members: [
@@ -141,39 +179,6 @@ test("Pod-only state neither scans terminal topology nor enables the magnetic Un
       ],
     },
   ];
-  let scans = 0;
-  expect(
-    anyRelation({ spawns: [], groups }, () => {
-      scans++;
-    }),
-  ).toBe(false);
-  expect(
-    anyRelation(
-      {
-        spawns: [],
-        groups: [
-          ...groups,
-          {
-            id: "single",
-            kind: "team",
-            name: "Single",
-            created_at: 1,
-            members: [
-              {
-                ref: { connection_id: "studio", terminal_id: "lone" },
-                roles: [],
-                joined_at: 1,
-              },
-            ],
-          },
-        ],
-      },
-      () => {
-        scans++;
-      },
-    ),
-  ).toBe(false);
-  expect(scans).toBe(0);
   expect(
     terminalsAreGrouped(
       [{ connection_id: "studio", terminal_id: "seat" }],

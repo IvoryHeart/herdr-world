@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { type ConnectionClient } from "../api";
 import { action, leaseSnapshot, setForConnection, state } from "../store";
 import { refreshNow } from "./refresh";
@@ -14,10 +15,13 @@ export function updateRepoSettings(
   settings: Record<string, unknown>,
 ) {
   return action(async (lease) => {
-    const result = await lease.client.call("settings.update_repo", {
-      key,
-      settings,
-    });
+    const result = await lease.client.call(
+      "world.act",
+      worldAct("settings.update_repo", {
+        key,
+        settings,
+      }),
+    );
     await refreshNow(lease);
     return result;
   });
@@ -47,12 +51,12 @@ export function createWorktree(
         },
       });
       const result = await lease.client.call(
-        "worktree.create",
-        {
+        "world.act",
+        worldAct("worktree.create", {
           workspace_id: workspaceId,
           branch,
           focus: leaseSnapshot(lease).navigationMode !== "browser-local",
-        },
+        }),
         // A configured worktree command may run for minutes; the server
         // bounds it, and a disconnect still ends the wait.
         null,

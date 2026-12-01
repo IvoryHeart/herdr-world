@@ -162,6 +162,11 @@ button.apartments-resume-button {
 }
 .apartments-error {
   color: var(--danger-text);
+  white-space: pre-line;
+}
+.apartments-resume-agents .apartments-resume {
+  align-items: center;
+  justify-content: space-between;
 }
 .apartments-chat {
   height: min(420px, 55dvh);

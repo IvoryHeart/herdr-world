@@ -31,7 +31,8 @@ import {
   assertQualifiedLeaseCurrent,
   qualifiedLeaseIsCurrent,
 } from "./operations";
-import { provisionalTabLayout, tabLayoutFor } from "../tabLayout";
+import { provisionalTabLayout } from "../tabLayout";
+import { publishedTabLayout } from "../visibleTabLayout";
 import { type Pane, type Tab, type Workspace } from "../types";
 
 function browserSelectionIsCurrent(
@@ -325,9 +326,9 @@ function navigateBrowser(
     leaseSnapshot(lease).layout?.tab_id === activeTabId
       ? leaseSnapshot(lease).layout
       : provisionalTabLayout(
-          tabLayoutFor(
+          publishedTabLayout(
             leaseSnapshot(lease).activeConnectionId,
-            leaseSnapshot(lease).connectionGeneration,
+            leaseSnapshot(lease).serverRuntimeGeneration,
             activeTabId,
           ),
           leaseSnapshot(lease).panes,
@@ -381,3 +382,22 @@ export {
   navigateBrowser,
   adoptBrowserTarget,
 };
+
+/**
+ * World names a numbered tab after creating it (world.create); when that
+ * naming fails the tab still exists, and the host says so.
+ */
+export function reportNamingFailure(
+  lease: StoreConnectionLease,
+  result: unknown,
+): void {
+  const detail = (result as { naming_failed?: unknown } | null)?.naming_failed;
+  if (typeof detail !== "string") return;
+  setForConnection(lease, {
+    notice: {
+      kind: "error",
+      message: "Tab created, but naming failed",
+      detail,
+    },
+  });
+}

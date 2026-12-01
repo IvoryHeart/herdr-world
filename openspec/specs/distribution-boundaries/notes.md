@@ -46,7 +46,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-model-plan.ts`, `scripts/ci-model-inputs.ts`, `scripts/ci-model-cache.ts`, `scripts/ci-model-cache-roundtrip.test.ts` (independent model input closures, command-scoped graph reuse and complete main-only evidence round trips)
 - `scripts/ci-model-groups.ts`, `scripts/ci-model-groups.test.ts` (four time-packed runner groups, memory-bounded admission of up to four parts, shared resource receipts and per-part cache admission)
 - `scripts/ci-model-diagnostic.test.ts`, `.github/workflows/behavioral-verification.yml` (group-two diagnostic ownership after models, including cache-hit tool/checker setup; group one retains maintained tooling checks)
-- `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (shared pending World dispatch, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage)
+- `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (shared pending World dispatch, exclusive-context cases first and alone, unchanged logical receipt identities and selectors; exhaustive four-task completion priorities, bounded scenes and crash drainage)
 - `scripts/ci-world-tests.ts`, `scripts/world-browser-cases.ts`, `scripts/world-browser-cases.test.ts` (six timed case shards with one known case per invocation and an unknown-case owner, one Chrome with three isolated contexts, complete fallback selection)
 - `scripts/testing/browser-tls.ts` (job-only generated TLS pin and bounded per-context origin tunnel for native security fixtures)
 - `web/src/world/BoardView.test.ts`, `web/src/world/testing/BoardView.ts` (Board journeys use the common managed Chrome launcher; independent scenario cases from the flaky-test recovery retain every viewport and deadline)
@@ -107,7 +107,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
 - `scripts/file-size-ratchet.ts`, `scripts/file-size-ratchet.test.ts` (proposed integration sizes, unchanged ceilings, immutable PR merge-parent targets despite stale stacked metadata, working edits and conflict rejection)
 - `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
-- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
+- `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts`, `scripts/check-privacy-identity.test.ts` (commit identities, Roamgate exemptions), `scripts/check-privacy-metadata.test.ts` (commit messages, PR titles and bodies, pre-push hook), shared `scripts/check-privacy.fixture.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
 - `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
 - `scripts/release-publication.test.ts`
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)

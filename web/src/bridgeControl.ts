@@ -14,8 +14,6 @@ export interface BridgeControlMsg {
     | "world_ask_delivery_changed"
     | "world_profiles_changed"
     | "agent_conversation_changed"
-    | "world_agent_activity"
-    | "world_focused_changed"
     // The focus session (#1131, server/src/world/focus.ts).
     | "world_focus_changed"
     | "world_connections_changed"

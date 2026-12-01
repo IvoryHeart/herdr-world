@@ -33,7 +33,7 @@ import {
   visualInspectorTerminalActive,
 } from "./WorldFoundationApp";
 import { resolveTerminalWindowArrangement } from "./terminalWindowArrangement";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import { worldPathNeedsCanonical } from "./worldViewRouting";
 import {
@@ -362,7 +362,7 @@ describe("World view preference", () => {
       ],
       agents: [],
     });
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -411,7 +411,7 @@ describe("World view preference", () => {
   });
 
   test("qualifies snapshot priority by the selected workspace and pane", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -468,7 +468,7 @@ describe("World view preference", () => {
   });
 
   test("does not implicitly activate another host while opening a World node", async () => {
-    const space = buildWorldObject(
+    const space = readWorldObject(
       [
         {
           connectionId: "host-b",
@@ -539,7 +539,7 @@ describe("World view preference", () => {
   });
 
   test("activates a ready observed host only through the explicit host action", async () => {
-    const space = buildWorldObject(
+    const space = readWorldObject(
       [
         {
           connectionId: "host-b",
@@ -623,7 +623,7 @@ describe("World view preference", () => {
 
   test("keeps a selected entity on its observed generation after reconnect", () => {
     const generation = (value: number, label: string) =>
-      buildWorldObject(
+      readWorldObject(
         [
           {
             connectionId: "host-a",
@@ -675,7 +675,7 @@ describe("World view preference", () => {
     // Core leaves are never actionable: World watches them. The launcher's
     // receipt must still find the new shell, or its window never opens.
     const core = (stale: boolean) =>
-      buildWorldObject(
+      readWorldObject(
         [
           {
             connectionId: "core",
@@ -747,7 +747,7 @@ describe("World view preference", () => {
   });
 
   test("defaults intent to Terminal while admitting explicit resource requests", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -889,7 +889,7 @@ describe("World view preference", () => {
       agent: "codex",
     });
     expect(
-      worldInspectorContext({ ...agent, agentName: "scout" } as typeof agent),
+      worldInspectorContext({ ...agent, name: "scout" } as typeof agent),
     ).toMatchObject({ label: "scout", agent: "codex" });
     expect(worldInspectorContext(world.hosts[0])).toBeNull();
   });
@@ -931,7 +931,7 @@ describe("World view preference", () => {
   });
 
   test("does not report a successful focus after its host lease changes", async () => {
-    const space = buildWorldObject(
+    const space = readWorldObject(
       [
         {
           connectionId: "host-b",
@@ -996,7 +996,7 @@ describe("World view preference", () => {
   });
 
   test("dispatches an Inspector request only for the exact selected host lease", async () => {
-    const node = buildWorldObject(
+    const node = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -1092,7 +1092,7 @@ describe("World view preference", () => {
   });
 
   test("admits Inspector identity only after focus and immediately before its resource request", async () => {
-    const node = buildWorldObject(
+    const node = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -1486,7 +1486,7 @@ describe("World view preference", () => {
         agents: [],
       },
     };
-    const world = buildWorldObject([connection], "host-a");
+    const world = readWorldObject([connection], "host-a");
     const firstNode = world.leaves.find((leaf) => leaf.nativeId === "pane-a")!;
     const sibling = world.leaves.find((leaf) => leaf.nativeId === "pane-b")!;
     const conversation = worldInspectorForNode(
@@ -1516,7 +1516,7 @@ describe("World view preference", () => {
         "pane-b",
       ),
     ).toBeNull();
-    const afterClose = buildWorldObject(
+    const afterClose = readWorldObject(
       [
         {
           ...connection,
@@ -1536,7 +1536,7 @@ describe("World view preference", () => {
     expect(
       worldNodeForInspectorPaneFocus(afterClose, conversation, "pane-a"),
     ).toBeNull();
-    const moved = buildWorldObject(
+    const moved = readWorldObject(
       [
         {
           ...connection,
@@ -1551,7 +1551,7 @@ describe("World view preference", () => {
       "host-a",
     );
     expect(worldNodeForInspectorConversation(moved, conversation)).toBeNull();
-    const reconnected = buildWorldObject(
+    const reconnected = readWorldObject(
       [
         {
           ...connection,
@@ -1692,8 +1692,8 @@ describe("World view preference", () => {
     };
     const preferences = { dock: "right" as const, expanded: false, size: 520 };
     const availableViews = ["terminal", "files", "changes"] as const;
-    const firstNode = buildWorldObject([first], "local").leaves[0]!;
-    const secondNode = buildWorldObject([second], "local").leaves[0]!;
+    const firstNode = readWorldObject([first], "local").leaves[0]!;
+    const secondNode = readWorldObject([second], "local").leaves[0]!;
     const current = worldInspectorForNode(
       firstNode,
       "changes",
@@ -1746,7 +1746,7 @@ describe("World view preference", () => {
   });
 
   test("does not dispatch Inspector work after a generation replacement", async () => {
-    const node = buildWorldObject(
+    const node = readWorldObject(
       [
         {
           connectionId: "host-a",
@@ -1886,7 +1886,7 @@ test("a reported session alone cannot select Chat; manual views and replacements
 
 test("an opening window's manual view resets when its session, terminal or harness is replaced", () => {
   const leaf = (patch: Record<string, unknown>, session?: string) =>
-    buildWorldObject(
+    readWorldObject(
       [
         {
           connectionId: "local",
@@ -1947,7 +1947,7 @@ test("an opening window's manual view resets when its session, terminal or harne
             agents: [],
           },
         },
-      ] as Parameters<typeof buildWorldObject>[0],
+      ] as Parameters<typeof readWorldObject>[0],
       "local",
     ).leaves[0]!;
   const open = (node: ReturnType<typeof leaf>, view: "terminal" | "history") =>

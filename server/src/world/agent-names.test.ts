@@ -1,0 +1,224 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAgentsPort } from "../storage/agent-store";
+import type { StorageRequest } from "../storage/world-protocol";
+import { openWorldWriter } from "../storage/world-writer";
+import { createAgentRecords } from "./agent-records";
+import type { WorldConnectionSnapshot } from "./snapshot-types";
+
+/**
+ * Agent names both ways (world-one-object 5.2, world-agent-identity 8.2):
+ * World's stored name wins over the runtime's until the runtime changes its
+ * own name for the seat, which the record then follows, with one history
+ * entry naming the runtime.
+ */
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true });
+});
+
+type Renamed = { agent: string; from: string; to: string; runtime: string };
+
+function world(runtime = "herdr") {
+  const root = mkdtempSync(join(tmpdir(), "agent-names-"));
+  roots.push(root);
+  const writer = openWorldWriter(
+    join(root, "world.sqlite"),
+    join(root, "ledger.json"),
+    1_000,
+    "synthetic",
+  );
+  let now = 1_000;
+  const port = createAgentsPort(
+    writer.read().agents ?? [],
+    async <T>(request: StorageRequest) => {
+      const [result] = writer.batch([{ ticket: 0, request }], (now += 1));
+      if (result!.error) throw new Error(result!.error);
+      return result!.result as T;
+    },
+  );
+  const renamed: Renamed[] = [];
+  let published: () => void = () => {};
+  const records = createAgentRecords({
+    port: () => port,
+    adapter: () => runtime,
+    isCurrent: () => true,
+    publish: () => published(),
+    log: (message) => {
+      throw new Error(message);
+    },
+    renamed: (change) => renamed.push(change),
+  });
+  return {
+    port,
+    records,
+    renamed,
+    /** Observe a listing and wait for the commit it causes. */
+    async observe(
+      panes: Record<string, unknown>[],
+      tabs: Record<string, unknown>[],
+    ) {
+      const committed = new Promise<void>((resolve) => (published = resolve));
+      records.observeComplete("studio", 1, panes, tabs);
+      await committed;
+    },
+    /** Observe a listing that changes no record. */
+    observeQuietly(
+      panes: Record<string, unknown>[],
+      tabs: Record<string, unknown>[],
+    ) {
+      records.observeComplete("studio", 1, panes, tabs);
+    },
+    close() {
+      port.close();
+      writer.close();
+    },
+  };
+}
+
+const herdrPane = {
+  terminal_id: "t1",
+  pane_id: "p1",
+  tab_id: "tab1",
+  agent: "claude",
+  name: "claude",
+};
+const herdrTab = (label: string) => ({ tab_id: "tab1", label, name: label });
+const connection = (
+  panes: Record<string, unknown>[],
+  tabs: Record<string, unknown>[],
+): WorldConnectionSnapshot =>
+  ({
+    connection_id: "studio",
+    state: "ready",
+    stale: false,
+    generation: 1,
+    snapshot_generation: 1,
+    snapshot: { rooms: [], tabs, panes, agents: [] },
+  }) as unknown as WorldConnectionSnapshot;
+
+test("a stored name wins over the runtime's until the runtime renames the seat", async () => {
+  const w = world();
+  try {
+    await w.observe([herdrPane], [herdrTab("main")]);
+    const [agent] = w.port.list();
+    await w.port.rename(agent!.id, { name: "Reviewer", mirror: "main" });
+
+    // A read from before the runtime write still shows "main": World's
+    // name stays, and the runtime's shows as out of date.
+    w.observeQuietly([herdrPane], [herdrTab("main")]);
+    let reply = w.records.publish([
+      connection([herdrPane], [herdrTab("main")]),
+    ]);
+    expect(reply.agents[0]).toMatchObject({
+      name: "Reviewer",
+      runtime_name: "main",
+    });
+    expect(reply.connections[0]!.snapshot!.panes[0]!.name).toBe("Reviewer");
+    expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe("Reviewer");
+
+    // The runtime took World's name: it agrees now, with no history entry.
+    await w.observe([herdrPane], [herdrTab("Reviewer")]);
+    expect(w.port.list()[0]!.name).toEqual({
+      name: "Reviewer",
+      mirror: "Reviewer",
+    });
+    expect(w.renamed).toEqual([]);
+
+    // Renamed in Herdr: the record follows the runtime, one entry.
+    await w.observe([herdrPane], [herdrTab("Planner")]);
+    expect(w.port.list()[0]!.name).toEqual({
+      name: "Planner",
+      mirror: "Planner",
+    });
+    expect(w.renamed).toEqual([
+      {
+        agent: agent!.id,
+        from: "Reviewer",
+        to: "Planner",
+        connectionId: "studio",
+        runtime: "herdr",
+      } as Renamed,
+    ]);
+    reply = w.records.publish([connection([herdrPane], [herdrTab("Planner")])]);
+    expect(reply.agents[0]!.name).toBe("Planner");
+    expect(reply.agents[0]!.runtime_name).toBeUndefined();
+  } finally {
+    w.close();
+  }
+});
+
+test("a tab seating two agents is no agent's name", async () => {
+  const w = world();
+  try {
+    const second = { ...herdrPane, terminal_id: "t2", pane_id: "p2" };
+    await w.observe([herdrPane, second], [herdrTab("pair")]);
+    const agent = w.port
+      .list()
+      .find((each) => each.seat?.terminal_id === "t1")!;
+    await w.port.rename(agent.id, { name: "Left", mirror: null });
+    w.observeQuietly([herdrPane, second], [herdrTab("renamed pair")]);
+    const reply = w.records.publish([
+      connection([herdrPane, second], [herdrTab("renamed pair")]),
+    ]);
+    expect(w.port.list().find((each) => each.id === agent.id)!.name).toEqual({
+      name: "Left",
+      mirror: null,
+    });
+    // The tab keeps its own name; only the agent's row takes World's.
+    expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe("renamed pair");
+    expect(
+      reply.connections[0]!.snapshot!.panes.find(
+        (row) => row.terminal_id === "t1",
+      )!.name,
+    ).toBe("Left");
+  } finally {
+    w.close();
+  }
+});
+
+test("herdr-core: the where caption's tab part is the seat's runtime name", async () => {
+  const w = world("herdr-core");
+  const core = (where?: string) => ({
+    terminal_id: "hc1",
+    pane_id: "hc1",
+    tab_id: "hc:room:tab",
+    runtime: "herdr-core",
+    agent: "codex",
+    ...(where ? { where_tab: where } : {}),
+  });
+  try {
+    await w.observe([core()], []);
+    const [agent] = w.port.list();
+    // No runtime name yet: World's name is where the seat starts.
+    await w.port.rename(agent!.id, { name: "Builder", mirror: null });
+    await w.observe([core("Builder")], []);
+    expect(w.port.list()[0]!.name).toEqual({
+      name: "Builder",
+      mirror: "Builder",
+    });
+    await w.observe([core("Fixer")], []);
+    expect(w.port.list()[0]!.name).toEqual({ name: "Fixer", mirror: "Fixer" });
+    expect(w.renamed.map((each) => [each.from, each.to, each.runtime])).toEqual(
+      [["Builder", "Fixer", "herdr-core"]],
+    );
+  } finally {
+    w.close();
+  }
+});
+
+test("a rename of an unknown or ended agent is refused and stores nothing", async () => {
+  const w = world();
+  try {
+    await expect(
+      w.port.rename("a-missing", { name: "X", mirror: null }),
+    ).rejects.toThrow();
+    expect(w.port.list()).toEqual([]);
+  } finally {
+    w.close();
+  }
+});

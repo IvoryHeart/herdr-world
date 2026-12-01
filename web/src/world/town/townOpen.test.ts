@@ -83,7 +83,8 @@ test("Town keeps cached agents without presenting current work or urgent recepti
   expect(townAttention(model, new Map())).toHaveLength(0);
   expect([...model.roomCounts.values()][0]!.working).toBe(0);
   expect([...model.roomCounts.values()][0]!.unknown).toBe(1);
-  expect(projection.roster[0]!.agent.semanticStatus).toBe("working");
+  // World published the stale rule (shared/agentStatus.ts).
+  expect(projection.roster[0]!.agent.semanticStatus).toBe("unknown");
 });
 
 function deskOffice(panes: FixturePane[]) {

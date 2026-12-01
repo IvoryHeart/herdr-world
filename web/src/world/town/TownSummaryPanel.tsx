@@ -18,17 +18,13 @@ import {
 import { WorldPanel } from "../windows/WorldPanel";
 import type { WorldObject } from "../worldObject";
 import { GroupsSummary } from "../groups/GroupsSummary";
-import {
-  TownAsk,
-  townLocation,
-  type TownAskActions,
-  type TownCall,
-} from "./TownRail";
+import { TownAsk, townLocation, type TownAskActions } from "./TownRail";
 import { townAskers } from "./townAskers";
 import { sharedAsksStore, useWorldAsks } from "../worldAsks";
 import {
   townSummary,
   townSummaryAge,
+  type TownCall,
   type TownSummary as TownSummaryModel,
   type TownSummaryCounts,
   type TownSummaryItem,
@@ -52,6 +48,7 @@ import {
   type TownUsageState,
 } from "./townPlaceUsage";
 import type { UsageLimit } from "../../../../shared/usage";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import "./townSummaryPanel.css";
 
 /**
@@ -422,9 +419,10 @@ export function useTownSummary({
   );
   const asksStore = sharedAsksStore();
   const asks = useWorldAsks(asksStore);
+  const needsYou = useWorldNeedsYou();
   const askers = useMemo(
-    () => townAskers(asks, world, office),
-    [asks, world, office],
+    () => townAskers(asks, world, office, needsYou),
+    [asks, world, office, needsYou],
   );
   const askActions = useMemo<TownAskActions>(
     () => ({
@@ -452,8 +450,9 @@ export function useTownSummary({
             : undefined;
         },
         asks,
+        needsYou,
       ),
-    [world, office, calls, observability, asks],
+    [world, office, calls, observability, asks, needsYou],
   );
   const [isOpen, setOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);

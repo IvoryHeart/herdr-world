@@ -10,6 +10,8 @@ type Host = {
   call: (method: string, params: Record<string, unknown>) => Promise<unknown>;
   isCurrent: () => boolean;
   changed: (revision: number) => void;
+  /** World's place record for a room or tab the runtime proved closed. */
+  placeClosed?: (kind: "room" | "tab", nativeId: string) => Promise<unknown>;
 };
 
 /**
@@ -26,14 +28,21 @@ export function afterHerdrClose(
   event: unknown,
   host: Host,
 ) {
-  const closedTab =
-    eventName?.replaceAll("_", ".") === "tab.closed"
-      ? (event as { data?: { tab_id?: unknown } }).data?.tab_id
-      : undefined;
+  const name = eventName?.replaceAll("_", ".");
+  const data = (
+    event as { data?: { tab_id?: unknown; workspace_id?: unknown } }
+  ).data;
+  const closedTab = name === "tab.closed" ? data?.tab_id : undefined;
+  const closedRoom =
+    name === "workspace.closed" ? data?.workspace_id : undefined;
   if (closesTerminals(eventName))
     return (async () => {
-      if (typeof closedTab === "string" && closedTab)
+      if (typeof closedTab === "string" && closedTab) {
         await dropClosedTabSettings(board, connectionId, closedTab, host);
+        await closePlace(host, "tab", closedTab);
+      }
+      if (typeof closedRoom === "string" && closedRoom)
+        await closePlace(host, "room", closedRoom);
       await pruneGoneAppearance(board, connectionId, host);
       await pruneGoneInterest(board, connectionId, host);
     })().catch((error) =>
@@ -41,6 +50,18 @@ export function afterHerdrClose(
         detail: String(error),
       }),
     );
+}
+
+/** A room's or tab's place ends once a current read proves it absent. */
+async function closePlace(host: Host, kind: "room" | "tab", nativeId: string) {
+  if (!host.placeClosed || !host.isCurrent()) return;
+  const anchor = await checkAnchor(host.call, {
+    kind: kind === "room" ? "workspace" : "tab",
+    native_id: nativeId,
+    isCurrent: host.isCurrent,
+  });
+  if (anchor.state === "absent" && host.isCurrent())
+    await host.placeClosed(kind, nativeId);
 }
 
 async function dropClosedTabSettings(

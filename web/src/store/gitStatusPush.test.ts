@@ -1,20 +1,31 @@
-import { expect, test } from "bun:test";
+import { expect, test, afterAll } from "bun:test";
 import { bridge, type ConnectionClient } from "../api";
 import { __storeTesting, emptyServerSessionState, store } from "../store";
 import { refreshNow } from "./refresh";
 import type { Workspace } from "../types";
 import { gitStatus } from "./testing/syntheticHosts";
+import { serveWorldFromRuntimeFakes } from "./testing/worldService";
 
-test("git status pushes retain inactive-host ownership and win over an overlapping older catalogue", async () => {
+// World reads each host on its fake runtime client, as the service does.
+afterAll(serveWorldFromRuntimeFakes());
+
+// Git status is a service observation (server/src/workspace/status.ts):
+// World re-reads the host on `workspace.git_status` and publishes it. Spaces
+// never patches its own copy from the event, even while a read overlaps.
+test("Spaces shows only the git status World publishes, even when an event overlaps a read", async () => {
   const previous = store.get();
   const original = bridge.connection;
-  const workspace = {
-    workspace_id: "shared",
-    worktree: {
-      checkout_path: "/synthetic/repository",
-      git_status: gitStatus("main"),
-    },
-  } as Workspace;
+  const at = (branch: string) =>
+    ({
+      workspace_id: "shared",
+      worktree: {
+        checkout_path: "/synthetic/repository",
+        git_status: gitStatus(branch),
+      },
+    }) as Workspace;
+  const workspace = at("main");
+  // The branch the host's checkout reports when World reads it.
+  let observed = "main";
   const session = { ...emptyServerSessionState(7), workspaces: [workspace] };
   __storeTesting.replaceState({
     ...previous,
@@ -47,7 +58,7 @@ test("git status pushes retain inactive-host ownership and win over an overlappi
         if (method === "workspace.list") {
           listed.resolve();
           await release.promise;
-          return { workspaces: [workspace] };
+          return { workspaces: [at(observed)] };
         }
         if (method === "tab.list") return { tabs: [] };
         if (method === "pane.list") return { panes: [] };
@@ -68,26 +79,31 @@ test("git status pushes retain inactive-host ownership and win over an overlappi
         ],
       },
     });
-  try {
-    const refreshing = refreshNow({
+  const beta = () =>
+    store.get().sessionsByConnectionId.beta?.workspaces[0].worktree?.git_status
+      ?.branch;
+  const read = () =>
+    refreshNow({
       connectionId: "beta",
       generation: 7,
       client: bridge.connection("beta", 7),
     });
+  try {
+    const refreshing = read();
     await listed.promise;
     event(7, "updated");
     event(6, "retired");
+    // The event only asks World to read again; Spaces keeps what it shows.
+    expect(beta()).toBe("main");
     expect(store.get().workspaces[0].worktree?.git_status?.branch).toBe("main");
-    expect(
-      store.get().sessionsByConnectionId.beta?.workspaces[0].worktree
-        ?.git_status?.branch,
-    ).toBe("updated");
     release.resolve();
     await refreshing;
-    expect(
-      store.get().sessionsByConnectionId.beta?.workspaces[0].worktree
-        ?.git_status?.branch,
-    ).toBe("updated");
+    // That read published "main"; no browser-held value overrides it.
+    expect(beta()).toBe("main");
+    // Once World observes the new branch, its next publication shows it.
+    observed = "updated";
+    await read();
+    expect(beta()).toBe("updated");
     expect(store.get().workspaces[0].worktree?.git_status?.branch).toBe("main");
   } finally {
     release.resolve();

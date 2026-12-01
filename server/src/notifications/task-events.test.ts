@@ -243,3 +243,21 @@ test("moves, closures, malformed lists and stopped runtimes do not fabricate tas
   tracker.reconcilePaneList({ panes: [pane] }, tracker.beginPaneList());
   expect(events).toHaveLength(1);
 });
+
+test("notifications read Herdr's status words as every view shows them", () => {
+  const events: TaskEvent[] = [];
+  const tracker = createTaskEventTracker((task) => events.push(task));
+  // Herdr's "busy" is working (shared/agentStatus.ts): an "error" after it is
+  // the blocked agent Needs you lists; "completed" after "running" finished.
+  tracker.reconcilePaneList(
+    { panes: [{ ...pane, agent_status: "busy" }] },
+    tracker.beginPaneList(),
+  );
+  tracker.handleHerdrEvent(event("error"));
+  tracker.handleHerdrEvent(event("running"));
+  tracker.handleHerdrEvent(event("completed"));
+  // A word World does not know is unknown, never a finish.
+  tracker.handleHerdrEvent(event("running"));
+  tracker.handleHerdrEvent(event("rebooting"));
+  expect(events.map((task) => task.kind)).toEqual(["blocked", "completed"]);
+});

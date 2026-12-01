@@ -4,14 +4,9 @@ import {
   pullRequestUnavailable,
   type PullRequestSummary,
 } from "../../shared/pullRequest";
-import type { ConnectionClient } from "./api";
+import type { ConnectionClient, ConnectionSummary } from "./api";
 import { useStoreSelector } from "./store";
-import {
-  pullRequestConnectionKey,
-  readPullRequestCache,
-  writePullRequestCache,
-} from "./pullRequestCache";
-import type { Workspace, WorktreeList } from "./types";
+import type { WorktreeList } from "./types";
 import {
   connectionClientScopeKey,
   useConnectionReady,
@@ -22,65 +17,9 @@ type SummaryTarget = {
   /** Changes whenever a previous summary must not be shown for this target. */
   association: string;
   identity: string;
-  persistent: boolean;
   branch?: string;
-  queryable: boolean;
   params: Record<string, unknown>;
 };
-
-/**
- * A lookup answered this recently is not asked again: switching connections,
- * reopening a dialog or remounting the list reuses it. A PR's status changes
- * on the scale of minutes; the 60 s poll stays the refresh.
- */
-export const PULL_REQUEST_FRESH_MS = 50_000;
-const freshLookups = new Map<
-  string,
-  { at: number; status: PullRequestSummary }
->();
-const FRESH_LOOKUPS_KEPT = 500;
-
-/**
- * Each connection's reconnects so far. A client of a newer generation for
- * the connection last seen is a reconnect, whose lookups start afresh; one
- * that comes back after another connection was shown is only a switch.
- */
-const reconnects = new Map<string, number>();
-let lastClient: { connectionId: string; generation: number } | null = null;
-
-function lookupEpoch(client: ConnectionClient): string {
-  const last = lastClient;
-  if (
-    last?.connectionId === client.connectionId &&
-    client.generation > last.generation
-  )
-    reconnects.set(
-      client.connectionId,
-      (reconnects.get(client.connectionId) ?? 0) + 1,
-    );
-  if (!last || client.generation >= last.generation)
-    lastClient = {
-      connectionId: client.connectionId,
-      generation: client.generation,
-    };
-  return JSON.stringify([
-    client.connectionId,
-    client.serverRuntimeGeneration,
-    reconnects.get(client.connectionId) ?? 0,
-  ]);
-}
-
-/** What a lookup asks, whichever connection client asks it. */
-function lookupQuestion(target: SummaryTarget) {
-  return JSON.stringify([target.identity, target.branch, target.params]);
-}
-
-/** Forgets every recent lookup (tests). */
-export function forgetPullRequestLookups() {
-  freshLookups.clear();
-  reconnects.clear();
-  lastClient = null;
-}
 
 type SummaryEntry = {
   association: string;
@@ -90,29 +29,50 @@ type SummaryEntry = {
   lastGood?: PullRequestSummary;
 };
 
-function useCacheScope(client: ConnectionClient) {
-  return useStoreSelector((state) =>
-    pullRequestConnectionKey(
-      state.connections.find(
-        (connection) => connection.id === client.connectionId,
-      ),
-    ),
-  );
+/**
+ * A catalogued connection's destination: a checkout's last pull request stays
+ * shown (stale) across that connection's reconnects; an uncatalogued client's
+ * stays with its own runtime only.
+ */
+function connectionDestination(connection?: ConnectionSummary) {
+  if (!connection) return null;
+  return JSON.stringify([
+    connection.id,
+    connection.source,
+    connection.type,
+    connection.control_socket_path,
+    connection.ssh_destination,
+    connection.remote_control_socket_path,
+    connection.remote_session,
+  ]);
 }
 
+/**
+ * The open worktree dialogs' merge badges: each checkout's pull request, asked
+ * while the dialog is open and again on its explicit refresh. Rooms' pull
+ * requests are World's (`pull_requests` in `world.snapshot`,
+ * `web/src/world/worldPullRequests.ts`); these checkout lookups are the
+ * dialogs' own until the worktree list joins World (world-one-object 14.1).
+ */
 export function useWorktreePullRequests(
   client: ConnectionClient,
   workspaceId: string | null | undefined,
   list: WorktreeList | null,
   refresh: number,
 ) {
-  const cacheScope = useCacheScope(client);
+  const destination = useStoreSelector((state) =>
+    connectionDestination(
+      state.connections.find(
+        (connection) => connection.id === client.connectionId,
+      ),
+    ),
+  );
   return usePullRequestSummaries(
     client,
     (workspaceId ? (list?.worktrees ?? []) : []).map((checkout) => {
       const branch = checkout.branch ?? "detached";
       const identity = JSON.stringify([
-        cacheScope ?? connectionClientScopeKey(client),
+        destination ?? connectionClientScopeKey(client),
         list?.source.repo_key,
         checkout.path,
         "worktree",
@@ -122,10 +82,7 @@ export function useWorktreePullRequests(
       return {
         id: checkout.path,
         identity,
-        persistent:
-          cacheScope !== null && !checkout.is_bare && !checkout.is_prunable,
         branch,
-        queryable: true,
         association: connectionClientScopeKey(
           client,
           identity,
@@ -145,60 +102,6 @@ export function useWorktreePullRequests(
   );
 }
 
-export function useWorkspacePullRequests(
-  client: ConnectionClient,
-  workspaces: Workspace[],
-) {
-  const cacheScope = useCacheScope(client);
-  const [knownBranches, setKnownBranches] = useState<Record<string, string>>(
-    {},
-  );
-  let observedBranches = knownBranches;
-  const targets = workspaces
-    .flatMap((workspace) => {
-      const worktree = workspace.worktree;
-      if (!worktree) return [];
-      const reportedBranch = worktree.git_status?.error
-        ? undefined
-        : worktree.git_status?.branch;
-      const identity = JSON.stringify([
-        cacheScope ?? connectionClientScopeKey(client),
-        worktree.repo_key,
-        worktree.checkout_path,
-        "workspace",
-      ]);
-      const branchKey = JSON.stringify([workspace.workspace_id, identity]);
-      // Branch identity must survive even when its PR lookup has not succeeded.
-      if (reportedBranch && knownBranches[branchKey] !== reportedBranch)
-        observedBranches = { ...observedBranches, [branchKey]: reportedBranch };
-      const branch = reportedBranch ?? knownBranches[branchKey];
-      return [
-        {
-          id: workspace.workspace_id,
-          identity,
-          persistent: cacheScope !== null,
-          branch,
-          queryable: !!reportedBranch,
-          association: connectionClientScopeKey(
-            client,
-            identity,
-            workspace.workspace_id,
-            branch,
-            !!reportedBranch,
-          ),
-          params: {
-            workspace_id: workspace.workspace_id,
-            branch,
-            latest: true,
-          },
-        },
-      ];
-    })
-    .sort((left, right) => left.id.localeCompare(right.id));
-  if (observedBranches !== knownBranches) setKnownBranches(observedBranches);
-  return usePullRequestSummaries(client, targets, 0, true);
-}
-
 // Summaries are stale-while-revalidate per target: a refresh keeps the last
 // result visible, and unavailable connections/providers keep the last success
 // marked stale. Verified branch/checkout changes never inherit another result.
@@ -206,7 +109,6 @@ function usePullRequestSummaries(
   client: ConnectionClient,
   targets: SummaryTarget[],
   refresh: number,
-  poll = false,
 ) {
   const ready = useConnectionReady(client);
   const mounted = useRef(false);
@@ -217,27 +119,20 @@ function usePullRequestSummaries(
     };
   }, []);
   const [entries, setEntries] = useState<Record<string, SummaryEntry>>({});
-  const [pollRound, setPollRound] = useState(0);
-  // The poll round whose due targets have all been requested and settled.
-  const [settledRound, setSettledRound] = useState("");
   const readTargets = useEffectCallback(() => targets);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   // The association and refresh round each target was last requested for.
   const requested = useRef(
-    new Map<string, { association: string; round: string }>(),
+    new Map<string, { association: string; round: number }>(),
   );
-  // What each target last asked, kept across connection switches.
-  const asked = useRef(new Map<string, string>());
   const targetsKey = JSON.stringify(
     targets.map((target) => [target.id, target.association]),
   );
-  const pollKey = connectionClientScopeKey(client, pollRound);
   useEffect(() => {
     let cancelled = false;
-    const round = JSON.stringify([refresh, pollRound]);
-    // Targets that left (a closed dialog, a Git status error) or changed
-    // association are requested again when they return; their last summary
-    // stays visible meanwhile.
+    // Targets that left (a closed dialog) or changed association are
+    // requested again when they return; their last summary stays visible
+    // meanwhile.
     for (const [id, last] of requested.current) {
       if (
         !readTargets().some(
@@ -254,68 +149,35 @@ function usePullRequestSummaries(
         (next) =>
           next.id === target.id && next.association === target.association,
       );
-    const epoch = lookupEpoch(client);
     const run = async () => {
       const due = readTargets().filter((target) => {
-        if (!target.queryable) return false;
         const last = requested.current.get(target.id);
-        return last?.association !== target.association || last.round !== round;
+        return (
+          last?.association !== target.association || last.round !== refresh
+        );
       });
       const queue = due.values();
       const worker = async () => {
         for (const target of queue) {
           if (cancelled || !client.isCurrent()) return;
           if (!current(target)) continue;
-          const last = requested.current.get(target.id);
-          const request = { association: target.association, round };
+          const request = { association: target.association, round: refresh };
           requested.current.set(target.id, request);
-          const question = lookupQuestion(target);
-          const freshKey = JSON.stringify([epoch, question]);
-          const askedKey = `${client.connectionId}\u0000${target.id}`;
-          const askedBefore = asked.current.get(askedKey);
-          asked.current.set(askedKey, question);
-          // The sidebar's polls, a mount and a target that changed (another
-          // branch) ask again; the same rows shown again after another
-          // connection reuse a recent answer.
-          const fresh =
-            poll &&
-            last?.association !== target.association &&
-            askedBefore === question
-              ? freshLookups.get(freshKey)
-              : undefined;
           // Badges are background work: the host answers what the user is
           // doing first, and identical lookups in flight are shared.
-          const status: PullRequestSummary =
-            fresh && Date.now() - fresh.at < PULL_REQUEST_FRESH_MS
-              ? fresh.status
-              : await client
-                  .call(
-                    "git.pull_request",
-                    {
-                      ...target.params,
-                      summary: true,
-                    },
-                    65_000,
-                    { lane: "background" },
-                  )
-                  .then((status: PullRequestSummary) => {
-                    if (!pullRequestUnavailable(status)) {
-                      freshLookups.delete(freshKey);
-                      freshLookups.set(freshKey, { at: Date.now(), status });
-                      if (freshLookups.size > FRESH_LOOKUPS_KEPT)
-                        freshLookups.delete(
-                          freshLookups.keys().next().value as string,
-                        );
-                    }
-                    return status;
-                  })
-                  .catch(() => ({
-                    state: "error",
-                    message:
-                      "PR/MR status request failed. Check the connection.",
-                    retryable: true,
-                    refreshedAt: new Date().toISOString(),
-                  }));
+          const status: PullRequestSummary = await client
+            .call(
+              "git.pull_request",
+              { ...target.params, summary: true },
+              65_000,
+              { lane: "background" },
+            )
+            .catch(() => ({
+              state: "error",
+              message: "PR/MR status request failed. Check the connection.",
+              retryable: true,
+              refreshedAt: new Date().toISOString(),
+            }));
           // A reply stays valid for its association even after this effect
           // re-ran; it must never land on a newer association or connection.
           if (!current(target)) {
@@ -323,18 +185,10 @@ function usePullRequestSummaries(
               requested.current.delete(target.id);
             continue;
           }
-          const cached = target.persistent
-            ? readPullRequestCache().get(target.identity)
-            : undefined;
-          if (target.persistent && !pullRequestUnavailable(status))
-            writePullRequestCache(target.identity, target.branch, status);
           setEntries((previous) => ({
             ...previous,
             [target.id]: nextEntry(
-              lastGoodForTarget(previous[target.id], target) ??
-                (cached && cached.branch === target.branch
-                  ? cached.status
-                  : undefined),
+              lastGoodForTarget(previous[target.id], target),
               target,
               status,
             ),
@@ -342,50 +196,21 @@ function usePullRequestSummaries(
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
-      // A run superseded by a target change leaves its remaining targets to
-      // the next run of the same round, which settles it instead.
-      if (!cancelled && client.isCurrent()) setSettledRound(pollKey);
     };
     // Obsolete replies still occupy host-side CLI slots until they settle.
     pending.current = pending.current.then(run);
     return () => {
       cancelled = true;
     };
-  }, [client, ready, targetsKey, refresh, pollRound, pollKey, poll]);
+  }, [client, ready, targetsKey, refresh]);
 
-  // Polling waits for each round to settle, but target changes that only
-  // request their own targets never postpone the next round for the others.
-  const hasTargets = targets.length > 0;
-  useEffect(() => {
-    if (!poll || !hasTargets || settledRound !== pollKey) return;
-    const next = () => setPollRound((value) => value + 1);
-    // Out of sight, the next round waits for the page to show again.
-    const onVisible = () => {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", onVisible);
-      next();
-    };
-    const timer = setTimeout(() => {
-      if (!document.hidden) return next();
-      document.addEventListener("visibilitychange", onVisible);
-    }, 60_000);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [poll, hasTargets, settledRound, pollKey]);
-
-  const cache = readPullRequestCache();
   const statuses: Record<string, PullRequestSummary> = {};
   for (const target of targets) {
     const entry = entries[target.id];
-    const cached = target.persistent ? cache.get(target.identity) : undefined;
     const status =
       entry?.association === target.association ? entry.status : undefined;
-    const lastGood =
-      lastGoodForTarget(entry, target) ??
-      (cached && cached.branch === target.branch ? cached.status : undefined);
-    if (status && ready && target.queryable) {
+    const lastGood = lastGoodForTarget(entry, target);
+    if (status && ready) {
       statuses[target.id] = status;
     } else if (lastGood) {
       statuses[target.id] = {
@@ -393,9 +218,7 @@ function usePullRequestSummaries(
         stale: {
           message: !ready
             ? "Waiting for the connection to recover."
-            : !target.queryable
-              ? "Git branch status is temporarily unavailable."
-              : "Refreshing PR/MR status.",
+            : "Refreshing PR/MR status.",
         },
       };
     }

@@ -1,3 +1,5 @@
+import { createThroughWorldWith } from "./world/worldCreate";
+import { createLikeWorld } from "./store/testing/worldService";
 import { nativeTouchDriver } from "./testing/nativeTouch";
 import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { TerminalLinkInspector } from "./testing/TerminalLinkInspector";
@@ -126,6 +128,8 @@ const client: ConnectionClient = {
   },
 };
 bridge.connection = () => client;
+// Creation goes through World; its stand-in makes it on this client.
+createThroughWorldWith(createLikeWorld);
 bridge.onTerminal = (listener) => {
   listeners.add(listener);
   return () => {

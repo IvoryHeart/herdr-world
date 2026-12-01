@@ -4,14 +4,17 @@ import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
-import { createAgentRecords } from "../world/agent-records";
+import { savedBoardRows } from "./world-appearance";
+import { composeAgentRecords } from "./world-agents";
+import { AgentActivityCache } from "../world/agent-activity-cache";
+import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { Server, ServerWebSocket } from "bun";
 import { appearanceKey } from "../features/appearance/register";
-import { createProfileServices } from "../features/appearance/service";
+import { republishingProfileServices } from "../features/appearance/service";
 import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
 import { HerdrClient } from "../bridge/herdr-client";
@@ -38,10 +41,7 @@ import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
 import { coreCallerSource } from "../herdr-core/ask-caller";
 import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
-import {
-  createLegacyRoutingLogger,
-  serializeHerdrEventEnvelope,
-} from "../connections/protocol";
+import { createLegacyRoutingLogger } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { bindListenerBeforeConnectionStart } from "../connections/startup";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
@@ -82,10 +82,7 @@ import { createWorldCliService } from "../world/world-cli-service";
 import { ownerAlertConnection } from "../world/owner-alert-connection";
 import { createWorldAskPeers } from "./world-ask-peers";
 import { createAssistantLoader } from "./assistant-loader";
-import { FocusedAcquisition } from "../world/focused-acquisition";
-import { readFocusedLists } from "../world/focused-lists";
-import { AgentActivityCache } from "../world/agent-activity-cache";
-import { createBrowserClients, summarizeHerdrEvent } from "./clients";
+import { createBrowserClients, relayHerdrEvent } from "./clients";
 import { createServiceHttpHandlers } from "./http-handlers";
 import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
@@ -141,6 +138,7 @@ async function compose(
   const townMoveQueues = new Map<string, ReturnType<typeof createMoveQueue>>();
   const moveSettle = createMoveSettle();
   let publishFocusChanged: (revision: number) => void = () => {};
+  const watch: { now?: ReturnType<typeof watchWorld> } = {};
   const focus = await startSettingsFocus({
     clock,
     scheduler,
@@ -164,8 +162,8 @@ async function compose(
   let worldIde: IdeService | null = null;
   function publishConnectionsChanged() {
     if (stopping) return;
-    // A reconnect or change detaches IDEs attached under the old one (they
-    // run on), and reattaches to those whose connection is back.
+    watch.now?.reconcile();
+    // Detach IDEs from a replaced connection (they run on); reattach returns.
     void worldIde?.reconcile();
     broadcast(
       JSON.stringify({
@@ -181,11 +179,7 @@ async function compose(
     logger,
     clock,
     forEachRuntime: (visit) => connectionManager.forEachCurrentRuntime(visit),
-    sockets: () => [
-      focusedAcquisition,
-      ...(features?.acquisitions ?? []),
-      core.pages,
-    ],
+    sockets: () => [...(features?.acquisitions ?? []), core.pages],
     countChanged: publishConnectionsChanged,
   });
   const { clients, safeSend, broadcast, clientLabel, markRpcError } = browsers;
@@ -230,14 +224,24 @@ async function compose(
   let worldSnapshots: ObservedSnapshots | null = null;
   let worldUsage: ComposedWorldUsage | null = null;
   let features: ReturnType<typeof composeFeatures> | undefined = undefined;
+  const apartments = () => features!.get(apartmentsKey);
   const board = () => storage.board();
   const revisionPublisher = createRevisionPublisher(clients, safeSend);
   publishFocusChanged = revisionPublisher("world_focus_changed", "world-focus");
   const appearance = () => features!.get(appearanceKey);
-  const publishBoardChanged = revisionPublisher(
+  const publishBoardRevision = revisionPublisher(
     "world_board_changed",
     "world-board",
   );
+  /** World's publication, composed below; until then World is starting. */
+  const late: { world?: ReturnType<typeof composeWorldPublication> } = {};
+  const republishWorld = () => late.world?.publishWorld();
+  const boardRows = savedBoardRows(board);
+  // A Board commit that changes a pin, colour or look republishes World.
+  const publishBoardChanged = (revision: number) => {
+    publishBoardRevision(revision);
+    if (boardRows.refresh()) republishWorld();
+  };
   const { boardElements, bindBoardRecipients, remapLayout } = composeBoardData({
     board,
     publish: publishBoardChanged,
@@ -278,7 +282,14 @@ async function compose(
     sources: async () => worldSources.current(),
     townMoveQueues,
     publishBoard: publishBoardChanged,
-    broadcast: (line) => broadcast(line, "world-ledger"),
+    appearance: (request, actor) => publication.appearance(request, actor),
+    undoSetting: (record, actor) => publication.undoSetting(record, actor),
+    broadcast: (line) => {
+      broadcast(line, "world-ledger");
+      // The open questions changed: World republishes who needs you.
+      const notice = JSON.parse(line) as { control?: { asks?: unknown } };
+      if (notice.control?.asks === true) republishWorld();
+    },
   });
   // The bin is made below; a core runtime seen before then holds nothing.
   const binCore: {
@@ -314,8 +325,10 @@ async function compose(
     publish: revisionPublisher("world_bin_changed", "world-bin"),
     log: (message) => logger.warn(message),
     info: (message) => logger.info(message),
-    retiring: (entries) =>
-      features!.get(apartmentsKey).apartments.retire(entries),
+    retiring: (entries) => apartments().apartments.retire(entries),
+    // World's one pin; until World first publishes no tab is known.
+    tabPinned: (connectionId, tabId) =>
+      late.world?.tabPinned(connectionId, tabId),
   });
   binCore.generation = (connectionId, generation) =>
     bin.registry.retireConnectionGeneration(connectionId, generation);
@@ -338,7 +351,11 @@ async function compose(
     incarnation: serviceIncarnation,
     publisher: revisionPublisher,
     desk: desk.service,
-    lease: (connectionId) => connectionManager.readyRuntimeLease(connectionId),
+    // A connection removed while its marks work was queued has no lease.
+    lease: (id) =>
+      connectionManager.has(id)
+        ? connectionManager.readyRuntimeLease(id)
+        : null,
     now: () => clock.now(),
     invalidate: publishWorldInvalidation,
     logger,
@@ -370,7 +387,6 @@ async function compose(
     connectionBootstrap.defaultConnectionId,
     (status) => {
       features?.connectionStatus(status);
-      focusedAcquisition.reconcile();
       for (const acquisition of features?.acquisitions ?? [])
         acquisition.reconcile();
       publishConnectionsChanged();
@@ -422,56 +438,16 @@ async function compose(
     core.manager,
     () => connectionProfiles.hosts.list(),
   );
-  const agentActivity = new AgentActivityCache({
-    clock,
-    active: (owner) => focusedAcquisition.holdersFor(owner).size > 0,
-    changed(owner, agents) {
-      for (const socket of [...focusedAcquisition.holdersFor(owner)])
-        safeSend(
-          socket,
-          JSON.stringify({
-            control: { type: "world_agent_activity", ...owner, agents },
-          }),
-          "world-agent-activity",
-        );
-    },
-  });
-  const focusedAcquisition = new FocusedAcquisition<ServerWebSocket<unknown>>({
-    scheduler,
-    released: (owner) => agentActivity.clear(owner),
-    lease(owner) {
-      const lease = connectionManager.readyRuntimeLease(owner.connection_id);
-      if (
-        !lease ||
-        lease.generation !== owner.connection_generation ||
-        !lease.isCurrent()
-      )
-        return null;
-      return {
-        isCurrent: lease.isCurrent,
-        read: () =>
-          readFocusedLists(lease.runtime, {
-            cache: agentActivity,
-            owner,
-            isCurrent: lease.isCurrent,
-            force: true,
-          }),
-      };
-    },
-    send: (socket, control) =>
-      safeSend(socket, JSON.stringify({ control }), "world-focused-changed"),
-  });
-  // World's agent records, resolved from each complete listing of either
-  // runtime and published beside topology (world-agent-identity).
-  const agentRecords = createAgentRecords({
-    port: () => storage.agents,
-    adapter: (id) => (connectionManager.has(id) ? "herdr" : "herdr-core"),
-    isCurrent: (id, generation) => {
-      const lease = observedConnections.readyRuntimeLease(id);
-      return !!lease && lease.generation === generation && lease.isCurrent();
-    },
-    publish: () => publication.publishWorld(),
+  // Session-file activity, shared by World's host reads and agent.list.
+  const agentActivity = new AgentActivityCache({ clock });
+  const agentRecords = composeAgentRecords({
+    storage,
+    connectionManager,
+    observedConnections,
+    publication: () => publication,
     log: (message) => logger.warn(message),
+    clock,
+    agentsChanged: () => features && apartments().apartments.agentsChanged(),
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -481,30 +457,40 @@ async function compose(
     undefined,
     () => terminalMarks.worldWatchlist.list(),
     (...args) =>
-      features!
-        .get(apartmentsKey)
-        .fresh((id, generation, panes, at, agents) => {
-          if (connectionManager.has(id))
-            observeHost(id, generation, panes, at, agents);
-          worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
-        })(...args),
+      apartments().fresh((id, generation, panes, at, agents) => {
+        if (connectionManager.has(id))
+          observeHost(id, generation, panes, at, agents);
+        worldUsage?.activity.observeFresh(id, generation, panes, at, agents);
+      })(...args),
     (...args) => {
       // Both runtimes: a held agent that ended by itself leaves the bin.
-      bin.registry.observeComplete(...args);
-      agentRecords.observeComplete(args[0], args[1], args[2]);
-      features!
-        .get(apartmentsKey)
-        .complete(
-          ownedBy(connectionManager, (id, generation, panes) =>
-            appearance().observeTerminalSettings(id, generation, panes),
-          ),
-        )(...args);
+      bin.registry.observeComplete(args[0], args[1], args[2], args[3]);
+      agentRecords.observeComplete(args[0], args[1], args[2], args[4], args[3]);
+      apartments().complete(
+        ownedBy(connectionManager, (id, generation, panes) =>
+          appearance().observeTerminalSettings(id, generation, panes),
+        ),
+      )(...args);
     },
     serviceIncarnation,
     deps.scheduler,
   );
+  // Hosts re-read and each room's pull request (10.2) while a browser is open.
+  watch.now = watchWorld({
+    scheduler: deps.scheduler,
+    now: () => clock.now(),
+    watching: () => !stopping && clients.size > 0,
+    hosts: connectionManager,
+    core: () => coreRpc,
+    activity: agentActivity,
+    snapshots: worldSnapshots,
+    broadcast,
+    publish: republishWorld,
+  });
   const publication = composeWorldPublication({
     agents: agentRecords,
+    pullRequests: watch.now.pullRequests,
+    asks: () => worldCli.openAsks(),
     settings,
     broadcast,
     now: () => clock.now(),
@@ -515,7 +501,17 @@ async function compose(
     invalidate: (id, generation) => publishWorldInvalidation(id, generation),
     log: (message) => logger.warn(message),
     profiles: () => connectionProfiles,
+    agentStore: () => storage.agents,
+    board,
+    publishBoard: publishBoardChanged,
+    deskPins: boardRows.saved,
+    moves: { queues: townMoveQueues, settle: moveSettle, board },
+    boardAppearance: boardRows.appearance,
+    boardRelations: boardRows.relations,
+    agentProfiles: () => storage.profiles().get(),
+    terminalProfiles: () => appearance().terminalSettings().get(),
   });
+  late.world = publication;
 
   const assistantContext = createRuntimeAssistantContext({
     profiles: () => [
@@ -599,6 +595,14 @@ async function compose(
           clientLabel,
           markRpcError,
           taskNotificationSource: config.taskNotificationSource,
+          // Herdr's agent auto-rename, as a World rename command.
+          renameTab: async (tab_id, seen, label) => {
+            if (!late.world) throw new Error("World is starting");
+            const { generation } = context;
+            const tab = { connection_id: identity.id, generation, tab_id };
+            const entity = { kind: "tab" as const, ...tab };
+            await late.world.autoRenameTab(entity, seen, label);
+          },
           onTaskEvent: (event) => {
             if (context.isCurrent()) askPeers.observeAlert(event);
             webPush.notify(
@@ -632,25 +636,17 @@ async function compose(
                   runtime.tui.call(rpc, rpcParams, 10_000),
                 isCurrent: context.isCurrent,
                 changed: publishBoardChanged,
+                placeClosed: (kind, id) =>
+                  agentRecords.placeClosed(eventIdentity.id, kind, id),
               },
             );
-            logger.debug("Herdr event", {
-              connection: eventIdentity.id,
-              detail: summarizeHerdrEvent(event),
-            });
-            try {
-              const line = serializeHerdrEventEnvelope(
-                eventIdentity.id,
-                event,
-                context.generation,
-              );
-              broadcast(line, "event");
-            } catch (error) {
-              logger.warn("dropped invalid Herdr event", {
-                connection: eventIdentity.id,
-                error: sanitizeConnectionError(error),
-              });
-            }
+            relayHerdrEvent(
+              logger,
+              broadcast,
+              eventIdentity.id,
+              event,
+              context.generation,
+            );
           },
           onTransportExit: profileConfig.sshHost
             ? (error) => {
@@ -757,6 +753,7 @@ async function compose(
   const rpcServices: RpcServices = {
     clock,
     bindings: storage.bindings,
+    agents: () => storage.agents,
     serviceIncarnation,
     bindBoardRecipients,
     board,
@@ -769,7 +766,6 @@ async function compose(
       profiles: () => connectionProfiles,
       fixture: core.fixture,
     }),
-    focusedAcquisition,
     agentActivity,
     deskWatches: desk.watches,
     conversationWatchers: browsers.conversationWatchers,
@@ -779,8 +775,7 @@ async function compose(
     profiles: () => appearance().profiles(),
     terminalSettings: () => appearance().terminalSettings(),
     publishBoardChanged,
-    publishProfilesChanged: (revision) =>
-      appearance().publishProfilesChanged(revision),
+    publishProfilesChanged: (r) => appearance().publishProfilesChanged(r),
     publishWorldInvalidation,
     safeSend,
     snapshotAdmission,
@@ -805,7 +800,7 @@ async function compose(
       composeWorldUsage,
       createApartmentsService,
       desk,
-      createProfileServices,
+      republishingProfileServices(() => republishWorld()),
       createArtefactShelf,
       createIntegrations,
     ),
@@ -961,11 +956,11 @@ async function compose(
   async function stopService() {
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
+    watch.now?.stop();
     worldSources.weather.close();
     shipyard.stop();
     askPeers.stop();
     const featuresStopped = features!.stop("quiesce");
-    focusedAcquisition.stop();
     for (const acquisition of features!.acquisitions) acquisition.stop();
     connectionProfiles.stopSupervision();
     webPush.stop();

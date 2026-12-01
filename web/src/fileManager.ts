@@ -1,3 +1,4 @@
+import { worldAct } from "../../shared/worldActions";
 import { bridge, type ConnectionClient, type ConnectionSummary } from "./api";
 import type { ShortcutPlatform } from "./shortcutBindings";
 import { store, useStoreSelector } from "./store";
@@ -50,15 +51,18 @@ export async function revealInFileManager(
   source?: "changes",
 ) {
   try {
-    await client.call("file.reveal", {
-      workspace_id: workspaceId,
-      path,
-      ...(source === "changes"
-        ? { source }
-        : /^(?:[\\/]|[a-z]:[\\/])/i.test(path)
-          ? { scope: "filesystem" }
-          : {}),
-    });
+    await client.call(
+      "world.act",
+      worldAct("file.reveal", {
+        workspace_id: workspaceId,
+        path,
+        ...(source === "changes"
+          ? { source }
+          : /^(?:[\\/]|[a-z]:[\\/])/i.test(path)
+            ? { scope: "filesystem" }
+            : {}),
+      }),
+    );
   } catch (error) {
     if (!client.isCurrent()) return;
     store.notify({

@@ -1,3 +1,5 @@
+import type { PullRequestWatch } from "../world/pull-request-watch";
+import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
 import type { GuiSettingsStore } from "../config/gui-settings";
 import type { ConnectionManager } from "../connections/manager";
@@ -10,22 +12,86 @@ import {
   WorldCommandRefused,
   WorldCommands,
   type PublishedCommand,
+  type AppearanceField,
+  type WorldCommandEntity,
   type WorldCommandInput,
 } from "../world/commands";
-import type { LedgerChange, LedgerStore } from "../world/world-ledger";
+import type {
+  CliActor,
+  LedgerChange,
+  LedgerStore,
+} from "../world/world-ledger";
+import type { AgentsPort } from "../storage/agent-store";
+import { needsYou, type NeedsYouAsk } from "../../../shared/needsYou";
+import { askSessionFingerprint } from "../world/world-cli-actor";
+import { createWorldRenames } from "./world-rename";
+import { createWorldInterest } from "./world-interest";
+import { createWorldPins } from "./world-pins";
+import { createWorldColours } from "./world-colours";
+import { createWorldMoves, type WorldMovePorts } from "./world-moves";
+import { createWorldOrder } from "./world-order";
+import { createCommandHistory, recordOf } from "./world-command-history";
+import { randomUUID } from "node:crypto";
+import type { BoardStorePort } from "../world/board-store";
+import { observationWrites } from "../world/observation-writes";
 import type { createAgentRecords } from "../world/agent-records";
 import {
   createSettingCommands,
   settingCommandSummary,
+  settingValue,
+  type SettingCommandInput,
   type SettingCommandRecord,
 } from "../world/setting-commands";
 import {
+  endpointAnchors,
   publishedHostGrouping,
   RUNTIME_GROUPING_SETTING_KEY,
   type GroupingProfile,
 } from "../../../shared/hostGrouping";
+import {
+  publishedPins,
+  type PinsConnection,
+  type SavedPins,
+  type WorldPins,
+} from "../../../shared/worldPins";
+import { tabCardKey } from "../../../shared/terminalColor";
+import { resolveWorldAppearance } from "../../../shared/worldAppearance";
+import {
+  publishedProfiles,
+  type ProfileInputs,
+} from "../../../shared/worldProfiles";
+import type { ProfilesDocument } from "../agent/profile-store";
+import {
+  appearanceInputs,
+  boardAppearanceOf,
+  boardRelationsOf,
+} from "./world-appearance";
+import { publishedRelations } from "../world/relations";
+import { publishedInterest } from "../../../shared/worldInterest";
+import { publishedGroups } from "../../../shared/worldGroups";
+import { groupSnapshotObservations } from "../world/group-observations";
 
 const RECONNECTED = "The host reconnected; look again and retry.";
+/** How World's history names a rename Herdr's agent auto-rename asked for. */
+const AUTO_RENAME_ACTOR = "Agent tab auto-rename";
+
+/** Relations, groups and effective interest for one publication's connections. */
+function relationsAndGroups(
+  rows: ReturnType<typeof boardRelationsOf>,
+  connections: Parameters<typeof publishedRelations>[1],
+) {
+  const relations = publishedRelations(rows.relations, connections);
+  const groups = publishedGroups(
+    rows.relations.groups,
+    groupSnapshotObservations(connections),
+    relations,
+  );
+  return {
+    relations,
+    groups,
+    interest: publishedInterest(rows, () => groups.views, connections),
+  };
+}
 
 /**
  * One publication for World's own values: settings and commands are read
@@ -46,6 +112,21 @@ export function composeWorldPublication(
     };
     /** World's agents, attributed in each reply (world-agent-identity). */
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
+    /** The open questions, World's own and its siblings' (`needs_you`). */
+    asks?(): readonly NeedsYouAsk[];
+    /** The Board rows colours and looks resolve from (`savedBoardRows`). */
+    boardAppearance?(): ReturnType<typeof boardAppearanceOf>;
+    /** The Board rows relations and interest derive from (`savedBoardRows`). */
+    boardRelations?(): ReturnType<typeof boardRelationsOf>;
+    /** World's agent profiles and their assignments. */
+    agentProfiles?(): Pick<ProfilesDocument, "profiles" | "assignments">;
+    /**
+     * Each terminal's launch profile and the Town master, as the terminal
+     * settings hold them (world-one-object 12.1).
+     */
+    terminalProfiles?(): ProfileInputs;
+    /** Each room's pull request, as World last looked it up (10.2). */
+    pullRequests?: Pick<PullRequestWatch, "published">;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -61,32 +142,93 @@ export function composeWorldPublication(
       "world-invalidation",
     );
   };
-  const worldCommands = composeWorldCommands({
+  /** Each endpoint view's anchor in the newest publication (pins follow it). */
+  let anchors: ReadonlyMap<string, string> = new Map();
+  /** The newest publication's pins and the connections they were read from. */
+  let newest: {
+    pins: WorldPins;
+    connections: readonly PinsConnection[];
+  } | null = null;
+  const {
+    commands: worldCommands,
+    appearance,
+    automaticExpected,
+  } = composeWorldCommands({
     ...deps,
+    anchors: () => anchors,
     publish: publishWorld,
   });
   // Settings and commands are published with topology, under its revision.
   const profiles = deps.profiles;
+  const asks = deps.asks;
+  const boardAppearance =
+    deps.boardAppearance ?? (() => boardAppearanceOf(deps.board().get()));
+  const boardRelations =
+    deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   deps.snapshots.publishWith({
     values: async () => ({
       ui_settings: await uiSettings("bridge.ui_settings.get", {}),
       commands: worldCommands.published(),
     }),
-    derive: profiles
-      ? (published, connections) => ({
-          host_grouping: publishedHostGrouping(
-            { connections: profiles().list(), core: profiles().coreList() },
+    derive: (published, connections) => {
+      const grouping = profiles
+        ? publishedHostGrouping(
+            {
+              connections: profiles().list(),
+              core: profiles().coreList(),
+            },
             (published.ui_settings as { ui?: Record<string, unknown> })?.ui?.[
               RUNTIME_GROUPING_SETTING_KEY
             ],
             connections,
+          )
+        : undefined;
+      anchors = endpointAnchors(grouping);
+      return {
+        ...(grouping ? { host_grouping: grouping } : {}),
+        // Who needs you, from the questions and the connections this
+        // reply carries (shared/needsYou.ts).
+        ...(asks
+          ? {
+              needs_you: needsYou(asks(), connections, askSessionFingerprint),
+            }
+          : {}),
+        // One pin per tab and room (shared/worldPins.ts).
+        pins: (newest = {
+          pins: publishedPins(connections, deps.deskPins(), anchors),
+          connections,
+        }).pins,
+        // Every colour and look, by the one resolver
+        // (shared/worldAppearance.ts).
+        appearance: resolveWorldAppearance(
+          appearanceInputs(
+            boardAppearance(),
+            deps.agentProfiles?.() ?? null,
+            deps.agentStore?.()?.list() ?? [],
           ),
-        })
-      : undefined,
+          connections,
+        ),
+        // Each agent's launch profile and the one Town master
+        // (shared/worldProfiles.ts).
+        profiles: publishedProfiles(
+          deps.terminalProfiles?.() ?? null,
+          connections,
+        ),
+        // Each room's pull request (shared/worldPullRequests.ts).
+        ...(deps.pullRequests
+          ? { pull_requests: deps.pullRequests.published(connections) }
+          : {}),
+        // Which agents know each other, World's groups and teams, and each
+        // agent's effective interest (shared/worldGroups.ts,
+        // shared/worldInterest.ts); no view derives them.
+        ...relationsAndGroups(boardRelations(), connections),
+      };
+    },
     ...(deps.agents
       ? { attribute: (connections) => deps.agents!.publish(connections) }
       : {}),
   });
+  const settingActors = new Map<string, CliActor>();
   const settingCommands = createSettingCommands({
     now: deps.now,
     async read(key) {
@@ -103,7 +245,8 @@ export function composeWorldPublication(
       return { before: result.before, value: result.value };
     },
     publish: publishWorld,
-    record: (record) => recordSettingCommand(deps.ledger(), record),
+    record: (record) =>
+      recordSettingCommand(deps.ledger(), record, settingActors.get(record.id)),
     unsettled: () =>
       deps
         .ledger()
@@ -116,11 +259,122 @@ export function composeWorldPublication(
         ),
     log: deps.log,
   });
+  /**
+   * Undo a stored setting change for a CLI caller (world-one-object 13.1):
+   * the value before it, recorded under the caller, refused unrecorded
+   * unless the setting still holds the value the change set.
+   */
+  async function undoSetting(done: SettingCommandRecord, actor: CliActor) {
+    const value = settingValue(done.entity.key, done.before);
+    if (done.state !== "stored" || !value)
+      throw new WorldCommandRefused("There is no earlier value to go back to.");
+    const id = `cli-${randomUUID()}`;
+    settingActors.set(id, actor);
+    try {
+      const record = await settingCommands.submit(
+        {
+          id,
+          entity: done.entity,
+          field: "value",
+          expected: done.observed ?? null,
+          value,
+        } as SettingCommandInput,
+        true,
+      );
+      return { record, change: recordOf(deps.ledger().get().changes, id) };
+    } finally {
+      settingActors.delete(id);
+    }
+  }
   // Setting commands a restart left between their write and their record.
   void settingCommands
     .recover()
     .catch((error) => deps.log(`World setting history not settled: ${error}`));
-  return { uiSettings, publishWorld, worldCommands, settingCommands };
+  /** A name the runtime changed on its own: one history entry, its actor the runtime. */
+  const runtimeRenamed = (change: RuntimeRename) =>
+    void recordRuntimeRename(deps.ledger(), change, deps.now()).catch((error) =>
+      deps.log(`World rename history not recorded: ${error}`),
+    );
+  /**
+   * Whether World's newest publication shows the tab pinned (the Bin's keep
+   * rule); undefined while World has not published that tab.
+   */
+  const tabPinned = (connectionId: string, tabId: string) => {
+    const snapshot = newest?.connections.find(
+      (each) => each.connection_id === connectionId,
+    )?.snapshot;
+    if (!snapshot?.tabs.some((tab) => tab.tab_id === tabId)) return undefined;
+    const workspaceIds = new Set(
+      snapshot.workspaces.flatMap((room) =>
+        typeof room.workspace_id === "string" ? [room.workspace_id] : [],
+      ),
+    );
+    return Boolean(
+      newest!.pins.tabs[tabCardKey(connectionId, tabId, workspaceIds)],
+    );
+  };
+  return {
+    uiSettings,
+    publishWorld,
+    worldCommands,
+    /** A CLI caller's colour, status or look, through World's commands. */
+    appearance,
+    /**
+     * Rename a tab for Herdr's agent auto-rename: one World rename command
+     * under its own actor, from the name World shows (world-rename.ts).
+     */
+    async autoRenameTab(
+      entity: Extract<WorldCommandEntity, { kind: "tab" }>,
+      seen: string,
+      value: string,
+    ) {
+      const { command } = await appearance(
+        {
+          entity,
+          field: "name",
+          expected: automaticExpected(entity, seen),
+          value,
+        },
+        { label: AUTO_RENAME_ACTOR, verified: false },
+      );
+      if (command.state === "refused" || command.state === "failed")
+        throw new Error(command.detail ?? `Tab rename ${command.state}`);
+    },
+    settingCommands,
+    undoSetting,
+    runtimeRenamed,
+    tabPinned,
+  };
+}
+
+type RuntimeRename = {
+  agent: string;
+  from: string;
+  to: string;
+  connectionId: string;
+  runtime: string;
+};
+
+async function recordRuntimeRename(
+  ledger: LedgerStore,
+  change: RuntimeRename,
+  at: number,
+) {
+  const id = await ledger.nextId("c");
+  await ledger.update((document) => {
+    document.changes.push({
+      id,
+      at,
+      actor: {
+        label: change.runtime === "herdr-core" ? "herdr-core" : "Herdr",
+        verified: false,
+        connection_id: change.connectionId,
+      },
+      command: "agent rename",
+      summary: `Renamed agent “${change.from}” to “${change.to}” in ${change.runtime === "herdr-core" ? "herdr-core" : "Herdr"}`,
+      undo: null,
+    });
+  });
 }
 
 /**
@@ -130,6 +384,7 @@ export function composeWorldPublication(
 async function recordSettingCommand(
   ledger: LedgerStore,
   record: SettingCommandRecord,
+  actor?: CliActor,
 ) {
   const existing = recordOf(ledger.get().changes, record.id);
   const id = existing?.id ?? (await ledger.nextId("c"));
@@ -137,7 +392,7 @@ async function recordSettingCommand(
     const change: LedgerChange = {
       id,
       at: existing?.at ?? record.at,
-      actor: { label: "World", verified: false },
+      actor: existing?.actor ?? actor ?? { label: "World", verified: false },
       command: "setting change",
       summary: settingCommandSummary(record),
       undo: null,
@@ -166,15 +421,93 @@ export function composeWorldCommands(deps: {
   /** Publish World's own values under a new revision to every browser. */
   publish(): void;
   log(message: string): void;
+  /** World's agent records, for agent and single-agent tab renames. */
+  agentStore?: () => AgentsPort | undefined;
+  /** World's Board document: Herdr tab and room pins (world-pins.ts). */
+  board(): Pick<BoardStorePort, "get" | "patch" | "patchIf">;
+  publishBoard(revision: number): void;
+  /** Each endpoint view's anchor in the newest publication. */
+  anchors?(): ReadonlyMap<string, string>;
+  /** World's saved pins (world-pins.ts `savedDeskPins`). */
+  deskPins(): SavedPins;
+  /** The move queues and Board a desk or pane move follows (world-moves.ts). */
+  moves?: WorldMovePorts;
 }) {
-  let records: Promise<void> = Promise.resolve();
   const herdr = (id: string) => deps.connectionManager.has(id);
   const core = (id: string) => deps.core()?.manager.has(id) === true;
+  const renames = createWorldRenames({
+    connectionManager: deps.connectionManager,
+    core: deps.core,
+    snapshots: deps.snapshots,
+    agents: deps.agentStore ?? (() => undefined),
+    log: deps.log,
+  });
+  const pins = createWorldPins({
+    core: deps.core,
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    anchors: () => deps.anchors?.() ?? new Map(),
+    isCore: (id) => !herdr(id) && core(id),
+  });
+  const colours = createWorldColours({
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    agents: deps.agentStore ?? (() => undefined),
+  });
+  const interest = createWorldInterest({
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    agents: deps.agentStore ?? (() => undefined),
+  });
+  // An agent's interest is World's own (task 8.1); the rest is appearance.
+  const own = (entity: WorldCommandEntity, field: AppearanceField) =>
+    field === "interest" ? interest.own(entity) : colours.own(entity, field);
+  const moves = createWorldMoves({
+    connectionManager: deps.connectionManager,
+    snapshots: deps.snapshots,
+    ...(deps.moves ? { moves: deps.moves } : {}),
+    publishBoard: deps.publishBoard,
+    log: deps.log,
+  });
+  const identity = createWorldAgentCommands({
+    snapshots: deps.snapshots,
+    agents: deps.agentStore ?? (() => undefined),
+  });
+  const order = createWorldOrder({
+    connectionManager: deps.connectionManager,
+    snapshots: deps.snapshots,
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+  });
+  const history = createCommandHistory({
+    ledger: deps.ledger,
+    log: deps.log,
+    own,
+    newId: () => `cli-${randomUUID()}`,
+  });
   const commands = new WorldCommands({
     now: deps.now,
     runtime: (id) => (herdr(id) ? "herdr" : core(id) ? "herdr-core" : null),
     rooms: (id, generation) => deps.snapshots.rooms(id, generation),
+    named: (entity) => renames.named(entity),
+    pinned: (entity) => pins.pinned(entity),
+    own,
+    observedPin: (entity, read) => pins.observedPin(entity, read),
+    placed: (entity) => moves.placed(entity),
+    ordered: (entity) => order.ordered(entity),
+    agent: (entity, field) => identity.current(entity, field),
     async send(command: WorldCommandInput) {
+      if (command.field === "same_as" || command.field === "ended")
+        return identity.send(command);
+      if (command.field === "placement") return moves.send(command);
+      if (command.field === "order") return order.send(command);
+      if (command.field === "pinned") return pins.send(command);
+      if (command.field === "interest") return interest.send(command);
+      if (command.field !== "name") return colours.send(command);
+      if (command.entity.kind !== "room") return renames.send(command);
       const { connection_id: id, generation, room_id } = command.entity;
       if (herdr(id)) {
         const lease = deps.connectionManager.readyRuntimeLease(id);
@@ -212,23 +545,29 @@ export function composeWorldCommands(deps: {
       return epoch;
     },
     publish: deps.publish,
-    record(command: PublishedCommand) {
-      // One record per command, written in order: acceptance, then outcome.
-      const write = records.then(() =>
-        recordRoomRename(deps.ledger(), command),
-      );
-      records = write.catch(() => undefined);
-      return write.catch((error) => {
-        deps.log(`World command history not recorded: ${error}`);
-        throw error;
-      });
-    },
+    record: history.record,
     after(ms, run) {
       const timer = setTimeout(run, ms);
       return () => clearTimeout(timer);
     },
   });
-  deps.snapshots.onAdmittedRead((read) => commands.admittedRead(read));
+  history.bind(commands);
+  // The observation stage: what a read witnesses is recorded here, never by
+  // a view reading the snapshot (world-one-object 11.1).
+  const observed = observationWrites({
+    board: deps.board,
+    publishBoard: deps.publishBoard,
+    services: () => ({
+      connectionManager: deps.connectionManager,
+      coreControl: deps.core(),
+    }),
+    now: deps.now,
+    log: deps.log,
+  });
+  deps.snapshots.onAdmittedRead((read) => {
+    void observed(read);
+    return commands.admittedRead(read);
+  });
   try {
     // Commands accepted before a restart that never settled.
     commands.recover(
@@ -236,7 +575,7 @@ export function composeWorldCommands(deps: {
         .ledger()
         .get()
         .changes.flatMap((change) =>
-          change.world_command?.entity.kind === "room" &&
+          isRenameCommand(change.world_command) &&
           !commandSettled(change.world_command)
             ? [change.world_command as PublishedCommand]
             : [],
@@ -245,55 +584,14 @@ export function composeWorldCommands(deps: {
   } catch (error) {
     deps.log(`World commands not recovered: ${error}`);
   }
-  return commands;
+  return {
+    commands,
+    appearance: history.change,
+    automaticExpected: renames.automaticExpected,
+  };
 }
 
-const recordOf = (changes: readonly LedgerChange[], commandId: string) =>
-  changes.findLast((change) => change.world_command?.id === commandId);
-
-function summary(command: PublishedCommand) {
-  const { expected, value, observed, detail } = command;
-  const reason = detail ? `: ${detail}` : "";
-  switch (command.state) {
-    case "accepted":
-    case "sent":
-      return `Renaming room “${expected}” to “${value}”`;
-    case "observed":
-    case "stored":
-      return observed === value
-        ? `Renamed room “${expected}” to “${value}”`
-        : `Room rename to “${value}” did not hold${reason}`;
-    case "refused":
-      return `Room rename to “${value}” refused${reason}`;
-    case "failed":
-      return `Room rename to “${value}” failed${reason}`;
-    case "uncertain":
-      return `Room rename to “${value}” uncertain${reason}`;
-  }
-}
-
-/**
- * The command's record in the ledger's existing change history, created at
- * acceptance and replaced in place as its state changes.
- */
-async function recordRoomRename(
-  ledger: LedgerStore,
-  command: PublishedCommand,
-) {
-  const existing = recordOf(ledger.get().changes, command.id);
-  const id = existing?.id ?? (await ledger.nextId("c"));
-  await ledger.update((document) => {
-    const record: LedgerChange = {
-      id,
-      at: existing?.at ?? command.at,
-      actor: { label: "World", verified: false },
-      command: "room rename",
-      summary: summary(command),
-      undo: null,
-      world_command: command,
-    };
-    const index = document.changes.findIndex((change) => change.id === id);
-    if (index >= 0) document.changes[index] = record;
-    else document.changes.push(record);
-  });
-}
+const RENAMED = new Set(["host", "room", "tab", "agent", "pane"]);
+const isRenameCommand = (
+  command: LedgerChange["world_command"],
+): command is PublishedCommand => !!command && RENAMED.has(command.entity.kind);

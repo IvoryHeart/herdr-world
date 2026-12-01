@@ -1,3 +1,4 @@
+import { publishedConnection } from "./testing/publishedNames";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
@@ -44,7 +45,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
   const { useWorldInspectorIntentLease } = await import(
     "./useWorldInspectorIntentLease"
   );
-  const { buildWorldObject } = await import("./worldObject");
+  const { readWorldObject } = await import("./worldObject");
   const { CREATED_PANE_ADMISSION_TIMEOUT_MS } = await import(
     "./officeRoomActions"
   );
@@ -59,8 +60,9 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
     revision: 1,
     agent_status: "idle",
   };
+  // As World publishes it (testing/publishedNames.ts).
   function connection(available: boolean): WorldRuntimeConnection {
-    return {
+    return publishedConnection({
       connectionId: "alpha",
       label: "Alpha",
       source: "test",
@@ -96,7 +98,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
         panes: available ? [rootPane] : [],
         agents: [],
       },
-    };
+    });
   }
   const clockTarget = {} as ClockTarget;
   let clock: ReturnType<typeof installTestClock>;
@@ -116,7 +118,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
   };
   function Harness() {
     useWorldInspectorIntentLease(
-      buildWorldObject(observed.connections).leaves[0] ?? null,
+      readWorldObject(observed.connections).leaves[0] ?? null,
       store.get().connections,
       intent,
       setIntentOpening,
@@ -226,7 +228,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
     __storeTesting.replaceState(previous);
   });
 
-  test.each(["publication", "navigation"] as const)(
+  test.each(["publication", "projection"] as const)(
     "handoff: a new %s with an unchanged timestamp retries transient focus",
     async (source) => {
       await create();
@@ -239,6 +241,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
       const timestamp = observed.observedAt;
       if (source === "publication") publish(connection(true), timestamp);
       else {
+        // Every attempt moves this browser's navigation itself: not news.
         const snapshot = store.get();
         __storeTesting.replaceState({
           ...snapshot,
@@ -247,6 +250,10 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
             revision: snapshot.browserNavigation.revision + 1,
           },
         });
+        await advance();
+        expect(opened).toHaveLength(1);
+        // The owning host's projection listing the created pane is.
+        __storeTesting.replaceState({ ...store.get(), panes: [rootPane] });
       }
       await advance();
       expect(observed.observedAt).toBe(timestamp);

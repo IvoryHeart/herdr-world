@@ -717,8 +717,8 @@ surface and five independent status colours; the real Board browser checks
 palette changes, reset and persistence without modifying shared card colours,
 plus the Help entry point.
 
-The pane-drag consumer uses the existing shared gesture machine and qualified
-`town.move_pane` service. Its direct request tests reject foreign, stale and
+The pane-drag consumer uses the existing shared gesture machine and a
+qualified World `placement` command (the service's pane move). Its direct request tests reject foreign, stale and
 replacement-runtime targets before dispatch and preserve uncertain outcomes.
 The Board browser checks mouse and touch hold, cancellation, stationary source
 cards, refusal of tabs hidden by overlays and last-room confirmation. Existing

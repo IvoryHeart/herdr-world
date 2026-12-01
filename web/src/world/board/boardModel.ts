@@ -108,25 +108,11 @@ export type BoardModel = {
   tabByKey: ReadonlyMap<string, BoardTab>;
 };
 
-/** Needs you first, then no signal, finished, working and idle. */
-const URGENCY: Record<WorldAgentStatus, number> = {
-  blocked: 0,
-  unknown: 1,
-  done: 2,
-  working: 3,
-  idle: 4,
-};
-
-export function boardStatusOrder(a: WorldAgentStatus, b: WorldAgentStatus) {
-  return URGENCY[a] - URGENCY[b];
-}
-
-export function mostUrgentStatus(statuses: readonly WorldAgentStatus[]) {
-  let best: WorldAgentStatus = "idle";
-  for (const status of statuses)
-    if (URGENCY[status] < URGENCY[best]) best = status;
-  return best;
-}
+/** World's one status order (shared/agentStatus.ts), most urgent first. */
+export {
+  compareStatus as boardStatusOrder,
+  mostUrgentStatus,
+} from "../../../../shared/agentStatus";
 
 /** Card keys are shared with terminal colours (shared/terminalColor.ts). */
 export const boardKey = cardKey;
@@ -234,8 +220,8 @@ export function projectBoard(world: WorldObject): BoardModel {
 
 /**
  * The board with its hosts in World's "Group runtimes" zones (`groupOf` is
- * worldHosts.ts `hostGroupOf`): one frame per machine, or per runtime, as
- * Town and the navigator group them. Hosts are reordered so a zone's
+ * worldHosts.ts `buildingGroupOf`): one frame per machine, or per runtime,
+ * as Town's buildings. Hosts are reordered so a zone's
  * runtimes are adjacent; nothing else changes.
  */
 export function groupBoardZones(

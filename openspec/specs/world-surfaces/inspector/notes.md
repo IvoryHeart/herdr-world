@@ -18,6 +18,7 @@
 - `web/src/world/useWorldInspectorWindows.ts`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
+- Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
 - `web/src/sourceFileLinks.ts`
 - `web/src/components/InspectorSourceFiles.tsx`
 - `web/src/components/RangerSourceFiles.tsx`

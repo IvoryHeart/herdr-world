@@ -18,7 +18,8 @@ import type { Relation } from "../../../../shared/relations";
 import { terminalColorKey, type TerminalColor } from "../terminalColor";
 import { townRoomMoveReason } from "./townRoomMovability";
 import type { WorldObject } from "../worldObject";
-import { saveDeskPinOrder, type DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
+import { saveDeskPinOrder } from "../useDeskPins";
 import { TownChooser } from "./TownChooser";
 import type { TownToast } from "./TownToasts";
 import { townDeskColorTarget } from "./townModel";
@@ -171,6 +172,7 @@ export function townMoveActions({
             room,
             allowCloseRoom,
             inheritsColor(desk),
+            source,
           );
       const result = reportMove(
         desk.displayLabel,
@@ -278,7 +280,12 @@ export function townMoveActions({
     setMovingKey(agentKey);
     toast("ok", `Moving ${agent.displayLabel} to ${target.displayLabel}…`);
     try {
-      const outcome = await requestAgentMove(device, target, allowCloseRoom);
+      const outcome = await requestAgentMove(
+        device,
+        target,
+        allowCloseRoom,
+        sourceDesk,
+      );
       return reportMove(
         agent.displayLabel,
         outcome,

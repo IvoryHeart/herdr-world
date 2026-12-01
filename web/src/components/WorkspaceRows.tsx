@@ -18,11 +18,8 @@ import { type ContextMenuState } from "./ContextMenu";
 import { WorkspaceColorContext } from "./workspaceColor";
 import { buildWorkspaceHierarchy } from "../worktree";
 import { ChevronDown, ChevronRight, Pin } from "lucide-react";
-import {
-  WORKSPACE_PINS_STORAGE_KEY,
-  isWorkspacePinned,
-  parseWorkspacePins,
-} from "../workspacePins";
+import { isWorkspacePinned } from "../workspacePins";
+import { useWorldRoomPins } from "../world/worldPins";
 import {
   COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   isWorktreeGroupCollapsed,
@@ -52,6 +49,7 @@ import {
   type AgentMenuState,
   AgentRow,
   nestedAgentPaneIds,
+  usePublishedPaneName,
 } from "./WorkspaceAgentRows";
 import { groupAgentPanesByWorkspace } from "./agentSession";
 import {
@@ -73,7 +71,7 @@ const LONG_PRESS_MOVE_PX = 10;
 export const EMPTY_AGENT_PANES_BY_WORKSPACE = new Map<string, Pane[]>();
 
 function gitChangedCount(status: GitStatusSummary) {
-  return status.staged + status.unstaged + status.untracked + status.conflicted;
+  return status.changed;
 }
 
 function gitStatusTitle(status?: GitStatusSummary) {
@@ -174,31 +172,26 @@ export function ServerWorkspaceRows({
   onContextMenu: (menu: ContextMenuState) => void;
   onAgentContextMenu: (menu: AgentMenuState) => void;
 }) {
-  const pinsKey = connectionStorageKey(
-    connection.id,
-    WORKSPACE_PINS_STORAGE_KEY,
-  );
   const groupsKey = connectionStorageKey(
     connection.id,
     COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY,
   );
   const readPreferences = useCallback(
     () => ({
-      pins: parseWorkspacePins(worldLocalStorage.getItem(pinsKey)),
       groups: parseCollapsedWorktreeGroups(
         worldLocalStorage.getItem(groupsKey),
       ),
     }),
-    [pinsKey, groupsKey],
+    [groupsKey],
   );
   const [preferences, setPreferences] = useState(readPreferences);
   useEffect(
     () =>
       subscribeLocalStorage((key) => {
-        if (key === null || key === pinsKey || key === groupsKey)
+        if (key === null || key === groupsKey)
           setPreferences(readPreferences());
       }),
-    [pinsKey, groupsKey, readPreferences],
+    [groupsKey, readPreferences],
   );
   const source: WorkspaceTreeSource = {
     connectionId: connection.id,
@@ -207,7 +200,8 @@ export function ServerWorkspaceRows({
     tabs: snapshot?.tabs ?? [],
   };
   const workspaces = snapshot?.workspaces ?? [];
-  const pins = pinnedKeys ?? new Set(preferences.pins);
+  const worldPins = useWorldRoomPins(connection.id);
+  const pins = pinnedKeys ?? worldPins;
   const { topLevel, childrenByParent } = buildWorkspaceHierarchy(
     workspaces,
     pins,
@@ -450,7 +444,10 @@ export function WorkspaceRow({
   const current = !source || source.connectionId === s.activeConnectionId;
   const workspaceFocused = current && w.focused;
   const tabs = source?.tabs ?? s.tabs;
-  const paneIdsToShow = nestedAgentPaneIds(agents, tabs);
+  const paneIdsToShow = nestedAgentPaneIds(
+    agents,
+    usePublishedPaneName(source?.connectionId),
+  );
   const isChild = depth > 0;
   const hasChildren = children.length > 0;
   const hasNestedItems = hasChildren || agents.length > 0;
@@ -755,11 +752,14 @@ export function WorkspaceRow({
               }
               tabLabel={
                 source
-                  ? (tabs.find(
-                      (tab) =>
-                        tab.tab_id === pane.tab_id &&
-                        tab.workspace_id === pane.workspace_id,
-                    )?.label ?? "")
+                  ? (() => {
+                      const tab = tabs.find(
+                        (each) =>
+                          each.tab_id === pane.tab_id &&
+                          each.workspace_id === pane.workspace_id,
+                      );
+                      return tab?.name ?? tab?.label ?? "";
+                    })()
                   : undefined
               }
               onActivate={

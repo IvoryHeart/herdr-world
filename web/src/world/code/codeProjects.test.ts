@@ -42,6 +42,7 @@ const leaf = (
     hostLabel: connectionId === "local" ? "This computer" : "devbox",
     parentId,
     label: name,
+    name,
     agentName: kind === "agent" ? name : undefined,
     stale: false,
     status: "idle",

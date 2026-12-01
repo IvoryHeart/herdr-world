@@ -923,9 +923,9 @@
       "commit": "d93251c5330e686fc9c4a12a75ba56ba488df3ff",
       "title": "Fix PR/MR badge recovery across reloads and reconnects (#481)",
       "status": "adapted",
-      "reason": "Badges recover across reloads and reconnects from a bounded browser cache keyed by connection destination in World's storage namespace; cached and last-good summaries stay stale and non-actionable until a ready connection revalidates them, and only http(s) forge URLs without credentials are kept.",
+      "reason": "Badges recover across reloads and reconnects because World looks up each room's pull request on the service and publishes it in world.snapshot (world-one-object 10.2); last-good summaries stay stale until the room's own connection revalidates them, and only http(s) forge URLs without credentials are published.",
       "evidence": [
-        "web/src/pullRequestCache.test.ts",
+        "server/src/world/pull-request-watch.test.ts",
         "web/src/components/WorktreePullRequestBadge.test.ts",
         "server/src/workspace/pull-request.test.ts"
       ],

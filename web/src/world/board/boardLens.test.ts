@@ -17,7 +17,7 @@ import {
 import { townModelFromProjection } from "../town/townModel";
 import { townScaleLensFacts } from "../town/townScaleLens";
 import { townScaleConnections } from "../town/townScaleScene";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { fixtureHost, fixtureWorld } from "./boardFixture";
 import {
   boardDeskWork,
@@ -34,7 +34,7 @@ const NOW = Date.UTC(2026, 10, 8, 12);
 
 function scale() {
   const hosts = townScaleConnections();
-  const world = buildWorldObject(hosts, hosts[0]!.connectionId);
+  const world = readWorldObject(hosts, hosts[0]!.connectionId);
   const town = townModelFromProjection(
     projectWorldOffice(world, 1, null, TOWN_PRESENTATION_BOUNDS),
   );

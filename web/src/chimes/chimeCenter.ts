@@ -7,16 +7,22 @@ import {
   chimePriority,
   chimeReason,
   motifFor,
+  interestAllows,
   shouldChime,
   timbreFor,
 } from "../../../shared/chimes";
 import type { Interest } from "../../../shared/interest";
 import { worldLocalStorage } from "../browserStorage";
 import {
+  type WorldProfiles,
+  isTownMaster,
+  profileOf,
+} from "../../../shared/worldProfiles";
+import {
   type ProfilesDocument,
-  profileFor,
   profilesSnapshot,
 } from "../world/agentProfiles";
+import { publishedProfiles } from "../world/useWorldProfiles";
 import { focusHeld } from "../world/focus";
 import { chimeAudioReady, playChime } from "./player";
 
@@ -97,11 +103,19 @@ export type Announcement = {
   chimed: boolean;
   /** Mark the OS notification silent: World owns the sound on this page. */
   silent: boolean;
+  /**
+   * The viewer's interest lets it through (shared/chimes.ts
+   * `interestAllows`); otherwise no toast or system notification shows it.
+   */
+  interested: boolean;
 };
 
 type Deps = {
   now: () => number;
+  /** The chime settings (World's profile catalogue). */
   document: () => ProfilesDocument | null;
+  /** Each agent's profile and the Town master, as World published them. */
+  profiles: () => WorldProfiles;
   device: () => ChimeDevice;
   ready: () => boolean;
   play: (timbre: Timbre, motif: Motif, volume: number) => boolean;
@@ -113,6 +127,7 @@ type Deps = {
 const browserDeps: Deps = {
   now: () => Date.now(),
   document: profilesSnapshot,
+  profiles: publishedProfiles,
   device: chimeDevice,
   ready: chimeAudioReady,
   play: playChime,
@@ -120,20 +135,18 @@ const browserDeps: Deps = {
   held: () => focusHeld(),
 };
 
-/** Who sent a change, from the Town master role and the launch profile. */
+/**
+ * Who sent a change, from the Town master and launch profile World
+ * published (shared/worldProfiles.ts).
+ */
 export function senderOf(
-  document: ProfilesDocument | null,
+  profiles: WorldProfiles | null,
   change: Pick<Change, "connectionId" | "terminalId" | "agent">,
 ): (ChimeSender & { name: string }) | null {
   if (!change.terminalId || !change.agent) return null;
-  const master = document?.town_master;
-  const profile = profileFor(document, change.connectionId, change.terminalId);
+  const profile = profileOf(profiles, change.connectionId, change.terminalId);
   return {
-    townMaster: Boolean(
-      master &&
-        master.connection_id === change.connectionId &&
-        master.terminal_id === change.terminalId,
-    ),
+    townMaster: isTownMaster(profiles, change.connectionId, change.terminalId),
     profileChime: profile?.chime ?? null,
     name: profile?.name ?? change.agent ?? "Agent",
   };
@@ -151,9 +164,20 @@ export function createChimeCenter(deps: Deps = browserDeps) {
     const document = deps.document();
     const settings = document?.chimes ?? DEFAULT_CHIMES;
     const device = deps.device();
-    const sender = senderOf(document, change);
+    const sender = senderOf(deps.profiles(), change);
     const motif = motifFor(change.kind);
     const townMaster = sender?.townMaster ?? false;
+    const viewer =
+      sender && change.terminalId && interest
+        ? {
+            interest: interest.interestOf(
+              change.connectionId,
+              change.terminalId,
+            ),
+            anyFocused: interest.anyFocused(),
+          }
+        : { anyFocused: interest?.anyFocused() ?? false };
+    const interested = interestAllows({ motif, townMaster, ...viewer });
     const wanted =
       device.on &&
       !deps.held?.() &&
@@ -163,29 +187,31 @@ export function createChimeCenter(deps: Deps = browserDeps) {
         settings,
         // A change on screen never reaches here (the store drops it).
         seen: false,
-        ...(sender && change.terminalId && interest
-          ? {
-              interest: interest.interestOf(
-                change.connectionId,
-                change.terminalId,
-              ),
-              anyFocused: interest.anyFocused(),
-            }
-          : { anyFocused: interest?.anyFocused() ?? false }),
+        ...viewer,
       });
     const timbre = timbreFor(sender, settings);
     const priority = chimePriority(motif, townMaster);
-    return { device, sender, motif, wanted, timbre, priority };
+    return { device, sender, motif, wanted, interested, timbre, priority };
   }
 
   function announce(change: Change): Announcement {
-    const { device, sender, motif, wanted, timbre, priority } =
+    const { device, sender, motif, wanted, interested, timbre, priority } =
       soundFor(change);
     const reason = chimeReason({
       who: sender?.name ?? change.agent,
       motif,
       detail: change.detail,
     });
+    // Interest turned it away: no sound, toast or notification, and it does
+    // not count in the burst.
+    if (!interested)
+      return {
+        message: reason,
+        reasons: [reason],
+        chimed: false,
+        silent: true,
+        interested: false,
+      };
     const now = deps.now();
     if (!burst || now - burst.start >= BURST_MS)
       burst = { start: now, reasons: [], played: null, pending: null };
@@ -229,6 +255,7 @@ export function createChimeCenter(deps: Deps = browserDeps) {
       reasons: [...current.reasons],
       chimed,
       silent: !wanted || chimed,
+      interested: true,
     };
   }
   return {

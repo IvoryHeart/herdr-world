@@ -1,7 +1,8 @@
 /**
  * World commands for World's own settings (openspec world-one-object, step
- * 2): an explicit change of "Group runtimes" names the setting, the value the
- * caller saw and the value asked for. Settings are World's own store, so the
+ * 2, and Spaces' manual agent order, step 9.2): an explicit change of "Group
+ * runtimes" or of the agent order names the setting, the value the caller
+ * saw and the value asked for. Settings are World's own store, so the
  * commit is the observation: the command is recorded in the World ledger's
  * change history before the setting is written, settles as `stored` (or
  * `failed`) when the settings write returns, is published under a new
@@ -19,15 +20,45 @@ import {
   RUNTIME_GROUPING_SETTING_KEY,
   type RuntimeGrouping,
 } from "../../../shared/hostGrouping";
+import {
+  AGENT_ORDER_SETTING_KEY,
+  parseAgentOrderSetting,
+} from "../../../shared/worldAgentOrder";
 
-export type SettingCommandInput = {
+type SettingCommandOf<Key extends string, Value> = {
   id: string;
-  entity: { kind: "setting"; key: typeof RUNTIME_GROUPING_SETTING_KEY };
+  entity: { kind: "setting"; key: Key };
   field: "value";
   /** The value the caller saw; null when it saw none. */
-  expected: RuntimeGrouping | null;
-  value: RuntimeGrouping;
+  expected: Value | null;
+  value: Value;
 };
+
+export type SettingCommandInput =
+  | SettingCommandOf<typeof RUNTIME_GROUPING_SETTING_KEY, RuntimeGrouping>
+  | SettingCommandOf<typeof AGENT_ORDER_SETTING_KEY, string[]>;
+
+/** Each setting a command may change, with its value's parser. */
+const SETTINGS: Record<
+  SettingCommandInput["entity"]["key"],
+  (value: unknown) => SettingCommandInput["value"] | null
+> = {
+  [RUNTIME_GROUPING_SETTING_KEY]: parseRuntimeGrouping,
+  [AGENT_ORDER_SETTING_KEY]: parseAgentOrderSetting,
+};
+
+const ORDER_CHANGED = "The agent order changed since you looked; look again.";
+const SETTING_CHANGED = "The setting changed since; look again.";
+
+/** A setting's value as its command takes it, or null when it is none. */
+export const settingValue = (
+  key: SettingCommandInput["entity"]["key"],
+  value: unknown,
+) => SETTINGS[key](value);
+
+/** Whether two setting values are the same value. */
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * `accepted` is recorded before the setting is written; `stored`, `failed`
@@ -60,12 +91,13 @@ export function parseSettingCommand(
     input.id.length <= ID_LIMIT
       ? input.id
       : null;
-  const value = parseRuntimeGrouping(input.value);
-  const expected =
-    input.expected === null ? null : parseRuntimeGrouping(input.expected);
+  const key = entity.key as SettingCommandInput["entity"]["key"];
+  const parse = Object.hasOwn(SETTINGS, String(key)) ? SETTINGS[key] : null;
+  const value = parse?.(input.value);
+  const expected = input.expected === null ? null : parse?.(input.expected);
   if (
     !id ||
-    entity.key !== RUNTIME_GROUPING_SETTING_KEY ||
+    !parse ||
     input.field !== "value" ||
     !value ||
     (input.expected !== null && !expected)
@@ -73,11 +105,11 @@ export function parseSettingCommand(
     throw new Error("invalid World setting command");
   return {
     id,
-    entity: { kind: "setting", key: RUNTIME_GROUPING_SETTING_KEY },
+    entity: { kind: "setting", key },
     field: "value",
-    expected,
+    expected: expected ?? null,
     value,
-  };
+  } as SettingCommandInput;
 }
 
 const NAMES: Record<RuntimeGrouping, string> = {
@@ -89,9 +121,18 @@ const named = (value: unknown) => {
   return grouping ? NAMES[grouping] : "unset";
 };
 
+/** What a setting command changes, as its history line names it. */
+function changeOf(record: SettingCommandRecord) {
+  if (record.entity.key === AGENT_ORDER_SETTING_KEY) {
+    const count = (record.value as string[]).length;
+    return `Agent order (${count} agent${count === 1 ? "" : "s"})`;
+  }
+  return `Group runtimes ${named(record.before)} → ${NAMES[record.value as RuntimeGrouping]}`;
+}
+
 /** The change history line for a setting command. */
 export function settingCommandSummary(record: SettingCommandRecord) {
-  const change = `Group runtimes ${named(record.before)} → ${NAMES[record.value]}`;
+  const change = changeOf(record);
   const reason = record.detail ? `: ${record.detail}` : "";
   switch (record.state) {
     case "accepted":
@@ -124,7 +165,7 @@ export function createSettingCommands(deps: {
   /** Write the setting; resolves with the value before and after. */
   write(
     key: string,
-    value: RuntimeGrouping,
+    value: SettingCommandInput["value"],
   ): Promise<{ before: unknown; value: unknown }>;
   /** Publish World's own values under a new revision to every browser. */
   publish(): void;
@@ -148,15 +189,14 @@ export function createSettingCommands(deps: {
       let outcome = outcomes.get(accepted.id);
       if (!outcome) {
         const current = await deps.read(accepted.entity.key);
-        outcome =
-          current === accepted.value
-            ? { ...accepted, state: "stored", observed: current }
-            : {
-                ...accepted,
-                state: "uncertain",
-                observed: current ?? null,
-                detail: INTERRUPTED,
-              };
+        outcome = same(current, accepted.value)
+          ? { ...accepted, state: "stored", observed: current }
+          : {
+              ...accepted,
+              state: "uncertain",
+              observed: current ?? null,
+              detail: INTERRUPTED,
+            };
       }
       try {
         await deps.record(outcome);
@@ -170,6 +210,7 @@ export function createSettingCommands(deps: {
 
   async function submit(
     input: SettingCommandInput,
+    exact = false,
   ): Promise<SettingCommandRecord> {
     await settle().catch((error) =>
       deps.log(`World setting history not settled: ${error}`),
@@ -187,6 +228,16 @@ export function createSettingCommands(deps: {
       before,
       at,
     };
+    // An order is written whole, so one based on an order that has changed
+    // since would undo the other change: World refuses it unrecorded, as it
+    // refuses an undo of a setting changed since (world-one-object 13.1).
+    const order = input.entity.key === AGENT_ORDER_SETTING_KEY;
+    if ((order || exact) && !same(before, input.expected))
+      return {
+        ...accepted,
+        state: "failed",
+        detail: order ? ORDER_CHANGED : SETTING_CHANGED,
+      };
     try {
       await deps.record(accepted);
     } catch (error) {
@@ -220,7 +271,9 @@ export function createSettingCommands(deps: {
   }
 
   return {
-    submit: (input: SettingCommandInput) => serial(() => submit(input)),
+    /** `exact`: refused unless the setting still holds `expected`. */
+    submit: (input: SettingCommandInput, exact?: boolean) =>
+      serial(() => submit(input, exact)),
     /** Settle records a restart left `accepted`. */
     recover: () => serial(settle),
   };

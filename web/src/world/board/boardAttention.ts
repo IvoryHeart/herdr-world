@@ -1,10 +1,14 @@
 import type { BoardTab } from "./boardModel";
 
-/** Native Board order, including panes beyond the currently rendered viewport. */
+/**
+ * Native Board order, including panes beyond the currently rendered viewport,
+ * over the leaves World says need you (`needsYouLeafIds`): a placed question
+ * or a blocked agent World published. Board only skips what it cannot open.
+ */
 export function nextBoardAttention(
   tabs: readonly BoardTab[],
   selectedId: string | null,
-  asks: { has(id: string): boolean; size: number },
+  needsYou: { has(id: string): boolean },
 ) {
   let first: { tab: BoardTab; pane: BoardTab["panes"][number] } | null = null;
   let afterCurrent = false;
@@ -15,7 +19,7 @@ export function nextBoardAttention(
         !tab.stale &&
         pane.leaf.actionable &&
         !pane.leaf.stale &&
-        (asks.has(pane.leaf.id) || (pane.isAgent && pane.status === "blocked"))
+        needsYou.has(pane.leaf.id)
       ) {
         const candidate = { tab, pane };
         if (afterCurrent || selectedId === null) return candidate;

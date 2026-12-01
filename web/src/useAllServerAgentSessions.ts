@@ -107,7 +107,10 @@ export function allServerAgentPanes(
           workspaceLabel: workspace
             ? workspaceDisplayName(workspace)
             : pane.workspace_id,
-          tabLabel: tab?.workspace_id === pane.workspace_id ? tab.label : "",
+          tabLabel:
+            tab?.workspace_id === pane.workspace_id
+              ? (tab.name ?? tab.label)
+              : "",
         };
       });
   });

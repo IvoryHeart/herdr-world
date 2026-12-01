@@ -22,9 +22,9 @@ import { useLayoutPreferences } from "../../layoutPreferences";
 import { useTownMaster } from "../town/useTownMaster";
 import { useLayer } from "../../layerStack";
 import { store } from "../../store";
-import { requestAgentLaunch, useAgentProfiles } from "../agentProfiles";
+import { requestAgentLaunch } from "../agentProfiles";
+import { useWorldProfiles } from "../useWorldProfiles";
 import { useApartments } from "../apartments/useApartments";
-import { agentName } from "../deskAgentLabels";
 import type { TownCenterAction } from "../town/TownCenterMenu";
 import {
   apartmentsAction,
@@ -103,7 +103,7 @@ export function boardLibraryAction(
       ? boardNamed(
           libraryAction(
             request,
-            `for ${node.kind === "agent" ? agentName(node) : node.label}`,
+            `for ${node.kind === "agent" ? node.name : node.label}`,
           ),
         )
       : null;
@@ -149,7 +149,7 @@ export function boardHubActions({
               // Town's agent key is its leaf's ID, so both views agree.
               key: leaf.id,
               agentName: leaf.agentName,
-              displayLabel: leaf.agentName ?? leaf.agentLabel ?? leaf.label,
+              displayLabel: leaf.name,
               stale: leaf.stale,
               canOpenInSpaces: leaf.capabilities.openSpaces,
             },
@@ -217,7 +217,7 @@ export function BoardHub({
   onOpenSummary(): void;
   onNewWorkspace(): void;
 }) {
-  const holder = useAgentProfiles().document?.town_master ?? null;
+  const holder = useWorldProfiles().town_master;
   const { mobile } = useLayoutPreferences();
   useTownMaster(world, holder, mobile, (key) => openChat(key, false));
   // The Town Master's greeting opens at the hub on wide screens.

@@ -1,8 +1,9 @@
 import { ArrowLeft, Inbox, X } from "lucide-react";
+import { useWorldNeedsYou } from "./useWorldNeedsYou";
+import type { WorldNeedsYou } from "./worldNeedsYou";
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,11 +23,7 @@ import {
 } from "./worldAsks";
 import { useAnswerDeliveryCounts } from "./worldAnswerDeliveries";
 import type { WorldDeskStore } from "./deskStateStore";
-import {
-  isLiveNode,
-  type WorldLeafObject,
-  type WorldObject,
-} from "./worldObject";
+import { type WorldLeafObject, type WorldObject } from "./worldObject";
 import {
   closeNeedsYou,
   itemName,
@@ -64,21 +61,12 @@ type World = Pick<WorldObject, "leaves" | "nodeById">;
 
 /**
  * Questions and blocked agents, as the counter, the tab and the browser tab
- * title count them (`needsYouCount` over `needsYouItems`).
+ * title count them: World's published count (`needs_you`), the shared
+ * replica's unless a test provides its own.
  */
-export function useWaitingCount(world: Pick<WorldObject, "leaves">) {
-  const asks = useWorldAsks(sharedAsksStore());
-  const blocked = useMemo(
-    () =>
-      world.leaves.filter(
-        (leaf) =>
-          leaf.kind === "agent" &&
-          leaf.status === "blocked" &&
-          isLiveNode(leaf),
-      ).length,
-    [world.leaves],
-  );
-  return asks.length + blocked;
+export function useWaitingCount(published?: WorldNeedsYou) {
+  const replica = useWorldNeedsYou();
+  return (published ?? replica).count;
 }
 
 /**
@@ -87,13 +75,14 @@ export function useWaitingCount(world: Pick<WorldObject, "leaves">) {
  * count badge, hidden at zero.
  */
 export function NeedsYouCounter({
-  world,
+  needsYou,
   compact = false,
 }: {
-  world: Pick<WorldObject, "leaves">;
+  /** World's published set unless a test provides its own. */
+  needsYou?: WorldNeedsYou;
   compact?: boolean;
 }) {
-  const count = useWaitingCount(world);
+  const count = useWaitingCount(needsYou);
   const { open } = useNeedsYouState();
   if (compact)
     return (
@@ -134,11 +123,12 @@ export function NeedsYouCounter({
  * number in every view, so it is visible while World is behind another tab.
  */
 export function NeedsYouTabBadge({
-  world,
+  needsYou,
 }: {
-  world: Pick<WorldObject, "leaves">;
+  /** World's published set unless a test provides its own. */
+  needsYou?: WorldNeedsYou;
 }) {
-  const count = useWaitingCount(world);
+  const count = useWaitingCount(needsYou);
   // A focus session keeps the tab title and app icon plain (#1131).
   const held = focusHeld(useFocus().state);
   useAttentionBadge(held ? 0 : count);
@@ -164,7 +154,7 @@ export function NeedsYouHost({
 }) {
   const shared = useNeedsYouState();
   const { mobile } = useLayoutPreferences();
-  const count = useWaitingCount(world);
+  const count = useWaitingCount();
   // A full screen on a phone: an agent window opened from it (Chat about
   // this) is a newer screen, so Back closes that first and returns here.
   // The post office's window (#1170) is a layer of its own (PlaceWindow).
@@ -467,6 +457,7 @@ export function NeedsYouList({
   onOpenTerminal,
   asksStore = sharedAsksStore(),
   deskStore,
+  needsYou,
   attachmentUpload = askAttachmentUpload,
 }: {
   world: World;
@@ -481,12 +472,20 @@ export function NeedsYouList({
   deskStore?: WorldDeskStore;
   /** Where a question's answer stores its attached files. */
   attachmentUpload?: typeof askAttachmentUpload;
+  /** World's published set unless a test provides its own. */
+  needsYou?: WorldNeedsYou;
 }) {
   const ticking = useNow(5_000);
   const now = shownNow ?? ticking;
   const asks = useWorldAsks(asksStore);
   const work = useReviewedWork(deskStore);
-  const all = needsYouItems(world, asks, (leaf) => work.toReview(leaf, now));
+  const replica = useWorldNeedsYou();
+  const all = needsYouItems(
+    world,
+    asks,
+    (leaf) => work.toReview(leaf, now),
+    needsYou ?? replica,
+  );
   // What arrived while the owner was away keeps a "new" dot until opened.
   const presence = useOwnerPresence();
   const fresh = new Set(

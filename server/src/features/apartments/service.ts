@@ -1,30 +1,17 @@
-import type { AgentProfile } from "../../../../shared/agentProfile";
 import type {
   ApartmentAppearance,
   ApartmentLink,
 } from "../../../../shared/apartments";
+import type { AppearanceDocument } from "../../../../shared/appearance";
 import {
-  type AppearanceDocument,
-  appearanceFor,
-  avatarLook,
-} from "../../../../shared/appearance";
-import {
-  resolveTerminalColorByKeys,
-  tabCardKey,
-  TERMINAL_COLOR_NAMES,
-  type TerminalColorName,
-  workspaceColorKey,
-} from "../../../../shared/terminalColor";
-import {
-  relationsOf,
   type RelationsDocument,
-  type TerminalPlace,
   terminalKey,
-  withInheritedColors,
 } from "../../../../shared/relations";
+import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { AgentSessionFileAccess } from "../../agent/session-file-access";
 import type { ApartmentsPort } from "../../storage/apartments";
+import type { AgentRecord } from "../../world/agent-resolver";
 import { ApartmentCensus } from "../../world/apartment-census";
 import { readApartmentHistory } from "../../world/apartment-history";
 import {
@@ -34,6 +21,8 @@ import {
   WorldApartments,
 } from "../../world/apartments";
 import type { Complete, Fresh } from "../../world/snapshot-observers";
+import type { ProfilesDocument } from "../../agent/profile-store";
+import { appearanceInputs } from "../../service/world-appearance";
 
 type Status = { id: string; label: string };
 type Manager<Lease> = {
@@ -72,8 +61,21 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
   board?(): {
     get(): AppearanceDocument & { relations?: RelationsDocument };
   };
-  /** The agent profiles World launches from. */
-  profiles?(): { profile(id: string): AgentProfile | undefined };
+  /** The agent profiles World launches from, and their assignment. */
+  profiles?(): { get(): Pick<ProfilesDocument, "profiles" | "assignments"> };
+  /** World's agents: each one's own colour, look and status (8.2). */
+  agents?(): readonly Pick<
+    AgentRecord,
+    | "id"
+    | "seat"
+    | "appearance"
+    | "conversation"
+    | "ended_at"
+    | "harness"
+    | "folder"
+    | "name"
+    | "away_from"
+  >[];
   publish(revision: number): void;
   log(message: string): void;
 }) {
@@ -120,81 +122,52 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     return found;
   };
   /**
-   * The saved colours plus the colours spawned tables inherit on this host,
-   * from the saved spawn claims and the panes' spawn tokens.
+   * A host's live agents' colour and look: World's one resolver
+   * (shared/worldAppearance.ts) over this observation, so a resident keeps
+   * the values every view showed for it.
    */
-  const inheritedColors = (
-    connectionId: string,
-    host: ApartmentHost,
-    document: AppearanceDocument & { relations?: RelationsDocument },
-  ) => {
-    const colors = document.layout.colors ?? {};
-    const relations = relationsOf(
-      { spawns: document.relations?.spawns ?? [], groups: [] },
+  const appearance = (connectionId: string, host: ApartmentHost) => {
+    const board = deps.board?.().get();
+    if (!board) return null;
+    const tabs = new Map<string, Record<string, unknown>>();
+    for (const pane of host.panes)
+      if (pane.tab_id)
+        tabs.set(pane.tab_id, {
+          tab_id: pane.tab_id,
+          workspace_id: pane.workspace_id,
+        });
+    const resolved = resolveWorldAppearance(
+      appearanceInputs(
+        board,
+        deps.profiles?.().get() ?? null,
+        deps.agents?.() ?? [],
+      ),
       [
         {
           connection_id: connectionId,
           generation: host.generation,
-          current: true,
-          panes: host.panes,
+          snapshot: {
+            workspaces: [...host.workspace_ids].map((workspace_id) => ({
+              workspace_id,
+            })),
+            tabs: [...tabs.values()],
+            panes: host.panes.map((pane) => ({ ...pane })),
+          },
         },
       ],
     );
-    if (!relations.length) return colors;
-    const places = new Map<string, TerminalPlace>();
-    for (const pane of host.panes)
-      if (pane.workspace_id && pane.tab_id)
-        places.set(
+    return (pane: ApartmentPane): ApartmentAppearance => {
+      const found =
+        resolved.terminals[
           terminalKey({
             connection_id: connectionId,
             terminal_id: pane.terminal_id,
-          }),
-          {
-            connectionId,
-            workspaceId: pane.workspace_id,
-            tabId: pane.tab_id,
-            paneId: pane.pane_id,
-            workspaceIds: host.workspace_ids,
-          },
-        );
-    return withInheritedColors(colors, relations, places);
-  };
-  /**
-   * A host's live agents' looks, the way Town draws them
-   * (web/src/world/town/townAppearance.ts): the avatar chosen for the pane,
-   * else its profile's look; and its table's colour, where a spawned table
-   * without its own shows its parent's (withInheritedColors, as every live
-   * view does).
-   */
-  const appearance = (connectionId: string, host: ApartmentHost) => {
-    const document = deps.board?.().get();
-    if (!document) return null;
-    const colors = inheritedColors(connectionId, host, document);
-    return (pane: ApartmentPane): ApartmentAppearance => {
-      const avatar = appearanceFor(document.appearance, {
-        connection_id: connectionId,
-        kind: "pane",
-        native_id: pane.pane_id,
-        witness: [pane.terminal_id],
-      })?.avatar;
-      const profile = pane.profile_id
-        ? deps.profiles?.().profile(pane.profile_id)
-        : undefined;
-      const color = pane.workspace_id
-        ? resolveTerminalColorByKeys(
-            colors,
-            pane.tab_id
-              ? tabCardKey(connectionId, pane.tab_id, pane.workspace_ids)
-              : "",
-            workspaceColorKey(connectionId, pane.workspace_id),
-          ).color
-        : (profile?.color ?? null);
+          })
+        ];
       return {
-        profile_id: pane.profile_id,
-        look: avatarLook(avatar) ?? profile?.look ?? null,
-        color: (TERMINAL_COLOR_NAMES as readonly string[]).includes(color ?? "")
-          ? (color as TerminalColorName)
-          : null,
+        profile_id: found?.profile_id ?? pane.profile_id,
+        look: found?.look ?? null,
+        color: found?.colour ?? null,
       };
     };
   };
@@ -245,6 +218,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
         )
       ).report;
     },
+    profiles: () => deps.profiles?.().get().profiles ?? [],
+    agents: () => deps.agents?.() ?? [],
     publish: deps.publish,
     log: deps.log,
   });

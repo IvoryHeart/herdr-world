@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Tab } from "../types";
-import { leafPinnedBy, worldTabPin } from "./useDeskPins";
+import { leafPinnedBy } from "./deskPins";
+import { worldTabPin } from "./useDeskPins";
 import type { WorldLeafObject, WorldSpaceObject } from "./worldObject";
 import { terminalColorKey } from "./terminalColor";
 
@@ -83,10 +84,11 @@ describe("whether a leaf is pinned", () => {
     expect(pinned(herdr("w1:t3"))).toBe(false);
   });
 
-  test("a herdr-core leaf follows its own label, not its desk", () => {
-    expect(leafPinnedBy({}, spaces)(core(true))).toBe(true);
+  test("a herdr-core leaf follows its tab's one pin, as World publishes it", () => {
+    // World publishes a core tab pinned while any terminal's label is.
     expect(leafPinnedBy({ [key]: { cell: null } }, spaces)(core(false))).toBe(
-      false,
+      true,
     );
+    expect(leafPinnedBy({}, spaces)(core(true))).toBe(false);
   });
 });

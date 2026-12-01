@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, expect, test } from "bun:test";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import { withTestTimings } from "../../shared/testing/timings";
 import { bridge, UncertainRequestError, type ConnectionClient } from "./api";
 import {
@@ -14,6 +15,8 @@ import {
   connectionSnapshot,
   endpointCreationReason,
 } from "./store";
+
+afterAll(serveWorldFromRuntimeFakes());
 
 const previous = store.get();
 const originalConnection = bridge.connection;
@@ -479,7 +482,17 @@ test("shared mode creates without terminal preparation and naming failure preser
   try {
     expect(
       await store.createQualifiedTab(owner, "b", { numberedLabel: true }),
-    ).toEqual(result);
+    ).toEqual({
+      ...result,
+      // World names the new tab; its reply says the naming failed.
+      naming_failed: "Synthetic rename failure",
+      created: {
+        connection_id: "alpha",
+        connection_generation: 7,
+        tab_id: "new-tab",
+        pane_id: "new-pane",
+      },
+    });
   } finally {
     off();
   }
@@ -560,7 +573,14 @@ test("acknowledged creation survives runtime retirement without publishing into 
     });
     return result;
   });
-  expect(await store.createQualifiedTab(owner, "b")).toEqual(result);
+  expect(await store.createQualifiedTab(owner, "b")).toEqual({
+    ...result,
+    created: {
+      connection_id: "alpha",
+      connection_generation: 7,
+      pane_id: "new-pane",
+    },
+  });
   expect(store.get().selectedPaneId).toBe("a-pane");
 });
 

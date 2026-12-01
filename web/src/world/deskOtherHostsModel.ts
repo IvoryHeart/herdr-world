@@ -1,5 +1,6 @@
 import type { WorldObject } from "./worldObject";
 import { inPublishedOrder, type HostGroupOf } from "../worldHosts";
+import { NO_NEEDS_YOU, type WorldNeedsYou } from "./worldNeedsYou";
 
 /** A connection's published host, its machine (worldHosts.ts `hostGroupOf`). */
 export type DeskHostGroupOf = HostGroupOf;
@@ -11,6 +12,7 @@ type Elsewhere = {
   connectionIds: string[];
   label: string;
   stale: boolean;
+  /** World's published questions and blocked agents on the group's runtimes. */
   needs: number;
   done: number;
   working: number;
@@ -38,12 +40,15 @@ export function deskHostLabel(
 /**
  * Read-only summaries of managed hosts other than the selected one, one per
  * published host: a machine's runtimes together, whatever "Group runtimes"
- * says. Without `groupOf` each connection is its own.
+ * says. Without `groupOf` each connection is its own. What needs you there
+ * is World's published count (`needs_you`); done and working are World's
+ * published statuses.
  */
 export function otherHostSummaries(
   world: WorldObject,
   filtered?: WorldObject,
   groupOf: DeskHostGroupOf = () => undefined,
+  published: WorldNeedsYou = NO_NEEDS_YOU,
 ): Elsewhere[] {
   const included = filtered
     ? new Set(filtered.hosts.map((host) => host.connectionId))
@@ -70,11 +75,13 @@ export function otherHostSummaries(
       done: 0,
       working: 0,
     };
-    if (!host.connectionIds.includes(leaf.connectionId))
+    if (!host.connectionIds.includes(leaf.connectionId)) {
       host.connectionIds.push(leaf.connectionId);
+      const counts = published.byConnection[leaf.connectionId];
+      host.needs += (counts?.asks ?? 0) + (counts?.blocked ?? 0);
+    }
     host.stale ||= leaf.stale;
-    if (leaf.status === "blocked") host.needs += 1;
-    else if (leaf.status === "done") host.done += 1;
+    if (leaf.status === "done") host.done += 1;
     else if (leaf.status === "working") host.working += 1;
     hosts.set(key, host);
   }

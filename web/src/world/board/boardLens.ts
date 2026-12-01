@@ -37,8 +37,8 @@ function lensAgent(leaf: WorldLeafObject): LensAgent {
     key: leaf.id,
     nodeId: leaf.id,
     roomKey: leaf.parentId,
-    // As Town admits it: a stale agent's state is unknown.
-    semanticStatus: leaf.stale ? "unknown" : leaf.status,
+    // World's status; a stale agent's is unknown (shared/agentStatus.ts).
+    semanticStatus: leaf.status,
     stale: leaf.stale,
     ...(leaf.agentLabel ? { harness: leaf.agentLabel } : {}),
   };
@@ -152,7 +152,7 @@ export function boardLensReadout(
     ? tab?.panes.find((row) => row.key === point.paneKey)
     : undefined;
   const label = pane
-    ? (pane.leaf.agentName ?? pane.leaf.label)
+    ? pane.leaf.name
     : (model.workspaceByKey.get(point.key)?.label ?? tab?.label);
   if (label === undefined) return null;
   const mark = boardLensMark(view, model, point.key, pane?.leaf.id);

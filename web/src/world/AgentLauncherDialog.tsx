@@ -30,7 +30,7 @@ import { HarnessReadinessSummary } from "./HarnessReadinessSummary";
 import { ProfileSprite } from "./ProfileSprite";
 import type { WorldObject } from "./worldObject";
 import { store } from "../store";
-import { launchInCore } from "./coreControl";
+import { createThroughWorld } from "./worldCreate";
 import { WorldLoader } from "./WorldLoader";
 import {
   launchConfirmedTerminal,
@@ -289,19 +289,17 @@ export function AgentLauncherDialog({
     try {
       if (target.runtime === "herdr-core") {
         // A plain shell: in World's room, not placed in Herdr's apps.
-        const result = await launchInCore(target, {
+        const { created } = await createThroughWorld(target, {
+          kind: "tab",
+          workspaceId: target.workspaceId,
           label: "Shell",
-          text: "",
-          shell: true,
         });
-        if (result.status !== "started" && result.status !== "sent")
-          throw new Error(result.message ?? "herdr-core did not start it");
         // Its window opens once World shows it, as a Herdr tab's does.
-        if (result.terminal_id)
+        if (created.terminal_id)
           onOpen({
-            connectionId: target.connectionId,
-            runtimeGeneration: target.generation,
-            terminalId: result.terminal_id,
+            connectionId: created.connection_id,
+            runtimeGeneration: created.connection_generation,
+            terminalId: created.terminal_id,
           });
       } else
         await store.createQualifiedTab(

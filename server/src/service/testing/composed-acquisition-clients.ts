@@ -1,5 +1,5 @@
 /** Native socket/Worker completion signals; timeouts guard hangs, never assert latency. */
-function guard<T>(promise: Promise<T>, label: string): Promise<T> {
+export function guard<T>(promise: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([
     promise,

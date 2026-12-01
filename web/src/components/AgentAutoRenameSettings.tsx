@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Info, Sparkles } from "lucide-react";
 import {
@@ -67,9 +68,12 @@ export function AgentAutoRenameSettings() {
     setError(null);
     const request = ++sequence.current;
     try {
-      const result = await client.call("settings.agent_auto_rename.update", {
-        enabled: value,
-      });
+      const result = await client.call(
+        "world.act",
+        worldAct("settings.agent_auto_rename.update", {
+          enabled: value,
+        }),
+      );
       if (
         !mounted.current ||
         !client.isCurrent() ||

@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { COMMAND_BOX_OPEN_EVENT, commandBoxKey } from "../commandBoxKey";
-import { renameRoom } from "../world/roomRenameClose";
+import { type TextAction, runTextAction } from "./commandTextActions";
 import { useViewSearchShortcut } from "../world/viewSearchShortcut";
 import { type FinderSearch, useFinderBoxClosed } from "../world/worldFinder";
 import { findPages } from "./commandFindPages";
@@ -80,11 +80,6 @@ import {
   useCommandBoxRegistry,
 } from "../settings/commandBoxRegistry";
 import { useSettingsCommandGroups } from "../settings/commandBoxSettings";
-
-type TextAction =
-  | { type: "rename-workspace"; workspace: Workspace }
-  | { type: "rename-tab"; tab: Tab }
-  | { type: "create-worktree"; workspace: Workspace };
 
 export type ActionDefinition = {
   key: string;
@@ -520,17 +515,7 @@ function OwnedCommandCombobox({
       setTextAction(null);
       return;
     }
-    if (action.type === "rename-workspace") {
-      void renameRoom(
-        store.room(action.workspace.workspace_id),
-        action.workspace.label,
-        trimmed,
-      );
-    } else if (action.type === "rename-tab") {
-      store.renameTab(action.tab.tab_id, trimmed);
-    } else if (action.type === "create-worktree") {
-      store.createWorktree(action.workspace.workspace_id, trimmed);
-    }
+    runTextAction(store, action, trimmed);
     setTextAction(null);
   };
 

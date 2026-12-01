@@ -2,7 +2,6 @@ import { memoryHarness } from "../../../../shared/memory";
 import { memoryFixtureOn } from "./memoryFixture";
 import type { MemoryLibraryRequest } from "./memoryEvents";
 import { useEffect, useMemo } from "react";
-import { agentName } from "../deskAgentLabels";
 import type { WorldObject } from "../worldObject";
 import {
   hostHasMemory,
@@ -35,7 +34,7 @@ export function memoryHostsOf(world: WorldObject): MemoryHostTarget[] {
       const rooms: Record<string, string> = {};
       for (const leaf of world.leaves)
         if (leaf.connectionId === host.connectionId) {
-          names[leaf.pane.pane_id ?? leaf.terminalId] = agentName(leaf);
+          names[leaf.pane.pane_id ?? leaf.terminalId] = leaf.name;
           rooms[leaf.workspaceId] = leaf.spaceLabel;
         }
       return {

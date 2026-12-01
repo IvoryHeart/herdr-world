@@ -16,7 +16,7 @@ import {
   type TerminalColorTarget,
   type TerminalColors,
 } from "../terminalColor";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import type { TownInput } from "./townLayout";
 import { NO_ROOM_SPOTS, type TownRoomSpots } from "./townRoomPlace";
 import { townBuildingOf } from "./townBuildings";
@@ -79,7 +79,7 @@ export const townPlaceConnectionOf = (
   ("workspaceRef" in item ? item.workspaceRef.connectionId : item.connectionId);
 
 /** What a building's colour is kept under: its place connection's key. */
-export const townHostColorKey = (
+const townHostColorKey = (
   host: Pick<OfficeHost, "placeConnectionId" | "connectionId">,
 ) => hostColorKey(townPlaceConnectionOf(host));
 

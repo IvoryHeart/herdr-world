@@ -7,6 +7,7 @@ import type {
 } from "../../api";
 import { WorldRuntimeStore } from "../runtimeStore";
 import { installTestClock, type ClockTarget } from "./testClock";
+import { publishedConnection } from "./publishedNames";
 
 export function observationFixture(rooms = 10) {
   const status = () => ({
@@ -107,7 +108,7 @@ export function observationFixture(rooms = 10) {
     ): Promise<unknown> => {
       calls.push(params);
       return JSON.parse(
-        JSON.stringify(service.reply(structuredClone(raw), params.base as any)),
+        JSON.stringify(service.reply(published(raw), params.base as any)),
       );
     },
     connection: (id: string, generation: number) => ({
@@ -151,5 +152,16 @@ export function observationFixture(rooms = 10) {
         service_incarnation: service.incarnation,
       };
     },
+  };
+}
+
+/** The fixture's rows as the service publishes them: named, with statuses. */
+function published(raw: WorldSnapshotResult): WorldSnapshotResult {
+  const copy = structuredClone(raw);
+  return {
+    ...copy,
+    connections: copy.connections.map(
+      (connection) => publishedConnection(connection as never) as never,
+    ),
   };
 }

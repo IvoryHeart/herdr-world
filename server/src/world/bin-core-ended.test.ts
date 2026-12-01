@@ -62,7 +62,8 @@ async function setup() {
     undefined,
     undefined,
     undefined,
-    (...args) => bin.observeComplete(...args),
+    (id, generation, panes, readAt) =>
+      bin.observeComplete(id, generation, panes, readAt),
   );
   const generation = w.lease().generation;
   const id = bin.add({

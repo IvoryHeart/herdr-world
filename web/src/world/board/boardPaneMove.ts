@@ -1,5 +1,6 @@
 import { bridge } from "../../api";
-import type { TownMoveOutcome } from "../town/townMoves";
+import { requestPlacement, type TownMoveOutcome } from "../town/townMoves";
+import { placeThroughWorld } from "../worldCommands";
 import {
   cardAgentAddress,
   requestAgentHandoff,
@@ -63,20 +64,15 @@ export function boardPaneMoveReason({
   return null;
 }
 
-/** The service, shared with Town, reads the full destination layout and follows strings. */
+/**
+ * A move within one runtime goes through World (`placement`, shared with
+ * Town): the service reads the full destination layout and Board's strings
+ * follow it.
+ */
 export async function moveBoardPane(
   request: BoardPaneMoveRequest,
   allowClose: boolean,
-  connect: (
-    id: string,
-    generation: number,
-  ) => {
-    call(
-      method: string,
-      params: Record<string, unknown>,
-      timeout?: number,
-    ): Promise<unknown>;
-  } = (id, generation) => bridge.connection(id, generation),
+  place: typeof placeThroughWorld = placeThroughWorld,
   call: typeof bridge.call = bridge.call.bind(bridge),
 ): Promise<TownMoveOutcome> {
   const reason = boardPaneMoveReason(request);
@@ -89,29 +85,16 @@ export async function moveBoardPane(
       workspaceRoom(request.targetWorkspace),
       call,
     );
-  const result = await connect(
-    pane.leaf.connectionId,
-    pane.leaf.generation,
-  ).call(
-    "town.move_pane",
+  return requestPlacement(
     {
+      kind: "pane",
+      connection_id: pane.leaf.connectionId,
+      generation: pane.leaf.generation,
       pane_id: pane.leaf.pane.pane_id,
-      tab_id: target.nativeId,
-      allow_close_room: allowClose,
     },
-    90_000,
+    target.nativeId,
+    { allow_close_room: allowClose },
+    source.nativeId,
+    place,
   );
-  const outcome = result as Partial<TownMoveOutcome> | undefined;
-  if (
-    outcome?.status === "moved" ||
-    outcome?.status === "refused" ||
-    outcome?.status === "failed"
-  )
-    return outcome as TownMoveOutcome;
-  return {
-    status: "failed",
-    rolled_back: false,
-    topology_known: false,
-    message: "The host did not report the pane's location. Check both tabs.",
-  };
 }

@@ -7,7 +7,7 @@ import { AgentLauncherDialog } from "./AgentLauncherDialog";
 import { putInBin } from "./bin/WorldBin";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { WorldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject, type WorldLeafObject } from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -87,12 +87,13 @@ Object.assign(bridge, {
       };
     if (method === "world.core.kill_plan") return plan;
     if (method === "world.snapshot") return observed.snapshot;
-    if (method === "world.core.launch") {
-      // A shell is t9, an agent t10; the service invalidates World's
-      // observation before it answers, as world.core.launch does.
-      const address =
-        params.shell !== true ? "t10" : observed.launched ? "t11" : "t9";
-      if (params.shell === true) observed.launched = true;
+    if (method === "world.create" || method === "world.launch") {
+      // A shell is t9 (a core tab through World's creation route), an agent
+      // t10 (World's one launch route); the service invalidates World's
+      // observation before it answers, as both do.
+      const shell = method === "world.create" && params.kind === "tab";
+      const address = !shell ? "t10" : observed.launched ? "t11" : "t9";
+      if (shell) observed.launched = true;
       if (observed.started.has(address)) {
         observed.snapshot = observed.started.get(address);
         for (const listener of controls)
@@ -102,7 +103,16 @@ Object.assign(bridge, {
             connection_generation: 1,
           });
       }
-      return { status: "started", terminal_id: address, placed: false };
+      return {
+        status: "started",
+        terminal_id: address,
+        placed: false,
+        created: {
+          connection_id: params.connection_id,
+          connection_generation: params.connection_generation,
+          terminal_id: address,
+        },
+      };
     }
     if (method === "world.core.watch")
       return {
@@ -244,8 +254,8 @@ async function startScene() {
   );
   await until(() => windowOf("t9"), "the started shell's window opens");
   check(
-    calls.filter((c) => c.method === "world.core.launch").length === 1,
-    "one click started one shell",
+    calls.filter((c) => c.method === "world.create").length === 1,
+    "one click started one shell through World's creation route",
   );
   check(
     calls.some(
@@ -265,8 +275,8 @@ async function startScene() {
   );
   await until(() => windowOf("t10"), "the started agent's window opens");
   check(
-    calls.filter((c) => c.method === "world.core.launch").length === 2,
-    "one click started one agent",
+    calls.filter((c) => c.method === "world.launch").length === 1,
+    "one click started one agent through World's launch route",
   );
   // Hosts now shows only beta; the launcher still offers the hidden host's room,
   // and a start there opens its window from the unfiltered World.
@@ -286,10 +296,10 @@ async function startScene() {
     () => windowOf("t11"),
     "the shell started on a hidden host opens its window",
   );
-  const launches = calls.filter((c) => c.method === "world.core.launch");
+  const launches = calls.filter((c) => c.method === "world.create");
   check(
-    launches.length === 3 &&
-      launches[2]!.params.connection_id === "core-fixture",
+    launches.length === 2 &&
+      launches[1]!.params.connection_id === "core-fixture",
     `one click started the hidden host's shell: ${JSON.stringify(launches[launches.length - 1]?.params)}`,
   );
 }
@@ -464,7 +474,7 @@ async function run() {
     async () => {},
   );
   await withTestClock(fixtureTime, store.refresh());
-  const world = buildWorldObject(store.get().connections);
+  const world = readWorldObject(store.get().connections);
   const root = document.createElement("div");
   document.body.append(root);
   const scene = new URLSearchParams(location.search).get("scene");
@@ -514,7 +524,9 @@ async function run() {
     );
     // Nothing starts until the person chooses; captures show this state.
     check(
-      !calls.some((c) => c.method === "world.core.launch"),
+      !calls.some(
+        (c) => c.method === "world.create" || c.method === "world.launch",
+      ),
       "nothing starts on open",
     );
     void closed;
@@ -527,7 +539,7 @@ async function run() {
     ) as WorldLeafObject;
     check(builder?.coreControl === true, "the builder is under core control");
     // Confirmed once: the bin gets exactly the confirmed set.
-    const held = putInBin(builder, "town", false);
+    const held = putInBin(builder, "town");
     await advance();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     check(
@@ -552,7 +564,7 @@ async function run() {
       `the bin carries the confirmation: ${JSON.stringify(add?.params)}`,
     );
     // Open again for the captures.
-    void putInBin(builder, "town", false);
+    void putInBin(builder, "town");
     await advance();
     return;
   }

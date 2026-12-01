@@ -147,13 +147,16 @@ if (process.env.BOARD_FACTS_DOM !== "1") {
         resets_at: null,
       })),
     });
-    const usage = townUsageStore("7d") as unknown as {
-      set(state: unknown): void;
-    };
+    // Town's 7-day usage is a read of the shared usage store.
+    const usage = (
+      townUsageStore("7d") as unknown as {
+        read: { set(state: unknown): void };
+      }
+    ).read;
     usage.set({
       status: "ready",
       receivedAt: now,
-      snapshot: {
+      data: {
         version: 1,
         observed_at: now,
         window: { kind: "7d", from: now - 7 * 86_400_000, to: now },
@@ -199,13 +202,16 @@ if (process.env.BOARD_FACTS_DOM !== "1") {
 
   test("host and zone lines dim an aged reading and name a harness with no reading", () => {
     const now = Date.now();
-    const usage = townUsageStore("7d") as unknown as {
-      set(state: unknown): void;
-    };
+    // Town's 7-day usage is a read of the shared usage store.
+    const usage = (
+      townUsageStore("7d") as unknown as {
+        read: { set(state: unknown): void };
+      }
+    ).read;
     usage.set({
       status: "ready",
       receivedAt: now,
-      snapshot: {
+      data: {
         version: 1,
         observed_at: now,
         window: { kind: "7d", from: now - 7 * 86_400_000, to: now },

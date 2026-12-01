@@ -8,17 +8,14 @@ import {
   type TerminalAppearanceEditorProps,
 } from "./TerminalAppearanceEditor";
 import { AppearanceAvatar } from "./AppearanceAvatar";
-import { appearanceFor } from "../../../shared/appearance";
-import { useAppearanceDocument } from "./appearance";
+import { terminalAppearance, usePublishedTerminals } from "./appearance";
 import type { CSSProperties } from "react";
 export function TerminalAppearanceButton(props: TerminalAppearanceEditorProps) {
-  const document = useAppearanceDocument();
-  const avatar = appearanceFor(document?.appearance, {
-    connection_id: props.connectionId,
-    kind: "pane",
-    native_id: props.paneId,
-    witness: [props.terminalId],
-  })?.avatar;
+  const avatar = terminalAppearance(
+    usePublishedTerminals(),
+    props.connectionId,
+    props.terminalId,
+  )?.avatar;
   const hex = props.color.palette.find(
     (entry) => entry.id === props.color.current.id,
   )?.hex;

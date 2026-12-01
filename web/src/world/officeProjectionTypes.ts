@@ -16,6 +16,11 @@ export type OfficeAgent = {
   appearance?: { status?: string; avatar?: string };
   key: string;
   nodeId: string;
+  /**
+   * World's agent seated here (world-agent-identity task 8.3), as World
+   * publishes it on the terminal row; absent before World admits it.
+   */
+  agentId?: string;
   currentPaneRef: OfficeQualifiedTarget;
   currentTerminalRef: OfficeQualifiedTarget;
   currentTabRef: OfficeQualifiedTarget;

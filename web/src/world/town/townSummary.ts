@@ -4,8 +4,12 @@ import type {
   OfficeRosterEntry,
 } from "../herdrOfficeProjection";
 import type { OfficeObservability } from "../officeObservability";
-import type { TownCall } from "./TownRail";
 import type { WorldAsk } from "../worldAsks";
+import {
+  needsYouPaneKey,
+  NO_NEEDS_YOU,
+  type WorldNeedsYou,
+} from "../worldNeedsYou";
 import { officeReadModel, type OfficeStatusCounts } from "../officeReadModel";
 import type { WorldAgentStatus } from "../worldObject";
 import { townOutOfFuelRooms } from "./townOutOfFuel";
@@ -187,6 +191,46 @@ function summaryTopology(office: HerdrOfficeProjection) {
   return result;
 }
 
+/** An agent on Town's call rail: waiting on you, or finished and unseen. */
+export type TownCall = {
+  agent: OfficeAgent;
+  kind: "blocked" | "done";
+  since: number;
+  hostKey: string;
+  hostLabel: string;
+  roomKey: string;
+  roomLabel: string;
+};
+
+/**
+ * World's needs-you count as Town shows it (shared/needsYou.ts): every open
+ * question World published, and its blocked agents that stand on Town's
+ * roster, so the count never names an agent the call rail leaves out.
+ */
+const rosterPanes = new WeakMap<readonly OfficeRosterEntry[], Set<string>>();
+function worldNeedsYouCount(
+  published: WorldNeedsYou,
+  office: HerdrOfficeProjection,
+) {
+  if (!published.entries.some((entry) => entry.kind === "blocked"))
+    return published.entries.length;
+  let shown = rosterPanes.get(office.roster);
+  if (!shown) {
+    shown = new Set(
+      office.roster.map(({ agent: { currentPaneRef: pane } }) =>
+        needsYouPaneKey(pane.connectionId, pane.nativeId),
+      ),
+    );
+    rosterPanes.set(office.roster, shown);
+  }
+  const seen = shown;
+  return published.entries.filter(
+    (entry) =>
+      entry.kind === "ask" ||
+      seen.has(needsYouPaneKey(entry.pane.connectionId, entry.pane.paneId)),
+  ).length;
+}
+
 export function townSummary(
   office: HerdrOfficeProjection,
   calls: readonly TownCall[],
@@ -194,6 +238,8 @@ export function townSummary(
   /** Herdr's last session activity of an agent (epoch ms), when known. */
   activityOf: (agent: OfficeAgent) => number | undefined = () => undefined,
   asks: readonly WorldAsk[] = [],
+  /** Who needs you, as World published it; the count is World's. */
+  published: WorldNeedsYou = NO_NEEDS_YOU,
 ): TownSummary {
   const item = (call: TownCall, since: number | null): TownSummaryItem => ({
     agent: call.agent,
@@ -216,7 +262,7 @@ export function townSummary(
     observability.health !== "unavailable" && observability.sourceCount > 0;
   return {
     counts: {
-      needsYou: needsYou.length + asks.length,
+      needsYou: worldNeedsYouCount(published, office),
       working: totals.working,
       finished: finished.length,
       quiet: totals.quiet,

@@ -264,5 +264,5 @@ export function buildWorktreeLifecycleRows(
 
 export function lifecycleGitChangeCount(status?: GitStatusSummary): number {
   if (!status) return 0;
-  return status.staged + status.unstaged + status.untracked + status.conflicted;
+  return status.changed;
 }

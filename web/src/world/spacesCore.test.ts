@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { parseWorldSnapshotResult } from "./runtimeStore";
+import { parseWorldSnapshotResult } from "./runtimeDecode";
 import {
   spacesCoreChoice,
   spacesCoreStrip,
   spacesCoreStripStep,
 } from "./spacesCore";
-import { buildWorldObject } from "./worldObject";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 
 const zero = { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 const pane = (
@@ -83,7 +83,7 @@ function coreWorld(
     ],
   });
   expect(observation?.connections).toHaveLength(1);
-  return buildWorldObject(observation!.connections, null);
+  return readWorldObject(observation!.connections, null);
 }
 
 const panes = [

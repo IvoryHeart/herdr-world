@@ -1,4 +1,4 @@
-import { useAppearanceDocument, leafAppearance } from "../world/appearance";
+import { terminalAppearance, usePublishedTerminals } from "../world/appearance";
 import { SpacesTerminalAppearance } from "../world/SpacesTerminalAppearance";
 import { shortcutTitle, useShortcutPreferences } from "../shortcutPreferences";
 import {
@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bot, MessageSquareText, PanelRight, Pin } from "lucide-react";
 import { requestAgentLaunch } from "../world/agentProfiles";
+import { renameTabThroughWorld } from "../world/worldCommands";
+import { reorderSpacesTab } from "../world/herdrOrder";
 import type { Tab } from "../types";
 import {
   orderTabsForDisplay,
@@ -153,7 +155,7 @@ export function TabBar({
   );
   const [pendingRenameTab, setPendingRenameTab] = useState<Tab | null>(null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
-  const appearance = useAppearanceDocument();
+  const appearance = usePublishedTerminals();
   const pinnedTabIds = useTabPins(s.activeConnectionId);
   const focusedWs = s.workspaces.find((w) => w.focused);
   const createReason = useEndpointCreationReason(
@@ -178,7 +180,9 @@ export function TabBar({
         .filter((tab) => tab.workspace_id === focusedWs?.workspace_id)
         .map((tab) => tab.tab_id);
       const insertIndex = tabMoveInsertIndex(herdrOrder, tabId, groupOrder);
-      if (insertIndex !== null) void store.moveTab(tabId, insertIndex);
+      // World moves it (an order World command); the strip follows World.
+      if (insertIndex !== null)
+        void reorderSpacesTab(s.activeConnectionId, tabId, insertIndex);
     },
   });
   const stripScroll = useTabStripScroll({
@@ -209,12 +213,8 @@ export function TabBar({
   );
   const showTabStrip = !!focusedWs && (!mobile || tabs.length > 1);
   const gitStatus = focusedWs?.worktree?.git_status;
-  const changedCount = gitStatus
-    ? gitStatus.staged +
-      gitStatus.unstaged +
-      gitStatus.untracked +
-      gitStatus.conflicted
-    : 0;
+  // World counts the changed files (server/src/workspace/status.ts).
+  const changedCount = gitStatus?.changed ?? 0;
 
   const focusTab = async (tab: Tab) => {
     onSelectTab?.(tab.tab_id);
@@ -364,7 +364,11 @@ export function TabBar({
         onSubmit={(label) => {
           const value = label.trim();
           if (pendingRenameTab && value) {
-            store.renameTab(pendingRenameTab.tab_id, value);
+            void renameTabThroughWorld(
+              store.get().activeConnectionId,
+              pendingRenameTab.tab_id,
+              value,
+            );
           }
           setPendingRenameTab(null);
         }}
@@ -399,22 +403,14 @@ export function TabBar({
                 s.panes.find(
                   (pane) => pane.tab_id === t.tab_id && pane.focused,
                 ) ?? s.panes.find((pane) => pane.tab_id === t.tab_id);
-              const custom = selectedPane
-                ? leafAppearance(
-                    appearance,
-                    {
-                      connectionId: s.activeConnectionId,
-                      tabId: t.tab_id,
-                      nativeId: selectedPane.pane_id,
-                      terminalId: selectedPane.terminal_id,
-                      stale: s.status !== "connected" || !s.catalogueReady,
-                      actionable: s.status === "connected" && s.catalogueReady,
-                    },
-                    s.panes
-                      .filter((pane) => pane.tab_id === t.tab_id)
-                      .map((pane) => pane.terminal_id),
-                  )
-                : undefined;
+              const custom =
+                selectedPane && s.status === "connected" && s.catalogueReady
+                  ? terminalAppearance(
+                      appearance,
+                      s.activeConnectionId,
+                      selectedPane.terminal_id,
+                    )
+                  : undefined;
               const pinned = pinnedTabIds.has(t.tab_id);
               const reorderHandlers = reorder.handlers(t.tab_id);
               const color = colorOf(t);

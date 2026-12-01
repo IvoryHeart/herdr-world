@@ -1,3 +1,4 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import { afterEach, expect, test } from "bun:test";
 import type { Pane, Tab, Workspace } from "../types";
 import {
@@ -8,7 +9,7 @@ import {
 import type { OfficeAgent } from "./officeProjectionTypes";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import {
-  buildWorldObject,
+  readWorldObject,
   type WorldLeafObject,
   type WorldObject,
   type WorldObjectNode,
@@ -101,7 +102,7 @@ function randomWorld(seed: number): WorldObject {
         revision: 1,
       })),
   );
-  return withAppearance(buildWorldObject([connection]), next);
+  return withAppearance(readWorldObject([connection]), next);
 }
 
 /** Some leaves carry a saved appearance status, as worldWithAppearance adds. */
@@ -134,10 +135,8 @@ function withAppearance(world: WorldObject, next: () => number): WorldObject {
 // The desk fields room indexing derives, defined as before indexing: a scan
 // of the room's panes and agents per desk.
 function compareDeskCandidates(left: OfficeAgent, right: OfficeAgent) {
-  const order = (status: string) =>
-    status === "working" ? 0 : status === "unknown" ? 1 : 2;
   return (
-    order(left.semanticStatus) - order(right.semanticStatus) ||
+    compareStatus(left.semanticStatus, right.semanticStatus) ||
     Number(right.focused) - Number(left.focused) ||
     left.key.localeCompare(right.key)
   );
@@ -210,7 +209,7 @@ test("indexed rooms derive every desk as a per-desk scan does", async () => {
 });
 
 function oneRoom(desks: number, panesPerDesk: number) {
-  return buildWorldObject([
+  return readWorldObject([
     host(
       "large",
       1,

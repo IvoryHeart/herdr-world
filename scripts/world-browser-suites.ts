@@ -73,7 +73,6 @@ export const worldBrowserShards = worldBrowserCasePlan.map((workers) => [
 export const worldBrowserParallelSuites = [
   "AnswerDeliveries.browser",
   "CoreControl.browser",
-  "CoreSharedState.browser",
   "CoreTerminalWatch.browser",
   "CoreViewOnly.browser",
   "NeedsYouCard.browser",
@@ -100,6 +99,7 @@ export const webBrowserSuites = [
   "web/src/appStartup.browser.test.ts",
   "web/src/productionBoot.browser.test.ts",
   "server/src/world/appearance.browser.test.ts",
+  "server/src/world/core-shared-state.browser.test.ts",
   "web/src/uiScale.test.ts",
   "web/src/filePreviewNavigation.test.ts",
   "server/src/herdr-core/source-links.browser.test.ts",
@@ -238,10 +238,10 @@ function includesSuites(
     "--rerun-each",
     "--retry",
   ]);
-  // Switches that take no value and never add files to the selection. World
-  // case tasks pass --pass-with-no-tests; treating it as unknown made every
-  // nested CI runner for a plain file launch a Chrome warm-up (#1578).
-  const selectionNeutralSwitches = new Set(["--pass-with-no-tests"]);
+  // Boolean options that never widen file selection. World case tasks pass
+  // --pass-with-no-tests; counting it as unknown made every nested unit
+  // runner warm Chrome on CI before a one-file run.
+  const booleanFlags = new Set(["--pass-with-no-tests"]);
   const paths: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -249,7 +249,7 @@ function includesSuites(
       paths.push(arg);
       continue;
     }
-    if (selectionNeutralSwitches.has(arg)) continue;
+    if (booleanFlags.has(arg)) continue;
     if (!valueFlags.has(arg.split("=", 1)[0]!)) return true;
     if (!arg.includes("=") && ++i >= args.length) return true;
   }

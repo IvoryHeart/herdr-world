@@ -16,6 +16,7 @@
 - `web/src/world/useReviewedWork.test.ts`
 - `web/src/world/DeskView.tsx`
 - `web/src/world/DeskOtherHosts.tsx`
+- `web/src/world/deskAgentLabels.ts` (an agent's place and runtime line; its name is World's published `name`, `shared/worldNames.ts`)
 - `web/src/world/MadeSummary.tsx` (what the agent made, on its card; opens the Library)
 - `web/src/world/handoffs.ts`
 - `server/src/world/desk-watches.ts`
@@ -77,8 +78,9 @@
   - **Filter** (the toolbar's filter button, "Filter Desk") filters every mode by agent name,
     thread title, harness, workspace, tab, folder, request and report. `/`, `Ctrl+F` and
     `Cmd+F` open World's one search instead (Find or act, shell-navigation notes);
-    choosing an agent there selects it on the Desk. Agents are named by the thread
-    title their harness writes to the terminal when they have no Herdr name.
+    choosing an agent there selects it on the Desk. Agents go by World's one name
+    (their given name, else their harness); the thread title their harness writes to
+    the terminal shows beside it.
   - `J`/`K` move between cards; `Enter` opens the agent's Inspector using **Agents open** to
     answer, review, or watch. Expand an outside-filter host's summary chip to see
     its agents. **Reveal & open [agent] on [host]** explicitly adds that host to

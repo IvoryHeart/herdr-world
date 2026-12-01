@@ -19,6 +19,8 @@ import type { BridgeControlMsg } from "../api";
 import { InspectorChat } from "../components/InspectorChat";
 import { ResourceConnectionClientContext } from "../useConnectionClient";
 import type { WorldLeafObject, WorldObject } from "./worldObject";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
+import { publishNeedsYouForFixture } from "./useWorldNeedsYou";
 
 const failures: string[] = [];
 const check = (condition: boolean, message: string) => {
@@ -888,6 +890,11 @@ async function run() {
     },
   ];
   askLedger.revision++;
+  // World places it on the asking shell (shared/needsYou.ts); this fixture
+  // has no service, so it states that publication.
+  publishNeedsYouForFixture(
+    publishedNeedsYou({ asks: [["q-desk", askLedger.asks[0]!.at, asker]] }),
+  );
   await sharedAsksStore().refresh();
   flushSync(() =>
     root.render(
@@ -935,6 +942,7 @@ async function run() {
   );
   askLedger.asks[0]!.withdrawn = { at: Date.now() };
   askLedger.revision++;
+  publishNeedsYouForFixture(null);
   await sharedAsksStore().refresh();
   await advance(100);
   check(

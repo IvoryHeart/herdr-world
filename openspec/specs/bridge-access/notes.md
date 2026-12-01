@@ -13,7 +13,29 @@
 - `server/src/verbs/registry.ts`
 - `server/src/verbs/policy.test.ts` (browser RPC inventory; conservative source
   prefilter retains Unicode escapes and all call assertions within the existing
-  timeout when unit files run concurrently)
+  timeout when unit files run concurrently). It also closes the browser's
+  runtime tier (world-one-object 14.1): the browser sends no runtime-tier write,
+  its terminal session (input, output stream, focus) is the `terminal` tier, and
+  a production `web/src` call to a closed verb fails.
+- `server/src/verbs/rpc.ts`: `closed(...)` declares a runtime-tier write no
+  actor may send; the service still makes it on the runtime behind World's route.
+  `terminal(...)` declares the browser's terminal session verbs (capability
+  `terminal`, granted on a connection's own scope).
+- `shared/worldActions.ts` and `server/src/service/rpc-dispatch.ts`: World's
+  action route `world.act` (14.1). A view asks for a closed host action (close,
+  split, move, resize, zoom; worktrees, Git, files, host settings, forwards,
+  integrations, login, plugin actions, Board notes, session links) on the host's
+  own connection and the generation it showed; the dispatcher refuses either
+  missing, refuses an action whose parameters name no target entity
+  (`WORLD_ACTION_TARGETS`: a room, tab, pane, path or key; host settings name
+  the host), so a runtime never picks its focused one, then admits the action on the browser's behalf, records its outcome
+  (`recordRuntimeChange`, `act <verb>`) and fences the host's next read. Names,
+  order, creation and launch have their own World commands and no action form.
+  Reads stay registered reads outside the catalog (Git history's
+  `git.commit`/`git.commit_file` record no History and fence no read).
+  The browser's param adapters (`web/src/agentWorktreeClient.ts`,
+  `web/src/coreRecipient.ts`) apply to the action's own parameters; web fakes
+  run actions as the route does through `web/src/testing/actingHost.ts`.
 - `server/src/service/world-service.test.ts`
 - `server/src/bridge/`
 - `server/src/verbs/`

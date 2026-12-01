@@ -13,20 +13,32 @@
 
 - `web/src/features/appearance/mount.tsx`, `web/src/features/appearance/AppearanceHost.tsx`, `web/src/features/appearance/appearance.settings.tsx` (settings and lazy profile editor)
 - `shared/terminalColor.ts`
+- `shared/worldAppearance.ts` (the one colour and look resolver; World publishes its
+  result as `appearance` in `world.snapshot`), `server/src/service/world-appearance.ts`
+  (the saved Board rows it reads and each terminal's profile: World's assignment,
+  else the pane's World tokens)
+- `web/src/world/useTerminalColors.ts` (views read the published colours),
+  `web/src/world/town/townAppearance.ts` (Town draws and redraws the published looks)
 - `web/src/world/TerminalAppearanceEditor.tsx`
 - `web/src/world/terminalColor.ts`
-- `server/src/features/appearance/register.ts` (construction, direct feature request routing and lifecycle)
-- `server/src/features/appearance/verbs.ts`
-- `server/src/features/appearance/rpc.ts` (feature requests and service ports are separate inputs, without a central RPC-context adapter)
+- `server/src/features/appearance/register.ts` (construction and lifecycle; no verbs)
+- `server/src/service/world-colours.ts` (`colour`, `status_text`, `look` World commands;
+  a tab's or agent's bound to its terminals), `web/src/world/worldCommands.ts` (pickers)
+- `server/src/world/world-cli-appearance.ts` (`herdr-world colour` and undo as World
+  commands, recorded under the caller: `server/src/service/world-command-history.ts`)
 - `server/src/agent/terminal-settings.ts`
 - `server/src/features/appearance/service.ts`
 
 **Tests:**
 
 - `web/src/features/FeatureHosts.test.ts`, `web/src/world/FeatureHosts.browser.test.ts` (discovery, settings and profile editor handoff)
-- `server/src/rpc/appearance.test.ts` (direct feature admission with separate ports)
+- `server/src/service/world-colours.test.ts` (each command's compare, commit and binding)
 - `server/src/world/appearance.browser.test.ts`, `server/src/world/town-move.test.ts` (cross-browser appearance and edits during moves)
 - `web/src/world/terminalColor.test.ts`
+- `shared/worldAppearance.test.ts`, `server/src/service/world-appearance.test.ts`,
+  `web/src/world/useTerminalColors.test.ts`, `web/src/world/town/townAppearance.test.ts`;
+  `server/src/world/world-cross-view.test.ts` fact 8 (one published appearance in Town,
+  Board and Spaces; pickers and the CLI write and undo through one World command)
 - `web/src/world/appearance.test.ts` (page convergence and Town/Board colour projections)
 - `server/src/agent/terminal-settings.test.ts`
 - `web/src/world/TerminalAppearanceEditor.test.tsx`
@@ -35,6 +47,9 @@
 
 - Native tab names are not World shadow names; split avatars are per pane.
 - Tab colour inherits spawn/workspace defaults, never host colour or runtime status.
+- Views never resolve a colour or look: a change shows once World republishes (a
+  colour command, a Board save or a profile change republishes).
+- The CLI's `colour` targets a room or tab; a host's colour changes from a view.
 - Saved terminal choices require continuity evidence; reused IDs cannot inherit them.
 - Appearance remains connection-scoped: duplicate connections to one TUI endpoint can
   hold different choices. Town shows its endpoint anchor (or a live stand-in), while Board shows each

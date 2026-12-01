@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { WorldRuntimeStore, type WorldRuntimeConnection } from "./runtimeStore";
 import {
+  parseWorldCommands,
   pendingNames,
+  pendingPins,
   presentPending,
+  presentPins,
   type WorldCommand,
 } from "./worldReplica";
 
@@ -103,7 +106,10 @@ describe("World replica", () => {
       command({ id: "a", value: "From another browser", state: "sent" }),
       command({
         id: "b",
-        entity: { ...command().entity, room_id: "other" },
+        entity: {
+          ...command().entity,
+          room_id: "other",
+        } as WorldCommand["entity"],
         state: "observed",
       }),
     ];
@@ -119,7 +125,11 @@ describe("World replica", () => {
     const connection = {
       connectionId: "host-a",
       generation: 1,
-      snapshot: { workspaces: [{ workspace_id: "shared", label: "Old" }] },
+      snapshot: {
+        workspaces: [{ workspace_id: "shared", label: "Old" }],
+        tabs: [],
+        panes: [],
+      },
     } as unknown as WorldRuntimeConnection;
     const none = [connection];
     expect(presentPending(none, new Map())).toBe(none);
@@ -130,6 +140,92 @@ describe("World replica", () => {
     // A stale generation's pending name never lands on the new host.
     const later = { ...connection, generation: 2 } as WorldRuntimeConnection;
     expect(presentPending([later], names)[0]).toBe(later);
+  });
+
+  test("pending tab and agent names land on that tab and the agent's own row only", () => {
+    const connection = {
+      connectionId: "host-a",
+      generation: 1,
+      snapshot: {
+        workspaces: [{ workspace_id: "shared", label: "Room" }],
+        tabs: [
+          { tab_id: "t1", label: "main", name: "main" },
+          { tab_id: "t2", label: "other", name: "other" },
+        ],
+        panes: [
+          { pane_id: "p1", tab_id: "t1", agent_id: "a1", name: "claude" },
+          { pane_id: "p2", tab_id: "t2", name: "shell" },
+        ],
+      },
+    } as unknown as WorldRuntimeConnection;
+    const names = pendingNames(
+      [
+        command({
+          id: "tab",
+          entity: {
+            kind: "tab",
+            connection_id: "host-a",
+            generation: 1,
+            tab_id: "t1",
+          },
+          value: "Reviews",
+        }),
+        command({
+          id: "agent",
+          entity: {
+            kind: "agent",
+            connection_id: "host-a",
+            generation: 1,
+            agent_id: "a1",
+          },
+          value: "Reviewer",
+        }),
+      ],
+      // A room command for the same ID string is another entity.
+      [
+        command({
+          entity: {
+            ...command().entity,
+            room_id: "t1",
+          } as WorldCommand["entity"],
+          state: "sent",
+        }),
+      ],
+    );
+    const [shown] = presentPending([connection], names);
+    expect(shown!.snapshot!.tabs.map((tab) => tab.name)).toEqual([
+      "Reviews",
+      "other",
+    ]);
+    expect(shown!.snapshot!.panes.map((pane) => pane.name)).toEqual([
+      "Reviewer",
+      "shell",
+    ]);
+    expect(shown!.snapshot!.workspaces[0]!.label).toBe("Room");
+    expect(
+      parseWorldCommands([
+        {
+          ...command(),
+          entity: {
+            kind: "agent",
+            connection_id: "h",
+            generation: 1,
+            agent_id: "a1",
+          },
+        },
+        {
+          ...command(),
+          entity: {
+            kind: "pane",
+            connection_id: "h",
+            generation: 1,
+            pane_id: "p",
+          },
+        },
+      ]).map((each) => each.entity),
+    ).toEqual([
+      { kind: "agent", connection_id: "h", generation: 1, agent_id: "a1" },
+    ]);
   });
 
   test("a pending name never flashes back, and settles to the confirmed one", async () => {
@@ -216,5 +312,66 @@ describe("World replica", () => {
       ]),
     );
     expect(name()).toBe("Theirs");
+  });
+});
+
+describe("pins in the replica", () => {
+  const connection = {
+    connectionId: "host-a",
+    generation: 1,
+    snapshot: {
+      workspaces: [{ workspace_id: "shared" }],
+      tabs: [{ workspace_id: "shared", tab_id: "t1" }],
+      panes: [],
+    },
+  } as unknown as WorldRuntimeConnection;
+  const pin = (over: Partial<WorldCommand> = {}) =>
+    command({ field: "pinned", expected: "false", value: "true", ...over });
+  const tab = {
+    kind: "tab",
+    connection_id: "host-a",
+    generation: 1,
+    tab_id: "t1",
+  } as WorldCommand["entity"];
+
+  test("a pin command is read back; an agent is never pinned", () => {
+    expect(parseWorldCommands([pin({ entity: tab })])).toHaveLength(1);
+    expect(
+      parseWorldCommands([
+        pin({
+          entity: {
+            kind: "agent",
+            connection_id: "host-a",
+            generation: 1,
+            agent_id: "a1",
+          } as WorldCommand["entity"],
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("pending pins show over World's until it settles them, and names stay apart", () => {
+    const published = { tabs: {}, rooms: [] };
+    const fromElsewhere = [pin({ id: "a", state: "sent" })];
+    const pending = pendingPins([pin({ id: "b", entity: tab })], fromElsewhere);
+    expect(pendingNames([], fromElsewhere).size).toBe(0);
+    const shown = presentPins(published, [connection], pending);
+    expect(shown).toEqual({
+      tabs: { "host-a:t1": { rank: null } },
+      rooms: ["host-a:shared"],
+    });
+    // The same pending values give the same object.
+    expect(presentPins(published, [connection], pending)).toBe(shown);
+    // Once World publishes them, the published pins show as they are.
+    const settled = {
+      tabs: { "host-a:t1": { rank: 2 } },
+      rooms: ["host-a:shared"],
+    };
+    expect(presentPins(settled, [connection], pending)).toBe(settled);
+    // An unpin in flight hides the pin; another generation's never lands.
+    const unpin = pendingPins([pin({ entity: tab, value: "false" })], []);
+    expect(presentPins(settled, [connection], unpin).tabs).toEqual({});
+    const later = { ...connection, generation: 2 } as WorldRuntimeConnection;
+    expect(presentPins(settled, [later], unpin)).toBe(settled);
   });
 });
