@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -8,7 +9,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { ISOLATION, isolatedTestEnv, liveTestArgs } from "./test-isolation";
 
 const roots: string[] = [];
@@ -331,6 +332,43 @@ test("only an explicit named live selection opts out; parent markers cannot", ()
   expect(env.XDG_RUNTIME_DIR).not.toBe("/example/host-runtime");
   expect(env[ISOLATION]).not.toBe("/example/old");
 });
+
+// #1579: nested runners build this PATH on every spawn. System directories
+// join it directly unless one holds a runtime binary that must stay hidden.
+test.skipIf(process.platform === "win32")(
+  "isolated PATH links system tools only when a runtime binary must be hidden",
+  () => {
+    const tool = (dir: string, name: string) =>
+      writeFileSync(join(dir, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const clean = join(scratch(), "system");
+    mkdirSync(clean);
+    for (const name of ["tool", "systemctl"]) tool(clean, name);
+    const direct = scratch();
+    const env = isolatedTestEnv(direct, process.env, false, [
+      clean,
+      join(clean, "absent"),
+    ]);
+    const bin = join(direct, "bin");
+    expect(env.PATH).toBe([bin, clean].join(delimiter));
+    expect(existsSync(join(bin, "tool"))).toBe(false);
+    expect(Bun.which("tool", { PATH: env.PATH })).toBe(join(clean, "tool"));
+    // The tripwire wrapper still shadows the system service manager.
+    expect(Bun.which("systemctl", { PATH: env.PATH })).toBe(
+      join(bin, "systemctl"),
+    );
+
+    const tainted = join(scratch(), "system");
+    mkdirSync(tainted);
+    for (const name of ["tool", "herdr-core"]) tool(tainted, name);
+    const linked = scratch();
+    const hidden = isolatedTestEnv(linked, process.env, false, [tainted]);
+    expect(hidden.PATH).toBe(join(linked, "bin"));
+    expect(Bun.which("tool", { PATH: hidden.PATH })).toBe(
+      join(linked, "bin", "tool"),
+    );
+    expect(Bun.which("herdr-core", { PATH: hidden.PATH })).toBeNull();
+  },
+);
 
 test("explicit live selection retains scratch HOME and its supplied binary", async () => {
   const result = await run(
