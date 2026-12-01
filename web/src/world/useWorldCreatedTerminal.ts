@@ -95,14 +95,25 @@ export function useWorldCreatedTerminal({
           (connection) => connection.id === event.connectionId,
         );
         const node = exactNode();
+        // Focus reads Spaces' projection of the owning host, so that
+        // projection listing the pane is news. This browser's navigation is
+        // not: every attempt moves it itself.
+        const shown = connectionSnapshot(
+          snapshot,
+          event.connectionId,
+        ).panes.some(
+          (pane) =>
+            pane.pane_id === paneId &&
+            pane.tab_id === identity.tabId &&
+            pane.workspace_id === identity.workspaceId,
+        );
         return {
           available: Boolean(node?.actionable && !node.stale),
-          // These are source-owned versions; two observations can share a timestamp.
+          // Source-owned versions; two observations can share a timestamp.
           observation: JSON.stringify([
             worldRuntimeStore.get().serviceIncarnation,
             worldRuntimeStore.get().revision,
-            connectionSnapshot(snapshot, event.connectionId).browserNavigation
-              .revision,
+            shown,
           ]),
           invalidReason:
             intentRequestRef.current !== expectedIntent
