@@ -13,4 +13,4 @@
 
 ## 3. Synchronize
 
-- [ ] 3.1 Synchronize these deltas into `world-surfaces/town` after merge.
+- [x] 3.1 Synchronize these deltas into `world-surfaces/town` after merge.
