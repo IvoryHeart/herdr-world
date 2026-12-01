@@ -35,7 +35,7 @@
 
 **Pitfalls:**
 
-- Disconnect/restart is not an observed ending; census is a separate admission route. An away agent's conversation moves in from its agent record (`moveInAway`) as a found resident.
+- Disconnect/restart is not an observed ending; census is a separate admission route. An away agent's conversation moves in from its agent record (`moveInAway`) as a found resident, with the room, table and folder of the tenant World last saw run it before the restart (kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room).
 - One session is one resident; a running session hides its asleep record.
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
 - Fallback looks disclose their basis instead of inventing captured appearance.
@@ -151,7 +151,9 @@ resident: an ending World sees replaces the found record of that session.
   resident as above, in its old room when it is still there, else the host's
   first room, and World binds the new terminal to the same agent: Town,
   Desk, Board and `herdr-world ls` show it with its ID and conversation. A
-  failure lists each agent and why, and that agent stays away. Only Claude
+  failure lists each agent and why, and that agent stays away: a launch
+  the runtime refused, or one whose host reconnected meanwhile, binds
+  nothing even when it names a terminal. Only Claude
   and Codex agents can be resumed; others stay listed.
 - **Evict…**, then **Evict**, forgets a resident. Its transcript stays on the
   host, and a later pass does not bring it back; it returns only if it runs

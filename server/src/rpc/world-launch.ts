@@ -76,6 +76,27 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
         }),
       );
   };
+  const generationIsCurrent = () => {
+    if (core) {
+      const lease =
+        services.coreControl?.manager.readyRuntimeLease(connectionId);
+      return (
+        !!lease &&
+        lease.generation === p.connection_generation &&
+        lease.isCurrent()
+      );
+    }
+    try {
+      resolveReadyConnection(
+        services.connectionManager,
+        connectionId,
+        p.connection_generation,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const record = (result: unknown, failure?: unknown) =>
     services.worldCli
       .recordRuntimeChange({
@@ -100,7 +121,11 @@ export async function handleWorldLaunch(rpc: BridgeRpcContext): Promise<void> {
     void record(message.result);
     const ids = createdIds(message.result);
     if (!ids.terminal_id) return rpc.sendReply(message, context);
-    resumed(ids.terminal_id);
+    // Only a started launch on a still-current generation is World's resume
+    // result; a refusal (a missing executable) or a stale reply that still
+    // names a terminal leaves the away agent away and resumable.
+    if (STARTED.has((message.result as Outcome | undefined)?.status as string))
+      if (generationIsCurrent()) resumed(ids.terminal_id);
     const created: WorldCreated = {
       connection_id: connectionId,
       connection_generation: Number(p.connection_generation),

@@ -242,8 +242,11 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   Delivered: Apartments shows "N agents are away" with **Resume agents**. It
   launches each away agent's newest resident through `world.launch` with
   `resume_resident`, in its old room when that room is still there, else the
-  host's first room, on the Herdr TUI or herdr-core. When the reply names the
-  new terminal, World binds the same agent there by its own resume result
+  host's first room, on the Herdr TUI or herdr-core. The old room is the one
+  World last saw the agent's conversation run in before the restart. When
+  the reply reports the agent started and names the new terminal, on the
+  launch's still-current generation, World binds the same agent there (a
+  refused or stale launch leaves it away) by its own resume result
   (`server/src/world/agent-resume.ts`, the store's `resume` operation): it
   ends a newcomer that the launch's listing admitted first and refuses any
   other holder. The seat keeps a `resume` fact until a listing read after the

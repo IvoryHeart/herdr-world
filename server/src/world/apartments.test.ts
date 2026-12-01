@@ -644,6 +644,59 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
     expect(apartments.list().residents).toEqual([]);
   });
 
+  test("an agent a runtime restart took away moves in with the room it sat in", async () => {
+    const id = "0f0e0d0c-0000-4000-8000-000000000001";
+    let records: Record<string, unknown>[] = [];
+    const { apartments } = tracker({ agents: () => records as never });
+    // Rooms alpha and beta; the agent sat in beta.
+    apartments.fresh(
+      "local",
+      1,
+      [pane("t1", { workspace_id: "w2" })],
+      NOW - 60_000,
+      agents,
+      {
+        workspaces: [
+          { workspace_id: "w1", label: "alpha" },
+          { workspace_id: "w2", label: "beta" },
+        ],
+        tabs: topology.tabs,
+      },
+    );
+    // The runtime restarts: no ending, so nothing moves out.
+    apartments.connectionStatus({ id: "local", generation: 2, state: "ready" });
+    await apartments.settled();
+    expect(apartments.list().residents).toEqual([]);
+    records = [
+      {
+        id: "a-1",
+        ended_at: null,
+        seat: null,
+        conversation: `claude/${id}`,
+        harness: "claude",
+        folder: null,
+        name: null,
+        away_from: {
+          connection_id: "local",
+          first_seen: NOW - 60_000,
+          last_seen: NOW,
+        },
+      },
+    ];
+    apartments.agentsChanged();
+    await apartments.settled();
+    expect(apartments.list().residents).toMatchObject([
+      {
+        name: "ada",
+        room: "beta",
+        tab: "builder",
+        cwd: "/srv/example/project-alpha",
+        session_id: id,
+        away_agent_id: "a-1",
+      },
+    ]);
+  });
+
   test("a seated agent, an ended one, or one with no known host moves nothing in", async () => {
     const conversation = "claude/0f0e0d0c-0000-4000-8000-0000000000a8";
     const from = { connection_id: "local", first_seen: NOW, last_seen: null };

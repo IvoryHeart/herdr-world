@@ -171,6 +171,12 @@ export class WorldApartments {
   private away = "";
   /** Away agents' sessions moving in now (moveInAway). */
   private readonly movingIn = new Set<string>();
+  /**
+   * Tenants a runtime restart took from World's view, by session key: no
+   * ending, so no move-out, but an away agent that ran one moves in with its
+   * room, table and folder from here (moveInAway). Memory only, bounded.
+   */
+  private readonly restarted = new Map<string, ApartmentTenant>();
   private readonly hosts = new Map<
     string,
     { generation: number; tenants: Map<string, ApartmentTenant> }
@@ -481,6 +487,7 @@ export class WorldApartments {
   connectionStatus(status: { id: string; generation: number; state: string }) {
     const host = this.hosts.get(status.id);
     if (host && host.generation !== status.generation) {
+      this.keepRestarted(host.tenants);
       this.hosts.delete(status.id);
       this.liveChanged();
     }
@@ -577,9 +584,31 @@ export class WorldApartments {
     }
   }
 
+  private keepRestarted(tenants: ReadonlyMap<string, ApartmentTenant>) {
+    for (const tenant of tenants.values()) {
+      const key = apartmentSessionKey(tenant);
+      if (!key) continue;
+      this.restarted.delete(key);
+      this.restarted.set(key, tenant);
+      if (this.restarted.size > MAX_WATCHED) {
+        const oldest = this.restarted.keys().next().value;
+        if (oldest !== undefined) this.restarted.delete(oldest);
+      }
+    }
+  }
+
+  /** Where World last saw an agent run `key`: a tenant now, or before a restart. */
+  private lastTenant(key: string) {
+    for (const host of this.hosts.values())
+      for (const tenant of host.tenants.values())
+        if (apartmentSessionKey(tenant) === key) return tenant;
+    return this.restarted.get(key);
+  }
+
   private host(connectionId: string, generation: number) {
     let host = this.hosts.get(connectionId);
     if (!host || host.generation !== generation) {
+      if (host) this.keepRestarted(host.tenants);
       host = { generation, tenants: new Map() };
       this.hosts.set(connectionId, host);
     }
@@ -698,12 +727,17 @@ export class WorldApartments {
       const session = key.slice(key.indexOf("/") + 1);
       if (!agent.away_from || !agent.harness || !session) continue;
       const host = this.deps.host(agent.away_from.connection_id);
+      // The room and table it sat at, as World last saw it there: Resume
+      // agents brings it back to that room while the room is still there.
+      const seen = this.lastTenant(key);
+      const last =
+        seen?.connection_id === agent.away_from.connection_id ? seen : null;
       residents.push({
-        name: agent.name?.name ?? agent.harness,
+        name: agent.name?.name ?? last?.name ?? agent.harness,
         harness: agent.harness,
-        cwd: agent.folder ?? null,
-        room: null,
-        tab: null,
+        cwd: agent.folder ?? last?.cwd ?? null,
+        room: last?.room ?? null,
+        tab: last?.tab ?? null,
         connection_id: agent.away_from.connection_id,
         connection_label: host.label,
         runtime: host.runtime,
@@ -714,11 +748,11 @@ export class WorldApartments {
           agent.away_from.last_seen ?? this.deps.now(),
         ),
         move_out: "found",
-        summary: null,
+        summary: last?.summary ?? null,
         last_report: null,
         links: [],
         session_id: session,
-        appearance: null,
+        appearance: last?.appearance ?? null,
         usage_agent_ids: this.watched.get(key) ?? [],
       });
       this.movingIn.add(key);
