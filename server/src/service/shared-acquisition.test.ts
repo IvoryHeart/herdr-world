@@ -8,6 +8,7 @@ import {
   AcquisitionHost,
 } from "./testing/shared-acquisition-runtime";
 import {
+  guard,
   SocketBrowser,
   StoreBrowser,
 } from "./testing/composed-acquisition-clients";
@@ -61,6 +62,10 @@ test("composed World publication: real Bridge/store and second socket over two r
     { mode: 0o600 },
   );
   const clock = new AcquisitionClock();
+  // Every await on the service or its scheduler is guarded, so a stall names
+  // its step instead of reaching the test timeout.
+  const advance = (ms: number) =>
+    guard(clock.advance(ms), `scheduler advance ${ms} ms to ${clock.now} ms`);
   const started = await startTestService(
     root,
     {
@@ -95,7 +100,7 @@ test("composed World publication: real Bridge/store and second socket over two r
   const wait = (path: (string | number)[], value: unknown) =>
     browser.command("wait", { path, value });
   try {
-    await started.connected;
+    await guard(started.connected, "service connected");
     let state = await browser
       .command("boot", { base: started.base })
       .catch(async (error) => {
@@ -162,7 +167,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     const stats = [alpha.stats, beta.stats];
     const since = state.requests.length,
       frames = second.controls.length;
-    await clock.advance(5000);
+    await advance(5000);
     await second.call("world.snapshot", {});
     state = await browser.command("refresh", { id: "alpha" });
     expect([alpha.stats - stats[0]!, beta.stats - stats[1]!]).toEqual([1, 1]);
@@ -174,7 +179,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     const activity = announced();
     alpha.model.activity.set("p-alpha-a", 3500);
     const activityStats = alpha.stats;
-    await clock.advance(5000);
+    await advance(5000);
     await activity;
     state = await browser.command("refresh", { id: "alpha" });
     expect(state.alpha.panes[1].last_activity_at).toBe(3500);
@@ -189,7 +194,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     // Terminal output alone changes no published fact.
     Object.assign(alpha.pane("shell"), { scroll: { offset: 12 } });
     const outputFrames = second.controls.length;
-    await clock.advance(5000);
+    await advance(5000);
     expect(announcements(outputFrames)).toEqual([]);
 
     // Git status and endpoint availability change without an event; World's
@@ -203,7 +208,7 @@ test("composed World publication: real Bridge/store and second socket over two r
       capabilities: [],
     };
     const quiet = announced();
-    await clock.advance(5000);
+    await advance(5000);
     await quiet;
     state = await browser.command("refresh", { id: "alpha" });
     expect(state.alpha.workspaces[0].worktree.git_status.branch).toBe(
@@ -306,7 +311,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     beta.model.activity.set("p-beta-a", 6000);
     beta.model.workspaces[0]!.worktree!.git_status = gitStatus("shown", true);
     const changed = announced();
-    await clock.advance(5000);
+    await advance(5000);
     await changed;
     state = await browser.command("fence");
     expect(state.beta.panes[1].last_activity_at).not.toBe(6000);
@@ -360,7 +365,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     });
     // Register the worker's waiter before the service can publish the reading.
     await browser.command("fence");
-    await clock.advance(0);
+    await advance(0);
     const [screenFrame, turnFrame, storeFrame] = await Promise.all([
       screen,
       turn,
@@ -379,12 +384,12 @@ test("composed World publication: real Bridge/store and second socket over two r
     );
     // Unchanged results are suppressed, so change the source for this read.
     alpha.screenText = "changed shared screen";
-    await clock.advance(4000);
+    await advance(4000);
     await nextScreen;
     expect(alpha.screens).toBe(2);
     await second.call("world.desk.observe", { screens: [], receipts: [] });
     const deskReads = [alpha.screens, alpha.turns];
-    await clock.advance(4000);
+    await advance(4000);
     expect([alpha.screens, alpha.turns]).toEqual(deskReads);
 
     // Retire a generation while World's read of it is in flight, then admit
@@ -399,7 +404,7 @@ test("composed World publication: real Bridge/store and second socket over two r
       promise: gate.promise,
     };
     observing = clock.advance(5000);
-    await arrived.promise;
+    await guard(arrived.promise, "retired generation read started");
     await second.call("connections.disconnect", { id: "alpha" });
     const added = agentPane("alpha", "new", "codex", "idle");
     alpha.model.panes.push(added);
@@ -413,7 +418,7 @@ test("composed World publication: real Bridge/store and second socket over two r
     state = await wait(["alpha", "panes", 5, "pane_id"], added.pane_id);
     expect(state.completions.alpha).toBe(0);
     gate.resolve();
-    await observing;
+    await guard(observing, "retired generation read");
     observing = undefined;
     state = await browser.command("refresh", { id: "alpha" });
     expect(state.alpha.panes[5].pane_id).toBe(added.pane_id);
@@ -457,24 +462,28 @@ test("composed World publication: real Bridge/store and second socket over two r
       alpha.stats,
       beta.stats,
     ];
-    await clock.advance(20000);
+    await advance(20000);
     expect([
       alpha.calls.length,
       beta.calls.length,
       alpha.stats,
       beta.stats,
     ]).toEqual(released);
+  } catch (error) {
+    // A cleanup stall below would replace this failure; name it first.
+    console.error("Composed World publication failed before cleanup:", error);
+    throw error;
   } finally {
     unblock?.();
     try {
       await Promise.all([
-        observing,
+        observing && guard(observing, "retired generation read"),
         browserClosed ? undefined : browser.close(),
         second?.close(),
       ]);
     } finally {
       try {
-        await started.service.stop();
+        await guard(started.service.stop(), "service stop");
       } finally {
         rmSync(top, { recursive: true, force: true });
         configureServerLogger("info");
