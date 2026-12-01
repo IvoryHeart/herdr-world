@@ -5,18 +5,18 @@
 
 ## 2. World facts
 
-- [ ] 2.1 Compute the bay and its reason beside the lane in `shared/worldSources.ts` (D2), publish them on the work item, and cover each rule and the stale-detail case in unit tests.
-- [ ] 2.2 Read the author login in `server/src/sources/github.ts` within today's calls and bounds (D7); name it in the catalog entry if the source cache is persisted.
-- [ ] 2.3 Add the bay and author to the cross-view test so Town, Board and the CLI agree.
+- [ ] 2.1 Compute the bay, its reason and the unknown mark beside the lane in `shared/worldSources.ts` (D2), moving today's `townWarehouseState` rule there; publish them on the work item; recompute when a detail's freshness expires through the service scheduler; cover each rule, the expiry and the failed-refresh case in unit tests.
+- [ ] 2.2 Read the author login in `server/src/sources/github.ts` within today's calls and bounds (D7).
+- [ ] 2.3 Add the bay and author to the cross-view test so the warehouse's yard, sign and loading floor read the same published bay.
 
 ## 3. The warehouse inside
 
-- [ ] 3.1 Open the warehouse in place from the building, sign, yard crates and "+N"; keep today's outside, closed state and Integrations entry (D1).
-- [ ] 3.2 The loading floor: bays, crates, readable lists, no agents (D3); keep the filter fields shareable with a later Board filter.
-- [ ] 3.3 The filter board with in-memory state and a repository passed by navigation (D4).
+- [ ] 3.1 Open the warehouse in place, as *Places that open in place* requires, from the building, sign, yard crates and "+N"; keep today's outside art, closed state and Integrations entry; the crates and sign read World's bay (D1).
+- [ ] 3.2 The loading floor: bays, crates, readable lists, no agents (D3).
+- [ ] 3.3 The filter board with in-memory state (D4).
 - [ ] 3.4 The docked `PullRequestCard` with the top pull request on arrival and swap in place; phone bottom sheet (D5).
 - [ ] 3.5 Up to the aisles: an aisle per repository and Merged this week with today's merged-history bounds (D6).
-- [ ] 3.6 Close-up art per the style guide; phone, reduced motion, keyboard and accessible names (D8).
+- [ ] 3.6 Close-up art per the style guide; phone, keyboard order and accessible names (D8).
 
 ## 4. Docs
 

@@ -7,12 +7,17 @@ waiting on your review and those assigned to you. They appear as crates in a
 card in a popover. The sign and the building open Board's Work lens in the
 place window, where pull requests sit in fixed lanes (In review, Fixing,
 Green, Ready to merge, Merged), sorted by last update. There is no filter,
-search, sort control or repository grouping in either place. The work item
-model has no author login, label or assignee names.
+search, sort control or repository grouping in either place. The crate states
+(ready, failing, waiting, unknown, draft) and their reasons are computed in the
+browser by `townWarehouseState`, not by World. The work item model has no
+author login, label or assignee names.
 
-This change keeps the outside and redesigns the inside. It follows the style
-guide section "Town art at every zoom" (close-up art, buildings open upward,
-everyday action first).
+This change keeps the outside's art and redesigns the inside. It follows the
+style guide section "Town art at every zoom" (close-up art, everyday action
+first) and opens in place as the Town requirement *Places that open in place*
+(change `agent-university`) requires: that requirement owns the levels,
+dimming, way out, keyboard controls and reduced motion, and this design says
+only what the warehouse's levels hold.
 
 | Screen | What it shows |
 | --- | --- |
@@ -28,7 +33,7 @@ the real warehouse keeps today's outside art.
 ## Goals / Non-Goals
 
 **Goals**
-- One place in Town to read, narrow and act on your pull requests.
+- Read, narrow and act on your pull requests inside the warehouse.
 - The detail of the most urgent pull request with no extra press, and any
   other with one press.
 - A floor readable without opening anything.
@@ -41,46 +46,64 @@ the real warehouse keeps today's outside art.
 
 ## Decisions
 
-### D1. The outside stays; the inside opens in place
+### D1. The outside's art stays; the inside opens in place
 
-The lot, building art, sign and its counts, yard crates, the "+N" pile, the
-closed state and every entry point stay as today. What changes is where they
-lead: the building, its sign, a yard crate and "+N" open the warehouse in
-place instead of the place window. A yard crate opens it with that pull
-request in the panel. With GitHub off, signed out or not yet answered, the
-warehouse stays closed and its sign and building still open Integrations, as
-today. Back, Escape and the location path step out one level at a time.
+The lot, building art, sign, yard crates, the "+N" pile, the closed state and
+every entry point stay as today. What changes is where they lead: the
+building, its sign, a yard crate and "+N" open the warehouse in place instead
+of the place window, with the loading floor as the first level and the aisles
+as the second. A yard crate opens it with that pull request in the panel.
+With GitHub off, signed out or not yet answered, the warehouse stays closed
+and its sign and building still open Integrations, as today.
+
+The crates and the sign read World's bay (D2) instead of the browser's own
+crate state, so the yard and the floor never disagree. A crate keeps today's
+look for its bay: green Ready, red Failing, amber Your review, Changes and
+Waiting, loose planks Draft, and grey whenever World's unknown mark is set.
+The sign counts ready, failing and waiting always (Your review and Changes
+count as waiting, as they do today), adding unknown (the unknown mark) and
+draft when there are some, in today's form.
 
 ### D2. Bays by what to do, computed by World
 
-Each open pull request sits in exactly one bay. World computes the bay and its
-reason next to the existing lane (`shared/worldSources.ts`) and publishes them
-on the work item, so Town, Board and the CLI use one answer. The first rule
-that matches wins:
+Each open pull request sits in exactly one bay. World computes the bay, its
+reason in words and an unknown mark next to the existing lane
+(`shared/worldSources.ts`) and publishes them on the work item. Today's
+browser rule (`townWarehouseState` in `townWarehouseModel.ts`) moves there, so
+every view that shows the bay reads one answer. The first rule that matches
+wins:
 
 | Bay | When |
 | --- | --- |
 | Draft | the pull request is a draft |
-| Ready | readiness is met on its current head (your own pull requests) |
-| Your review | your review is requested and you have not reviewed its head |
-| Failing | a check failed on its head |
+| Ready | every merge rule the card applies holds on fresh detail (`readyToMerge`; your own pull requests only) |
+| Your review | GitHub lists your review as requested (the `review-requested:@me` search) |
+| Failing | GitHub reports a failed check on its head |
 | Changes | changes were requested, or it conflicts with its base |
-| Waiting | everything else: checks running, waiting for review, GitHub still checking, or details stale, partial or unknown |
+| Waiting | everything else: checks running, waiting for review, GitHub still checking for conflicts, assigned to you, or details stale, partial or not read |
 
 The floor shows the bays in the order Ready, Your review, Failing, Waiting,
-Changes, Draft. Stale or partial detail is never Ready. It sits in Waiting
-with the reason "details out of date", matching today's unknown crate.
+Changes, Draft. The unknown mark is set when the bay rests on stale, partial
+or unread detail ("details out of date", "changed files not read") or on a
+failed refresh, where every pull request sits in Waiting with "GitHub out of
+date", as today.
+
+Ready depends on time: detail is fresh for ten minutes
+(`shared/pullRequestFreshness.ts`). World recomputes the bay when a detail's
+freshness expires, through the service's clock and scheduler, so a pull
+request never stays in Ready on expired detail.
 
 ### D3. Readable lists, no agents
 
 Each bay shows its crates (a short "#n" tag, the repository's colour stripe
 and a state mark) and, under the bay, a list: "#412 One search opens the
 finder", repository · author · age, up to four rows and "+N more". The list
-rows and the crates are the same buttons. Agents do not stand in the
-warehouse. An author that is a linked agent is named as text, and the card
-still offers Ask the author to fix where Chat offers it today.
+rows and the crates are the same buttons. Bay names, counts and rows are text
+over the art, not painted lettering. Agents do not stand in the warehouse;
+agents linked to a pull request are shown on its card as today, and the card
+still offers Ask the author to fix where Chat offers it.
 
-### D4. One filter board, kept as the viewer's presentation
+### D4. The filter board, kept as the viewer's presentation
 
 The filter board sits above the building:
 
@@ -89,8 +112,8 @@ The filter board sits above the building:
 | Repository | All, then each repository with open pull requests |
 | Your role | Any, author, reviewer, assignee |
 | State | Any, then each bay |
-| Checks | Any, passing, failing, running, unknown |
-| Author | Anyone, you, each linked agent, each other author |
+| Checks | Any, passing, failing, running, none |
+| Author | Anyone, you, each other author login |
 | Search | "#412", title words or repository |
 | Sort | Recently updated (default), oldest first, number |
 
@@ -101,9 +124,7 @@ The filter is per-browser presentation, like the camera, zoom or chosen lens.
 It is not a World fact. It selects among facts World already publishes (role,
 bay, checks, repository, author, update time) and derives none. It changes no
 source and is not needed by any other view, browser or the CLI. It is kept in
-memory for the open page only, so no storage key is added. Another place may
-open the warehouse with a repository already chosen (for example a Shipyard
-pier's crates); that choice travels with the navigation and is not stored.
+memory for the open page only, so no storage key is added.
 
 Rejected: a World-stored filter. Two browsers would overwrite each other's
 view, and it would need a new store for a choice that is not a fact.
@@ -121,42 +142,46 @@ checks, reviewers, readiness, head and its actions:
 - **Mark ready…**: drafts
 - **Close…**: with an optional comment
 - **Open on GitHub**
-- **Copy merge command**: replaces Merge when review is required
+- **Copy merge command**: replaces Merge while GitHub requires a review or
+  changes were requested
 - **Ask the author to fix**: where Chat offers it
+
+The write actions appear on your own pull requests, as today; a pull request
+waiting on your review shows its detail and Open on GitHub.
 
 Each confirms inside the card and follows today's rules, including "Head
 changed: review again" and "Refresh Sources before merge". On a phone the
 panel is a bottom sheet over the lower part of the screen.
 
-### D6. Upstairs grows upward
+### D6. The aisles, the second level
 
-**Up to the aisles** grows the building upward by two floors:
+**Up to the aisles** opens the second level, which holds two floors:
 
 - **Aisles:** one aisle per repository holding its open pull requests, with
   the same filters.
-- **Merged this week:** by day, newest day open, from the existing merged
-  history. It keeps the same window (seven days unless changed in Settings →
+- **Merged this week:** your pull requests merged, by day, newest day open,
+  from the existing merged history. It keeps the same window (seven days unless changed in Settings →
   Integrations) and the same bounds and "history was shortened" message.
 
 A merged crate leaves the loading floor (carried off; it just goes with calm or
-reduced motion) and appears in Merged this week. That is today's rule for the
-yard.
+reduced motion) and appears in Merged this week; a closed one fades. That is
+today's rule for the yard.
 
 ### D7. Author login joins the work item
 
-The GitHub reader adds each pull request's author login to the work item
-(bounded like the title). It is used for the Author filter and the list rows.
-It is read in the same GraphQL calls within today's limits and joins the
-existing work item. No new store is added; if the source cache is persisted,
-its catalog entry names the new field.
+The GitHub reader adds each pull request's author login (`author { login }`
+in `PR_FIELDS`) to the work item, bounded like the title. It is used for the
+Author filter and the list rows. It is read in the same GraphQL calls within
+today's limits. The service keeps the Sources observation in memory, so no
+store or catalog entry changes.
 
 ### D8. Phone, reduced motion and access
 
 - **Phone:** the inside fills the width. The filter board folds into a
   Filter button that opens a sheet. Bays stack as one list, and the card is a
   bottom sheet.
-- **Reduced motion:** the front wall and the upper floors appear without
-  fading or growing; a merged crate just goes.
+- **Reduced motion:** as *Places that open in place* requires; a merged
+  crate just goes.
 - **Keyboard and screen readers:** Tab moves through the filter board, the bay
   lists, then the card. Every crate and row is a button named, for example,
   "#412 One search opens the finder, acme/world, ready to merge".
@@ -172,8 +197,8 @@ its catalog entry names the new field.
 
 ## Storage
 
-No new table, data file or browser storage key. The bay, its reason and the
-author login join the existing work item.
+No new table, data file or browser storage key. The bay, its reason, the
+unknown mark and the author login join the existing work item.
 
 ## Security
 
@@ -187,13 +212,13 @@ to fix sends through the existing Chat path only.
   never hides why.
 - Six bays need width. On narrow screens they stack, and the filter does the
   narrowing.
-- Board's Work lens keeps its lanes for now. If Board later gains filters,
-  they use the same published bay and fields (task 3.2).
+- Board's Work lens keeps its lanes in this change.
 
 ## Sources
 
 `openspec/specs/world-surfaces/town/spec.md` (Town economy and pull-request
 projections), `openspec/specs/world-surfaces/town/notes.md` (warehouse),
 `openspec/specs/world-surfaces/work-sources/spec.md`, the style guide section
-"Town art at every zoom", and the change `town-closeup-agents` for agents seen
-up close elsewhere in Town.
+"Town art at every zoom", the requirement *Places that open in place* in the
+change `agent-university`, and the change `town-closeup-agents` for agents
+seen up close in Town.
