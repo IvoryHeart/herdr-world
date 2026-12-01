@@ -57,11 +57,15 @@ poses it uses).
 | File | Shows |
 | --- | --- |
 | [1-closeup-agent-poses.webp](screens/1-closeup-agent-poses.webp) | Left: today's character enlarged four times. Middle: the same look as a close-up. Right: standing, walking, sitting, reading, holding a letter and sleeping. |
-| [2-desk-level.webp](screens/2-desk-level.webp) | One room's desks at the desk level, today and with close-up agents. |
+| [2-desk-level.webp](screens/2-desk-level.webp) | The close-up agent art at the desk level, today and with close-up agents. It shows the agent art only: its desks and tables are arranged differently from Town, and its layout is not a requirement. |
 
 The screens come from a browser prototype with synthetic looks. The
 prototype's agents use two hair styles World does not have (curly, bob); the
 build uses only World's five.
+
+Only the agents change. Town keeps its current desk and table layout at every
+level; screen 2's desk and table arrangement is the prototype's, not a target,
+and no layout code changes for it.
 
 ## Decisions
 
