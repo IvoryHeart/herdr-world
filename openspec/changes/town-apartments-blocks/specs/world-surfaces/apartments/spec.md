@@ -72,6 +72,38 @@ come from the service.
 - **THEN** the lobby says no one lives here yet and how agents move in, and no
   block shows
 
+### Requirement: Apartments away agents in place
+
+When agents are away after a runtime restart, the lobby SHALL show "N agents
+are away" with **Resume agents** before the blocks, with the resume and
+binding rules of `world-agent-identity` unchanged. An away agent's
+conversation SHALL stay a resident of its harness's block, and its detail
+SHALL say it is away.
+
+#### Scenario: Resume agents from the lobby
+
+- **WHEN** a runtime restart leaves two Claude Code agents away and the user
+  opens Apartments in Town
+- **THEN** the lobby says "2 agents are away" with **Resume agents**, and
+  resuming brings back the same two agents, each walking out of the building.
+
+  The away line SHALL come from the service's residents that name an away
+  agent, whatever floors are shown.
+
+#### Scenario: Away line on a phone
+
+- **WHEN** agents are away and the user opens Apartments on a phone
+- **THEN** the away line and **Resume agents** show at the top of the lobby,
+  above the block chooser, without panning
+
+#### Scenario: Away conversation on an older day
+
+- **WHEN** an away agent's conversation moved in on a day older than
+  yesterday
+- **THEN** the away line still counts it, and search, the directory and that
+  day's floor reach the resident, whose detail says it is away and offers
+  Resume in room
+
 ### Requirement: Apartments older floors by day
 
 A block's older floors control SHALL open the second level: that block grows

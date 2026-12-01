@@ -27,6 +27,10 @@ that reaches everyone.
 - **Older floors grow upward.** A block's older floors control grows that
   block up by day, one directory page at a time, each floor naming its day, how many moved in and how many
   more it holds. A directory jumps to older days in pages.
+- **Away agents stay one press away.** After a runtime restart the lobby
+  shows "N agents are away" with **Resume agents**, on desktop and phone, and
+  away agents' conversations stay residents of their blocks, as
+  `world-agent-identity` delivers them (tasks 7.5 and 9.2).
 - **Resume walks out.** A resumed resident wakes and walks out toward its room
   once the start is confirmed.
 - **Close-up art.** The inside is drawn as close-up art (style guide "Town art
@@ -48,7 +52,8 @@ that reaches everyone.
 - **Browser:** a Town lot that opens in place: lobby, blocks, flats, older
   floors, directory and phone block chooser. The resident detail moves from the
   dialog into a pinned card; its content is unchanged.
-- **Unchanged:** census, admission, limits (5,000 residents, newest 200
+- **Unchanged:** census, admission (including away agents' conversations),
+  away-agent resume and binding, limits (5,000 residents, newest 200
   listed), search terms, resume rules and eviction.
 - **Other changes:** the Apartments rows of the place-window requirements
   (`town-place-windows`, and the phone sheet of `town-phone-civic-buildings`)

@@ -2,7 +2,8 @@
 
 Apartments (`world-surfaces/apartments`) keeps every agent that is not
 running: up to 5,000 residents across hosts, found in harness histories, seen
-ending, or retired by the bus. Today Town's building, the town center ring and
+ending, retired by the bus, or moved in as an away agent's conversation after
+a runtime restart (`world-agent-identity`). Today Town's building, the town center ring and
 Board's hub open one list dialog. This change keeps the building's outside as
 it is and turns its inside into a place in Town: a lobby and one block per
 harness. Residents sleep in flats sorted by the day they moved in. One search
@@ -44,15 +45,16 @@ place. The levels, dimming, way out, keyboard controls and reduced motion are
 the Town requirement *Places that open in place* (from `agent-university`);
 this design says only what the levels hold:
 
-- **First level:** the lobby and the harness blocks (D2, D3). The building
-  does not grow.
+- **First level:** the lobby, with its away line and **Resume agents** when
+  agents are away (D10), and the harness blocks (D2, D3). The building does
+  not grow.
 - **Second level:** one block's older floors (D5), which grow that block
   upward.
 
 The location path reads Town › Apartments › Claude Code older floors.
 
-Board's hub (**Past sessions**) keeps opening the residents in its window:
-Board has no building to open. A town too small for the building (the lot
+Board's hub (**Past sessions**) keeps opening the residents in its window,
+with its away line and **Resume agents**: Board has no building to open. A town too small for the building (the lot
 code returns none) has nothing to open in place, so there the ring keeps the
 window too. Elsewhere this replaces the Apartments rows of the place-window
 requirements (`town-place-windows`, and the phone sheet of
@@ -78,6 +80,14 @@ example "Claude Code 2,431". The lobby's board repeats the counts.
 | Oh My Pi | census, observed ending, bus | yes | not supported: no resume mapping |
 | Kimi, Grok, Muse, Antigravity and any other harness Herdr detects (OpenCode, Cursor, …) | observed ending, bus (no census) | yes | not supported: no resume mapping |
 
+An away agent's conversation moves in too, by the route
+`world-agent-identity` already delivers (task 7.5): after a runtime restart,
+an away agent whose current conversation no resident holds moves in from its
+agent record as a found resident naming that agent (`away_agent_id`,
+`WorldApartments.moveInAway`), for any harness whose conversation World
+knows. It lives in its harness's block like any resident (D10). This design
+adds no route and changes none.
+
 A harness without residents has no block. When no harness has any, the
 lobby says "No one lives here yet" and explains how agents move in.
 
@@ -101,7 +111,8 @@ count. An empty flat is made up and dark.
 The tag opens today's resident detail as a card pinned to the flat, with the
 same content and actions. Its portrait is the close-up character facing
 front, as `town-closeup-agents` requires for the resident card.
-- facts (harness, project, room, host, moved in and why);
+- facts (harness, project, room, host, moved in and why, including "Away"
+  for an away agent's conversation, D10);
 - the usage line (change `apartments-resident-usage`);
 - summary, last report and linked work;
 - **Resume in room**, with the room picker and the manual command;
@@ -180,11 +191,44 @@ level, the grown block and the open card are per-browser presentation.
 - **Phone:** the lobby and one block fill the width. A block chooser names
   each block and its count, so no block is reachable only by panning or
   swiping.
-- **Access:** beyond the shared rule, Tab order runs lobby, then blocks in
-  order, then flats bottom up.
+- **Phone:** the away line and **Resume agents** (D10) sit at the top of the
+  lobby, above the block chooser.
+- **Access:** beyond the shared rule, Tab order runs lobby (the away line's
+  **Resume agents** first), then blocks in order, then flats bottom up.
 - **Motion:** the walk-out becomes a still state under reduced motion (D7).
   The drifting z's are ambient animation and hold still under reduced or calm
   motion, as Town's ambient animation does.
+
+### D10. Away agents after a runtime restart
+
+`world-agent-identity` already brings agents back after a runtime restart
+(tasks 7.5 and 9.2; `ResumeAgents` in `web/src/world/apartments/` on that
+change's branch). The new inside keeps it whole and changes none of its
+identity or resume rules:
+
+- **The away line.** When any away agent can be resumed, the lobby shows
+  "N agents are away" with **Resume agents**, before the blocks, on every
+  screen size. Which resident is resumed for each away agent (its newest),
+  the room (the one it last ran in while that room is still there, else the
+  host's first), the launch through `world.launch` with `resume_resident`,
+  and World binding the same agent to the new terminal from its own resume
+  result are that change's rules, used as they are. Each confirmed agent
+  walks out as in D7; a refused one stays asleep and the line keeps that
+  change's reason per agent.
+- **Away conversations stay reachable.** An away agent's residents sleep in
+  their harness's block on their move-in day, and their name tags say
+  "away". The day list, the directory and the concierge's search reach them
+  like any resident. Their card keeps the line "Away: its terminal is gone;
+  Resume agents brings it back" and the single **Resume in room**, which
+  binds the same way.
+- **Harnesses World cannot resume.** Their away agents stay listed as
+  residents of their block and are not counted on the line; they can be
+  started by hand and confirmed with "Same agent as …?", as that change
+  says.
+- **From the service.** The lobby no longer holds every resident, so the
+  Apartments query also returns each resident that names an away agent,
+  whatever floors are shown, and the line works from those. The browser
+  does not search the floors for them.
 
 ## Storage
 
@@ -201,3 +245,6 @@ to that table's existing catalog entry.
   press from the lobby on every level.
 - **Board keeps a window:** the residents and actions are the same, so only
   the presentation differs.
+- **Away agents not on a shown floor:** the away line comes from the service's
+  away residents (D10), not from the floors, so an agent away since an older
+  day still counts and resumes.
