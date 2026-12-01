@@ -31,7 +31,7 @@
 - `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
 - `web/src/world/town/townRendererHandle.ts` defines the renderer handle shared by native and light renderers; `townRenderer.ts` re-exports the type for existing consumers.
 - `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card), `web/src/world/town/townRoomPlaque.css` (card scrollbars and overview input only when content overflows), `web/src/world/town/townCardInView.ts` (a room's, overview's or table's card moves inside the Town's visible area, clear of the navigator, top bar and Zen dock via shared `web/src/world/visibleArea.ts`; follows camera, viewport and chrome reveal events, constraining oversized cards to scroll inside the available area, #1392); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
-- `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`; places that open in place (#1589), shared once for every place: `web/src/world/town/townInPlace.ts` (the place's shape — box, optional wall, undimmed `keep` area, second-level `rise`, art-pixel size, door — `townDimRects`, `townInPlaceUpper`/`townInPlaceFrame`, `townInPlacePath`, `TownInPlaceMotion` for the wall's fade and the second level's growth, `TownInPlaceState` for the open level, target and card), `web/src/world/town/TownInPlaceLayer.tsx` (`useTownInPlace(place)` for a place component inside `TownWorldLayer.tsx`, `TownInPlaceController` made by `TownCanvas.tsx`, `TownInPlaceStage` in the overlay: dim, wall fade, cached inside layers painted at `TOWN_IN_PLACE_DENSITY` art pixels per Town pixel and sampled crisp only at rest; `TownInPlaceChrome` on screen: the location path with the place's slot, controls in the place's tab order, one card frame — beside its object on a desktop, a bottom sheet on a phone; `requestTownPlace(key, entry)` for another view that switches to Town first), `web/src/world/town/townInPlace.css`. The camera uses `TownCamera.settleOn(frame, artPixel, resolution)`/`settleBack()` (`townCrispZoom`; it may go above the town while a place is open; a place requested before the renderer starts settles on its first frame); while a place is open `TownCamera.place` makes the automatic crisp settle (`townRendererCloseup.ts`) use the place's art pixel and never zoom past its fit. Entry targets and cards work at either level; zooming out below three quarters of the open level's zoom steps out one level (`foldOnZoom`). `townPlaces.ts` `registerInPlace` makes a building, its sign and the town center ring open in place; the walk-out goes through `noteAgentStarted({ door })` and `TownArrivalLayer.tsx`. The open level, camera and cards are per-browser presentation. Testing-only switch: `?townInPlaceFixture` (`=upper` opens the second level on Room B as another view would) turns the observatory into the synthetic test place `web/src/world/town/TownInPlaceFixture.tsx`; the page removes the parameter at once.
+- `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`; places that open in place (#1589), shared once for every place: `web/src/world/town/townInPlace.ts` (the place's shape — box, optional wall, undimmed `keep` area, second-level `rise`, art-pixel size, door — `townDimRects`, `townInPlaceUpper`/`townInPlaceFrame`, `townInPlacePath`, `TownInPlaceMotion` for the wall's fade and the second level's growth, `TownInPlaceState` for the open level, target and card), `web/src/world/town/TownInPlaceLayer.tsx` (`useTownInPlace(place)` for a place component inside `TownWorldLayer.tsx`, `TownInPlaceController` made by `TownCanvas.tsx`, `TownInPlaceStage` in the overlay: dim, wall fade, cached inside layers painted at `TOWN_IN_PLACE_DENSITY` art pixels per Town pixel and sampled crisp only at rest; `TownInPlaceChrome` on screen: the location path with the place's slot, controls in the place's tab order, one card frame — beside its object on a desktop, a bottom sheet on a phone; `requestTownPlace(key, entry)` for another view that switches to Town first), `web/src/world/town/townInPlace.css`. The camera uses `TownCamera.settleOn(frame, artPixel, resolution)`/`settleBack()` (`townCrispZoom`; it may go above the town while a place is open; a place requested before the renderer starts settles on its first frame); while a place is open `TownCamera.place` makes the automatic crisp settle (`townRendererCloseup.ts`) use the place's art pixel and never zoom past its fit. Entry targets and cards work at either level; zooming out below three quarters of the open level's zoom steps out one level (`foldOnZoom`). `townPlaces.ts` `registerInPlace` makes a building, its sign and the town center ring open in place; the walk-out goes through `noteAgentStarted({ door })` and `TownArrivalLayer.tsx`. The open level, camera and cards are per-browser presentation. Testing-only switch: `?townInPlaceFixture` (`=upper` opens the second level on Room B as another view would) turns the observatory into the synthetic test place `web/src/world/town/TownInPlaceFixture.tsx`; the page removes the parameter at once. The warehouse: `web/src/world/town/TownWarehouse.tsx` (outside, sign, yard, closed state, Integrations), `web/src/world/town/townWarehouseModel.ts` (parcels from World's published bay, sign counts, the in-memory filter, floor, aisles and Merged by day), `web/src/world/town/townWarehouseFixture.ts` (`?townWarehouseFixture`), `web/src/world/town/townHarbourLot.ts` (its lot); inside (town-warehouse-inside): `web/src/world/town/TownWarehouseInside.tsx` (`useTownWarehouseInside`: the place, its levels, controls, labels, filter board and docked `PullRequestCard`), `web/src/world/town/townWarehouseRoom.ts` (geometry and close-up painters per zoom), `web/src/world/town/townWarehouseInside.css` (text over the art keeps screen size through the `.town-warehouse-in` zoom reader). The bay, its reason, the unknown mark and the per-repository count (`openPullRequestsByRepo`, for the Shipyard) are World's in `shared/worldSources.ts`. A control marked `pointerOnly` in `TownInPlaceLayer.tsx` stays out of the tab order. Tests `townWarehouseModel.test.ts`, `TownWarehouse.dom.test.ts` (in place from the building, sign, crate and "+N"; filter, card swap, aisles, expiry, phone sheets, signed out), the `bays:` case of `server/src/world/world-cross-view.test.ts`.
 - Bin and bus: `web/src/world/town/TownBusLayer.tsx` (the next trip's route report, the bus's speed and distance plate), `web/src/world/town/townBus.ts` (`townTourRouteM`, `townBusSign`, metres per pixel; `townBinStopOf`/`townBinStopAt`, the drop stop as a building corner), `web/src/world/town/townBinDrop.ts` and `TownCanvas.tsx` (the stop a drag was dropped on, kept as the bin entry's `stop` in `shared/bin.ts`), `web/src/world/town/townBusDrive.ts` (`townBusTimeline`, `townBusLeft`), `web/src/world/bin/binStore.ts` (`binBusClock`, the countdown labels); tests `townBus.test.ts`, `townBusCountdown.dom.test.ts`, `web/src/world/bin/binStore.test.ts`
 - `server/src/world/observability.ts`
 - Close-up agents: three small pieces in `web/src/world/town/townCloseup.ts`, reusable for other close scenes. The painter `townCloseup(look, dir, frame, pose, blink, { size, envelope, blanket })` draws today's `TownLook` at 4 art pixels per pixel of `townCharacter` (56 × 80; sleep 80 × 56), same feet anchor, `townCloseupFrame` caches shared frames and `townPortraitOf(look)` a front portrait; `townCrispZoom(art, resolution, zoom, min, max)` / `townIsCrisp` find zooms that put whole canvas pixels under each art pixel; `createTownFrameCache({ limit, keep, evict })` is the bounded cache (`get`, `tick`, `clear`). The renderer's switch, sampling and settle: `web/src/world/town/townRendererCloseup.ts` (`createTownCloseups`: `frame(camera)`, `dress(sprite, …, onScreen)`, `settle(camera, clock, ambient)`, which runs before `frame` and judges by the zoom alone, so a zoom that jumps past the switch at once still settles; the last frame that moved or held the camera asks for the frame that settles it, and `settling` holds capture readiness until then), used by `townRenderer.ts` (desks), `townRendererActors.ts` (walkers), `townRendererDrag.ts` (dragged) and, through the handle's `closeupAt(x, y, reach)` (close-ups on and the point on screen, `townOnScreen`), `TownBusLayer.tsx`/`TownArrivalLayer.tsx` (riders and passengers only while shown and on screen); `camera.held` from `scene/townInteraction.ts`; `closeup`/`closeupFrames` in `townDiagnostics.ts`. Portraits: `townPortrait`/`useTownPortraits`/`townTerminalPortrait` in `web/src/world/town/townAppearance.ts` (the published look only) for `TownPeek.tsx`, `TownReceptionEntry.tsx`, `TownReceptionMarquee.tsx`, `TownWorldLayer.tsx` and the Inspector header (`web/src/world/WorldInspectorConversation.tsx`); `web/src/world/ProfileSprite.tsx` draws the close-up from scale 2 (profile editor, Apartments resident card, Town master figure). Tests `townCloseup.test.ts`, `townRendererCloseup.test.ts`, the `closeup` case of `TownFrameBudget.browser.test.ts`.
@@ -292,35 +292,59 @@
     you, waiting on your review or assigned to you) as crates in its yard,
     ready to merge first. Its sign counts them without hovering, such as "2
     ready · 1 failing · 3 waiting", adding unknown and draft when there are
-    some. A crate's straps and stencil show its state: green ready to merge,
-    red CI failing on its head, amber waiting (for CI, a review, a fix or
-    GitHub), grey for unknown and loose planks on a pallet for a draft. It
-    reads the GitHub source and the pull request card's merge rules, so stale
-    or partial detail is unknown, never ready. Hover or focus a crate for
-    "#123 title", its repository and its state in words; tap it for the same
-    pull request card the desk badge opens (**Details**, **Merge…** and the
-    rest). A merged crate is carried off toward the quay for the next release
-    (with calm or reduced motion it just goes); a closed one fades. More than
-    the yard holds make a "+N" pile that opens the rest as a list. Click the
-    warehouse's sign, or **All pull requests** at the top of the pile's list
-    or the phone sign's list, to open Board's **Work** lens over Town: every
-    pull request in the same columns, with the Tickets tab, each card's
-    actions and the same Escape, Back or press-outside close. An agent on a
-    card opens as tapping it in Town does. With the GitHub source off, signed
-    out or not yet answered, the warehouse is closed and says to connect
-    GitHub in **Integrations** (its sign and building open them in Town's
-    place window; `?townWarehouseFixture=off` shows this), with no crates and no
-    counts; when a refresh fails it keeps the last list as unknown and says
-    GitHub is out of date. On a phone it stands on the harbour's shore too,
+    some. A crate's straps and stencil show World's bay for it (published by
+    the service on the work item, so every view reads one answer): green
+    ready to merge, red CI failing on its head, amber waiting (for CI, a
+    review, a fix or GitHub), grey for unknown and loose planks on a pallet
+    for a draft. Stale or partial detail is unknown, never ready: when a
+    Ready pull request's detail read expires, World moves it to Waiting,
+    "details out of date", in the yard, the sign and the loading floor at
+    once. Hover or focus a crate for "#123 title", its repository and its
+    state in words. A merged crate is carried off toward the quay for the
+    next release (with calm or reduced motion it just goes); a closed one
+    fades. More than the yard holds make a "+N" pile.
+  - **Inside the warehouse.** Its building, its sign, a yard crate or "+N"
+    opens the warehouse in place (as every place that opens in place does):
+    the front wall fades onto the **loading floor**, six bays by what to do
+    (**Ready**, **Your review**, **Failing**, **Waiting**, **Changes**,
+    **Draft**), each with a board, its crates and a readable list below
+    ("#123 title" over "repository · author · age", up to four rows, then
+    **+N more** and **Back to first**). The most urgent pull request is
+    already open in the docked card, today's pull request card with every
+    action, confirm and refusal (**Details**, **Merge…** and the rest); a
+    crate opens with its own pull request docked instead. Press a row or a
+    crate to swap the card. The **filter board** above the building has
+    **Repository**, **Your role**, **State**, **Checks**, **Author** (You
+    or a login), **Search** and **Sort**; it dims crates that don't match,
+    shows a bay's count as "1 of 2", says "Showing n of m" and offers
+    **Clear**. The filter lives in this browser tab only, for this visit:
+    no setting, no storage and nothing another view reads. **Up to the
+    aisles ↑** grows the second level: **Merged this week** (the GitHub
+    source's merged window, one board per day, its pull requests on a card)
+    and **By repository**, an aisle per repository (six at most; choose
+    others in **Repository**). **Loading floor ↓**, the path, Back and
+    Escape step out one level at a time (the card first). No agents stand
+    in the warehouse. On a phone the board is behind a **Filter** button and
+    opens as a sheet, and the docked card is a bottom sheet. Crates are for
+    the pointer; Tab walks the lists, the paging buttons, Up and the card.
+  - With the GitHub source off, signed out or not yet answered, the warehouse
+    is closed and says to connect GitHub in **Integrations** (its sign and
+    building open them in Town's place window; `?townWarehouseFixture=off`
+    shows this), with no crates and no counts, and it does not open; when a
+    refresh fails it keeps the last list, every pull request waiting with
+    "GitHub out of date". On a phone it stands on the harbour's shore too,
     with the same sign; pan right to reach it, or open it from the town
-    center's **Buildings** ring. Searching Town for "warehouse" (or
-    "pull requests") lists the **Warehouse** and choosing it takes the map
-    there, on a phone or a wide screen. For trying it without
-    real pull requests, open World with `?townWarehouseFixture` (synthetic
-    pull requests in every state; ten seconds later the first ready one
-    merges), `?townWarehouseFixture=many` (a pile) or
-    `?townWarehouseFixture=off` (signed out); the page drops the parameter at
-    once and only the warehouse and the Work lens it opens use it.
+    center's **Buildings** ring. Searching Town for "warehouse" (or "pull
+    requests") lists the **Warehouse** and choosing it takes the map there,
+    on a phone or a wide screen. Board's **Work** lens keeps its lanes. For
+    trying it without real pull requests, open World with
+    `?townWarehouseFixture` (synthetic pull requests in every bay from two
+    repositories and two authors, merged ones over the week; ten seconds
+    later the first ready one merges and thirty seconds later another
+    Ready one's detail expires into Waiting), `?townWarehouseFixture=many` (a
+    pile) or `?townWarehouseFixture=off` (signed out); the page drops the
+    parameter at once and only the warehouse uses it. The fixture stands in
+    for the service with World's own bay rule (`withPullRequestBays`).
   - Town's **observatory** stands on the first street right of the library,
     which stands right of the town center (a wide town grows rightwards to
     keep its lot; nothing moves). Its

@@ -122,6 +122,25 @@ describe("GitHub source", () => {
     expect(items[1]).toMatchObject({ headRepo: "example-org/widgets" });
   });
 
+  test("reads the author's login in the same search; a missing one is unknown", () => {
+    expect(githubQuery("authored")).toContain("author { login }");
+    const items = parseGitHubResponse(
+      response({
+        authored: [pr(1, { author: { login: "synthetic-you" } })],
+        reviewing: [
+          pr(2, { author: null }),
+          pr(3, { author: { login: "not a login!" } }),
+          pr(4, { author: { login: "x".repeat(65) } }),
+        ],
+      }),
+    );
+    expect(
+      Object.fromEntries(
+        items.map((item) => [item.number, item.author ?? null]),
+      ),
+    ).toEqual({ 1: "synthetic-you", 2: null, 3: null, 4: null });
+  });
+
   test("records a fork's head repository and drops malformed nodes", () => {
     const items = parseGitHubResponse(
       response({

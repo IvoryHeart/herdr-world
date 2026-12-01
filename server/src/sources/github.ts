@@ -48,6 +48,8 @@ const MERGED_PAGES = MERGED_LIMIT / MERGED_PAGE;
 export const DEFAULT_MERGED_DAYS = 7;
 export const MAX_MERGED_DAYS = 90;
 const MAX_TITLE = 300;
+/** GitHub logins are at most 39 characters; a bot's may carry a suffix. */
+const MAX_LOGIN = 64;
 const MAX_OUTPUT = 4 * 1024 * 1024;
 
 export const GITHUB_NOT_INSTALLED =
@@ -76,6 +78,7 @@ const ROLLUP_CONTEXTS = 100;
 
 export const PR_FIELDS = `
   number title url isDraft state createdAt updatedAt mergedAt headRefName headRefOid baseRefName reviewDecision mergeable
+  author { login }
   repository { nameWithOwner }
   headRepository { nameWithOwner }
   commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: ${ROLLUP_CONTEXTS}) { totalCount nodes { __typename ... on CheckRun { status conclusion } ... on StatusContext { context state } } } } } } }`;
@@ -370,6 +373,7 @@ function pullRequestItem(node: Record<string, unknown>): WorkItem | null {
         : "unknown";
   const draft = node.isDraft === true;
   const headRepo = repoName(node.headRepository);
+  const author = login(node.author);
   return {
     key: `github:pr:${repo}#${number}`,
     source: "github",
@@ -393,6 +397,7 @@ function pullRequestItem(node: Record<string, unknown>): WorkItem | null {
       ? { branch: node.headRefName }
       : {}),
     ...(headRepo ? { headRepo } : {}),
+    ...(author ? { author } : {}),
     draft,
     checks,
     review,
@@ -513,6 +518,16 @@ function httpsUrl(value: unknown) {
   } catch {
     return null;
   }
+}
+
+/** The author's login; a deleted account (GitHub's ghost) has none. */
+function login(value: unknown) {
+  const name = record(value).login;
+  return typeof name === "string" &&
+    name.length <= MAX_LOGIN &&
+    /^[\w.[\]-]+$/u.test(name)
+    ? name
+    : null;
 }
 
 function title(value: unknown) {

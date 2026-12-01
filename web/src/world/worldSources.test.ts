@@ -103,6 +103,13 @@ describe("World sources in the browser", () => {
         state: "stale",
         readAt: 1000,
       });
+      // World's rule for an observation it cannot renew: it waits, unknown.
+      expect(retained.bay).toEqual({
+        name: "waiting",
+        why: "GitHub out of date",
+        unknown: true,
+      });
+      expect(worldSourcesStore.snapshot().baysChangeAt).toBeNull();
     } finally {
       worldSourcesStore.useFetch(fetch);
       worldSourcesStore.publishSettled(snapshot([]));
@@ -149,6 +156,29 @@ describe("World sources in the browser", () => {
     expect(decoded.links).toHaveLength(1);
     expect(decoded.sources.map((source) => source.id)).toEqual(["jira"]);
     expect(JSON.stringify(decoded)).not.toContain("leak");
+  });
+
+  test("decoding keeps World's bay, author and next bay change; drops unknown bays", () => {
+    const decoded = parseWorldSources({
+      observedAt: 7,
+      baysChangeAt: 600_007,
+      items: [
+        {
+          ...pr(1),
+          author: "synthetic-you",
+          bay: { name: "ready", why: "ready to merge", unknown: false },
+        },
+        { ...pr(2), bay: { name: "elsewhere", why: "x" }, author: 5 },
+      ],
+    });
+    expect(decoded.baysChangeAt).toBe(600_007);
+    expect(decoded.items[0]).toMatchObject({
+      author: "synthetic-you",
+      bay: { name: "ready", why: "ready to merge", unknown: false },
+    });
+    expect(decoded.items[1]!.bay).toBeUndefined();
+    expect(decoded.items[1]!.author).toBeUndefined();
+    expect(parseWorldSources({ baysChangeAt: "soon" }).baysChangeAt).toBeNull();
   });
 
   test("a Work lens card lists its pinned agents first", () => {

@@ -11,13 +11,15 @@ import {
   PR_DETAILS_UNAVAILABLE,
   qualifyPullRequestDetail,
 } from "../../../shared/pullRequestFreshness";
-import type {
-  WorkItem,
-  WorkLink,
-  WorldSourceId,
-  WorldSourceState,
-  WorldSourceStatus,
-  WorldSourcesSnapshot,
+import {
+  pullRequestBaysChangeAt,
+  withPullRequestBays,
+  type WorkItem,
+  type WorkLink,
+  type WorldSourceId,
+  type WorldSourceState,
+  type WorldSourceStatus,
+  type WorldSourcesSnapshot,
 } from "../../../shared/worldSources";
 import {
   DEFAULT_MERGED_DAYS,
@@ -271,17 +273,19 @@ export class SourcesService {
   current(): WorldSourcesSnapshot {
     const owners = this.#options.runtimeOwners?.();
     if (owners) this.#linkClaims.reconcileRuntimes(owners);
-    const items = this.#items();
+    const now = this.#now();
+    const items = this.#items(now);
     const keys = new Set(items.map((item) => item.key));
     return {
       weather: this.weather.current(),
-      observedAt: this.#now(),
+      observedAt: now,
       refreshing: this.#cycling !== null || this.weather.refreshing(),
       sources: this.statuses(),
       items,
       links: this.#links.filter((link) => keys.has(link.itemKey)),
       linkClaims: this.#linkClaims.values(),
       actions: [...this.#actions],
+      baysChangeAt: pullRequestBaysChangeAt(items, now),
     };
   }
 
@@ -349,18 +353,24 @@ export class SourcesService {
     return { action, snapshot: await this.snapshot(true) };
   }
 
-  #items() {
-    return (["github", "jira"] as const).flatMap((id) =>
-      this.enabled(id)
-        ? this.#sources[id].items.map((item) =>
-            qualifyPullRequestDetail(
-              item,
-              this.#now(),
-              this.#sources[id].state === "connected",
-            ),
-          )
-        : [],
-    );
+  /**
+   * The items as World publishes them at `now` (the service clock): detail
+   * health requalified and each open pull request's bay computed afresh, so
+   * a bay never outlives the detail read it rests on. The snapshot names the
+   * next expiry (baysChangeAt) so views read again then.
+   */
+  #items(now = this.#now()) {
+    return (["github", "jira"] as const).flatMap((id) => {
+      if (!this.enabled(id)) return [];
+      const source = this.#sources[id];
+      const connected = source.state === "connected";
+      const items = source.items.map((item) =>
+        qualifyPullRequestDetail(item, now, connected),
+      );
+      return id === "github"
+        ? withPullRequestBays(items, now, source.state === "error")
+        : items;
+    });
   }
 
   /** One refresh cycle at a time: the sources, then their links. */

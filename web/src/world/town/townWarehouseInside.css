@@ -1,0 +1,222 @@
+/*
+ * The warehouse inside (TownWarehouseInside.tsx): text and the filter board
+ * over its close-up art. Each piece fills its box in world pixels and keeps
+ * screen-sized text as Town zooms (`.town-warehouse-in` reads --iz), so it
+ * stays readable at the settled zoom and never enlarges Town's pixels.
+ */
+
+.town-world .town-warehouse-in {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: calc(100% / var(--iz));
+  height: calc(100% / var(--iz));
+  overflow: hidden;
+  transform: scale(var(--iz));
+  transform-origin: 0 0;
+  color: #2a2116;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* A list row: "#n title" over "repository · author · age". */
+.town-warehouse-in-row {
+  display: grid;
+  align-content: center;
+  padding: 0 4px;
+  border-bottom: 1px solid rgb(42 33 22 / 0.18);
+}
+
+.town-warehouse-in-row b,
+.town-warehouse-in-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-warehouse-in-row span {
+  color: #5c5140;
+  font-size: 11px;
+}
+
+.town-warehouse-in-row[data-state="unknown"] b::after {
+  content: " ?";
+  color: #8a6420;
+}
+
+.town-warehouse-in-more,
+.town-warehouse-in-up {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #3d2a10;
+}
+
+.town-warehouse-in-up {
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+}
+
+/* A bay's name and count on its board, and its list's head. */
+.town-warehouse-in-bay,
+.town-warehouse-in-title {
+  display: grid;
+  align-items: center;
+  padding: 0 4px;
+  color: #f3ecd8;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.town-warehouse-in-title {
+  font-size: 13px;
+}
+
+.town-warehouse-in-title i,
+.town-warehouse-in-head i {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.town-warehouse-in-head {
+  display: grid;
+  align-items: center;
+  padding: 0 4px;
+  border-left: 4px solid;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.town-in-place[data-place="warehouse"]
+  [data-label^="aisle-head"]
+  .town-warehouse-in-head {
+  color: #f3ecd8;
+}
+
+/* A crate's number, and a bay's "+N" on its last crate. */
+.town-warehouse-in-crate {
+  display: grid;
+  place-items: end center;
+  padding-bottom: 1px;
+  color: #fff6e0;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
+}
+
+.town-in-place[data-place="warehouse"]
+  [data-look="pile"]
+  .town-warehouse-in-crate {
+  place-items: center;
+  background: rgb(29 36 64 / 0.85);
+  font-size: 12px;
+}
+
+.town-warehouse-in-day {
+  display: grid;
+  place-items: center;
+  color: #f3ecd8;
+  font-weight: 600;
+}
+
+.town-in-place[data-place="warehouse"] [data-look="day-open"] {
+  outline: 2px solid #ffd166;
+}
+
+.town-warehouse-filter-button {
+  display: grid;
+  place-items: center;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The filter board over the room kept above the building. */
+.town-warehouse-board {
+  display: flex;
+  align-items: flex-end;
+  padding: 4px 6px;
+  overflow: visible;
+  white-space: normal;
+}
+
+.town-warehouse-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text, #e8eaf0);
+  font-size: 12px;
+}
+
+.town-warehouse-board .town-warehouse-filter {
+  width: 100%;
+  padding: 6px 8px;
+  background: #1d2440;
+  border: 2px solid #6e4a2e;
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+}
+
+.town-warehouse-filter label {
+  display: grid;
+  gap: 1px;
+  color: #c9c2ae;
+  font-size: 11px;
+}
+
+.town-warehouse-filter :is(select, input) {
+  min-height: 26px;
+  max-width: 160px;
+  color: var(--text, #e8eaf0);
+  background: var(--panel, #1b1f29);
+  border: 1px solid var(--border, #343a48);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.town-warehouse-filter-shown {
+  align-self: center;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.town-warehouse-filter button {
+  min-height: 26px;
+  padding: 0 10px;
+  color: #2a1a04;
+  background: #ffd166;
+  border: 1px solid #3b2414;
+  border-radius: 3px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* On a phone the board is a sheet: one column, full touch targets. */
+.town-in-place-sheet .town-warehouse-filter {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.town-in-place-sheet .town-warehouse-filter :is(select, input, button) {
+  min-height: 36px;
+  max-width: none;
+  width: 100%;
+}
+
+/* The docked card is today's pull request card, a little wider. */
+.town-world .town-in-place[data-place="warehouse"] .town-in-place-card {
+  width: 320px;
+  max-height: 70vh;
+  overflow: auto;
+}

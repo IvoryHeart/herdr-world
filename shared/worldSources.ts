@@ -1,4 +1,12 @@
-import type { PullRequestAction, PullRequestDetail } from "./pullRequests";
+import { freshPullRequestDetail } from "./pullRequestFreshness";
+import {
+  actionablePullRequest,
+  pullRequestReadiness,
+  readyToMerge,
+  type PullRequestAction,
+  type PullRequestDetail,
+  type ReadinessRuleId,
+} from "./pullRequests";
 
 /**
  * Built-in sources: systems of record that World reads alongside Herdr, such
@@ -123,6 +131,10 @@ export type WorkItem = {
   /** Your open pull requests: checks, reviewer results and files, read in detail. */
   pr?: PullRequestDetail;
   prObservation?: PullRequestDetailObservation;
+  /** The pull request's author's GitHub login; absent reads as unknown. */
+  author?: string;
+  /** Open pull requests: World's bay for it (pullRequestBay). */
+  bay?: PullRequestBayFact;
 };
 
 /** A work item linked to the agent pane whose checkout or report names it. */
@@ -151,6 +163,11 @@ export type WorldSourcesSnapshot = {
   linkClaims?: import("./fieldClaims").LinkClaimProjection[];
   /** Pull request verbs run from World since the service started, newest first. */
   actions: PullRequestAction[];
+  /**
+   * When a published bay next changes by time alone (a detail read expires);
+   * null or absent when none will. Views ask World again then.
+   */
+  baysChangeAt?: number | null;
 };
 
 const CHECK_GLYPH: Record<WorkChecks, string> = {
@@ -195,4 +212,162 @@ export function pullRequestLane(pr: {
   if (pr.review === "approved") return "ready";
   if (pr.review === "none" && pr.checks === "pass") return "ready";
   return pr.checks === "pass" ? "green" : "review";
+}
+
+/**
+ * Pull request bays (town-warehouse-inside D2): what to do with each of your
+ * open pull requests, in the warehouse floor's order. World computes the
+ * bay, its reason and the unknown mark beside the lane and publishes them on
+ * the work item, so the warehouse's yard, sign and floor and every other
+ * view read one answer.
+ */
+export const PULL_REQUEST_BAYS = [
+  "ready",
+  "your_review",
+  "failing",
+  "waiting",
+  "changes",
+  "draft",
+] as const;
+export type PullRequestBay = (typeof PULL_REQUEST_BAYS)[number];
+
+export const PULL_REQUEST_BAY_LABELS: Record<PullRequestBay, string> = {
+  ready: "Ready",
+  your_review: "Your review",
+  failing: "Failing",
+  waiting: "Waiting",
+  changes: "Changes",
+  draft: "Draft",
+};
+
+export type PullRequestBayFact = {
+  name: PullRequestBay;
+  /** The bay's reason in words: "ready to merge", "waiting for CI". */
+  why: string;
+  /** The bay rests on stale, partial or unread detail, or a failed refresh. */
+  unknown: boolean;
+};
+
+/** A rule that keeps a fresh, authored pull request from ready, in words. */
+const RULE_FAILS: Record<ReadinessRuleId, string> = {
+  draft: "draft",
+  findings: "review findings open",
+  checks: "CI failing on its head",
+  mergeable: "conflicts with its base",
+  screenshots: "UI change without screenshots",
+};
+
+const bay = (
+  name: PullRequestBay,
+  why: string,
+  unknown = false,
+): PullRequestBayFact => ({ name, why, unknown });
+
+/**
+ * An open pull request's bay at `now`, the first that matches: Draft, Ready
+ * (every merge rule the card applies holds on fresh detail), Your review,
+ * Failing, Changes, then Waiting. Ready depends on time: once the detail
+ * read expires it is never Ready. After a failed refresh every pull request
+ * waits, "GitHub out of date", with the unknown mark.
+ *
+ * @internal Views read the published bay (withPullRequestBays); tests check
+ * the rule itself.
+ */
+export function pullRequestBay(
+  item: WorkItem,
+  now: number,
+  refreshFailed = false,
+): PullRequestBayFact {
+  if (refreshFailed) return bay("waiting", "GitHub out of date", true);
+  if (item.draft) return bay("draft", "draft");
+  // Ready: your own, every merge rule the card applies holding (changes
+  // requested on GitHub keep its merge closed).
+  if (
+    item.roles.includes("author") &&
+    item.review !== "changes_requested" &&
+    readyToMerge(item, now)
+  )
+    return bay("ready", "ready to merge");
+  if (item.roles.includes("reviewer"))
+    return bay("your_review", "your review requested");
+  // What GitHub's list says holds whatever the detail's age.
+  if (item.checks === "fail") return bay("failing", "CI failing on its head");
+  if (item.review === "changes_requested")
+    return bay("changes", "changes requested");
+  if (item.mergeable === "conflicting")
+    return bay("changes", "conflicts with its base");
+  if (!item.roles.includes("author")) return bay("waiting", "assigned to you");
+  if (item.checks === "pending") return bay("waiting", "waiting for CI");
+  if (!actionablePullRequest(item) || !freshPullRequestDetail(item, now))
+    return bay("waiting", "details out of date", true);
+  const rules = pullRequestReadiness(item, now);
+  const failed = rules.find((rule) => rule.state === "fail");
+  if (failed) return bay("waiting", RULE_FAILS[failed.id]);
+  const open = rules.find((rule) => rule.state === "unknown");
+  if (open?.id === "findings") return bay("waiting", "waiting for review");
+  if (open?.id === "checks") return bay("waiting", "waiting for CI");
+  if (open?.id === "mergeable")
+    return bay("waiting", "GitHub still checking for conflicts");
+  return bay("waiting", "changed files not read", true);
+}
+
+/** An open pull request from World's GitHub source: one that has a bay. */
+const bayed = (item: WorkItem) =>
+  item.source === "github" &&
+  item.kind === "pull_request" &&
+  item.lane !== "merged";
+
+/**
+ * The items as World publishes them at `now`: each open pull request with
+ * its bay. `refreshFailed`: GitHub's last refresh failed after a success.
+ */
+export function withPullRequestBays(
+  items: readonly WorkItem[],
+  now: number,
+  refreshFailed: boolean,
+): WorkItem[] {
+  return items.map((item) =>
+    bayed(item)
+      ? { ...item, bay: pullRequestBay(item, now, refreshFailed) }
+      : item,
+  );
+}
+
+/**
+ * When a bay published at `now` next changes by time alone: the first fresh
+ * detail read to expire, or null.
+ */
+export function pullRequestBaysChangeAt(
+  items: readonly WorkItem[],
+  now: number,
+): number | null {
+  let next: number | null = null;
+  for (const item of items) {
+    const expires = item.prObservation?.expiresAt;
+    if (
+      item.bay &&
+      item.prObservation?.state === "fresh" &&
+      typeof expires === "number" &&
+      expires > now
+    )
+      next = next === null ? expires : Math.min(next, expires);
+  }
+  return next;
+}
+
+/**
+ * Open pull requests per repository, from the published work items: the
+ * warehouse's aisles and the Shipyard's crates read this, never a rule of
+ * their own.
+ */
+export function openPullRequestsByRepo(
+  items: readonly WorkItem[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items)
+    if (item.bay) {
+      const repo = item.repo ?? item.ref;
+      counts.set(repo, (counts.get(repo) ?? 0) + 1);
+    }
+  return counts;
 }

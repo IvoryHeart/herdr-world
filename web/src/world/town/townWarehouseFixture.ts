@@ -1,25 +1,31 @@
 import { clock } from "../../clock";
 import { useEffect, useState } from "react";
 import { PULL_REQUEST_DETAIL_MAX_AGE_MS } from "../../../../shared/pullRequestFreshness";
-import type {
-  WorkItem,
-  WorldSourcesSnapshot,
-  WorldSourceStatus,
+import {
+  pullRequestBaysChangeAt,
+  withPullRequestBays,
+  type WorkItem,
+  type WorldSourcesSnapshot,
+  type WorldSourceStatus,
 } from "../../../../shared/worldSources";
 import { useWorldSources } from "../worldSources";
 
 /**
  * A testing-only switch for the warehouse (#760): open World with
  * `?townWarehouseFixture` and Town's warehouse shows synthetic pull requests in
- * every state instead of the GitHub source's, until the page reloads. The
+ * every bay instead of the GitHub source's, until the page reloads. The
  * page drops the parameter at once. Ten seconds after it loads, the first
- * ready parcel is merged, to show it leave. `?townWarehouseFixture=many` adds a
- * pile beyond the yard; `?townWarehouseFixture=off` shows a signed-out source.
+ * ready parcel is merged, to show it leave; thirty seconds after, another
+ * ready one's detail expires, to show it wait, "details out of date".
+ * `?townWarehouseFixture=many` adds a pile beyond the yard;
+ * `?townWarehouseFixture=off` shows a signed-out source.
  *
- * Only the warehouse and the Work lens it opens read it; Board's Work
- * lens and every other view keep the real source.
- * Its pull requests are on example.com repositories World never has, so the
- * service refuses any action on them.
+ * It stands in for what the service publishes: the bays come from World's
+ * own rule (withPullRequestBays in shared/worldSources.ts), re-applied when
+ * the service would (pullRequestBaysChangeAt), never a rule of its own.
+ * Only the warehouse reads it; Board's Work lens and every other view keep
+ * the real source. Its pull requests are on example.com repositories World
+ * never has, so the service refuses any action on them.
  */
 
 export type TownWarehouseFixtureMode = "pile" | "many" | "off";
@@ -50,6 +56,10 @@ export function resetTownWarehouseFixture() {
 }
 
 const REPO = "example-org/web-app";
+/** The synthetic signed-in user, and someone else. */
+const YOU = "synthetic-you";
+const OTHER = "synthetic-colleague";
+const DAY_MS = 24 * 60 * 60_000;
 
 function pr(
   number: number,
@@ -60,6 +70,7 @@ function pr(
   const { fresh = true, ...rest } = fields;
   const readAt = fresh ? now : now - 2 * PULL_REQUEST_DETAIL_MAX_AGE_MS;
   const repo = rest.repo ?? REPO;
+  const author = (rest.roles ?? ["author"]).includes("author") ? YOU : OTHER;
   return {
     key: `github:pr:${repo}#${number}`,
     source: "github",
@@ -70,6 +81,7 @@ function pr(
     lane: "ready",
     status: "open",
     roles: ["author"],
+    author,
     updatedAt: now - number * 60_000,
     number,
     repo,
@@ -204,6 +216,39 @@ export function townWarehouseFixtureSnapshot(
       title: "Synthetic: rename the export button",
       fresh: false,
     }),
+    expiring(
+      pr(109, now, {
+        title: "Synthetic: shorter release notes",
+        repo: "example-org/docs",
+      }),
+      now,
+    ),
+    pr(110, now, {
+      title: "Synthetic: fix the service health check",
+      checks: "fail",
+      lane: "fixing",
+      repo: "example-org/service",
+    }),
+    pr(111, now, {
+      title: "Synthetic: split the upload form",
+      review: "changes_requested",
+      lane: "review",
+    }),
+    pr(112, now, {
+      title: "Synthetic: colleague's search tweak",
+      roles: ["assignee"],
+      lane: "review",
+      repo: "example-org/service",
+    }),
+    ...[1, 1, 2, 3, 5].map((days, index) =>
+      pr(90 + index, now, {
+        title: `Synthetic: merged change ${90 + index}`,
+        lane: "merged",
+        status: "merged",
+        repo: index % 2 ? "example-org/service" : REPO,
+        finishedAt: now - days * DAY_MS + index * 60_000,
+      }),
+    ),
   ];
   if (fixture === "many")
     for (let n = 120; n < 150; n += 1)
@@ -221,6 +266,25 @@ export function townWarehouseFixtureSnapshot(
     items,
     links: [],
     actions: [],
+  };
+}
+
+/**
+ * How long after loading the expiring pull request's detail is fresh.
+ * @internal For the fixture's tests.
+ */
+export const TOWN_WAREHOUSE_FIXTURE_EXPIRE_MS = 30_000;
+
+/** Its detail read long ago, fresh for TOWN_WAREHOUSE_FIXTURE_EXPIRE_MS more. */
+function expiring(item: WorkItem, now: number): WorkItem {
+  const expiresAt = now + TOWN_WAREHOUSE_FIXTURE_EXPIRE_MS;
+  return {
+    ...item,
+    prObservation: {
+      ...item.prObservation!,
+      readAt: expiresAt - PULL_REQUEST_DETAIL_MAX_AGE_MS,
+      expiresAt,
+    },
   };
 }
 
@@ -254,11 +318,28 @@ function townWarehouseFixtureAt(
   now: number,
 ) {
   fixtureStart ??= now;
-  const snapshot = townWarehouseFixtureSnapshot(fixture, fixtureStart);
-  return fixture !== "off" &&
-    now - fixtureStart >= TOWN_WAREHOUSE_FIXTURE_MERGE_MS
-    ? townWarehouseFixtureMerged(snapshot)
-    : snapshot;
+  const start = townWarehouseFixtureSnapshot(fixture, fixtureStart);
+  const snapshot =
+    fixture !== "off" && now - fixtureStart >= TOWN_WAREHOUSE_FIXTURE_MERGE_MS
+      ? townWarehouseFixtureMerged(start)
+      : start;
+  return townWarehouseFixturePublished(snapshot, now);
+}
+
+/**
+ * The fixture as the service would publish it at `now`: with World's bays.
+ * @internal For the fixture's tests; the fixture hook applies it itself.
+ */
+export function townWarehouseFixturePublished(
+  snapshot: WorldSourcesSnapshot,
+  now: number,
+): WorldSourcesSnapshot {
+  const items = withPullRequestBays(snapshot.items, now, false);
+  return {
+    ...snapshot,
+    items,
+    baysChangeAt: pullRequestBaysChangeAt(items, now),
+  };
 }
 
 /**
@@ -271,15 +352,20 @@ export function useTownWarehouseSources(): WorldSourcesSnapshot {
   const [synthetic, setSynthetic] = useState(() =>
     fixture ? townWarehouseFixtureAt(fixture, clock.now()) : null,
   );
+  // Read again when it merges, and when a bay changes by time alone.
   useEffect(() => {
     if (!fixture || fixture === "off" || fixtureStart === null) return;
-    const left = fixtureStart + TOWN_WAREHOUSE_FIXTURE_MERGE_MS - clock.now();
-    if (left <= 0) return;
+    const now = clock.now();
+    const next = [
+      fixtureStart + TOWN_WAREHOUSE_FIXTURE_MERGE_MS,
+      synthetic?.baysChangeAt ?? Infinity,
+    ].filter((at) => at > now);
+    if (!next.length) return;
     const timer = clock.setTimeout(
       () => setSynthetic(townWarehouseFixtureAt(fixture, clock.now())),
-      left + 20,
+      Math.min(...next) - now + 20,
     );
     return () => clock.clearTimeout(timer);
-  }, [fixture]);
+  }, [fixture, synthetic]);
   return synthetic ?? live;
 }

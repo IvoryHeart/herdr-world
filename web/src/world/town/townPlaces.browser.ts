@@ -2,13 +2,16 @@ import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
 import type { TownPlaceKey } from "./townPlaces";
 
-/** The window each place's building opens (PlaceWindow's `name`). */
+/**
+ * The window each place's building opens (PlaceWindow's `name`), or
+ * `in place` for a place that opens inside Town (#1590).
+ */
 const WINDOWS: Record<TownPlaceKey, string> = {
   post: "needs-you",
   library: "library",
   apartments: "apartments",
   observatory: "usage",
-  warehouse: "work",
+  warehouse: "in place",
 };
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -19,6 +22,7 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
  * same frame. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
+ * The warehouse opens inside Town instead, and Escape steps back out.
  * `disconnect` then signs GitHub out: the warehouse building opens
  * Integrations, in the same frame.
  */
@@ -238,11 +242,12 @@ export async function checkTownPlaces(
   };
 
   const frames: { key: string; box: DOMRect }[] = [];
-  const press = async (key: TownPlaceKey, name: string) => {
+  /** Hovers (on a desktop) and presses the building, away from its sign. */
+  const pressBuilding = async (key: TownPlaceKey) => {
     await bringIntoView(town().layout!.places[key]!);
     const at = pointOn(town().layout!.places[key]!);
     check(at !== null, `the ${key} building is not on screen to press`);
-    if (!at) return;
+    if (!at) return false;
     if (!phone) {
       pointer("pointermove", at);
       await waitFor(
@@ -255,6 +260,57 @@ export async function checkTownPlaces(
     }
     pointer("pointerdown", at);
     pointer("pointerup", at);
+    return true;
+  };
+  const leave = () => {
+    if (!phone)
+      pointer("pointermove", {
+        clientX: rect().left + 2,
+        clientY: rect().top + 2,
+      });
+  };
+  /** A place that opens inside Town: no window, and Escape steps out. */
+  const enterInPlace = async (key: TownPlaceKey) => {
+    if (!(await pressBuilding(key))) return;
+    const stage = () =>
+      host.querySelector<HTMLElement>(`.town-in-place[data-place="${key}"]`);
+    await waitFor(
+      () => stage()?.dataset.level === "1",
+      `a press on the ${key} building did not open it in place`,
+    );
+    check(
+      document.querySelector(".modal.place-window") === null,
+      `the ${key} building opened a window as well`,
+    );
+    // Escape closes a docked card first, then the place.
+    for (let step = 0; step < 3 && stage()?.dataset.level !== "0"; step += 1) {
+      if (!stage()) break;
+      const level = stage()!.dataset.level;
+      const card = host.querySelector(
+        ".town-in-place-card, .town-in-place-sheet",
+      );
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await waitFor(
+        () =>
+          stage()?.dataset.level !== level ||
+          (card !== null && !card.isConnected),
+        `Escape did not step out of the ${key}`,
+      );
+    }
+    check(
+      (stage()?.dataset.level ?? "0") === "0",
+      `Escape left the ${key} open in place`,
+    );
+    leave();
+    // A second press on the same spot this soon would be a double tap (zoom).
+    await clock.advance(400);
+    await waitFor(() => !town().flying, "the camera kept flying");
+  };
+  const press = async (key: TownPlaceKey, name: string) => {
+    if (name === "in place") return enterInPlace(key);
+    if (!(await pressBuilding(key))) return;
     const selector = `.modal.place-window[data-place-window="${name}"]`;
     const frame = () => document.querySelector<HTMLElement>(selector);
     await waitFor(
@@ -324,11 +380,7 @@ export async function checkTownPlaces(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
     await waitFor(() => frame() === null, `Escape left the ${key} window open`);
-    if (!phone)
-      pointer("pointermove", {
-        clientX: rect().left + 2,
-        clientY: rect().top + 2,
-      });
+    leave();
   };
   for (const key of keys) await press(key, WINDOWS[key]);
   // Without GitHub the warehouse opens Integrations, still in the one frame.

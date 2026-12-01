@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { PULL_REQUEST_DETAIL_MAX_AGE_MS } from "../../../../shared/pullRequestFreshness";
-import type {
-  WorkItem,
-  WorldSourcesSnapshot,
-  WorldSourceStatus,
+import {
+  withPullRequestBays,
+  type WorkItem,
+  type WorldSourcesSnapshot,
+  type WorldSourceStatus,
 } from "../../../../shared/worldSources";
 import { fixturePullRequest } from "../testing/pullRequestFixture";
 import { TownSceneCamera, townViewport } from "./scene/townSceneCamera";
@@ -18,19 +18,28 @@ import {
   type TownShape,
 } from "./townLayout";
 import {
+  TOWN_WAREHOUSE_NO_FILTER,
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
+  TOWN_WAREHOUSE_YOU,
+  townWarehouseAisles,
+  townWarehouseBayCount,
+  townWarehouseChoices,
+  townWarehouseFloor,
   townWarehouseLot,
+  townWarehouseMerged,
   townWarehouse,
   townWarehouseSignText,
   townWarehouseSlot,
-  townWarehouseState,
+  type TownWarehouseFilter,
 } from "./townWarehouseModel";
 import { townHarbourLot } from "./townHarbour";
 import { TOWN_HARBOUR_ROOM, townWarehouseReserve } from "./townHarbourLot";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import {
+  TOWN_WAREHOUSE_FIXTURE_EXPIRE_MS,
   townWarehouseFixtureMerged,
+  townWarehouseFixturePublished,
   townWarehouseFixtureSnapshot,
 } from "./townWarehouseFixture";
 
@@ -52,60 +61,54 @@ function github(fields: Partial<WorldSourceStatus> = {}): WorldSourceStatus {
   };
 }
 
+/** What the service publishes: the items with World's bays at NOW. */
 function snapshot(
   items: WorkItem[],
   source: Partial<WorldSourceStatus> = {},
 ): WorldSourcesSnapshot {
+  const status = github(source);
   return {
     observedAt: NOW,
     refreshing: false,
-    sources: [github(source)],
-    items,
+    sources: [status],
+    items: withPullRequestBays(items, NOW, status.state === "error"),
     links: [],
     actions: [],
   };
 }
 
-test("a pull request's parcel says where it stands, never ready on stale detail", () => {
-  const state = (fields: Partial<WorkItem>) =>
-    townWarehouseState(fixturePullRequest(1, fields), NOW);
-  expect(state({})).toEqual({ state: "ready", why: "ready to merge" });
-  expect(state({ checks: "fail", lane: "fixing" }).state).toBe("failing");
-  expect(state({ draft: true }).state).toBe("draft");
-  expect(state({ checks: "pending" })).toEqual({
-    state: "waiting",
-    why: "waiting for CI",
-  });
-  expect(state({ roles: ["reviewer"] })).toEqual({
-    state: "waiting",
-    why: "your review requested",
-  });
-  expect(state({ mergeable: "conflicting" }).why).toBe(
-    "conflicts with its base",
+test("a parcel shows World's published bay and never sorts one itself", () => {
+  const office = townWarehouse(
+    snapshot([
+      fixturePullRequest(1, {
+        roles: ["reviewer"],
+        author: "synthetic-colleague",
+      }),
+      fixturePullRequest(2, { review: "changes_requested" }),
+    ]),
   );
-  // Every rule passes, but the detail is older than its freshness window.
-  const old = NOW - 2 * PULL_REQUEST_DETAIL_MAX_AGE_MS;
-  const stale = fixturePullRequest(1);
-  stale.prObservation = {
-    ...stale.prObservation!,
-    readAt: old,
-    expiresAt: old + PULL_REQUEST_DETAIL_MAX_AGE_MS,
-  };
-  expect(townWarehouseState(stale, NOW)).toEqual({
+  if (office.status !== "open") throw new Error("expected an open office");
+  expect(
+    office.parcels.map((parcel) => [
+      parcel.bay,
+      parcel.why,
+      parcel.state,
+      parcel.author,
+    ]),
+  ).toEqual([
+    ["your_review", "your review requested", "waiting", "synthetic-colleague"],
+    ["changes", "changes requested", "waiting", null],
+  ]);
+  // An item published without a bay waits, unknown: the view adds no rule.
+  const unsorted = townWarehouse({
+    ...snapshot([]),
+    items: [fixturePullRequest(3)],
+  });
+  if (unsorted.status !== "open") throw new Error("expected an open office");
+  expect(unsorted.parcels[0]).toMatchObject({
+    bay: "waiting",
+    unknown: true,
     state: "unknown",
-    why: "details out of date",
-  });
-  // The same item turns unknown once its read expires.
-  const fresh = fixturePullRequest(2);
-  expect(townWarehouseState(fresh, NOW).state).toBe("ready");
-  expect(townWarehouseState(fresh, fresh.prObservation!.expiresAt!).state).toBe(
-    "unknown",
-  );
-  const open = fixturePullRequest(3);
-  open.pr!.reviewers[0]!.outcome = "open";
-  expect(townWarehouseState(open, NOW)).toEqual({
-    state: "waiting",
-    why: "review findings open",
   });
 });
 
@@ -121,7 +124,6 @@ test("the yard holds your open pull requests, ready first, and counts them", () 
       fixturePullRequest(7, { updatedAt: 2 }),
       { ...fixturePullRequest(8), kind: "issue" },
     ]),
-    NOW,
   );
   if (office.status !== "open") throw new Error("expected an open office");
   expect(office.parcels.map((parcel) => parcel.number)).toEqual([
@@ -138,18 +140,18 @@ test("the yard holds your open pull requests, ready first, and counts them", () 
     "2 ready · 1 failing · 1 waiting · 1 draft",
   );
   // No pull requests is GitHub's answer: real zeros.
-  expect(townWarehouseSignText(townWarehouse(snapshot([]), NOW))).toBe(
+  expect(townWarehouseSignText(townWarehouse(snapshot([])))).toBe(
     "0 ready · 0 failing · 0 waiting",
   );
 });
 
 test("a source that is off, signed out or never answered shows no parcels or counts", () => {
   const items = [fixturePullRequest(1)];
-  expect(townWarehouse({ ...snapshot(items), sources: [] }, NOW)).toEqual({
+  expect(townWarehouse({ ...snapshot(items), sources: [] })).toEqual({
     status: "loading",
   });
   expect(
-    townWarehouse(snapshot(items, { enabled: false, state: "disabled" }), NOW),
+    townWarehouse(snapshot(items, { enabled: false, state: "disabled" })),
   ).toEqual({ status: "off" });
   const signedOut = townWarehouse(
     snapshot([], {
@@ -157,7 +159,6 @@ test("a source that is off, signed out or never answered shows no parcels or cou
       detail: "Sign in with gh auth login.",
       lastSuccessAt: null,
     }),
-    NOW,
   );
   expect(signedOut).toEqual({
     status: "closed",
@@ -165,13 +166,12 @@ test("a source that is off, signed out or never answered shows no parcels or cou
   });
   expect(townWarehouseSignText(signedOut)).not.toMatch(/\d/);
   expect(
-    townWarehouse(snapshot(items, { state: "error", lastSuccessAt: null }), NOW)
+    townWarehouse(snapshot(items, { state: "error", lastSuccessAt: null }))
       .status,
   ).toBe("closed");
   // A failed refresh keeps the last list, and none of it is current.
   const stale = townWarehouse(
     snapshot(items, { state: "error", detail: "Rate limited" }),
-    NOW,
   );
   if (stale.status !== "open") throw new Error("expected the last list");
   expect(stale.stale).toBe(true);
@@ -342,29 +342,140 @@ test("the yard's slots fit its planks, the trolley's end kept clear", () => {
   expect(last.y + 13).toBeLessThanOrEqual(TOWN_WAREHOUSE_YARD_ROWS * T - 6);
 });
 
-test("the testing fixture covers every state and merges a ready parcel", () => {
-  const fixture = townWarehouseFixtureSnapshot("pile", NOW);
-  const office = townWarehouse(fixture, NOW);
+test("the testing fixture fills every bay, merges one and lets one expire", () => {
+  const raw = townWarehouseFixtureSnapshot("pile", NOW);
+  const fixture = townWarehouseFixturePublished(raw, NOW);
+  const office = townWarehouse(fixture);
   if (office.status !== "open") throw new Error("expected an open office");
-  expect(office.counts).toEqual({
-    ready: 2,
-    failing: 1,
-    waiting: 3,
-    unknown: 1,
+  const floor = townWarehouseFloor(office.parcels, TOWN_WAREHOUSE_NO_FILTER);
+  expect(
+    Object.fromEntries(floor.bays.map((bay) => [bay.bay, bay.matching.length])),
+  ).toEqual({
+    ready: 3,
+    your_review: 1,
+    failing: 2,
+    waiting: 4,
+    changes: 1,
     draft: 1,
   });
+  expect(townWarehouseMerged(fixture).length).toBeGreaterThan(1);
   expect(
     fixture.items.every((item) => item.url.startsWith("https://example.com/")),
   ).toBe(true);
-  const merged = townWarehouse(townWarehouseFixtureMerged(fixture), NOW);
+  const merged = townWarehouse(
+    townWarehouseFixturePublished(townWarehouseFixtureMerged(raw), NOW),
+  );
   if (merged.status !== "open") throw new Error("expected an open office");
-  expect(merged.counts.ready).toBe(1);
+  expect(merged.counts.ready).toBe(2);
+  // Its expiring pull request leaves Ready when World reads it again.
+  const later = NOW + TOWN_WAREHOUSE_FIXTURE_EXPIRE_MS;
+  expect(fixture.baysChangeAt).toBe(later);
+  const expired = townWarehouse(townWarehouseFixturePublished(raw, later));
+  if (expired.status !== "open") throw new Error("expected an open office");
+  expect(expired.parcels.find((parcel) => parcel.number === 109)).toMatchObject(
+    { bay: "waiting", why: "details out of date", state: "unknown" },
+  );
   expect(
-    townWarehouse(townWarehouseFixtureSnapshot("many", NOW), NOW),
-  ).toMatchObject({
-    status: "open",
+    townWarehouse(townWarehouseFixtureSnapshot("many", NOW)),
+  ).toMatchObject({ status: "open" });
+  expect(townWarehouse(townWarehouseFixtureSnapshot("off", NOW)).status).toBe(
+    "closed",
+  );
+});
+
+const filtered = (filter: Partial<TownWarehouseFilter>) => ({
+  ...TOWN_WAREHOUSE_NO_FILTER,
+  ...filter,
+});
+
+test("the filter selects among published facts; the floor counts n of m", () => {
+  const office = townWarehouse(
+    snapshot([
+      fixturePullRequest(1, {
+        checks: "fail",
+        repo: "example-org/web-app",
+        updatedAt: 4,
+      }),
+      fixturePullRequest(2, {
+        checks: "fail",
+        repo: "example-org/service",
+        key: "github:pr:example-org/service#2",
+        updatedAt: 3,
+      }),
+      fixturePullRequest(3, {
+        roles: ["reviewer"],
+        author: "synthetic-colleague",
+        title: "Synthetic search tweak",
+      }),
+      fixturePullRequest(4, { author: "synthetic-you", updatedAt: 9 }),
+    ]),
+  );
+  if (office.status !== "open") throw new Error("expected an open office");
+  const all = townWarehouseFloor(office.parcels, TOWN_WAREHOUSE_NO_FILTER);
+  expect([all.shown, all.total, all.top?.number]).toEqual([4, 4, 4]);
+  // One repository and Failing: the bay says "1 of 2".
+  const one = townWarehouseFloor(
+    office.parcels,
+    filtered({ repo: "example-org/web-app", bay: "failing" }),
+  );
+  const failing = one.bays.find((bay) => bay.bay === "failing")!;
+  expect(townWarehouseBayCount(failing)).toBe("1 of 2");
+  expect([one.shown, one.total, one.top?.number]).toEqual([1, 4, 1]);
+  // The ready bay, filtered out, keeps its crates dimmed at the back.
+  expect(one.bays[0]!.others.map((parcel) => parcel.number)).toEqual([4]);
+  expect(
+    townWarehouseFloor(office.parcels, filtered({ search: "#3" })).top?.number,
+  ).toBe(3);
+  expect(
+    townWarehouseFloor(office.parcels, filtered({ search: "search tweak" }))
+      .shown,
+  ).toBe(1);
+  expect(
+    townWarehouseFloor(office.parcels, filtered({ role: "reviewer" })).shown,
+  ).toBe(1);
+  expect(
+    townWarehouseFloor(office.parcels, filtered({ author: TOWN_WAREHOUSE_YOU }))
+      .shown,
+  ).toBe(3);
+  expect(
+    townWarehouseFloor(
+      office.parcels,
+      filtered({ author: "synthetic-colleague" }),
+    ).shown,
+  ).toBe(1);
+  expect(
+    townWarehouseFloor(office.parcels, filtered({ checks: "fail" })).shown,
+  ).toBe(2);
+  expect(townWarehouseChoices(office.parcels)).toEqual({
+    repos: ["example-org/service", "example-org/web-app"],
+    authors: ["synthetic-colleague"],
   });
+  // Upstairs: an aisle per repository, filtered the same way.
   expect(
-    townWarehouse(townWarehouseFixtureSnapshot("off", NOW), NOW).status,
-  ).toBe("closed");
+    townWarehouseAisles(office.parcels, filtered({ checks: "fail" })).map(
+      (aisle) => [aisle.repo, aisle.matching.length, aisle.total],
+    ),
+  ).toEqual([
+    ["example-org/service", 1, 1],
+    ["example-org/web-app", 1, 3],
+  ]);
+});
+
+test("Merged this week groups merged pull requests by day, newest first", () => {
+  const day = (offset: number, hour: number) =>
+    new Date(2026, 10, 20 - offset, hour).getTime();
+  const merged = townWarehouseMerged(
+    snapshot([
+      fixturePullRequest(1, { lane: "merged", finishedAt: day(0, 9) }),
+      fixturePullRequest(2, { lane: "merged", finishedAt: day(0, 15) }),
+      fixturePullRequest(3, { lane: "merged", finishedAt: day(2, 11) }),
+      fixturePullRequest(4),
+    ]),
+  );
+  expect(
+    merged.map((entry) => [entry.day, entry.items.map((item) => item.number)]),
+  ).toEqual([
+    [new Date(2026, 10, 20).getTime(), [2, 1]],
+    [new Date(2026, 10, 18).getTime(), [3]],
+  ]);
 });

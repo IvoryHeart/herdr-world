@@ -57,11 +57,17 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
   const { TownWarehouse, TOWN_WAREHOUSE_LEAVE_MS } = await import(
     "./TownWarehouse"
   );
-  const { TownOpenWorkContext, TownWorkLens } = await import("./TownWorkLens");
+  const {
+    TownInPlaceChrome,
+    TownInPlaceContext,
+    TownInPlaceController,
+    TownInPlaceStage,
+  } = await import("./TownInPlaceLayer");
+  const { TownWorkLens } = await import("./TownWorkLens");
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
   const { fixtureWorld } = await import("../board/boardFixture");
-  const { PULL_REQUEST_LANES } = await import(
+  const { PULL_REQUEST_LANES, withPullRequestBays } = await import(
     "../../../../shared/worldSources"
   );
   type Snapshot =
@@ -81,7 +87,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     ).layout;
 
   function source(
-    state: "connected" | "not_connected" | "disabled",
+    state: "connected" | "not_connected" | "disabled" | "error",
     detail = "Up to date",
   ) {
     return {
@@ -91,68 +97,120 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       state,
       detail,
       checkedAt: Date.now(),
-      lastSuccessAt: state === "connected" ? Date.now() : null,
+      lastSuccessAt: state === "not_connected" ? null : Date.now(),
       itemCount: 0,
       config: { kind: "github" as const, mergedDays: 7 },
     };
   }
 
+  /** What the service publishes: every open pull request in World's bay. */
   const publish = (
     items: Item[],
     state: Parameters<typeof source>[0] = "connected",
     detail?: string,
   ) =>
-    act(async () =>
+    act(async () => {
+      const now = Date.now();
       worldSourcesStore.publishSettled({
-        observedAt: Date.now(),
+        observedAt: now,
         refreshing: false,
         sources: [source(state, detail)],
-        items,
+        items: withPullRequestBays(items, now, state === "error"),
         links: [],
         actions: [],
-      } satisfies Snapshot),
-    );
+      } satisfies Snapshot);
+    });
 
-  /** Mounts the warehouse; `work` stands for Town's Work lens. */
-  async function mount(narrow = false, work: (() => void) | null = null) {
+  /** A phone viewport for the media queries the warehouse reads. */
+  function phoneViewport() {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...real.call(window, query),
+      matches: query.includes("max-width: 640px"),
+      addEventListener() {},
+      removeEventListener() {},
+    })) as typeof window.matchMedia;
+    return () => {
+      window.matchMedia = real;
+    };
+  }
+
+  /** Mounts the warehouse in a Town whose places open in place. */
+  async function mount(narrow = false) {
     const host = document.createElement("div");
     host.className = "town-world";
     document.body.append(host);
     const root = createRoot(host);
     const places = new TownPlaces();
+    const layout = town(narrow);
+    const controller = new TownInPlaceController({ current: null });
+    const detach = controller.attach();
     await act(async () =>
       root.render(
         createElement(
           TownPlacesContext.Provider,
           { value: places },
           createElement(
-            TownOpenWorkContext.Provider,
-            { value: work },
+            TownInPlaceContext.Provider,
+            { value: controller },
             createElement(TownWarehouse, {
-              layout: town(narrow),
+              layout,
               renderer: { current: null },
             }),
+            createElement(TownInPlaceStage, { controller, layout }),
+            createElement(TownInPlaceChrome, { controller }),
           ),
         ),
       ),
     );
+    const all = (selector: string) => [
+      ...host.querySelectorAll<HTMLElement>(selector),
+    ];
     return {
       places,
       host,
+      controller,
       sign: () => host.querySelector<HTMLButtonElement>(".town-warehouse-sign"),
-      parcels: () => [
-        ...host.querySelectorAll<HTMLButtonElement>(
-          "button.town-warehouse-parcel",
-        ),
-      ],
+      parcels: () => all("button.town-warehouse-parcel") as HTMLButtonElement[],
+      level: () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ?? "0",
+      control: (id: string) =>
+        host.querySelector<HTMLButtonElement>(`[data-control="${id}"]`),
+      controls: () =>
+        all(".town-in-place-control").map((c) => c.dataset.control!),
+      label: (id: string) =>
+        host.querySelector<HTMLElement>(`[data-label="${id}"]`)?.textContent ??
+        null,
+      card: () =>
+        host.querySelector<HTMLElement>('.town-in-place-card[role="dialog"]') ??
+        host.querySelector<HTMLElement>('.town-in-place-sheet[role="dialog"]'),
+      path: () => all(".town-in-place-path li").map((step) => step.textContent),
+      async press(element: HTMLElement | null) {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => element.click());
+      },
+      async choose(name: string, value: string) {
+        const select = [
+          ...host.querySelectorAll<HTMLLabelElement>(
+            ".town-warehouse-filter label",
+          ),
+        ]
+          .find((label) => label.textContent?.startsWith(name))!
+          .querySelector<HTMLSelectElement>("select")!;
+        await act(async () => {
+          select.value = value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      },
       async close() {
         await act(async () => root.unmount());
+        detach();
         host.remove();
       },
     };
   }
 
-  test("signed out, it is quiet and says how to connect: no parcels, no zeros", async () => {
+  test("signed out, it stays closed and says how to connect: the sign and building open Integrations", async () => {
     await publish([], "not_connected", "Sign in with gh auth login.");
     const office = await mount();
     const sign = office.sign()!;
@@ -169,6 +227,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await act(async () => sign.click());
     window.removeEventListener(WORLD_INTEGRATIONS_EVENT, onSettings);
     expect(settings).toBe(0);
+    expect(office.level()).toBe("0");
     const frame = () =>
       document.querySelector<HTMLElement>(
         '.modal.place-window[data-place-window="integrations"]',
@@ -182,11 +241,12 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
         .click(),
     );
     expect(frame()).toBeNull();
-    // The building itself opens the same window as its sign.
+    // The building itself opens the same window as its sign, not the inside.
     await act(async () => {
       office.places.open("warehouse");
     });
     expect(frame()).not.toBeNull();
+    expect(office.level()).toBe("0");
     // A press on dimmed Town around the window closes it.
     await act(async () => {
       frame()!.parentElement!.dispatchEvent(
@@ -200,7 +260,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await office.close();
   });
 
-  test("parcels stand ready first and open the pull request card; a merged one is posted", async () => {
+  test("a yard crate opens the warehouse with its pull request docked; a merged one is posted", async () => {
     const items = [
       fixturePullRequest(3, { checks: "pending", updatedAt: 9 }),
       fixturePullRequest(1, { title: "Synthetic ready change" }),
@@ -209,7 +269,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await publish(items);
     const office = await mount();
     expect(office.sign()!.getAttribute("aria-label")).toBe(
-      "Warehouse: 1 ready to merge, 1 failing, 1 waiting",
+      "Warehouse: 1 ready to merge, 1 failing, 1 waiting. Open the warehouse",
     );
     expect(
       [...office.sign()!.querySelectorAll("[data-state]")].map(
@@ -225,17 +285,20 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     expect(parcels[0]!.getAttribute("aria-label")).toBe(
       "#1 Synthetic ready change, example-org/web-app, ready to merge. Open pull request",
     );
-    expect(parcels[0]!.textContent).toContain("#1 Synthetic ready change");
-    // Its sign takes keyboard users into the yard.
-    await act(async () => office.sign()!.click());
-    expect(document.activeElement).toBe(parcels[0]!);
-    await act(async () => parcels[0]!.click());
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.getAttribute("aria-label")).toBe(
-      "Pull request example-org/web-app#1",
+    // A failing crate opens the warehouse with that pull request docked.
+    await office.press(parcels[1]!);
+    expect(office.level()).toBe("1");
+    expect(office.path()).toEqual(["Town", "Warehouse", "Loading floor"]);
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#2 Synthetic card change 2",
     );
-    expect(dialog.querySelector(".pr-card")).not.toBeNull();
-    expect(dialog.textContent).toContain("Merge…");
+    expect(office.card()!.querySelector(".pr-card")).not.toBeNull();
+    // Pressing a row swaps the card.
+    await office.press(office.control(`row:${items[1]!.key}`));
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
+    expect(office.card()!.textContent).toContain("Merge…");
 
     // GitHub reports it merged: it leaves the yard, carried off.
     // The carried parcel's leave timer is caught, then run by the test.
@@ -272,7 +335,10 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "#1 Synthetic ready change merged.",
     );
     // The card stays on the merged pull request.
-    expect(document.querySelector('[role="dialog"] .pr-card')).not.toBeNull();
+    expect(office.card()!.querySelector(".pr-card")).not.toBeNull();
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
     expect(leaves).toHaveLength(1);
     await act(async () => leaves[0]!());
     expect(office.host.querySelector("[data-leaving]")).toBeNull();
@@ -284,7 +350,117 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await office.close();
   });
 
-  test("more than the yard holds make a pile with its count", async () => {
+  test("the sign opens the loading floor with the most urgent pull request docked; the board filters it", async () => {
+    const items = [
+      fixturePullRequest(1, { title: "Synthetic ready change" }),
+      fixturePullRequest(2, { checks: "fail", lane: "fixing", updatedAt: 5 }),
+      fixturePullRequest(4, {
+        checks: "fail",
+        lane: "fixing",
+        key: "github:pr:example-org/docs#4",
+        ref: "example-org/docs#4",
+        repo: "example-org/docs",
+        url: "https://github.com/example-org/docs/pull/4",
+        author: "synthetic-colleague",
+      }),
+      fixturePullRequest(5, { draft: true }),
+    ];
+    await publish(items);
+    const office = await mount();
+    await office.press(office.sign());
+    expect(office.level()).toBe("1");
+    // The Ready one is already open, and the first control has the focus.
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#1 Synthetic ready change",
+    );
+    expect(office.label("head:ready")).toBe("Ready · 1");
+    expect(office.label("head:failing")).toBe("Failing · 2");
+    expect(office.label("head:your_review")).toBe("Your review · 0 · none");
+    // Crates are for the pointer: the lists carry the keyboard.
+    expect(office.control(`crate:${items[0]!.key}`)!.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(office.control(`row:${items[0]!.key}`));
+    expect(office.label("board")).toContain("Showing 4 of 4");
+
+    // One repository and Failing: "1 of 2" in its bay, "Showing 1 of 4".
+    await office.choose("Repository", "example-org/web-app");
+    await office.choose("State", "failing");
+    expect(office.label("head:failing")).toBe("Failing · 1 of 2");
+    expect(office.label("head:ready")).toBe("Ready · 0 of 1 · none match");
+    expect(office.label("board")).toContain("Showing 1 of 4");
+    expect(office.card()!.getAttribute("aria-label")).toBe(
+      "#2 Synthetic card change 2",
+    );
+    expect(office.control(`row:${items[2]!.key}`)).toBeNull();
+    await office.press(
+      office.host.querySelector<HTMLButtonElement>(
+        ".town-warehouse-filter button",
+      ),
+    );
+    expect(office.label("board")).toContain("Showing 4 of 4");
+    expect(
+      office.host.querySelector(".town-warehouse-filter button"),
+    ).toBeNull();
+
+    // Up to the aisles: merged history and an aisle per repository.
+    await office.press(office.control("up"));
+    expect(office.level()).toBe("2");
+    expect(office.path()).toEqual([
+      "Town",
+      "Warehouse",
+      "Loading floor",
+      "Aisles",
+    ]);
+    expect(office.label("title:merged")).toBe(
+      "Merged this week · nothing merged yet",
+    );
+    expect(office.label("aisle-head:example-org/docs")).toBe("docs · 1");
+    expect(office.label("aisle-head:example-org/web-app")).toBe("web-app · 3");
+    await office.press(office.control("down"));
+    expect(office.level()).toBe("1");
+    // A level change closes the card; a row opens it again.
+    expect(office.card()).toBeNull();
+    await office.press(office.control(`row:${items[2]!.key}`));
+    // Escape steps out one level at a time: the card, then the warehouse.
+    const escape = () =>
+      act(async () => {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+    expect(office.card()).not.toBeNull();
+    await escape();
+    expect(office.card()).toBeNull();
+    await escape();
+    expect(office.controller.state.open).toBeNull();
+    await office.close();
+  });
+
+  test("details out of date: the yard, the sign and the floor read World's bay alike", async () => {
+    const ready = fixturePullRequest(1);
+    await publish([ready]);
+    const office = await mount();
+    expect(office.parcels()[0]!.dataset.state).toBe("ready");
+    // The service publishes the bay again once the detail read expires.
+    const expired = {
+      ...ready,
+      prObservation: { ...ready.prObservation!, expiresAt: Date.now() - 1 },
+    };
+    await publish([expired]);
+    const parcel = office.parcels()[0]!;
+    expect(parcel.dataset.state).toBe("unknown");
+    expect(parcel.getAttribute("aria-label")).toContain("details out of date");
+    expect(office.sign()!.getAttribute("aria-label")).toBe(
+      "Warehouse: 0 ready to merge, 0 failing, 0 waiting, 1 unknown. Open the warehouse",
+    );
+    await office.press(office.sign());
+    expect(office.label("head:waiting")).toBe("Waiting · 1");
+    expect(
+      office.control(`row:${ready.key}`)!.getAttribute("aria-label"),
+    ).toContain("details out of date");
+    await office.close();
+  });
+
+  test("more than the yard holds make a pile; it opens the warehouse at the top one", async () => {
     await publish(
       Array.from({ length: 30 }, (_, index) =>
         fixturePullRequest(index + 1, { checks: "pending" }),
@@ -296,82 +472,52 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       ".town-warehouse-pile",
     )!;
     expect(pile.textContent).toBe("+10");
-    expect(pile.getAttribute("aria-label")).toBe("10 more pull requests");
+    expect(pile.getAttribute("aria-label")).toBe(
+      "10 more pull requests. Open the warehouse",
+    );
+    await office.press(pile);
+    expect(office.level()).toBe("1");
+    // Four rows show, then "+26 more" turns the page.
+    const more = office.control("more:waiting")!;
+    expect(more.textContent).toBe("+26 more");
+    await office.press(more);
+    expect(office.control("more:waiting")!.textContent).toBe("+22 more");
+    expect(office.card()).not.toBeNull();
     await office.close();
   });
 
-  test("a narrow town keeps it on the shore with its own sign, no fold (#1351)", async () => {
+  test("a narrow town keeps it on the shore; on a phone the filter and card are sheets", async () => {
     await publish([
       fixturePullRequest(1),
       fixturePullRequest(2, { draft: true }),
     ]);
-    const office = await mount(true);
-    // The warehouse stands on the harbour's shore, as on a wide town, with
-    // the same sign and counts; the town center carries no sign for it.
-    const sign = office.sign()!;
-    expect(sign.getAttribute("aria-label")).toBe(
-      "Warehouse: 1 ready to merge, 0 failing, 0 waiting, 1 draft",
-    );
-    expect(office.parcels().length).toBe(2);
-    expect(office.host.querySelector(".town-warehouse-fold")).toBeNull();
-    await office.close();
+    const restore = phoneViewport();
+    try {
+      const office = await mount(true);
+      // The warehouse stands on the harbour's shore, as on a wide town, with
+      // the same sign and counts; the town center carries no sign for it.
+      const sign = office.sign()!;
+      expect(sign.getAttribute("aria-label")).toBe(
+        "Warehouse: 1 ready to merge, 0 failing, 0 waiting, 1 draft. Open the warehouse",
+      );
+      expect(office.parcels().length).toBe(2);
+      expect(office.host.querySelector(".town-warehouse-fold")).toBeNull();
+      await office.press(sign);
+      // The docked card is a bottom sheet; the board is behind "Filter".
+      expect(office.card()!.className).toBe("town-in-place-sheet");
+      expect(office.card()!.querySelector(".pr-card")).not.toBeNull();
+      expect(office.label("board")).toBeNull();
+      expect(office.controls()[0]).toBe("filter");
+      await office.press(office.control("filter"));
+      expect(office.card()!.getAttribute("aria-label")).toBe("Filter");
+      expect(office.card()!.textContent).toContain("Showing 2 of 2");
+      await office.close();
+    } finally {
+      restore();
+    }
   });
 
-  test("in Town, its sign and both lists open every pull request in the Work lens", async () => {
-    await publish(
-      Array.from({ length: 30 }, (_, index) =>
-        fixturePullRequest(index + 1, { checks: "pending" }),
-      ),
-    );
-    let opened = 0;
-    const work = () => {
-      opened += 1;
-    };
-    const office = await mount(false, work);
-    const sign = office.sign()!;
-    expect(sign.getAttribute("aria-label")).toBe(
-      "Warehouse: 0 ready to merge, 0 failing, 30 waiting. Open all pull requests",
-    );
-    await act(async () => sign.click());
-    expect(opened).toBe(1);
-    // The pile's list leads with every pull request, not only its own.
-    await act(async () =>
-      office.host
-        .querySelector<HTMLButtonElement>(".town-warehouse-pile")!
-        .click(),
-    );
-    const pileList = document.querySelector(".town-warehouse-popover")!;
-    const all = pileList.querySelector<HTMLButtonElement>(
-      ".town-warehouse-all",
-    )!;
-    expect(pileList.firstElementChild).toBe(all);
-    expect(all.textContent).toBe("All pull requests");
-    await act(async () => all.click());
-    expect(opened).toBe(2);
-    expect(document.querySelector(".town-warehouse-popover")).toBeNull();
-    await office.close();
-
-    // On a phone the same sign opens them too (#1351).
-    const narrow = await mount(true, work);
-    await act(async () => narrow.sign()!.click());
-    expect(opened).toBe(3);
-    await narrow.close();
-
-    // Without GitHub, the sign still says how to connect and opens Integrations.
-    await publish([], "not_connected", "Sign in with gh auth login.");
-    const closed = await mount(false, work);
-    expect(closed.sign()!.getAttribute("aria-label")).toBe(
-      "Warehouse: Closed · connect GitHub in Integrations",
-    );
-    await act(async () => closed.sign()!.click());
-    const integrations = document.querySelector<HTMLElement>(
-      '.modal.place-window[data-place-window="integrations"]',
-    );
-    expect([integrations !== null, opened]).toEqual([true, 3]);
-    await closed.close();
-  });
-
-  test("before GitHub answers, the sign does not open the Work lens", async () => {
+  test("before GitHub answers, the sign opens nothing", async () => {
     // A cold page: the first sources request has not returned any source.
     await act(async () =>
       worldSourcesStore.publishSettled({
@@ -383,16 +529,11 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
         actions: [],
       } satisfies Snapshot),
     );
-    let opened = 0;
-    const office = await mount(false, () => {
-      opened += 1;
-    });
+    const office = await mount();
     const sign = office.sign()!;
-    expect(sign.getAttribute("aria-label")).not.toContain(
-      "Open all pull requests",
-    );
+    expect(sign.getAttribute("aria-label")).not.toContain("Open the warehouse");
     await act(async () => sign.click());
-    expect(opened).toBe(0);
+    expect(office.level()).toBe("0");
     await office.close();
   });
 

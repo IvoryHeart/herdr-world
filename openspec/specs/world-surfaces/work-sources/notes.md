@@ -23,6 +23,7 @@
 - `server/src/sources/actions.test.ts`
 - `server/src/sources/pullRequestDetail.test.ts`
 - `server/src/sources/links.test.ts`
+- `server/src/sources/service.test.ts`, `shared/worldSources.test.ts`, `web/src/world/worldSources.test.ts` (bays, author, `baysChangeAt`)
 
 **Pitfalls:**
 
@@ -66,6 +67,16 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   card shows the same badge, and Board's Work lens names it on the card. Town's warehouse shows every open pull
   request for you as a crate, including those whose agent has gone. A link holds only for the agent session and
   Herdr runtime it was made in.
+- **Bays.** World sorts each open pull request into one bay, the first that
+  matches: Waiting "GitHub out of date" after a failed refresh, Draft, Ready
+  (your own, not sent back, every merge rule passing on fresh detail), Your
+  review, Failing, Changes, then Waiting with its reason (assigned, CI,
+  findings open, "details out of date"). The service computes it on every
+  read with its own clock (`withPullRequestBays` in `shared/worldSources.ts`)
+  and publishes it on the work item with the author's login (read in the
+  same GitHub calls; a missing one is unknown) and `baysChangeAt`, the next
+  detail expiry, so the browser reads again then. Town's warehouse reads it;
+  Board's Work lens keeps its lanes.
 - **Your open pull requests** get a card in Work with CI on the head (a dot
   per check), each explicitly attributed rev agent's latest `RESULT #N: …`
   from a formal review or comment, and your merge rules: not a draft, every finding confirmed, CI

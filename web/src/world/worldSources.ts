@@ -17,9 +17,12 @@ import type {
   PullRequestVerb,
 } from "../../../shared/pullRequests";
 import {
+  PULL_REQUEST_BAYS,
   PULL_REQUEST_LANES,
   TICKET_LANES,
   WORLD_SOURCE_IDS,
+  withPullRequestBays,
+  type PullRequestBayFact,
   type WorkItem,
   type WorkLink,
   type WorldSourceId,
@@ -47,6 +50,9 @@ const MAX_ITEMS = 2_000;
 const MAX_LINKS = 2_000;
 const MAX_ACTIONS = 50;
 const LANES = new Set<string>([...PULL_REQUEST_LANES, ...TICKET_LANES]);
+const BAYS = new Set<string>(PULL_REQUEST_BAYS);
+/** A bay's expiry is read again this long after it, past the service's own. */
+const BAY_SETTLE_MS = 250;
 
 export const EMPTY_WORLD_SOURCES: WorldSourcesSnapshot = {
   weather: unavailableWeather("disabled"),
@@ -170,7 +176,23 @@ export function parseWorldSources(value: unknown): WorldSourcesSnapshot {
       .slice(0, MAX_ACTIONS)
       .map(parseAction)
       .filter((entry): entry is PullRequestAction => entry !== null),
+    baysChangeAt:
+      typeof data.baysChangeAt === "number" &&
+      Number.isFinite(data.baysChangeAt)
+        ? data.baysChangeAt
+        : null,
   };
+}
+
+function parseBay(value: unknown): PullRequestBayFact | null {
+  const bay = record(value);
+  return BAYS.has(bay.name as string) && text(bay.why)
+    ? {
+        name: bay.name as PullRequestBayFact["name"],
+        why: text(bay.why)!.slice(0, 120),
+        unknown: bay.unknown === true,
+      }
+    : null;
 }
 
 function parseAction(value: unknown): PullRequestAction | null {
@@ -331,6 +353,7 @@ function parseItem(value: unknown): WorkItem | null {
   )
     return null;
   const detail = parseDetail(item.pr);
+  const bay = parseBay(item.bay);
   const observation = parsePullRequestDetailObservation(item.prObservation);
   const optionalText = (name: string) =>
     text(item[name]) ? { [name]: text(item[name]) } : {};
@@ -354,6 +377,8 @@ function parseItem(value: unknown): WorkItem | null {
     ...optionalText("repo"),
     ...optionalText("branch"),
     ...optionalText("headRepo"),
+    ...(text(item.author) ? { author: text(item.author)!.slice(0, 64) } : {}),
+    ...(bay ? { bay } : {}),
     ...optionalText("base"),
     ...(sha(item.headSha) ? { headSha: sha(item.headSha)! } : {}),
     ...(detail ? { pr: detail } : {}),
@@ -440,9 +465,16 @@ class WorldSourcesStore {
                 }
               : source,
           ),
-          items: this.#snapshot.items.map((item) =>
-            qualifyPullRequestDetail(item, this.#snapshot.observedAt, false),
+          // World's own rule for an observation it cannot renew: every
+          // bay waits, out of date, and none stays Ready.
+          items: withPullRequestBays(
+            this.#snapshot.items.map((item) =>
+              qualifyPullRequestDetail(item, this.#snapshot.observedAt, false),
+            ),
+            this.#snapshot.observedAt,
+            true,
           ),
+          baysChangeAt: null,
         });
       })
       .finally(() => {
@@ -501,9 +533,17 @@ class WorldSourcesStore {
   #schedule() {
     this.#clearTimer();
     if (!this.#listeners.size || this.#hidden()) return;
+    // A published bay changes when a detail read expires: World says when,
+    // in its own clock, and this asks again just after (no bay is derived
+    // here).
+    const { observedAt, baysChangeAt } = this.#snapshot;
+    const bays =
+      typeof baysChangeAt === "number" && baysChangeAt > observedAt
+        ? baysChangeAt - observedAt + BAY_SETTLE_MS
+        : Infinity;
     this.#timer = setTimeout(
       () => void this.refresh(),
-      this.#snapshot.refreshing ? FOLLOW_UP_MS : POLL_MS,
+      Math.min(this.#snapshot.refreshing ? FOLLOW_UP_MS : POLL_MS, bays),
     );
   }
 
