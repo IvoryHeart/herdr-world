@@ -2,33 +2,29 @@
 
 ### Requirement: Town Library
 
-Town's library SHALL open in place, inside its building, not in the place
-window frame. Its exterior, lot, sign and Town entry points SHALL stay as they
-are. The first level is the Reading room; All shelves grows the building
-upward. Inside art SHALL follow the close-up art rules and agents up close SHALL
-use the shared close-up agent.
+Town's library SHALL open in place, as Places that open in place requires,
+with the Reading room as its first level and All shelves as its second. Its
+exterior, lot, sign and Town entry points SHALL stay as they are. Inside art
+SHALL be drawn for its zoom, and agents in it SHALL be close-up characters, as
+Town close-up agents requires.
 
 #### Scenario: Town Library acceptance rules
 
 - **WHEN** the user presses the library, its sign or Library in the town center ring
-- **THEN** Town's camera SHALL settle on the building and its front wall SHALL
-  fade to show the Reading room, without the building growing; the rest of
-  Town SHALL stay visible and dimmed; Back, Escape and the location path SHALL
-  step out one level at a time.
+- **THEN** the Library SHALL open in place at the Reading room.
 
   The Reading room SHALL show at once the search field, the shared shelves
-  (Yours and one per project, each with file and reader counts), New arrivals,
-  and the active agents at one table per project (at most 12, then + N more).
-  Each agent's name tag SHALL offer its Instructions, Rules and Memory counts,
-  each opening that list, and its name opening What it reads.
+  (Yours and one per project, each with file and reader counts), the Made by
+  agents board, and the active agents at one table per project (at most 12,
+  then + N more). Each agent's name tag SHALL offer its Instructions, Rules
+  and Memory counts, each opening that list, and its name opening What it
+  reads.
 
   All shelves SHALL grow the building upward with floors for Yours, each
-  project (at most 6, then More projects) and Agents' own notes, active agents
-  first and past agents dimmed. Every source SHALL have a readable shelf card
-  listing its files with load badges, each row opening the book, and offering
-  + Create for a missing file or + Add a note for a memory folder.
-
-  Every action SHALL have a focusable control with an accessible name.
+  project (at most 6, then More projects) and Agents, the named subagent
+  memory. Every source SHALL have a readable shelf card listing its files with
+  load badges, each row opening the book, and offering + Create for a missing
+  file or + Add a note for a memory folder.
 
 #### Scenario: Search with no press
 - **WHEN** the user opens the Library and types "privacy"
@@ -43,8 +39,8 @@ use the shared close-up agent.
 - **THEN** the file changes on its host with the read revision, and a stale revision refuses as today
 
 #### Scenario: Reduced motion
-- **WHEN** reduced motion is on and the user goes up to All shelves
-- **THEN** the floors appear without growing and no book glows in a loop
+- **WHEN** reduced motion is on and the user searches the Library
+- **THEN** matching books are marked without glowing in a loop
 
 #### Scenario: Phone
 - **WHEN** the Library is open on a phone
