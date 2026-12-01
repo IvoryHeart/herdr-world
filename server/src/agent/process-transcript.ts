@@ -79,6 +79,17 @@ if [ -d /proc/self/fd ]; then
     path="$(readlink -n "$fd" 2>/dev/null && printf '.')" || continue
     path=\${path%.}
     printf 'f%s\\0au\\0tREG\\0n%s\\0' "\${fd##*/}" "$path"
+    # A Codex lock or rollout's modification time (GNU stat, nanoseconds)
+    # tells which of several held threads was written last.
+    case "$path" in
+      */thread-writer-locks/*.lock|*/rollout-*.jsonl)
+        if mtime="$(stat -L -c %.9Y "$fd" 2>/dev/null)"; then
+          case "$mtime" in
+            ''|*[!0-9.]*) ;;
+            *) printf 'm%s\\0' "$mtime" ;;
+          esac
+        fi ;;
+    esac
     # A Codex rollout's header says whether a sub-agent writes it; only that
     # verdict leaves the host, never the header.
     case "\${path##*/}" in
@@ -100,20 +111,53 @@ printf 's%s\\0' "$(start)"
 }
 
 /**
+ * A complete read of a Codex process that names no single current thread:
+ * World keeps the agent's conversation unknown for this reason and never
+ * falls back to an older claim (world-agent-identity 2.4).
+ */
+export type ProcessUnknown = { kind: "unknown"; reason: string };
+
+/**
+ * Several main threads are held and none was written after the others.
+ * @internal exported for the tests.
+ */
+export const CODEX_SEVERAL_THREADS =
+  "the process holds several Codex threads and none was written last";
+/**
+ * No thread is held by the TUI itself, as when a shared app-server holds them.
+ * @internal exported for the tests.
+ */
+export const CODEX_NO_THREAD =
+  "the process holds no Codex thread: a shared Codex app-server may hold it, and World cannot tell which thread is this agent's";
+
+/** A `sec.nsec` modification time in nanoseconds, if well formed. */
+function nanoseconds(value: string): bigint | undefined {
+  const match = /^(\d{1,12})(?:\.(\d{1,9}))?$/.exec(value);
+  if (!match) return;
+  return (
+    BigInt(match[1]!) * 1_000_000_000n + BigInt((match[2] ?? "").padEnd(9, "0"))
+  );
+}
+
+/**
  * Only one native session may own the writable files. Multiple descriptors
  * for the same transcript are fine; multiple sessions, truncated output,
  * deleted files, read-only history and a disappearing/reused pid are not.
  * A canonical Claude debug file can name an ID even between transcript writes.
  *
  * Codex holds one `thread-writer-locks/<id>.lock` and one rollout per thread,
- * its sub-agents' too. A rollout whose header names a sub-agent is not the
- * conversation; the one remaining main thread is, by its rollout or, before
- * the rollout is written, by its lock (world-agent-identity 2.1).
+ * its sub-agents' too, and keeps every thread it took: `/new` and `/resume`
+ * leave the earlier locks held (codex-cli 0.171–0.172, evidence.md). A
+ * rollout whose header names a sub-agent is not the conversation. Of the
+ * main threads, the current one is the one whose rollout was written after
+ * every other held lock and rollout; with one main thread, it is that thread,
+ * by its rollout or, before the rollout is written, by its lock. Anything
+ * else is unknown (world-agent-identity 2.1, 2.4).
  */
 export function processTranscriptSession(
   agent: "claude" | "codex",
   output: Buffer,
-): ProcessAgentSession | null {
+): ProcessAgentSession | ProcessUnknown | null {
   if (output.length > PROCESS_TRANSCRIPT_LIMIT) return null;
   const fields = output.toString("utf8").split("\0");
   if (fields.pop() !== "") return null;
@@ -124,14 +168,17 @@ export function processTranscriptSession(
   if (!before || fields.pop()?.replace(/^\n(?=s)/, "") !== `s${before}`)
     return null;
   const sessions = new Map<string, ProcessAgentSession>();
-  /** Codex threads by held lock: ID → home. */
-  const locks = new Map<string, string>();
+  /** Codex threads by held lock: ID → home and the lock's time. */
+  const locks = new Map<string, { home: string; at?: bigint }>();
+  /** Codex main rollouts by thread ID: the newest write seen. */
+  const written = new Map<string, bigint>();
   /** Codex threads whose rollout header names a sub-agent. */
   const subagents = new Set<string>();
   let access = "",
     type = "",
     path = "",
     header: string | null = null,
+    modified: bigint | undefined,
     descriptors = 0;
   const save = () => {
     if (!["w", "u"].includes(access) || type !== "REG" || !path.startsWith("/"))
@@ -142,7 +189,7 @@ export function processTranscriptSession(
     if (agent === "codex" && parts.at(-2) === "thread-writer-locks") {
       const lock = CODEX_LOCK.exec(name)?.[1]?.toLowerCase();
       const home = parts.slice(0, -2).join("/");
-      if (lock && home) locks.set(lock, home);
+      if (lock && home) locks.set(lock, { home, at: modified });
       return;
     }
     const id =
@@ -157,6 +204,11 @@ export function processTranscriptSession(
     if (agent === "codex" && header === "s") {
       subagents.add(id.toLowerCase());
       return;
+    }
+    if (agent === "codex" && modified !== undefined) {
+      const key = id.toLowerCase();
+      const seen = written.get(key);
+      if (seen === undefined || modified > seen) written.set(key, modified);
     }
     const session: ProcessAgentSession =
       agent === "claude" && parts.at(-2) === "debug"
@@ -181,31 +233,45 @@ export function processTranscriptSession(
       type = "";
       path = "";
       header = null;
+      modified = undefined;
       if (++descriptors > FD_LIMIT) return null;
     } else if (field.startsWith("a")) access = field.slice(1);
     else if (field.startsWith("t")) type = field.slice(1);
     else if (field.startsWith("n")) path = field.slice(1);
     else if (field.startsWith("h")) header = field.slice(1);
+    else if (field.startsWith("m")) modified = nanoseconds(field.slice(1));
     else if (!/^p\d+$/.test(field) && field !== "\n") return null;
   }
   save();
-  if (agent === "codex") return codexMainThread(sessions, locks, subagents);
+  if (agent === "codex")
+    return codexCurrentThread(sessions, locks, written, subagents);
   return sessions.size === 1 ? sessions.values().next().value! : null;
 }
 
-/** The one main Codex thread among held locks and open rollouts, if one. */
-function codexMainThread(
+/**
+ * The current Codex thread among held locks and open rollouts: the one
+ * main thread, or the main thread whose rollout was written strictly after
+ * every other main thread's lock and rollout. Without times (macOS `lsof`)
+ * several threads stay unknown; so does a tie, and a `/resume` before its
+ * first turn, which writes nothing.
+ */
+function codexCurrentThread(
   sessions: Map<string, ProcessAgentSession>,
-  locks: Map<string, string>,
+  locks: Map<string, { home: string; at?: bigint }>,
+  written: Map<string, bigint>,
   subagents: Set<string>,
-): ProcessAgentSession | null {
+): ProcessAgentSession | ProcessUnknown {
+  const several: ProcessUnknown = {
+    kind: "unknown",
+    reason: CODEX_SEVERAL_THREADS,
+  };
   const main = new Map<string, ProcessAgentSession>();
   for (const [key, session] of sessions) {
     const id = (codexRolloutId(session.value) ?? key).toLowerCase();
-    if (main.has(id)) return null;
+    if (main.has(id)) return several;
     main.set(id, session);
   }
-  for (const [id, home] of locks) {
+  for (const [id, { home }] of locks) {
     if (subagents.has(id)) continue;
     const rollout = main.get(id);
     main.set(
@@ -213,5 +279,33 @@ function codexMainThread(
       rollout ? { ...rollout, home } : { kind: "id", value: id, home },
     );
   }
-  return main.size === 1 ? main.values().next().value! : null;
+  if (main.size === 0) return { kind: "unknown", reason: CODEX_NO_THREAD };
+  if (main.size === 1) return main.values().next().value!;
+  /** Each thread's newest known time, or undefined when one is missing. */
+  const latest = (id: string) => {
+    const lock = locks.get(id);
+    const times = [written.get(id), lock?.at];
+    if (
+      (main.get(id)!.kind === "path" && times[0] === undefined) ||
+      (lock && lock.at === undefined)
+    )
+      return undefined;
+    return times.reduce<bigint | undefined>(
+      (max, time) =>
+        time === undefined ? max : max === undefined || time > max ? time : max,
+      undefined,
+    );
+  };
+  for (const [id, session] of main) {
+    const at = written.get(id);
+    if (session.kind !== "path" || at === undefined) continue;
+    let newest = true;
+    for (const other of main.keys()) {
+      if (other === id) continue;
+      const time = latest(other);
+      if (time === undefined || time >= at) newest = false;
+    }
+    if (newest) return session;
+  }
+  return several;
 }

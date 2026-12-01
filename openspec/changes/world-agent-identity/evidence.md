@@ -65,10 +65,13 @@ On other hosts, the same reads run over the connection's existing SSH read path.
 
 ## Not checked here
 
-These need an isolated Herdr session and scratch harness homes (task 2.4):
-- that Codex moves its lock to a new thread on `/new` and `/resume`;
-- that Claude rewrites its record on `/clear` (today this comes only from a code comment);
-- macOS (`lsof` for open files, `ps` for the start time).
+These needed an isolated Herdr session and scratch harness homes (task 2.4);
+the results below answer them:
+- whether Codex moves its lock to a new thread on `/new` and `/resume` (it does
+  not: it keeps every lock it took);
+- that Claude rewrites its record on `/clear` (it does);
+- macOS (`ps` prints the start time; a Codex TUI attached to a shared
+  `codex app-server` holds no lock or rollout itself).
 
 ## Isolated-session check (task 2.4)
 
@@ -142,3 +145,46 @@ Clean up: quit the harnesses, `herdr session stop check-2-4`,
 `herdr session delete check-2-4` and `rm -rf "$HOME/world-check-2-4"`.
 
 Report per harness and platform: the version, and yes/no for each "Check".
+
+### Results
+
+Run by a person with logged-in harnesses, 2026-12-01, with the steps above.
+
+| Check | Linux (codex-cli 0.172.0, Claude Code 2.1.333) | macOS 15.6 (codex-cli 0.171.0, Claude Code 2.1.333) |
+| --- | --- | --- |
+| Codex `/new`: new lock held | yes | yes (held by the app-server) |
+| Codex `/new`: old lock released | **no, both held** | **no, both held** |
+| Codex `/resume` A: A's lock held again | yes | yes |
+| Codex `/resume`: B's lock released | **no, both held** | **no, both held** |
+| Codex start time unchanged | yes | yes |
+| Quit, `codex resume A`: one lock, A | yes | A held, no new lock |
+| Claude `/clear`: same `sessions/<pid>.json`, new `sessionId`, same `procStart` | yes | yes |
+| Claude `--resume A`: new record names | the old session A | the old session A |
+| macOS `ps -o lstart=` start time | n/a | yes, prints a date |
+| macOS `lsof` on the Codex TUI | n/a | **holds no lock or rollout** |
+
+What the readers do with it:
+
+- **Codex keeps every thread lock it took.** A held lock is not evidence that
+  the thread is the current one. The reader
+  (`server/src/agent/process-transcript.ts`) names a thread only when the
+  process holds one main thread, or when one thread's rollout was written
+  strictly after every other held main thread's lock and rollout (the
+  modification times of the open files, read on the host with the
+  descriptors). A tie, a missing time or several threads with no time (macOS
+  `lsof` gives none) is `unknown`, with the reason. `/new` or `/resume` with
+  no message written since is therefore `unknown` until the next turn.
+- **A Codex TUI attached to a shared `codex app-server` holds nothing.** The
+  daemon holds the locks and rollouts of every client's threads, and its
+  files say which threads are loaded, not which client runs which. World has
+  no reliable signal to attribute a daemon thread to a TUI, so a Codex
+  process that holds no thread is `unknown` with that reason; World never
+  guesses from folders or timing. The launch arguments of such a process are
+  not used either, because `/new` would make them stale.
+- **Claude's record is the current conversation.** `/clear` and `--resume`
+  rewrite `sessions/<pid>.json` in place, fenced by the unchanged `procStart`,
+  so the existing reader stands. World's own resume (task 9.2) names the old
+  session on both harnesses.
+- A published conversation whose recorded item no source confirms while the
+  process read is `unknown` is shown as `unknown` with that reason, never as
+  the older thread.

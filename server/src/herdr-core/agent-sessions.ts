@@ -168,6 +168,9 @@ export function createCoreAgentSessions(args: {
       if (key) recorded.set(key, { at: Date.now(), value: found });
       if (recorded.size > 64) recorded.clear();
     }
+    // The process was read and names no single current thread: an older
+    // claim (the launch arguments) is not evidence of the current one.
+    if (found?.kind === "unknown") return;
     if (found) return { ...found, source: "core-process", agent };
     const launched =
       argvSession(agent, foreground?.argv) ?? argvSession(agent, record?.argv);

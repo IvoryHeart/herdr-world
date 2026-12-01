@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
+import { CODEX_SEVERAL_THREADS } from "../agent/process-transcript";
 import {
   type AgentSessionFileAccess,
   localAgentSessionFiles,
@@ -451,6 +452,46 @@ describe("one Chat for both runtimes", () => {
     });
     expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
       id,
+    });
+  });
+
+  test("a Codex process holding several threads is not read as the thread it was launched with", async () => {
+    // `codex resume A`, then `/new`: the process keeps A's lock and B's, and
+    // the launch arguments still name A (world-agent-identity 2.4).
+    const launched = "019a0000-0000-7000-8000-0000000000b3";
+    let read: Awaited<
+      ReturnType<
+        NonNullable<AgentSessionFileAccess["findAgentSessionForProcess"]>
+      >
+    > = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
+    const { w, t, host, call } = await setup("codex", "idle", false, {
+      ...files,
+      findAgentSessionForProcess: async () => read,
+    });
+    w.fake.foreground(t, {
+      pid: 81_000,
+      name: "codex",
+      argv: ["codex", "resume", launched],
+    });
+    await w.synchronize();
+    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+      id: null,
+    });
+    // Chat names no session either: the person can link one.
+    expect(await call("agent_conversation.get")).toMatchObject({
+      status: "unavailable",
+      unavailable: { reason: "codex_unlinked", detail: CORE_CODEX_UNLINKED },
+    });
+    // Control: a process that could not be read leaves the launch claim.
+    read = null;
+    w.fake.foreground(t, {
+      pid: 81_001,
+      name: "codex",
+      argv: ["codex", "resume", launched],
+    });
+    await w.synchronize();
+    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+      id: launched,
     });
   });
 

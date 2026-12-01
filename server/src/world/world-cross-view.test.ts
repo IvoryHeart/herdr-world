@@ -7,6 +7,7 @@ import {
   type HarnessSessionFixture,
 } from "../agent/testing/harness-session-fixtures";
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
+import { CODEX_SEVERAL_THREADS } from "../agent/process-transcript";
 import { runWorldCommand } from "../cli/world";
 import type { CliContext } from "../cli/command";
 import { createGuiSettingsStore } from "../config/gui-settings";
@@ -196,6 +197,15 @@ type Fixture = {
    */
   processes?: Record<string, string>;
   /**
+   * The Codex thread each Herdr TUI's foreground Codex process names (the
+   * host's read of its locks and rollouts), for a Codex agent Herdr reports
+   * no conversation for. The test changes it in place.
+   */
+  codexThreads?: Record<
+    string,
+    { kind: "id" | "path"; value: string } | { kind: "unknown"; reason: string }
+  >;
+  /**
    * World reads each Herdr TUI host as the service does (host-read.ts):
    * its lists, navigation facts and the geometry of its active tabs.
    */
@@ -294,6 +304,7 @@ function service(
     statuses,
     spawnedBy,
     processes,
+    codexThreads,
     hostRead,
     branches,
   }: Fixture = sharedSocket,
@@ -549,9 +560,11 @@ function service(
               processReads.push(`${id} ${String(params?.pane_id)}`);
               return {
                 process_info: {
-                  foreground_processes: processes?.[id]
-                    ? [{ pid: 4242, name: "claude" }]
-                    : [{ pid: 4241, name: "zsh" }],
+                  foreground_processes: codexThreads?.[id]
+                    ? [{ pid: 4243, name: "codex" }]
+                    : processes?.[id]
+                      ? [{ pid: 4242, name: "claude" }]
+                      : [{ pid: 4241, name: "zsh" }],
                 },
               };
             }
@@ -562,7 +575,9 @@ function service(
                   tab_id,
                   pane_id,
                   terminal_id: `${id}-${home}`,
-                  agent: harness?.reported ?? "claude",
+                  agent: codexThreads?.[id]
+                    ? "codex"
+                    : (harness?.reported ?? "claude"),
                   ...(harness
                     ? {
                         agent_session: {
@@ -647,7 +662,13 @@ function service(
               agentSessionFiles: {
                 findClaudeSessionForProcess: async (pid: number) =>
                   pid === 4242 ? (processes?.[id] ?? null) : null,
-                findAgentSessionForProcess: async () => null,
+                findAgentSessionForProcess: async (
+                  agent: string,
+                  pid: number,
+                ) =>
+                  agent === "codex" && pid === 4243
+                    ? (codexThreads?.[id] ?? null)
+                    : null,
               } as never,
             },
           }
@@ -3824,6 +3845,84 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
   await store.settled();
   expect(await conversations()).toEqual(seen);
   // Reading a process never writes to a runtime.
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
+// Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
+// the process holds the old thread and the new one, and the old one is not
+// the agent's current conversation. Until one thread is written last every
+// reply and `ls` show the agent's conversation as unknown, with the reason,
+// never the older thread.
+test("conversations: a Codex agent holding two threads shows neither as current in any view until one is written last", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const first = "019a0000-0000-7000-8000-0000000000d1";
+  const second = "019a0000-0000-7000-8000-0000000000d2";
+  const rollout = (id: string) =>
+    `/home/example/.codex/sessions/2026/12/01/rollout-2026-12-01T09-00-00-${id}.jsonl`;
+  const codexThreads: NonNullable<Fixture["codexThreads"]> = {
+    tui: { kind: "path", value: rollout(first) },
+  };
+  const world = service({ ...twoMachines, codexThreads }, store.port);
+  type Reply = {
+    agents?: {
+      seat: { connection_id: string } | null;
+      conversation: Record<string, unknown>;
+    }[];
+  };
+  const views = async () => {
+    const replies = await Promise.all([world.reply(), world.reply()]);
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      connections: {
+        connection_id: string;
+        workspaces: { tabs: { panes: { conversation?: unknown }[] }[] }[];
+      }[];
+    };
+    const tui = listed.connections.find(
+      (connection) => connection.connection_id === "tui",
+    )!;
+    return [
+      ...replies.map(
+        (reply) =>
+          ((reply as Reply).agents ?? []).find(
+            (agent) => agent.seat?.connection_id === "tui",
+          )!.conversation,
+      ),
+      tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+    ];
+  };
+  // The turn changes the agent's status, and the listing reads it again.
+  let turns = 0;
+  const read = async () => {
+    world.status("tui", ++turns % 2 ? "working" : "idle");
+    await world.reply();
+    await world.processesRead();
+    await store.settled();
+  };
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  const known = (id: string) => ({
+    state: "known",
+    item: `codex/${id}`,
+    source: "process",
+  });
+  expect(await views()).toEqual(Array(3).fill(known(first)));
+  // `/new`: both threads held, none written since.
+  codexThreads.tui = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
+  await read();
+  expect(await views()).toEqual(
+    Array(3).fill({
+      state: "unknown",
+      item: null,
+      reason: CODEX_SEVERAL_THREADS,
+    }),
+  );
+  // The new thread's first turn: it was written last.
+  codexThreads.tui = { kind: "path", value: rollout(second) };
+  await read();
+  expect(await views()).toEqual(Array(3).fill(known(second)));
   expect(world.writes).toEqual([]);
   store.close();
 });

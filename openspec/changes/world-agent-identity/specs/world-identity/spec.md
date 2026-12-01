@@ -78,7 +78,7 @@ Each agent SHALL have a declared conversation field with per-field claims.
 #### Scenario: Conversation source precedence
 
 - **WHEN** World reads an agent's conversation claim
-- **THEN** Only a source naming the foreground process's own conversation SHALL set it, in this order: the harness's per-process record (Claude Code `sessions/<pid>.json` fenced by the process start time; the Codex thread lock that the process holds, excluding sub-agent threads), Herdr's harness report, the launch argument until the record is read, and the user's link in Chat. This SHALL apply on Herdr TUI and herdr-core, locally and over a connection's SSH read path. Titles, transcript inference and folder recency SHALL NOT set it. The conversation SHALL be known, empty, unknown with a reason, or in conflict. World SHALL re-read it when the runtime reports a change for the terminal and otherwise at most every 5 seconds per process. A new conversation in the same seat SHALL become current, and the previous one SHALL stay in the agent's history.
+- **THEN** Only a source naming the foreground process's own conversation SHALL set it, in this order: the harness's per-process record (Claude Code `sessions/<pid>.json` fenced by the process start time; the Codex thread that the process holds, excluding sub-agent threads, or of several held threads the one whose rollout was written after every other), Herdr's harness report, the launch argument until the record is read, and the user's link in Chat. This SHALL apply on Herdr TUI and herdr-core, locally and over a connection's SSH read path. Titles, transcript inference and folder recency SHALL NOT set it. The conversation SHALL be known, empty, unknown with a reason, or in conflict. World SHALL re-read it when the runtime reports a change for the terminal and otherwise at most every 5 seconds per process. A new conversation in the same seat SHALL become current, and the previous one SHALL stay in the agent's history.
 
 #### Scenario: Codex agent that has not spoken yet
 - **WHEN** a Codex process holds one thread lock and its thread has no saved turn
@@ -93,8 +93,16 @@ Each agent SHALL have a declared conversation field with per-field claims.
 - **THEN** the agent keeps its ID, the new conversation becomes current, and the earlier one remains in its history
 
 #### Scenario: Conversation cannot be read
-- **WHEN** a host cannot be read, the process changed during the read, or a process holds more than one main thread lock
+- **WHEN** a host cannot be read, the process changed during the read, or a process holds more than one main thread and none was written after every other
 - **THEN** the conversation is unknown with that reason, and actions that need it refuse and show the reason
+
+#### Scenario: Codex keeps the threads it left
+- **WHEN** a Codex process still holds an earlier thread's lock after `/new` or `/resume`
+- **THEN** the earlier thread is not the agent's current conversation; the conversation is unknown with that reason until one held thread is written after every other, which becomes current
+
+#### Scenario: Codex attached to a shared app-server
+- **WHEN** a Codex process was read and holds no thread itself, because a shared `codex app-server` holds its threads
+- **THEN** the conversation is unknown with that reason; World does not attribute the app-server's threads to it, and its launch arguments do not name it
 
 #### Scenario: Sources disagree
 - **WHEN** Herdr's harness report and the process record name different conversations

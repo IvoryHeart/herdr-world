@@ -49,16 +49,24 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   and the agent publishes `conflict` with both `sources` until they agree. The
   cross-view test reads one TUI agent's process, shows another's reason, writes
   nothing and checks the cadence.
-- [ ] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
+- [x] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
-  Pending: needs logged-in harnesses in scratch homes and a Mac. Read-only
-  evidence so far: codex-cli 0.172.0 (rollouts written by 0.170.0) holds one
-  lock and one rollout per thread, sub-agents included, with `thread_source` in
-  the first kilobyte of each rollout; recorded in `process-transcript.ts`.
-  The exact steps for the logged-in and macOS runs, in scratch homes and a
-  named Herdr session, are in [evidence.md](evidence.md#isolated-session-check-task-24);
-  the results go there and beside the readers.
+  Delivered: the results (Linux codex-cli 0.172.0, macOS 15.6 codex-cli
+  0.171.0, Claude Code 2.1.333 on both) are in
+  [evidence.md](evidence.md#results) and beside the readers. Codex keeps every
+  thread lock it took after `/new` and `/resume`, so the process reader names a
+  thread only when the process holds one main thread or one thread's rollout
+  was written strictly after every other held thread's lock and rollout (file
+  modification times read with the descriptors); a tie, a missing time or a
+  macOS read with several threads is `unknown` with its reason. A Codex TUI
+  attached to a shared `codex app-server` holds no thread; World has no
+  reliable signal to attribute daemon threads, so it is `unknown` with that
+  reason and herdr-core does not fall back to the launch arguments. A live
+  agent's recorded conversation that no source confirms while its process is
+  `unknown` publishes `unknown`, never the older thread. Claude's record
+  follows `/clear` and `--resume`, as the reader assumed. The cross-view test
+  shows a Codex agent holding two threads as `unknown` in every view.
 
 ## 3. Agent store
 
@@ -141,10 +149,15 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   `apartment_residents`. Residents whose session is in an agent's history count as
   copied; pre-agent residents stay and keep displaying, so the table retires only
   if none is pending.
-  Pending: waits for task 2 to record every session. 2.1–2.3 cover a running
-  Claude or Codex process on the Herdr TUI and herdr-core; 2.4's checks are
-  still open, and a resident's summary, last report, links and look have no
-  agent field yet, so Apartments keeps `apartment_residents` until then.
+  Pending: task 2 now records every session a running Claude or Codex
+  process names on the Herdr TUI and herdr-core (2.1–2.4; a Codex process
+  holding several threads with none written last, or attached to a shared
+  `codex app-server`, is `unknown` until a turn names one). Two things remain
+  before `apartment_residents` stops being written: agent fields for what a
+  resident shows and no agent record holds (summary, last report, links,
+  look at move-out, room and table, move-out kind, evictions and capacity),
+  and a home for sessions the census finds in harness histories that no
+  World agent ran, which are not in any agent's history today.
   Delivered so far: Apartments reads sessions from agent records. An away
   agent's record carries where its current conversation ran (`away_from`: the
   conversation item's connection, first and last seen), and an away agent
