@@ -238,6 +238,10 @@ function includesSuites(
     "--rerun-each",
     "--retry",
   ]);
+  // Boolean options that never widen file selection. World case tasks pass
+  // --pass-with-no-tests; counting it as unknown made every nested unit
+  // runner warm Chrome on CI before a one-file run.
+  const booleanFlags = new Set(["--pass-with-no-tests"]);
   const paths: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -245,6 +249,7 @@ function includesSuites(
       paths.push(arg);
       continue;
     }
+    if (booleanFlags.has(arg)) continue;
     if (!valueFlags.has(arg.split("=", 1)[0]!)) return true;
     if (!arg.includes("=") && ++i >= args.length) return true;
   }

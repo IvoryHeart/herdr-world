@@ -138,7 +138,37 @@ export function worldCaseConcurrency(args: readonly string[]): number {
   return Math.min(count, WORLD_BROWSER_WORKERS);
 }
 
-/** Finish every case group, even after a failed assertion; keep workers bounded. */
+/**
+ * Cases whose browser context is exclusive: the shared Chrome admits nothing
+ * else while one runs (its fixture states the reason where it asks). Keep in
+ * step with those requests; a stale entry only costs speed, never isolation.
+ * @internal
+ */
+export function exclusiveWorldCase(
+  task: Pick<WorldCaseTask, "file" | "names">,
+) {
+  const name = task.names[0] ?? "";
+  return (
+    // productionContextAcceptance.ts: native input under a 5 s RPC bound.
+    (/\/ProductionContexts\.[^/]*test\.ts$/.test(task.file) &&
+      /"view":"(?!uncertain")/.test(name)) ||
+    // hostsFilterAcceptance.ts: idle-draw contracts own the GPU.
+    /"operation":"town-idle/.test(name) ||
+    // captureReadinessBrowser.ts: bounded readiness/screenshot window.
+    name.startsWith("capture readiness") ||
+    /\/(?:ConcurrentContexts|ComposerTypingStyle\.browser|CoreAppLayout\.browser)\.test\.ts$/.test(
+      task.file,
+    )
+  );
+}
+
+/**
+ * Finish every case group, even after a failed assertion; keep workers bounded.
+ * Exclusive cases run first, one at a time, before any shared case starts. In
+ * the shared Chrome's FIFO admission an exclusive request otherwise drains
+ * every running scene and holds every later one: shared cases recorded the
+ * exclusive scenes as their own time, and slots sat idle during each drain.
+ */
 export async function executeWorldBrowserCases(
   workers: readonly (readonly WorldCaseTask[])[],
   files: readonly string[],
@@ -166,25 +196,28 @@ export async function executeWorldBrowserCases(
     )
     .filter(({ task }) => files.includes(task.file))
     .sort((a, b) => a.index - b.index || a.worker - b.worker);
+  const exclusive = pending.filter(({ task }) => exclusiveWorldCase(task));
+  const shared = pending.filter(({ task }) => !exclusiveWorldCase(task));
   const stopped = new Set<number>();
   const results: PromiseSettledResult<number>[] = [];
+  const runCase = async ({ task, worker, index }: (typeof pending)[number]) => {
+    if (stopped.has(worker)) return;
+    try {
+      const code = await run(task, worker, index);
+      results.push({ status: "fulfilled", value: code });
+      // Assertion failures retain later cases. A signal/crash retires
+      // that logical queue; other queues still finish and report.
+      if (code !== 0 && code !== 1) stopped.add(worker);
+    } catch (reason) {
+      results.push({ status: "rejected", reason });
+      stopped.add(worker);
+    }
+  };
+  for (const entry of exclusive) await runCase(entry);
   let cursor = 0;
   await Promise.all(
     Array.from({ length: Math.min(concurrency, workers.length) }, async () => {
-      while (cursor < pending.length) {
-        const { task, worker, index } = pending[cursor++]!;
-        if (stopped.has(worker)) continue;
-        try {
-          const code = await run(task, worker, index);
-          results.push({ status: "fulfilled", value: code });
-          // Assertion failures retain later cases. A signal/crash retires
-          // that logical queue; other queues still finish and report.
-          if (code !== 0 && code !== 1) stopped.add(worker);
-        } catch (reason) {
-          results.push({ status: "rejected", reason });
-          stopped.add(worker);
-        }
-      }
+      while (cursor < shared.length) await runCase(shared[cursor++]!);
     }),
   );
   for (const result of results)
