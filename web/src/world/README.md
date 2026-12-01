@@ -432,7 +432,7 @@ World preparation and one view projection per snapshot, however much typing and
 output run alongside. Dev-only counters in the production modules
 (`countWorldWork` in [devtools/renderer.ts](devtools/renderer.ts), absent from
 release builds) supply the World counts; construction is counted in units, not
-in its time-bounded slices. `world.sync-build` counts a `buildWorldObject` that
+in its time-bounded slices. `world.sync-build` counts a `readWorldObject` that
 render had to build because preparation had not (preparation builds the
 focused host's variant, so a refresh needs none). Terminal colours are World's
 published ones, so the browser derives none. Unit tests read the same counters through

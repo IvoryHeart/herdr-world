@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import {
   type QualifiedRuntimeTarget,
   type StoreConnectionLease,
@@ -113,7 +114,10 @@ function swapPanePositions(
     async (lease) => {
       if (!leaseIsCurrent(lease))
         throw new Error("Pane move owner is no longer available");
-      const result = await lease.client.call("pane.swap", params);
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("pane.swap", params),
+      );
       const swap = result?.swap ?? result;
       const layout = swap?.layout as PaneLayout | undefined;
       // Swapping preserves pane IDs, so keep any newer user selection.
@@ -154,11 +158,14 @@ function movePaneTo(
   const navigation = snapshot.browserNavigation;
   return action(
     async (lease) => {
-      const result = await lease.client.call("pane.move", {
-        pane_id: paneId,
-        destination,
-        focus: snapshot.navigationMode !== "browser-local",
-      });
+      const result = await lease.client.call(
+        "world.act",
+        worldAct("pane.move", {
+          pane_id: paneId,
+          destination,
+          focus: snapshot.navigationMode !== "browser-local",
+        }),
+      );
       const moved = result?.move_result ?? result;
       // A move can reissue the pane ID, so follow the one Herdr reports.
       const movedPaneId =
@@ -167,10 +174,13 @@ function movePaneTo(
         adoptBrowserTarget(lease, { pane: moved?.pane });
       if (swapWithPaneId && leaseIsCurrent(lease)) {
         try {
-          await lease.client.call("pane.swap", {
-            source_pane_id: movedPaneId,
-            target_pane_id: swapWithPaneId,
-          });
+          await lease.client.call(
+            "world.act",
+            worldAct("pane.swap", {
+              source_pane_id: movedPaneId,
+              target_pane_id: swapWithPaneId,
+            }),
+          );
         } catch (error) {
           // The move already landed, so report only the side that failed.
           if (leaseIsCurrent(lease))
@@ -342,14 +352,21 @@ export function operationalStore(
       paneId: string,
       direction: "left" | "right" | "up" | "down",
       amount: number,
-    ) => call("pane.resize", { pane_id: paneId, direction, amount }),
+    ) =>
+      call(
+        "world.act",
+        worldAct("pane.resize", { pane_id: paneId, direction, amount }),
+      ),
     splitPane: async (paneId: string, direction: "right" | "down") => {
       const navigation = leaseSnapshot(lease).browserNavigation;
-      const result = await call("pane.split", {
-        target_pane_id: paneId,
-        direction,
-        focus: leaseSnapshot(lease).navigationMode !== "browser-local",
-      });
+      const result = await call(
+        "world.act",
+        worldAct("pane.split", {
+          target_pane_id: paneId,
+          direction,
+          focus: leaseSnapshot(lease).navigationMode !== "browser-local",
+        }),
+      );
       assertQualifiedLeaseCurrent(context, lease);
       if (browserSelectionIsCurrent(navigation, lease)) {
         adoptBrowserTarget(lease, result);
@@ -358,7 +375,8 @@ export function operationalStore(
       }
       return result;
     },
-    zoomPane: (paneId: string) => call("pane.zoom", { pane_id: paneId }),
+    zoomPane: (paneId: string) =>
+      call("world.act", worldAct("pane.zoom", { pane_id: paneId })),
     closePane: (paneId: string) => {
       const reason = paneCloseBlockReason(
         paneId,
@@ -369,7 +387,7 @@ export function operationalStore(
         notifyPinnedTabClose(reason);
         return Promise.resolve();
       }
-      return call("pane.close", { pane_id: paneId });
+      return call("world.act", worldAct("pane.close", { pane_id: paneId }));
     },
     closePopup: () => call("popup.close", {}),
     togglePluginPopup: (
@@ -403,11 +421,14 @@ export function operationalStore(
             await request("workspace.focus", {
               workspace_id: context.workspace_id,
             });
-          return request("plugin.action.invoke", {
-            plugin_id: pluginId,
-            action_id: actionId,
-            context,
-          });
+          return request(
+            "world.act",
+            worldAct("plugin.action.invoke", {
+              plugin_id: pluginId,
+              action_id: actionId,
+              context,
+            }),
+          );
         },
         {
           client,
@@ -493,9 +514,15 @@ export function operationalStore(
       workspaceId,
     }),
     closeWorkspace: (workspaceId: string) =>
-      call("workspace.close", { workspace_id: workspaceId }),
+      call(
+        "world.act",
+        worldAct("workspace.close", { workspace_id: workspaceId }),
+      ),
     closeWorkspaceOrThrow: (workspaceId: string) =>
-      request("workspace.close", { workspace_id: workspaceId }),
+      request(
+        "world.act",
+        worldAct("workspace.close", { workspace_id: workspaceId }),
+      ),
     closeTab: (tabId: string) => {
       const reason = tabCloseBlockReason(
         tabId,
@@ -505,7 +532,7 @@ export function operationalStore(
         notifyPinnedTabClose(reason);
         return Promise.resolve();
       }
-      return call("tab.close", { tab_id: tabId });
+      return call("world.act", worldAct("tab.close", { tab_id: tabId }));
     },
     gitPullWorkspace: (workspaceId: string) =>
       store.gitPullWorkspace(workspaceId, client),
@@ -536,32 +563,50 @@ export function operationalStore(
       );
     },
     setRepoWorktreeHooksEnabled: (key: string, enabled: boolean) =>
-      call("settings.update_repo", {
-        key,
-        settings: { worktree_hooks_enabled: enabled },
-      }),
+      call(
+        "world.act",
+        worldAct("settings.update_repo", {
+          key,
+          settings: { worktree_hooks_enabled: enabled },
+        }),
+      ),
     setRepoWorktreeDirectory: (key: string, directory: string) =>
-      call("settings.update_repo", {
-        key,
-        settings: { worktree_directory: directory },
-      }),
+      call(
+        "world.act",
+        worldAct("settings.update_repo", {
+          key,
+          settings: { worktree_directory: directory },
+        }),
+      ),
     setRepoWorktreeCommand: (key: string, command: string) =>
-      call("settings.update_repo", {
-        key,
-        settings: { worktree_command: command },
-      }),
+      call(
+        "world.act",
+        worldAct("settings.update_repo", {
+          key,
+          settings: { worktree_command: command },
+        }),
+      ),
     setRepoWorktreeRemoveCommand: (key: string, command: string) =>
-      call("settings.update_repo", {
-        key,
-        settings: { worktree_remove_command: command },
-      }),
+      call(
+        "world.act",
+        worldAct("settings.update_repo", {
+          key,
+          settings: { worktree_remove_command: command },
+        }),
+      ),
     setWorkspaceAutoSyncEnabled: (workspaceId: string, enabled: boolean) =>
-      call("settings.workspace_auto_sync.update", {
-        workspace_id: workspaceId,
-        enabled,
-      }),
+      call(
+        "world.act",
+        worldAct("settings.workspace_auto_sync.update", {
+          workspace_id: workspaceId,
+          enabled,
+        }),
+      ),
     setWorkspaceAutoSyncConfigEnabled: (key: string, enabled: boolean) =>
-      call("settings.workspace_auto_sync.update_key", { key, enabled }),
+      call(
+        "world.act",
+        worldAct("settings.workspace_auto_sync.update_key", { key, enabled }),
+      ),
     createWorkspace: (label?: string, cwd?: string) => {
       if (!leaseIsCurrent(lease)) return Promise.resolve(false);
       return store.createQualifiedWorkspace(context, label, cwd);

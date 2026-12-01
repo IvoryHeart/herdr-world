@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { clock as fixtureTime } from "../world/testing/installTestClock";
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -7,7 +8,8 @@ import { bridge } from "../api";
 import { store } from "../store";
 import { AgentLauncherDialog } from "../world/AgentLauncherDialog";
 import type { LaunchOutcome } from "../world/agentProfiles";
-import { buildWorldObject, type WorldObject } from "../world/worldObject";
+import { publishedWorldObject } from "../world/testing/publishedNames";
+import type { WorldObject } from "../world/worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
@@ -32,7 +34,7 @@ const world = {
 /** The room as World observes it; `uncertain` is a ready host whose latest
  * observation was invalidated in flight (stale, not actionable). */
 const observedWorld = (uncertain: boolean) =>
-  buildWorldObject(
+  publishedWorldObject(
     [
       {
         connectionId: "alpha",
@@ -81,7 +83,7 @@ const observedWorld = (uncertain: boolean) =>
           agents: [],
         },
       },
-    ] as Parameters<typeof buildWorldObject>[0],
+    ] as unknown as Parameters<typeof publishedWorldObject>[0],
     "alpha",
   );
 async function run() {
@@ -138,7 +140,7 @@ async function run() {
       serverRuntimeGeneration: generation ?? null,
       isCurrent: () => true,
       acceptsServerGeneration: () => true,
-      call: async (method, params) => {
+      call: actingHost(async (method, params) => {
         check(
           params?.workspace_id === "room",
           "Every operation retains its room",
@@ -167,7 +169,7 @@ async function run() {
             },
           })),
         };
-      },
+      }),
     };
   };
   let showWorld: (next: WorldObject) => void = () => {};

@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  agentListRecord,
-  agentTitle,
-  paneAgentListing,
-  paneAgentTitle,
-} from "./agentName";
+import { agentListRecord } from "../../shared/agentMetadata";
+import { agentTitle, paneAgentListing, paneAgentTitle } from "./agentName";
 
 test("a title names who you talk to before what runs it", () => {
   expect(agentTitle("firstmate", "claude")).toBe("firstmate · claude");

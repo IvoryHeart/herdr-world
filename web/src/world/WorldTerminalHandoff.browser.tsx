@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { createThroughWorldWith } from "./worldCreate";
 import { createLikeWorld } from "../store/testing/worldService";
 import { withTestClock } from "./testing/testClock";
@@ -63,14 +64,14 @@ import {
 } from "./inspectorTerminalHandoff";
 import { worldRuntimeStore } from "./runtimeStore";
 import { CREATED_PANE_ADMISSION_TIMEOUT_MS } from "./officeRoomActions";
-import { buildWorldObject, worldObjectId } from "./worldObject";
+import { readWorldObject, worldObjectId } from "./worldObject";
 import WorldFoundationApp from "./WorldFoundationApp";
 import { runSharedInspectorChecks } from "./testing/sharedInspectorBrowser";
 import { worldInspectorWindowId } from "./worldTerminalPresentation";
 import type { BoardDocument } from "./board/boardDocument";
 import { interestKey, type StoredInterest } from "../../../shared/interest";
 import { publishedInterest } from "../../../shared/worldInterest";
-import { withNames } from "../../../shared/worldNames";
+import { publishedConnection } from "./testing/publishedNames";
 import {
   WORKSPACE_INSPECTOR_REQUEST_EVENT,
   WORKSPACE_INSPECTOR_CLOSE_EVENT,
@@ -445,7 +446,7 @@ let client: ConnectionClient = {
   serverRuntimeGeneration: 7,
   isCurrent: () => true,
   acceptsServerGeneration: (generation) => generation === 7,
-  call: async (method, params = {}) => {
+  call: actingHost(async (method, params = {}) => {
     calls.push({
       method,
       params,
@@ -525,8 +526,7 @@ let client: ConnectionClient = {
             snapshot_generation: runtimeGeneration,
             stale,
             actionable: !stale,
-            // Named as the service names world.snapshot rows.
-            snapshot: withNames({
+            snapshot: {
               workspaces: [currentWorkspace()],
               tabs: read.tabs,
               // World seats the reviewer's agent, so its interest is a command.
@@ -539,7 +539,7 @@ let client: ConnectionClient = {
               coverage: currentWorldCoverage(),
               navigation: { mode: navigationMode },
               layouts: read.layouts,
-            }),
+            },
           },
         ],
       };
@@ -553,8 +553,12 @@ let client: ConnectionClient = {
           snapshot_generation: secondHostGeneration,
         });
       // The service publishes the grouping of the hosts it holds.
+      // Named, described and authorised as the service publishes its rows.
       return {
         ...observation,
+        connections: observation.connections.map((each) =>
+          publishedConnection(each as never),
+        ),
         commands: publishedCommands,
         interest: publishedInterest(
           boardDocument.layout,
@@ -834,7 +838,7 @@ let client: ConnectionClient = {
       };
     }
     return {};
-  },
+  }),
 };
 
 function agentTarget(label: string) {
@@ -6602,10 +6606,10 @@ async function run() {
       connectionId: "beta",
       serverRuntimeGeneration: secondHostGeneration,
       acceptsServerGeneration: (value) => value === secondHostGeneration,
-      call: async (method, params) => {
+      call: actingHost(async (method, params) => {
         const result = await alphaClient.call(method, params);
         return method === "agent_worktree.get" ? undefined : result;
-      },
+      }),
     };
     bridge.connection = (connectionId) =>
       connectionId === "beta" ? betaClient : client;
@@ -6628,7 +6632,7 @@ async function run() {
     // A refresh already in flight can queue this catalog's observation, so
     // wait for both its qualified node and its rendered target.
     const betaTarget = () => {
-      const betaNode = buildWorldObject(
+      const betaNode = readWorldObject(
         worldRuntimeStore.get().connections,
         "local",
       ).leaves.find(

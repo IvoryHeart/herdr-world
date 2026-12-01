@@ -32,7 +32,7 @@ import {
 } from "../workspaceResource";
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { useWorldRuntime, worldRuntimeStore } from "./runtimeStore";
-import { buildWorldObject, type WorldObject } from "./worldObject";
+import { readWorldObject, type WorldObject } from "./worldObject";
 import { worldObjectForHosts } from "./worldFilters";
 import { useHostsFilter } from "./hostsFilter";
 import { HostsControl, selectedHostCount } from "./HostsControl";
@@ -186,7 +186,7 @@ export default function WorldFoundationApp() {
   const hostsFilter = useHostsFilter(hosts, catalogueReady);
   // Every connected host's World; the finds search it whatever Hosts shows.
   const fullWorld = useMemo(
-    () => buildWorldObject(topbarRuntime.connections, topbarConnectionId),
+    () => readWorldObject(topbarRuntime.connections, topbarConnectionId),
     [topbarConnectionId, topbarRuntime.connections],
   );
   const topbarWorld = useMemo(

@@ -5,7 +5,8 @@ import {
   prepareWorldBoard,
   projectBoard,
 } from "./boardModel";
-import { CORE_VIEW_ONLY_REASON, worldObjectWithWatches } from "../worldObject";
+import { CORE_VIEW_ONLY_REASON } from "../../../../shared/worldFacts";
+import { worldObjectWithWatches } from "../worldObject";
 import { anchorFor, targetOf } from "./boardAnchors";
 
 describe("Board model", () => {

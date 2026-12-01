@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import {
   afterAll,
   afterEach,
@@ -306,68 +307,70 @@ async function withBrowserStore(
               connection.generation === runtimeGeneration,
           ),
       acceptsServerGeneration: () => true,
-      call: async (method: string, params: Record<string, unknown> = {}) => {
-        calls.push({ method, params });
-        await control.actionWait?.(method);
-        if (method === "workspace.list")
-          return {
-            workspaces: topology.workspaces,
-            navigation_mode: control.mode,
-            endpoint_availability:
-              control.endpointAvailability ??
-              Object.fromEntries(
-                topology.panes.map((pane) => [
-                  pane.terminal_id,
-                  {
-                    methods: [
-                      "pane.focus",
-                      "tab.create",
-                      "workspace.create",
-                      "pane.scroll",
-                    ],
-                    capabilities: [],
-                  },
-                ]),
-              ),
-          };
-        if (method === "tab.list") return { tabs: topology.tabs };
-        if (method === "pane.list") return { panes: topology.panes };
-        if (method === "pane.layout") {
-          const pane = topology.panes.find(
-            (p) => p.pane_id === params.pane_id,
-          )!;
-          await control.layoutWait;
-          return { layout: navigationLayout(pane, topology.panes) };
-        }
-        if (method === "pane.get")
-          return {
-            pane: topology.panes.find((p) => p.pane_id === params.pane_id),
-          };
-        if (method === "tab.create" || method === "workspace.create")
-          await control.createWait;
-        if (method === "tab.create")
-          return {
-            type: "tab_created",
-            tab: topology.tabs[1],
-            root_pane: topology.panes[2],
-          };
-        if (
-          method === "workspace.create" ||
-          method === "worktree.create" ||
-          method === "worktree.open"
-        )
-          return {
-            workspace: topology.workspaces[1],
-            tab: topology.tabs[2],
-            root_pane: topology.panes[3],
-            base_sync:
-              method === "worktree.create"
-                ? { base: "origin/master", commit: "0123456789abcdef" }
-                : undefined,
-          };
-        if (method === "pane.split") return { pane: topology.panes[1] };
-        return {};
-      },
+      call: actingHost(
+        async (method: string, params: Record<string, unknown> = {}) => {
+          calls.push({ method, params });
+          await control.actionWait?.(method);
+          if (method === "workspace.list")
+            return {
+              workspaces: topology.workspaces,
+              navigation_mode: control.mode,
+              endpoint_availability:
+                control.endpointAvailability ??
+                Object.fromEntries(
+                  topology.panes.map((pane) => [
+                    pane.terminal_id,
+                    {
+                      methods: [
+                        "pane.focus",
+                        "tab.create",
+                        "workspace.create",
+                        "pane.scroll",
+                      ],
+                      capabilities: [],
+                    },
+                  ]),
+                ),
+            };
+          if (method === "tab.list") return { tabs: topology.tabs };
+          if (method === "pane.list") return { panes: topology.panes };
+          if (method === "pane.layout") {
+            const pane = topology.panes.find(
+              (p) => p.pane_id === params.pane_id,
+            )!;
+            await control.layoutWait;
+            return { layout: navigationLayout(pane, topology.panes) };
+          }
+          if (method === "pane.get")
+            return {
+              pane: topology.panes.find((p) => p.pane_id === params.pane_id),
+            };
+          if (method === "tab.create" || method === "workspace.create")
+            await control.createWait;
+          if (method === "tab.create")
+            return {
+              type: "tab_created",
+              tab: topology.tabs[1],
+              root_pane: topology.panes[2],
+            };
+          if (
+            method === "workspace.create" ||
+            method === "worktree.create" ||
+            method === "worktree.open"
+          )
+            return {
+              workspace: topology.workspaces[1],
+              tab: topology.tabs[2],
+              root_pane: topology.panes[3],
+              base_sync:
+                method === "worktree.create"
+                  ? { base: "origin/master", commit: "0123456789abcdef" }
+                  : undefined,
+            };
+          if (method === "pane.split") return { pane: topology.panes[1] };
+          return {};
+        },
+      ),
     }) satisfies ConnectionClient) as typeof bridge.connection;
   __storeTesting.replaceState(browserState());
   try {
@@ -543,7 +546,7 @@ describe("store browser-local navigation", () => {
           const client = originalConnection(connectionId, generation);
           return {
             ...client,
-            call: async (method, params) => {
+            call: actingHost(async (method, params) => {
               const result = await client.call(method, params);
               return method === "pane.move"
                 ? {
@@ -552,7 +555,7 @@ describe("store browser-local navigation", () => {
                     },
                   }
                 : result;
-            },
+            }),
           };
         };
         await store.movePaneBeside("a1p", "a2p", side);
@@ -643,7 +646,7 @@ describe("store browser-local navigation", () => {
         const client = originalConnection(connectionId, generation);
         return {
           ...client,
-          call: async (method, params) => {
+          call: actingHost(async (method, params) => {
             const result = await client.call(method, params);
             if (method === "pane.swap") throw new Error("swap refused");
             return method === "pane.move"
@@ -651,7 +654,7 @@ describe("store browser-local navigation", () => {
                   move_result: { pane: { ...topology.panes[0], tab_id: "a2" } },
                 }
               : result;
-          },
+          }),
         };
       };
       await store.movePaneBeside("a1p", "a2p", "left");

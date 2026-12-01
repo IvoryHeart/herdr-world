@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useLayer } from "../layerStack";
 import { useEffectCallback } from "../useEffectCallback";
 import { UncertainRequestError } from "../api";
@@ -1364,11 +1365,8 @@ function FileExplorerContent({
     creatingDirectoryRef.current = true;
     setCreatingDirectory(true);
     try {
-      await connectionClient.call("file.mkdir", {
-        workspace_id: workspace.workspace_id,
-        directory,
-        name,
-      });
+      const made = { workspace_id: workspace.workspace_id, directory, name };
+      await connectionClient.call("world.act", worldAct("file.mkdir", made));
       if (!runtimeContextIsCurrent(requestContext)) return;
       setNewFolderDirectory(null);
       if (directory)
@@ -1420,11 +1418,12 @@ function FileExplorerContent({
       for (const entry of entries) {
         if (!runtimeContextIsCurrent(requestContext)) return;
         try {
-          const value = await connectionClient.call("file.move", {
+          const move = worldAct("file.move", {
             workspace_id: workspace.workspace_id,
             path: entry.path,
             directory,
           });
+          const value = await connectionClient.call("world.act", move);
           results.push({ status: "fulfilled", value });
         } catch (reason) {
           results.push({ status: "rejected", reason });

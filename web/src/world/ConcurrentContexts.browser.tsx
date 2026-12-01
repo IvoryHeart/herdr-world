@@ -52,7 +52,7 @@ import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { projectWorldTree } from "./treeProjection";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
 import {
-  buildWorldObject,
+  readWorldObject,
   prepareWorldObject,
   yieldWorldTask,
 } from "./worldObject";
@@ -586,7 +586,7 @@ async function run() {
   if (!prepared) throw new Error("dense world preparation retired");
   await prepareWorldOffice(prepared);
   await prepareWorldBoard(prepared);
-  const world = buildWorldObject(observed.connections);
+  const world = readWorldObject(observed.connections);
   measurements.worldBuildMs = performance.now() - buildStart;
   const treeStart = performance.now();
   const tree = projectWorldTree(world);

@@ -58,8 +58,13 @@ const edge = (step: -1 | 1): HerdrOrderOutcome => ({
 });
 
 /** The Town scale scene's own host, when the page shows the scene. */
-const sceneOf = (owner: HerdrOrderOwner) =>
-  townScaleRuntime()?.client(owner.connectionId) ?? null;
+function sceneOf(owner: HerdrOrderOwner) {
+  const runtime = townScaleRuntime();
+  const client = runtime?.client(owner.connectionId);
+  return runtime && client
+    ? { runtime, client, connectionId: owner.connectionId }
+    : null;
+}
 
 /**
  * Change the order of a scene host's rooms, or of the room's desks that
@@ -71,14 +76,14 @@ async function sceneOrder(
   reorder: (order: readonly string[]) => readonly string[] | undefined,
 ): Promise<HerdrOrderOutcome> {
   const tabs = tabId
-    ? ((await scene.call("tab.list", {})) as { tabs: Tab[] }).tabs
+    ? ((await scene.client.call("tab.list", {})) as { tabs: Tab[] }).tabs
     : [];
   const roomId = tabs.find((tab) => tab.tab_id === tabId)?.workspace_id;
   const order = tabId
     ? tabOrder(tabs, roomId ?? "")
     : roomOrder(
         (
-          (await scene.call("workspace.list", {})) as {
+          (await scene.client.call("workspace.list", {})) as {
             workspaces: Workspace[];
           }
         ).workspaces,
@@ -88,12 +93,9 @@ async function sceneOrder(
   if (!moves)
     return { status: "refused", reason: "changed", message: "Try again." };
   for (const move of moves)
-    await scene.call(
-      roomId ? "tab.move" : "workspace.move",
-      roomId
-        ? { tab_id: move.id, insert_index: move.insert_index }
-        : { workspace_id: move.id, insert_index: move.insert_index },
-    );
+    if (roomId)
+      scene.runtime.moveTab(scene.connectionId, move.id, move.insert_index);
+    else scene.runtime.moveRoom(scene.connectionId, move.id, move.insert_index);
   return { status: "moved" };
 }
 

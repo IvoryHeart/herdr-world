@@ -1,11 +1,14 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { countedWorldWork } from "./testing/countedWorldWork";
-import { publishedNames } from "./testing/publishedNames";
+import {
+  publishedNames,
+  publishedWorldObject as readWorldObject,
+} from "./testing/publishedNames";
 import { workViolations } from "./testing/workCeilings";
 import {
-  buildWorldObject,
   prepareWorldObject,
+  readWorldObject as readPublished,
   taskSummarySessionFingerprint,
   worldObjectForConnection,
   worldObjectId,
@@ -74,25 +77,28 @@ test("construction work units do not depend on the clock; slices do", async () =
 });
 
 test("dense host construction yields and cancels before allocating every leaf", async () => {
-  const owner = connection("construction");
-  const pane = owner.snapshot!.panes[0]!;
-  let constructed = 0;
-  // As World publishes them: every tab and pane carries its name
-  // (shared/worldNames.ts), so the browser names nothing itself.
-  owner.snapshot!.tabs = owner.snapshot!.tabs.map((tab) => ({
-    ...tab,
-    name: "Construction",
-  }));
-  owner.snapshot!.panes = Array.from({ length: 4096 }, (_, index) => ({
+  const raw = connection("construction");
+  const pane = raw.snapshot!.panes[0]!;
+  raw.snapshot!.panes = Array.from({ length: 4096 }, (_, index) => ({
     ...pane,
     pane_id: `construction-${index}`,
     terminal_id: `construction-terminal-${index}`,
-    name: `Agent ${index}`,
-    get agent() {
-      constructed += 1;
-      return "synthetic";
-    },
+    agent: "synthetic",
   }));
+  // As World publishes them: every pane carries its name and facts
+  // (shared/worldFacts.ts); the browser reads each leaf's facts once.
+  const owner = publishedNames([raw])[0]!;
+  let constructed = 0;
+  owner.snapshot!.panes = owner.snapshot!.panes.map((published) => {
+    const { facts, ...rest } = published;
+    return {
+      ...rest,
+      get facts() {
+        constructed += 1;
+        return facts;
+      },
+    };
+  });
   let current = true;
   const batches: number[] = [];
   const prepared = await prepareWorldObject([owner], () => current, {
@@ -109,7 +115,7 @@ test("dense host construction yields and cancels before allocating every leaf", 
   expect(batches.length).toBeGreaterThan(0);
   expect(Math.max(...batches)).toBeLessThanOrEqual(256);
   // Cancellation must not publish an incomplete host in the semantic cache.
-  expect(buildWorldObject([owner]).leaves).toHaveLength(4096);
+  expect(readWorldObject([owner]).leaves).toHaveLength(4096);
 });
 
 test("chunked aggregate indexing preserves complete ordered topology and stale hosts", async () => {
@@ -121,8 +127,9 @@ test("chunked aggregate indexing preserves complete ordered topology and stale h
     pane_id: `dense-pane-${index}`,
     terminal_id: `dense-terminal-${index}`,
   }));
-  const expected = buildWorldObject([beta, alpha]);
-  const prepared = await prepareWorldObject([beta, alpha], undefined, {
+  const hosts = publishedNames([beta, alpha]);
+  const expected = readWorldObject(hosts);
+  const prepared = await prepareWorldObject(hosts, undefined, {
     yieldTask: async () => {},
   });
 
@@ -153,7 +160,9 @@ test("chunked aggregate indexing preserves complete ordered topology and stale h
 });
 
 test("the presented host's variant is prepared, so render builds no World", async () => {
-  const hosts = ["alpha", "beta", "gamma"].map((id) => connection(id));
+  const hosts = publishedNames(
+    ["alpha", "beta", "gamma"].map((id) => connection(id)),
+  );
   const prepared = await prepareWorldObject(hosts, undefined, {
     selectedConnectionId: "beta",
     yieldTask: async () => {},
@@ -162,13 +171,13 @@ test("the presented host's variant is prepared, so render builds no World", asyn
   const render = await countedWorldWork(() => {
     // The shell, the views and their selection callbacks.
     for (let reader = 0; reader < 3; reader += 1)
-      presented = buildWorldObject(hosts, "beta");
+      presented = readPublished(hosts, "beta");
   });
   expect(workViolations({ render }, { render: {} }, "World")).toEqual([]);
   expect(presented).toBe(prepared!);
   // As the synchronous build presents it: beta active, its peers not.
   const copies = hosts.map((host) => ({ ...host }));
-  expect(prepared).toEqual(buildWorldObject(copies, "beta"));
+  expect(prepared).toEqual(readPublished(copies, "beta"));
   expect(
     prepared!.hosts.map(({ connectionId, hostState }) => [
       connectionId,
@@ -181,7 +190,7 @@ test("the presented host's variant is prepared, so render builds no World", asyn
   ]);
   // Unprepared input still builds, and the counter sees it.
   const unprepared = await countedWorldWork(() =>
-    buildWorldObject(
+    readPublished(
       hosts.map((host) => ({ ...host })),
       "beta",
     ),
@@ -190,7 +199,7 @@ test("the presented host's variant is prepared, so render builds no World", asyn
 });
 
 test("a host filter queries the World's index and is shared by its presenters", () => {
-  const world = buildWorldObject(
+  const world = readWorldObject(
     ["alpha", "beta", "gamma"].map((id) => connection(id)),
     "alpha",
   );
@@ -218,7 +227,7 @@ test("a host filter queries the World's index and is shared by its presenters", 
 test("a room without a label is named: Herdr's number, else Room", () => {
   const base = connection("alpha");
   const workspace = base.snapshot!.workspaces[0]!;
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       connection("alpha", {
         snapshot: {
@@ -311,7 +320,7 @@ function connection(
 
 describe("WorldObject", () => {
   test("Pinned only intersects Hosts and recomputes matching coverage instead of reporting unrelated observations", () => {
-    const aggregate = buildWorldObject(
+    const aggregate = readWorldObject(
       [connection("alpha"), connection("beta")],
       "alpha",
     );
@@ -334,7 +343,7 @@ describe("WorldObject", () => {
   });
   test("current ready hosts admit independent actions without an operational host selection", () => {
     for (const focused of [null, "alpha", "beta"]) {
-      const world = buildWorldObject(
+      const world = readWorldObject(
         [connection("alpha"), connection("beta")],
         focused,
       );
@@ -355,7 +364,7 @@ describe("WorldObject", () => {
   });
 
   test("aggregate admission rejects only stale or replaced owners while retaining their qualified roots", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         connection("alpha"),
         connection("beta", { stale: true, actionable: false }),
@@ -386,7 +395,7 @@ describe("WorldObject", () => {
     ).toBe(true);
   });
   test("projects deterministic host-space-agent-or-terminal hierarchy", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [connection("local"), connection("remote")],
       "local",
     );
@@ -425,7 +434,7 @@ describe("WorldObject", () => {
   });
 
   test("projects one selected host without discarding the aggregate", () => {
-    const aggregate = buildWorldObject(
+    const aggregate = readWorldObject(
       [connection("local"), connection("remote")],
       "remote",
     );
@@ -448,7 +457,7 @@ describe("WorldObject", () => {
   });
 
   test("never aliases colliding native ids and does not admit stale hosts", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         connection("local"),
         connection("remote", {
@@ -474,7 +483,7 @@ describe("WorldObject", () => {
   });
 
   test("keeps cached topology on its observed snapshot generation", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         connection("local", {
           state: "reconnecting",
@@ -493,7 +502,7 @@ describe("WorldObject", () => {
   });
 
   test("keeps terminal-backed identity when agent classification changes", () => {
-    const first = buildWorldObject([connection("local")], "local").leaves[0];
+    const first = readWorldObject([connection("local")], "local").leaves[0];
     const changed = connection("local");
     if (changed.snapshot) {
       changed.snapshot.panes[0] = {
@@ -502,7 +511,7 @@ describe("WorldObject", () => {
         agent: undefined,
       };
     }
-    const second = buildWorldObject([changed], "local").leaves[0];
+    const second = readWorldObject([changed], "local").leaves[0];
 
     expect(first.kind).toBe("agent");
     expect(second.kind).toBe("terminal");
@@ -533,7 +542,7 @@ describe("WorldObject", () => {
 
     // The fixture stands in for World's publication, so it is named as the
     // service names it; the browser itself names nothing.
-    const [agent, terminal] = buildWorldObject(
+    const [agent, terminal] = readWorldObject(
       publishedNames([source]),
       "local",
     ).leaves;
@@ -597,8 +606,8 @@ describe("WorldObject", () => {
       },
     ];
 
-    const firstLeaf = buildWorldObject([first], "local").leaves[0];
-    const secondLeaf = buildWorldObject([second], "local").leaves[0];
+    const firstLeaf = readWorldObject([first], "local").leaves[0];
+    const secondLeaf = readWorldObject([second], "local").leaves[0];
 
     expect(firstLeaf?.id).toBe(secondLeaf?.id);
     expect(firstLeaf?.agentSessionIdentity).not.toBe(
@@ -636,7 +645,7 @@ describe("WorldObject", () => {
       },
     ];
 
-    expect(buildWorldObject([source], "local").leaves[0]?.taskSummary).toBe(
+    expect(readWorldObject([source], "local").leaves[0]?.taskSummary).toBe(
       "Reviewing CI",
     );
   });
@@ -657,7 +666,7 @@ describe("WorldObject", () => {
     source.snapshot.agents = [];
 
     expect(
-      buildWorldObject([source], "local").leaves[0]?.agentSessionFingerprint,
+      readWorldObject([source], "local").leaves[0]?.agentSessionFingerprint,
     ).toBe(taskSummarySessionFingerprint(session));
   });
 
@@ -688,7 +697,7 @@ describe("WorldObject", () => {
     ];
 
     expect(
-      buildWorldObject([source], "local").leaves[0]?.taskSummary,
+      readWorldObject([source], "local").leaves[0]?.taskSummary,
     ).toBeUndefined();
 
     source.snapshot.panes[0] = {
@@ -700,12 +709,12 @@ describe("WorldObject", () => {
       agent_session: { ...reported, value: "session-b" },
     };
     expect(
-      buildWorldObject([source], "local").leaves[0]?.taskSummary,
+      readWorldObject([source], "local").leaves[0]?.taskSummary,
     ).toBeUndefined();
   });
 
   test("labels reconnecting and offline retained hosts without making them operational", () => {
-    const world = buildWorldObject(
+    const world = readWorldObject(
       [
         connection("reconnecting", {
           state: "reconnecting",

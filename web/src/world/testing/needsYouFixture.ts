@@ -6,7 +6,7 @@ import {
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishNeedsYouForFixture } from "../useWorldNeedsYou";
 import { askClosed, type WorldAsk } from "../worldAsks";
-import { sha256 } from "../worldDigest";
+import { sha256 } from "../../../../shared/worldDigest";
 import type { WorldLeafObject } from "../worldObject";
 import { parseWorldNeedsYou, type WorldNeedsYou } from "../worldNeedsYou";
 import { publishedNames } from "./publishedNames";

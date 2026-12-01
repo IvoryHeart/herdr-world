@@ -27,6 +27,9 @@ import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
 import { handleWorldCreate } from "../rpc/world-create";
+import { createRpcDispatcher } from "../service/rpc-dispatch";
+import { createLegacyRoutingLogger } from "../connections/protocol";
+import { worldAct } from "../../../shared/worldActions";
 import { memoryApartmentsPort } from "../storage/apartments";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
@@ -74,7 +77,7 @@ import {
 } from "../../../web/src/world/town/townBuildings";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
-import { buildWorldObject } from "../../../web/src/world/worldObject";
+import { readWorldObject } from "../../../web/src/world/worldObject";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
@@ -111,7 +114,8 @@ import { workspaceTabChips } from "../../../web/src/workspaceTabChips";
 // the navigator (Spaces), the Hosts control and `herdr-world ls` each show
 // the same facts. Facts so far: 1. grouping, 2. agents, 3. names, 4. renames,
 // 5. status, 6. needs you, 7. pins, 8. colours and looks, 9. one agent,
-// 10. relations and interest, 11. groups, 12. moves. A host
+// 10. relations and interest, 11. groups, 12. moves, 14. published facts
+// (room names, terminal titles, host state). A host
 // is a machine, always: every host list and count shows World's published
 // machines; "Group runtimes" changes only Town's buildings and Board's zones.
 //
@@ -316,6 +320,8 @@ function service(
     string,
     { workspace_id: string; tab_id: string; pane_id: string }
   >();
+  /** Rooms `workspace.close` closed, by `connection/room`. */
+  const closedRooms = new Set<string>();
   /** The room order `workspace.move` left, by connection. */
   const roomOrders = new Map<string, string[]>();
   /** Rooms `workspace.create` added, by connection, after the fixture's own. */
@@ -336,14 +342,16 @@ function service(
       }),
     );
     const desks = () =>
-      homes.map(({ workspace_id: home }) => ({
-        home,
-        ...(placed.get(`${id}/${home}`) ?? {
-          workspace_id: home,
-          tab_id: `${home}:t1`,
-          pane_id: `${home}:p1`,
-        }),
-      }));
+      homes
+        .map(({ workspace_id: home }) => ({
+          home,
+          ...(placed.get(`${id}/${home}`) ?? {
+            workspace_id: home,
+            tab_id: `${home}:t1`,
+            pane_id: `${home}:p1`,
+          }),
+        }))
+        .filter((desk) => !closedRooms.has(`${id}/${desk.workspace_id}`));
     // Herdr closes a room when its last desk leaves; rooms show in the
     // order `workspace.move` left them, numbered as Herdr numbers them.
     const workspacesNow = () =>
@@ -423,6 +431,14 @@ function service(
                 `${id} workspace.move ${room} ${String(params?.insert_index)}`,
               );
               roomOrders.set(id, next);
+              return {};
+            }
+            if (method === "workspace.close") {
+              const room = String(params?.workspace_id);
+              if (!workspaces.some((each) => each.workspace_id === room))
+                throw new Error("workspace not found");
+              writes.push(`${id} workspace.close ${room}`);
+              closedRooms.add(`${id}/${room}`);
               return {};
             }
             if (method === "layout.export") {
@@ -942,7 +958,7 @@ const townBuilding = (
 function views(replica: WorldRuntimeStore, fixture: Fixture = sharedSocket) {
   const state = replica.get();
   const grouping = state.hostGrouping!;
-  const world = buildWorldObject(state.connections);
+  const world = readWorldObject(state.connections);
   const groupOf = hostGroupOf(grouping);
   // Town's building of each connection: the published building it stands in.
   const buildingOf = new Map(
@@ -1434,7 +1450,7 @@ async function namesInEveryView(
       ];
 
   const state = replica.get();
-  const worldObject = buildWorldObject(state.connections);
+  const worldObject = readWorldObject(state.connections);
   const leaves = worldObject.hosts.flatMap((host) =>
     host.spaces.flatMap((space) => space.children),
   );
@@ -1560,6 +1576,214 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
     expect(human).toContain(line);
   // A plain terminal is listed by its desk, not as an agent.
   expect(human).not.toContain("        logs");
+});
+
+// Fact 14. published facts (world-one-object task 14.1): World publishes
+// each room's name, each terminal's title and task summary, and what it may
+// do on each host; Town, Board, Spaces, Desk and the CLI show those and
+// derive none. A host that goes down reads offline in every view at once.
+test("published facts: room names, terminal titles and host state agree in every view and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    names: {
+      tui: { agentList: "scout", terminal: "logs" },
+      core: { paneAgentName: "otter" },
+    },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  await replica.refresh();
+
+  async function factsInEveryView() {
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        authority?: { state: string; view_only?: string };
+        snapshot?: {
+          workspaces: { workspace_id: string; name?: string }[];
+          panes: {
+            pane_id: string;
+            facts?: { title: string; task_summary?: string };
+          }[];
+        };
+      }[];
+    };
+    const published = {
+      hosts: Object.fromEntries(
+        reply.connections.map((each) => [
+          each.connection_id,
+          each.authority?.state,
+        ]),
+      ),
+      rooms: Object.fromEntries(
+        reply.connections.flatMap((each) =>
+          (each.snapshot?.workspaces ?? []).map((room) => [
+            `${each.connection_id}/${room.workspace_id}`,
+            room.name,
+          ]),
+        ),
+      ),
+      titles: Object.fromEntries(
+        reply.connections.flatMap((each) =>
+          (each.snapshot?.panes ?? []).map((pane) => [
+            `${each.connection_id}/${pane.pane_id}`,
+            pane.facts?.title,
+          ]),
+        ),
+      ),
+    };
+
+    const worldObject = readWorldObject(replica.get().connections);
+    const leaves = worldObject.hosts.flatMap((host) =>
+      host.spaces.flatMap((space) => space.children),
+    );
+    const leafTitles = (list: typeof leaves) =>
+      Object.fromEntries(
+        list.map((leaf) => [
+          `${leaf.connectionId}/${leaf.nativeId}`,
+          leaf.label,
+        ]),
+      );
+    // No browser focuses a host here, so a ready host is ready-inactive.
+    const hostStates = (hosts: typeof worldObject.hosts) =>
+      Object.fromEntries(
+        hosts.map((host) => [
+          host.connectionId,
+          host.hostState === "ready-inactive" ? "ready" : host.hostState,
+        ]),
+      );
+
+    const town = Object.fromEntries(
+      projectWorldOffice(worldObject, 0).rooms.map((room) => [
+        `${room.workspaceRef.connectionId}/${room.workspaceRef.nativeId}`,
+        room.displayLabel,
+      ]),
+    );
+    const spaces = projectWorldTree(worldObject).hosts;
+    const board = projectBoard(worldObject).tabs.flatMap((tab) =>
+      tab.panes.map((pane) => pane.leaf),
+    );
+
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      groups: {
+        runtimes: {
+          connection_id: string;
+          host_state?: string;
+          workspaces?: {
+            workspace_id: string;
+            name?: string;
+            tabs?: { panes: { pane_id: string; title?: string }[] }[];
+          }[];
+        }[];
+      }[];
+    };
+    const runtimes = listed.groups.flatMap((group) => group.runtimes);
+    const cli = {
+      hosts: Object.fromEntries(
+        runtimes.map((each) => [each.connection_id, each.host_state]),
+      ),
+      rooms: Object.fromEntries(
+        runtimes.flatMap((each) =>
+          (each.workspaces ?? []).map((room) => [
+            `${each.connection_id}/${room.workspace_id}`,
+            room.name,
+          ]),
+        ),
+      ),
+      titles: Object.fromEntries(
+        runtimes.flatMap((each) =>
+          (each.workspaces ?? []).flatMap((room) =>
+            (room.tabs ?? []).flatMap((tab) =>
+              tab.panes.map((pane) => [
+                `${each.connection_id}/${pane.pane_id}`,
+                pane.title,
+              ]),
+            ),
+          ),
+        ),
+      ),
+    };
+    return {
+      published,
+      cli,
+      town,
+      spaces: {
+        hosts: hostStates(spaces.map((host) => host.source)),
+        rooms: Object.fromEntries(
+          spaces.flatMap((host) =>
+            host.spaces.map((space) => [
+              `${space.source.connectionId}/${space.source.nativeId}`,
+              space.source.label,
+            ]),
+          ),
+        ),
+        titles: leafTitles(
+          spaces.flatMap((host) =>
+            host.spaces.flatMap((space) => space.children),
+          ),
+        ),
+      },
+      desk: {
+        hosts: hostStates(worldObject.hosts),
+        titles: leafTitles(leaves),
+      },
+      board: leafTitles(board),
+      viewOnly: {
+        published: Object.fromEntries(
+          reply.connections
+            .filter((each) => each.authority?.view_only)
+            .map((each) => [each.connection_id, each.authority!.view_only]),
+        ),
+        leaves: Object.fromEntries(
+          leaves
+            .filter((leaf) => leaf.viewOnly)
+            .map((leaf) => [leaf.connectionId, leaf.viewOnly]),
+        ),
+      },
+    };
+  }
+
+  const expectAgreed = async () => {
+    const seen = await factsInEveryView();
+    const { published } = seen;
+    expect(Object.keys(published.rooms).length).toBe(3);
+    expect(Object.keys(published.titles).length).toBeGreaterThan(3);
+    expect(seen.cli).toEqual(published);
+    expect<unknown>(seen.town).toEqual(published.rooms);
+    expect<unknown>(seen.spaces).toEqual(published);
+    expect<unknown>(seen.desk).toEqual({
+      hosts: published.hosts,
+      titles: published.titles,
+    });
+    // Board shows each published terminal it draws by World's title.
+    for (const [key, title] of Object.entries(seen.board))
+      expect<unknown>([key, title]).toEqual([key, published.titles[key]]);
+    expect(Object.keys(seen.board).length).toBeGreaterThan(0);
+    return seen;
+  };
+
+  const live = await expectAgreed();
+  expect(live.published.hosts).toEqual({
+    tui: "ready",
+    core: "ready",
+    box: "ready",
+  });
+  expect(live.published.rooms).toMatchObject({ "tui/w1": "Web" });
+  expect(Object.values(live.published.titles)).toContain("scout · claude");
+  // herdr-core is view-only by World's word, on every one of its leaves.
+  expect(Object.keys(live.viewOnly.published)).toEqual(["core"]);
+  expect(live.viewOnly.leaves).toEqual(live.viewOnly.published);
+
+  // A host stops answering: World publishes it offline, and every view and
+  // the CLI read it so, keeping its last rooms and titles.
+  world.offline("box");
+  await replica.refresh();
+  const down = await expectAgreed();
+  expect(down.published.hosts.box).toBe("offline-stale");
+  expect(down.published.rooms).toEqual(live.published.rooms);
+  expect(down.published.titles).toEqual(live.published.titles);
+  // Reading facts is not a command: no history.
+  expect(world.ledger.get().changes).toEqual([]);
 });
 
 // Fact 4. renames (world-one-object task 5.2, world-agent-identity 8.2):
@@ -1803,7 +2027,7 @@ test("order: one World command reorders a host's rooms; every view and the CLI s
     const published = [...(tui?.snapshot?.workspaces ?? [])]
       .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
       .map((room) => room.workspace_id);
-    const worldObject = buildWorldObject(replica.get().connections);
+    const worldObject = readWorldObject(replica.get().connections);
     const town = projectWorldOffice(worldObject, 0)
       .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
       .map((room) => room.workspaceRef.nativeId);
@@ -1955,7 +2179,7 @@ test("creation: one world.create makes a room and a tab on that host; every view
   };
   const seen = async () => {
     await replica.refresh();
-    const worldObject = buildWorldObject(replica.get().connections);
+    const worldObject = readWorldObject(replica.get().connections);
     const town = projectWorldOffice(worldObject, 0)
       .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
       .map((room) => [
@@ -2043,6 +2267,128 @@ test("creation: one world.create makes a room and a tab on that host; every view
   ]);
 });
 
+// World's action route (world-one-object 14.1): a view closes a room only
+// through World. The browser's own `workspace.close` is refused; its
+// `world.act` runs on the room's connection and the generation it showed,
+// is World's history, and every view and the CLI stop showing the room.
+test("actions: one world.act closes a room on its own host; every view and the CLI stop showing it", async () => {
+  const world = service({
+    ...twoMachines,
+    rooms: { ...twoMachines.rooms, tui: ["Web", "Ops"] },
+  });
+  const replica = browser(world.reply);
+  const ws = {} as never;
+  const replies: Record<string, any>[] = [];
+  const dispatch = createRpcDispatcher(
+    {
+      clients: new Set([ws]),
+      snapshotAdmission: { acknowledge: () => false },
+      connectionManager: world.connections,
+      safeSend: (_ws: unknown, payload: string) => {
+        replies.push(JSON.parse(payload));
+        return true;
+      },
+      markRpcError: () => {},
+      publishWorldInvalidation: (id: string) => world.snapshots.invalidate(id),
+      logger: { warn: () => {} },
+      worldCli: {
+        async recordRuntimeChange(entry: {
+          command: string;
+          summary: string;
+          connection_id: string;
+        }) {
+          const id = await world.ledger.nextId("c");
+          await world.ledger.update((document) => {
+            document.changes.push({
+              id,
+              at: 1,
+              actor: {
+                label: "World",
+                verified: false,
+                connection_id: entry.connection_id,
+              },
+              command: entry.command,
+              summary: entry.summary,
+              undo: null,
+            });
+          });
+          return id;
+        },
+      },
+    } as never,
+    createLegacyRoutingLogger({ log: () => {} }),
+  );
+  const send = async (
+    method: string,
+    params: Record<string, unknown>,
+    generation = 1,
+  ) => {
+    await dispatch(
+      ws,
+      JSON.stringify({
+        id: "a",
+        method,
+        params,
+        connection_id: "tui",
+        connection_generation: generation,
+      }),
+    );
+    // History is written after the reply; let it land.
+    await world.ledger.update(() => {});
+    return replies.at(-1)!;
+  };
+  const seen = async () => {
+    await replica.refresh();
+    const worldObject = readWorldObject(replica.get().connections);
+    return {
+      town: projectWorldOffice(worldObject, 0)
+        .rooms.filter((room) => room.workspaceRef.connectionId === "tui")
+        .map((room) => room.displayLabel),
+      spaces: projectWorldTree(worldObject)
+        .hosts.flatMap((host) => host.spaces)
+        .filter((space) => space.source.connectionId === "tui")
+        .map((space) => space.source.workspace.label),
+    };
+  };
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([view, ["Web", "Ops"]]);
+
+  // The runtime verb itself is closed to the browser, and a changed
+  // generation is refused; neither closes anything or records anything.
+  expect((await send("workspace.close", { workspace_id: "w2" })).error).toEqual(
+    { message: "actor is denied this verb" },
+  );
+  expect(
+    (
+      await send(
+        "world.act",
+        worldAct("workspace.close", { workspace_id: "w2" }),
+        2,
+      )
+    ).error?.message,
+  ).toContain("generation changed");
+  expect(world.writes).toEqual([]);
+  expect(world.ledger.get().changes).toEqual([]);
+
+  const closed = await send(
+    "world.act",
+    worldAct("workspace.close", { workspace_id: "w2" }),
+  );
+  expect(closed.error).toBeUndefined();
+  expect(world.writes).toEqual(["tui workspace.close w2"]);
+  for (const [view, rooms] of Object.entries(await seen()))
+    expect([view, rooms]).toEqual([view, ["Web"]]);
+  const listed = await world.cli(["ls"]);
+  expect(listed).toContain("    Web\n");
+  expect(listed).not.toContain("    Ops\n");
+  const history = JSON.parse(await world.cli(["history", "--json"])).result as {
+    summary: string;
+  }[];
+  expect(history.map((change) => change.summary)).toEqual([
+    "Ran workspace close",
+  ]);
+});
+
 // Fact 17. history (world-one-object task 13.2): the History panel reads
 // the same entries `herdr-world history` prints, newest first, with why an
 // entry cannot be undone; its Undo goes through World like the CLI's, so
@@ -2057,7 +2403,7 @@ test("history: the History panel shows the CLI's entries, undoes through World a
   const replica = browser(world.reply);
   const order = async () => {
     await replica.refresh();
-    return projectWorldTree(buildWorldObject(replica.get().connections))
+    return projectWorldTree(readWorldObject(replica.get().connections))
       .hosts.flatMap((host) => host.spaces)
       .filter((space) => space.source.connectionId === "tui")
       .map((space) => space.source.workspace.workspace_id);
@@ -2262,7 +2608,7 @@ async function statusesInEveryView(
         published[`${connection.connection_id}/${pane.pane_id}`] =
           publishedStatus(pane.status, connection.stale);
 
-  const worldObject = buildWorldObject(replica.get().connections);
+  const worldObject = readWorldObject(replica.get().connections);
   const leaves = worldObject.hosts.flatMap((host) =>
     host.spaces.flatMap((space) => space.children),
   );
@@ -2551,7 +2897,7 @@ test("needs you: one set places each question and blocked agent alike in every v
       needs_you: { entries: Record<string, unknown>[]; count: number };
     };
     const published = replica.get().needsYou!;
-    const worldObject = buildWorldObject(replica.get().connections);
+    const worldObject = readWorldObject(replica.get().connections);
     const asks = world.ledger.openAsks().asks as unknown as WorldAsk[];
     const where = (id: string | undefined) => {
       const leaf = worldObject.leaves.find((each) => each.id === id);
@@ -2707,7 +3053,7 @@ async function pinsInEveryView(
     pins: { tabs: Record<string, unknown>; rooms: string[] };
   };
   const state = replica.get();
-  const worldObject = buildWorldObject(state.connections);
+  const worldObject = readWorldObject(state.connections);
   const ids = state.connections.map((each) => each.connectionId);
   const pinnedLeaf = leafPinnedBy(deskPinsOf(state.pins!), worldObject.spaces);
   const sorted = (keys: Iterable<string>) => [...new Set(keys)].sort();
@@ -3031,7 +3377,7 @@ async function coloursInEveryView(
   const state = replica.get();
   expect(state.appearance).toEqual(reply.appearance!);
   const colours = state.appearance!.colours;
-  const worldObject = buildWorldObject(state.connections);
+  const worldObject = readWorldObject(state.connections);
   const office = projectWorldOffice(worldObject, 0);
   const shown = reply.appearance!.terminals;
   const published = Object.fromEntries(
@@ -3255,7 +3601,7 @@ test("colour, look and status: an agent keeps its own when Herdr moves its pane 
   expect(seated("tui-w1").id).toBe(agent.id);
   // Town, Board and Spaces show it on the agent's new tab.
   const colours = state.appearance!.colours;
-  const worldObject = buildWorldObject(state.connections);
+  const worldObject = readWorldObject(state.connections);
   const office = projectWorldOffice(worldObject, 0);
   const deskColours = townDeskColors(office, colours);
   const town = office.rooms
@@ -3318,7 +3664,7 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
     string,
     [connection: string, name: string, status: string]
   >;
-  const worldObject = buildWorldObject(replica.get().connections);
+  const worldObject = readWorldObject(replica.get().connections);
   const leaves = worldObject.hosts.flatMap((host) =>
     host.spaces.flatMap((space) => space.children),
   );
@@ -3790,7 +4136,7 @@ test("relations and interest: World publishes them once; Town, Board, chimes and
   expect(state.interest!.any_focused).toBe(true);
 
   // Town and Board look the same relation up in the same World object.
-  const worldObject = buildWorldObject(state.connections);
+  const worldObject = readWorldObject(state.connections);
   const town = relationsView()(state.relations!, worldObject);
   const board = relationsView()(state.relations!, worldObject);
   expect(board).toEqual(town);
@@ -3954,7 +4300,7 @@ test("groups: World publishes the group views and teams once; the groups window,
   // Town draws World's teams: the teams it receives are the published ones.
   const town = relationsView()(
     relations!,
-    buildWorldObject(connections),
+    readWorldObject(connections),
     groups!.teams,
   );
   expect(town.teams).toBe(groups!.teams);

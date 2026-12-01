@@ -9,7 +9,7 @@ import {
   partitionDesk,
 } from "./DeskView";
 import { deskHostLabel } from "./deskOtherHostsModel";
-import { agentThreadTitle } from "./worldObject";
+import { agentThreadTitle } from "../../../shared/worldFacts";
 import {
   deskClient,
   handoffId,

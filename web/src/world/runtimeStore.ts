@@ -1,4 +1,8 @@
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
+import {
+  unreachedAuthority,
+  type WorldHostAuthority,
+} from "../../../shared/worldFacts";
 import type { WorldProfiles } from "../../../shared/worldProfiles";
 import {
   decodeObservationHost,
@@ -129,6 +133,12 @@ export type WorldRuntimeConnection = {
   snapshotGeneration: number | null;
   stale: boolean;
   actionable: boolean;
+  /**
+   * What World may do on this host, as World published it
+   * (shared/worldFacts.ts). This browser replaces it while its own link to
+   * the host is down; views read it and never derive it.
+   */
+  authority?: WorldHostAuthority;
   error?: string;
   snapshotError?: string;
   snapshot: WorldRuntimeSnapshot | null;
@@ -520,7 +530,7 @@ export class WorldRuntimeStore {
   }
 
   /**
-   * The focused host as views present it (buildWorldObject's
+   * The focused host as views present it (readWorldObject's
    * selectedConnectionId). Preparation builds that variant of the World
    * object in the background, so render finds it ready instead of building
    * it synchronously.
@@ -715,6 +725,7 @@ export class WorldRuntimeStore {
             ...connection,
             stale: connection.snapshot !== null,
             actionable: false,
+            authority: unreachedAuthority(connection.state),
           };
         });
         // A host focused during preparation is prepared too (only its
@@ -912,6 +923,7 @@ export class WorldRuntimeStore {
       state: health.state,
       stale: connection.snapshot !== null,
       actionable: false,
+      authority: unreachedAuthority(health.state),
     };
     const held = this.state.connections.find(
       (c) => c.connectionId === connection.connectionId,
@@ -931,6 +943,7 @@ export class WorldRuntimeStore {
       ...connection,
       stale: connection.stale || connection.snapshot !== null,
       actionable: false,
+      authority: unreachedAuthority(connection.state),
     }));
     this.set({
       ...this.state,

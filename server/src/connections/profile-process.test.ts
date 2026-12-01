@@ -11,6 +11,7 @@ import {
 import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { worldAct } from "../../../shared/worldActions";
 import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
 import { deskSessionFingerprint } from "../world/desk-observation";
 import type { LocalConnectionProfile } from "./profiles";
@@ -129,6 +130,8 @@ async function fakeHerdr(
                   workspaces: [
                     {
                       workspace_id: "shared-workspace",
+                      // Herdr's room name, which World publishes as `name`.
+                      label: `from-${id}`,
                       name: `from-${id}`,
                     },
                   ],
@@ -586,8 +589,11 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     expect(initialAlpha.result.workspaces[0].name).toBe("from-alpha");
     expect(
       await rpc(
-        "file.mkdir",
-        { workspace_id: "shared-workspace", name: "files-target" },
+        "world.act",
+        worldAct("file.mkdir", {
+          workspace_id: "shared-workspace",
+          name: "files-target",
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -595,12 +601,12 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     writeFileSync(join(root, "move-me.txt"), "file contents");
     expect(
       await rpc(
-        "file.move",
-        {
+        "world.act",
+        worldAct("file.move", {
           workspace_id: "shared-workspace",
           path: "move-me.txt",
           directory: "files-target",
-        },
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -612,12 +618,12 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     writeFileSync(join(root, "move-me.txt"), "keep source");
     await expect(
       rpc(
-        "file.move",
-        {
+        "world.act",
+        worldAct("file.move", {
           workspace_id: "shared-workspace",
           path: "move-me.txt",
           directory: "files-target",
-        },
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -632,8 +638,8 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     ]) {
       writeFileSync(hookPath, config);
       const removal = await rpc(
-        "worktree.remove",
-        { workspace_id: "shared-workspace" },
+        "world.act",
+        worldAct("worktree.remove", { workspace_id: "shared-workspace" }),
         "alpha",
         oldAlphaGeneration,
       );
@@ -887,8 +893,8 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
       ).length;
     const beforeStalePaneClose = betaPaneCloseCalls();
     const staleAction = await browserA.raw(
-      "pane.close",
-      { pane_id: "shared-pane" },
+      "world.act",
+      worldAct("pane.close", { pane_id: "shared-pane" }),
       "alpha",
       oldAlphaGeneration,
     );

@@ -11,7 +11,7 @@ import { projectAgent } from "./officeAgent";
 import { worldRuntimeStore } from "./runtimeStore";
 import { TownPeek } from "./town/TownPeek";
 import { useDeskPins } from "./useDeskPins";
-import { buildWorldObject, type WorldLeafObject } from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -79,7 +79,7 @@ const deskStore = new WorldDeskStore({
 
 async function world() {
   await withTestClock(fixtureTime, worldRuntimeStore.refresh());
-  return buildWorldObject(worldRuntimeStore.get().connections);
+  return readWorldObject(worldRuntimeStore.get().connections);
 }
 
 async function scout(

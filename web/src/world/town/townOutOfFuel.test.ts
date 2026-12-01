@@ -14,7 +14,7 @@ import {
   type OfficeObservability,
 } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
 import { townCalls } from "./TownRail";
@@ -81,7 +81,7 @@ async function studio(statuses: string[]) {
     actionable: true,
     snapshot: { workspaces: [workspace], tabs, panes, agents: [] },
   };
-  const world = buildWorldObject([connection], "studio");
+  const world = readWorldObject([connection], "studio");
   await prepareWorldOffice(world);
   return createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, 1, null);
 }

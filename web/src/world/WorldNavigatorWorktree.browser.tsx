@@ -9,7 +9,8 @@ import { createRoot } from "react-dom/client";
 import { initializeLayoutPreferences } from "../layoutPreferences";
 import { parseWorldSnapshotResult } from "./runtimeDecode";
 import { WorldNavigator } from "./WorldNavigator";
-import { buildWorldObject } from "./worldObject";
+import { readWorldObject } from "./worldObject";
+import { publishedConnection } from "./testing/publishedNames";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./world.css";
@@ -113,6 +114,7 @@ core.snapshot.panes = [
 const observation = parseWorldSnapshotResult({
   revision: 1,
   observed_at: Date.now(),
+  // World's publication of these hosts (names, facts, authority).
   connections: [
     host("alpha", "Alpha", false, [
       workspace("studio", 1, false, worktree("/srv/studio", false)),
@@ -124,7 +126,7 @@ const observation = parseWorldSnapshotResult({
       workspace("beta-login", 1, true, worktree("/srv/trees/beta", true)),
     ]),
     core,
-  ],
+  ].map((row) => publishedConnection(row as never)),
 });
 check(observation?.connections.length === 3, "the observation did not parse");
 const selected: string[] = [];
@@ -134,7 +136,7 @@ const mount = document.createElement("main");
 document.body.append(mount);
 createRoot(mount).render(
   <WorldNavigator
-    world={buildWorldObject(observation?.connections ?? [], null)}
+    world={readWorldObject(observation?.connections ?? [], null)}
     onSelect={(node, view) => {
       selected.push(`${node.kind} ${node.nativeId} ${view ?? ""}`.trim());
     }}

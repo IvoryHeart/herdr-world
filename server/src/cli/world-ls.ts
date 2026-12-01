@@ -6,6 +6,8 @@ type LsRuntime = {
   workspaces?: LsRoom[];
 };
 type LsRoom = {
+  /** The room's one name, as World publishes it (shared/worldFacts.ts). */
+  name?: string;
   label?: string;
   workspace_id: string;
   tabs?: {
@@ -45,7 +47,7 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
     `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
     ...(runtime.workspaces ?? []).flatMap((room) => [
-      `    ${room.label ?? room.workspace_id}`,
+      `    ${room.name ?? room.label ?? room.workspace_id}`,
       ...(room.tabs ?? []).flatMap((desk) => [
         `      ${desk.name ?? desk.tab_id}`,
         ...(desk.panes ?? []).flatMap((pane) =>

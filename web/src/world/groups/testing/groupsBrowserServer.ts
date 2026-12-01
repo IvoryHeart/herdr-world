@@ -25,6 +25,9 @@ export async function groupsBrowserServer(directory: string) {
       "../../../../../server/src/world/group-observations.ts",
     )
   );
+  const { publishedConnection } = await import(
+    join(import.meta.dir, "../../testing/publishedNames.ts")
+  );
   const { WorldCommands } = await import(
     join(import.meta.dir, "../../../../../server/src/world/commands.ts")
   );
@@ -225,6 +228,11 @@ export async function groupsBrowserServer(directory: string) {
    * them; a Board save advances the revision, as the service republishes on
    * one.
    */
+  /** The topology as the service publishes it: names, facts, authority. */
+  const topology = () => ({
+    ...payload,
+    connections: payload.connections.map(publishedConnection),
+  });
   const published = () => {
     const document = board.get();
     const relations = publishedRelations(
@@ -237,7 +245,7 @@ export async function groupsBrowserServer(directory: string) {
       relations,
     );
     return {
-      ...payload,
+      ...topology(),
       revision: payload.revision + document.revision,
       relations,
       groups,
@@ -289,7 +297,7 @@ export async function groupsBrowserServer(directory: string) {
         const { name } = await request.json();
         payload.connections[0]!.snapshot.agents[1]!.name = name;
         payload.revision++;
-        return Response.json(payload);
+        return Response.json(topology());
       }
       if (path === "/advance") {
         board.patch([
@@ -297,7 +305,7 @@ export async function groupsBrowserServer(directory: string) {
         ]);
         return Response.json({ published: published().revision });
       }
-      if (path === "/snapshot") return Response.json(payload);
+      if (path === "/snapshot") return Response.json(topology());
       if (path === "/rpc") {
         const { method, params } = (await request.json()) as {
           method: string;

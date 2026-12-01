@@ -1,3 +1,4 @@
+import { WORLD_ACT_METHOD } from "../../shared/worldActions";
 import { RuntimeGenerationCatalogue } from "./runtimeGenerations";
 import { answersOnCore, coreHostRefusal } from "../../shared/coreHostMethods";
 import { createConnectionBackgroundLanes, type RpcLane } from "./rpcLanes";
@@ -119,11 +120,16 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_TIMEOUT_MS = 6000;
 const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Methods that carry no connection identity. `world.act` is World's action
+ * on one host's runtime, so it names the connection and generation the view
+ * showed (shared/worldActions.ts).
+ */
 export function isBridgeGlobalMethod(method: string): boolean {
   return (
     method.startsWith("bridge.") ||
     method.startsWith("connections.") ||
-    method.startsWith("world.")
+    (method.startsWith("world.") && method !== WORLD_ACT_METHOD)
   );
 }
 
@@ -343,8 +349,11 @@ export class Bridge {
       }
       // A herdr-core connection answers only Files, Git, worktrees and Chat;
       // a Herdr-only call never leaves the page for it.
-      if (this.runtimeCatalogue.isCore(connectionId) && !answersOnCore(method))
-        return Promise.reject(new Error(coreHostRefusal(method)));
+      // World's action names the method it runs (shared/worldActions.ts).
+      const runs =
+        method === WORLD_ACT_METHOD ? String(params.verb ?? method) : method;
+      if (this.runtimeCatalogue.isCore(connectionId) && !answersOnCore(runs))
+        return Promise.reject(new Error(coreHostRefusal(runs)));
       if (
         transportEpoch !== this.transportEpoch ||
         (legacyActiveLease &&

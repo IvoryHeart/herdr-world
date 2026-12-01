@@ -17,7 +17,7 @@
     "web/src/components/CommandCombobox.tsx": 1451,
     "web/src/components/DiffContentView.tsx": 1875,
     "web/src/components/DiffViewerPanel.tsx": 2288,
-    "web/src/components/FileExplorerDialog.tsx": 2454,
+    "web/src/components/FileExplorerDialog.tsx": 2453,
     "web/src/components/FilePreviewContent.tsx": 1224,
     "web/src/components/TerminalComposer.tsx": 1217,
     "web/src/components/TerminalView.tsx": 4254,
@@ -27,8 +27,7 @@
     "web/src/world/DeskView.tsx": 1125,
     "web/src/world/board/board.css": 1173,
     "web/src/world/town/town.css": 1159,
-    "web/src/world/useWorldInspectorController.ts": 1056,
-    "web/src/world/worldObject.ts": 1041
+    "web/src/world/useWorldInspectorController.ts": 1056
   },
   "unratcheted": {
     "web/src/world/BoardView.tsx": "Until split B (pm decision 2026-10-23, so the open Board PRs can land): split B removes this entry and records the post-split size under limits."

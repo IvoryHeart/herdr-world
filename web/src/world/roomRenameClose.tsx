@@ -16,6 +16,7 @@ import {
 import { renameRoomThroughWorld } from "./worldCommands";
 import { confirmCoreKill } from "./CoreKillConfirm";
 import { coreAlsoEndedText } from "../../../shared/coreKill";
+import { worldAct } from "../../../shared/worldActions";
 
 /** The Town scale scene's own host, which the service does not know. */
 const sceneClient = (connectionId: string) =>
@@ -52,16 +53,13 @@ export async function renameRoom(
 ) {
   const value = label.trim();
   if (!value || value === from) return;
-  const scene = sceneClient(room.connectionId);
-  if (!scene) {
+  const scene = townScaleRuntime();
+  if (!scene?.client(room.connectionId)) {
     await renameRoomThroughWorld(room, from, value);
     return;
   }
   try {
-    await scene.call("workspace.rename", {
-      workspace_id: room.workspaceId,
-      label: value,
-    });
+    await scene.renameRoom(room.connectionId, room.workspaceId, value);
   } catch (cause) {
     reportFailure("Room rename", cause);
   }
@@ -72,7 +70,10 @@ export async function closeRoom(room: RoomRenameCloseTarget) {
   try {
     const scene = sceneClient(room.connectionId);
     await (scene
-      ? scene.call("workspace.close", { workspace_id: room.workspaceId })
+      ? scene.call(
+          "world.act",
+          worldAct("workspace.close", { workspace_id: room.workspaceId }),
+        )
       : store.closeQualifiedWorkspace(
           {
             connectionId: room.connectionId,

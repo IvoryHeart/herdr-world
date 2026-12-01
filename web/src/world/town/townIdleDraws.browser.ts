@@ -4,7 +4,7 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { readWorldObject } from "../worldObject";
 import type { TestClock } from "../testing/testClock";
 import {
   TOWN_STATIC_WORK_CEILINGS,
@@ -32,7 +32,7 @@ export async function checkTownIdleDraws(
   document.body.append(element);
   const topology = townModelFromProjection(
     projectWorldOffice(
-      buildWorldObject(connections, "alpha"),
+      readWorldObject(connections, "alpha"),
       1,
       null,
       TOWN_PRESENTATION_BOUNDS,

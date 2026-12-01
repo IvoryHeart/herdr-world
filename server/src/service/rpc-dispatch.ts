@@ -3,7 +3,14 @@ import type { ServerWebSocket } from "bun";
 import { admitVerb, checkVerbResult, VerbRefusal } from "../verbs/admission";
 import { commandEvidence } from "../verbs/evidence";
 import { registeredVerb } from "../verbs/registry";
-import type { Admission } from "../verbs/types";
+import type { Admission, Verb } from "../verbs/types";
+import {
+  actedVerb,
+  missingActionTarget,
+  actionSummary,
+  WORLD_ACT_METHOD,
+  type WorldAction,
+} from "../../../shared/worldActions";
 import {
   ConnectionRoutingError,
   createConnectionReplyPublisher,
@@ -62,7 +69,7 @@ type LegacyRoutingLogger = ReturnType<typeof createLegacyRoutingLogger>;
  * capability; a handler that needs a host's runtime qualifies it itself.
  */
 export const routeCapabilities = (scope: "bridge" | "connection") =>
-  new Set(scope === "bridge" ? ["world"] : ["world", "runtime"]);
+  new Set(scope === "bridge" ? ["world"] : ["world", "runtime", "terminal"]);
 
 export function createRpcDispatcher(
   services: RpcServices,
@@ -100,9 +107,9 @@ async function handleRpc(
     );
     return;
   }
-  const req = parsed as RpcRequest;
-  const { id, method } = req;
-  const { params } = req;
+  let req = parsed as RpcRequest;
+  const { id } = req;
+  let { method, params } = req;
   let validationConnectionId: string | undefined;
   let connectionIdValidationFailed = false;
   if (Object.hasOwn(req, "connection_id")) {
@@ -147,15 +154,44 @@ async function handleRpc(
     safeSend(ws, payload, "invalid-request");
     return;
   }
-  const verb = registeredVerb("rpc", method);
+  let verb = registeredVerb("rpc", method);
   const admission: Admission = {
     actor: "browser",
     authorized: () => services.clients.has(ws),
-    capabilities: () => new Set(["world", "runtime"]),
+    capabilities: () => new Set(["world", "runtime", "terminal"]),
     preconditions: () => true,
   };
+  let action: WorldActionRun | null = null;
   try {
     admitVerb(verb, params ?? {}, admission);
+    if (method === WORLD_ACT_METHOD) {
+      // World's action route (world-one-object 14.1): the action runs on
+      // the connection and generation the request names, never the active
+      // one, and World admits the closed verb on the browser's behalf.
+      if (
+        validationConnectionId === undefined ||
+        validationConnectionGeneration === undefined
+      )
+        throw new VerbRefusal(
+          "World acts only on a host's own connection and the runtime generation the view showed.",
+        );
+      const acted = actedVerb(method, params);
+      if (!acted) throw new VerbRefusal("unknown World action");
+      const inner = params?.params ?? {};
+      if (typeof inner !== "object" || inner === null || Array.isArray(inner))
+        throw new VerbRefusal(`${acted} needs its parameters`);
+      const missing = missingActionTarget(
+        acted,
+        inner as Record<string, unknown>,
+      );
+      if (missing) throw new VerbRefusal(missing);
+      action = worldActionRun(services, ws, acted, validationConnectionId);
+      method = acted;
+      params = inner as Record<string, unknown>;
+      req = { ...req, method, params };
+      verb = admittedByWorld(registeredVerb("rpc", method));
+      admitVerb(verb, params, admission);
+    }
   } catch (error) {
     const message = (error as Error).message;
     markRpcError(ws, id, message);
@@ -192,6 +228,8 @@ async function handleRpc(
       validationConnectionId,
       admission,
       evidence,
+      verb,
+      action,
     );
   let route: ReturnType<typeof resolveRpcRoute<LegacyConnectionRuntime>>;
   try {
@@ -264,11 +302,16 @@ async function handleRpc(
       if (
         route.scope === "connection" &&
         route.isCurrent() &&
-        TOPOLOGY_WRITES.test(method) &&
+        (action || TOPOLOGY_WRITES.test(method)) &&
         verb.recovery !== "read"
       )
         services.publishWorldInvalidation(route.connectionId, route.generation);
     }
+    action?.settle(
+      message.error
+        ? String((message.error as { message?: unknown }).message ?? "failed")
+        : undefined,
+    );
     message = { ...message, command_evidence: evidence.get() };
     const sent = replyPublisher
       ? replyPublisher.send(message, context)
@@ -285,6 +328,23 @@ async function handleRpc(
       });
     sendReply({ id, error: { message } }, context);
   };
+
+  // A handler that answers on its own (settings, forwards) reports its
+  // outcome here, so World fences the host and records the action.
+  const settleAction = action
+    ? (failure?: string) => {
+        if (
+          failure === undefined &&
+          route.scope === "connection" &&
+          route.isCurrent()
+        )
+          services.publishWorldInvalidation(
+            route.connectionId,
+            route.generation,
+          );
+        action.settle(failure);
+      }
+    : undefined;
 
   const rpc: BridgeRpcContext = {
     ws,
@@ -354,6 +414,7 @@ async function handleRpc(
         method,
         params ?? {},
         requestIsCurrent,
+        settleAction,
       );
     } catch (error) {
       sendError("forward-error", error);
@@ -419,7 +480,14 @@ async function handleRpc(
   }
   if (method.startsWith("settings.")) {
     recheck();
-    return handleSettingsRpc(ws, id, method, params ?? {}, requestIsCurrent);
+    return handleSettingsRpc(
+      ws,
+      id,
+      method,
+      params ?? {},
+      requestIsCurrent,
+      settleAction,
+    );
   }
   try {
     recheck();
@@ -502,6 +570,8 @@ async function dispatchCoreHostRpc(
   connectionId: string,
   admission: Admission,
   evidence: ReturnType<typeof commandEvidence>,
+  verb: Verb | undefined,
+  action: WorldActionRun | null,
 ) {
   const { id, method } = req;
   const params = req.params ?? {};
@@ -509,6 +579,7 @@ async function dispatchCoreHostRpc(
   const lease = core.manager.readyRuntimeLease(connectionId);
   const generation = lease?.generation ?? req.connection_generation;
   const refuse = (message: string) => {
+    action?.settle(message);
     services.markRpcError(ws, id, message);
     services.safeSend(
       ws,
@@ -527,7 +598,6 @@ async function dispatchCoreHostRpc(
   if (!answersOnCore(method)) return refuse(coreHostRefusal(method));
   admission.preconditions = () => services.clients.has(ws) && lease.isCurrent();
   admission.capabilities = () => routeCapabilities("connection");
-  const verb = registeredVerb("rpc", method);
   const publisher = createConnectionReplyPublisher({
     connectionId,
     generation: lease.generation,
@@ -568,6 +638,9 @@ async function dispatchCoreHostRpc(
       watchers.add(sessions);
     }
     checkVerbResult(verb, result);
+    if (action && lease.isCurrent())
+      services.publishWorldInvalidation(connectionId, lease.generation);
+    action?.settle();
     publisher.send(
       { id, result, command_evidence: evidence.get() },
       `core-${method}`,
@@ -580,9 +653,52 @@ async function dispatchCoreHostRpc(
         stage: error instanceof VerbRefusal ? "refused" : "failed",
         reason: message,
       });
+    action?.settle(message);
     publisher.send(
       { id, error: { message }, command_evidence: evidence.get() },
       `core-${method}-error`,
     );
   }
+}
+
+/**
+ * A closed runtime write World admits on the browser's behalf, once its own
+ * checks passed (world-one-object 14.1): no actor may send it directly.
+ */
+function admittedByWorld(verb: Verb | undefined): Verb | undefined {
+  if (!verb) return verb;
+  return Object.freeze({
+    ...verb,
+    policy: Object.freeze({ ...verb.policy, browser: "allow" as const }),
+  });
+}
+
+type WorldActionRun = { settle(failure?: string): void };
+
+/** The action's one history entry, recorded with its outcome. */
+function worldActionRun(
+  services: RpcServices,
+  ws: ServerWebSocket<unknown>,
+  verb: WorldAction,
+  connectionId: string,
+): WorldActionRun {
+  let settled = false;
+  return {
+    settle(failure) {
+      if (settled) return;
+      settled = true;
+      void services.worldCli
+        .recordRuntimeChange({
+          command: `act ${verb}`,
+          connection_id: connectionId,
+          summary: actionSummary(verb, failure),
+        })
+        .catch((error: unknown) =>
+          services.logger.warn("action history not recorded", {
+            error: (error as Error).message,
+            client: services.clients.has(ws),
+          }),
+        );
+    },
+  };
 }

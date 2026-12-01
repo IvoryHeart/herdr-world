@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useState } from "react";
 import { useConnectionClient } from "../useConnectionClient";
 import "./WorktreeCommandSettings.css";
@@ -38,10 +39,13 @@ export function WorktreeCommandSettings() {
     setSaving(true);
     setStatus("Saving...");
     try {
-      const result = await client.call("settings.worktree_command.update", {
-        command: draft,
-        remove_command: draftRemove,
-      });
+      const result = await client.call(
+        "world.act",
+        worldAct("settings.worktree_command.update", {
+          command: draft,
+          remove_command: draftRemove,
+        }),
+      );
       const command = result?.worktree_command ?? "";
       const removeCommand = result?.worktree_remove_command ?? "";
       setSaved(command);

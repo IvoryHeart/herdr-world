@@ -1,3 +1,4 @@
+import { WORLD_ACT_METHOD } from "../../../shared/worldActions";
 import { sanitizeConnectionError } from "./manager";
 import type { ConnectionId } from "./types";
 
@@ -54,11 +55,16 @@ export function validateConnectionGeneration(value: unknown): number {
   return value;
 }
 
+/**
+ * Methods that carry no connection identity. `world.act` is World's action
+ * on one host's runtime, so it names the connection and generation the view
+ * showed (shared/worldActions.ts).
+ */
 export function isBridgeGlobalMethod(method: string): boolean {
   return (
     method.startsWith("bridge.") ||
     method.startsWith("connections.") ||
-    method.startsWith("world.")
+    (method.startsWith("world.") && method !== WORLD_ACT_METHOD)
   );
 }
 

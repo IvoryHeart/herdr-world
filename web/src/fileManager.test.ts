@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import { expect, test } from "bun:test";
 import {
   canRevealInFileManager,
@@ -11,10 +12,10 @@ function fakeClient() {
     calls,
     client: {
       isCurrent: () => true,
-      call: async (method: string, params?: unknown) => {
+      call: actingHost(async (method: string, params?: unknown) => {
         calls.push([method, params]);
         return {};
-      },
+      }),
     },
   };
 }

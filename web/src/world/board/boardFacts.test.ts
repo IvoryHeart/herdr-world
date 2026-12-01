@@ -7,7 +7,7 @@ import {
 } from "../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
 import { withTownFinished } from "../town/townFinished";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
@@ -81,7 +81,7 @@ function world(statuses: string[]) {
     actionable: true,
     snapshot: { workspaces, tabs, panes, agents: [] },
   };
-  return buildWorldObject([connection], "studio");
+  return readWorldObject([connection], "studio");
 }
 
 test("Board's facts are Town's: finishes, reviews and asks counted as Town counts them", async () => {

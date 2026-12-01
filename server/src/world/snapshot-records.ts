@@ -15,7 +15,8 @@ import { agentStatus, withStatuses } from "../../../shared/agentStatus";
 /**
  * A read's rooms, tabs, panes and agents, every tab and pane named once from
  * the whole listing (shared/worldNames.ts) and every pane given its status
- * (shared/agentStatus.ts), before any bound selects them.
+ * (shared/agentStatus.ts), before any bound selects them. Room and pane facts
+ * (shared/worldFacts.ts) need no listing, so only the published rows get them.
  */
 export function namedRecords(raw: readonly unknown[]) {
   const named = withStatuses(

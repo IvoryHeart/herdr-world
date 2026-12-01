@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { createThroughWorldWith } from "./worldCreate";
 import { createLikeWorld } from "../store/testing/worldService";
 import { installTownMasterFixture } from "./testing/townMasterFixture";
@@ -53,7 +54,7 @@ import {
 import WorldFoundationApp from "./WorldFoundationApp";
 import TownView from "./TownView";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
-import { buildWorldObject, worldObjectId } from "./worldObject";
+import { readWorldObject, worldObjectId } from "./worldObject";
 import { publishedConnection } from "./testing/publishedNames";
 import { worldFinder } from "./worldFinder";
 import { WORLD_COMMAND_FINDS } from "./worldCommandBox";
@@ -699,7 +700,7 @@ async function operationalScenario(unmount: () => void) {
     const render = () =>
       town.render(
         <TownView
-          world={buildWorldObject(
+          world={readWorldObject(
             parseWorldSnapshotResult(snapshot())!.connections,
             "alpha",
           )}
@@ -2753,7 +2754,7 @@ async function run() {
     serverRuntimeGeneration: 7,
     isCurrent: () => true,
     acceptsServerGeneration: (value) => value === 7,
-    call: async (method, params = {}) => {
+    call: actingHost(async (method, params = {}) => {
       calls.push(method);
       globals.push({ method, params });
       if (operation === "desk-reveal" && method.startsWith("world.desk."))
@@ -2794,7 +2795,7 @@ async function run() {
         return { panes: dense ? densePanes : fixturePanes };
       if (method === "tab.list") return { tabs: fixtureTabs };
       return {};
-    },
+    }),
   };
   bridge.connection = (
     id = store.get().activeConnectionId,
@@ -2817,7 +2818,7 @@ async function run() {
             connection.state === "ready" &&
             connection.generation === generation,
         ),
-    call: async (method, params = {}) => {
+    call: actingHost(async (method, params = {}) => {
       calls.push(method);
       dispatches.push({ connectionId: id, generation, method, params });
       if (
@@ -3002,7 +3003,7 @@ async function run() {
       if (method === "git.diff_summary")
         return { workspace_id: "shared", entries: [], counts: {} };
       return client.call(method, params);
-    },
+    }),
   });
   const focusQualifiedTarget = store.focusQualifiedTarget;
   store.focusQualifiedTarget = async (target) => {

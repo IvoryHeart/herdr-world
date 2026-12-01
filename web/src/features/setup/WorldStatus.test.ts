@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldRuntimeConnection } from "../../world/runtimeStore";
-import { buildWorldObject, type WorldObject } from "../../world/worldObject";
+import { readWorldObject, type WorldObject } from "../../world/worldObject";
 import { worldObjectForHosts } from "../../world/worldFilters";
 import { TownNoHosts, WorldWelcomeText } from "./WorldStatus";
 
@@ -113,7 +113,7 @@ test("Town's no-hosts state points to Hosts → Manage connections", () => {
 });
 
 test("a ready host hidden by Hosts still suppresses Town setup", () => {
-  const aggregate = buildWorldObject([
+  const aggregate = readWorldObject([
     host({ state: "error", error: refused }).connection,
     host({ ...remote, state: "ready" }).connection,
   ]);

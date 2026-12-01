@@ -1,4 +1,5 @@
 import type { WorldAgentStatus } from "../../shared/agentStatus";
+import type { WorldLeafFacts } from "../../shared/worldFacts";
 // Shapes confirmed against a running Herdr 0.7.0 server (protocol 14).
 
 export interface WorktreeInfo {
@@ -69,6 +70,8 @@ export interface Workspace {
    * evidence (herdr-core's unnamed app spaces). Never written back.
    */
   label_derived_from?: "folder" | "tab" | "agent";
+  /** Its one name, published by World (shared/worldFacts.ts). */
+  name?: string;
   /**
    * Why the room can't be renamed or closed from World now (herdr-core's
    * shared app layout and folder rooms); absent when it can.
@@ -120,6 +123,11 @@ export interface Pane {
   agent_name?: string;
   /** Its one name, published by World (shared/worldNames.ts). */
   name?: string;
+  /**
+   * Its kind, title, task summary and labels, published by World
+   * (shared/worldFacts.ts); views read them and never derive one.
+   */
+  facts?: WorldLeafFacts;
   /** Optional model metadata; absent when the runtime does not report it. */
   model?: string;
   model_name?: string;

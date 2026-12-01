@@ -1,23 +1,32 @@
-import { isLocalCoreAddress } from "../../../shared/coreAddress";
 export { worldObjectWithWatches } from "./worldWatches";
-import { agentActivityAt } from "../../../shared/agentMetadata";
 import { compareWorldOrder } from "../../../shared/hostGrouping";
-import { sha256 } from "./worldDigest";
 import { roomInputCache } from "./worldRoomCache";
-import {
-  boundedLabel,
-  boundedOptionalText,
-  agentThreadTitle,
-} from "./worldText";
-export { agentThreadTitle } from "./worldText";
+import { boundedLabel } from "./worldText";
 import type { Pane, Workspace } from "../types";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { agentListRecord, agentTitle } from "../agentName";
 import { namedPane, namedTab, type WorldTab } from "./worldNamed";
 import { DEVTOOLS } from "./devtools/flag";
 import { countWorldWork } from "./devtools/renderer";
+import {
+  publishedCapabilities,
+  unreachedAuthority,
+  type WorldActionCapabilities,
+  type WorldHostAuthority,
+  type WorldLeafFacts,
+  type WorldObjectKind,
+} from "../../../shared/worldFacts";
+export { taskSummarySessionFingerprint } from "../../../shared/worldFacts";
+export type { WorldActionCapabilities, WorldObjectKind };
 
-export type WorldObjectKind = "host" | "space" | "agent" | "terminal";
+/**
+ * World's object as every view reads it (openspec world-one-object 14.1).
+ * The service publishes each fact in `world.snapshot` (shared/worldFacts.ts,
+ * shared/worldNames.ts, shared/agentStatus.ts): room names, each terminal's
+ * kind, title, task summary and labels, and what World may do on each host.
+ * This module only indexes the published rows into hosts, rooms and
+ * terminals; it derives no fact. Which host this browser focuses ("active")
+ * and whether its own link to a host is down are this browser's own.
+ */
 import {
   publishedCounts,
   publishedStatus,
@@ -38,17 +47,6 @@ export type WorldHostState =
   | "ready-inactive"
   | "reconnecting"
   | "offline-stale";
-
-export type WorldActionCapabilities = {
-  activateHost: boolean;
-  openTerminal: boolean;
-  openSpaces: boolean;
-  files: boolean;
-  changes: boolean;
-  agentHistory: boolean;
-  roomMutation: boolean;
-  launcher: boolean;
-};
 
 type WorldObjectBase = {
   id: string;
@@ -77,16 +75,6 @@ type WorldObjectBase = {
   coreControl?: true;
   capabilities: WorldActionCapabilities;
 };
-
-/** An unlabelled room's name: Herdr's number, else (herdr-core) "Room". */
-function unnamedSpace(workspace: { number?: number | null }) {
-  return typeof workspace.number === "number"
-    ? `Space ${workspace.number}`
-    : "Room";
-}
-
-/** The one reason every view-only control shows. */
-export const CORE_VIEW_ONLY_REASON = "World can't mark core work reviewed yet";
 
 /**
  * A live herdr-core node World's Inspector opens: one whose terminal World
@@ -208,173 +196,32 @@ export function worldObjectId(
   return JSON.stringify([connectionId, identity, nativeId]);
 }
 
-type AgentSession = {
-  source: string;
-  agent: string;
-  kind: string;
-  value: string;
-};
-
-const TASK_SUMMARY_TOKEN = "task_summary";
-const TASK_SUMMARY_SESSION_TOKEN = "task_summary_session";
-
-function agentSession(value: unknown): AgentSession | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const session = value as Record<string, unknown>;
-  if (
-    typeof session.source !== "string" ||
-    typeof session.agent !== "string" ||
-    typeof session.kind !== "string" ||
-    typeof session.value !== "string" ||
-    !session.source ||
-    !session.agent ||
-    !session.kind ||
-    !session.value
-  ) {
-    return null;
-  }
-  return {
-    source: session.source,
-    agent: session.agent,
-    kind: session.kind,
-    value: session.value,
-  };
-}
-
-function sameAgentSession(left: AgentSession, right: AgentSession) {
-  return (
-    left.source === right.source &&
-    left.agent === right.agent &&
-    left.kind === right.kind &&
-    left.value === right.value
-  );
-}
-
-export function taskSummarySessionFingerprint(session: AgentSession) {
-  return sha256(
-    JSON.stringify([
-      session.source,
-      session.agent,
-      session.kind,
-      session.value,
-    ]),
-  );
-}
-
-function admittedAgentSessionIdentity(
-  metadata: Record<string, unknown> | null,
-) {
-  const value = metadata?.agent_session;
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-  const session = value as Record<string, unknown>;
-  const agent = boundedOptionalText(session.agent, 100);
-  const kind = boundedOptionalText(session.kind, 100);
-  const identity = boundedOptionalText(session.value, 512);
-  if (!agent && !kind && !identity) return undefined;
-  return JSON.stringify([agent ?? null, kind ?? null, identity ?? null]);
-}
-
-function admittedAgentSessionFingerprint(
-  pane: Pane,
-  metadata: Record<string, unknown> | null,
-) {
-  const current = agentSession(
-    (pane as Pane & { agent_session?: unknown }).agent_session,
-  );
-  if (!current) return undefined;
-  const observed = metadata?.agent_session;
-  const observedSession = agentSession(observed);
-  if (
-    observed !== undefined &&
-    (!observedSession || !sameAgentSession(current, observedSession))
-  )
-    return undefined;
-  return taskSummarySessionFingerprint(current);
-}
-
-function taskSummaryFromTokens(
-  pane: Pane,
-  agentMetadata: Record<string, unknown> | null,
-) {
-  const tokens = (pane as Pane & { tokens?: unknown }).tokens;
-  if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) {
-    return undefined;
-  }
-  const summary = (tokens as Record<string, unknown>)[TASK_SUMMARY_TOKEN];
-  const fingerprint = (tokens as Record<string, unknown>)[
-    TASK_SUMMARY_SESSION_TOKEN
-  ];
-  if (typeof summary !== "string" || typeof fingerprint !== "string")
-    return undefined;
-  if (!/^[a-f0-9]{64}$/u.test(fingerprint)) return undefined;
-  const paneSession = agentSession(
-    (pane as Pane & { agent_session?: unknown }).agent_session,
-  );
-  if (!paneSession) return undefined;
-  const agentValue = agentMetadata?.agent_session;
-  const agentSessionValue = agentSession(agentValue);
-  if (
-    agentValue !== undefined &&
-    (!agentSessionValue || !sameAgentSession(paneSession, agentSessionValue))
-  ) {
-    return undefined;
-  }
-  if (fingerprint !== taskSummarySessionFingerprint(paneSession))
-    return undefined;
-  return boundedOptionalText(summary, 160);
-}
-
 export function emptyStatusCounts(): WorldAgentStatusCounts {
   return { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 };
 }
 
-function* observedCoverage(
+const NO_COVERAGE: WorldObservedCoverage = {
+  spaces: 0,
+  tabs: 0,
+  leaves: 0,
+  agents: 0,
+  shells: 0,
+  status: emptyStatusCounts(),
+};
+
+/** A host's coverage as World published it (none until it has published). */
+function observedCoverage(
   connection: WorldRuntimeConnection,
-): Generator<number, WorldObservedCoverage> {
-  const snapshot = connection.snapshot;
-  if (!snapshot) {
-    return {
-      spaces: 0,
-      tabs: 0,
-      leaves: 0,
-      agents: 0,
-      shells: 0,
-      status: emptyStatusCounts(),
-    };
-  }
-  if (snapshot.coverage) {
-    return {
-      spaces: snapshot.coverage.workspaces,
-      tabs: snapshot.coverage.tabs,
-      leaves: snapshot.coverage.panes,
-      agents: snapshot.coverage.agentPanes,
-      shells: Math.max(
-        0,
-        snapshot.coverage.panes - snapshot.coverage.agentPanes,
-      ),
-      status: publishedCounts(snapshot.coverage.status, connection.stale),
-    };
-  }
-  const statusCounts = emptyStatusCounts();
-  let agents = 0;
-  for (const pane of snapshot.panes) {
-    if (typeof pane.agent === "string" && pane.agent.trim()) {
-      agents += 1;
-      statusCounts[publishedStatus(pane.status, connection.stale)] += 1;
-    }
-    yield 1;
-  }
+): WorldObservedCoverage {
+  const coverage = connection.snapshot?.coverage;
+  if (!coverage) return { ...NO_COVERAGE, status: emptyStatusCounts() };
   return {
-    spaces: snapshot.workspaces.length,
-    tabs: snapshot.tabs.length,
-    leaves: snapshot.panes.length,
-    agents,
-    shells: snapshot.panes.length - agents,
-    status: statusCounts,
+    spaces: coverage.workspaces,
+    tabs: coverage.tabs,
+    leaves: coverage.panes,
+    agents: coverage.agentPanes,
+    shells: Math.max(0, coverage.panes - coverage.agentPanes),
+    status: publishedCounts(coverage.status, connection.stale),
   };
 }
 
@@ -398,70 +245,53 @@ function addCoverage(
   };
 }
 
+/**
+ * What World published it may do on a host. A host without World's word
+ * (not yet published, or this browser's own link to it is down) is not
+ * actionable.
+ */
+function authorityOf(connection: WorldRuntimeConnection): WorldHostAuthority {
+  return connection.authority ?? unreachedAuthority(connection.state);
+}
+
+/** A ready host is "active" in the browser that focuses it. */
 function hostState(
-  connection: WorldRuntimeConnection,
-  selectedConnectionId: string | null,
+  authority: WorldHostAuthority,
+  selectedHost: boolean,
 ): WorldHostState {
-  const ready =
-    connection.state === "ready" &&
-    connection.actionable &&
-    !connection.stale &&
-    connection.snapshotGeneration === connection.generation;
-  if (ready) {
-    return connection.connectionId === selectedConnectionId
-      ? "active"
-      : "ready-inactive";
-  }
-  if (
-    connection.state === "connecting" ||
-    connection.state === "reconnecting" ||
-    connection.state === "stopping"
-  ) {
-    return "reconnecting";
-  }
-  return "offline-stale";
+  if (authority.state !== "ready") return authority.state;
+  return selectedHost ? "active" : "ready-inactive";
 }
 
-function actionCapabilities(
+// Each published authority's actions, read once as every node's capabilities.
+const capabilityRows = new WeakMap<
+  WorldHostAuthority,
+  Record<WorldObjectKind, WorldActionCapabilities>
+>();
+function capabilityCache(authority: WorldHostAuthority) {
+  let rows = capabilityRows.get(authority);
+  if (!rows) {
+    rows = {
+      host: publishedCapabilities(authority, "host"),
+      space: publishedCapabilities(authority, "space"),
+      agent: publishedCapabilities(authority, "agent"),
+      terminal: publishedCapabilities(authority, "terminal"),
+    };
+    capabilityRows.set(authority, rows);
+  }
+  return rows;
+}
+
+/** World's capabilities for a kind; the focused host is already active. */
+function capabilitiesOf(
+  authority: WorldHostAuthority,
   kind: WorldObjectKind,
-  state: WorldHostState,
-  viewOnly: string | undefined,
+  selectedHost: boolean,
 ): WorldActionCapabilities {
-  const live = state === "active" || state === "ready-inactive";
-  const operational = !viewOnly && live;
-  const leaf = kind === "agent" || kind === "terminal";
-  const space = kind === "space";
-  return {
-    activateHost: !viewOnly && state === "ready-inactive",
-    openTerminal: operational && leaf,
-    openSpaces: operational && (leaf || space),
-    // A live herdr-core node's Files and Changes come from World's own host
-    // helpers (P4), so they open even though its terminal and chat cannot.
-    files: live && (leaf || space),
-    changes: live && (leaf || space),
-    agentHistory: operational && kind === "agent",
-    roomMutation: operational && space,
-    launcher: operational && space,
-  };
-}
-
-function admittedStateLabels(
-  value: unknown,
-): Partial<Record<WorldAgentStatus, string>> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const source = value as Record<string, unknown>;
-  const result: Partial<Record<WorldAgentStatus, string>> = {};
-  for (const key of [
-    "working",
-    "idle",
-    "blocked",
-    "done",
-    "unknown",
-  ] as const) {
-    const label = boundedOptionalText(source[key], 96);
-    if (label) result[key] = label;
-  }
-  return result;
+  const published = capabilityCache(authority)[kind];
+  return selectedHost && published.activateHost
+    ? { ...published, activateHost: false }
+    : published;
 }
 
 // Each connection's host object, unselected [0] and selected [1].
@@ -518,7 +348,7 @@ export async function prepareWorldObject(
       connectionId?: string,
     ) => void;
     /**
-     * The focused host views present (buildWorldObject's
+     * The focused host views present (readWorldObject's
      * selectedConnectionId). Preparing that variant lets render find it.
      */
     selectedConnectionId?: string | null;
@@ -666,30 +496,28 @@ function buildHost(
   return result.value;
 }
 
-// Both entry points consume this semantic constructor. Async preparation can
-// suspend grouping, leaf allocation and coverage work without publishing a
-// partial host; the legacy synchronous path retains exactly the same contract.
+// Both entry points consume this constructor. Async preparation can suspend
+// indexing without publishing a partial host; the synchronous path keeps
+// exactly the same contract.
 function* constructHost(
   connection: WorldRuntimeConnection,
   selectedConnectionId: string | null,
 ): Generator<number, WorldHostObject> {
-  const connectionHostState = hostState(connection, selectedConnectionId);
+  const authority = authorityOf(connection);
   const selectedHost = connection.connectionId === selectedConnectionId;
-  const live =
-    connectionHostState === "active" ||
-    connectionHostState === "ready-inactive";
-  // herdr-core: World starts, places and ends terminals there (coreControl),
-  // while Chat uses its own core send route, without TUI authority.
-  const viewOnly =
-    live && connection.runtime === "herdr-core"
-      ? CORE_VIEW_ONLY_REASON
-      : undefined;
+  const connectionHostState = hostState(authority, selectedHost);
+  const live = authority.state === "ready";
+  const viewOnly = authority.view_only;
   const operational = live && !viewOnly;
-  const hostCapabilities = actionCapabilities(
-    "host",
-    connectionHostState,
-    viewOnly,
-  );
+  const stale = connection.stale || !live;
+  const shared = {
+    connectionId: connection.connectionId,
+    hostState: connectionHostState,
+    selectedHost,
+    stale,
+    actionable: operational,
+    ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
+  };
   const observedGeneration =
     connection.snapshotGeneration ?? connection.generation;
   const id = worldObjectId(
@@ -732,24 +560,21 @@ function* constructHost(
       "space",
       workspace.workspace_id,
     );
-    const spaceLabel = boundedLabel(workspace.label, unnamedSpace(workspace));
+    // Its published name ("" until World has named it).
+    const spaceLabel = workspace.name ?? "";
     const roomPanes = panesByWorkspace.get(workspace.workspace_id) ?? [];
-    const metadata = new Map<Pane, Record<string, unknown> | null>();
     const paneInputs: string[] = [];
     for (const pane of roomPanes) {
-      const agent =
-        typeof pane.agent === "string" && pane.agent.trim()
-          ? agentListRecord(connection.snapshot?.agents ?? [], pane)
-          : null;
-      metadata.set(pane, agent);
-      paneInputs.push(JSON.stringify([pane, agent]));
+      paneInputs.push(JSON.stringify(pane));
       yield 1;
     }
     const roomCache = roomInputCache(workspace, [
       connection.connectionId,
       connection.runtime ?? "herdr",
       observedGeneration,
+      connection.generation,
       hostLabel,
+      authority,
       connectionHostState,
       selectedHost,
       connection.stale,
@@ -765,93 +590,39 @@ function* constructHost(
     }
     if (DEVTOOLS) countWorldWork("world.room-prepare");
     const children: WorldLeafObject[] = [];
-    const spaceStatus = emptyStatusCounts();
-    let spaceAgents = 0;
     for (const pane of roomPanes) {
-      const isAgent =
-        typeof pane.agent === "string" && pane.agent.trim().length > 0;
-      const kind = isAgent ? "agent" : "terminal";
-      const capabilities = actionCapabilities(
-        kind,
-        connectionHostState,
-        viewOnly,
-      );
+      const facts: WorldLeafFacts = pane.facts ?? {
+        kind: "terminal",
+        title: namedPane(pane),
+      };
       const tab = tabsById.get(pane.tab_id);
-      const agentMetadata = isAgent ? (metadata.get(pane) ?? null) : null;
-      const agentLabel = isAgent
-        ? boundedOptionalText(
-            pane.display_agent ?? agentMetadata?.display_agent ?? pane.agent,
-            100,
-          )
-        : undefined;
-      const agentName = isAgent
-        ? boundedOptionalText(agentMetadata?.name, 100)
-        : undefined;
-      const terminalTitle = isAgent
-        ? agentThreadTitle(
-            agentMetadata?.terminal_title_stripped ??
-              agentMetadata?.terminal_title,
-            pane.agent,
-          )
-        : undefined;
-      const modelLabel = isAgent
-        ? boundedOptionalText(
-            pane.model_name ??
-              pane.model ??
-              agentMetadata?.model_name ??
-              agentMetadata?.model,
-            100,
-          )
-        : undefined;
-      const taskSummary = isAgent
-        ? (taskSummaryFromTokens(pane, agentMetadata) ??
-          boundedOptionalText(
-            pane.task_summary ?? agentMetadata?.task_summary,
-            160,
-          ))
-        : undefined;
-      const agentSessionIdentity = isAgent
-        ? admittedAgentSessionIdentity(agentMetadata)
-        : undefined;
-      const agentSessionFingerprint = isAgent
-        ? admittedAgentSessionFingerprint(pane, agentMetadata)
-        : undefined;
-      const lastActivityAt = isAgent
-        ? agentActivityAt(pane, agentMetadata)
-        : null;
-      const name = namedPane(pane);
       const child: WorldLeafObject = {
-        name,
+        ...shared,
+        name: namedPane(pane),
         id: worldObjectId(
           connection.connectionId,
           "terminal",
           pane.terminal_id,
         ),
-        kind,
+        kind: facts.kind,
         nativeId: pane.pane_id,
         parentId: spaceId,
-        connectionId: connection.connectionId,
         generation: observedGeneration,
-        label: isAgent ? agentTitle(name, agentLabel) : name,
+        label: facts.title,
         hostLabel,
-        hostState: connectionHostState,
-        selectedHost,
-        stale: connection.stale || !live,
-        actionable: operational,
-        ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
-        ...(viewOnly && !connection.stale && isLocalCoreAddress(pane.pane_id)
+        ...(viewOnly && !connection.stale && facts.watch_address
           ? {
               watch: {
                 connectionId: connection.connectionId,
                 generation: connection.generation,
-                address: pane.pane_id,
+                address: facts.watch_address,
               },
             }
           : {}),
         ...(connection.runtime === "herdr-core"
           ? { runtime: "herdr-core" as const }
           : {}),
-        capabilities,
+        capabilities: capabilitiesOf(authority, facts.kind, selectedHost),
         pane,
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
@@ -864,47 +635,38 @@ function* constructHost(
         ...(Number.isSafeInteger(tab?.number)
           ? { tabNumber: tab?.number }
           : {}),
-        ...(agentLabel ? { agentLabel } : {}),
-        ...(agentName ? { agentName } : {}),
-        ...(terminalTitle ? { terminalTitle } : {}),
-        ...(modelLabel ? { modelLabel } : {}),
-        ...(taskSummary ? { taskSummary } : {}),
-        ...(agentSessionIdentity ? { agentSessionIdentity } : {}),
-        ...(agentSessionFingerprint ? { agentSessionFingerprint } : {}),
-        stateLabels: isAgent
-          ? admittedStateLabels(
-              pane.state_labels ?? agentMetadata?.state_labels,
-            )
-          : {},
-        ...(typeof lastActivityAt === "number" &&
-        Number.isFinite(lastActivityAt) &&
-        lastActivityAt > 0
-          ? { lastActivityAt }
+        ...(facts.agent_label ? { agentLabel: facts.agent_label } : {}),
+        ...(facts.agent_name ? { agentName: facts.agent_name } : {}),
+        ...(facts.terminal_title
+          ? { terminalTitle: facts.terminal_title }
+          : {}),
+        ...(facts.model_label ? { modelLabel: facts.model_label } : {}),
+        ...(facts.task_summary ? { taskSummary: facts.task_summary } : {}),
+        ...(facts.session_identity
+          ? { agentSessionIdentity: facts.session_identity }
+          : {}),
+        ...(facts.session_fingerprint
+          ? { agentSessionFingerprint: facts.session_fingerprint }
+          : {}),
+        stateLabels: facts.state_labels ?? {},
+        ...(facts.last_activity_at
+          ? { lastActivityAt: facts.last_activity_at }
           : {}),
       };
       children.push(child);
-      if (child.kind === "agent") {
-        spaceAgents += 1;
-        spaceStatus[child.status] += 1;
-      }
       yield 1;
     }
     const exactCoverage = workspaceCoverage.get(workspace.workspace_id);
     const room: WorldSpaceObject = {
+      ...shared,
       id: spaceId,
       kind: "space",
       nativeId: workspace.workspace_id,
       parentId: id,
-      connectionId: connection.connectionId,
       generation: observedGeneration,
-      label: boundedLabel(workspace.label, unnamedSpace(workspace)),
+      label: spaceLabel,
       hostLabel,
-      hostState: connectionHostState,
-      selectedHost,
-      stale: connection.stale || !live,
-      actionable: operational,
-      ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
-      capabilities: actionCapabilities("space", connectionHostState, viewOnly),
+      capabilities: capabilitiesOf(authority, "space", selectedHost),
       workspace,
       tabs: tabsByWorkspace.get(workspace.workspace_id) ?? [],
       children,
@@ -917,41 +679,29 @@ function* constructHost(
             shells: Math.max(0, exactCoverage.panes - exactCoverage.agentPanes),
             status: publishedCounts(exactCoverage.status, connection.stale),
           }
-        : {
-            spaces: 1,
-            tabs: (tabsByWorkspace.get(workspace.workspace_id) ?? []).length,
-            leaves: children.length,
-            agents: spaceAgents,
-            shells: children.length - spaceAgents,
-            status: spaceStatus,
-          },
+        : { ...NO_COVERAGE, spaces: 1, status: emptyStatusCounts() },
     };
     roomCache.save(room);
     spaces.push(room);
     yield 1;
   }
   return {
+    ...shared,
     id,
     kind: "host",
     nativeId: connection.connectionId,
     parentId: null,
-    connectionId: connection.connectionId,
     generation: connection.generation,
-    label: boundedLabel(connection.label, "Host"),
+    label: hostLabel,
     hostLabel,
-    hostState: connectionHostState,
-    selectedHost,
-    stale: connection.stale || !live,
-    actionable: operational,
-    ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
-    capabilities: hostCapabilities,
+    capabilities: capabilitiesOf(authority, "host", selectedHost),
     connection,
     spaces,
-    coverage: yield* observedCoverage(connection),
+    coverage: observedCoverage(connection),
   };
 }
 
-export function buildWorldObject(
+export function readWorldObject(
   connections: readonly WorldRuntimeConnection[],
   selectedConnectionId: string | null = null,
 ): WorldObject {

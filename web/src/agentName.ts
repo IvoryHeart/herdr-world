@@ -1,21 +1,8 @@
 import type { Pane } from "./types";
 import { basename, shortId } from "./utils";
+import { agentTitle } from "../../shared/agentMetadata";
 
-/**
- * A title that names who you are talking to before what runs it:
- * "reviewer · claude". Without a Herdr name it is the harness alone.
- */
-export function agentTitle(
-  name: string | undefined,
-  harness: string | undefined,
-): string {
-  const who = name?.trim() ?? "";
-  const what = harness?.trim() ?? "";
-  if (!who) return what;
-  return what && what.toLowerCase() !== who.toLowerCase()
-    ? `${who} · ${what}`
-    : who;
-}
+export { agentTitle };
 
 /**
  * A pane's agent title (see agentTitle). Without a Herdr name it is exactly
@@ -38,5 +25,3 @@ export function paneAgentListing(pane: Pane): string {
     .filter(Boolean)
     .join(" · ");
 }
-
-export { agentListRecord } from "../../shared/agentMetadata";

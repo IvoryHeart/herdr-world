@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { agentThreadTitle } from "../world/worldText";
+import { agentThreadTitle } from "../../../shared/worldFacts";
 
 /** Testing-only, synthetic title frames; no runtime or agent is contacted. */
 export default function TitleSpinnerFixture() {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Pane } from "../types";
 import { matchesQuery } from "./deskAgentLabels";
 import type { WorldRuntimeConnection } from "./runtimeStore";
-import { publishedWorldObject as buildWorldObject } from "./testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "./testing/publishedNames";
 import {
   worldSearchExcerpt,
   worldSearchMatches,
@@ -72,7 +72,7 @@ function connection(
   };
 }
 
-const world = buildWorldObject(
+const world = readWorldObject(
   [
     connection("alpha", "Synthetic Alpha", "Harbor", [
       pane("builder", "release", "codex", "Fix the login redirect for admins"),

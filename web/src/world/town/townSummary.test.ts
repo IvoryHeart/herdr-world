@@ -9,7 +9,7 @@ import {
 import type { OfficeAgent } from "../herdrOfficeProjection";
 import type { OfficeObservability } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { publishedWorldObject as buildWorldObject } from "../testing/publishedNames";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { worldObjectForHosts } from "../worldFilters";
 import { officeReadModel } from "../officeReadModel";
 import { withTownFinished } from "./townFinished";
@@ -71,7 +71,7 @@ function office(statuses: Record<string, string[]>) {
     actionable: true,
     snapshot: { workspaces, tabs, panes, agents: [] },
   };
-  const world = buildWorldObject([connection], "studio");
+  const world = readWorldObject([connection], "studio");
   const projection = projectWorldOffice(
     world,
     1,
@@ -199,7 +199,7 @@ test("finish and seen deltas update prepared Summary totals without changing the
 
 test("verified asks use snapshot-qualified indexes across host collisions and generation turnover", async () => {
   const { connection } = office({ alpha: ["idle"] });
-  const world = buildWorldObject([
+  const world = readWorldObject([
     connection,
     { ...connection, connectionId: "other" },
   ]);
@@ -243,7 +243,7 @@ test("verified asks use snapshot-qualified indexes across host collisions and ge
   expect(townSummary(cached, [], NO_METRICS).hosts).toBe(withAsk.hosts);
   expect(townSummary(cached, [], NO_METRICS).counts.needsYou).toBe(0);
 
-  const replacement = buildWorldObject([
+  const replacement = readWorldObject([
     {
       ...connection,
       connectionId: "other",
@@ -283,7 +283,7 @@ function boundedWorld(agentStatus: "blocked" | "idle") {
       { workspaceId: "alpha", tabs: 18, panes: 18, agentPanes: 18, status },
     ],
   };
-  return buildWorldObject([connection], "studio");
+  return readWorldObject([connection], "studio");
 }
 
 test("bounded aggregate coverage never adds Summary needs-you items absent from the rail roster", async () => {
@@ -357,7 +357,7 @@ test("bounded prepared totals retain exact finish and seen deltas on observed ag
 
 test("a verified Ask marks its hidden desk during a cached-generation reconnect without changing tab order", async () => {
   const { connection } = office({ alpha: Array<string>(30).fill("idle") });
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       {
         ...connection,

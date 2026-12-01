@@ -58,6 +58,18 @@ pins) SHALL run once, on the service.
   Town, Desk, Board, Spaces, the Inspector, Needs you, Code, Memory and
   `herdr-world ls` show it
 
+#### Scenario: Rooms, terminals and hosts are described once
+- **WHEN** the service reads a host's rooms and terminals
+- **THEN** `world.snapshot` carries each room's name, each terminal's title, task
+  summary (only for the session that wrote it) and labels, and what World may do on
+  the host: ready, reconnecting or offline, why a herdr-core host is view-only, and
+  the actions each kind of node allows
+- **AND** Town, Desk, Board, Spaces, the Inspector and `herdr-world ls` show those
+  facts and derive none; a browser keeps only which host it focuses and whether its
+  own link to a host is down
+- **AND** when a host goes down, one revision shows it offline in every view and the
+  CLI, keeping its last rooms and titles
+
 ### Requirement: Views display World
 
 A view SHALL NOT keep its own copy of World state, SHALL NOT derive a World fact in its
@@ -97,6 +109,16 @@ are not facts and stay on the qualified terminal relay.
 - **WHEN** the user starts an agent from the launcher in a Herdr room or a herdr-core room
 - **THEN** the view sends one World launch on that room's connection and generation,
   World runs it on that host's own runtime, and History lists the launch and its outcome
+
+#### Scenario: A host action from any view
+- **WHEN** the user closes a room or tab, splits, moves or resizes a pane, or changes a
+  host's worktrees, Git, files or settings from any view
+- **THEN** the view sends one World action on that host's connection and the runtime
+  generation it showed, World runs it on that host's own runtime, History lists the
+  action and its outcome, and every view and the CLI show what it changed
+- **AND** the same runtime call sent by the browser directly is refused
+- **AND** World refuses an action that names no target room, tab, pane or path, so
+  the runtime never picks its own focused one
 
 ### Requirement: Observation decides World's value
 

@@ -26,3 +26,19 @@ export function agentActivityAt(
     ? activity
     : null;
 }
+
+/**
+ * A title that names who you are talking to before what runs it:
+ * "reviewer · claude". Without a Herdr name it is the harness alone.
+ */
+export function agentTitle(
+  name: string | undefined,
+  harness: string | undefined,
+): string {
+  const who = name?.trim() ?? "";
+  const what = harness?.trim() ?? "";
+  if (!who) return what;
+  return what && what.toLowerCase() !== who.toLowerCase()
+    ? `${who} · ${what}`
+    : who;
+}
