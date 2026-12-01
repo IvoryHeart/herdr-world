@@ -60,6 +60,18 @@
   image-rendering: auto;
 }
 
+/* Vector marks (a chart's points and grid) stay crisp at any zoom. */
+.town-in-place-vector {
+  position: absolute;
+}
+
+.town-in-place-vector > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
 .town-in-place[data-crisp] .town-in-place-layer {
   image-rendering: pixelated;
 }

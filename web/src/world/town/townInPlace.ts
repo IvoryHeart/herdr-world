@@ -55,6 +55,11 @@ export type TownInPlaceShape = {
   keep: TownBox | null;
   /** How far the second level grows the building upward; 0: no second level. */
   rise: number;
+  /**
+   * How far the second level reaches past each side of the building, over
+   * the lots beside it (the observatory's planetarium); 0 by default.
+   */
+  spread?: number;
   /** One art pixel of its inside, in Town pixels at zoom 1. */
   artPixel: number;
   /** Where an agent leaving the place steps out to walk to its desk. */
@@ -76,7 +81,13 @@ export type TownInPlaceStep = {
 export function townInPlaceUpper(shape: TownInPlaceShape): TownBox | null {
   if (shape.rise <= 0) return null;
   const { box } = shape;
-  return { x0: box.x0, y0: box.y0 - shape.rise, x1: box.x1, y1: box.y0 };
+  const spread = Math.max(0, shape.spread ?? 0);
+  return {
+    x0: box.x0 - spread,
+    y0: box.y0 - shape.rise,
+    x1: box.x1 + spread,
+    y1: box.y0,
+  };
 }
 
 /** What the camera frames at `level`: the building, and grown when at 2. */
@@ -85,7 +96,14 @@ export function townInPlaceFrame(
   level: TownInPlaceLevel,
 ): TownBox {
   const upper = level === 2 ? townInPlaceUpper(shape) : null;
-  return upper ? { ...shape.box, y0: upper.y0 } : shape.box;
+  return upper
+    ? {
+        x0: Math.min(shape.box.x0, upper.x0),
+        y0: upper.y0,
+        x1: Math.max(shape.box.x1, upper.x1),
+        y1: shape.box.y1,
+      }
+    : shape.box;
 }
 
 /**

@@ -49,7 +49,9 @@ import "./townInPlace.css";
 
 /**
  * A pre-rendered inside layer, painted at TOWN_IN_PLACE_DENSITY art pixels
- * per Town pixel and painted again only when `facts` changes.
+ * per Town pixel and painted again only when `facts` changes; or a vector
+ * layer (SVG in world pixels) the browser draws crisp at screen resolution,
+ * for marks that are not pixel art, such as a chart's points and grid.
  */
 export type TownInPlaceLayer = {
   id: string;
@@ -60,7 +62,9 @@ export type TownInPlaceLayer = {
   /** Everything its picture depends on: a change paints it again. */
   facts: string;
   /** Paint in world pixels: one art pixel is 1 / TOWN_IN_PLACE_DENSITY. */
-  paint(context: CanvasRenderingContext2D): void;
+  paint?(context: CanvasRenderingContext2D): void;
+  /** A vector layer instead: its content in world pixels from `box`'s corner. */
+  vector?: ReactNode;
 };
 
 /** A focusable control pinned over its object, for the open level only. */
@@ -78,6 +82,13 @@ export type TownInPlaceControl = {
   up?: { target: string | null };
   /** Pressing it does this. */
   run?: () => void;
+  /** A toggle's state, for its accessible name's pressed state. */
+  pressed?: boolean;
+  /**
+   * False: pressed by pointer only, out of the tab order, for objects too
+   * many to tab through whose facts a card lists in full (a chart's points).
+   */
+  tab?: false;
 };
 
 /** What a place that opens in place supplies; everything else is shared. */
@@ -406,9 +417,24 @@ export function TownInPlaceStage({
   const card = open?.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
-  const layer = (layer: TownInPlaceLayer, origin: TownBox) => (
-    <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
-  );
+  const layer = (layer: TownInPlaceLayer, origin: TownBox) =>
+    layer.vector !== undefined ? (
+      <div
+        key={layer.id}
+        className="town-in-place-vector"
+        data-layer={layer.id}
+        style={box({
+          x0: layer.box.x0 - origin.x0,
+          y0: layer.box.y0 - origin.y0,
+          x1: layer.box.x1 - origin.x0,
+          y1: layer.box.y1 - origin.y0,
+        })}
+      >
+        {layer.vector}
+      </div>
+    ) : (
+      <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
+    );
   const whole = { x0: 0, y0: 0, x1: 0, y1: 0 };
   return (
     <div
@@ -454,6 +480,8 @@ export function TownInPlaceStage({
               aria-expanded={
                 control.card ? open.card === control.id : undefined
               }
+              aria-pressed={control.pressed}
+              tabIndex={control.tab === false ? -1 : undefined}
               style={box(control.box)}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => {
@@ -534,7 +562,7 @@ function TownInPlaceCanvas({
     canvas.width = Math.round((x1 - x0) * D);
     canvas.height = Math.round((y1 - y0) * D);
     context.setTransform(D, 0, 0, D, -x0 * D, -y0 * D);
-    paint.current(context);
+    paint.current?.(context);
     canvas.dataset.paints = String(Number(canvas.dataset.paints ?? 0) + 1);
   }, [layer.facts, x0, y0, x1, y1]);
   return (
@@ -585,7 +613,9 @@ export function TownInPlaceChrome({
   useEffect(() => {
     if (!level) return;
     controller.stage
-      ?.querySelector<HTMLElement>(".town-in-place-control")
+      ?.querySelector<HTMLElement>(
+        '.town-in-place-control:not([tabindex="-1"])',
+      )
       ?.focus({ preventScroll: true });
   }, [controller, level]);
   if (!open || !place) return null;
