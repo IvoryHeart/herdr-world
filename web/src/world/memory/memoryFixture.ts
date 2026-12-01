@@ -6,6 +6,10 @@ import {
   type MemorySource,
   type MemoryTarget,
 } from "../../../../shared/memory";
+import {
+  memoryReadings,
+  type MemoryResident,
+} from "../../../../shared/memoryReaders";
 import type { MemoryClient } from "./memoryClient";
 
 /**
@@ -15,7 +19,9 @@ import type { MemoryClient } from "./memoryClient";
  * at once; a reload ends it. It has every state worth seeing: shared and
  * stale files, a file another hides, an empty one, a refused one, a missing
  * file to create, a missing memory folder whose first note creates it and
- * an agent whose harness has no reader. Edits, adds and
+ * an agent whose harness has no reader, and past readers (Apartments
+ * residents) whose project is live, whose project is gone and whose harness
+ * has no reader. Edits, adds and
  * deletes work and conflicts can be forced (`memoryFixtureTouch`); saving
  * text with `[uncertain]` in it acts out a lost, uncertain write. Paths
  * are synthetic and nothing reaches a host. `?memoryFixture=gone` is the
@@ -339,6 +345,18 @@ function seed(now: number): FixtureLibrary {
   );
   put(
     "fx-web-memory",
+    "decisions.md",
+    "# Decisions\n\n- Keep one origin for the browser.\n- Release from merged, verified commits only.\n",
+    2 * DAY,
+  );
+  put(
+    "fx-web-rules",
+    "privacy.md",
+    "Privacy: use synthetic data and reserved example domains.\n",
+    5 * DAY,
+  );
+  put(
+    "fx-web-memory",
     "testing.md",
     "# Testing\n\nBrowser tests need a local Chrome. Unit tests sit beside the code.\n",
     4 * DAY,
@@ -383,6 +401,56 @@ export function memoryFixtureTouch(
   file.content = content;
   file.modified = Date.now();
   file.revision += 1;
+}
+
+/**
+ * The synthetic host's Apartments residents: Porter ran in web-app (still
+ * live), Archivist in a project no agent runs in now, and Scribe's harness
+ * has no memory reader.
+ */
+function residents(now: number): MemoryResident[] {
+  const resident = (
+    id: string,
+    name: string,
+    harness: string,
+    cwd: string,
+    room: string,
+    ago: number,
+  ): MemoryResident => ({
+    id,
+    name,
+    harness,
+    cwd,
+    room,
+    connection_id: MEMORY_FIXTURE_TARGET.connection_id,
+    moved_out_at: now - ago,
+  });
+  return [
+    resident(
+      "r-archivist",
+      "archivist",
+      "claude",
+      "/workspace/old-site",
+      "old-site",
+      3 * DAY,
+    ),
+    resident(
+      "r-porter",
+      "porter",
+      "claude",
+      "/workspace/web-app/src",
+      "web-app",
+      2 * 60 * 60 * 1000,
+    ),
+    resident(
+      "r-scribe",
+      "scribe",
+      "letta",
+      "/workspace/web-app",
+      "web-app",
+      DAY,
+    ),
+  ];
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -496,14 +564,21 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     ],
     truncated: false,
     limits: MEMORY_LIMITS,
+    readers: [],
+    past_readers: [],
   };
-  return unsupportedOnly
+  const shown = unsupportedOnly
     ? {
         ...result,
         projects: result.projects.filter((project) => project.id === "w4"),
         agents: result.agents.filter((agent) => agent.id === "p4"),
       }
     : result;
+  // Stands in for the service: the same derivation (shared/memoryReaders.ts).
+  return {
+    ...shown,
+    ...memoryReadings(shown, residents(now), () => true),
+  };
 }
 
 function owned(sourceId: string) {

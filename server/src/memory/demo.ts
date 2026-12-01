@@ -96,6 +96,21 @@ export async function memoryDemo() {
       },
     };
     const service = new MemoryService({
+      // Synthetic Apartments residents: a Codex past reader of the example
+      // project and a stopped agent whose harness has no reader.
+      residents: () =>
+        [
+          ["porter", "codex"],
+          ["scribe", "letta"],
+        ].map(([name, harness], index) => ({
+          id: `resident-${name}`,
+          name: name!,
+          harness: harness!,
+          cwd: project,
+          room: "example",
+          connection_id: "memory-fixture",
+          moved_out_at: index + 1,
+        })),
       lease: (id) =>
         id === "memory-fixture"
           ? {
@@ -213,6 +228,13 @@ export async function memoryDemo() {
         s.project_ids.includes("unsupported"),
       ).length,
       shared_agents: source.agent_ids,
+      reading_counts: Object.fromEntries(
+        catalog.readers.map((reader) => [reader.agent_id, reader.counts]),
+      ),
+      past_readers: catalog.past_readers.map((reader) => ({
+        name: reader.name,
+        project_id: reader.project_id,
+      })),
       stale: catalog.entries.some((e) => e.path === "old.md" && e.stale),
       search_matches: search.matches.length,
       created: created.status,

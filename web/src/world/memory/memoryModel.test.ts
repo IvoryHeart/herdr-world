@@ -83,6 +83,7 @@ test("wings go yours, projects, agents; instructions first, the index first", ()
   )!;
   expect(memory.entries.map((e) => e.path)).toEqual([
     "MEMORY.md",
+    "decisions.md",
     "release.md",
     "testing.md",
   ]);
@@ -109,9 +110,14 @@ test("an agent's load: start, when needed and skipped by its harness", () => {
     "CLAUDE.md",
     "CLAUDE.md",
     "MEMORY.md",
+    "privacy.md",
     "style.md",
   ]);
-  expect(paths(load.onDemand)).toEqual(["release.md", "testing.md"]);
+  expect(paths(load.onDemand)).toEqual([
+    "decisions.md",
+    "release.md",
+    "testing.md",
+  ]);
   expect(paths(load.skipped)).toEqual(["AGENTS.md", "empty-rule.md"]);
   expect(load.startupBytes).toBe(load.startup.reduce((n, e) => n + e.size, 0));
   // Codex reads the same AGENTS.md at start.
@@ -120,6 +126,41 @@ test("an agent's load: start, when needed and skipped by its harness", () => {
     "AGENTS.md",
   ]);
   expect(agentLoad(catalog, "nobody")).toBeNull();
+  // An agent whose harness has no reader has no reading list, never zeros.
+  expect(agentLoad(catalog, "p4")).toBeNull();
+});
+
+test("the service's reading lists: counts by kind, hidden, empty and refused listed", () => {
+  const builder = catalog.readers.find((r) => r.agent_id === "p1")!;
+  expect(builder.counts).toEqual({ instructions: 2, rules: 2, memory: 4 });
+  const modes = Object.fromEntries(
+    builder.files.map((file) => [
+      catalog.entries.find((e) => e.id === file.entry_id)!.path,
+      file.mode,
+    ]),
+  );
+  expect(modes["AGENTS.md"]).toBe("shadowed");
+  expect(modes["empty-rule.md"]).toBe("empty");
+  expect(catalog.readers.map((r) => r.agent_id)).toEqual([
+    "p1",
+    "p2",
+    "p3",
+    "p5",
+  ]);
+});
+
+test("past readers: newest first, supported harnesses only, no new sources", () => {
+  expect(
+    catalog.past_readers.map((r) => [r.name, r.project_id, r.project_label]),
+  ).toEqual([
+    ["porter", "w1", "web-app"],
+    ["archivist", null, "old-site"],
+  ]);
+  const porter = catalog.past_readers[0]!;
+  const ids = new Set(catalog.sources.map((s) => s.id));
+  expect(porter.source_ids.every((id) => ids.has(id))).toBe(true);
+  expect(porter.source_ids).toContain("fx-web-memory");
+  expect(catalog.past_readers[1]!.source_ids).toEqual(["fx-claude-user"]);
 });
 
 test("sharing in words and names", () => {

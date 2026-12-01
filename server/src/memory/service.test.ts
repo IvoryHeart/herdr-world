@@ -181,6 +181,114 @@ describe("memory on its real owning filesystem", () => {
     );
   });
 
+  test("each supported agent's reading list by kind counts only what its harness would load; past readers add no sources", async () => {
+    const f = fixture();
+    f.write(join(f.home, ".claude/CLAUDE.md"), "Your rules\n");
+    f.write(join(f.repo, "CLAUDE.md"), "Project instructions\n");
+    f.write(join(f.repo, "AGENTS.md"), "Fallback instructions\n");
+    for (const name of ["a", "b"])
+      f.write(join(f.home, `.claude/rules/${name}.md`), `User rule ${name}\n`);
+    for (const name of ["c", "d", "e"])
+      f.write(join(f.repo, `.claude/rules/${name}.md`), `Rule ${name}\n`);
+    f.write(join(f.repo, ".claude/rules/empty.md"), "");
+    f.write(
+      join(f.repo, ".claude/rules/huge.md"),
+      "x".repeat(MEMORY_LIMITS.file_bytes + 1),
+    );
+    const key = f.repo.replace(/[^a-zA-Z0-9]/g, "-");
+    const memory = join(f.home, ".claude/projects", key, "memory");
+    for (const name of ["MEMORY", "decisions", "release-line", "flaky-tests"])
+      f.write(join(memory, `${name}.md`), `# ${name}\n`);
+    const resident = (
+      id: string,
+      harness: string | null,
+      cwd: string | null,
+      moved_out_at: number,
+      connection_id = "box",
+    ) => ({
+      id,
+      name: id,
+      harness,
+      cwd,
+      room: "Old room",
+      connection_id,
+      moved_out_at,
+    });
+    const residents = [
+      resident("porter", "claude", join(f.repo, "src"), 20),
+      resident("gone", "claude", join(f.root, "elsewhere"), 30),
+      resident("scribe", "letta", f.repo, 40),
+      resident("unknown", null, f.repo, 50),
+      resident("other-host", "claude", f.repo, 60, "another"),
+    ];
+    const service = new MemoryService({
+      lease: (id) =>
+        id === "box"
+          ? {
+              generation: 3,
+              isCurrent: () => true,
+              runtime: { operations: f.operations, memoryHost: f.host },
+            }
+          : null,
+      residents: () => residents,
+    });
+    const catalog = (await service.call("list", f.target)) as MemoryCatalog;
+    const builder = catalog.readers.find((r) => r.agent_id === "p1")!;
+    expect(builder.counts).toEqual({ instructions: 2, rules: 5, memory: 4 });
+    const path = (id: string) => {
+      const entry = catalog.entries.find((e) => e.id === id)!;
+      const source = catalog.sources.find((s) => s.id === entry.source_id)!;
+      return source.shape === "file"
+        ? source.path
+        : join(source.path, entry.path);
+    };
+    const files = (mode: string) =>
+      builder.files
+        .filter((file) => file.mode === mode)
+        .map((file) => path(file.entry_id))
+        .sort();
+    expect(files("shadowed")).toEqual([join(f.repo, "AGENTS.md")]);
+    expect(files("empty")).toEqual([join(f.repo, ".claude/rules/empty.md")]);
+    expect(files("refused")).toEqual([join(f.repo, ".claude/rules/huge.md")]);
+    expect(
+      builder.files
+        .filter((file) => file.kind === "memory")
+        .map((file) => path(file.entry_id))
+        .sort(),
+    ).toEqual(
+      ["MEMORY", "decisions", "flaky-tests", "release-line"]
+        .map((name) => join(memory, `${name}.md`))
+        .sort(),
+    );
+    // An empty rule loads nothing yet is listed; instructions mark it "empty".
+    expect(
+      builder.files.some(
+        (file) =>
+          path(file.entry_id) === join(f.repo, ".claude/rules/empty.md"),
+      ),
+    ).toBe(true);
+    // Unsupported harnesses have no reading list, never zero counts.
+    expect(catalog.readers.map((r) => r.agent_id).sort()).toEqual([
+      "p1",
+      "p2",
+      "p3",
+    ]);
+    expect(catalog.past_readers.map((r) => r.id)).toEqual(["gone", "porter"]);
+    const porter = catalog.past_readers.find((r) => r.id === "porter")!;
+    expect(porter).toMatchObject({ harness: "claude", project_id: "w1" });
+    const scopes = (ids: string[]) =>
+      ids.map((id) => catalog.sources.find((s) => s.id === id)!.scope);
+    // The user's, its project's and that project's subagent memory.
+    expect(new Set(scopes(porter.source_ids))).toEqual(
+      new Set(["user", "project", "agent"]),
+    );
+    const gone = catalog.past_readers.find((r) => r.id === "gone")!;
+    expect(gone).toMatchObject({ project_id: null, project_label: "Old room" });
+    expect(new Set(scopes(gone.source_ids))).toEqual(new Set(["user"]));
+    // Past readers add no sources.
+    expect(catalog.sources.length).toBe((await f.list()).sources.length);
+  });
+
   test("explicit create/read/search/update/delete round trip with stale revision refusal and permission preservation", async () => {
     const f = fixture();
     const source = (await f.list()).sources.find(

@@ -23,7 +23,11 @@ export type MemoryReader =
 
 export const ALL_READERS: MemoryReader = { kind: "all" };
 
-export type MemoryLoadMode = MemorySource["load"] | "shadowed" | "empty";
+export type { MemoryLoadMode } from "../../../../shared/memory";
+import type {
+  MemoryLoadMode,
+  MemoryReadingList,
+} from "../../../../shared/memory";
 
 const HARNESS_LABELS: Record<string, string> = {
   claude: "Claude",
@@ -57,6 +61,7 @@ export const LOAD_LABELS: Record<MemoryLoadMode, string> = {
   "on-demand": "Read when needed",
   shadowed: "Hidden by another file",
   empty: "Empty, skipped",
+  refused: "Refused",
 };
 
 export const KIND_LABELS: Record<MemorySource["kind"], string> = {
@@ -330,6 +335,8 @@ export function entryLoads(entry: MemoryEntry) {
 
 export type MemoryAgentLoad = {
   agent: MemoryAgent;
+  /** Its reading list as the service derived it (shared/memoryReaders.ts). */
+  reading: MemoryReadingList;
   startup: MemoryEntry[];
   onDemand: MemoryEntry[];
   skipped: MemoryEntry[];
@@ -337,36 +344,34 @@ export type MemoryAgentLoad = {
 };
 
 /**
- * What one agent would load next time it starts, by its harness's modes:
- * candidates, never a receipt of its context. Null for an unknown agent.
+ * What one agent would load next time it starts, from the reading list the
+ * service derived for it: candidates, never a receipt of its context. Null
+ * for an unknown agent or one whose harness has no memory adapter.
  */
 export function agentLoad(
   catalog: MemoryCatalog,
   agentId: string,
 ): MemoryAgentLoad | null {
   const agent = catalog.agents.find((a) => a.id === agentId);
-  if (!agent) return null;
-  const sources = new Set(
-    catalog.sources
-      .filter((s) => s.agent_ids.includes(agentId))
-      .map((s) => s.id),
-  );
+  const reading = catalog.readers.find((r) => r.agent_id === agentId);
+  if (!agent || !reading) return null;
+  const entries = new Map(catalog.entries.map((entry) => [entry.id, entry]));
   const load: MemoryAgentLoad = {
     agent,
+    reading,
     startup: [],
     onDemand: [],
     skipped: [],
     startupBytes: 0,
   };
-  for (const entry of catalog.entries) {
-    if (!sources.has(entry.source_id)) continue;
-    const mode = entryLoad(entry, agent.harness) ?? entry.load;
-    if (entry.state !== "available" || mode === "shadowed" || mode === "empty")
-      load.skipped.push(entry);
-    else if (mode === "startup-candidate") {
+  for (const file of reading.files) {
+    const entry = entries.get(file.entry_id);
+    if (!entry) continue;
+    if (file.mode === "startup-candidate") {
       load.startup.push(entry);
       load.startupBytes += entry.size;
-    } else load.onDemand.push(entry);
+    } else if (file.mode === "on-demand") load.onDemand.push(entry);
+    else load.skipped.push(entry);
   }
   return load;
 }

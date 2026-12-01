@@ -174,6 +174,13 @@ test("testing-only demo exercises rare states and CRUD without a running service
       },
     ],
     unsupported_sources: 0,
+    // Counts by kind only for agents with a reader (p4 runs letta).
+    reading_counts: {
+      p1: { instructions: 1, rules: 0, memory: 1 },
+      p2: { instructions: 1, rules: 0, memory: 1 },
+      p3: { instructions: 2, rules: 0, memory: 0 },
+    },
+    past_readers: [{ name: "porter", project_id: "example" }],
     stale: true,
     created: "created",
     updated: "updated",

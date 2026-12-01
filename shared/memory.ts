@@ -126,6 +126,44 @@ export type MemoryEntry = {
     >
   >;
 };
+/** A file's load for one harness, or refused. */
+export type MemoryLoadMode =
+  | MemorySource["load"]
+  | "shadowed"
+  | "empty"
+  | "refused";
+/**
+ * What one observed agent with a memory adapter would load next, by kind
+ * (shared/memoryReaders.ts). Hidden, empty and refused files are listed with
+ * their mode and not counted.
+ */
+export type MemoryReadingList = {
+  agent_id: string;
+  harness: MemoryHarness;
+  counts: Record<MemorySource["kind"], number>;
+  files: {
+    entry_id: string;
+    kind: MemorySource["kind"];
+    mode: MemoryLoadMode;
+  }[];
+};
+/**
+ * An Apartments resident of this host whose harness has a memory adapter.
+ * It adds no sources: `source_ids` are the user-scope ones of its harness the
+ * catalog holds and, while live agents keep its project in the catalog
+ * (`project_id`), that project's.
+ */
+export type MemoryPastReader = {
+  /** Its Apartments resident ID. */
+  id: string;
+  name: string;
+  harness: MemoryHarness;
+  project_id: string | null;
+  /** Its live project's label, else the room it sat in, when known. */
+  project_label: string | null;
+  moved_out_at: number;
+  source_ids: string[];
+};
 export type MemoryCatalog = MemoryTarget & {
   observed_at: number;
   projects: MemoryProject[];
@@ -133,6 +171,10 @@ export type MemoryCatalog = MemoryTarget & {
   sources: MemorySource[];
   entries: MemoryEntry[];
   unsupported: { agent_id: string; harness: string | null; reason: string }[];
+  /** Each supported agent's reading list by kind, in `agents` order. */
+  readers: MemoryReadingList[];
+  /** Past readers on this host, newest first and bounded. */
+  past_readers: MemoryPastReader[];
   warnings: string[];
   truncated: boolean;
   limits: typeof MEMORY_LIMITS;

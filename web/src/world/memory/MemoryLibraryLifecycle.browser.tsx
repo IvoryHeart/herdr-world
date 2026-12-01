@@ -107,6 +107,8 @@ function catalog(target: MemoryTarget): MemoryCatalog {
       },
     ],
     unsupported: [],
+    readers: [],
+    past_readers: [],
     warnings: [],
     truncated: false,
     limits: MEMORY_LIMITS,
