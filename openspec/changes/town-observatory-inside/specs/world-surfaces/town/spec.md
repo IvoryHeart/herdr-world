@@ -1,3 +1,86 @@
+## MODIFIED Requirements
+
+### Requirement: One Town place window
+
+Every window a Town place opens SHALL use one frame: a centred modal of one
+size over dimmed Town, with the same header, title and close button.
+
+#### Scenario: Town place window acceptance rules
+
+- **WHEN** World presents or operates this feature
+- **THEN** Escape and Back SHALL close the topmost window through the layer
+  stack; content taller than the frame SHALL scroll inside it rather than
+  growing it or going full screen; on a phone the frame SHALL be a sheet
+  from the bottom edge, full width, that keeps a strip of Town visible above
+  it; what each window contains SHALL be unchanged; the post office's Needs
+  you window SHALL leave the Needs you tab as it was when it closes, SHALL
+  keep an answer typed but not sent when it opens over the tab or closes
+  back to it, and SHALL not be remembered across reloads; a press on dimmed
+  Town around the window SHALL close it
+
+#### Scenario: Same frame for every place
+
+- **WHEN** the user opens the post office, library, Apartments and warehouse
+  windows in turn on a wide screen
+- **THEN** each is centred over dimmed Town at the same size with the same
+  header and close button
+
+#### Scenario: Phone sheet
+
+- **WHEN** the user taps a place building on a phone
+- **THEN** its window rises from the bottom edge across the full width and a
+  strip of Town stays visible above it
+
+#### Scenario: The observatory opens no window
+
+- **WHEN** the user presses the observatory, its sign or Buildings →
+  Observatory in the town center
+- **THEN** no place window opens; the observatory opens in place
+
+### Requirement: A narrow Town stands every civic building
+
+A narrow (phone or portrait) Town SHALL stand every civic building a wide
+Town stands (the post office, library, observatory, Apartments, warehouse
+and harbour) as that building, in the same art scaled with the town, never
+as a folded sign or icon on the town center or elsewhere. Each building
+SHALL keep its live contents and its own sign, and SHALL open what it opens
+on a wide Town.
+
+#### Scenario: Narrow civic building acceptance rules
+
+- **WHEN** World presents or operates this feature
+- **THEN** the library and observatory SHALL stand in the wide town's civic
+  row right of the town center, on the first street; the post office SHALL
+  stand left of the center with its full sign over its own house; the
+  harbour SHALL stay at the town's right edge; each building SHALL be
+  reachable by panning at home zoom, at least 44 CSS pixels wide and tall
+  there, with its sign readable; no civic building SHALL overlap a host's
+  building, the town center, another civic building or a bus stop; no
+  civic building's sign SHALL cover another civic building's sign or the
+  town center's plaque at home zoom or zoomed out, whatever the signs say,
+  so a tap on a sign opens that sign's place; a wide Town's layout SHALL be
+  unchanged
+
+#### Scenario: Pan to the library on a phone
+
+- **WHEN** the user pans a phone's Town right from its home view
+- **THEN** the library stands with its shelves and the observatory with its
+  usage sign, as on a wide Town, and no small sign for either is on the town
+  center
+
+#### Scenario: Tap a civic building on a phone
+
+- **WHEN** the user taps the library, post office, Apartments or warehouse
+  building on a phone
+- **THEN** the same place window opens as on a wide Town, as a sheet from
+  the bottom edge
+
+#### Scenario: Tap the observatory on a phone
+
+- **WHEN** the user taps the observatory building on a phone
+- **THEN** it opens in place as on a wide Town, its cards opening as sheets
+  with the dome above
+
 ## ADDED Requirements
 
 ### Requirement: Town Observatory opens in place
@@ -66,3 +149,14 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
 
 - **WHEN** the observatory is open on a phone
 - **THEN** the dome fills the width, gauge tags show the harness and its 5-hour percent, and cards open as sheets with the dome above
+
+## REMOVED Requirements
+
+### Requirement: Breakdown filtered to one agent
+
+**Reason**: The Usage lens and its Breakdown are retired; the observatory's
+sky chart, grouped by Agent with that agent's constellation card open,
+shows one agent's week.
+
+**Migration**: A resident's usage line opens the observatory's sky chart by
+Agent with the resident's card open (see the Apartments delta).

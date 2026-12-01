@@ -1,7 +1,7 @@
 # Usage analytics data and API
 
-World exposes one local data service for the Usage surface and agent cards.
-There are no new screens in this delivery. Types live in
+World exposes one local data service for Town's observatory, agent cards,
+Apartments residents and the `usage` CLI. Types live in
 [`shared/usageAnalytics.ts`](../shared/usageAnalytics.ts); numeric harness records,
 subscription limits and context sizes retain their existing
 [`world.usage.get` contract](usage.md#read-contract).
@@ -151,6 +151,21 @@ however short, stays a gap, so it never becomes overlap with another agent.
 Past 48 spans in a day, an agent's two closest spans join (the bound). Runs at
 once is the overlap of these spans, never a count of runs that answered
 somewhere in an hour.
+
+World derives what views show once, in the read
+([`shared/usageDerived.ts`](../shared/usageDerived.ts)), over every run before
+rows are clipped, so no view and the CLI derive it again. Each run also
+carries `item` (its validated pull request, else its branch), `round` (its
+fixer round on that item), `flags` (`round`, `calls` at a set multiple of the
+typical run of its role and harness, `context` nearly full, each with its
+numbers), `live`, `context_percent` and `counted_in`. `paces` gives each limit
+window's `even_percent` (the share of the window passed), a `verdict`
+(`reached`, `early` with `runs_out_at`, `on-track`, `unused` with
+`projected_percent`, `too-soon`, `unknown`) judged at `observed_at`; a reading
+too old or without a reset is `unknown`. On `group_by:"run"` reads, `runs`
+gives runs at once per harness per UTC hour of the last 24 (building,
+checking, other) with the window's busiest hour, tokens by role and by item.
+The CLI prints the same words: `Pace …`, run flags and `Runs at once` lines.
 
 Every harness World supports gets World's own measurement: time `working` and
 `blocked` (waiting on you) per agent, and runs. The reader seam

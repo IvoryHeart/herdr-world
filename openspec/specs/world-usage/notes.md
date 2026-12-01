@@ -13,6 +13,22 @@
   `world.usage.get` through it in `web/src/world/town/townPlaceUsage.ts`, with no
   cache of their own)
 - `server/src/usage/analytics.ts`
+- `shared/usageDerived.ts`, `shared/usageDerived.test.ts`: what World derives
+  once from the read for every view and the CLI (`usageDerive` in
+  `analytics.ts`, before rows are clipped): each limit window's pace
+  (`paces`: even use now and a verdict; a stale reading or one without a
+  reset is `unknown`), each run's item, fixer round, flags, liveness and
+  context fill, and `runs` (by role and runs at once per harness per UTC
+  hour over the last 24 hours, with the window's busiest hour); plus the
+  wording helpers (`usagePaceText`, `usageFlagText`, `usageRoleLabel`,
+  `usageRunList`, `usageRunForPane`) every view and `cli.ts` print with.
+- Views: Town's observatory (`web/src/world/town/TownObservatoryInside.tsx`),
+  agent cards and peeks (`web/src/world/usage/AgentUsageLine.tsx`) and
+  Apartments residents (`web/src/world/usage/ResidentUsageLine.tsx`) only
+  lay these out; every usage line opens the observatory's sky chart
+  (`web/src/world/usage/usageOpener.ts`). The Usage lens is retired.
+- One read across views and the CLI: the usage case in
+  `server/src/world/world-cross-view.test.ts`.
 - `server/src/usage/activity.ts`
 - `shared/usageHarnesses.ts`
 - `server/src/service/usage-analytics.ts`
@@ -28,3 +44,5 @@
 **Pitfalls:**
 
 - Missing or stale usage is distinct from zero; prices are estimates.
+- Reported cost (the harness's) and estimated cost (list prices) stay
+  apart: `reported_cost_usd` and `estimated_cost_usd`, never summed.

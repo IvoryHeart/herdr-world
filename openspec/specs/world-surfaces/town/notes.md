@@ -17,9 +17,9 @@
 - `web/src/world/useDeskPins.ts`
 - Names: `web/src/world/officeAgent.ts` (agents) and `web/src/world/officeRoom.ts` (desks, pane devices) show World's published `name` (`shared/worldNames.ts`); `web/src/world/worldSearch.ts` finds tables by it
 - `web/src/world/town/townLens.test.ts`
-- `web/src/world/usage/UsageLens.tsx`, `web/src/world/usage/usageModel.ts`, `web/src/world/usage/UsageBreakdown.tsx`
+- Observatory inside (#1591): `web/src/world/town/TownObservatoryInside.tsx` (the place: `townObservatoryPlace` gives its controls and cards per level; the dome's gauges, tags and agents, the sky chart's stars, constellations, fixer lines and horizon skyline), `web/src/world/town/TownObservatoryCards.tsx` (the budget, run and constellation cards, Table, By role and What World can read), `web/src/world/town/townObservatoryInsideModel.ts` (`townDomeGauges`, `townDomeSpots`, `townDomeFixtures`, `townSky`, `townSkyAreas`, `townSkyline`: layout and grouping only, every fact from the read), `web/src/world/town/townObservatoryInsidePaint.ts` (the dome's close-up art, painted at the place's art pixel), `web/src/world/town/townObservatoryInside.css` (stars as SVG vectors; twinkle and pulse only without reduced motion). The exterior stays `townObservatoryPaint.ts`, the sign `TownObservatory.tsx`. Opening a place from another view: `web/src/world/town/townPlaceRequest.ts` (`requestTownPlace(key, entry)` keeps the request for the Town that takes it and sends `herdr-world:show-town`, on which `WorldFoundationApp.tsx` shows Town); `web/src/world/usage/usageOpener.ts` (`openUsage(card)`, card ids `run:<row key>` and `group:agent:<agent id>`), used by `AgentUsageLine.tsx` and `ResidentUsageLine.tsx`.
 - `web/src/world/town/TownObservatory.tsx`
-- Usage and observatory tests: `web/src/world/usage/usageModel.test.ts`, `web/src/world/usage/UsageScreens.dom.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/usage/UsageLens.browser.tsx`
+- Usage and observatory tests: `shared/usageDerived.test.ts`, `web/src/world/town/townObservatoryInside.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/apartments/ApartmentsDialog.dom.test.ts` (a resident's line opens the sky chart), the observatory in `web/src/world/town/townPlaces.browser.ts`, and the one usage read across the observatory and the CLI in `server/src/world/world-cross-view.test.ts`
 - `web/src/world/TownView.tsx`; `web/src/features/setup/WorldStatus.tsx`, `web/src/features/setup/TownSetupOffer.tsx`, `web/src/features/setup/mount.tsx`, `web/src/features/setup/WorldStatus.test.ts` (existing setup panel through the Town slot; shared connection status and welcome markup); `web/src/features/town-master/` (Town-slot figure, shared greeting panel and tests); `web/src/features/FeatureHosts.tsx` (Town slot, no DOM wrapper); `web/src/world/TownMasterGreetingHost.tsx` (shared greeting placement and lifecycle)
 - `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: `web/src/world/town/TownCenterMenu.tsx`, `web/src/world/town/townCenterBuildings.ts`
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townMoveActions.tsx`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
@@ -31,7 +31,7 @@
 - `web/src/world/town/townRendererActors.ts`; `web/src/world/town/townRenderSurface.ts` submits raster work immediately in production; `web/src/world/testing/townRenderSurface.ts` coalesces manual-clock fixture submissions on native frames, keeping the real scene, camera, diagnostics and draw acknowledgements.
 - `web/src/world/town/townRendererHandle.ts` defines the renderer handle shared by native and light renderers; `townRenderer.ts` re-exports the type for existing consumers.
 - `web/src/world/town/TownWorldLayer.tsx`, `web/src/world/town/TownStepBubble.tsx`, `web/src/world/town/TownBoard.tsx`; plaques: `web/src/world/town/TownRoomPlaque.tsx`, `web/src/world/town/townPlaqueCard.ts` (one open card), `web/src/world/town/townRoomPlaque.css` (card scrollbars and overview input only when content overflows), `web/src/world/town/townCardInView.ts` (a room's, overview's or table's card moves inside the Town's visible area, clear of the navigator, top bar and Zen dock via shared `web/src/world/visibleArea.ts`; follows camera, viewport and chrome reveal events, constraining oversized cards to scroll inside the available area, #1392); runtime icons: `web/src/world/town/TownRuntimeIcon.tsx`, `web/src/world/town/TownRoomOverviewCard.tsx` (a room's overview card, its icon a press of its own), `web/src/world/town/townMoveMenu.ts` (menu words)
-- `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`; places that open in place (#1589), shared once for every place: `web/src/world/town/townInPlace.ts` (the place's shape — box, optional wall, undimmed `keep` area, second-level `rise`, art-pixel size, door — `townDimRects`, `townInPlaceUpper`/`townInPlaceFrame`, `townInPlacePath`, `TownInPlaceMotion` for the wall's fade and the second level's growth, `TownInPlaceState` for the open level, target and card), `web/src/world/town/TownInPlaceLayer.tsx` (`useTownInPlace(place)` for a place component inside `TownWorldLayer.tsx`, `TownInPlaceController` made by `TownCanvas.tsx`, `TownInPlaceStage` in the overlay: dim, wall fade, cached inside layers painted at `TOWN_IN_PLACE_DENSITY` art pixels per Town pixel and sampled crisp only at rest; `TownInPlaceChrome` on screen: the location path with the place's slot, controls in the place's tab order, one card frame — beside its object on a desktop, a bottom sheet on a phone; `requestTownPlace(key, entry)` for another view that switches to Town first), `web/src/world/town/townInPlace.css`. The camera uses `TownCamera.settleOn(frame, artPixel, resolution)`/`settleBack()` (`townCrispZoom`; it may go above the town while a place is open; a place requested before the renderer starts settles on its first frame); while a place is open `TownCamera.place` makes the automatic crisp settle (`townRendererCloseup.ts`) use the place's art pixel and never zoom past its fit. Entry targets and cards work at either level; zooming out below three quarters of the open level's zoom steps out one level (`foldOnZoom`). `townPlaces.ts` `registerInPlace` makes a building, its sign and the town center ring open in place; the walk-out goes through `noteAgentStarted({ door })` and `TownArrivalLayer.tsx`. The open level, camera and cards are per-browser presentation. Testing-only switch: `?townInPlaceFixture` (`=upper` opens the second level on Room B as another view would) turns the observatory into the synthetic test place `web/src/world/town/TownInPlaceFixture.tsx`; the page removes the parameter at once.
+- `web/src/world/town/townLayout.ts`; civic row on every form factor (#1351): `web/src/world/town/townLots.ts`, `web/src/world/town/townLibraryLot.ts`, `web/src/world/town/townObservatoryLot.ts`; the library and observatory signs (a phone hangs the library's below the observatory's, right of the center plaque): `web/src/world/town/townCivicSigns.ts`; places: `web/src/world/town/townPlaces.ts`, `web/src/world/PlaceWindow.tsx`; places that open in place (#1589), shared once for every place: `web/src/world/town/townInPlace.ts` (the place's shape — box, optional wall, undimmed `keep` area, second-level `rise`, art-pixel size, door — `townDimRects`, `townInPlaceUpper`/`townInPlaceFrame`, `townInPlacePath`, `TownInPlaceMotion` for the wall's fade and the second level's growth, `TownInPlaceState` for the open level, target and card), `web/src/world/town/TownInPlaceLayer.tsx` (`useTownInPlace(place)` for a place component inside `TownWorldLayer.tsx`, `TownInPlaceController` made by `TownCanvas.tsx`, `TownInPlaceStage` in the overlay: dim, wall fade, cached inside layers painted at `TOWN_IN_PLACE_DENSITY` art pixels per Town pixel and sampled crisp only at rest; `TownInPlaceChrome` on screen: the location path with the place's slot, controls in the place's tab order, one card frame — beside its object on a desktop, a bottom sheet on a phone; `requestTownPlace(key, entry)` from `townPlaceRequest.ts` for another view, which switches to Town first), `web/src/world/town/townInPlace.css`. The camera uses `TownCamera.settleOn(frame, artPixel, resolution)`/`settleBack()` (`townCrispZoom`; it may go above the town while a place is open; a place requested before the renderer starts settles on its first frame); while a place is open `TownCamera.place` makes the automatic crisp settle (`townRendererCloseup.ts`) use the place's art pixel and never zoom past its fit. Entry targets and cards work at either level; zooming out below three quarters of the open level's zoom steps out one level (`foldOnZoom`). `townPlaces.ts` `registerInPlace` makes a building, its sign and the town center ring open in place; the walk-out goes through `noteAgentStarted({ door })` and `TownArrivalLayer.tsx`. The open level, camera and cards are per-browser presentation. Testing-only switch: `?townInPlaceFixture` (`=upper` opens the second level on Room B as another view would) turns the observatory into the synthetic test place `web/src/world/town/TownInPlaceFixture.tsx`; the page removes the parameter at once.
 - Bin and bus: `web/src/world/town/TownBusLayer.tsx` (the next trip's route report, the bus's speed and distance plate), `web/src/world/town/townBus.ts` (`townTourRouteM`, `townBusSign`, metres per pixel; `townBinStopOf`/`townBinStopAt`, the drop stop as a building corner), `web/src/world/town/townBinDrop.ts` and `TownCanvas.tsx` (the stop a drag was dropped on, kept as the bin entry's `stop` in `shared/bin.ts`), `web/src/world/town/townBusDrive.ts` (`townBusTimeline`, `townBusLeft`), `web/src/world/bin/binStore.ts` (`binBusClock`, the countdown labels); tests `townBus.test.ts`, `townBusCountdown.dom.test.ts`, `web/src/world/bin/binStore.test.ts`
 - `server/src/world/observability.ts`
 - Close-up agents: three small pieces in `web/src/world/town/townCloseup.ts`, reusable for other close scenes. The painter `townCloseup(look, dir, frame, pose, blink, { size, envelope, blanket })` draws today's `TownLook` at 4 art pixels per pixel of `townCharacter` (56 × 80; sleep 80 × 56), same feet anchor, `townCloseupFrame` caches shared frames and `townPortraitOf(look)` a front portrait; `townCrispZoom(art, resolution, zoom, min, max)` / `townIsCrisp` find zooms that put whole canvas pixels under each art pixel; `createTownFrameCache({ limit, keep, evict })` is the bounded cache (`get`, `tick`, `clear`). The renderer's switch, sampling and settle: `web/src/world/town/townRendererCloseup.ts` (`createTownCloseups`: `frame(camera)`, `dress(sprite, …, onScreen)`, `settle(camera, clock, ambient)`, which runs before `frame` and judges by the zoom alone, so a zoom that jumps past the switch at once still settles; the last frame that moved or held the camera asks for the frame that settles it, and `settling` holds capture readiness until then), used by `townRenderer.ts` (desks), `townRendererActors.ts` (walkers), `townRendererDrag.ts` (dragged) and, through the handle's `closeupAt(x, y, reach)` (close-ups on and the point on screen, `townOnScreen`), `TownBusLayer.tsx`/`TownArrivalLayer.tsx` (riders and passengers only while shown and on screen); `camera.held` from `scene/townInteraction.ts`; `closeup`/`closeupFrames` in `townDiagnostics.ts`. Portraits: `townPortrait`/`useTownPortraits`/`townTerminalPortrait` in `web/src/world/town/townAppearance.ts` (the published look only) for `TownPeek.tsx`, `TownReceptionEntry.tsx`, `TownReceptionMarquee.tsx`, `TownWorldLayer.tsx` and the Inspector header (`web/src/world/WorldInspectorConversation.tsx`); `web/src/world/ProfileSprite.tsx` draws the close-up from scale 2 (profile editor, Apartments resident card, Town master figure). Tests `townCloseup.test.ts`, `townRendererCloseup.test.ts`, the `closeup` case of `TownFrameBudget.browser.test.ts`.
@@ -335,45 +335,42 @@
     read (such as Cursor), says "no reading", never 0%; an old reading is dimmed "out of date".
     A phone stands it, and the library, in the same row right of the town
     center (the phone's town grows rightwards for them; pan right from the
-    first view). Its sign opens
-    **Usage**, a lens over Town with four tabs (Escape, Back, the close
-    button or a press outside closes it):
-    - **Budget**: each harness's windows with a meter, a line where even use
-      would be now and the pace in words: "On track to be used by the
-      reset", "Runs out around Thu 09:00, 1 d 5 h before it resets",
-      "On pace to leave about 40% unused" (under 80% by the reset), "Too
-      early in the window to tell" in its first tenth, or "Limit reached".
-      Each card says how many are at work and when and where the reading
-      was seen.
-    - **Runs at once**: per harness, the most runs going at the same moment
-      in each hour of the last 24, stacked into building (worker, fixer) and
-      reviewing or checking (reviewer, checker), with the week's busiest
-      hour and **Show as table** for the same numbers. A run is going while
-      its responses are at most ten minutes apart and while World sees its
-      agent working; two short runs at 12:05 and 12:30 are one at once.
-    - **Tokens**: the runs answering now and the week's heaviest, each with
-      role, item, tokens, calls, largest prompt and context fill; tokens by
-      role (with the typical run and calls) and by item or pull request. A
-      fixer's second or later round on one item, a context 85% full or a
-      run with several times its role's typical calls is flagged in words.
-      A run of a harness World reads no log of (Cursor, OpenCode and others)
-      shows its time at work and waiting, and "tokens and cost not available
-      for this harness".
-    - **Breakdown**: the last seven days by **Agent**, **Project**, **Room**
-      or **Day**, with time at work, time waiting on you, tokens, cost (the
-      harness's reported cost, else "est." from list prices) and pull
-      requests opened and merged, and a total row. "unknown" means no
-      reading; "(partly read)" means some sources were not readable. Agents
-      and rooms no longer open read "Earlier agent" and "Earlier room".
-      Opened from an Apartments resident's usage line, Breakdown shows only
-      that agent: an **Agent: <name>** chip replaces **Group by**, its runs
-      read under its name, the total row reads **This agent**, and an agent
-      with no run in the seven days says "Nothing measured" and, for one
-      World never counted, why. The chip's ×
-      (**Show every agent**) shows every agent again.
-      Under the table, **What World can read** names, per harness at work
-      this week, whether its tokens come from its session logs or only
-      World's time is known, and whether pull requests could be read.
+    first view). The building, its sign and **Buildings → Observatory**
+    in the town center open it **in place** (the shared in-place frame:
+    Escape or the path steps out one level, zooming out folds it):
+    - **The dome** (first level): a gauge per harness with agents at work
+      or a limits reading, the 5-hour window on the inner ring and the week
+      on the outer, a tick where even use would be now, the percent, the
+      next reset and the pace in words ("Runs out around Thu 09:00, 1 d 5 h
+      before it resets", orange; "On track to be used by the reset"; "On
+      pace to leave about 40% unused"; "Too early in the window to tell";
+      "Limit reached"). A harness at work without a reading (Pi, Cursor) is
+      a covered gauge saying "no reading" and why, never 0%; a reading too
+      old is dimmed "out of date" with no pace. Each gauge's tag opens its
+      **budget card** (windows, pace, at work, where and when it was read);
+      agents at work stand by their harness's gauge as close-up characters
+      and open their current run's card. The telescope (or **Open the sky
+      chart**) opens the second level.
+    - **The sky chart** (second level, wider than the building): each run of
+      the last seven UTC days is a star placed by time and tokens and
+      coloured by role; a run with a calls or context flag is ringed; a
+      fixer's rounds on one item are joined by a line; a running run
+      pulses (a still ring under reduced motion); a harness whose tokens
+      World does not read is a hollow star, never 0. **Stars by** Day,
+      Agent, Project or Room regroups them into labelled constellations,
+      each with a card (time at work, waiting on you, tokens, cost reported
+      or "est.", pull requests opened and merged). A star opens its run
+      card: item, role, agent, harness, tokens, calls, context fill, cost
+      and its flags in words. The horizon's skyline shows the most runs at
+      once in each hour of the last 24, building against checking, for
+      every harness or one (the harness switch). **Table** lists every run
+      shown as stars; **By role** and **What World can read** are cards.
+    An agent's usage line in its peek opens the sky chart by Agent with its
+    run card open; a resident's line in Apartments, from Town or Board,
+    shows Town and opens it with that agent's constellation card. Every
+    fact (pace, item, fixer round, flags, runs at once) comes from the one
+    usage read, derived on the service in `shared/usageDerived.ts`; the CLI
+    `usage` read prints the same words.
     Every number comes from [usage analytics](../../../../docs/usage-analytics.md):
     each API response counts once, roles are read from a run's first prompt
     (unknown when it names none), and what the logs do not show says
@@ -384,12 +381,14 @@
     seconds; after five minutes of failed re-reads the sign says "Usage
     unavailable". For trying rare states, open World with `?usageFixture`
     (two harnesses at work), `?usageFixture=reached` (Claude's 5-hour limit
-    reached) or `?usageFixture=empty` (nothing observed); the page drops the
-    parameter at once, and only the observatory, Usage and agent cards use
+    reached), `?usageFixture=stale` (an out-of-date reading) or
+    `?usageFixture=empty` (nothing observed); the page drops the
+    parameter at once, and only the observatory and agent cards use
     synthetic runs until the next page load.
   - Town's **places** open from their buildings as well as their signs:
     click or tap the post office, library, Apartments, observatory or
     warehouse house anywhere, and it opens what its sign opens (the
+    observatory opens in place, not in a window) (the
     warehouse's building opens Integrations, in the same window, while GitHub
     is off, and nothing
     while it is still being read). Hovering a building lights its sign; the
@@ -662,7 +661,7 @@
     this week: role, item, tokens, calls and largest prompt, such as
     "Fixer · #101 · 12M tokens · 228 calls · largest prompt 176k", with a
     warning line for what may be waste ("fixer round 3 on #101", "context
-    86% full"). In the peek the line opens Usage's **Tokens** tab. A pane
+    86% full"). In the peek the line opens the observatory's sky chart with its run card. A pane
     with no run in the read says "This run: usage unknown". An agent of a
     harness World reads no log of shows its time instead, such as "at work
     40 min · tokens and cost not available for this harness".
