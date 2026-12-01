@@ -337,4 +337,19 @@ describe("apartment blocks", () => {
         apartmentBlocks(residents, query, NOW, 1).away.map((r) => r.id),
       ).toEqual([recent.id, old.id]);
   });
+
+  test("the away residents match the published away count past a row limit", () => {
+    // More resumable away agents than a list shows: every one comes back.
+    const residents = Array.from({ length: 201 }, (_, at) =>
+      resident("claude", on(at % 30, at % 50), {
+        away_agent_id: `agent-${at}`,
+      }),
+    );
+    const counts = apartmentCounts(residents, NOW);
+    expect(counts.away).toBe(201);
+    for (const query of [{ flats: 1 }, { harness: "claude", flats: 3 }]) {
+      const away = apartmentBlocks(residents, query, NOW, 1).away;
+      expect(new Set(away.map((r) => r.away_agent_id)).size).toBe(counts.away);
+    }
+  });
 });

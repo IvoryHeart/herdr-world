@@ -7,7 +7,6 @@ import {
 import { store } from "../../store";
 import { launchAgent, type LaunchTarget } from "../agentProfiles";
 import { launchConfirmedTerminal, noteAgentStarted } from "../agentStarts";
-import type { TownPoint } from "../town/townLayout";
 import type { WorldObject, WorldSpaceObject } from "../worldObject";
 
 /** Rooms that can start an agent on this resident's host. */
@@ -54,22 +53,30 @@ export function awayAgentResumes(
   });
 }
 
+/** A confirmed resume: the resident and the terminal World bound it to. */
+type ResumeStarted = (
+  resident: ApartmentResident,
+  started: { connectionId: string; generation: number; terminalId: string },
+) => void;
+
 /**
  * "Resume agents": after a runtime restart its agents are away; one press
  * resumes each in a new terminal through `world.launch`, and World binds
- * the same agent to it (its own resume result). `door`: resumed inside a
- * place open in Town, where each agent steps out to walk to its desk.
+ * the same agent to it (its own resume result). `onStarted`: resumed inside
+ * a place open in Town, which walks each confirmed agent out of its flat to
+ * the door and hands it to Town's arrival walk; otherwise each is noted as
+ * started here.
  */
 function useResumeAgents({
   world,
   residents,
   onDone,
-  door,
+  onStarted,
 }: {
   world: WorldObject;
   residents: readonly ApartmentResident[];
   onDone(): void;
-  door?: TownPoint;
+  onStarted?: ResumeStarted;
 }) {
   const resumes = useMemo(
     () => awayAgentResumes(world, residents),
@@ -111,13 +118,13 @@ function useResumeAgents({
           );
           continue;
         }
-        noteAgentStarted({
+        const started = {
           connectionId: target.connectionId,
           generation: target.generation,
           terminalId,
-          from: "elsewhere",
-          ...(door ? { door } : {}),
-        });
+        };
+        if (onStarted) onStarted(resident, started);
+        else noteAgentStarted({ ...started, from: "elsewhere" });
       } catch (cause) {
         failed.push(
           `${resident.name}: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -143,7 +150,7 @@ export function ResumeAgents(props: {
   world: WorldObject;
   residents: readonly ApartmentResident[];
   onDone(): void;
-  door?: TownPoint;
+  onStarted?: ResumeStarted;
 }) {
   const { resumes, busy, error, resumeAll } = useResumeAgents(props);
   if (!resumes.length && !error) return null;

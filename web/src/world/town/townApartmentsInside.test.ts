@@ -123,15 +123,16 @@ describe("Apartments inside Town", () => {
 
   test("the lobby asks for every block's floors; a block asks for its page or a resident's", () => {
     expect(townApartmentsQuery(null, 1)).toEqual({ flats: 1 });
-    expect(townApartmentsQuery({ h: "claude" }, 1)).toEqual({
+    // Each level asks for the flats it draws: the service's pick fills them.
+    expect(townApartmentsQuery({ h: "claude" }, 3)).toEqual({
       harness: "claude",
       flats: 3,
     });
-    expect(townApartmentsQuery({ h: null, p: 1, r: "r9" }, 1)).toEqual({
+    expect(townApartmentsQuery({ h: null, p: 1, r: "r9" }, 2)).toEqual({
       harness: null,
       page: 1,
       resident: "r9",
-      flats: 3,
+      flats: 2,
     });
   });
 });

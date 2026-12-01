@@ -21,10 +21,7 @@ import {
 } from "./apartments";
 import { HARNESS_LABELS } from "./harnessLabels";
 
-/**
- * How many residents a list shows at most: the Apartments window's rows,
- * a day's list and the away residents a query returns.
- */
+/** How many residents a list shows at most: the window's rows, a day's list. */
 export const APARTMENT_ROWS_SHOWN = 200;
 /** Flats on one floor at most (a wide screen); a narrow block holds fewer. */
 const APARTMENT_FLATS_MAX = 3;
@@ -253,7 +250,9 @@ export type ApartmentBlocksResult = {
   day?: ApartmentFloor;
   /**
    * Every resident that names an away agent, whatever floors were asked
-   * for (D10), newest first, at most APARTMENT_ROWS_SHOWN.
+   * for (D10), newest first. Not cut to a row limit, so the away line
+   * resumes every agent the published count names; `apartment_residents`'
+   * own capacity bounds it.
    */
   away: ApartmentResident[];
 };
@@ -330,9 +329,7 @@ export function apartmentBlocks(
   };
   const total = (days: Map<string, ApartmentResident[]>) =>
     [...days.values()].reduce((sum, list) => sum + list.length, 0);
-  const away = sorted
-    .filter((resident) => resident.away_agent_id)
-    .slice(0, APARTMENT_ROWS_SHOWN);
+  const away = sorted.filter((resident) => resident.away_agent_id);
   const result: ApartmentBlocksResult = {
     revision,
     today,

@@ -78,6 +78,11 @@ export type TownInPlaceControl = {
   up?: { target: string | null };
   /** Pressing it does this. */
   run?: () => void;
+  /**
+   * No button of its own: only its card, pinned to `box`, opened by the
+   * place (showCard), such as a found item with no object on screen.
+   */
+  pinned?: true;
 };
 
 /** What a place that opens in place supplies; everything else is shared. */
@@ -412,6 +417,7 @@ export function TownInPlaceStage({
   const card = open?.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
+  const buttons = controls.filter((control) => !control.pinned);
   const layer = (layer: TownInPlaceLayer, origin: TownBox) => (
     <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
   );
@@ -450,7 +456,7 @@ export function TownInPlaceStage({
       ) : null}
       {open ? (
         <div className="town-in-place-controls" data-level={open.level}>
-          {controls.map((control) => (
+          {buttons.map((control) => (
             <button
               key={control.id}
               type="button"

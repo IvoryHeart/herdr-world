@@ -17,12 +17,16 @@ import {
   apartmentBlockOf,
   type WorldApartmentCounts,
 } from "../../../../shared/apartmentBlocks";
-import type { ApartmentResident } from "../../../../shared/apartments";
+import {
+  type ApartmentResident,
+  apartmentDay,
+} from "../../../../shared/apartments";
 import { lazyWithReload } from "../../lazyWithReload";
 import { UI_LOCALE } from "../../uiLocale";
 import { noteAgentStarted } from "../agentStarts";
 import { residentLook } from "../apartments/residentLook";
 import { ResumeAgents } from "../apartments/ResumeAgents";
+import { useApartments } from "../apartments/useApartments";
 import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
 import { useMediaQuery } from "../deskMediaQuery";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
@@ -43,7 +47,6 @@ import {
   type TownApartmentsSleeper,
   townApartmentsBlocks,
   townApartmentsDayLabel,
-  townApartmentsFlats,
   townApartmentsFloorText,
   townApartmentsLobby,
   townApartmentsShape,
@@ -105,7 +108,9 @@ export function townApartmentsTarget(value: string | null): OlderTarget | null {
 const olderTarget = (target: OlderTarget) => JSON.stringify(target);
 
 /**
- * The query a level asks the service for: the lobby's, or a block's.
+ * The query a level asks the service for: the lobby's, or a block's, with
+ * as many flats per floor as that level draws, so every resident the service
+ * picks has a flat.
  * @internal
  */
 export function townApartmentsQuery(
@@ -117,7 +122,7 @@ export function townApartmentsQuery(
     harness: target.h,
     ...(target.p !== undefined ? { page: target.p } : {}),
     ...(target.r ? { resident: target.r } : {}),
-    flats: 3,
+    flats,
   };
 }
 
@@ -163,6 +168,7 @@ type Started = {
 
 type Leaving = {
   look: TownLook;
+  /** Where it wakes: its flat, else its block's ground floor or the lobby. */
   flat: TownBox;
   started: Started;
 };
@@ -278,9 +284,12 @@ function floorControls({
   };
   return [
     plate,
-    ...residents.map((resident, index) =>
-      residentCard(resident, box.flats[index]!),
-    ),
+    // The service picked these for this many flats (townApartmentsQuery);
+    // an answer to an older query waits for the next one without a flat.
+    ...residents.flatMap((resident, index) => {
+      const flat = box.flats[index];
+      return flat ? [residentCard(resident, flat)] : [];
+    }),
   ];
 }
 
@@ -312,51 +321,93 @@ export function useTownApartmentsInPlace({
   const wide = phone ? 1 : TOWN_APARTMENTS_BLOCKS_WIDE;
   const harnesses = counts?.harnesses.filter((h) => h.total > 0) ?? [];
   const slots = Math.max(1, Math.min(harnesses.length, wide));
-  const flats = townApartmentsFlats((box.x1 - box.x0) / slots);
+  const shape = useMemo(() => townApartmentsShape(box, door), [box, door]);
+  // Each level asks for as many flats per floor as it draws.
+  const lobbyFlats = townApartmentsBlocks(shape.wall!, slots).flats;
+  const upperFlats = townApartmentsUpper(townInPlaceUpper(shape)!, 0).flats;
   const lobby = useApartmentBlocks(
-    shown ? townApartmentsQuery(null, flats) : null,
+    shown ? townApartmentsQuery(null, lobbyFlats) : null,
   );
   const older = useApartmentBlocks(
-    shown && target ? townApartmentsQuery(target, flats) : null,
+    shown && target ? townApartmentsQuery(target, upperFlats) : null,
   );
+  const { residents } = useApartments();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
   /** Residents resumed at a revision: hidden until the next one. */
   const [gone, setGone] = useState<ReadonlyMap<string, number>>(new Map());
+  /**
+   * A resident picked from search or a day list that has no flat on screen:
+   * its card pins to its floor's plate, or the block's directory.
+   */
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedResident = picked
+    ? (residents.find((resident) => resident.id === picked) ?? null)
+    : null;
   /** A resident search jumped to, whose card opens once its floor shows. */
   const wanted = useRef<string | null>(null);
   /** The flats on screen, for search to open one in place. */
-  const onScreen = useRef<ReadonlySet<string>>(new Set());
+  const onScreen = useRef<ReadonlyMap<string, TownBox>>(new Map());
+  /** Where a resumed resident wakes, and the revision it is hidden at. */
+  const wakes = useRef<(resident: ApartmentResident) => [TownBox, number]>(
+    () => [box, -1],
+  );
 
   const pick = useCallback(
     (resident: ApartmentResident) => {
       if (!controller) return;
-      const id = `flat:${resident.id}`;
       if (onScreen.current.has(resident.id)) {
-        controller.showCard(id);
+        controller.showCard(`flat:${resident.id}`);
+        return;
+      }
+      setPicked(resident.id);
+      const next = olderTarget({
+        h: apartmentBlockOf(resident),
+        r: resident.id,
+      });
+      const open = controller.state.open;
+      if (open?.level === 2 && open.target === next) {
+        // Its floor is already up: open its card where it is.
+        controller.showCard(`resident:${resident.id}`);
         return;
       }
       wanted.current = resident.id;
-      controller.stepTo(
-        2,
-        olderTarget({ h: apartmentBlockOf(resident), r: resident.id }),
-      );
+      controller.stepTo(2, next);
     },
     [controller],
   );
 
-  // A search jump: once its floor shows, open the resident (or its day).
+  // A search jump: once its floor shows, open the resident's card, on its
+  // flat or, with no flat on screen, pinned to its floor.
   const olderResult = older.result;
   useEffect(() => {
     const id = wanted.current;
     if (!controller || !id || !olderResult) return;
     wanted.current = null;
-    if (onScreen.current.has(id)) controller.showCard(`flat:${id}`);
-    else if (olderResult.day)
-      controller.showCard(
-        `day:${blockKey(olderResult.blocks[0]?.harness ?? null)}:${olderResult.day.day}`,
-      );
+    controller.showCard(
+      onScreen.current.has(id) ? `flat:${id}` : `resident:${id}`,
+    );
   }, [controller, olderResult]);
+
+  /**
+   * A confirmed resume, from a card or the away line: the resident wakes
+   * and walks out to the door, where Town's arrival walk takes it on; with
+   * reduced motion, or the place already left, it is handed on at once.
+   */
+  const walkOut = useCallback(
+    (resident: ApartmentResident, started: Started) => {
+      const [flat, at] = wakes.current(resident);
+      setGone((before) => new Map(before).set(resident.id, at));
+      if (reducedMotion() || controller?.state.open?.place.key !== "apartments")
+        noteAgentStarted({ ...started, from: "elsewhere", door });
+      else
+        setLeaving((before) => [
+          ...before,
+          { look: residentLook(resident), flat, started },
+        ]);
+    },
+    [controller, door],
+  );
 
   // An empty town says so as it opens, with how agents move in.
   const empty = counts?.total === 0;
@@ -367,7 +418,6 @@ export function useTownApartmentsInPlace({
   }, [controller, empty, opened]);
 
   const place = useMemo<TownInPlacePlace>(() => {
-    const shape = townApartmentsShape(box, door);
     const wall = shape.wall!;
     const lobbyBox = townApartmentsLobby(wall, door);
     const result = lobby.result;
@@ -383,8 +433,9 @@ export function useTownApartmentsInPlace({
     const shownBlocks = blocks.slice(start, start + wide);
     const grown = target ? blockKey(target.h) : null;
     const geometry = townApartmentsBlocks(wall, shownBlocks.length);
+    // The service picked each floor's residents; a resumed one leaves its bed.
     const visible = (list: readonly ApartmentResident[], at: number) =>
-      list.filter((r) => gone.get(r.id) !== at).slice(0, geometry.flats);
+      list.filter((r) => gone.get(r.id) !== at);
     const olderBlock: ApartmentBlock | undefined = older.result?.blocks[0];
     const olderRevision = older.result?.revision ?? -1;
     const upper = townInPlaceUpper(shape)!;
@@ -394,6 +445,26 @@ export function useTownApartmentsInPlace({
     );
     const page = older.result?.directory?.page ?? 0;
 
+    // Keyed by the resident, so one card's state (an Evict… confirmation,
+    // history, a room choice) never carries over to the next resident's.
+    const residentDetail = (resident: ApartmentResident) => ({
+      title: resident.name,
+      body: world ? (
+        <Suspense key={resident.id} fallback={reading}>
+          <ResidentBody
+            resident={resident}
+            world={world}
+            onClose={() => controller?.showCard(null)}
+            onResumed={(started) => {
+              controller?.showCard(null);
+              walkOut(resident, started);
+            }}
+          />
+        </Suspense>
+      ) : (
+        reading
+      ),
+    });
     const residentCard = (
       resident: ApartmentResident,
       flat: TownBox,
@@ -405,33 +476,7 @@ export function useTownApartmentsInPlace({
         label: `${resident.name}, ${resident.away_agent_id ? "away" : `moved in ${moved}`}. Open`,
         box: flat,
         text: `${short(resident.name, 16)} · ${away}`,
-        card: {
-          title: resident.name,
-          body: world ? (
-            <Suspense fallback={reading}>
-              <ResidentBody
-                resident={resident}
-                world={world}
-                onClose={() => controller?.showCard(null)}
-                onResumed={(started) => {
-                  controller?.showCard(null);
-                  setGone((before) =>
-                    new Map(before).set(
-                      resident.id,
-                      level === 2 ? olderRevision : revision,
-                    ),
-                  );
-                  if (reducedMotion())
-                    noteAgentStarted({ ...started, from: "elsewhere", door });
-                  else
-                    setLeaving({ look: residentLook(resident), flat, started });
-                }}
-              />
-            </Suspense>
-          ) : (
-            reading
-          ),
-        },
+        card: residentDetail(resident),
       };
     };
 
@@ -460,7 +505,7 @@ export function useTownApartmentsInPlace({
     });
     const olderFloors =
       olderBlock?.floors.map((floor) =>
-        visible(floor.residents, olderRevision).slice(0, olderGeometry.flats),
+        visible(floor.residents, olderRevision),
       ) ?? [];
     const olderIndex = olderBlock
       ? Math.max(
@@ -611,6 +656,31 @@ export function useTownApartmentsInPlace({
         }),
       ];
     };
+    // A picked resident with no flat on this level: its card pins to its
+    // floor's plate when that floor shows, else to the block's directory.
+    const pinned = (onLevel: TownInPlaceControl[]): TownInPlaceControl[] => {
+      if (!pickedResident || level !== 2) return onLevel;
+      if (onLevel.some((c) => c.id === `flat:${pickedResident.id}`))
+        return onLevel;
+      const day = olderBlock?.floors.findIndex(
+        (floor) =>
+          floor.day === apartmentDay(pickedResident.moved_out_at) &&
+          blockKey(olderBlock.harness) ===
+            blockKey(apartmentBlockOf(pickedResident)),
+      );
+      const at = day !== undefined && day >= 0 ? day : -1;
+      return [
+        ...onLevel,
+        {
+          id: `resident:${pickedResident.id}`,
+          label: pickedResident.name,
+          box:
+            at >= 0 ? olderGeometry.floors[at]!.plate : olderGeometry.directory,
+          pinned: true,
+          card: residentDetail(pickedResident),
+        },
+      ];
+    };
     const secondLevel = (): TownInPlaceControl[] => {
       if (!olderBlock) return [];
       const directory = older.result?.directory;
@@ -661,12 +731,30 @@ export function useTownApartmentsInPlace({
       ];
     };
     const first = firstLevel();
-    const second = secondLevel();
-    onScreen.current = new Set(
+    const second = pinned(secondLevel());
+    onScreen.current = new Map(
       (level === 2 ? second : first)
         .filter((control) => control.id.startsWith("flat:"))
-        .map((control) => control.id.slice(5)),
+        .map((control) => [control.id.slice(5), control.box]),
     );
+    // A resident without a flat on screen wakes where its card is pinned,
+    // on its block's ground floor if its block shows, else in the lobby
+    // beside the concierge.
+    const grounds = new Map(
+      shownBlocks.map((block, index) => [
+        blockKey(block.harness),
+        geometry.blocks[index]!.floors[0]!.box,
+      ]),
+    );
+    wakes.current = (resident) => [
+      onScreen.current.get(resident.id) ??
+        second.find((c) => c.id === `resident:${resident.id}`)?.box ??
+        (level === 1
+          ? grounds.get(blockKey(apartmentBlockOf(resident)))
+          : undefined) ??
+        lobbyBox.concierge,
+      level === 2 ? olderRevision : revision,
+    ];
 
     const away = (level === 2 ? older.result : result)?.away ?? [];
     const chooser = phone || blocks.length > wide;
@@ -696,8 +784,8 @@ export function useTownApartmentsInPlace({
               <ResumeAgents
                 world={world}
                 residents={away}
-                door={door}
                 onDone={noop}
+                onStarted={walkOut}
               />
             ) : null}
             {chooser && level === 1 && blocks.length ? (
@@ -720,20 +808,22 @@ export function useTownApartmentsInPlace({
             ) : null}
           </div>
         ) : undefined,
-      overlay: leaving ? (
-        <TownApartmentsWalker
-          key={leaving.started.terminalId}
-          leaving={leaving}
-          door={door}
-          onDone={() => {
-            noteAgentStarted({ ...leaving.started, from: "elsewhere", door });
-            setLeaving(null);
-          }}
-        />
-      ) : undefined,
+      overlay: leaving.length
+        ? leaving.map((each) => (
+            <TownApartmentsWalker
+              key={each.started.terminalId}
+              leaving={each}
+              door={door}
+              onDone={() => {
+                noteAgentStarted({ ...each.started, from: "elsewhere", door });
+                setLeaving((before) => before.filter((one) => one !== each));
+              }}
+            />
+          ))
+        : undefined,
     };
   }, [
-    box,
+    shape,
     door,
     counts,
     lobby.result,
@@ -749,6 +839,8 @@ export function useTownApartmentsInPlace({
     controller,
     empty,
     pick,
+    pickedResident,
+    walkOut,
   ]);
   return useTownInPlace(place);
 }

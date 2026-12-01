@@ -99,12 +99,19 @@ resident: an ending World sees replaces the found record of that session.
   flat shows one of that day's newest residents asleep in its close-up look
   under a blanket in its kept colour; its name tag ("name · 14:05", or
   "· away") opens its card beside it (a bottom sheet on a phone). A floor's
-  plate reads "Today · 28 moved in · +25 more" and lists the whole day.
+  plate reads "Today · 28 moved in · +25 more" (three flats) and lists the
+  whole day. Each level asks the service for as many flats per floor as it
+  draws (four blocks side by side hold one flat each; a block's older
+  floors hold three), and draws exactly the residents the service picked.
   A wide screen shows four blocks; more, and every block on a phone, are
   reached with the **Block** chooser in the bar along the top.
   - The concierge (**Search**) searches every resident, as the dialog does;
     choosing one opens its card, going up to its block's floor when it is
-    older. The **Board** lists every block with its count and today's and
+    older. A resident with no flat on screen (beyond a day's newest, or on a
+    day past the directory's pages) opens its own card, pinned to its
+    floor's plate or the block's directory; so does choosing it from a
+    day's list. Each card is its own resident's: an **Evict…** started on
+    one never carries to the next. The **Board** lists every block with its count and today's and
     yesterday's.
   - A block's plate goes up to its older floors: the block grows above the
     roof with one floor per day, newest nearest the ground, six days at a
@@ -118,7 +125,12 @@ resident: an ending World sees replaces the found record of that session.
     A refused resume (Pi, Oh My Pi and the rest: "World cannot resume this
     agent") leaves it asleep.
   - With agents away, the bar along the top shows "N agents are away" with
-    **Resume agents** above the chooser, at either level.
+    **Resume agents** above the chooser, at either level. Each agent it
+    confirms wakes and walks out like **Resume in room**: from its flat when
+    one shows, else from its block's ground floor or the lobby, to the door
+    and on to its room. The service returns every away resident with each
+    floor query, so the line resumes all the agents the published count
+    names.
   - With no residents the lobby says "No one lives here yet" and how agents
     move in.
 - Each resident shows its avatar, as Town and Inspector show a live agent:
