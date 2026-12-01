@@ -228,7 +228,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
     __storeTesting.replaceState(previous);
   });
 
-  test.each(["publication", "navigation"] as const)(
+  test.each(["publication", "projection"] as const)(
     "handoff: a new %s with an unchanged timestamp retries transient focus",
     async (source) => {
       await create();
@@ -241,6 +241,7 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
       const timestamp = observed.observedAt;
       if (source === "publication") publish(connection(true), timestamp);
       else {
+        // Every attempt moves this browser's navigation itself: not news.
         const snapshot = store.get();
         __storeTesting.replaceState({
           ...snapshot,
@@ -249,6 +250,10 @@ if (process.env.WORLD_CREATED_TERMINAL_TEST !== "1") {
             revision: snapshot.browserNavigation.revision + 1,
           },
         });
+        await advance();
+        expect(opened).toHaveLength(1);
+        // The owning host's projection listing the created pane is.
+        __storeTesting.replaceState({ ...store.get(), panes: [rootPane] });
       }
       await advance();
       expect(observed.observedAt).toBe(timestamp);

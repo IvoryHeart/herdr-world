@@ -11,24 +11,21 @@ import type {
 import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
 import { agentStatus, withStatuses } from "../../../shared/agentStatus";
-import { withFacts } from "../../../shared/worldFacts";
 
 /**
  * A read's rooms, tabs, panes and agents, every tab and pane named once from
- * the whole listing (shared/worldNames.ts), every pane given its status
- * (shared/agentStatus.ts) and every room and pane its facts
- * (shared/worldFacts.ts), before any bound selects them.
+ * the whole listing (shared/worldNames.ts) and every pane given its status
+ * (shared/agentStatus.ts), before any bound selects them. Room and pane facts
+ * (shared/worldFacts.ts) need no listing, so only the published rows get them.
  */
 export function namedRecords(raw: readonly unknown[]) {
-  const named = withFacts(
-    withStatuses(
-      withNames({
-        workspaces: records(raw[0], "workspaces"),
-        tabs: records(raw[1], "tabs"),
-        panes: records(raw[2], "panes"),
-        agents: records(raw[3], "agents"),
-      }),
-    ),
+  const named = withStatuses(
+    withNames({
+      workspaces: records(raw[0], "workspaces"),
+      tabs: records(raw[1], "tabs"),
+      panes: records(raw[2], "panes"),
+      agents: records(raw[3], "agents"),
+    }),
   );
   return [named.tabs, named.panes, named.agents, named.workspaces] as const;
 }
