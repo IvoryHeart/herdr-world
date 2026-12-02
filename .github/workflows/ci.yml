@@ -484,7 +484,7 @@ jobs:
             - name: Check PR description
               id: description
               if: always() && github.event_name == 'pull_request'
-              run: bun run check:pr-body --event "$GITHUB_EVENT_PATH"
+              run: bun run check:pr-body --event "$GITHUB_EVENT_PATH" "$GITHUB_SHA^1"
             - name: Determine validation scope
               run: echo "Validation mode is $VALIDATION_MODE"
               env:
