@@ -23,6 +23,7 @@ import {
 } from "../bridge/endpoint-creation";
 import type { ServerWebSocket } from "bun";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
+import type { PublishedConversations } from "../agent/published-conversation";
 import { createAgentSessionFileAccess } from "../agent/session-file-access";
 import { createAgentCheckoutContext } from "../agent/checkout-context";
 import { HerdrClient } from "../bridge/herdr-client";
@@ -94,7 +95,12 @@ import {
   createEventSubscriptionLoop,
   deferredSubscription,
 } from "./subscription-loop";
-import { type ConnectionIdentity, STARTUP_DEFAULT_CONNECTION } from "./types";
+import {
+  type ConnectionIdentity,
+  type MarkRpcError,
+  type SafeSend,
+  STARTUP_DEFAULT_CONNECTION,
+} from "./types";
 import { unixOnlyHandlers } from "./unix-only";
 import { createRuntimeUsage } from "../usage/host";
 
@@ -123,23 +129,13 @@ const DEFAULT_EVENTS = [
   "worktree.removed",
 ];
 
-type SafeSend = (
-  ws: ServerWebSocket<unknown>,
-  payload: string,
-  context?: string,
-) => boolean;
-
-type MarkRpcError = (
-  ws: ServerWebSocket<unknown>,
-  id: string | null | undefined,
-  detail?: string,
-) => void;
-
 export function createLegacyConnectionRuntime(args: {
   clock: Clock;
   scheduler: Scheduler;
   identity?: ConnectionIdentity;
   connectionGeneration?: number;
+  /** World's published conversations, which Chat reads (every runtime). */
+  conversations?: PublishedConversations;
   config: SshTunnelConfig;
   /** The owning service's settings file. */
   settings: GuiSettingsStore;
@@ -224,6 +220,7 @@ export function createLegacyConnectionRuntime(args: {
     "Agent history",
     createAgentSessionHandlers({
       herdrCall: (...args) => tui.call(...args),
+      conversations: args.conversations,
       files: agentSessionFiles,
       runtimeScope: {
         connectionId: identity.id,

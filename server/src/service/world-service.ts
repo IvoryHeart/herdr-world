@@ -5,7 +5,10 @@ import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
 import { savedBoardRows } from "./world-appearance";
-import { composeAgentRecords } from "./world-agents";
+import {
+  composeAgentRecords,
+  createPublishedConversations,
+} from "./world-agents";
 import { AgentActivityCache } from "../world/agent-activity-cache";
 import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
@@ -23,7 +26,6 @@ import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
 import { acquireInstanceLock } from "../config/instance-lock";
 import { publishInstanceAddress } from "./instance-address";
 import { listenerSessionSecret } from "../config/session-secret";
-import { startupConnectionSettings } from "../connections/profile-creation";
 import {
   ConnectionManager,
   type ConnectionRuntimeContext,
@@ -34,7 +36,7 @@ import {
   connectionIdentityForProfile,
   type StartupLocalProfile,
 } from "../connections/profile-service";
-import { initializeConnectionProfiles } from "../connections/first-run";
+import { bootstrapConnectionProfiles } from "../connections/first-run";
 import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
@@ -190,31 +192,11 @@ async function compose(
       logger.warn("deprecated request routing", { detail: message }),
   });
 
-  const { startupDefaultProfile, explicitStartupOverride } =
-    startupConnectionSettings(config);
-  let connectionBootstrap;
-  try {
-    connectionBootstrap = await initializeConnectionProfiles({
-      store: storage.connections,
-      startupProfile: startupDefaultProfile,
-      explicitStartupOverride,
-    });
-  } catch (error) {
-    const registryLoadError = sanitizeConnectionError(error);
-    logger.error("invalid connection registry preserved", {
-      error: registryLoadError,
-      profile_mutations: "disabled",
-    });
-    connectionBootstrap = {
-      defaultConnectionId: STARTUP_DEFAULT_CONNECTION_ID,
-      explicitStartupOverride,
-      persistedRegistry: null,
-      registryLoadError,
-      registrations: [
-        { profile: startupDefaultProfile, readOnly: true as const },
-      ],
-    };
-  }
+  const connectionBootstrap = await bootstrapConnectionProfiles(
+    config,
+    storage.connections,
+    logger,
+  );
 
   const readyConnectionGenerations = new Map<string, number>();
   let worldSnapshots: ObservedSnapshots | null = null;
@@ -291,7 +273,10 @@ async function compose(
   const binCore: {
     generation?(connectionId: string, generation: number): void;
   } = {};
+  // World's published conversations: Chat on every runtime reads these.
+  const conversations = createPublishedConversations();
   const { core, rpc: coreRpc } = composeCore({
+    conversations: conversations.port,
     logger: logger.child("connections"),
     changed: publishConnectionsChanged,
     observed: (connectionId, generation) => {
@@ -445,6 +430,7 @@ async function compose(
     log: (message) => logger.warn(message),
     clock,
     agentsChanged: () => features && apartments().apartments.agentsChanged(),
+    conversations,
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -559,6 +545,7 @@ async function compose(
           scheduler,
           identity,
           connectionGeneration: context.generation,
+          conversations: conversations.port,
           config: profileConfig,
           settings,
           runtimeStatus: storage.runtimeStatus,

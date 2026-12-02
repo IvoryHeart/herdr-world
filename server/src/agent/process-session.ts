@@ -3,8 +3,9 @@
  * agent's host (local or over SSH), whichever runtime runs it. A runtime
  * says only which process is in front of a terminal; this reads what that
  * process holds. World's conversation claim (world/process-conversations.ts)
- * and Chat for herdr-core terminals (herdr-core/agent-sessions.ts) use it.
+ * uses it; Chat reads the conversation World publishes.
  */
+import { isAbsolute } from "node:path";
 import type { ProcessUnknown } from "./process-transcript";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
@@ -57,4 +58,51 @@ export async function processSession(
   )
     return;
   return session ?? undefined;
+}
+
+/** Harnesses whose launch arguments can name their session. */
+export const LAUNCH_SESSION_HARNESSES: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "pi",
+  "kimi",
+  "omp",
+]);
+
+/**
+ * The session a harness process's launch arguments name: World's weakest
+ * claim, taken only when the process's own record and the runtime's report
+ * name nothing (a `/clear` after `--resume` starts another). Resume flags
+ * are verified in Herdr's agent_resume.rs, not guessed filenames, plus the
+ * caller-chosen IDs World launches with (herdr-core/operations.ts).
+ */
+export function launchSession(
+  agent: string,
+  argv: unknown,
+): HarnessSession | undefined {
+  if (!Array.isArray(argv) || !LAUNCH_SESSION_HARNESSES.has(agent)) return;
+  const flags =
+    agent === "claude"
+      ? ["--resume", "--session-id"]
+      : agent === "pi"
+        ? ["--session", "--session-id"]
+        : agent === "kimi"
+          ? ["--session"]
+          : agent === "omp"
+            ? ["--resume"]
+            : [];
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
+    if (typeof arg !== "string") continue;
+    const flag = flags.find((f) => arg === f || arg.startsWith(`${f}=`));
+    const value = flag
+      ? arg.includes("=")
+        ? arg.slice(flag.length + 1)
+        : argv[i + 1]
+      : agent === "codex" && arg === "resume"
+        ? argv[i + 1]
+        : undefined;
+    if (typeof value === "string" && value && !value.startsWith("-"))
+      return { kind: isAbsolute(value) ? "path" : "id", value };
+  }
 }

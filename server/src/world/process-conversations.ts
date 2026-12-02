@@ -9,7 +9,14 @@
  * Claude's `sessions/<pid>.json` and the writable files it holds, Codex's
  * main thread lock and rollout (process-transcript.ts), each fenced by the
  * process start time. The process's own record comes before Herdr's harness
- * report, which stands when the process names nothing.
+ * report, which stands when the process names nothing. The process's launch
+ * arguments (`--resume <id>`, `codex resume <id>`) are the weakest claim, for
+ * any runtime: taken only when neither the record nor the runtime's report
+ * names a conversation, and never a disagreement (a `/clear` moves on).
+ *
+ * Chat, History and Details read only what World publishes from these
+ * (agent/published-conversation.ts), never a runtime's report or a process
+ * read of their own.
  *
  * A read happens when a listing shows the terminal changed (agent, status or
  * report) and otherwise at most every 5 s per terminal, on World's clock. A
@@ -18,7 +25,12 @@
  */
 import { reportedSessionId } from "../agent/harness-session-id";
 import { normalizeAgentName } from "../agent/chat-harnesses";
-import { processSession, type FrontProcess } from "../agent/process-session";
+import {
+  LAUNCH_SESSION_HARNESSES,
+  launchSession,
+  processSession,
+  type FrontProcess,
+} from "../agent/process-session";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
 import type {
@@ -34,6 +46,8 @@ export type ProcessClaim =
       /** `empty`: the harness has saved no turn yet (a Codex lock alone). */
       state: "known" | "empty";
       session: { kind: "id" | "path"; value: string };
+      /** `launch`: only the process's launch arguments name it. */
+      source?: "launch";
     }
   | { state: "unknown"; reason: string };
 
@@ -51,7 +65,9 @@ export type Front =
 /** Re-read a terminal's process at most this often unless it changed. */
 const PROCESS_READ_INTERVAL_MS = 5000;
 /** Harnesses whose process records World reads. */
-const READ = new Set(["claude", "codex"]);
+const RECORDS = new Set(["claude", "codex"]);
+/** Harnesses World reads a claim for: their records or launch arguments. */
+const READ = new Set([...RECORDS, ...LAUNCH_SESSION_HARNESSES]);
 
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
@@ -72,7 +88,6 @@ export async function readProcessClaim(
       state: "unknown",
       reason: `${harness} keeps no process record World reads`,
     };
-  if (!files) return { state: "unknown", reason: "the host cannot be read" };
   let seen: Front;
   try {
     seen = await front();
@@ -94,14 +109,26 @@ export async function readProcessClaim(
       state: "unknown",
       reason: `several ${harness} processes in front`,
     };
-  const session = await processSession(harness, foreground[0], files).catch(
-    () => undefined,
-  );
+  const process = foreground[0]!;
+  const session =
+    RECORDS.has(harness) && files
+      ? await processSession(harness, process, files).catch(() => undefined)
+      : undefined;
   if (seen.unchanged && !seen.unchanged())
     return {
       state: "unknown",
       reason: "the terminal changed while World read it",
     };
+  // The record names nothing: the launch arguments may. A Codex process
+  // that holds several threads or none stays unknown (claimOf).
+  const launched = session ? undefined : launchSession(harness, process.argv);
+  if (launched) return { state: "known", session: launched, source: "launch" };
+  if (!RECORDS.has(harness))
+    return {
+      state: "unknown",
+      reason: `${harness} keeps no process record World reads`,
+    };
+  if (!files) return { state: "unknown", reason: "the host cannot be read" };
   return claimOf(harness, session);
 }
 
@@ -178,8 +205,10 @@ export function createProcessConversations(deps: {
       const agent = text(pane.agent);
       if (!terminal || !paneId || !agent) continue;
       const harness = normalizeAgentName(agent);
-      // Other harnesses keep no process record: their report stands.
-      if (!READ.has(harness)) continue;
+      // Other harnesses keep no process record, and launch arguments are
+      // read only while the runtime reports nothing: its report stands.
+      if (!READ.has(harness) || (!RECORDS.has(harness) && pane.agent_session))
+        continue;
       const token = JSON.stringify([
         paneId,
         harness,
@@ -254,7 +283,8 @@ function disagreement(
   pane: Row,
   claim: ProcessClaim | null | undefined,
 ) {
-  if (!claim || claim.state === "unknown") return null;
+  if (!claim || claim.state === "unknown" || claim.source === "launch")
+    return null;
   const report = pane.agent_session as Row | undefined;
   const reported = reportedSessionId(harness, report);
   const claimed = reportedSessionId(harness, claim.session);
@@ -273,7 +303,8 @@ function disagreement(
  * A listing with each terminal's process conversation as its session report,
  * source `process`, in place of Herdr's: the process's own record comes first.
  * When the two name different conversations the terminal reports none, so
- * the agent binds neither until they agree.
+ * the agent binds neither until they agree. Launch arguments (source
+ * `launch`) stand only where the runtime reports nothing.
  */
 export function withProcessSessions(
   panes: readonly Row[],
@@ -283,6 +314,10 @@ export function withProcessSessions(
   return panes.map((pane) => {
     const claim = claims.get(String(pane.terminal_id));
     if (!claim || claim.state === "unknown") return pane;
+    if (claim.source === "launch")
+      return pane.agent_session
+        ? pane
+        : { ...pane, agent_session: { ...claim.session, source: "launch" } };
     if (
       disagreement(normalizeAgentName(String(pane.agent ?? "")), pane, claim)
     ) {
@@ -337,14 +372,17 @@ export function publishedConversation(
   if (conversation.item) {
     const id = conversation.item.slice(agent.harness.length + 1);
     const report = pane?.agent_session as Row | undefined;
-    if (
+    const claimed =
       claim &&
       claim.state !== "unknown" &&
       reportedSessionId(agent.harness, claim.session) === id
-    )
-      return with_({ state: claim.state, source: "process" });
+        ? claim
+        : null;
+    if (claimed && !claimed.source)
+      return with_({ state: claimed.state, source: "process" });
     if (reportedSessionId(agent.harness, report) === id)
       return with_({ source: text(report!.source) ?? "runtime" });
+    if (claimed) return with_({ state: claimed.state, source: "launch" });
     // The process was read and names no single current conversation (a
     // Codex process keeps every thread it took): the recorded one is the
     // last known, not the current one, so it is not shown as live while the

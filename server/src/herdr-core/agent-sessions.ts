@@ -5,12 +5,11 @@ import { CHAT_KEY } from "../../../shared/chatKeys";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { claudeConfigDirectory } from "../agent/claude-process-session";
-import {
-  codexRolloutId,
-  PROCESS_UNKNOWN_FIELD,
-  type ProcessUnknown,
-} from "../agent/process-transcript";
 import { createCodexSessionLinker } from "../agent/codex-session-link";
+import {
+  LINKED_SOURCE,
+  type PublishedConversations,
+} from "../agent/published-conversation";
 import type {
   ConversationKeyResult,
   ConversationSendResult,
@@ -21,8 +20,6 @@ import { CODEX_PROCESS_UNKNOWN } from "../agent/session-resolver";
 import type { HerdrCall } from "../agent/session-types";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import { deliverCore, type CoreDeliveryInput } from "./delivery";
-import { processSession } from "../agent/process-session";
-import { argvSession } from "./history";
 import { coreRecipientChange, foregroundOf } from "./recipient";
 import type { CoreConnectionRuntime } from "./runtime";
 
@@ -63,7 +60,7 @@ export const CORE_NO_SESSION =
   "World has not found where this agent saves its conversation yet. It looks in the agent's own session record, its open conversation files and its launch command. You can still send it a message, and the Terminal tab shows it live.";
 
 /** CORE_NO_SESSION for Codex, whose session ID Chat can link for reading. */
-export const CORE_CODEX_UNLINKED = `${CORE_NO_SESSION} If you know its Codex session ID, link it to read the conversation here.`;
+const CORE_CODEX_UNLINKED = `${CORE_NO_SESSION} If you know its Codex session ID, link it to read the conversation here.`;
 
 /** A Herdr-integration "no session" answer, in core's words. */
 function inCoreWords<T extends { status: string; unavailable: unknown }>(
@@ -132,8 +129,8 @@ async function poll<T>(
  * same handlers a Herdr (TUI) connection uses: one Chat for both runtimes.
  * Only the data source differs. A core-backed call port answers the Herdr
  * methods those handlers read (agent rows from World's read model, the
- * session from the agent's own process record or launch arguments, the
- * screen from core) and turns their input into core's own send and keys,
+ * screen from core; the conversation is the one World publishes, as on a
+ * Herdr connection) and turns their input into core's own send and keys,
  * addressed to the program the person saw (`withCoreRecipient`). World
  * never writes a core agent's status and adds no harness side channel.
  */
@@ -142,53 +139,13 @@ export function createCoreAgentSessions(args: {
   operations: RuntimeOperations;
   files: AgentSessionFileAccess;
   remotePlatform?: string;
+  /** World's published conversations, which Chat reads. */
+  conversations?: PublishedConversations;
 }) {
   const { lease, operations, files } = args;
   const view = lease.runtime.core;
   /** Browsers watching a pane, and how each is told it changed. */
   const senders = new WeakMap<object, (paneId: string) => void>();
-  // The process record is a file read on the agent's host; a send reads the
-  // agent several times within a moment. Keyed by occupant as well as pid: a
-  // replacement that reuses the pid must not see the old program's session.
-  const recorded = new Map<string, { at: number; value: unknown }>();
-  const sessionOf = async (
-    agent: string,
-    address: string,
-    record: Row | undefined,
-  ): Promise<Row | ProcessUnknown | undefined> => {
-    const foreground = record?.foreground as
-      | { pid?: unknown; name?: unknown; argv?: unknown }
-      | undefined;
-    let found: Awaited<ReturnType<typeof processSession>>;
-    const identity = (current: Row | undefined) =>
-      JSON.stringify([
-        address,
-        view.occupancy(address) ?? 0,
-        agent,
-        current?.foreground,
-      ]);
-    const key =
-      typeof foreground?.pid === "number" ? identity(record) : undefined;
-    const cached = key ? recorded.get(key) : undefined;
-    if (cached && Date.now() - cached.at < 1000)
-      found = cached.value as typeof found;
-    else {
-      found = await processSession(agent, foreground, files);
-      // A slow host read must not publish the previous foreground's session.
-      if (key && key !== identity(view.terminal(address) as Row | undefined))
-        return;
-      if (key) recorded.set(key, { at: Date.now(), value: found });
-      if (recorded.size > 64) recorded.clear();
-    }
-    // The process was read and names no single current thread: an older
-    // claim (the launch arguments) is not evidence of the current one, and
-    // the unknown stays explicit so Chat does not guess either.
-    if (found?.kind === "unknown") return found;
-    if (found) return { ...found, source: "core-process", agent };
-    const launched =
-      argvSession(agent, foreground?.argv) ?? argvSession(agent, record?.argv);
-    return launched ? { ...launched, source: "core-argv", agent } : undefined;
-  };
 
   /**
    * Codex sessions the person linked for reading, by terminal: each holds
@@ -223,9 +180,10 @@ export function createCoreAgentSessions(args: {
       {}) as Row;
     const record = view.terminal(address) as Row | undefined;
     const foreground = record?.foreground as { cwd?: unknown } | undefined;
-    const agent = normalizeAgentName(String(row.agent ?? ""));
-    const read = linked(address) ?? (await sessionOf(agent, address, record));
-    const session = read?.kind === "unknown" ? undefined : read;
+    // Core reports no session: the only one on its row is a Codex session
+    // the person linked for reading. Chat reads the conversation World
+    // publishes (agent/published-conversation.ts).
+    const session = linked(address);
     const turn = pane.turn;
     return {
       ...row,
@@ -238,11 +196,6 @@ export function createCoreAgentSessions(args: {
       // Changes when another program occupies the terminal or a turn passes.
       state_change_seq: `${view.occupancy(address) ?? 0}:${typeof turn === "number" ? turn : 0}`,
       ...(session ? { agent_session: session } : {}),
-      // Chat keeps it unknown and never infers a shared app-server's thread
-      // (session-resolver.ts).
-      ...(read?.kind === "unknown"
-        ? { [PROCESS_UNKNOWN_FIELD]: (read as ProcessUnknown).reason }
-        : {}),
     };
   };
 
@@ -382,7 +335,7 @@ export function createCoreAgentSessions(args: {
         session: {
           kind: "id",
           value: String(params.agent_session_id ?? ""),
-          source: "world-link",
+          source: LINKED_SOURCE,
           agent: "codex",
         },
       });
@@ -393,10 +346,11 @@ export function createCoreAgentSessions(args: {
 
   const handlers = createAgentSessionHandlers({
     herdrCall: call,
+    conversations: args.conversations,
     files,
     remotePlatform: args.remotePlatform,
-    // The process record names a session under the configured directory
-    // (history.ts reads the same); an SSH host resolves its own.
+    // World's process read names a session under the configured directory;
+    // an SSH host resolves its own.
     claudeConfigDir: files.remote ? undefined : claudeConfigDirectory(),
     runtimeScope: {
       connectionId: lease.runtime.identity.id,
@@ -549,19 +503,11 @@ export function createCoreAgentSessions(args: {
     },
   };
 
-  /** The last session read per terminal for Apartments, by program. */
-  const known = new Map<
-    string,
-    { holder: string; at: number; id: string | null }
-  >();
   /**
-   * The session Chat would read for the program at `address` now (a linked
-   * Codex session, the process record, the launch arguments), and which
+   * The session Chat reads for the program at `address` now (a linked Codex
+   * session, else the conversation World published for it), and which
    * program that is (its occupant and process): Apartments keeps it while
    * the agent lives, because a finished agent's terminal has no record.
-   * Called on every observation, so a process-record read (a file read on
-   * the agent's host) is repeated for the same program at most every
-   * five seconds; another program reads again at once.
    */
   const knownSession = async (
     address: string,
@@ -574,26 +520,20 @@ export function createCoreAgentSessions(args: {
       view.occupancy(address) ?? 0,
       typeof pid === "number" ? pid : null,
     ]);
-    // Codex's process record names its open rollout file, not an ID: the
-    // ID is in the file name (a move resumes it with `codex resume <id>`).
-    const idOf = (session: Row | undefined) =>
-      typeof session?.value !== "string"
-        ? null
-        : session.kind === "id"
-          ? session.value
-          : session.kind === "path" && normalizeAgentName(agent) === "codex"
-            ? codexRolloutId(session.value)
-            : null;
-    const link = idOf(linked(address));
-    if (link) return { id: link, holder };
-    const cached = known.get(address);
-    if (cached?.holder === holder && Date.now() - cached.at < 5000)
-      return { id: cached.id, holder };
-    const id = idOf(
-      await sessionOf(normalizeAgentName(agent), address, record),
-    );
-    if (known.size >= 256) known.clear();
-    known.set(address, { holder, at: Date.now(), id });
+    const link = linked(address)?.value;
+    if (typeof link === "string" && link) return { id: link, holder };
+    const harness = normalizeAgentName(agent);
+    const published = args.conversations?.at({
+      connectionId: lease.runtime.identity.id,
+      generation: lease.generation,
+      terminalId: address,
+    });
+    const id =
+      published?.harness === harness &&
+      (published.state === "known" || published.state === "empty") &&
+      published.item?.startsWith(`${harness}/`)
+        ? published.item.slice(harness.length + 1)
+        : null;
     return { id, holder };
   };
 

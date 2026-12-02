@@ -24,13 +24,8 @@ import {
   createCodexDiscoveryCache,
   type CodexDiscoveryScope,
 } from "./codex-discovery-cache";
-import {
-  CODEX_NO_THREAD,
-  CODEX_SEVERAL_THREADS,
-  PROCESS_UNKNOWN_FIELD,
-} from "./process-transcript";
-import { readProcessClaim } from "../world/process-conversations";
-import { tuiFront } from "../world/runtime-fronts";
+import { PROCESS_UNKNOWN_FIELD } from "./process-transcript";
+import { PUBLISHED_FIELD } from "./published-conversation";
 import {
   type AgentSessionFileAccess,
   codexHome,
@@ -549,28 +544,13 @@ export const CODEX_PROCESS_UNKNOWN =
   "World cannot tell which Codex conversation this agent is in";
 
 /**
- * Why a complete read of the pane's own Codex process names no current
- * thread, or null when it names one or could not be read. herdr-core's agent
- * record carries its read (PROCESS_UNKNOWN_FIELD); a Herdr TUI pane's
- * process is read here, as World reads it (readProcessClaim).
+ * Whether the agent row carries World's publication
+ * (agent/published-conversation.ts): its session, or its absence with World's
+ * reason, is final. Chat reads that conversation and derives no other one
+ * (no Codex title, contradiction or daemon guess), on every runtime.
  */
-async function codexProcessUnknown(
-  paneId: string,
-  info: Record<string, unknown>,
-  files: AgentSessionFileAccess,
-  herdrCall: HerdrCall,
-): Promise<string | null> {
-  const recorded = stringValue(info[PROCESS_UNKNOWN_FIELD]);
-  if (recorded) return recorded;
-  const claim = await readProcessClaim(
-    tuiFront((method, params) => herdrCall(method, params), paneId),
-    files,
-    "codex",
-  ).catch(() => null);
-  return claim?.state === "unknown" &&
-    (claim.reason === CODEX_NO_THREAD || claim.reason === CODEX_SEVERAL_THREADS)
-    ? claim.reason
-    : null;
+function publishedByWorld(info: Record<string, unknown> | null) {
+  return info?.[PUBLISHED_FIELD] === true;
 }
 
 /** A daemon hook can report its starter pane's ID for another TUI's thread. */
@@ -659,7 +639,22 @@ export async function resolveAgentSessionInfo(
   };
   let resolvedSession = session;
   let file: SessionFile | null = null;
-  if (agent === "codex") {
+  if (agent === "codex" && publishedByWorld(agentInfo)) {
+    // World names no conversation: why (several threads, no thread, an
+    // unreadable host, not published yet), never a conversation Chat found
+    // itself. A new agent's first publication rereads (conversation watch).
+    if (!resolvedSession)
+      return {
+        ...base,
+        status: "missing_session",
+        reason: "codex_unlinked",
+        detail: `${CODEX_PROCESS_UNKNOWN}: ${stringValue(agentInfo?.[PROCESS_UNKNOWN_FIELD]) || "World names no conversation"}. If you know its Codex session ID, link it to read the conversation here.`,
+        updated_at: new Date(0).toISOString(),
+        path: "",
+        session: null,
+        file: null,
+      };
+  } else if (agent === "codex") {
     const title = await codexThreadFromTitle(
       stringValue(agentInfo?.terminal_title),
       files,
@@ -712,26 +707,8 @@ export async function resolveAgentSessionInfo(
         file: null,
       };
     } else if (!resolvedSession && agentInfo && options.herdrCall) {
-      // The agent's own process was read and names no single current thread
-      // (several held, or a shared app-server holds them): the conversation
-      // stays unknown, as World publishes it, and no daemon thread is guessed.
-      const unknown = await codexProcessUnknown(
-        params.pane_id,
-        agentInfo,
-        files,
-        options.herdrCall,
-      );
-      if (unknown)
-        return {
-          ...base,
-          status: "missing_session",
-          reason: "codex_unlinked",
-          detail: `${CODEX_PROCESS_UNKNOWN}: ${unknown}. If you know its Codex session ID, link it to read the conversation here.`,
-          updated_at: new Date(0).toISOString(),
-          path: "",
-          session: null,
-          file: null,
-        };
+      // Only a row without World's publication (no published conversations
+      // wired) guesses a shared daemon's thread.
       const thread = await inferCodexDaemonThread({
         paneId: params.pane_id,
         info: agentInfo,

@@ -273,6 +273,135 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
   ).toEqual({ state: "known", session: { kind: "id", value: ID } });
 });
 
+test("launch arguments name the conversation only when nothing else does, on both runtimes", async () => {
+  const LAUNCHED = "019a0000-0000-7000-8000-00000000000a";
+  const claude = {
+    pid: 4243,
+    name: "claude",
+    argv: ["claude", "--resume", LAUNCHED],
+  };
+  const launch: ProcessClaim = {
+    state: "known",
+    session: { kind: "id", value: LAUNCHED },
+    source: "launch",
+  };
+  // Claude's own record outranks its launch ID (after /clear it differs).
+  let fake = host([claude], null, ID);
+  expect(
+    await readProcessClaim(tuiFront(fake.call, "w1:p1"), fake.files, "claude"),
+  ).toEqual({ state: "known", session: { kind: "id", value: ID } });
+  // Without a record, the launch ID names it: on a TUI pane and on core.
+  fake = host([claude], null, null);
+  expect(
+    await readProcessClaim(tuiFront(fake.call, "w1:p1"), fake.files, "claude"),
+  ).toEqual(launch);
+  expect(
+    await readCore(
+      () => ({ foreground: claude, occupancy: 1 }),
+      fake.files,
+      "claude",
+    ),
+  ).toEqual(launch);
+  // A host World cannot read still has the launch arguments it listed.
+  expect(
+    await readCore(
+      () => ({ foreground: claude, occupancy: 1 }),
+      undefined,
+      "claude",
+    ),
+  ).toEqual(launch);
+  // A harness without process records: only its launch arguments.
+  fake = host([], null);
+  for (const [harness, argv] of [
+    ["pi", ["pi", "--session-id", LAUNCHED]],
+    ["kimi", ["kimi", "--session", LAUNCHED]],
+    ["omp", ["omp", "--resume", LAUNCHED]],
+  ] as const)
+    expect(
+      await readCore(
+        () => ({
+          foreground: { pid: 4250, name: harness, argv },
+          occupancy: 1,
+        }),
+        fake.files,
+        harness,
+      ),
+    ).toEqual(launch);
+  expect(fake.calls).toEqual([]);
+  // A Codex process that holds several threads stays unknown: its launch
+  // thread is not evidence of the current one.
+  fake = host([], { kind: "unknown", reason: CODEX_SEVERAL_THREADS });
+  expect(
+    await readCore(
+      () => ({
+        foreground: {
+          pid: 4242,
+          name: "codex",
+          argv: ["codex", "resume", LAUNCHED],
+        },
+        occupancy: 1,
+      }),
+      fake.files,
+      "codex",
+    ),
+  ).toEqual({ state: "unknown", reason: CODEX_SEVERAL_THREADS });
+});
+
+test("a launch claim fills in only where the runtime reports nothing, and is never a disagreement", () => {
+  const launch: ProcessClaim = {
+    state: "known",
+    session: { kind: "id", value: ID },
+    source: "launch",
+  };
+  const bare = { pane_id: "w1:p1", terminal_id: "t1", agent: "pi" };
+  const report = { source: "herdr:pi", agent: "pi", kind: "id", value: "p-1" };
+  expect(
+    withProcessSessions(
+      [bare, { ...bare, terminal_id: "t2", agent_session: report }],
+      new Map([
+        ["t1", launch],
+        ["t2", launch],
+      ]),
+    ),
+  ).toEqual([
+    { ...bare, agent_session: { kind: "id", value: ID, source: "launch" } },
+    { ...bare, terminal_id: "t2", agent_session: report },
+  ]);
+  const agent: WorldAgentEntry = {
+    agent_id: "a-00000001",
+    state: "live",
+    harness: "pi",
+    folder: "/work/demo",
+    name: null,
+    conversation: { state: "known", item: "pi/p-1" },
+    seat: { connection_id: "tui", terminal_id: "t1" },
+  };
+  const connections = [
+    {
+      connection_id: "tui",
+      snapshot: { panes: [{ terminal_id: "t1", agent_session: report }] },
+    },
+  ] as never;
+  // The runtime's report stands over an older launch ID: no conflict.
+  expect(
+    publishedConversation(agent, connections, () => launch).conversation,
+  ).toEqual({
+    state: "known",
+    item: "pi/p-1",
+    source: "herdr:pi",
+  });
+  // With no report, the conversation the launch arguments name says so.
+  expect(
+    publishedConversation(
+      { ...agent, conversation: { state: "known", item: `pi/${ID}` } },
+      [
+        { connection_id: "tui", snapshot: { panes: [{ terminal_id: "t1" }] } },
+      ] as never,
+      () => launch,
+    ).conversation,
+  ).toEqual({ state: "known", item: `pi/${ID}`, source: "launch" });
+});
+
 test("one reader: a harness process names the same conversation whichever runtime has it in front", async () => {
   for (const [harness, process, read] of [
     ["claude", { pid: 4243, name: "claude" }, null],
@@ -405,8 +534,21 @@ test("claims are read on a changed listing or after 5 s, kept per generation, an
   await settle();
   expect([reads.length, changed]).toEqual([3, ["tui@1", "tui@1"]]);
   expect(conversations.claim("tui", "t1")).toEqual(answer);
-  // A harness without process records is never read; its report stands.
-  expect(conversations.claims("tui", 1, [pane({ agent: "kimi" })]).size).toBe(
+  // A harness without process records is never read while it reports its
+  // own conversation (only its launch arguments could name one); one World
+  // reads nothing of is never read.
+  const report = {
+    source: "herdr:kimi",
+    agent: "kimi",
+    kind: "id",
+    value: "k1",
+  };
+  expect(
+    conversations.claims("tui", 1, [
+      pane({ agent: "kimi", agent_session: report }),
+    ]).size,
+  ).toBe(0);
+  expect(conversations.claims("tui", 1, [pane({ agent: "grok" })]).size).toBe(
     0,
   );
   expect(reads).toHaveLength(3);
