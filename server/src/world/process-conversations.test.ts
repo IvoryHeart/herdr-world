@@ -3,10 +3,16 @@ import {
   CODEX_NO_THREAD,
   CODEX_SEVERAL_THREADS,
 } from "../agent/process-transcript";
-import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import { claudeProcessRecordCommand } from "../agent/claude-process-session";
+import { processTranscriptCommand } from "../agent/process-transcript";
+import {
+  createAgentSessionFileAccess,
+  type AgentSessionFileAccess,
+} from "../agent/session-file-access";
 import {
   createProcessConversations,
   publishedConversation,
+  readCoreProcessClaim,
   readTuiProcessClaim,
   withProcessSessions,
   type ProcessClaim,
@@ -139,6 +145,157 @@ test("a TUI pane's foreground harness process names its conversation, or World s
     state: "unknown",
     reason: "the runtime did not list the process",
   });
+});
+
+test("a herdr-core terminal's listed foreground leader names its conversation, or World says why not", async () => {
+  const seat =
+    (foreground: unknown, occupancy = 1) =>
+    () => ({
+      foreground,
+      occupancy,
+    });
+  const claude = { pid: 4243, name: "claude", argv: ["claude"] };
+  const codex = { pid: 4242, name: "node", argv: ["node", "/opt/bin/codex"] };
+  // Claude's own session record; Codex's rollout (its argv names it).
+  let fake = host([], null, ID);
+  expect(
+    await readCoreProcessClaim(seat(claude), fake.files, "claude"),
+  ).toEqual({ state: "known", session: { kind: "id", value: ID } });
+  expect(fake.calls).toEqual(["record 4243"]);
+  fake = host([], { kind: "path", value: rollout });
+  expect(await readCoreProcessClaim(seat(codex), fake.files, "codex")).toEqual({
+    state: "known",
+    session: { kind: "path", value: rollout },
+  });
+  expect(fake.calls).toEqual(["files codex 4242"]);
+  // No harness record for the process: unknown, with the reason.
+  fake = host([], null);
+  expect(
+    await readCoreProcessClaim(seat(claude), fake.files, "claude"),
+  ).toEqual({ state: "unknown", reason: "the process names no conversation" });
+  // Nothing is read for a foreground that is not the harness (a shell, a
+  // wrapper the harness runs inside), none at all, or a harness without
+  // process records.
+  fake = host([], null, ID);
+  for (const foreground of [
+    { pid: 4241, name: "bash", argv: ["bash", "run.sh"] },
+    undefined,
+    { name: "claude", argv: ["claude"] },
+  ])
+    expect(
+      await readCoreProcessClaim(seat(foreground), fake.files, "claude"),
+    ).toEqual({ state: "unknown", reason: "no claude process in front" });
+  expect(
+    await readCoreProcessClaim(
+      seat({ pid: 4244, name: "kimi", argv: ["kimi"] }),
+      fake.files,
+      "kimi",
+    ),
+  ).toEqual({
+    state: "unknown",
+    reason: "kimi keeps no process record World reads",
+  });
+  // A terminal on another machine core reaches is never read on this host.
+  expect(
+    await readCoreProcessClaim(
+      () => ({ foreground: claude, occupancy: 1, remote: true }),
+      fake.files,
+      "claude",
+    ),
+  ).toEqual({
+    state: "unknown",
+    reason: "the terminal runs on another machine",
+  });
+  expect(fake.calls).toEqual([]);
+  expect(await readCoreProcessClaim(seat(claude), undefined, "claude")).toEqual(
+    { state: "unknown", reason: "the host cannot be read" },
+  );
+  // Another program in front, or another occupant, by the time the read
+  // lands: the read names nothing.
+  for (const after of [
+    { foreground: { ...claude, pid: 4250 }, occupancy: 1 },
+    { foreground: claude, occupancy: 2 },
+  ]) {
+    let reads = 0;
+    expect(
+      await readCoreProcessClaim(
+        () => (reads++ ? after : { foreground: claude, occupancy: 1 }),
+        host([], null, ID).files,
+        "claude",
+      ),
+    ).toEqual({
+      state: "unknown",
+      reason: "the terminal changed while World read it",
+    });
+  }
+  // A new working folder alone is the same program.
+  let reads = 0;
+  expect(
+    await readCoreProcessClaim(
+      () => ({
+        foreground: { ...claude, cwd: reads++ ? "/work/b" : "/work/a" },
+        occupancy: 1,
+      }),
+      host([], null, ID).files,
+      "claude",
+    ),
+  ).toEqual({ state: "known", session: { kind: "id", value: ID } });
+});
+
+test("a herdr-core agent on an SSH host is read on that host", async () => {
+  const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+  const procStart = "987654";
+  const claudeRecord = (pid: number) =>
+    `${procStart}\n${procStart}\n${JSON.stringify({ pid, sessionId: SESSION, procStart })}`;
+  const SESSION = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const commands: string[] = [];
+  const files = createAgentSessionFileAccess({
+    sshHost: "agent@core.example",
+    shQuote: quote,
+    async runBinaryProcessWithTimeout(argv) {
+      expect(argv[0]).toBe("ssh");
+      expect(argv).toContain("agent@core.example");
+      const command = argv.at(-1)!;
+      commands.push(command);
+      // Claude's record for pid 4243; Codex's rollout for pid 4242.
+      if (command === `bash -lc ${quote(claudeProcessRecordCommand(4243))}`)
+        return { code: 0, stdout: Buffer.from(claudeRecord(4243)), stderr: "" };
+      if (command === `bash -lc ${quote(processTranscriptCommand(4242))}`)
+        return {
+          code: 0,
+          stdout: Buffer.from(
+            `12345\0c/config\0f7\0aw\0tREG\0n${rollout}\0s12345\0`,
+          ),
+          stderr: "",
+        };
+      // No record for pid 4245: Claude's lookup says so (44), and its open
+      // files name no session.
+      return command === `bash -lc ${quote(claudeProcessRecordCommand(4245))}`
+        ? { code: 44, stdout: Buffer.alloc(0), stderr: "" }
+        : { code: 1, stdout: Buffer.alloc(0), stderr: "" };
+    },
+  });
+  expect(files.remote).toBe(true);
+  const seat = (pid: number, name: string) => () => ({
+    foreground: { pid, name, argv: [name] },
+    occupancy: 1,
+  });
+  expect(
+    await readCoreProcessClaim(seat(4243, "claude"), files, "claude"),
+  ).toEqual({ state: "known", session: { kind: "id", value: SESSION } });
+  expect(
+    await readCoreProcessClaim(seat(4242, "codex"), files, "codex"),
+  ).toEqual({ state: "known", session: { kind: "path", value: rollout } });
+  expect(
+    await readCoreProcessClaim(seat(4245, "claude"), files, "claude"),
+  ).toEqual({ state: "unknown", reason: "the process names no conversation" });
+  const remote = (command: string) => `bash -lc ${quote(command)}`;
+  expect(commands).toEqual([
+    remote(claudeProcessRecordCommand(4243)),
+    remote(processTranscriptCommand(4242)),
+    remote(claudeProcessRecordCommand(4245)),
+    remote(processTranscriptCommand(4245)),
+  ]);
 });
 
 test("claims are read on a changed listing or after 5 s, kept per generation, and come before Herdr's report", async () => {

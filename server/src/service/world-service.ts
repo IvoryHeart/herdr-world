@@ -443,6 +443,7 @@ async function compose(
   const agentRecords = composeAgentRecords({
     storage,
     connectionManager,
+    core: () => coreRpc,
     observedConnections,
     publication: () => publication,
     log: (message) => logger.warn(message),
