@@ -78,6 +78,11 @@ export type TownInPlaceControl = {
   up?: { target: string | null };
   /** Pressing it does this. */
   run?: () => void;
+  /**
+   * No button of its own: only its card, pinned to `box`, opened by the
+   * place (showCard), such as a found item with no object on screen.
+   */
+  pinned?: true;
 };
 
 /** What a place that opens in place supplies; everything else is shared. */
@@ -118,7 +123,7 @@ export type TownInPlacePlace = {
    * (such as name tags below the building); in tab order after the bar and
    * before the controls.
    */
-  overlay?(level: TownInPlaceLevel, target: string | null): ReactNode;
+  marks?(level: TownInPlaceLevel, target: string | null): ReactNode;
   /**
    * What the camera frames at `level` with `target`, when not the whole
    * place (one floor of the second level); null keeps the whole place.
@@ -130,6 +135,12 @@ export type TownInPlacePlace = {
    * the view free on the right and the whole card shows at any zoom.
    */
   cardWidth?: number;
+  /**
+   * What moves inside the place for a moment, in world pixels, such as an
+   * agent walking from its seat to the door before Town's own walk takes it
+   * on (agentStarts.ts `door`).
+   */
+  overlay?: ReactNode;
 };
 
 /** A card opened by ID (TownInPlacePlace.card), beside `box`. */
@@ -492,6 +503,7 @@ export function TownInPlaceStage({
   );
   const controls = open ? shown.controls(open.level, open.target) : [];
   const card = open ? openCard(shown, open, controls) : null;
+  const buttons = controls.filter((control) => !control.pinned);
   const layer = (layer: TownInPlaceLayer, origin: TownBox) => (
     <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
   );
@@ -529,14 +541,14 @@ export function TownInPlaceStage({
           </div>
         </div>
       ) : null}
-      {open && shown.overlay ? (
-        <div className="town-in-place-overlay" data-level={open.level}>
-          {shown.overlay(open.level, open.target)}
+      {open && shown.marks ? (
+        <div className="town-in-place-marks" data-level={open.level}>
+          {shown.marks(open.level, open.target)}
         </div>
       ) : null}
       {open ? (
         <div className="town-in-place-controls" data-level={open.level}>
-          {controls.map((control) => (
+          {buttons.map((control) => (
             <button
               key={control.id}
               type="button"
@@ -562,6 +574,11 @@ export function TownInPlaceStage({
               ) : null}
             </button>
           ))}
+        </div>
+      ) : null}
+      {open && shown.overlay ? (
+        <div className="town-in-place-overlay" aria-hidden="true">
+          {shown.overlay}
         </div>
       ) : null}
       {card && !phone ? (
@@ -709,7 +726,7 @@ export function TownInPlaceChrome({
       controller.stage?.querySelector<HTMLElement>(".town-in-place-control")
     )?.focus({ preventScroll: true });
   }, [controller, level]);
-  // Tab runs from the location path and bar into the place (its overlay,
+  // Tab runs from the location path and bar into the place (its marks,
   // controls and card) and the phone's sheet, though Town's world lies
   // before them in the page.
   useEffect(() => {

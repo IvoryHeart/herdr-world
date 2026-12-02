@@ -4,6 +4,7 @@ import type { AgentSessionFileAccess } from "./session-file-access";
 import {
   createSessionProjectionCache,
   estimateRetainedBytes,
+  STABLE_STAT_MS,
 } from "./session-projection-cache";
 import type { AgentSessionResolved, SessionFile } from "./session-types";
 import type { HistoryUpdate } from "./session-history";
@@ -172,7 +173,10 @@ describe("session projection cache and history revisions", () => {
       ...original,
     }));
     try {
-      const cache = createSessionProjectionCache(f.files);
+      // Every read happens within the tick the transcript was written.
+      const cache = createSessionProjectionCache(f.files, undefined, "", {
+        now: () => original.mtimeMs,
+      });
       const first = await cache.history(f.resolved, undefined);
       expect(f.reads).toBe(1);
       expect(await cache.get(f.resolved)).toBe(first.projection);
@@ -196,6 +200,68 @@ describe("session projection cache and history revisions", () => {
       expect(await cache.get(f.resolved)).toBe(next.projection);
       // Validation and projection share one read, including after a rewrite.
       expect(f.reads).toBe(5);
+    } finally {
+      stat.mockRestore();
+    }
+  });
+
+  test("a settled unchanged local transcript is not read again for desks or Chat (#1603)", async () => {
+    const f = fixture();
+    f.files.remote = false;
+    f.set([message("one")]);
+    let now = f.resolved.file!.mtimeMs;
+    const cache = createSessionProjectionCache(f.files, undefined, "", {
+      now: () => now,
+    });
+    const maker = { pane_id: "p", agent: "pi" };
+    const first = await cache.history(f.resolved, undefined);
+    expect(f.reads).toBe(1);
+    // Read in the tick it was written, the content is checked again.
+    await cache.desk(f.resolved, maker);
+    expect(f.reads).toBe(2);
+
+    // Once its times have settled, one more read vouches for the stat...
+    now += STABLE_STAT_MS + 1;
+    await cache.desk(f.resolved, maker);
+    expect(f.reads).toBe(3);
+    // ...and every later desk, quest or Chat read of it is a stat.
+    for (let round = 0; round < 3; round++) {
+      await cache.desk(f.resolved, maker);
+      await cache.quest(f.resolved);
+      expect(await cache.get(f.resolved)).toBe(first.projection);
+    }
+    expect(f.reads).toBe(3);
+
+    // A new message changes the stat: it is read and shown at once.
+    f.set([message("one"), message("two")]);
+    now = f.resolved.file!.mtimeMs;
+    const next = await cache.history(f.resolved, first.update.cursor);
+    expect(delta(next.update).upserts.map((entry) => entry.text)).toEqual([
+      "two",
+    ]);
+    expect(f.reads).toBe(4);
+  });
+
+  test("a settled stat never vouches for content read before its times settled", async () => {
+    const f = fixture();
+    f.files.remote = false;
+    f.set([message("one")]);
+    const original = { ...f.resolved.file! };
+    const stat = spyOn(f.files, "statFile").mockImplementation(async () => ({
+      ...original,
+    }));
+    try {
+      let now = original.mtimeMs;
+      const cache = createSessionProjectionCache(f.files, undefined, "", {
+        now: () => now,
+      });
+      await cache.get(f.resolved);
+      // Rewritten in the same tick: identical stat, other content.
+      f.set([message("two")]);
+      f.resolved.file = original;
+      now += STABLE_STAT_MS + 1;
+      const shown = await cache.get(f.resolved);
+      expect(shown.messages.map((entry) => entry.text)).toEqual(["two"]);
     } finally {
       stat.mockRestore();
     }

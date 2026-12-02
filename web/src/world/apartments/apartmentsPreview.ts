@@ -1,6 +1,9 @@
 import { STARTER_PROFILES } from "../../../../shared/agentProfile";
+import { worldRuntimeStore } from "../runtimeStore";
 import {
+  type FixtureApartmentsHost,
   fixtureApartmentsClient,
+  fixtureBlockResidents,
   fixtureLoglessResident,
 } from "../testing/apartmentsFixture";
 import type { ApartmentsClient } from "./apartmentsStore";
@@ -11,8 +14,12 @@ export const APARTMENTS_PREVIEW_PARAM = "apartments-preview";
  * Explicit, one-load testing switch: `?apartments-preview=avatars` shows
  * synthetic residents, one per way a resident finds its avatar and one of a
  * harness World reads no log of, in place of the service's; with
- * `?usageFixture` too, their usage lines read the Usage fixture's agents. The page removes the parameter at once, so a reload shows
- * the real residents again. Nothing is written to the service.
+ * `?usageFixture` too, their usage lines read the Usage fixture's agents.
+ * `?apartments-preview=blocks` shows the residents of Town's Apartments
+ * blocks (fixtureBlockResidents) on this World's first ready host, so the
+ * away line finds rooms; `?apartments-preview=empty` shows no residents.
+ * The page removes the parameter at once, so a reload shows the real
+ * residents again. Nothing is written to the service.
  */
 export function apartmentsPreviewClient(
   client: ApartmentsClient,
@@ -24,6 +31,13 @@ export function apartmentsPreviewClient(
   url.searchParams.delete(APARTMENTS_PREVIEW_PARAM);
   window.history.replaceState(window.history.state, "", url);
   const now = Date.now();
+  if (mode === "blocks")
+    return fixtureApartmentsClient(now, [], STARTER_PROFILES, {
+      residents: fixtureBlockResidents(now),
+      host: firstReadyHost,
+    });
+  if (mode === "empty")
+    return fixtureApartmentsClient(now, [], [], { residents: [] });
   return mode === "avatars"
     ? fixtureApartmentsClient(
         now,
@@ -32,3 +46,16 @@ export function apartmentsPreviewClient(
       )
     : client;
 }
+
+const firstReadyHost: FixtureApartmentsHost = () => {
+  const host = worldRuntimeStore
+    .get()
+    .connections.find((connection) => connection.state === "ready");
+  return host
+    ? {
+        connection_id: host.connectionId,
+        connection_label: host.label,
+        runtime: host.runtime ?? "herdr",
+      }
+    : null;
+};

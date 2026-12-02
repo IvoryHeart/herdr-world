@@ -65,12 +65,12 @@
 }
 
 .town-in-place-controls[data-level="2"],
-.town-in-place-overlay[data-level="2"] {
+.town-in-place-marks[data-level="2"] {
   opacity: var(--rise);
 }
 
 /* A place's own marks and tags fade in with its first level. */
-.town-in-place-overlay[data-level="1"] {
+.town-in-place-marks[data-level="1"] {
   opacity: var(--open);
 }
 

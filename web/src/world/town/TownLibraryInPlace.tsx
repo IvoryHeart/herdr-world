@@ -775,7 +775,7 @@ function useLibraryPlace(
     bar,
     card: cardOf,
     cardWidth: phone ? undefined : CARD_WIDTH,
-    overlay,
+    marks: overlay,
     frame: (level, target) => {
       if (level === 1)
         return {

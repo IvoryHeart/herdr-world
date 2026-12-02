@@ -1,19 +1,20 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
+import type { TownPlaceKey } from "./townPlaces";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
 } from "./townInPlace";
-import type { TownPlaceKey } from "./townPlaces";
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
- * a place that opens in place inside Town (the Library, #1593).
+ * a place that opens in place instead (the Library, #1593; Apartments,
+ * town-apartments-blocks).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
   library: null,
-  apartments: "apartments",
+  apartments: null,
   observatory: "usage",
   warehouse: "work",
 };
@@ -23,10 +24,12 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
 /**
  * Town's places in a real renderer (#1170): a press on each building itself,
  * away from its sign, opens that place's window, and every window is the
- * same frame. The Library opens in place instead (#1593): no window, and
- * Escape steps back out to Town. On a desktop it is a centred modal of one size over dimmed
+ * same frame. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
+ * The Library (#1593) and Apartments open in place instead, with no window;
+ * Apartments also from its sign and the town center's Buildings ring.
+ * Escape leaves each.
  * `disconnect` then signs GitHub out: the warehouse building opens
  * Integrations, in the same frame.
  */
@@ -267,36 +270,7 @@ export async function checkTownPlaces(
     pointer("pointerdown", at);
     pointer("pointerup", at);
     if (name === null) {
-      const stage = () =>
-        host.querySelector<HTMLElement>(`.town-in-place[data-place="${key}"]`);
-      await waitFor(
-        () => stage()?.dataset.level === "1",
-        `a press on the ${key} building did not open it in place`,
-      );
-      check(
-        document.querySelector(".modal.place-window") === null,
-        `the ${key} building opened a window as well as its place`,
-      );
-      await clock.advance(FADE + GROW + 50);
-      await waitFor(() => !town().flying, `the camera kept flying into ${key}`);
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-      await waitFor(
-        () => (stage()?.dataset.level ?? "0") === "0",
-        `Escape left the ${key} open`,
-      );
-      await clock.advance(FADE + GROW + 50);
-      await waitFor(() => !town().flying, `the camera kept flying from ${key}`);
-      await waitFor(() => stage() === null, `the ${key} stayed shown after it`);
-      check(openLayerCount() === 0, `leaving the ${key} left a layer open`);
-      if (!phone)
-        pointer("pointermove", {
-          clientX: rect().left + 2,
-          clientY: rect().top + 2,
-        });
-      // Leaving keeps the camera at the place; zoom out for the next one.
-      await zoomOut();
+      await inPlace(key);
       return;
     }
     const selector = `.modal.place-window[data-place-window="${name}"]`;
@@ -374,7 +348,60 @@ export async function checkTownPlaces(
         clientY: rect().top + 2,
       });
   };
+  const inPlace = async (key: TownPlaceKey) => {
+    const stage = () => host.querySelector<HTMLElement>(".town-in-place");
+    const level = () => stage()?.dataset.level ?? "0";
+    const settle = async (what: string) => {
+      await clock.advance(FADE + GROW + 50);
+      await waitFor(() => !town().flying, `the camera kept flying ${what}`);
+    };
+    await waitFor(
+      () => stage()?.dataset.place === key && level() === "1",
+      `a press on the ${key} building did not open it in place`,
+    );
+    check(
+      document.querySelector(".modal.place-window") === null,
+      `the ${key} building opened a window as well`,
+    );
+    await settle(`into ${key}`);
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await waitFor(() => level() === "0", `Escape did not leave ${key}`);
+    await settle(`out of ${key}`);
+    await waitFor(() => stage() === null, `${key} stayed shown after Escape`);
+    // Leaving keeps the camera on the building: zoom out for the next.
+    await zoomOut();
+    if (!phone)
+      pointer("pointermove", {
+        clientX: rect().left + 2,
+        clientY: rect().top + 2,
+      });
+  };
   for (const key of keys) await press(key, WINDOWS[key]);
+  if (keys.includes("apartments")) {
+    // Apartments opens in place from its sign and from the town center's
+    // Buildings ring too (town-apartments-blocks).
+    host.querySelector<HTMLButtonElement>(".town-apartments-sign")!.click();
+    await inPlace("apartments");
+    const ring = () => host.querySelector<HTMLElement>(".town-center-ring");
+    const choose = async (action: string, ringAfter: string | null) => {
+      host
+        .querySelector<HTMLButtonElement>(
+          `.town-center-action[data-action="${action}"]`,
+        )!
+        .click();
+      await waitFor(
+        () => (ring()?.dataset.ring ?? null) === ringAfter,
+        `choosing ${action} left the ring at ${ring()?.dataset.ring}`,
+      );
+    };
+    host.querySelector<HTMLButtonElement>(".town-center-sign")!.click();
+    await waitFor(() => ring() !== null, "the town center opened no ring");
+    await choose("buildings", "buildings");
+    await choose("apartments", null);
+    await inPlace("apartments");
+  }
   // Without GitHub the warehouse opens Integrations, still in the one frame.
   await disconnect();
   await waitFor(

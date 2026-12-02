@@ -105,13 +105,13 @@ export const TOWN_HELP: readonly HelpEntry[] = [
     id: "town.apartments",
     title: "Apartments: finished agents",
     summary:
-      "Agents that are not running live on in the apartment building beside the town center, asleep and resumable. Its sign says how many live there.",
+      "Agents that are not running live on in the apartment building beside the town center, asleep in one block per harness, on the floor of the day they moved in. Its sign says how many live there.",
     steps: [
       "Find the building beside the town center; press ALL if it is out of view.",
-      "Press its green APARTMENTS sign.",
-      "Search residents by name, project, summary, pull request or date.",
-      "Open one to read its history; resume a Claude or Codex agent into a room, or evict it.",
-      "After a runtime restart, press Resume agents to bring every away agent back as the same agent.",
+      "Press the building or its green APARTMENTS sign: it opens in place, with today's and yesterday's residents asleep.",
+      "Press a name tag to open that resident: read its history, resume a Claude or Codex agent into a room, or evict it.",
+      "Press a block's name for its older floors, a floor's plate for that whole day, or the concierge to search everyone.",
+      "After a runtime restart, press Resume agents at the top to bring every away agent back as the same agent.",
     ],
     place: "town",
     where:
