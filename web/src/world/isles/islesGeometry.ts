@@ -7,34 +7,52 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { IslandLayout, IslandPlot } from "../spatial/islands";
+import type { IslesPlotLook } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
+import {
+  benchCount,
+  benchSpot,
+  deskSpot,
+  HOUSE_HEIGHT,
+  HOUSE_WIDTH,
+  ISLES_BEACH,
+  ISLES_FLOOR,
+  ISLES_GROUND,
+  receptionSpot,
+  shoreWobble,
+  TOWER_STOREY,
+  TOWER_WIDTH,
+} from "./islesPlaces";
 
 /**
- * One island's static geometry, merged into a single mesh with vertex
- * colours so it draws in one call with the shared island material (design
- * D2: merged per island per material). Low-poly and flat-shaded. Houses
- * and towers stand as plain massing blocks until they are drawn as houses.
+ * One island's static geometry, merged with vertex colours so it draws in
+ * one call with the shared island material (design D2: merged per island
+ * per material). Low-poly and flat-shaded. Houses have walls, a rug in the
+ * room's colour and their desks; towers stack storeys of three desks; civic
+ * places stand as massing until their places are drawn. The reception
+ * pavilion stands on the beach by the gate and the lounge's benches around
+ * the rest of the beach. Roofs are a second geometry, so the stage can lift
+ * them when the camera comes close (D7).
  */
 
-/** The grass top's height above the sea. */
-const ISLES_GROUND = 0.9;
 const SEGMENTS = 28;
 
-/** A small deterministic hash of a string, 0–1. */
-function islesHash(text: string, salt = 0) {
-  let h = 2166136261 ^ salt;
-  for (let i = 0; i < text.length; i++)
-    h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return ((h >>> 0) % 100000) / 100000;
-}
-
-/** A gentle wobble of the shore by angle, the same for every layer. */
-function shoreWobble(seed: string) {
-  const a = islesHash(seed, 1) * Math.PI * 2;
-  const b = islesHash(seed, 2) * Math.PI * 2;
-  return (angle: number) =>
-    0.35 * Math.sin(3 * angle + a) + 0.25 * Math.sin(5 * angle + b);
-}
+/** What an island's geometry shows besides its layout. */
+export type IslandDress = {
+  /** Each room plot's look; plots without one draw neutral. */
+  looks: ReadonlyMap<string, IslesPlotLook>;
+  /** The gate's direction (islesPlaces.ts `gateAngle`). */
+  gate: number;
+  /** Lounge spots: three per room (spatial/agentPlaces.ts). */
+  lounge: number;
+  /** Every node on the island is stale: grey throughout. */
+  grey: boolean;
+  /**
+   * Its rooms show. The home island always shows with its civic places;
+   * when the Hosts filter leaves out its group, only its rooms go (D3).
+   */
+  rooms: boolean;
+};
 
 /** Pushes rim vertices out or in by the wobble, keeping the centre. */
 function wobble(geometry: BufferGeometry, shore: (angle: number) => number) {
@@ -50,13 +68,25 @@ function wobble(geometry: BufferGeometry, shore: (angle: number) => number) {
   return geometry;
 }
 
-/** Non-indexed, one colour throughout, moved into place. */
-function part(geometry: BufferGeometry, colour: number, x = 0, y = 0, z = 0) {
+const GREY = new Color(ISLES_PALETTE.stale);
+
+/** Non-indexed, one colour throughout, turned and moved into place. */
+function part(
+  geometry: BufferGeometry,
+  colour: number | string,
+  x = 0,
+  y = 0,
+  z = 0,
+  grey = false,
+  turn = 0,
+) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   if (flat !== geometry) geometry.dispose();
   flat.deleteAttribute("uv");
+  if (turn) flat.rotateY(turn);
   flat.translate(x, y, z);
   const c = new Color(colour);
+  if (grey) c.lerp(GREY, 0.75);
   const colours = new Float32Array(flat.getAttribute("position").count * 3);
   for (let i = 0; i < colours.length; i += 3) {
     colours[i] = c.r;
@@ -67,37 +97,243 @@ function part(geometry: BufferGeometry, colour: number, x = 0, y = 0, z = 0) {
   return flat;
 }
 
-function plotParts(plot: IslandPlot) {
-  const civic = plot.kind === "civic";
-  const parts = [
+const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
+
+function pad(plot: IslandPlot, grey: boolean) {
+  return part(
+    box(3.2, 0.12, 3.2),
+    plot.kind === "civic" ? ISLES_PALETTE.civicPad : ISLES_PALETTE.pad,
+    plot.x,
+    ISLES_GROUND + 0.06,
+    plot.z,
+    grey,
+  );
+}
+
+/** A desk and its chair at a desk spot. */
+function desk(plot: IslandPlot, index: number, desks: number, grey: boolean) {
+  const { seat } = deskSpot(plot, index, desks);
+  return [
     part(
-      new BoxGeometry(3.2, 0.12, 3.2),
-      civic ? ISLES_PALETTE.civicPad : ISLES_PALETTE.pad,
-      plot.x,
-      ISLES_GROUND + 0.06,
-      plot.z,
+      box(0.55, 0.06, 0.32),
+      ISLES_PALETTE.desk,
+      seat.x,
+      seat.y + 0.42,
+      seat.z + 0.34,
+      grey,
+    ),
+    part(
+      box(0.06, 0.4, 0.06),
+      ISLES_PALETTE.deskLeg,
+      seat.x,
+      seat.y + 0.2,
+      seat.z + 0.34,
+      grey,
+    ),
+    part(
+      box(0.3, 0.05, 0.28),
+      ISLES_PALETTE.chair,
+      seat.x,
+      seat.y + 0.26,
+      seat.z,
+      grey,
     ),
   ];
-  const width = civic ? 2.8 : plot.kind === "tower" ? 2.4 : 2.2;
-  const height = civic
-    ? 2.2
-    : plot.kind === "tower"
-      ? 0.4 + plot.floors * 1.1
-      : 1.6;
+}
+
+function house(
+  plot: IslandPlot,
+  look: IslesPlotLook | undefined,
+  greyAll: boolean,
+) {
+  const grey = greyAll || Boolean(look?.grey);
+  const w = HOUSE_WIDTH;
+  const t = 0.12;
+  const h = HOUSE_HEIGHT;
+  const y = ISLES_FLOOR + h / 2;
+  const wall = ISLES_PALETTE.wall;
+  const desks = look?.windows.length ?? 0;
+  return [
+    part(
+      box(w - 0.1, 0.04, w - 0.1),
+      ISLES_PALETTE.floor,
+      plot.x,
+      ISLES_FLOOR - 0.02,
+      plot.z,
+      grey,
+    ),
+    part(
+      box(w - 0.7, 0.02, w - 0.7),
+      look?.colour ?? ISLES_PALETTE.rug,
+      plot.x,
+      ISLES_FLOOR + 0.01,
+      plot.z,
+      grey,
+    ),
+    part(box(w, h, t), wall, plot.x, y, plot.z - w / 2 + t / 2, grey),
+    part(box(w, h, t), wall, plot.x, y, plot.z + w / 2 - t / 2, grey),
+    part(box(t, h, w - 2 * t), wall, plot.x - w / 2 + t / 2, y, plot.z, grey),
+    part(box(t, h, w - 2 * t), wall, plot.x + w / 2 - t / 2, y, plot.z, grey),
+    // The door, in the street (+z) wall.
+    part(
+      box(0.5, 0.9, 0.04),
+      ISLES_PALETTE.door,
+      plot.x,
+      ISLES_FLOOR + 0.45,
+      plot.z + w / 2 + 0.01,
+      grey,
+    ),
+    ...Array.from({ length: desks }, (_, i) =>
+      desk(plot, i, desks, grey),
+    ).flat(),
+  ];
+}
+
+function tower(
+  plot: IslandPlot,
+  look: IslesPlotLook | undefined,
+  greyAll: boolean,
+) {
+  const grey = greyAll || Boolean(look?.grey);
+  const w = TOWER_WIDTH;
+  const parts: BufferGeometry[] = [];
+  for (let k = 0; k < plot.floors; k++) {
+    const base = ISLES_FLOOR + k * TOWER_STOREY;
+    parts.push(
+      part(
+        box(w, TOWER_STOREY - 0.06, w),
+        k % 2 ? ISLES_PALETTE.wall : ISLES_PALETTE.brick,
+        plot.x,
+        base + TOWER_STOREY / 2 - 0.03,
+        plot.z,
+        grey,
+      ),
+      part(
+        box(w + 0.12, 0.06, w + 0.12),
+        ISLES_PALETTE.trim,
+        plot.x,
+        base + TOWER_STOREY - 0.03,
+        plot.z,
+        grey,
+      ),
+    );
+  }
   parts.push(
     part(
-      new BoxGeometry(width, height, width),
-      civic ? ISLES_PALETTE.civicMassing : ISLES_PALETTE.massing,
+      box(0.6, 0.85, 0.04),
+      ISLES_PALETTE.door,
       plot.x,
-      ISLES_GROUND + 0.12 + height / 2,
-      plot.z,
+      ISLES_FLOOR + 0.42,
+      plot.z + w / 2 + 0.01,
+      grey,
     ),
   );
   return parts;
 }
 
+function civic(plot: IslandPlot) {
+  return [
+    part(
+      box(2.8, 2.2, 2.8),
+      ISLES_PALETTE.civicMassing,
+      plot.x,
+      ISLES_GROUND + 0.12 + 1.1,
+      plot.z,
+    ),
+  ];
+}
+
+function plotParts(plot: IslandPlot, dress: IslandDress) {
+  const look = dress.looks.get(plot.key);
+  const parts = [pad(plot, dress.grey || Boolean(look?.grey))];
+  if (plot.kind === "civic") parts.push(...civic(plot));
+  else if (plot.kind === "tower") parts.push(...tower(plot, look, dress.grey));
+  else parts.push(...house(plot, look, dress.grey));
+  return parts;
+}
+
+/** The reception pavilion: a deck, four posts and a counter. */
+function pavilion(island: IslandLayout, dress: IslandDress) {
+  const spot = receptionSpot(island, dress.gate);
+  const turn = Math.PI / 2 - spot.face;
+  const parts = [
+    part(
+      box(1.6, 0.08, 0.9),
+      ISLES_PALETTE.deck,
+      spot.x,
+      ISLES_BEACH + 0.04,
+      spot.z,
+      dress.grey,
+      turn,
+    ),
+    part(
+      box(1.0, 0.45, 0.22),
+      ISLES_PALETTE.counter,
+      spot.x,
+      ISLES_BEACH + 0.3,
+      spot.z,
+      dress.grey,
+      turn,
+    ),
+  ];
+  for (const [dx, dz] of [
+    [-0.72, -0.38],
+    [0.72, -0.38],
+    [-0.72, 0.38],
+    [0.72, 0.38],
+  ] as const) {
+    const c = Math.cos(-turn);
+    const s = Math.sin(-turn);
+    parts.push(
+      part(
+        box(0.07, 1.2, 0.07),
+        ISLES_PALETTE.post,
+        spot.x + dx * c - dz * s,
+        ISLES_BEACH + 0.6,
+        spot.z + dx * s + dz * c,
+        dress.grey,
+      ),
+    );
+  }
+  return parts;
+}
+
+function benches(island: IslandLayout, dress: IslandDress) {
+  const parts: BufferGeometry[] = [];
+  const count = benchCount(island, dress.lounge);
+  for (let n = 0; n < count; n++) {
+    const spot = benchSpot(island, dress.gate, n);
+    const turn = Math.PI / 2 - spot.face;
+    const out = { x: Math.cos(spot.face), z: Math.sin(spot.face) };
+    parts.push(
+      part(
+        box(1.5, 0.08, 0.32),
+        ISLES_PALETTE.bench,
+        spot.x,
+        ISLES_BEACH + 0.24,
+        spot.z,
+        dress.grey,
+        turn,
+      ),
+      part(
+        box(1.1, 0.05, 0.4),
+        ISLES_PALETTE.table,
+        spot.x + out.x * 0.45,
+        ISLES_BEACH + 0.38,
+        spot.z + out.z * 0.45,
+        dress.grey,
+        turn,
+      ),
+    );
+  }
+  return parts;
+}
+
 /** The island's merged geometry, centred on its own origin. */
-export function islandGeometry(island: IslandLayout): BufferGeometry {
+export function islandGeometry(
+  island: IslandLayout,
+  dress: IslandDress,
+): BufferGeometry {
   const r = island.radius;
   const shore = shoreWobble(island.key);
   const parts = [
@@ -118,12 +354,62 @@ export function islandGeometry(island: IslandLayout): BufferGeometry {
     // The grass top, a step above the beach.
     part(
       wobble(new CylinderGeometry(r - 1.2, r - 0.9, 0.4, SEGMENTS, 1), shore),
-      ISLES_PALETTE.grass,
+      dress.grey ? ISLES_PALETTE.stale : ISLES_PALETTE.grass,
       0,
       ISLES_GROUND - 0.2,
     ),
-    ...island.plots.flatMap(plotParts),
+    ...island.plots
+      .filter((plot) => dress.rooms || plot.kind === "civic")
+      .flatMap((plot) => plotParts(plot, dress)),
+    ...(island.group !== null || island.home ? pavilion(island, dress) : []),
+    ...benches(island, dress),
   ];
+  return merge(parts);
+}
+
+/** The island's roofs: pitched in the room's colour, flat on towers. */
+export function roofGeometry(
+  island: IslandLayout,
+  dress: IslandDress,
+): BufferGeometry | null {
+  const parts: BufferGeometry[] = [];
+  for (const plot of island.plots) {
+    if (plot.kind === "civic" || !dress.rooms) continue;
+    const look = dress.looks.get(plot.key);
+    const grey = dress.grey || Boolean(look?.grey);
+    const colour = look?.colour ?? ISLES_PALETTE.roof;
+    if (plot.kind === "tower") {
+      const top = ISLES_FLOOR + plot.floors * TOWER_STOREY;
+      parts.push(
+        part(
+          box(TOWER_WIDTH + 0.2, 0.18, TOWER_WIDTH + 0.2),
+          colour,
+          plot.x,
+          top + 0.09,
+          plot.z,
+          grey,
+        ),
+      );
+      continue;
+    }
+    // A four-sided cone turned square to the walls: a hipped roof.
+    const roof = new CylinderGeometry(0, HOUSE_WIDTH * 0.82, 0.9, 4, 1);
+    roof.rotateY(Math.PI / 4);
+    parts.push(
+      part(
+        roof,
+        colour,
+        plot.x,
+        ISLES_FLOOR + HOUSE_HEIGHT + 0.45,
+        plot.z,
+        grey,
+      ),
+    );
+  }
+  return parts.length ? merge(parts) : null;
+}
+
+function merge(parts: BufferGeometry[]) {
   const merged = mergeGeometries(parts, false);
   for (const each of parts) each.dispose();
   merged.computeVertexNormals();
@@ -132,6 +418,18 @@ export function islandGeometry(island: IslandLayout): BufferGeometry {
 }
 
 /** What an island's geometry depends on: rebuilt only when this changes. */
-export function islandSignature(island: IslandLayout) {
-  return JSON.stringify([island.key, island.radius, island.plots]);
+export function islandSignature(island: IslandLayout, dress: IslandDress) {
+  return JSON.stringify([
+    island.key,
+    island.radius,
+    island.plots,
+    dress.gate,
+    dress.lounge,
+    dress.grey,
+    dress.rooms,
+    island.plots.map((plot) => {
+      const look = dress.looks.get(plot.key);
+      return look ? [look.colour, look.grey, look.windows.length] : null;
+    }),
+  ]);
 }

@@ -22,12 +22,16 @@ import {
   layoutIslands,
 } from "../../spatial/islands";
 import { IslesStageView } from "../../isles/IslesView";
+import { islesScene } from "../../isles/islesModel";
+import { createTownLookResolver } from "../../spatial/look";
+import { readPublishedHosts } from "../../spatial/publishedHosts";
 import { IslesGate } from "../../isles/IslesGate";
 import { islesProbeAllowingSoftwareGl, setIslesProbe } from "../../isles/probe";
 import {
   type IslesScaleFixture,
   islesScaleConnections,
   islesScaleGrouping,
+  islesScaleHosts,
 } from "./islesScaleFixture";
 import "../../../styles/tokens.css";
 import "../../../styles/base.css";
@@ -66,11 +70,28 @@ const office = createTownBuildings()(
   createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, Date.now(), null),
   grouping,
 );
-const layout = layoutIslands(islandInputs(office, grouping));
+const hosts = readPublishedHosts(islesScaleHosts(connections));
+const layout = layoutIslands(islandInputs(office, grouping, hosts));
 const visible = islandsShown(
   office,
   new Set(connections.map((connection) => connection.connectionId)),
+  hosts,
 );
+const resolveLook = createTownLookResolver(() => ({}));
+const scene = islesScene({
+  office,
+  layout,
+  visible,
+  grouping,
+  hosts,
+  colors: {},
+  asking: new Set(),
+  held: new Set(),
+  pinnedDesks: new Set(),
+  quiet: new Set(),
+  since: { blocked: new Map(), done: new Map() },
+  look: (agent) => resolveLook(agent, agent.key),
+});
 
 let toggle: (shown: boolean) => void = () => {};
 
@@ -84,6 +105,7 @@ function Scene() {
     <IslesStageView
       layout={layout}
       visible={visible}
+      scene={scene}
       phone={false}
       onLost={() => {}}
     />
@@ -119,6 +141,8 @@ const counts = () => {
     programs: s.programs,
     islands: s.islands,
     visibleIslands: s.visibleIslands,
+    bridges: s.bridges,
+    figures: s.figures,
     labels: document.querySelectorAll(".isles-label").length,
     contexts: liveContexts(),
     heap: heap(),
@@ -147,7 +171,11 @@ const scale = {
     }
     for (let n = 0; n < 1200 && !stats()?.ready; n++) await frame();
     if (!stats()?.ready) throw new Error("The stage never drew");
-    return { islands: layout.islands.length };
+    return {
+      islands: layout.islands.length,
+      agents: scene.agents.length,
+      roster: office.roster.length,
+    };
   })(),
   /** Counts at rest, after a few frames. */
   async rest() {

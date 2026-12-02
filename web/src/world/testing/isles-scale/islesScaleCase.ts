@@ -55,6 +55,8 @@ type Counts = {
   programs: number;
   islands: number;
   visibleIslands: number;
+  bridges: number;
+  figures: number;
   labels: number;
   contexts: number;
   heap: number | null;
@@ -162,8 +164,13 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
         const ready = await evaluate("window.islesScale.ready");
         const rest = (await evaluate("window.islesScale.rest()")) as Counts;
         expect(rest.islands).toBe(ready.islands);
-        expect(rest.islands).toBe(fixture === "town" ? 3 : 30);
+        // One island per group, and one for the machine with no runtime.
+        expect(rest.islands).toBe(fixture === "town" ? 4 : 31);
         expect(rest.visibleIslands).toBe(rest.islands);
+        // Every island's road leads home; every agent has a figure.
+        expect(rest.bridges).toBe(rest.islands - 1);
+        expect(ready.agents).toBe(ready.roster);
+        expect(rest.figures).toBe(ready.agents);
         expect(rest.calls).toBeGreaterThan(rest.islands);
         expect(rest.calls).toBeLessThanOrEqual(DRAW_CALLS_AT_REST[fixture]);
         expect(rest.labels).toBeLessThanOrEqual(VISIBLE_LABELS);

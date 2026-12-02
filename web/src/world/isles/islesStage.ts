@@ -4,12 +4,14 @@ import {
   Fog,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -24,7 +26,11 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
 } from "../officePreferences";
 import type { TownSky } from "../spatial/daylight";
-import { type ArchipelagoLayout, archipelagoKey } from "../spatial/islands";
+import {
+  type ArchipelagoLayout,
+  archipelagoKey,
+  type IslandLayout,
+} from "../spatial/islands";
 import { createTownSky } from "../spatial/weather";
 import { registerWorldFrames, type WorldFrames } from "../worldFrameScheduler";
 import {
@@ -36,7 +42,20 @@ import {
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
-import { islandGeometry, islandSignature } from "./islesGeometry";
+import { IslesActors, placeFigures } from "./islesActors";
+import {
+  bridgesGeometry,
+  bridgesSignature,
+  type DrawnBridge,
+} from "./islesBridges";
+import {
+  type IslandDress,
+  islandGeometry,
+  islandSignature,
+  roofGeometry,
+} from "./islesGeometry";
+import type { IslesScene } from "./islesModel";
+import { bridgeEnds, deskSpot, gateAngle } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
@@ -76,6 +95,10 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 /** Ambient motion sleeps this long after the last interaction or change. */
 const AMBIENT_AWAKE_MS = 30_000;
 const SKY_RADIUS = 1500;
+/** Roofs lift when the camera is closer than this, to show desks (D7). */
+const ROOF_LIFT = 42;
+/** A bridge longer than this on screen shows its runtime lanes (D4). */
+const BRIDGE_CLOSE_PX = 240;
 
 type IslesStats = {
   ready: boolean;
@@ -90,6 +113,9 @@ type IslesStats = {
   contexts: number;
   islands: number;
   visibleIslands: number;
+  bridges: number;
+  figures: number;
+  closeups: number;
   quality: "high" | "low";
   attached: boolean;
   lost: boolean;
@@ -130,8 +156,23 @@ class IslesStage {
   private readonly fog = new Fog(ISLES_PALETTE.skyHorizon, 200, 1200);
   private readonly islands = new Map<
     string,
-    { mesh: Mesh; signature: string }
+    { mesh: Mesh; roof: Mesh | null; signature: string }
   >();
+  private readonly lampMaterial = new MeshBasicMaterial({
+    vertexColors: true,
+    toneMapped: false,
+  });
+  private readonly bridgeStructure = new Mesh(undefined, this.islandMaterial);
+  private readonly bridgeLamps = new Mesh(undefined, this.lampMaterial);
+  private readonly actors = new IslesActors();
+  private shownScene: IslesScene | null = null;
+  private drawnBridges: DrawnBridge[] = [];
+  private bridgeKey = "";
+  /** Bridges long enough on screen to show their lanes. */
+  private closeBridges = new Set<string>();
+  /** The pose the last close-ups, roofs and bridges were judged for. */
+  private judgedPose: IslesCameraPose | null = null;
+  private roofsShown = true;
   private layout: ArchipelagoLayout | null = null;
   private pose: IslesCameraPose | null = null;
   private composer: EffectComposer | null = null;
@@ -171,6 +212,9 @@ class IslesStage {
     contexts: 1,
     islands: 0,
     visibleIslands: 0,
+    bridges: 0,
+    figures: 0,
+    closeups: 0,
     quality: "high",
     attached: false,
     lost: false,
@@ -199,7 +243,14 @@ class IslesStage {
       this.sea.mesh,
       this.sky.mesh,
       this.weather.points,
+      this.bridgeStructure,
+      this.bridgeLamps,
+      this.actors.group,
     );
+    this.bridgeStructure.name = "isles-bridges";
+    this.bridgeStructure.castShadow = true;
+    this.bridgeStructure.receiveShadow = true;
+    this.bridgeLamps.name = "isles-bridge-lamps";
     this.canvas.addEventListener("webglcontextlost", this.onLost);
     this.canvas.addEventListener("webglcontextrestored", this.onRestored);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
@@ -252,55 +303,237 @@ class IslesStage {
     this.drag = null;
   }
 
-  /** Shows a layout; `visible` holds the islands the Hosts filter keeps. */
-  show(layout: ArchipelagoLayout, visible: ReadonlySet<string>) {
+  /**
+   * Shows a layout and what stands on it; `visible` holds the islands the
+   * Hosts filter keeps. A new layout rebuilds what changed and wakes
+   * ambient motion; a new scene on the same layout (an agent moved, a lamp
+   * changed) draws one frame and leaves ambient motion's idle time alone,
+   * so World updates never keep the sea moving (D2).
+   */
+  show(
+    layout: ArchipelagoLayout,
+    visible: ReadonlySet<string>,
+    scene: IslesScene,
+  ) {
     if (this.disposed) return;
-    // Nothing on screen changed: no rebuild, no frame, no waking (D2).
     const key = archipelagoKey(layout, visible);
-    if (key === this.shownKey) return;
+    const moved = key !== this.shownKey;
+    if (!moved && scene === this.shownScene) return;
     this.shownKey = key;
+    this.shownScene = scene;
     const first = this.layout === null;
     this.layout = layout;
+    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+    const fromOf = new Map(
+      scene.bridges.map((bridge) => [bridge.island, bridge.from]),
+    );
+    const gates = new Map<string, number>();
+    for (const island of layout.islands)
+      gates.set(
+        island.key,
+        gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
+      );
+    // The home island always shows, with its civic places; an island's
+    // rooms, agents and lights show while the Hosts filter keeps its group.
+    const roomsShown = (island: IslandLayout) =>
+      island.group === null || visible.has(island.key);
+    const islandShown = (island: IslandLayout) =>
+      island.home || roomsShown(island);
     const keys = new Set<string>();
     for (const island of layout.islands) {
       keys.add(island.key);
-      const signature = islandSignature(island);
+      const dress: IslandDress = {
+        looks: scene.plots,
+        gate: gates.get(island.key)!,
+        lounge: roomsShown(island)
+          ? (scene.loungeSpots.get(island.key) ?? 0)
+          : 0,
+        grey: scene.greyIslands.has(island.key),
+        rooms: roomsShown(island),
+      };
+      const signature = islandSignature(island, dress);
       let entry = this.islands.get(island.key);
       if (!entry) {
-        const mesh = new Mesh(islandGeometry(island), this.islandMaterial);
+        const mesh = new Mesh(
+          islandGeometry(island, dress),
+          this.islandMaterial,
+        );
         mesh.name = `isles-island:${island.key}`;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        entry = { mesh, signature };
+        entry = { mesh, roof: null, signature };
         this.islands.set(island.key, entry);
         this.scene.add(mesh);
+        this.setRoof(entry, island, dress);
       } else if (entry.signature !== signature) {
         entry.mesh.geometry.dispose();
-        entry.mesh.geometry = islandGeometry(island);
+        entry.mesh.geometry = islandGeometry(island, dress);
         entry.signature = signature;
+        this.setRoof(entry, island, dress);
       }
       entry.mesh.position.set(island.x, 0, island.z);
-      entry.mesh.visible = island.group === null || visible.has(island.key);
+      entry.mesh.visible = islandShown(island);
+      if (entry.roof) {
+        entry.roof.position.copy(entry.mesh.position);
+        entry.roof.visible = entry.mesh.visible && this.roofsShown;
+      }
     }
     for (const [key, entry] of this.islands)
       if (!keys.has(key)) {
         this.scene.remove(entry.mesh);
         entry.mesh.geometry.dispose();
+        if (entry.roof) {
+          this.scene.remove(entry.roof);
+          entry.roof.geometry.dispose();
+        }
         this.islands.delete(key);
       }
-    const reach = layout.extent + 20;
-    this.sea.resize(Math.max(600, reach * 8));
-    const shadow = this.sun.shadow.camera;
-    shadow.left = shadow.bottom = -reach;
-    shadow.right = shadow.top = reach;
-    shadow.far = reach * 4 + 200;
-    shadow.updateProjectionMatrix();
-    this.stats.islands = layout.islands.length;
-    this.stats.visibleIslands = layout.islands.filter(
-      (island) => this.islands.get(island.key)?.mesh.visible,
-    ).length;
-    if (first || !this.pose) this.frameAll();
-    this.wake();
+    this.drawnBridges = scene.bridges.flatMap((bridge) => {
+      const from = byKey.get(bridge.from);
+      const to = byKey.get(bridge.island);
+      if (!from || !to) return [];
+      return [
+        {
+          bridge,
+          ...bridgeEnds(from, to),
+          split: bridge.disagree || this.closeBridges.has(bridge.island),
+        },
+      ];
+    });
+    this.buildBridges();
+    const lights = [];
+    for (const island of layout.islands) {
+      if (!roomsShown(island)) continue;
+      for (const plot of island.plots) {
+        const look = scene.plots.get(plot.key);
+        if (!look) continue;
+        const desks = look.windows.length;
+        for (let desk = 0; desk < desks; desk++) {
+          const spot = deskSpot(plot, desk, desks);
+          lights.push({
+            window: {
+              ...spot.window,
+              x: spot.window.x + island.x,
+              z: spot.window.z + island.z,
+            },
+            seat: {
+              ...spot.seat,
+              x: spot.seat.x + island.x,
+              z: spot.seat.z + island.z,
+            },
+            light: look.windows[desk]!,
+            grey: look.grey || Boolean(look.greyDesks[desk]),
+          });
+        }
+      }
+    }
+    this.actors.setLights(lights);
+    this.actors.setFigures(
+      placeFigures(
+        scene.agents.filter((agent) => {
+          const island = byKey.get(agent.island);
+          return island ? roomsShown(island) : false;
+        }),
+        byKey,
+        gates,
+        scene.plots,
+      ),
+    );
+    this.judgedPose = null;
+    this.stats.figures = scene.agents.length;
+    if (moved) {
+      const reach = layout.extent + 20;
+      this.sea.resize(Math.max(600, reach * 8));
+      const shadow = this.sun.shadow.camera;
+      shadow.left = shadow.bottom = -reach;
+      shadow.right = shadow.top = reach;
+      shadow.far = reach * 4 + 200;
+      shadow.updateProjectionMatrix();
+      this.stats.islands = layout.islands.length;
+      this.stats.visibleIslands = layout.islands.filter(
+        (island) => this.islands.get(island.key)?.mesh.visible,
+      ).length;
+      if (first || !this.pose) this.frameAll();
+      this.wake();
+    } else this.request("state");
+  }
+
+  private setRoof(
+    entry: { mesh: Mesh; roof: Mesh | null },
+    island: IslandLayout,
+    dress: IslandDress,
+  ) {
+    const geometry = roofGeometry(island, dress);
+    if (entry.roof) {
+      entry.roof.geometry.dispose();
+      if (geometry) entry.roof.geometry = geometry;
+      else {
+        this.scene.remove(entry.roof);
+        entry.roof = null;
+      }
+    } else if (geometry) {
+      entry.roof = new Mesh(geometry, this.islandMaterial);
+      entry.roof.name = `isles-roofs:${island.key}`;
+      entry.roof.castShadow = true;
+      this.scene.add(entry.roof);
+    }
+  }
+
+  private buildBridges() {
+    const key = bridgesSignature(this.drawnBridges);
+    if (key === this.bridgeKey) return;
+    this.bridgeKey = key;
+    const { structure, lamps } = bridgesGeometry(this.drawnBridges);
+    this.bridgeStructure.geometry.dispose();
+    this.bridgeLamps.geometry.dispose();
+    if (structure) this.bridgeStructure.geometry = structure;
+    if (lamps) this.bridgeLamps.geometry = lamps;
+    this.bridgeStructure.visible = structure !== null;
+    this.bridgeLamps.visible = lamps !== null;
+    this.stats.bridges = this.drawnBridges.length;
+  }
+
+  /**
+   * What depends on the camera: roofs lift when it is close, bridges long
+   * on screen show their lanes, and near figures become close-ups. Judged
+   * once per pose.
+   */
+  private judge() {
+    const pose = this.pose;
+    if (!pose || pose === this.judgedPose) return;
+    this.judgedPose = pose;
+    const roofs = pose.distance >= ROOF_LIFT;
+    if (roofs !== this.roofsShown) {
+      this.roofsShown = roofs;
+      for (const entry of this.islands.values())
+        if (entry.roof) entry.roof.visible = entry.mesh.visible && roofs;
+    }
+    const height = this.canvas.clientHeight || 1;
+    const width = this.canvas.clientWidth || 1;
+    const a = new Vector3();
+    const b = new Vector3();
+    const close = new Set<string>();
+    for (const drawn of this.drawnBridges) {
+      a.set(drawn.start.x, 0.6, drawn.start.z).project(this.camera);
+      b.set(drawn.end.x, 0.6, drawn.end.z).project(this.camera);
+      const px = Math.hypot(
+        ((a.x - b.x) * width) / 2,
+        ((a.y - b.y) * height) / 2,
+      );
+      if (px > BRIDGE_CLOSE_PX && a.z < 1 && b.z < 1)
+        close.add(drawn.bridge.island);
+    }
+    if (
+      close.size !== this.closeBridges.size ||
+      [...close].some((key) => !this.closeBridges.has(key))
+    ) {
+      this.closeBridges = close;
+      for (const drawn of this.drawnBridges)
+        drawn.split = drawn.bridge.disagree || close.has(drawn.bridge.island);
+      this.buildBridges();
+    }
+    this.actors.frame(this.camera, height, this.camera.fov);
+    this.stats.closeups = this.actors.closeupCount;
   }
 
   /** Frames the whole archipelago. */
@@ -329,8 +562,15 @@ class IslesStage {
       WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
       this.onPreferences,
     );
-    for (const entry of this.islands.values()) entry.mesh.geometry.dispose();
+    for (const entry of this.islands.values()) {
+      entry.mesh.geometry.dispose();
+      entry.roof?.geometry.dispose();
+    }
     this.islands.clear();
+    this.bridgeStructure.geometry.dispose();
+    this.bridgeLamps.geometry.dispose();
+    this.actors.dispose();
+    this.lampMaterial.dispose();
     this.islandMaterial.dispose();
     this.sea.dispose();
     this.sky.dispose();
@@ -384,6 +624,8 @@ class IslesStage {
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(width, height);
     this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.judgedPose = null;
     this.request("state");
   }
 
@@ -447,6 +689,8 @@ class IslesStage {
     this.sea.time = this.ambientTime;
     this.weather.update(sky, this.pose, animated ? dt : 0);
     if (this.pose) applyIslesPose(this.camera, this.pose);
+    this.camera.updateMatrixWorld();
+    this.judge();
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.composer) this.composer.render(dt);

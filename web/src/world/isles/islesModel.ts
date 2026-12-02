@@ -1,0 +1,446 @@
+import type { HostGrouping } from "../../../../shared/hostGrouping";
+import type {
+  HerdrOfficeProjection,
+  OfficeAgent,
+  OfficeRoom,
+} from "../herdrOfficeProjection";
+import {
+  type AgentPlace,
+  LOUNGE_SPOTS_PER_ROOM,
+  placeIslandAgents,
+  type WaitingSince,
+} from "../spatial/agentPlaces";
+import {
+  type ArchipelagoLayout,
+  islandBridges,
+  publishedHostIslandKey,
+} from "../spatial/islands";
+import type { TownLook } from "../spatial/look";
+import { townRoomColorKey } from "../spatial/placeKeys";
+import type {
+  PublishedHost,
+  PublishedRuntime,
+} from "../spatial/publishedHosts";
+import { townTargetActionable } from "../spatial/press";
+import { AGENT_URGENCY_ORDER, agentUrgency } from "../spatial/urgency";
+import {
+  placeColor,
+  TERMINAL_COLOR_HEX,
+  type TerminalColors,
+} from "../terminalColor";
+
+/**
+ * What the World view shows on its islands (world-view design D3, D4): a
+ * pure function of World's published facts as the shared rules read them,
+ * so the stage only draws. Bridges and gates from the published machines
+ * and runtimes; each house's colour, grey and lit windows; each agent's
+ * place by the shared placement rules (spatial/agentPlaces.ts) with Town's
+ * marks; each island's reception count and overflow. Nothing here keeps
+ * state or reads a store.
+ */
+
+/** A bridge lane's lamp (D4): lit when ready, dim on its way, dark when down. */
+export type IslesLamp = "lit" | "dim" | "dark";
+
+type IslesLane = {
+  connectionId: string;
+  /** The runtime's kind, as published (`herdr`, `herdr-core`, …). */
+  kind: string;
+  state: PublishedRuntime["state"];
+  lamp: IslesLamp;
+  /** A down runtime's published error, for the gate's card. */
+  error?: string;
+};
+
+/** The gate at a bridge's island end (D4). */
+export type IslesGateState = "open" | "half" | "closed" | "empty" | "unknown";
+
+export type IslesBridge = {
+  island: string;
+  from: string;
+  /** Installed runtimes' lanes (absent ones have none), in published order. */
+  lanes: IslesLane[];
+  /** Runtimes that are not installed, for the gate's card. */
+  notInstalled: string[];
+  /** Some runtime is not ready: the bridge shows its lanes. */
+  disagree: boolean;
+  gate: IslesGateState;
+  /** The state the gate shows as text: the machine's, or its runtime's. */
+  gateText: string;
+  /** What an empty machine can install, for its gate's card. */
+  installable: { kind: string; label: string }[];
+};
+
+/** A window: its desk's most urgent mark, a working screen, or dark. */
+export type IslesWindow =
+  | (typeof AGENT_URGENCY_ORDER)[number]
+  | "working"
+  | null;
+
+export type IslesPlotLook = {
+  key: string;
+  /** The room's chosen colour (hex), or null for World's default. */
+  colour: string | null;
+  /** The room is stale: grey, and it offers no action. */
+  grey: boolean;
+  /** One per presented desk, in published order (pins first). */
+  windows: IslesWindow[];
+  /** Presented desks that are stale. */
+  greyDesks: boolean[];
+};
+
+/** The mark over an agent (Town's): its urgency, unknown, quiet or none. */
+export type IslesMark =
+  | (typeof AGENT_URGENCY_ORDER)[number]
+  | "unknown"
+  | "quiet"
+  | null;
+
+export type IslesAgent = {
+  key: string;
+  island: string;
+  /** Its room's plot. */
+  plot: string;
+  /** Its desk's index among the room's presented desks. */
+  desk: number;
+  /** Its seat at that desk: 0 for the first agent there, and so on. */
+  seat: number;
+  place: AgentPlace;
+  status: OfficeAgent["semanticStatus"];
+  mark: IslesMark;
+  /** Stale: grey and read-only. */
+  grey: boolean;
+  /** A live target the press rules let open (spatial/press.ts). */
+  actionable: boolean;
+  look: TownLook;
+};
+
+type IslesReception = {
+  /** Agents in the queue. */
+  queued: number;
+  /** Waiting agents past the queue: the exact count the pavilion shows. */
+  overflow: number;
+};
+
+export type IslesScene = {
+  bridges: IslesBridge[];
+  plots: ReadonlyMap<string, IslesPlotLook>;
+  agents: IslesAgent[];
+  receptions: ReadonlyMap<string, IslesReception>;
+  /** Islands every node of which is stale: greyed whole (D3). */
+  greyIslands: ReadonlySet<string>;
+  /** Lounge spots per island, from its rooms (3 × rooms). */
+  loungeSpots: ReadonlyMap<string, number>;
+};
+
+export type IslesSceneInput = {
+  /** The presented office of the aggregate (spatial/presentedOffice.ts). */
+  office: HerdrOfficeProjection;
+  layout: ArchipelagoLayout;
+  visible: ReadonlySet<string>;
+  grouping: HostGrouping | undefined;
+  hosts: readonly PublishedHost[];
+  colors: TerminalColors;
+  /** Agents with an open question placed on them (worldAskTargets.ts). */
+  asking: ReadonlySet<string>;
+  /** Agents the reception filter keeps at their desks. */
+  held: ReadonlySet<string>;
+  /** Pinned desks, by desk key (spatial/pinOrder.ts). */
+  pinnedDesks: { has(deskKey: string): boolean };
+  /** Quiet working agents (spatial/quietWork.ts). */
+  quiet: ReadonlySet<string>;
+  since: WaitingSince;
+  look(agent: OfficeAgent): TownLook;
+};
+
+const LANE_LAMPS: Record<PublishedRuntime["state"], IslesLamp | null> = {
+  ready: "lit",
+  connecting: "dim",
+  reconnecting: "dim",
+  stopping: "dim",
+  disconnected: "dark",
+  error: "dark",
+  absent: null,
+};
+
+const MACHINE_GATES: Record<PublishedHost["state"], IslesGateState> = {
+  ready: "open",
+  degraded: "half",
+  unavailable: "closed",
+  disconnected: "closed",
+  empty: "empty",
+};
+
+const RUNTIME_GATES: Record<PublishedRuntime["state"], IslesGateState> = {
+  ready: "open",
+  connecting: "half",
+  reconnecting: "half",
+  stopping: "half",
+  disconnected: "closed",
+  error: "closed",
+  absent: "closed",
+};
+
+function lanesOf(runtimes: readonly PublishedRuntime[]) {
+  const lanes: IslesLane[] = [];
+  const notInstalled: string[] = [];
+  for (const runtime of runtimes) {
+    const lamp = LANE_LAMPS[runtime.state];
+    if (!lamp || !runtime.installed) {
+      notInstalled.push(runtime.kind);
+      continue;
+    }
+    lanes.push({
+      connectionId: runtime.connection_id,
+      kind: runtime.kind,
+      state: runtime.state,
+      lamp,
+      ...(runtime.error ? { error: runtime.error } : {}),
+    });
+  }
+  return { lanes, notInstalled };
+}
+
+/** Each island's connections, as the office's buildings name them. */
+function islandConnections(office: HerdrOfficeProjection) {
+  const byIsland = new Map<string, Set<string>>();
+  for (const host of office.hosts) {
+    const key = host.buildingKey ?? host.key;
+    const set = byIsland.get(key) ?? new Set<string>();
+    set.add(host.connectionId);
+    if (host.placeConnectionId) set.add(host.placeConnectionId);
+    byIsland.set(key, set);
+  }
+  return byIsland;
+}
+
+function bridgeOf(
+  island: string,
+  from: string,
+  connections: ReadonlySet<string>,
+  hosts: readonly PublishedHost[],
+  perRuntime: boolean,
+): IslesBridge {
+  const ownHost = hosts.find(
+    (host) => publishedHostIslandKey(host.host_id) === island,
+  );
+  const host =
+    ownHost ??
+    hosts.find(
+      (candidate) =>
+        candidate.runtimes.some((runtime) =>
+          connections.has(runtime.connection_id),
+        ) || candidate.connection_ids.some((id) => connections.has(id)),
+    );
+  const base = { island, from, installable: host?.installable ?? [] };
+  if (!host)
+    return {
+      ...base,
+      lanes: [],
+      notInstalled: [],
+      disagree: false,
+      gate: "unknown",
+      gateText: "unknown",
+    };
+  if (perRuntime && !ownHost) {
+    // A per-runtime island: its own runtime's state, never the machine's.
+    const runtime = host.runtimes.find((candidate) =>
+      connections.has(candidate.connection_id),
+    );
+    if (!runtime)
+      return {
+        ...base,
+        lanes: [],
+        notInstalled: [],
+        disagree: false,
+        gate: "unknown",
+        gateText: "unknown",
+      };
+    const { lanes, notInstalled } = lanesOf([runtime]);
+    return {
+      ...base,
+      lanes,
+      notInstalled,
+      disagree: runtime.state !== "ready",
+      gate: RUNTIME_GATES[runtime.state],
+      gateText: runtime.state,
+    };
+  }
+  const { lanes, notInstalled } = lanesOf(host.runtimes);
+  return {
+    ...base,
+    lanes,
+    notInstalled,
+    disagree: lanes.some((lane) => lane.state !== "ready"),
+    gate: MACHINE_GATES[host.state],
+    gateText: host.state,
+  };
+}
+
+const URGENCY_RANK = new Map<string, number>(
+  AGENT_URGENCY_ORDER.map((mark, index) => [mark, index]),
+);
+
+function urgencyOf(agent: OfficeAgent, asking: ReadonlySet<string>) {
+  // The presented office makes checked finishes idle: a done agent is unseen.
+  return agentUrgency({
+    status: agent.semanticStatus,
+    asking: asking.has(agent.key),
+    seen: false,
+    fuel: Boolean(agent.usageStop),
+  });
+}
+
+function windowOf(
+  agents: readonly OfficeAgent[],
+  asking: ReadonlySet<string>,
+): IslesWindow {
+  let best: IslesWindow = null;
+  let rank = Infinity;
+  for (const agent of agents) {
+    const mark = urgencyOf(agent, asking);
+    if (mark && URGENCY_RANK.get(mark)! < rank) {
+      best = mark;
+      rank = URGENCY_RANK.get(mark)!;
+    } else if (!best && agent.semanticStatus === "working") best = "working";
+  }
+  return best;
+}
+
+/** The scene for the published facts; the same input gives the same scene. */
+export function islesScene(input: IslesSceneInput): IslesScene {
+  const { office, layout, visible, asking } = input;
+  const connections = islandConnections(office);
+  const perRuntime = input.grouping?.grouping === "runtime";
+  const bridges = islandBridges(layout, visible).map(({ island, from }) =>
+    bridgeOf(
+      island,
+      from,
+      connections.get(island) ?? new Set(),
+      input.hosts,
+      perRuntime,
+    ),
+  );
+  const roomByKey = new Map<string, OfficeRoom>(
+    office.rooms.map((room) => [room.key, room]),
+  );
+  const islandOfPlot = new Map<string, string>();
+  const loungeSpots = new Map<string, number>();
+  for (const island of layout.islands) {
+    let rooms = 0;
+    for (const plot of island.plots)
+      if (plot.kind !== "civic") {
+        islandOfPlot.set(plot.key, island.key);
+        rooms++;
+      }
+    loungeSpots.set(island.key, rooms * LOUNGE_SPOTS_PER_ROOM);
+  }
+  const deskAgents = new Map<string, OfficeAgent[]>();
+  for (const { agent } of office.roster)
+    if (agent.deskKey) {
+      const list = deskAgents.get(agent.deskKey) ?? [];
+      list.push(agent);
+      deskAgents.set(agent.deskKey, list);
+    }
+  const plots = new Map<string, IslesPlotLook>();
+  for (const [key] of islandOfPlot) {
+    const room = roomByKey.get(key);
+    if (!room) continue;
+    const colour = placeColor(input.colors, townRoomColorKey(room));
+    plots.set(key, {
+      key,
+      colour: colour ? TERMINAL_COLOR_HEX[colour] : null,
+      grey: room.stale,
+      windows: room.desks.map((desk) =>
+        windowOf(deskAgents.get(desk.key) ?? [], asking),
+      ),
+      greyDesks: room.desks.map((desk) => desk.stale),
+    });
+  }
+  // Agents on a presented desk of a drawn room, in roster order.
+  type Drawn = {
+    agent: OfficeAgent;
+    island: string;
+    desk: number;
+    seat: number;
+  };
+  const drawn: Drawn[] = [];
+  const seats = new Map<string, number>();
+  for (const { agent } of office.roster) {
+    const room = roomByKey.get(agent.roomKey);
+    const island = islandOfPlot.get(agent.roomKey);
+    if (!room || !island || !agent.deskKey) continue;
+    const desk = room.desks.findIndex(({ key }) => key === agent.deskKey);
+    if (desk < 0) continue;
+    const seat = seats.get(agent.deskKey) ?? 0;
+    seats.set(agent.deskKey, seat + 1);
+    drawn.push({ agent, island, desk, seat });
+  }
+  const placed = placeIslandAgents(
+    drawn.map(({ agent, island }) => ({
+      key: agent.key,
+      island,
+      status: agent.semanticStatus,
+      asking: asking.has(agent.key),
+      outOfFuel: Boolean(agent.usageStop),
+      pinnedDesk:
+        agent.deskKey !== null && input.pinnedDesks.has(agent.deskKey),
+      stale: agent.stale,
+    })),
+    {
+      held: input.held,
+      since: input.since,
+      loungeSpots: (island) => loungeSpots.get(island) ?? 0,
+    },
+  );
+  const receptions = new Map<string, IslesReception>();
+  const agents = drawn.map(({ agent, island, desk, seat }): IslesAgent => {
+    const place = placed.byAgent.get(agent.key)!;
+    if (place.kind === "queue") {
+      const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
+      reception.queued++;
+      receptions.set(island, reception);
+    }
+    const urgency = urgencyOf(agent, asking);
+    return {
+      key: agent.key,
+      island,
+      plot: agent.roomKey,
+      desk,
+      seat,
+      place,
+      status: agent.semanticStatus,
+      mark:
+        urgency ??
+        (agent.semanticStatus === "unknown"
+          ? "unknown"
+          : input.quiet.has(agent.key)
+            ? "quiet"
+            : null),
+      grey: agent.stale,
+      actionable: townTargetActionable(office, agent.key),
+      look: input.look(agent),
+    };
+  });
+  for (const [island, overflow] of placed.overflow) {
+    const reception = receptions.get(island) ?? { queued: 0, overflow: 0 };
+    reception.overflow = overflow;
+    receptions.set(island, reception);
+  }
+  // An island greys whole only when every node on it is stale.
+  const greyIslands = new Set<string>();
+  for (const island of layout.islands) {
+    if (!island.group) continue;
+    const rooms = island.plots.flatMap((plot) =>
+      plot.kind === "civic" ? [] : [roomByKey.get(plot.key)],
+    );
+    const islandAgents = agents.filter((agent) => agent.island === island.key);
+    if (
+      rooms.length > 0 &&
+      rooms.every((room) => !room || room.stale) &&
+      islandAgents.every((agent) => agent.grey)
+    )
+      greyIslands.add(island.key);
+  }
+  return { bridges, plots, agents, receptions, greyIslands, loungeSpots };
+}

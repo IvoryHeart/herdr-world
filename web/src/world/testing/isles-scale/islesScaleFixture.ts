@@ -19,14 +19,35 @@ const STATES = ["working", "blocked", "done", "idle", "unknown"] as const;
 
 function host(index: number): WorldRuntimeConnection {
   const name = `isle-${String(index + 1).padStart(2, "0")}`;
+  return islesSceneConnection(
+    name,
+    [4, 3, 3].map((desks, r) =>
+      Array.from(
+        { length: desks },
+        (_, d) => STATES[(index + r + d) % STATES.length]!,
+      ),
+    ),
+    { isDefault: index === 0 },
+  );
+}
+
+/**
+ * One synthetic Herdr runtime named `name`: a room per entry of `rooms`, a
+ * tab (desk) per status, one agent pane per desk in that status. Used by
+ * the scale fixtures and the World view's model tests.
+ */
+export function islesSceneConnection(
+  name: string,
+  rooms: readonly (readonly string[])[],
+  options: { isDefault?: boolean; stale?: boolean } = {},
+): WorldRuntimeConnection {
   const workspaces: unknown[] = [];
   const tabs: unknown[] = [];
   const panes: unknown[] = [];
-  [4, 3, 3].forEach((desks, r) => {
+  rooms.forEach((statuses, r) => {
     const workspaceId = `${name}-room-${r + 1}`;
-    for (let d = 0; d < desks; d++) {
+    statuses.forEach((status, d) => {
       const tabId = `${workspaceId}-t${d}`;
-      const status = STATES[(index + r + d) % STATES.length]!;
       panes.push({
         pane_id: `${tabId}-p0`,
         terminal_id: `${tabId}-term0`,
@@ -47,33 +68,34 @@ function host(index: number): WorldRuntimeConnection {
         pane_count: 1,
         agent_status: status,
       });
-    }
+    });
     workspaces.push({
       workspace_id: workspaceId,
       number: r + 1,
       label: `room ${r + 1}`,
       focused: r === 0,
-      pane_count: desks,
-      tab_count: desks,
+      pane_count: statuses.length,
+      tab_count: statuses.length,
       active_tab_id: `${workspaceId}-t0`,
       cwd: `/synthetic/${workspaceId}`,
       agent_status: "working",
     });
   });
+  const stale = options.stale === true;
   return {
     connectionId: `scene-${name}`,
     label: name,
     source: "saved-profile",
-    isDefault: index === 0,
-    state: "ready",
+    isDefault: options.isDefault === true,
+    state: stale ? "reconnecting" : "ready",
     generation: 1,
     snapshotGeneration: 1,
-    stale: false,
-    actionable: true,
+    stale,
+    actionable: !stale,
     authority: hostAuthority({
-      state: "ready",
-      actionable: true,
-      stale: false,
+      state: stale ? "reconnecting" : "ready",
+      actionable: !stale,
+      stale,
       generation: 1,
       snapshot_generation: 1,
     }),
@@ -114,4 +136,65 @@ export function islesScaleGrouping(
     groups,
     endpoints: [],
   };
+}
+
+/**
+ * The machines World would publish for a fixture (`world.snapshot` `hosts`):
+ * each with its one Herdr runtime ready, except a few whose bridges show
+ * their states (D4): every seventh machine reconnecting, every eleventh
+ * disconnected, and one more machine with no runtime installed.
+ */
+export function islesScaleHosts(
+  connections: readonly WorldRuntimeConnection[],
+): Record<string, unknown>[] {
+  const hosts: Record<string, unknown>[] = connections.map(
+    (connection, index) => {
+      const state =
+        index > 0 && index % 11 === 0
+          ? "disconnected"
+          : index > 0 && index % 7 === 0
+            ? "reconnecting"
+            : "ready";
+      return {
+        host_id: index === 0 ? "local" : `ssh:${connection.label}`,
+        type: index === 0 ? "local" : "ssh",
+        label: connection.label,
+        auto_connect: true,
+        connection_ids: [connection.connectionId],
+        state:
+          state === "ready"
+            ? "ready"
+            : state === "disconnected"
+              ? "disconnected"
+              : "degraded",
+        discovery: "complete",
+        runtimes: [
+          {
+            connection_id: connection.connectionId,
+            kind: "herdr",
+            version: "0.0.0",
+            installed: true,
+            state,
+            generation: 1,
+            snapshot_generation: 1,
+            stale: state !== "ready",
+            actionable: state === "ready",
+          },
+        ],
+        installable_runtimes: [],
+      };
+    },
+  );
+  hosts.push({
+    host_id: "ssh:isle-empty",
+    type: "ssh",
+    label: "isle-empty",
+    auto_connect: false,
+    connection_ids: [],
+    state: "empty",
+    discovery: "complete",
+    runtimes: [],
+    installable_runtimes: [{ kind: "herdr", label: "Herdr" }],
+  });
+  return hosts;
 }
