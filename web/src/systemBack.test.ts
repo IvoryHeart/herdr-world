@@ -101,13 +101,17 @@ async function registerDomTests() {
     "./systemBack"
   );
 
-  type Name = "sheet" | "more" | "composer" | "files";
+  type Name = "sheet" | "more" | "composer" | "files" | "window" | "inner";
   const levels = {
     sheet: "popup",
     more: "popup",
     composer: "panel",
     files: "panel",
+    // An agent window and its inner view: layers on a desktop too (#1636).
+    window: "screen",
+    inner: "panel",
   } as const;
+  const desktopLayers = new Set<Name>(["window", "inner"]);
   let open = new Set<Name>();
   let closed: Name[] = [];
   const container = document.createElement("div");
@@ -124,6 +128,7 @@ async function registerDomTests() {
         show([...open].filter((candidate) => candidate !== name));
       },
       levels[name],
+      { desktop: desktopLayers.has(name) },
     );
     return createElement(Fragment, null, children);
   }
@@ -139,6 +144,8 @@ async function registerDomTests() {
         ),
         createElement(Layer, { name: "files" }),
         createElement(Layer, { name: "more" }),
+        createElement(Layer, { name: "window" }),
+        createElement(Layer, { name: "inner" }),
       ),
     );
   }
@@ -416,6 +423,26 @@ async function registerDomTests() {
     expect(guarded()).toBe(false);
     await userBack();
     expect(at()).toBe("/a");
+    await act(async () => updateLayoutPreferences({ mode: "mobile" }));
+    await set([]);
+  });
+
+  test("desktop Back steps an agent window's inner view to Chat, then closes it", async () => {
+    await start();
+    await act(async () => updateLayoutPreferences({ mode: "desktop" }));
+    // A phone-only layer stays out of the browser's Back on a desktop.
+    await set(["window", "composer"]);
+    await set(["window", "composer", "inner"]);
+    expect(history.state).toMatchObject({ herdrBack: 2 });
+    await userBack();
+    expect(closed).toEqual(["inner"]);
+    expect([open.has("window"), guarded()]).toEqual([true, true]);
+    await userBack();
+    expect(closed).toEqual(["inner", "window"]);
+    expect([at(), guarded()]).toEqual(["/b", false]);
+    await userBack();
+    expect(at()).toBe("/a");
+    expect(closed).toEqual(["inner", "window"]);
     await act(async () => updateLayoutPreferences({ mode: "mobile" }));
     await set([]);
   });

@@ -18,7 +18,8 @@ type Layer = { level: number; order: number; close: () => void };
 
 /**
  * Lets the phone's Back gesture or button close an open mobile layer before
- * it leaves the page. While any layer is open, the current history entry is
+ * it leaves the page. With `desktop`, the browser's Back on a desktop closes
+ * the layer too. While any layer is open, the current history entry is
  * one guard entry at the current URL. Back pops it and closes only the top
  * layer; the guard returns while layers remain. When the last layer closes
  * on screen, the guard is removed again, so the next Back leaves the page's
@@ -28,11 +29,14 @@ export function useSystemBack(
   open: boolean,
   close: () => void,
   level: SystemBackLevel,
+  options: { desktop?: boolean } = {},
 ) {
   const { mobile } = useLayoutPreferences();
   const closeRef = useRef(close);
   closeRef.current = close;
-  const active = mobile && open;
+  // A layer is a phone's unless it asks for the browser's Back on a desktop
+  // too (an agent window's inner views, #1636).
+  const active = (mobile || options.desktop === true) && open;
   useEffect(() => {
     if (!mobile) {
       closedOnScreen = true;

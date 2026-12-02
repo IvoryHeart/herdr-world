@@ -13,10 +13,10 @@ import { preferencesStorageKey } from "../workspaceResource";
 import { useLayoutPreferences } from "../layoutPreferences";
 import { connectionClientScopeKey } from "../useConnectionClient";
 import {
-  WindowBackButton,
   WindowControls,
   type ManagedWindowControls,
 } from "../world/windows/WindowControls";
+import { useInspectorWindowBack } from "./InspectorWindowBack";
 import {
   FileDiff,
   FolderTree,
@@ -374,6 +374,11 @@ export function WorkspaceInspectorHost({
   const historyAvailable =
     availableViews.includes("history") && paneHasAgentHistory(historyPane);
   const terminalAvailable = availableViews.includes("terminal");
+  const { barBack, barControls } = useInspectorWindowBack(windowControls, {
+    shown: visible && state.open,
+    innerPanel: historyAvailable && state.view !== "history",
+    onView: onViewChange,
+  });
   const agent = usePaneAgentContext(historyPane, workspace, connectionClient);
   const agentContext = context ?? agent;
   const detailAvailable =
@@ -592,12 +597,7 @@ export function WorkspaceInspectorHost({
               : undefined
         }
       >
-        {windowControls ? (
-          <WindowBackButton
-            controls={windowControls}
-            label="Inspector window"
-          />
-        ) : null}
+        {barBack}
         {agentContext ? (
           <WorkspaceInspectorAgentIdentity
             context={agentContext}
@@ -750,18 +750,18 @@ export function WorkspaceInspectorHost({
         !(windowControls && (mobile || viewsInMenu)) ? (
           <InterestButton {...interestChoice} />
         ) : null}
-        {windowControls ? (
+        {barControls ? (
           <WindowControls
             // The views live in the view menu; a crowded or phone window's
             // attention joins ⋯.
             controls={
               viewsInMenu || mobile
                 ? {
-                    ...windowControls,
-                    narrow: !windowControls.compact,
+                    ...barControls,
+                    narrow: !barControls.compact,
                     attention: interestChoice,
                   }
-                : windowControls
+                : barControls
             }
             label="Inspector window"
           />
