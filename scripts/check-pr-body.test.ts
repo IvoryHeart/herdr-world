@@ -315,6 +315,82 @@ test("push policy uses the PR's immutable stacked base and fails closed on inval
   ).toThrow("immutable base");
 });
 
+for (const baseRef of ["main", "release/next"]) {
+  test(`CI excludes changes merged from the current ${baseRef} base, but retains PR-owned spec edits`, () => {
+    const root = mkdtempSync(join(tmpdir(), "pr-event-base-"));
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    const commit = (path: string, text: string, message: string) => {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), text);
+      git("add", path);
+      git("commit", "-qm", message);
+      return git("rev-parse", "HEAD");
+    };
+    const spec = "openspec/specs/example/spec.md";
+    const event = join(root, "event.json");
+    const check = (base: string, head: string) => {
+      writeFileSync(
+        event,
+        JSON.stringify({
+          pull_request: {
+            base: { sha: base, ref: baseRef },
+            head: { sha: head },
+            body: noImpacts,
+          },
+        }),
+      );
+      return checkPrBodyEvent(event, root);
+    };
+    try {
+      git("init", "-q", "-b", baseRef);
+      git("config", "user.name", "Example");
+      git("config", "user.email", "example@example.invalid");
+      commit(
+        "openspec/specs/example/notes.md",
+        "**Code:**\n\n- `scripts/example.ts`\n",
+        "notes",
+      );
+      const recorded = commit(spec, "# Example\n", "base");
+      git("switch", "-qc", "feature");
+      commit("scripts/example.ts", "export {};\n", "feature");
+      git("switch", "-q", baseRef);
+      commit(spec, "# Example\n\nSynced.\n", "base sync");
+      git("update-ref", `refs/remotes/origin/${baseRef}`, "HEAD");
+      git("switch", "-q", "feature");
+      git("merge", "-q", "--no-edit", baseRef);
+      const head = git("rev-parse", "HEAD");
+
+      // The event still records the base from before the branch update.
+      expect(check(recorded, head)).toEqual([]);
+
+      // The current base can advance beyond the PR's last merge: use its
+      // merge base, never its tip or the checkout as a two-dot comparison.
+      git("switch", "-q", baseRef);
+      const tip = commit(
+        "server/src/base-only.ts",
+        "export {};\n",
+        "base-only source outside the PR",
+      );
+      git("update-ref", `refs/remotes/origin/${baseRef}`, tip);
+      expect(check(recorded, head)).toEqual([]);
+
+      git("switch", "-q", "feature");
+      const edited = commit(spec, "# Example\n\nPR edit.\n", "PR spec edit");
+      for (const base of [recorded, tip]) {
+        expect(check(base, edited)).toEqual([
+          expect.stringContaining("Put contract edits in openspec/changes/"),
+          expect.stringContaining(
+            "Spec impact: none contradicts changed paths",
+          ),
+        ]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test("push policy judges a branch that merged a newer main against main's current tip", () => {
   const root = mkdtempSync(join(tmpdir(), "push-policy-base-"));
   const git = (...args: string[]) =>

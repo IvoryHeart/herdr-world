@@ -32,6 +32,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 - `web/src/components/ConversationMinimap.tsx`
 - `web/src/components/InspectorChat.tsx`
 - `web/src/components/TerminalComposer.tsx`
+- `server/src/agent/session-projection-cache.ts` (transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603)
 - `server/src/agent/conversation.ts`
 - `server/src/agent/pending-prompt.ts`
 - `server/src/herdr-core/recipient.ts`

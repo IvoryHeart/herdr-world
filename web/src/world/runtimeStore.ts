@@ -1,3 +1,4 @@
+import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldPullRequest } from "../../../shared/worldPullRequests";
 import {
   unreachedAuthority,
@@ -182,6 +183,8 @@ export type WorldRuntimeState = {
   groups?: WorldGroups;
   /** Each room's pull request, as World looked it up (shared/worldPullRequests.ts). */
   pullRequests?: WorldPullRequest[];
+  /** Apartments' resident counts by harness (shared/apartmentBlocks.ts). */
+  apartments?: WorldApartmentCounts;
   error: string | null;
 };
 
