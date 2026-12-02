@@ -7136,7 +7136,7 @@ Sources:
 
 Sources:
 
-- `ws@8.23.0` — `LICENSE`
+- `ws@8.23.1` — `LICENSE`
 
     Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
     Copyright (c) 2013 Arnout Kazemier and contributors
