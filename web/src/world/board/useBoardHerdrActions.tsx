@@ -31,7 +31,7 @@ import {
 import { sharedDeskStore, type WorldDeskStore } from "../deskStateStore";
 import { useSystemBack } from "../../systemBack";
 import { markReviewed, useReviewedWork } from "../useReviewedWork";
-import { townPaneIdentity } from "../town/townChat";
+import { townPaneIdentity } from "../spatial/peek/townChat";
 import { endpointAnchors } from "../../../../shared/hostGrouping";
 import { worldRuntimeStore } from "../runtimeStore";
 import type { WorldLeafObject } from "../worldObject";

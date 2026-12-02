@@ -11,7 +11,7 @@
 
 **Code:**
 
-- `web/src/world/town/TownPeek.tsx`
+- `web/src/world/spatial/peek/TownPeek.tsx`
 - `web/src/world/board/BoardPeek.tsx`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx` (top selector; folds the tabs into the view menu when they do not fit)

@@ -11,7 +11,7 @@ import { WorkLens, type WorkLensTab } from "../board/WorkLens";
 import { PlaceWindow } from "../PlaceWindow";
 import type { WorldObject } from "../worldObject";
 import { AnswerOutboxContext } from "./answerOutbox";
-import { TownOpenUsageContext, useTownUsage } from "./TownUsageLens";
+import { TownOpenUsageContext, useTownUsage } from "../spatial/TownUsageLens";
 import { TownPostProvider } from "./TownPostOffice";
 import { useTownWarehouseSources } from "./townWarehouseFixture";
 

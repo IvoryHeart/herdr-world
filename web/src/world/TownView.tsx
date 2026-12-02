@@ -56,10 +56,10 @@ import {
   townQuestion,
   townScreenLines,
   useTownScreen,
-} from "./town/townChat";
+} from "./spatial/peek/townChat";
 import { requestTerminalComposer } from "./terminalComposerRequest";
 import { TownChooser } from "./town/TownChooser";
-import { TownPeek, townStatusText } from "./town/TownPeek";
+import { TownPeek, townStatusText } from "./spatial/peek/TownPeek";
 import { useTownQuiet } from "./town/useTownQuiet";
 import { useTownSummoned } from "./town/useTownSummoned";
 import {

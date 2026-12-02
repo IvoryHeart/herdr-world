@@ -19,7 +19,7 @@ import {
   type TownObservatoryCell,
 } from "../places/observatory/model";
 import { townCivicSigns } from "./townCivicSigns";
-import { useOpenTownUsage } from "./TownUsageLens";
+import { useOpenTownUsage } from "../spatial/TownUsageLens";
 import { useTownPlace } from "./useTownPlace";
 import "./townObservatory.css";
 

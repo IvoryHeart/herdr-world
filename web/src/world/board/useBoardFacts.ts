@@ -23,7 +23,7 @@ import {
 } from "../herdrOfficeProjection";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
-import { townLeaf } from "../town/townChat";
+import { townLeaf } from "../spatial/peek/townChat";
 import { useTownFinished, withTownFinished } from "../spatial/finished";
 import { pageWaitingSince } from "../spatial/agentPlaces";
 import { townSummary, type TownSummary } from "../town/townSummary";

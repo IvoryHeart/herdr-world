@@ -52,7 +52,7 @@ if (process.env.USAGE_SCREENS_DOM !== "1") {
   const { layoutTown, TOWN_SHAPES } = await import("../town/townLayout");
   const { TownObservatory } = await import("../town/TownObservatory");
   const { TownOpenUsageContext, useTownUsage } = await import(
-    "../town/TownUsageLens"
+    "../spatial/TownUsageLens"
   );
   const { useUsageOpener } = await import("./usageOpener");
   const { UsageLens } = await import("./UsageLens");

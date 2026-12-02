@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { createTownLookResolver } from "../spatial/look";
+import { createTownLookResolver } from "./look";
 import { STARTER_PROFILES } from "../../../../shared/agentProfile";
 import type { TerminalAppearance } from "../../../../shared/worldAppearance";
 import { townLookOf } from "../agentProfiles";
 import type { OfficeAgent } from "../herdrOfficeProjection";
-import { townLookFor } from "../spatial/look";
+import { townLookFor } from "./look";
 
 test("Town draws the look World published, stable between frames, else the default for its key", () => {
   const profile = STARTER_PROFILES[0]!;

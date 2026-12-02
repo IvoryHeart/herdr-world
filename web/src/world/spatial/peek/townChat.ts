@@ -1,4 +1,4 @@
-import { clock } from "../../clock";
+import { clock } from "../../../clock";
 /**
  * Live screen reads and replies for the Town peek and chat dock. Every call is
  * qualified by the leaf's own connection and runtime generation; a pane whose
@@ -10,10 +10,10 @@ import {
   leafOwner,
   useConversationRead,
   type LatestConversation,
-} from "../conversationRead";
-import { terminalComposerRequest } from "../../terminalComposer";
-import { questionFromScreen, screenIdentity } from "../paneScreen";
-import type { WorldLeafObject, WorldObject } from "../worldObject";
+} from "../../conversationRead";
+import { terminalComposerRequest } from "../../../terminalComposer";
+import { questionFromScreen, screenIdentity } from "../../paneScreen";
+import type { WorldLeafObject, WorldObject } from "../../worldObject";
 
 export type TownChoice = { key: string; label: string };
 

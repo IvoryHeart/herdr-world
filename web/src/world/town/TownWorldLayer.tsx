@@ -12,8 +12,8 @@ import { TownBuildingSign } from "./TownBuildingSign";
 import type { TownBuildingSigns } from "./townBuildingSigns";
 import type { TownRoomActions } from "./TownCanvas";
 import { ReceptionEntry } from "./TownReceptionEntry";
-import { useTownPortraits } from "./townAppearance";
-import { TownPortraitImage } from "./TownPortraitImage";
+import { useTownPortraits } from "../spatial/portrait";
+import { TownPortraitImage } from "../spatial/peek/TownPortraitImage";
 import { TownReceptionMarquee } from "./TownReceptionMarquee";
 import {
   TownRoomOverviewSummary,

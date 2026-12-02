@@ -8,7 +8,7 @@ import { CORE_WATCH_TITLE } from "./viewOnly";
 import { needsYouLeafKey } from "./needsYou";
 import { projectAgent } from "./officeAgent";
 import { WorldRuntimeStore } from "./runtimeStore";
-import { TownPeek } from "./town/TownPeek";
+import { TownPeek } from "./spatial/peek/TownPeek";
 import { FloatShellOverlay } from "../components/FloatShellOverlay";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
 import { readWorldObject, type WorldLeafObject } from "./worldObject";

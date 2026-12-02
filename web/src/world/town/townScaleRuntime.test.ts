@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { townQuestion, townChoices, townScreenLines } from "./townChat";
+import {
+  townQuestion,
+  townChoices,
+  townScreenLines,
+} from "../spatial/peek/townChat";
 import { TownScaleRuntime } from "../scale/sceneRuntime";
 
 const order = <T extends { number: number }, K>(items: T[], id: (t: T) => K) =>

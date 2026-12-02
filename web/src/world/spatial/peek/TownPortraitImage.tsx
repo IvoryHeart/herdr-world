@@ -1,4 +1,4 @@
-import type { TownPortrait } from "./townAppearance";
+import type { TownPortrait } from "../portrait";
 
 /**
  * An agent's portrait (townAppearance.ts townPortrait): its close-up shown

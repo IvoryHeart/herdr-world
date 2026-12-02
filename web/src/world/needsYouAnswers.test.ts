@@ -72,7 +72,7 @@ async function registerDomTest() {
   const { closeNeedsYou, openNeedsYou } = await import("./needsYou");
   const { useShownReport } = await import("./shownReport");
   const { initializeLayoutPreferences } = await import("../layoutPreferences");
-  const { useTownConversation } = await import("./town/townChat");
+  const { useTownConversation } = await import("./spatial/peek/townChat");
   type Leaf = import("./worldObject").WorldLeafObject;
   type Asks = import("./worldAsks").WorldAsksStore;
   afterAll(async () => browser.happyDOM.close());

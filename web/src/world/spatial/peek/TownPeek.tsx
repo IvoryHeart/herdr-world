@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { AgentArtefact } from "../../../../shared/agentArtefacts";
-import { MadeSummary } from "../MadeSummary";
+import type { AgentArtefact } from "../../../../../shared/agentArtefacts";
+import { MadeSummary } from "../../MadeSummary";
 import {
   ArrowRightLeft,
   FolderOpen,
@@ -8,29 +8,29 @@ import {
   SquareTerminal,
   Terminal as ShellIcon,
 } from "lucide-react";
-import type { OfficeAgent } from "../herdrOfficeProjection";
-import { agentStateWord } from "../agentMarks";
-import { AgentLatestMessage } from "../AgentHoverCard";
-import { CORE_WATCH_TITLE as WATCH_TITLE } from "../viewOnly";
+import type { OfficeAgent } from "../../herdrOfficeProjection";
+import { agentStateWord } from "../../agentMarks";
+import { AgentLatestMessage } from "../../AgentHoverCard";
+import { CORE_WATCH_TITLE as WATCH_TITLE } from "../../viewOnly";
 import type { TownChoice, TownConversation } from "./townChat";
-import { useTownPortraits } from "./townAppearance";
+import { useTownPortraits } from "../portrait";
 import { TownPortraitImage } from "./TownPortraitImage";
-import "./townOverlay.css";
-import { store } from "../../store";
-import { canOpenRoomShell, openRoomShell } from "../floatShell";
-import type { WorldLeafObject } from "../worldObject";
-import { useCoreSeen } from "../coreSeen";
-import { CorePinButton } from "../CorePin";
-import { ContextFillBar } from "../../components/ContextFillBar";
-import { useAgentContextFill } from "../agentContextFill";
-import { AgentUsageLine } from "../usage/AgentUsageLine";
-import { useOpenTownUsage } from "./TownUsageLens";
-import { ColorSwatchButton } from "../../components/ColorSwatch";
+import "../../town/townOverlay.css";
+import { store } from "../../../store";
+import { canOpenRoomShell, openRoomShell } from "../../floatShell";
+import type { WorldLeafObject } from "../../worldObject";
+import { useCoreSeen } from "../../coreSeen";
+import { CorePinButton } from "../../CorePin";
+import { ContextFillBar } from "../../../components/ContextFillBar";
+import { useAgentContextFill } from "../../agentContextFill";
+import { AgentUsageLine } from "../../usage/AgentUsageLine";
+import { useOpenTownUsage } from "../TownUsageLens";
+import { ColorSwatchButton } from "../../../components/ColorSwatch";
 import {
   TERMINAL_COLOR_PALETTE,
   TERMINAL_COLORS,
   type TerminalColor,
-} from "../terminalColor";
+} from "../../terminalColor";
 
 export function townStatusText(agent: OfficeAgent) {
   return agent.stale

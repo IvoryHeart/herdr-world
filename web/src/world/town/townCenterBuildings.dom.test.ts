@@ -64,7 +64,7 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
   const { townObservatoryLot } = await import("./townObservatoryLot");
   const { TownObservatory } = await import("./TownObservatory");
   const { TownApartments } = await import("./TownApartments");
-  const { TownOpenUsageContext } = await import("./TownUsageLens");
+  const { TownOpenUsageContext } = await import("../spatial/TownUsageLens");
   const { TownPlaces } = await import("./townPlaces");
   const { TownPlacesContext } = await import("./useTownPlace");
   const { townCenterBuildings } = await import("./townCenterBuildings");
