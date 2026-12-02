@@ -19,6 +19,7 @@ import {
   planCoreKill,
 } from "../herdr-core/operations";
 import { coreWorld } from "../herdr-core/testing/core-world";
+import { publishWorld } from "../herdr-core/testing/published-world";
 import {
   createCoreWorktree,
   listCoreWorktrees,
@@ -27,6 +28,7 @@ import {
 } from "../herdr-core/worktrees";
 import { localAgentSessionFiles } from "../agent/session-file-access";
 import { fixtures } from "../agent/testing/conversation-fixtures";
+import { createPublishedConversations } from "../service/world-agents";
 import { callCoreHost } from "../rpc/core-host";
 import { handleCoreSharedRpc } from "../rpc/core-shared";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
@@ -155,15 +157,20 @@ async function coreSide(root: string) {
     ...settings.repositories[key],
     worktree_directory: worktrees,
   };
+  // Chat never reads the developer's own process records.
+  const access = {
+    ...localAgentSessionFiles,
+    findClaudeSessionForProcess: async () => null,
+  };
+  // Chat reads the conversation World publishes for each agent
+  // (published-conversation.ts); World reads it from the agent's process.
+  const published = createPublishedConversations();
   const host = createCoreHostRuntime({
     lease,
     host: null,
     readSettings: async () => settings,
-    // Chat never reads the developer's own process records.
-    agentSessionFiles: {
-      ...localAgentSessionFiles,
-      findClaudeSessionForProcess: async () => null,
-    },
+    agentSessionFiles: access,
+    conversations: published.port,
     // Belt and braces: nothing reaches the real home directory.
     processes: {
       runProcessWithCodeTimeout: (argv, timeoutMs, options = {}) =>
@@ -173,6 +180,7 @@ async function coreSide(root: string) {
         }),
     },
   });
+  await publishWorld(world, access, published, "box");
   const deps = { topology: world.topology, host };
   const snapshot = () =>
     new WorldSnapshotService(
