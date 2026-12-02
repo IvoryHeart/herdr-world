@@ -24,7 +24,7 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
 } from "../officePreferences";
 import type { TownSky } from "../spatial/daylight";
-import type { ArchipelagoLayout } from "../spatial/islands";
+import { type ArchipelagoLayout, archipelagoKey } from "../spatial/islands";
 import { createTownSky } from "../spatial/weather";
 import { registerWorldFrames, type WorldFrames } from "../worldFrameScheduler";
 import {
@@ -43,6 +43,7 @@ import { createIslesSky } from "./islesSky";
 import { createIslesWeather } from "./islesWeather";
 import {
   IslesFrameWatch,
+  islesFrameSample,
   ISLES_QUALITY_PROFILES,
   type IslesQualityProfile,
   islesQuality,
@@ -75,7 +76,6 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 /** Ambient motion sleeps this long after the last interaction or change. */
 const AMBIENT_AWAKE_MS = 30_000;
 const SKY_RADIUS = 1500;
-const CHAIN_GAP_MS = 500;
 
 type IslesStats = {
   ready: boolean;
@@ -147,7 +147,10 @@ class IslesStage {
   private ambientTimer: ReturnType<typeof clock.setTimeout> | null = null;
   private restoreTimer: ReturnType<typeof clock.setTimeout> | null = null;
   private lastDraw = 0;
-  private chained = false;
+  /** What show() last put on screen (archipelagoKey). */
+  private shownKey: string | null = null;
+  /** When the next frame was first asked for by input or a moving sky. */
+  private requestedAt: number | null = null;
   private ambientTime = 0;
   private activeAt = 0;
   private drag: {
@@ -252,6 +255,10 @@ class IslesStage {
   /** Shows a layout; `visible` holds the islands the Hosts filter keeps. */
   show(layout: ArchipelagoLayout, visible: ReadonlySet<string>) {
     if (this.disposed) return;
+    // Nothing on screen changed: no rebuild, no frame, no waking (D2).
+    const key = archipelagoKey(layout, visible);
+    if (key === this.shownKey) return;
+    this.shownKey = key;
     const first = this.layout === null;
     this.layout = layout;
     const keys = new Set<string>();
@@ -329,8 +336,20 @@ class IslesStage {
     this.sky.dispose();
     this.weather.dispose();
     this.sun.shadow.map?.dispose();
-    this.composer?.dispose();
+    if (this.composer) {
+      this.composer.dispose();
+      for (const pass of this.composer.passes) pass.dispose();
+    }
     this.composer = null;
+    // Gone: its own forced context loss below must not reach onLost.
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
+    this.canvas.removeEventListener("contextmenu", preventDefault);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.stats.contexts = 0;
@@ -340,6 +359,11 @@ class IslesStage {
 
   private request(kind: "state" | "motion") {
     this.frames?.request(kind);
+  }
+
+  /** Input or a moving sky asks for the next frame: note when, once. */
+  private asked() {
+    this.requestedAt ??= clock.monotonic();
   }
 
   /** An interaction or a change: draw, and let ambient motion run a while. */
@@ -398,13 +422,17 @@ class IslesStage {
   private draw(now: number) {
     if (this.disposed || this.stats.lost || !this.container) return;
     const elapsed = this.lastDraw ? now - this.lastDraw : 0;
-    // A frame asked for straight after the last one; a gap longer than
-    // CHAIN_GAP_MS is a pause before an interaction, not a slow frame.
-    if (this.chained && elapsed > 0 && elapsed < CHAIN_GAP_MS)
-      this.watch.sample(now, elapsed);
+    // Only a frame that was waiting on the last one measures rendering.
+    const sample = islesFrameSample(
+      this.lastDraw && this.requestedAt !== null
+        ? this.requestedAt - this.lastDraw
+        : null,
+      elapsed,
+    );
+    if (sample !== null) this.watch.sample(now, sample);
     const dt = Math.min(0.1, elapsed / 1000);
     this.lastDraw = now;
-    this.chained = false;
+    this.requestedAt = null;
     const frames = this.frames;
     const animated =
       !!frames?.motionAllowed && this.profile.ambient && !this.calm;
@@ -429,7 +457,7 @@ class IslesStage {
     // a sky that follows the clock looks again later.
     this.stopAmbient();
     if (moving) {
-      this.chained = true;
+      this.asked();
       this.request("state");
     } else if (animated && awake) {
       this.ambientTimer = clock.setTimeout(() => {
@@ -536,7 +564,7 @@ class IslesStage {
     this.pose = drag.turn
       ? turnIslesPose(this.pose, -dx * 0.006)
       : panIslesPose(this.pose, dx, dy, this.canvas.clientHeight);
-    this.chained = true;
+    this.asked();
     this.wake();
   };
 
@@ -552,7 +580,7 @@ class IslesStage {
       Math.exp(event.deltaY * 0.0015),
       this.layout.extent,
     );
-    this.chained = true;
+    this.asked();
     this.wake();
   };
 }
@@ -567,8 +595,18 @@ function calmPreference() {
 
 let stage: IslesStage | null = null;
 
-/** The page's stage, made on first use and again after one was disposed. */
-export function islesStage() {
-  stage ??= new IslesStage();
+/**
+ * The page's stage, made on first use and again after one was disposed; or
+ * null when no WebGL context can be made now, though the probe passed (the
+ * GPU process crashed between them, or a context limit was hit). The view
+ * then shows its fallback with Town and Retry (D15).
+ */
+export function islesStage(): IslesStage | null {
+  if (stage) return stage;
+  try {
+    stage = new IslesStage();
+  } catch {
+    return null;
+  }
   return stage;
 }

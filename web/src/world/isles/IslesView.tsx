@@ -9,6 +9,7 @@ import { worldRuntimeStore } from "../runtimeStore";
 import { createTownBuildings } from "../spatial/hostGroups";
 import {
   type ArchipelagoLayout,
+  archipelagoKey,
   islandInputs,
   islandsShown,
   layoutIslands,
@@ -89,12 +90,18 @@ export function IslesStageView({
     const element = ref.current;
     if (!element) return;
     const stage = islesStage();
+    // No context after all: the gate's fallback, not the view's error.
+    if (!stage) return lost.current();
     stage.attach(element, { phone, onLost: () => lost.current() });
     return () => stage.detach();
   }, [phone]);
+  // Only a change on screen reaches the stage, not every World revision.
+  const key = archipelagoKey(layout, visible);
+  const shown = useRef({ layout, visible });
+  shown.current = { layout, visible };
   useEffect(() => {
-    islesStage().show(layout, visible);
-  }, [layout, visible]);
+    islesStage()?.show(shown.current.layout, shown.current.visible);
+  }, [key]);
   return (
     <div
       ref={ref}

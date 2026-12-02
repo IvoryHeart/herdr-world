@@ -131,7 +131,8 @@ const requested = new Set<() => void>();
 
 /**
  * Another view asks Town to open a place in place: it switches to Town
- * first, and Town opens the place as soon as the place is there.
+ * first, and Town opens the place as soon as the place is there, while that
+ * Town shows; leaving Town drops a request it could not take.
  */
 export function requestTownPlace(key: TownPlaceKey, entry: TownInPlaceEntry) {
   request = { key, entry };
@@ -178,6 +179,10 @@ export class TownInPlaceController {
     return () => {
       this.state.share(false);
       requested.delete(this.take);
+      // A request lives for the Town showing it reached: one whose place
+      // never came while Town showed is dropped, so it neither opens on its
+      // own in a later Town nor blocks resuming the kept place there.
+      request = null;
       this.frame?.();
       this.frame = null;
     };

@@ -156,4 +156,25 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
     expect(town.controller.state.open).toBeNull();
     town.close();
   });
+
+  test("a request whose place never came is dropped when Town is left", () => {
+    // Asked for before Town shows, its place arriving after the first frame:
+    // still taken while that Town shows.
+    InPlace.requestTownPlace("observatory", { from: "view" });
+    const late = mountTown(false);
+    expect(late.controller.state.open).toBeNull();
+    late.render(true);
+    expect(late.controller.state.open?.place.key).toBe("observatory");
+    act(() => late.controller.stepTo(0));
+    late.close();
+
+    // Asked for a place this Town never shows: leaving Town drops it.
+    InPlace.requestTownPlace("observatory", { from: "view" });
+    const without = mountTown(false);
+    without.close();
+    const later = mountTown(false);
+    later.render(true);
+    expect(later.controller.state.open).toBeNull();
+    later.close();
+  });
 }

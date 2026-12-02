@@ -5,6 +5,11 @@ import {
   useEffect,
   useState,
 } from "react";
+import {
+  checkServedBuild,
+  currentBuildFreshness,
+  isStaleBuild,
+} from "../../buildFreshness";
 import type { WorldObject } from "../worldObject";
 import { islesHardwareGl, retryIslesHardwareGl } from "./probe";
 import "./isles.css";
@@ -24,17 +29,39 @@ type Scene = ComponentType<Props & { onLost(): void }>;
  * The World view's gate (world-view design D13, D15). Before three.js loads
  * it runs the hardware WebGL2 probe; without hardware acceleration it says
  * so and offers Town and Retry. It then loads the scene's chunk, with a
- * loading line meanwhile and Retry and Town if the chunk fails to load. A
- * context lost and not restored returns here, as an unavailable GPU.
+ * loading line meanwhile. If the chunk fails because World was updated
+ * while this page was open (its old files are gone), it says so and offers
+ * a reload; otherwise Town and Retry. A context that cannot be made, or is
+ * lost and not restored, returns here as an unavailable GPU.
  */
 let loaded: Scene | null = null;
+
+/** Whether World now serves another build than this page loaded. */
+async function worldUpdated() {
+  await checkServedBuild();
+  return isStaleBuild(currentBuildFreshness());
+}
+
+const defaultSeams = {
+  load: () => import("./IslesView").then((module) => module.default as Scene),
+  updated: worldUpdated,
+  reload: () => window.location.reload(),
+};
+let seams = defaultSeams;
+
+/** @internal Test seams: the scene's import, the build check and reload. */
+export function setIslesGateSeams(next: Partial<typeof defaultSeams> | null) {
+  seams = next ? { ...defaultSeams, ...next } : defaultSeams;
+  loaded = null;
+}
+
 const loadScene = () =>
-  import("./IslesView").then((module) => {
-    loaded = module.default as Scene;
-    return loaded;
+  seams.load().then((scene) => {
+    loaded = scene;
+    return scene;
   });
 
-type State = "no-gpu" | "lost" | "loading" | "failed" | "ready";
+type State = "no-gpu" | "lost" | "loading" | "failed" | "updated" | "ready";
 
 export function IslesGate(props: Props) {
   // The view-neutral stage slot (the runtime setup offer and the Town
@@ -57,7 +84,10 @@ function IslesGateState(props: Props) {
     let live = true;
     loadScene().then(
       () => live && setState("ready"),
-      () => live && setState("failed"),
+      async () => {
+        const updated = await seams.updated().catch(() => false);
+        if (live) setState(updated ? "updated" : "failed");
+      },
     );
     return () => {
       live = false;
@@ -81,6 +111,26 @@ function IslesGateState(props: Props) {
     return (
       <div className="world-view-loading" role="status">
         Loading the World view…
+      </div>
+    );
+  if (state === "updated")
+    return (
+      <div className="world-view-failure isles-gate" role="alert">
+        <h2>World was updated</h2>
+        <p>
+          This page still has the previous version, whose World view files are
+          gone. Reload to get the new version.
+        </p>
+        <div className="isles-gate-actions">
+          {props.onGoToTown ? (
+            <button type="button" onClick={props.onGoToTown}>
+              Open Town
+            </button>
+          ) : null}
+          <button type="button" onClick={() => seams.reload()}>
+            Reload
+          </button>
+        </div>
       </div>
     );
   const [title, body] =

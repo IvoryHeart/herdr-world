@@ -5,6 +5,7 @@ import {
   ISLES_QUALITY_KEY,
   IslesFrameWatch,
   islesAutoLabel,
+  islesFrameSample,
   islesQuality,
   islesQualityChoice,
   resetIslesQualityForTest,
@@ -102,4 +103,67 @@ test("a pause starts the window again, and held choices are never changed", () =
   setIslesQualityChoice("high");
   feed(watch, 40, 10, 200_000);
   expect(islesQuality(false)).toBe("high");
+});
+
+/**
+ * Draws as the stage makes them: input arrives every `inputMs`, each input
+ * asks for a frame, and the frame lands at the next display interval after
+ * rendering for `renderMs`. Returns the samples the stage would record.
+ */
+function draws(inputMs: number, renderMs: number, seconds: number, from = 0) {
+  const watch = new IslesFrameWatch();
+  let lastFrame = from;
+  let input = from;
+  while (input < from + seconds * 1000) {
+    input += inputMs;
+    // The next frame begins at the first 60 Hz boundary after the input,
+    // and no earlier than the last frame plus its render time.
+    const ready = Math.max(input, lastFrame + renderMs);
+    const frame = Math.ceil(ready / (1000 / 60)) * (1000 / 60);
+    const sample = islesFrameSample(input - lastFrame, frame - lastFrame);
+    if (sample !== null) watch.sample(frame, sample);
+    lastFrame = frame;
+  }
+}
+
+test("only a frame that waited on the renderer is a frame-time sample", () => {
+  // Asked for within one 60 Hz interval of the last frame: rendering time.
+  expect(islesFrameSample(4, 16.7)).toBe(16.7);
+  expect(islesFrameSample(0, 40)).toBe(40);
+  // Asked for later: the input's spacing, not the renderer's.
+  expect(islesFrameSample(17, 90)).toBeNull();
+  expect(islesFrameSample(88, 100)).toBeNull();
+  // Nothing asked (an ambient or clock frame), or a pause.
+  expect(islesFrameSample(null, 33)).toBeNull();
+  expect(islesFrameSample(2, 800)).toBeNull();
+});
+
+test("a notched mouse wheel or a paused drag on a fast GPU keeps Auto on High", () => {
+  // One quick frame, then a notched wheel 6 s later: a notch every 50, 90
+  // or 150 ms, each drawing one fast frame, for 10 s.
+  for (const notch of [50, 90, 150]) {
+    draws(16, 2, 0.1);
+    draws(notch, 2, 10, 6000);
+    expect(islesQuality(false)).toBe("high");
+  }
+  // A drag that moves, pauses a second, and moves again.
+  const watch = new IslesFrameWatch();
+  let at = 0;
+  for (let burst = 0; burst < 10; burst++) {
+    for (let n = 0; n < 20; n++) {
+      at += 1000 / 60;
+      const sample = islesFrameSample(5, 1000 / 60);
+      if (sample !== null) watch.sample(at, sample);
+    }
+    at += 1000;
+    const pause = islesFrameSample(1000, 1000 + 1000 / 60);
+    if (pause !== null) watch.sample(at, pause);
+  }
+  expect(islesQuality(false)).toBe("high");
+});
+
+test("a renderer that cannot keep up with input still drops Auto to Low", () => {
+  // Pointer moves every 8 ms; each frame takes 40 ms to render.
+  draws(8, 40, 10);
+  expect(islesQuality(false)).toBe("low");
 });

@@ -324,3 +324,27 @@ export function islandsShown(
       shown.add(host.buildingKey ?? host.key);
   return shown;
 }
+
+/**
+ * What a view draws of a layout, as one string: it changes only when an
+ * island appears, leaves, moves, changes its plots or is shown or hidden.
+ * A World revision that changes none of these (an agent's status, a
+ * terminal's output) keeps the key, so the view neither rebuilds nor
+ * wakes its motion for it.
+ */
+export function archipelagoKey(
+  layout: ArchipelagoLayout,
+  visible: ReadonlySet<string>,
+): string {
+  return JSON.stringify([
+    layout.extent,
+    layout.islands.map((island) => [
+      island.key,
+      island.x,
+      island.z,
+      island.radius,
+      island.plots,
+      island.group === null || visible.has(island.key),
+    ]),
+  ]);
+}

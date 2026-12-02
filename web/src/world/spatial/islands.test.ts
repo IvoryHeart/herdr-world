@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  archipelagoKey,
   ISLES_CIVIC_PLACES,
   ISLES_GAP,
   ISLES_SLOT_RADIUS,
@@ -318,5 +319,42 @@ describe("island inputs", () => {
       ["h-remote", false],
       ["h-local", false],
     ]);
+  });
+});
+
+describe("what the view draws", () => {
+  const all = (layout: ReturnType<typeof layoutIslands>) =>
+    new Set(layout.islands.map((island) => island.key));
+
+  test("a revision that changes nothing drawn keeps the key", () => {
+    // Each World revision projects and lays out again: new objects, same key.
+    const one = layoutIslands(groups(9));
+    const two = layoutIslands(groups(9));
+    expect(one).not.toBe(two);
+    expect(archipelagoKey(two, all(two))).toBe(archipelagoKey(one, all(one)));
+    // A house's tab count within its house size draws the same house.
+    const busier = groups(9);
+    busier[2]!.rooms[0]!.desks = 3;
+    const quieter = groups(9);
+    quieter[2]!.rooms[0]!.desks = 4;
+    const a = layoutIslands(busier);
+    const b = layoutIslands(quieter);
+    expect(archipelagoKey(a, all(a))).toBe(archipelagoKey(b, all(b)));
+  });
+
+  test("an island arriving, leaving, rebuilt or hidden changes the key", () => {
+    const base = layoutIslands(groups(9));
+    const key = archipelagoKey(base, all(base));
+    const more = layoutIslands(groups(10));
+    expect(archipelagoKey(more, all(more))).not.toBe(key);
+    const fewer = layoutIslands(groups(8));
+    expect(archipelagoKey(fewer, all(fewer))).not.toBe(key);
+    const tower = groups(9);
+    tower[3]!.rooms[0]!.desks = 20;
+    const rebuilt = layoutIslands(tower);
+    expect(archipelagoKey(rebuilt, all(rebuilt))).not.toBe(key);
+    const hidden = all(base);
+    hidden.delete(base.islands[4]!.key);
+    expect(archipelagoKey(base, hidden)).not.toBe(key);
   });
 });

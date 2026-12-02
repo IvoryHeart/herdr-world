@@ -131,11 +131,31 @@ const percentile = (sorted: readonly number[], p: number) =>
  * count. The refresh interval is the window's fastest frames (its 5th
  * percentile), never above a 60 Hz display's.
  */
+/** A pause longer than this before a draw is a still scene, not a frame. */
+const PAUSE_MS = 500;
+
+/**
+ * The frame-time sample a draw gives, or null when it says nothing about
+ * rendering. `requestDelay` is how long after the previous frame began the
+ * draw was asked for (null when nothing asked: an ambient or clock frame);
+ * `interval` is the time between the two frames. Only a frame asked for
+ * within one 60 Hz interval of the previous one was waiting on the
+ * renderer. One asked for later (a notched wheel's next click, a pause in a
+ * drag, an ambient timer) measures the input's or the timer's spacing.
+ */
+export function islesFrameSample(
+  requestDelay: number | null,
+  interval: number,
+): number | null {
+  if (requestDelay === null || requestDelay >= REFRESH_60HZ) return null;
+  return interval > 0 && interval < PAUSE_MS ? interval : null;
+}
+
 export class IslesFrameWatch {
   private samples: { at: number; ms: number }[] = [];
   private first: number | null = null;
 
-  /** One back-to-back frame, `ms` after the frame before it, at time `at`. */
+  /** One waiting frame (islesFrameSample), `ms` after the one before, at `at`. */
   sample(at: number, ms: number) {
     if (islesQualityChoice() !== "auto" || autoLow) return;
     this.first ??= at;
