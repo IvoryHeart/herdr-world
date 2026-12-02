@@ -349,8 +349,12 @@ function handDriven() {
   };
 }
 
-const READY = { name: "ready", why: "ready to merge", unknown: false };
-const EXPIRED = { name: "waiting", why: "details out of date", unknown: true };
+const READY = { name: "ready", why: "ready to merge", unknown: false } as const;
+const EXPIRED = {
+  name: "waiting",
+  why: "details out of date",
+  unknown: true,
+} as const;
 
 describe("a bay's expiry on the service clock", () => {
   test("the scheduler moves Ready to Waiting when the detail expires, and World says so", async () => {
