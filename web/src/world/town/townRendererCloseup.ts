@@ -190,9 +190,7 @@ export function createTownCloseups(resolution: () => number) {
       // art-pixel size, at any zoom, never past the zoom that fits it.
       const place = camera.place;
       const art = place?.artPixel ?? TOWN_CLOSEUP_ART_PIXEL;
-      const floor = place
-        ? (limits?.min ?? 0)
-        : TOWN_CLOSEUP_ON / resolution();
+      const floor = place ? (limits?.min ?? 0) : TOWN_CLOSEUP_ON / resolution();
       // At or past the switch's on zoom, close-ups show this frame.
       if (!limits || camera.z < floor) {
         restingSince = null;
