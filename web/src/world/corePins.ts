@@ -1,8 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { tabCardKey } from "../../../shared/terminalColor";
-import { bridge } from "../api";
-import { store } from "../store";
-import type { DeskPin } from "./board/boardDocument";
+import { pinThroughWorld } from "./worldCommands";
+import { worldTabPinned } from "./worldPins";
 import {
   worldRuntimeStore,
   type WorldRuntimeConnection,
@@ -16,16 +15,15 @@ import {
  * label, and pinned goes first: a pinned desk takes its room's first seats in
  * Town, a pinned card the first places by its workspace on Board.
  *
- * A desk (a core tab) is pinned while any of its terminals is. Pinning it
- * pins its agents (its terminals, when it has no agent); unpinning it clears
- * every terminal's pin, so the desk is no longer pinned in any client.
- * Herdr's own (TUI) agents have no runtime pin: their desk and card pins stay
- * World's own.
+ * A desk (a core tab) is pinned while any of its terminals is. World
+ * publishes that pin and writes it (server/src/service/world-pins.ts);
+ * this only finds a core agent's tab for its peek's pin button.
  */
 
 export type CoreTabPin = {
   connectionId: string;
   generation: number;
+  tabId: string;
   /** World observes this core now: pins can be written. */
   live: boolean;
   pinned: boolean;
@@ -67,6 +65,7 @@ export function corePinsOf(
         {
           connectionId: connection.connectionId,
           generation: connection.generation,
+          tabId: tab.tab_id,
           live,
           pinned: members.some((member) => member.pinned),
           members,
@@ -112,101 +111,12 @@ function samePins(a: CorePins, b: CorePins) {
   return true;
 }
 
-export function useCorePins(): CorePins {
+function useCorePins(): CorePins {
   return useSyncExternalStore(
     worldRuntimeStore.subscribe,
     currentCorePins,
     currentCorePins,
   );
-}
-
-/**
- * World's saved desk pins as Town shows them: a core tab is pinned exactly
- * when its label says so; Herdr tabs keep their saved pins.
- */
-export function withCorePins<T extends Readonly<Record<string, DeskPin>>>(
-  saved: T,
-  core: CorePins,
-): T {
-  let out: Record<string, DeskPin> | null = null;
-  for (const [key, pin] of core) {
-    const has = Object.prototype.hasOwnProperty.call(saved, key);
-    if (pin.pinned && !has) (out ??= { ...saved })[key] = { cell: null };
-    else if (!pin.pinned && has) delete (out ??= { ...saved })[key];
-  }
-  return (out as T | null) ?? saved;
-}
-
-/**
- * The Board cards to pin or unpin so they match their core labels: only for
- * cores observed live and cards Board has placed.
- */
-export function coreCardPinChanges(
-  pinned: ReadonlyMap<string, unknown>,
-  core: CorePins,
-  placed: (key: string) => boolean,
-) {
-  const pin: string[] = [];
-  const unpin: string[] = [];
-  for (const [key, tab] of core) {
-    if (!tab.live || !placed(key)) continue;
-    if (tab.pinned && !pinned.has(key)) pin.push(key);
-    else if (!tab.pinned && pinned.has(key)) unpin.push(key);
-  }
-  return { pin, unpin };
-}
-
-/** The label writes that pin or unpin a core tab (the mixed-desk rule). */
-export function corePinWrites(pin: CoreTabPin, pinned: boolean) {
-  const targets = pinned
-    ? pin.members.some((member) => member.agent)
-      ? pin.members.filter((member) => member.agent)
-      : pin.members
-    : pin.members;
-  return targets
-    .filter((member) => member.pinned !== pinned)
-    .map((member) => ({
-      connection_id: pin.connectionId,
-      connection_generation: pin.generation,
-      terminal: member.terminal,
-      favourite: pinned,
-    }));
-}
-
-export const CORE_PIN_FAILED = "Couldn't change the pin in Herdr's apps";
-export const CORE_PIN_STALE =
-  "This agent's host is reconnecting: its pin can change once World sees it again";
-
-/**
- * Pin or unpin a core tab in every Herdr client. The desk and card show it
- * when the label comes back. Resolves false (with a notice) when nothing
- * could be written.
- */
-export async function setCoreTabPinned(
-  pin: CoreTabPin,
-  pinned: boolean,
-  call: (
-    method: string,
-    params: Record<string, unknown>,
-    timeoutMs?: number,
-  ) => Promise<unknown> = bridge.call.bind(bridge),
-  notify: (message: string) => void = (message) =>
-    store.notify({ kind: "error", message }),
-): Promise<boolean> {
-  if (!pin.live) {
-    notify(CORE_PIN_STALE);
-    return false;
-  }
-  const results = await Promise.allSettled(
-    corePinWrites(pin, pinned).map((params) =>
-      call("world.core.favourite", params, 5_000),
-    ),
-  );
-  if (results.some((result) => result.status === "rejected")) {
-    notify(CORE_PIN_FAILED);
-    return false;
-  }
-  return true;
 }
 
 /** The core tab holding a core agent's terminal (its desk and card). */
@@ -224,42 +134,31 @@ export function coreTabPinOf(
   return null;
 }
 
-/** A request whose label never came back is shown as settled after this. */
-export const CORE_PIN_SETTLE_MS = 5_000;
-
 /**
- * A core agent's pin as a peek shows it: its desk's pin, shared with Herdr's
- * apps, with the request shown while it is out.
+ * A core agent's pin as a peek shows it: its desk's one pin, as World
+ * publishes it (shared with Herdr's apps), changed through World. While
+ * World holds the change, the replica shows it and the button waits.
  */
 export function useCoreAgentPin(
   target: { connectionId: string; terminal: string } | null,
-  notify?: (message: string) => void,
 ) {
   const core = useCorePins();
   const pin = target
     ? coreTabPinOf(core, target.connectionId, target.terminal)
     : null;
-  const [pending, setPending] = useState<boolean | null>(null);
-  const label = pin?.pinned ?? false;
-  useEffect(() => {
-    if (pending === null) return;
-    // The shown label caught up with the request.
-    if (label === pending) return setPending(null);
-    const timer = setTimeout(() => setPending(null), CORE_PIN_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [pending, label]);
+  const pinned = useSyncExternalStore(
+    worldRuntimeStore.subscribe,
+    () => (pin ? worldTabPinned(pin.connectionId, pin.tabId) : false),
+    () => (pin ? worldTabPinned(pin.connectionId, pin.tabId) : false),
+  );
+  const [pending, setPending] = useState(false);
   const toggle = () => {
-    if (!pin || pending !== null) return;
-    const want = !pin.pinned;
-    setPending(want);
-    void setCoreTabPinned(pin, want, undefined, notify).then((ok) => {
-      if (!ok) setPending(null);
-    });
+    if (!pin || pending) return;
+    setPending(true);
+    void pinThroughWorld(
+      { kind: "tab", connectionId: pin.connectionId, tabId: pin.tabId },
+      !pinned,
+    ).finally(() => setPending(false));
   };
-  return {
-    pinned: pending ?? label,
-    pending: pending !== null,
-    live: pin?.live ?? false,
-    toggle,
-  };
+  return { pinned, pending, live: pin?.live ?? false, toggle };
 }

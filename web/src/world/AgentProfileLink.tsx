@@ -1,9 +1,10 @@
-import { openProfileEditor, useAgentProfiles } from "./agentProfiles";
+import { openProfileEditor } from "./agentProfiles";
 import { profileLinkFor } from "./profileLink";
+import { useWorldProfiles } from "./useWorldProfiles";
 
 /**
  * The agent-settings popover's way to its profile: Edit profile when the
- * agent was launched from one (one assignment per terminal), else Profiles.
+ * agent was launched from one, as World published it, else Profiles.
  */
 export function AgentProfileLink({
   connectionId,
@@ -12,8 +13,7 @@ export function AgentProfileLink({
   connectionId: string;
   terminalId?: string;
 }) {
-  const { document } = useAgentProfiles();
-  const link = profileLinkFor(document, connectionId, terminalId);
+  const link = profileLinkFor(useWorldProfiles(), connectionId, terminalId);
   return (
     <button
       type="button"

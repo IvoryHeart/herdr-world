@@ -9,7 +9,14 @@
  */
 
 import type { Pane, Tab, Workspace } from "../../types";
-import type { WorldRuntimeConnection } from "../runtimeStore";
+import type {
+  WorldRuntimeConnection,
+  WorldRuntimeSnapshot,
+} from "../runtimeStore";
+import { withNames } from "../../../../shared/worldNames";
+import { withStatuses } from "../../../../shared/agentStatus";
+import { hostAuthority, withFacts } from "../../../../shared/worldFacts";
+import { topologyCoverage } from "../../../../server/src/world/snapshot-records";
 import type { TownStep, TownStepKind } from "./townSteps";
 
 export const TOWN_SCALE_SCENE = "town-scale";
@@ -190,6 +197,13 @@ function host(
       agent_status: "working",
     });
   });
+  // The scene stands in for World's publication, so its rows carry what
+  // World publishes: names, statuses and facts, and its authority
+  // (shared/worldNames.ts, shared/agentStatus.ts, shared/worldFacts.ts).
+  const rows = { workspaces, tabs, panes, agents: [] } as unknown as Parameters<
+    typeof withNames
+  >[0] &
+    Parameters<typeof withFacts>[0];
   return {
     connectionId: `scene-${name}`,
     label: name,
@@ -200,8 +214,62 @@ function host(
     snapshotGeneration: 1,
     stale: false,
     actionable: true,
-    snapshot: { workspaces, tabs, panes, agents: [] },
+    authority: hostAuthority({
+      state: "ready",
+      actionable: true,
+      stale: false,
+      generation: 1,
+      snapshot_generation: 1,
+    }),
+    snapshot: publishSceneSnapshot(rows),
   };
+}
+
+/**
+ * The scene's rows as World publishes them: names, statuses, terminal facts
+ * and coverage. The scene stands in for the service, so it republishes after
+ * every change it makes (the runtime's renames and moves).
+ */
+export function publishSceneSnapshot(rows: {
+  workspaces: unknown[];
+  tabs: unknown[];
+  panes: unknown[];
+  agents?: unknown[];
+}): WorldRuntimeSnapshot {
+  const base = { agents: [], ...rows } as unknown as Parameters<
+    typeof withFacts
+  >[0] &
+    Parameters<typeof withNames>[0];
+  const named = withFacts(
+    withStatuses(withNames(base)) as typeof base,
+  ) as unknown as WorldRuntimeSnapshot & {
+    workspaces: Record<string, unknown>[];
+    tabs: Record<string, unknown>[];
+    panes: Record<string, unknown>[];
+  };
+  const coverage = topologyCoverage(
+    named.workspaces,
+    named.tabs,
+    named.panes,
+    named.workspaces,
+  );
+  return {
+    ...named,
+    coverage: {
+      workspaces: coverage.workspaces,
+      tabs: coverage.tabs,
+      panes: coverage.panes,
+      agentPanes: coverage.agent_panes,
+      status: coverage.status,
+      byWorkspace: coverage.by_workspace.map((room) => ({
+        workspaceId: room.workspace_id,
+        tabs: room.tabs,
+        panes: room.panes,
+        agentPanes: room.agent_panes,
+        status: room.status,
+      })),
+    },
+  } as unknown as WorldRuntimeSnapshot;
 }
 
 /**

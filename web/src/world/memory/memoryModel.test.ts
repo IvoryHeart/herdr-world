@@ -46,8 +46,9 @@ test("readers: everything, then each project with its agents by name", () => {
   ]);
   // Old notes count as stale for whoever reads them.
   expect(rows[1]!.stale).toBe(3);
-  // An agent without a name World knows reads as its harness and ID.
-  expect(readerRows(catalog)[1]!.agents![0]!.label).toBe("Claude p1");
+  // An agent World has not published a name for yet reads as its pane ID;
+  // the view never names it from its harness.
+  expect(readerRows(catalog)[1]!.agents![0]!.label).toBe("p1");
 });
 
 test("shells read nothing and stay off the readers list", () => {

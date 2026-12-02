@@ -4,6 +4,7 @@ import {
   WebSocketCleanupTracker,
 } from "../bridge/websocket-send";
 import { sanitizeConnectionError } from "../connections/manager";
+import { serializeHerdrEventEnvelope } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import type { Logger } from "../utils/logger";
 import { rpcLogLevel, shouldLogRpc } from "../utils/rpc-logging";
@@ -24,7 +25,7 @@ export function logDetail(value: string): string {
     .slice(0, 300);
 }
 
-export function summarizeHerdrEvent(event: any): string {
+function summarizeHerdrEvent(event: any): string {
   const type = logDetail(String(event?.event ?? event?.type ?? "unknown"));
   const data = event?.data && typeof event.data === "object" ? event.data : {};
   const ids = ["workspace_id", "tab_id", "pane_id", "agent_id", "terminal_id"]
@@ -36,6 +37,31 @@ export function summarizeHerdrEvent(event: any): string {
     })
     .filter(Boolean);
   return [`type=${type}`, ...ids].join(" ");
+}
+
+/** Log a Herdr event and forward it to every browser; an invalid one is dropped. */
+export function relayHerdrEvent(
+  logger: Logger,
+  broadcast: (line: string, context: string) => void,
+  connectionId: string,
+  event: unknown,
+  generation: number,
+): void {
+  logger.debug("Herdr event", {
+    connection: connectionId,
+    detail: summarizeHerdrEvent(event),
+  });
+  try {
+    broadcast(
+      serializeHerdrEventEnvelope(connectionId, event, generation),
+      "event",
+    );
+  } catch (error) {
+    logger.warn("dropped invalid Herdr event", {
+      connection: connectionId,
+      error: sanitizeConnectionError(error),
+    });
+  }
 }
 
 /** The browsers connected to one service: labels, sends, cleanup, RPC logs. */

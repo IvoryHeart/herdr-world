@@ -25,8 +25,8 @@ Inspector title bar, both native and arranged Spaces headers through
 [appearance button](TerminalAppearanceButton.tsx). Spaces selects the tab's selected
 pane, then its focused/first pane. Editor keys include the native tab ID so an
 unsaved draft cannot follow a pane into a different tab.
-Native tab labels come from Herdr; renaming uses qualified
-`world.appearance.rename`, with no saved shadow name. The [appearance adapter](appearance.ts)
+Native tab labels come from Herdr; renaming sends a tab `world.command`
+(`renameTabThroughWorld`), which renames a tab's one agent on its record. The [appearance adapter](appearance.ts)
 projects shared tab status and per-pane avatars into World, then Board, Town,
 Desk and Spaces consume those choices independently of runtime status badges.
 Town's [look resolver](town/townAppearance.ts) retains a stable per-agent look
@@ -79,18 +79,20 @@ The Chrome fixture uses the actual service handler/document store with synthetic
 Herdr responses and a test event stream; existing bridge/transport consumers
 retain responsibility for WebSocket and live Herdr behavior.
 
-## Focused acquisition and Inspector interest
+## World publication and Inspector holds
 
-[Focused interest](../store/focusedInterest.ts) declares the visible active host
-and one reference per Inspector window through `store.holdFocusedOwner`.
+Spaces shows only the host World publishes in `world.snapshot`; the browser
+reads no runtime lists. [Refresh](../store/refresh.ts) projects the published
+host into the active store slot and, through `store.holdFocusedOwner`, into the
+slot of each host an Inspector window shows.
 [useFocusedInspectorInterest](useFocusedInspectorInterest.ts) tracks window
-identity across filter/focus changes and releases on close. Each admitted window
-re-lists its owner after admission, including a preview of an already-closed tab;
-the controller's existing fresh-list evidence removes that window.
-[Controls](../store/controls.ts) qualify focused notices before scheduling a
-re-list. [Catalogue acquisition](../store/catalogue.ts) coalesces global notices
-and retries failed reads without a standing successful timer. Hidden pages keep
-Herdr event refreshes; return-to-page observes every held owner.
+identity across filter/focus changes and releases on close; an admitted window
+reads World again, including a preview of an already-closed tab, and the
+controller's absence evidence removes that window. The replica re-reads on
+`world_invalidated` (announced by World's host watch only when the revision
+advanced) and on its 15-second fallback. [Catalogue acquisition](../store/catalogue.ts)
+coalesces global notices and retries failed reads without a standing
+successful timer. Return-to-page reads World again for every held host.
 
 ## Code
 
@@ -430,11 +432,10 @@ World preparation and one view projection per snapshot, however much typing and
 output run alongside. Dev-only counters in the production modules
 (`countWorldWork` in [devtools/renderer.ts](devtools/renderer.ts), absent from
 release builds) supply the World counts; construction is counted in units, not
-in its time-bounded slices. `world.sync-build` counts a `buildWorldObject` that
+in its time-bounded slices. `world.sync-build` counts a `readWorldObject` that
 render had to build because preparation had not (preparation builds the
-focused host's variant, so a refresh needs none), and `colors.derive` counts
-terminal-colour derivations (once per colour hook per changed input, never per
-render). Unit tests read the same counters through
+focused host's variant, so a refresh needs none). Terminal colours are World's
+published ones, so the browser derives none. Unit tests read the same counters through
 [testing/countedWorldWork.ts](testing/countedWorldWork.ts). A change that does
 more work per event fails there.
 Raise a ceiling only in a reviewed change that explains the new work.

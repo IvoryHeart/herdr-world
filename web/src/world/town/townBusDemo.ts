@@ -76,7 +76,7 @@ export function townBusDemoBin(
       tab_id: "",
       pane_id: agent.currentPaneRef.nativeId,
       terminal_id: `town-bus-demo-${agent.key}`,
-      label: agent.agentName ?? agent.displayLabel,
+      label: agent.displayLabel,
       view: "town",
       riding,
       preserve_tab: false,

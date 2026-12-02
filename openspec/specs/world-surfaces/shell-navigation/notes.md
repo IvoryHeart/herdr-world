@@ -28,11 +28,8 @@
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
 - herdr-core terminal in Spaces and its strip (#1390): `web/src/world/SpacesCoreTerminal.tsx`, `web/src/world/SpacesCoreStrip.tsx`, `web/src/world/spacesCore.ts`, `web/src/world/useSpacesCore.ts`, `web/src/world/spacesCoreTerminal.css`, `spacesSurface.tabs`/`selectTab` in `web/src/App.tsx`, `selectOnly` in `web/src/components/WorkspaceTree.tsx`
 - `web/src/layerStack.ts`
-- `web/src/world/runtimeGrouping.ts`
-- `web/src/world/runtimeGrouping.settings.tsx`
-- `web/src/world/useHostGroups.ts`
-- `web/src/world/navigatorGroups.ts`
-- `web/src/world/WorldNavigator.tsx`
+- Runtime groups and the navigator: `web/src/world/runtimeGrouping.ts`, `web/src/world/runtimeGrouping.settings.tsx`, `web/src/world/useHostGroups.ts`, `web/src/world/navigatorGroups.ts`, `web/src/world/WorldNavigator.tsx`
+- Spaces rows read World's published names (#1525): `usePublishedPaneName` and `AgentRow` in `web/src/components/WorkspaceAgentRows.tsx` (agent and terminal titles, context-menu header), `nestedAgentPaneIds` in `web/src/components/WorkspaceRows.tsx`, the tab chips' desk name in `web/src/workspaceTabChips.ts` and server-session tab labels in `web/src/useAllServerAgentSessions.ts`
 - `web/src/worldHosts.ts`
 - `web/src/store/uiSettings.ts`
 - `server/src/bridge/settings-rpc.ts`
@@ -40,6 +37,7 @@
 **Tests:**
 
 - `web/src/world/WorldFoundationApp.test.ts`
+- Spaces names: `web/src/components/WorkspaceAgentRows.test.ts`, `web/src/components/WorkspaceTree.servers.test.ts`; fixtures stand in for World's publication through `web/src/world/testing/publishedNames.ts` and `web/src/world/testing/fakeWorldAggregate.ts`
 - `web/src/world/visualRouteActions.test.ts`
 - `web/src/world/worldSearch.test.ts`
 - One search: `web/src/world/worldFinder.test.ts`, `web/src/world/viewSearchShortcut.dom.test.ts`, `web/src/world/worldSearchMatches.test.ts`, `web/src/world/HostsFilter.browser.tsx`, `web/src/world/WorldTerminalHandoff.browser.tsx`
@@ -94,11 +92,11 @@
 - A host is a machine, always. World's navigator puts this computer's Herdr
   TUI and herdr-core under one heading with a **Herdr TUI** row and a
   **herdr-core** row (each with its own tree, colour and actions); Desk's
-  other-host summaries, Board's zones, the Hosts control (each machine's
+  other-host summaries, the Hosts control (each machine's
   runtimes named inside its row) and its filter count and name machines the
   same way. A machine on its own runtime keeps a plain host row.
-- **Settings → This World → Group runtimes** decides only how Town draws a
-  machine's runtimes, for every browser: **One per machine** (the default),
+- **Settings → This World → Group runtimes** decides only how Town's buildings
+  and Board's zones draw a machine's runtimes, for every browser: **One per machine** (the default),
   one building; **One per runtime**, one building per runtime (two
   connections to one socket are one runtime). It never changes how many
   hosts there are.
@@ -111,7 +109,8 @@
   buildings, with members, order and labels (`shared/hostGrouping.ts`), and
   publishes them with the setting in one World revision; host lists read
   `hosts` through `hostGroupOf` / `groupByRuntime` in `web/src/worldHosts.ts`,
-  and only Town reads the buildings (`groups`).
+  and only Town and Board read the buildings (`groups`, Board through
+  `buildingGroupOf`).
 - Workspace rows show numbered tab chips with each tab's agent status, folding
   extra tabs into **+N**, and keep the server badge in the right column. In
   Spaces a chip focuses its tab; in World's navigator it selects the workspace

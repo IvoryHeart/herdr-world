@@ -9,13 +9,16 @@ import {
 import type { OfficeAgent } from "../herdrOfficeProjection";
 import type { OfficeObservability } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { worldObjectForHosts } from "../worldFilters";
 import { officeReadModel } from "../officeReadModel";
 import { withTownFinished } from "./townFinished";
 import { townFoldedActivity } from "./townFoldedActivity";
-import { townCalls, type TownCall } from "./TownRail";
+import { townCalls } from "./TownRail";
+import type { TownCall } from "./townSummary";
 import type { WorldAsk } from "../worldAsks";
+import type { WorldLeafObject } from "../worldObject";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
 import { townSummary, townSummaryAge } from "./townSummary";
 
 /** One synthetic host: two rooms, one agent per tab, with given statuses. */
@@ -68,7 +71,7 @@ function office(statuses: Record<string, string[]>) {
     actionable: true,
     snapshot: { workspaces, tabs, panes, agents: [] },
   };
-  const world = buildWorldObject([connection], "studio");
+  const world = readWorldObject([connection], "studio");
   const projection = projectWorldOffice(
     world,
     1,
@@ -196,7 +199,7 @@ test("finish and seen deltas update prepared Summary totals without changing the
 
 test("verified asks use snapshot-qualified indexes across host collisions and generation turnover", async () => {
   const { connection } = office({ alpha: ["idle"] });
-  const world = buildWorldObject([
+  const world = readWorldObject([
     connection,
     { ...connection, connectionId: "other" },
   ]);
@@ -227,12 +230,20 @@ test("verified asks use snapshot-qualified indexes across host collisions and ge
       return Reflect.get(target, key, receiver);
     },
   });
-  const withAsk = townSummary(cached, [], NO_METRICS, undefined, [ask]);
+  // World's count: the one open question it published (shared/needsYou.ts).
+  const withAsk = townSummary(
+    cached,
+    [],
+    NO_METRICS,
+    undefined,
+    [ask],
+    publishedNeedsYou({ asks: [[ask.id, ask.at]] }),
+  );
   expect(withAsk.counts.needsYou).toBe(1);
   expect(townSummary(cached, [], NO_METRICS).hosts).toBe(withAsk.hosts);
   expect(townSummary(cached, [], NO_METRICS).counts.needsYou).toBe(0);
 
-  const replacement = buildWorldObject([
+  const replacement = readWorldObject([
     {
       ...connection,
       connectionId: "other",
@@ -272,7 +283,7 @@ function boundedWorld(agentStatus: "blocked" | "idle") {
       { workspaceId: "alpha", tabs: 18, panes: 18, agentPanes: 18, status },
     ],
   };
-  return buildWorldObject([connection], "studio");
+  return readWorldObject([connection], "studio");
 }
 
 test("bounded aggregate coverage never adds Summary needs-you items absent from the rail roster", async () => {
@@ -287,7 +298,26 @@ test("bounded aggregate coverage never adds Summary needs-you items absent from 
   const calls = townCalls(projection.roster, new Map(), [], (key) =>
     projection.roster.find(({ agent }) => agent.key === key),
   );
-  const summary = townSummary(projection, calls, NO_METRICS);
+  // World's set names the sixteen rows it read; even two panes beyond
+  // Town's roster would not raise the count past the rail.
+  const read = world.leaves.filter((leaf) => leaf.status === "blocked");
+  const beyond = [1, 2].map(
+    (index) =>
+      ({
+        connectionId: read[0]!.connectionId,
+        pane: { pane_id: `beyond-${index}` },
+      }) as WorldLeafObject,
+  );
+  const published = publishedNeedsYou({ blocked: [...read, ...beyond] });
+  expect(published.count).toBe(18);
+  const summary = townSummary(
+    projection,
+    calls,
+    NO_METRICS,
+    undefined,
+    [],
+    published,
+  );
   expect(projection.coverage.status.blocked).toBe(18);
   expect(projection.roster).toHaveLength(16);
   expect(calls).toHaveLength(16);
@@ -327,7 +357,7 @@ test("bounded prepared totals retain exact finish and seen deltas on observed ag
 
 test("a verified Ask marks its hidden desk during a cached-generation reconnect without changing tab order", async () => {
   const { connection } = office({ alpha: Array<string>(30).fill("idle") });
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       {
         ...connection,
@@ -413,6 +443,25 @@ const NO_METRICS: OfficeObservability = {
   totalUsage: 0,
 };
 
+/** World's set for an office: its questions, then its blocked agents. */
+function worldSet(
+  projection: ReturnType<typeof office>,
+  asks: readonly WorldAsk[] = [],
+) {
+  return publishedNeedsYou({
+    asks: asks.map((ask) => [ask.id, ask.at] as const),
+    blocked: projection.roster
+      .filter(({ agent }) => agent.semanticStatus === "blocked")
+      .map(
+        ({ agent: { currentPaneRef: pane } }) =>
+          ({
+            connectionId: pane.connectionId,
+            pane: { pane_id: pane.nativeId },
+          }) as WorldLeafObject,
+      ),
+  });
+}
+
 /** The call rail's calls for an office: blocked agents and finished ones. */
 function callsOf(projection: ReturnType<typeof office>): TownCall[] {
   return projection.roster.flatMap((entry): TownCall[] =>
@@ -443,6 +492,8 @@ test("the summary counts what the call rail shows, room by room", () => {
     callsOf(projection),
     NO_METRICS,
     projection.activityOf,
+    [],
+    worldSet(projection),
   );
   // One shared needs-you count: the rail's blocked calls, which reception
   // also shows, and which the sign, the chip and the window all read.
@@ -520,6 +571,7 @@ test("open asks and blocked agents are separate needs-you items", () => {
     NO_METRICS,
     projection.activityOf,
     asks,
+    worldSet(projection, asks),
   );
   // One blocked agent that also asks a question contributes two items.
   expect(summary.counts.needsYou).toBe(3);
@@ -528,8 +580,14 @@ test("open asks and blocked agents are separate needs-you items", () => {
   // Host/room counts still describe agents; questions have no room claim.
   expect(summary.hosts[0]!.counts.needsYou).toBe(1);
   expect(
-    townSummary(projection, calls, NO_METRICS, projection.activityOf, []).counts
-      .needsYou,
+    townSummary(
+      projection,
+      calls,
+      NO_METRICS,
+      projection.activityOf,
+      [],
+      worldSet(projection),
+    ).counts.needsYou,
   ).toBe(1);
 });
 

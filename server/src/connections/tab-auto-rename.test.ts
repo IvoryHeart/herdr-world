@@ -1,9 +1,24 @@
 import { afterEach, describe, expect, test, jest } from "bun:test";
 import { ManualClock } from "../../../scripts/testing/manual-clock";
+import type { HerdrCall } from "../agent/session-types";
 import {
   createTabAutoRenamer,
   isGenericTerminalTitle,
 } from "./tab-auto-rename";
+
+/**
+ * Stands in for World's rename command: the accepted command reaches the
+ * synthetic runtime as `tab.rename`.
+ */
+const viaWorld =
+  (herdr: { call: HerdrCall }) =>
+  async (tabId: string, _expected: string, label: string, guard: () => void) =>
+    void (await herdr.call(
+      "tab.rename",
+      { tab_id: tabId, label },
+      5000,
+      guard,
+    ));
 
 const renamers: ReturnType<typeof createTabAutoRenamer>[] = [];
 afterEach(() => {
@@ -78,6 +93,7 @@ describe("createTabAutoRenamer", () => {
 
     const renamer = createTabAutoRenamer({
       herdr: mockHerdr,
+      rename: viaWorld(mockHerdr),
       getAgentTitleForPane: async (paneId) => agentTitles[paneId] ?? null,
       isEnabled: async () => options.enabled ?? true,
       debounceMs: options.debounceMs ?? 0,
@@ -251,6 +267,7 @@ describe("createTabAutoRenamer", () => {
     };
     const renamer = createTabAutoRenamer({
       herdr: mockHerdr,
+      rename: viaWorld(mockHerdr),
       getAgentTitleForPane: async (_id, pane) => {
         receivedPane = pane;
         return (pane as any)?.terminal_title_stripped ?? null;
@@ -277,6 +294,9 @@ test("debounce, polling and disposal use the injected scheduler", () => {
   let checks = 0;
   const renamer = createTabAutoRenamer({
     herdr: { call: async () => ({}) },
+    rename: async () => {
+      throw new Error("no rename expected");
+    },
     getAgentTitleForPane: async () => null,
     isEnabled: async () => {
       checks++;
@@ -312,25 +332,27 @@ function fixture(label = "Tab 1") {
   const entered = deferred<void>();
   const title = deferred<string>();
   let lookups = 0;
-  const renamer = createTabAutoRenamer({
-    herdr: {
-      async call(method, params, _timeout, guard) {
-        if (method === "tab.list") return { tabs };
-        if (method === "pane.list") return { panes };
-        if (method === "tab.rename") {
-          beforeSend?.();
-          guard?.();
-          if (fail) throw new Error("socket lost");
-          tabs[0].label = String(params?.label);
-          renamed.push(tabs[0].label);
-          renamer.handleHerdrEvent({
-            event: "tab.renamed",
-            data: { ...tabs[0] },
-          });
-        }
-        return {};
-      },
+  const herdr: { call: HerdrCall } = {
+    async call(method, params, _timeout, guard) {
+      if (method === "tab.list") return { tabs };
+      if (method === "pane.list") return { panes };
+      if (method === "tab.rename") {
+        beforeSend?.();
+        guard?.();
+        if (fail) throw new Error("socket lost");
+        tabs[0].label = String(params?.label);
+        renamed.push(tabs[0].label);
+        renamer.handleHerdrEvent({
+          event: "tab.renamed",
+          data: { ...tabs[0] },
+        });
+      }
+      return {};
     },
+  };
+  const renamer = createTabAutoRenamer({
+    herdr,
+    rename: viaWorld(herdr),
     getAgentTitleForPane: async () => {
       lookups++;
       entered.resolve();

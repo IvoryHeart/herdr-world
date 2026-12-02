@@ -20,6 +20,7 @@ import {
 } from "../townModel";
 import { townTargets } from "../townTargets";
 import { townTeams } from "../townTeams";
+import { teamsOf } from "../../../../../shared/worldGroups";
 import { manualClock, office, working } from "./townScene.fixture";
 import {
   TOWN_REFLOW_IDLE_MS,
@@ -27,7 +28,7 @@ import {
   type TownSemanticInputs,
 } from "./townScene";
 
-const NO_RELATIONS = { relations: [], places: new Map() };
+const NO_RELATIONS = { relations: [], places: new Map(), teams: [] };
 const NO_SOURCES: WorldSourcesSnapshot = {
   observedAt: 0,
   refreshing: false,
@@ -274,6 +275,7 @@ function previousTownCanvas() {
       placed.layout,
       relations.relations,
       relations.places,
+      relations.teams,
     );
     return {
       model,
@@ -322,6 +324,7 @@ function grouped(projection: HerdrOfficeProjection) {
       ["studio\u0000term-alpha:t0", place("alpha", "alpha:t0")],
       ["studio\u0000term-beta:t0", place("beta", "beta:t0")],
     ]),
+    teams: teamsOf([relation]),
   };
 }
 

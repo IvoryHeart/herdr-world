@@ -1,13 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
-import {
-  clearTabLayouts,
-  drawableTabLayout,
-  retainTabLayoutOwners,
-  forgetTabLayoutsExcept,
-  provisionalTabLayout,
-  rememberTabLayout,
-  tabLayoutFor,
-} from "./tabLayout";
+import { describe, expect, test } from "bun:test";
+import { drawableTabLayout, provisionalTabLayout } from "./tabLayout";
 import type { Pane, PaneLayout } from "./types";
 
 function pane(paneId: string, tabId: string): Pane {
@@ -39,34 +31,8 @@ function layout(tabId: string, paneIds: string[]): PaneLayout {
   };
 }
 
-describe("tab layout cache", () => {
-  beforeEach(clearTabLayouts);
-
-  test("keeps one entry per tab within a connection generation", () => {
-    rememberTabLayout("c1", 1, layout("t1", ["p1"]));
-    rememberTabLayout("c1", 2, layout("t1", ["p2"]));
-
-    expect(tabLayoutFor("c1", 1, "t1")?.panes[0].pane_id).toBe("p1");
-    expect(tabLayoutFor("c1", 2, "t1")?.panes[0].pane_id).toBe("p2");
-    expect(tabLayoutFor("c2", 1, "t1")).toBeNull();
-    expect(tabLayoutFor("c1", 1, undefined)).toBeNull();
-  });
-
-  test("drops tabs that a refresh no longer reports", () => {
-    rememberTabLayout("c1", 1, layout("t1", ["p1"]));
-    rememberTabLayout("c1", 1, layout("t2", ["p2"]));
-    rememberTabLayout("c2", 1, layout("t2", ["p3"]));
-
-    forgetTabLayoutsExcept("c1", 1, new Set(["t1"]));
-
-    expect(tabLayoutFor("c1", 1, "t1")).not.toBeNull();
-    expect(tabLayoutFor("c1", 1, "t2")).toBeNull();
-    expect(tabLayoutFor("c2", 1, "t2")).not.toBeNull();
-  });
-});
-
 describe("provisional tab layout", () => {
-  test("reuses cached geometry while the tab holds the same panes", () => {
+  test("reuses published geometry while the tab holds the same panes", () => {
     const cached = layout("t1", ["p1", "p2"]);
     const panes = [pane("p2", "t1"), pane("p1", "t1")];
 
@@ -133,21 +99,6 @@ describe("provisional tab layout", () => {
       provisionalTabLayout(layout("t2", ["p1"]), [pane("p1", "t1")], "t1"),
     ).not.toBeNull();
   });
-});
-
-test("same-runtime unavailable owners keep geometry; replaced and removed owners retire it", () => {
-  clearTabLayouts();
-  const retained = layout("t1", ["p1", "p2"]);
-  rememberTabLayout("alpha", 7, retained);
-  rememberTabLayout("beta", 3, layout("t1", ["p3"]));
-  retainTabLayoutOwners([
-    { id: "alpha", generation: 7 },
-    { id: "beta", generation: 3 },
-  ]);
-  expect(tabLayoutFor("alpha", 7, "t1")).toBe(retained);
-  retainTabLayoutOwners([{ id: "alpha", generation: 8 }]);
-  expect(tabLayoutFor("alpha", 7, "t1")).toBeNull();
-  expect(tabLayoutFor("beta", 3, "t1")).toBeNull();
 });
 
 describe("drawable tab layout", () => {

@@ -26,7 +26,7 @@
   "status": "alternative-evidence",
   "remaining": "All tab cardinalities and asynchronous native layout responses are not exhausted; captured generation checks retain their implementation regressions.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Direct pure layout/pin/reorder tests plus queued visible-layout retirement tests cover owner-keyed state; Q21 adds bounded window reducer exploration. Roamgate sync through bf3879f93 adds per-runtime tab naming. Direct tab-auto-rename and bound-title tests enumerate default/custom ownership, late disk/SSH reads, settings cancellation, disposal, replaced occupants and manual names; no cross-runtime allocation is introduced.",
+  "evidenceDecision": "Direct pure layout/pin/reorder tests cover membership; views draw World's published geometry or a provisional layout and keep no layout cache (visibleTabLayout.test.ts, refresh.test.ts); Q21 adds bounded window reducer exploration. Roamgate sync through bf3879f93 adds per-runtime tab naming. Direct tab-auto-rename and bound-title tests enumerate default/custom ownership, late disk/SSH reads, settings cancellation, disposal, replaced occupants and manual names; no cross-runtime allocation is introduced.",
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],

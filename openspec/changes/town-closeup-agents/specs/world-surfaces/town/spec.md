@@ -1,0 +1,59 @@
+## ADDED Requirements
+
+### Requirement: Town close-up agents
+
+Town SHALL show an agent as its close-up character whenever it is seen up
+close: at the desk level once one Town pixel covers two or more screen
+pixels, inside a place that opens in place (requirement *Places that open in
+place*), and in agent portraits. Farther zooms SHALL keep today's character.
+Building exteriors SHALL keep today's art.
+
+#### Scenario: Town close-up agents acceptance rules
+
+- **WHEN** Town draws agents at any zoom
+- **THEN** it SHALL use the close-up character for seated, standing, walking,
+  dragged and bus-riding agents once one Town pixel covers two or more screen
+  pixels, and return to today's character below 1.75, so the switch does not
+  flicker during a pinch or scroll. A close-up SHALL keep the character's
+  scale, seat, feet anchor, hit area and direction, so desks, targets and
+  walking paths do not move. Inside a place that opens in place, the place's
+  design MAY draw it at a larger size suited to its scene.
+
+  Portraits of an agent (its peek, reception entry, Inspector header with the
+  Town skin, profile editor and Apartments resident card) SHALL use the
+  close-up character facing front, in the same look as at its desk.
+
+  When the camera settles at a close-up zoom, Town SHALL settle at the nearest
+  zoom where one art pixel covers a whole number of Town's canvas pixels when
+  that zoom is within the view's allowed range; while moving, and when no such
+  zoom fits, the shrinking art SHALL be smoothed rather than drop pixels.
+  Status SHALL stay conveyed by marks, text and accessible names, never by the
+  character alone.
+
+  Close-ups SHALL stay within Town's frame budget and the web asset budget,
+  generate frames only for agents on screen, and evict frames no longer shown.
+  They SHALL follow Town's reduced-motion and calm rules as today's character
+  does, and add no animation of their own.
+
+#### Scenario: Zoom into a room
+
+- **WHEN** the user zooms into Orbit until its desks fill the screen
+- **THEN** Builder, Reviewer and FirstMate show their faces, hair and outfits
+  at their desks, in the same seats and with the same marks as before
+
+#### Scenario: Zoom back out
+
+- **WHEN** the user zooms out to see every building
+- **THEN** the agents return to today's character and nothing jumps
+
+#### Scenario: Reduced motion
+
+- **WHEN** reduced motion is on and an agent walks to its desk at a close zoom
+- **THEN** it appears at its desk in its seated close-up without walking frames
+
+#### Scenario: Peek
+
+- **WHEN** the user opens the peek of Designer, whose profile gives it a cap
+  and a headset
+- **THEN** the peek shows Designer's close-up portrait with the cap and the
+  headset, the same look as at its desk

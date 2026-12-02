@@ -1,5 +1,6 @@
 import { useNow } from "../handoffs";
 import { itemName, needsYouItems, openNeedsYou } from "../needsYou";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import {
   sharedPresence,
   useOwnerPresence,
@@ -29,12 +30,18 @@ export function useSinceYouLeft(
   const asks = useWorldAsks(sharedAsksStore());
   const work = useReviewedWork();
   const sources = useWorldSources();
+  const published = useWorldNeedsYou();
   const now = useNow(30_000);
   const away = presence.dismissed ? null : presence.away;
   if (!away) return { away, lines: [], now };
   const lines = sinceYouLeft({
     window: away,
-    items: needsYouItems(world, asks, (leaf) => work.toReview(leaf, now)),
+    items: needsYouItems(
+      world,
+      asks,
+      (leaf) => work.toReview(leaf, now),
+      published,
+    ),
     stoppedAt: work.stoppedAt,
     name: itemName,
     sources: sources.items,

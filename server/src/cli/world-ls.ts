@@ -3,7 +3,18 @@ type LsRuntime = {
   kind: string;
   version: string | null;
   state: string;
-  workspaces?: { label?: string; workspace_id: string }[];
+  workspaces?: LsRoom[];
+};
+type LsRoom = {
+  /** The room's one name, as World publishes it (shared/worldFacts.ts). */
+  name?: string;
+  label?: string;
+  workspace_id: string;
+  tabs?: {
+    tab_id: string;
+    name?: string;
+    panes?: { name?: string; agent?: string }[];
+  }[];
 };
 export type LsResult = {
   grouping?: string;
@@ -11,7 +22,12 @@ export type LsResult = {
   buildings?: number;
   groups?: {
     label: string;
-    runtimes: { connection_id: string; runtime: string; label: string }[];
+    runtimes: {
+      connection_id: string;
+      runtime: string;
+      label: string;
+      workspaces?: LsRoom[];
+    }[];
   }[];
   hosts: {
     label: string;
@@ -24,14 +40,21 @@ export type LsResult = {
 /**
  * `herdr-world ls` for people: the hosts (machines) World publishes, the
  * ones Town, Desk, Board and the Hosts control list, each runtime with its
- * rooms, then any host World holds no runtime on.
+ * rooms, each room's desks and their agents by World's one name, then any
+ * host World holds no runtime on.
  */
 export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
   const runtimeLines = (runtime: LsRuntime) => [
     `  ${runtime.kind} ${runtime.version ?? "(version unknown)"} — ${runtime.state}`,
-    ...(runtime.workspaces ?? []).map(
-      (room) => `    ${room.label ?? room.workspace_id}`,
-    ),
+    ...(runtime.workspaces ?? []).flatMap((room) => [
+      `    ${room.name ?? room.label ?? room.workspace_id}`,
+      ...(room.tabs ?? []).flatMap((desk) => [
+        `      ${desk.name ?? desk.tab_id}`,
+        ...(desk.panes ?? []).flatMap((pane) =>
+          pane.agent && pane.name ? [`        ${pane.name}`] : [],
+        ),
+      ]),
+    ]),
   ];
   const hostBlock = (host: LsResult["hosts"][number]) =>
     [
@@ -67,6 +90,8 @@ export function lsHuman({ grouping, buildings, groups, hosts }: LsResult) {
               kind: member.runtime,
               version: null,
               state: "not reported",
+              // Its rooms still list: the group carries what World holds.
+              ...(member.workspaces ? { workspaces: member.workspaces } : {}),
             },
           ),
         ),

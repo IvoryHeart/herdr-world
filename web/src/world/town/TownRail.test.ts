@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { nextTownCall, TownAsk, type TownCall } from "./TownRail";
+import { nextTownCall, TownAsk } from "./TownRail";
+import type { TownCall } from "./townSummary";
 
 const askActions = {
   askers: new Map(),

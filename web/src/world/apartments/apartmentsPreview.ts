@@ -1,3 +1,4 @@
+import { STARTER_PROFILES } from "../../../../shared/agentProfile";
 import {
   fixtureApartmentsClient,
   fixtureLoglessResident,
@@ -24,6 +25,10 @@ export function apartmentsPreviewClient(
   window.history.replaceState(window.history.state, "", url);
   const now = Date.now();
   return mode === "avatars"
-    ? fixtureApartmentsClient(now, [fixtureLoglessResident(now)])
+    ? fixtureApartmentsClient(
+        now,
+        [fixtureLoglessResident(now)],
+        STARTER_PROFILES,
+      )
     : client;
 }

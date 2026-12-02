@@ -1,3 +1,4 @@
+import { agentStatus } from "../../../shared/agentStatus";
 import { herdrEventName } from "../utils/herdr-events";
 import {
   notificationSender,
@@ -70,11 +71,13 @@ export function createTaskEventTracker(notify: (event: TaskEvent) => void) {
     if (
       unconfirmedPanes.has(pane.pane_id) ||
       !previous ||
-      previous.agent_status !== "working" ||
+      agentStatus(previous.agent_status) !== "working" ||
       !compatiblePane(previous, pane)
     )
       return;
-    const status = pane.agent_status;
+    // Herdr's words read as World reads them (shared/agentStatus.ts), so a
+    // notification never disagrees with the status every view shows.
+    const status = agentStatus(pane.agent_status);
     if (status !== "blocked" && status !== "done" && status !== "idle") return;
     const agentSessionId = agentSessionIdentity(pane);
     const agent = typeof pane.agent === "string" ? pane.agent : previous.agent;

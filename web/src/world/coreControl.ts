@@ -133,66 +133,8 @@ export async function closeCoreRoom(
   )) as CoreKillOutcome;
 }
 
-export async function createCoreRoom(
-  target: CoreTarget,
-  label: string,
-  /** A folder on the core's host; its terminals start there. */
-  folder?: string,
-): Promise<{ workspace_id: string; label: string }> {
-  return (await bridge.call(
-    "world.core.room.create",
-    { ...fenced(target), label, ...(folder ? { folder } : {}) },
-    30_000,
-  )) as { workspace_id: string; label: string };
-}
-
 export async function coreCatalog(target: CoreTarget) {
   return bridge.call("world.core.catalog", fenced(target), 30_000);
-}
-
-export type CoreLaunchOutcome = {
-  status: "sent" | "started" | "uncertain" | "failed";
-  message?: string;
-  tab_id?: string;
-  pane_id?: string;
-  terminal_id?: string;
-  agent_name?: string;
-  /** Shown in Herdr's apps, which keep it running. */
-  placed?: boolean;
-};
-
-export async function launchInCore(
-  target: CoreTarget & { workspaceId: string },
-  choice: {
-    profileId?: string;
-    kind?: string;
-    label: string;
-    text: string;
-    /** A plain shell: unplaced in Herdr's apps. */
-    shell?: boolean;
-    parentPaneId?: string;
-    /** Resume this Apartments resident instead (its harness's own resume). */
-    resumeResident?: string;
-  },
-): Promise<CoreLaunchOutcome> {
-  return (await bridge.call(
-    "world.core.launch",
-    {
-      ...fenced(target),
-      workspace_id: target.workspaceId,
-      profile_id: choice.profileId ?? "",
-      kind: choice.kind ?? "",
-      label: choice.label,
-      text: choice.text,
-      ...(choice.shell ? { shell: true } : {}),
-      ...(choice.parentPaneId ? { parent_pane_id: choice.parentPaneId } : {}),
-      ...(choice.resumeResident
-        ? { resume_resident: choice.resumeResident }
-        : {}),
-    },
-    // Host resolution + run + foreground observation + native send window.
-    150_000,
-  )) as CoreLaunchOutcome;
 }
 
 /** The sentence a confirmation shows for everything else that ends. */

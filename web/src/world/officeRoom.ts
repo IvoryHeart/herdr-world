@@ -1,5 +1,6 @@
+import { compareStatus } from "../../../shared/agentStatus";
 import { derivedRoomNameHint } from "./derivedRoomName";
-import { officeDeskLabel, projectAgent, target } from "./officeAgent";
+import { projectAgent, target } from "./officeAgent";
 import type { OfficeHost } from "./officeHost";
 import type {
   OfficeAgent,
@@ -9,7 +10,6 @@ import type {
 } from "./officeProjectionTypes";
 import {
   isCoreResourceNode,
-  type WorldAgentStatus,
   type WorldLeafObject,
   type WorldSpaceObject,
 } from "./worldObject";
@@ -79,7 +79,7 @@ export function* constructRoom(
       tabRef: target(space, "tab", tab.tab_id),
       terminalSelectionKeys: leaves.map(({ id }) => id).sort(),
       observedGeneration: space.generation,
-      displayLabel: officeDeskLabel(leaves, tab),
+      displayLabel: tab.name,
       appearanceStatus: leaves[0]?.appearance?.status,
       order: index,
       stale: space.stale,
@@ -186,7 +186,7 @@ export function projectPaneDevices(
       deskKey: desk.key,
       hostKey: desk.hostKey,
       roomKey: desk.roomKey,
-      displayLabel: `Pane ${order + 1}${leaf.agentName || leaf.agentLabel ? ` · ${leaf.agentName || leaf.agentLabel}` : ""}`,
+      displayLabel: `Pane ${order + 1}${leaf.kind === "agent" ? ` · ${leaf.name}` : ""}`,
       order,
       stale: leaf.stale,
       canOpenInSpaces: leaf.capabilities.openSpaces,
@@ -210,15 +210,10 @@ export function compareAgents(left: OfficeAgent, right: OfficeAgent) {
 
 export function compareDeskCandidates(left: OfficeAgent, right: OfficeAgent) {
   return (
-    roomStatusOrder(left.semanticStatus) -
-      roomStatusOrder(right.semanticStatus) ||
+    compareStatus(left.semanticStatus, right.semanticStatus) ||
     Number(right.focused) - Number(left.focused) ||
     left.key.localeCompare(right.key)
   );
-}
-
-function roomStatusOrder(status: WorldAgentStatus) {
-  return status === "working" ? 0 : status === "unknown" ? 1 : 2;
 }
 
 /** A desk's key: its tab on its connection, whatever room it is in. */

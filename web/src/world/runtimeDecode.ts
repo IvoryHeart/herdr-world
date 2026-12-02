@@ -1,8 +1,29 @@
-/** Decoding of one published World connection (runtimeStore.ts). */
+/** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import {
+  WORLD_ACTIONS,
+  WORLD_OBJECT_KINDS,
+  type WorldAction,
+  type WorldHostAuthority,
+} from "../../../shared/worldFacts";
+import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
+import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
-import type { Pane, Tab, Workspace } from "../types";
+import type { Pane, PaneLayout, Tab, Workspace } from "../types";
+import { parseHostGrouping } from "../../../shared/hostGrouping";
+import { parseWorldPins } from "../../../shared/worldPins";
+import {
+  keepAppearance,
+  parseWorldAppearance,
+} from "../../../shared/worldAppearance";
+import { parseRelations } from "../../../shared/relations";
+import { parseWorldInterest } from "../../../shared/worldInterest";
+import { parseWorldGroups } from "../../../shared/worldGroups";
+import { parseWorldNeedsYou } from "./worldNeedsYou";
+import { parseWorldCommands, parseWorldUiSettings } from "./worldReplica";
 import type {
   WorldRuntimeConnection,
+  WorldRuntimeNavigation,
+  WorldRuntimeState,
   WorldRuntimeCoverage,
   WorldRuntimeStatusCounts,
   WorldRuntimeWatchAdmission,
@@ -53,6 +74,41 @@ function parseStatusCounts(value: unknown): WorldRuntimeStatusCounts | null {
     unknown === null
     ? null
     : { working, idle, blocked, done, unknown };
+}
+
+const AUTHORITY_STATES = new Set(["ready", "reconnecting", "offline-stale"]);
+const ACTIONS = new Set<string>(WORLD_ACTIONS);
+
+/** What World published it may do on a host; undefined when malformed. */
+function parseAuthority(value: unknown): WorldHostAuthority | undefined {
+  const item = record(value);
+  if (
+    !item ||
+    typeof item.state !== "string" ||
+    !AUTHORITY_STATES.has(item.state) ||
+    (item.view_only !== undefined && typeof item.view_only !== "string")
+  )
+    return undefined;
+  const published = item.actions === undefined ? {} : record(item.actions);
+  if (!published) return undefined;
+  const actions: NonNullable<WorldHostAuthority["actions"]> = {};
+  for (const kind of WORLD_OBJECT_KINDS) {
+    const list = published[kind];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) return undefined;
+    // An action this browser does not know is one it cannot offer.
+    actions[kind] = list.filter(
+      (action): action is WorldAction =>
+        typeof action === "string" && ACTIONS.has(action),
+    );
+  }
+  return {
+    state: item.state as WorldHostAuthority["state"],
+    ...(typeof item.view_only === "string"
+      ? { view_only: item.view_only }
+      : {}),
+    ...(Object.keys(actions).length ? { actions } : {}),
+  };
 }
 
 function parseCoverage(value: unknown): WorldRuntimeCoverage | null {
@@ -147,6 +203,37 @@ function parseWatchAdmission(
   };
 }
 
+/** Navigation and split geometry World publishes for a Herdr TUI host. */
+function parseHostFacts(snapshot: Record<string, unknown>): {
+  navigation?: WorldRuntimeNavigation;
+  layouts?: PaneLayout[];
+} {
+  const navigation = record(snapshot.navigation);
+  const layouts = records<PaneLayout>(snapshot.layouts).filter(
+    (layout) =>
+      typeof layout.tab_id === "string" &&
+      typeof layout.workspace_id === "string" &&
+      Array.isArray(layout.panes) &&
+      Array.isArray(layout.splits) &&
+      !!record(layout.area),
+  );
+  return {
+    ...(navigation
+      ? {
+          navigation: {
+            mode:
+              navigation.mode === "browser-local" ? "browser-local" : "shared",
+            tabMoveSupported: navigation.tab_move_supported === true,
+            ...(navigation.endpoint_availability !== undefined
+              ? { endpointAvailability: navigation.endpoint_availability }
+              : {}),
+          },
+        }
+      : {}),
+    ...(layouts.length ? { layouts } : {}),
+  };
+}
+
 export function parseConnection(value: unknown): WorldRuntimeConnection | null {
   const item = record(value);
   if (
@@ -179,6 +266,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
   if (rawSnapshot?.watch_admission !== undefined && !watchAdmission)
     return null;
   const error = record(item.error)?.message;
+  const authority = parseAuthority(item.authority);
   return {
     connectionId: item.connection_id,
     label: item.label,
@@ -192,6 +280,7 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     snapshotGeneration: item.snapshot_generation as number | null,
     stale: item.stale,
     actionable: item.actionable,
+    ...(authority ? { authority } : {}),
     ...(typeof error === "string" ? { error } : {}),
     ...(typeof item.snapshot_error === "string"
       ? { snapshotError: item.snapshot_error }
@@ -204,7 +293,122 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
           agents: records<Record<string, unknown>>(rawSnapshot.agents),
           coverage: coverage!,
           ...(watchAdmission ? { watchAdmission } : {}),
+          ...parseHostFacts(rawSnapshot),
         }
       : null,
   };
 }
+
+/** World's published snapshot as the replica holds it; null if malformed. */
+export function parseWorldSnapshotResult(
+  value: unknown,
+): Omit<WorldRuntimeState, "status" | "error"> | null {
+  const item = record(value);
+  if (
+    !item ||
+    !Number.isSafeInteger(item.revision) ||
+    (item.revision as number) < 0 ||
+    typeof item.observed_at !== "number" ||
+    !Number.isFinite(item.observed_at) ||
+    !Array.isArray(item.connections)
+  ) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const connections: WorldRuntimeConnection[] = [];
+  // The same-origin service has already bounded the managed catalogue. A
+  // renderer cap here would discard selection and descendant information.
+  for (const value of item.connections) {
+    const connection = parseConnection(value);
+    if (!connection || seen.has(connection.connectionId)) continue;
+    seen.add(connection.connectionId);
+    connections.push(connection);
+  }
+  const uiSettings = parseWorldUiSettings(item.ui_settings);
+  const hostGrouping = parseHostGrouping(item.host_grouping);
+  const needsYou = parseWorldNeedsYou(item.needs_you);
+  const pins = parseWorldPins(item.pins);
+  const appearance = parseWorldAppearance(item.appearance);
+  const profiles = parseWorldProfiles(item.profiles);
+  const relations = parseRelations(item.relations);
+  const interest = parseWorldInterest(item.interest);
+  const groups = parseWorldGroups(item.groups);
+  const pullRequests = parseWorldPullRequests(item.pull_requests);
+  return {
+    ...(typeof item.service_incarnation === "string"
+      ? { serviceIncarnation: item.service_incarnation }
+      : {}),
+    revision: item.revision as number,
+    observedAt: item.observed_at,
+    connections,
+    ...(Array.isArray(item.hosts)
+      ? {
+          hosts: item.hosts.flatMap((host) => {
+            const value = record(host);
+            return value ? [value] : [];
+          }),
+        }
+      : {}),
+    ...(uiSettings ? { uiSettings } : {}),
+    ...(hostGrouping ? { hostGrouping } : {}),
+    ...(needsYou ? { needsYou } : {}),
+    ...(pins ? { pins } : {}),
+    ...(appearance ? { appearance } : {}),
+    ...(profiles ? { profiles } : {}),
+    ...(relations ? { relations } : {}),
+    ...(interest ? { interest } : {}),
+    ...(groups ? { groups } : {}),
+    ...(pullRequests ? { pullRequests } : {}),
+    commands: parseWorldCommands(item.commands),
+  };
+}
+
+type Published = Omit<WorldRuntimeState, "status" | "error">;
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The next publication with the objects of World's derived values it shares
+ * with the one the replica holds, so views reading an unchanged value do not
+ * render again.
+ */
+export function keepPublished(
+  before: Partial<Published>,
+  next: Published,
+): Published {
+  const keep = <
+    K extends
+      | "hostGrouping"
+      | "needsYou"
+      | "relations"
+      | "interest"
+      | "groups"
+      | "profiles"
+      | "pullRequests",
+  >(
+    key: K,
+  ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
+  return {
+    ...next,
+    hostGrouping: keep("hostGrouping"),
+    needsYou: keep("needsYou"),
+    relations: keep("relations"),
+    interest: keep("interest"),
+    groups: keep("groups"),
+    profiles: keep("profiles"),
+    pullRequests: keep("pullRequests"),
+    appearance: keepAppearance(before.appearance, next.appearance),
+  };
+}
+
+/** Whether every value World derived is the one the replica holds. */
+export const samePublished = (before: Partial<Published>, next: Published) =>
+  next.hostGrouping === before.hostGrouping &&
+  next.needsYou === before.needsYou &&
+  next.pins === before.pins &&
+  next.appearance === before.appearance &&
+  next.relations === before.relations &&
+  next.interest === before.interest &&
+  next.groups === before.groups &&
+  next.profiles === before.profiles &&
+  next.pullRequests === before.pullRequests;

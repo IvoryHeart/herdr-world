@@ -45,7 +45,7 @@ import {
 } from "./townBusDemo";
 import { townApartmentsArrive } from "./townApartmentsArrivals";
 import { TOWN_WALK_SPEED } from "./townActors";
-import { createTownLookResolver } from "./townAppearance";
+import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
 import {
   TOWN_AGENT_SCALE,
   type TownLayout,
@@ -193,9 +193,12 @@ export function useTownBin(model: TownModel, layout: TownLayout) {
   );
   // The look Town gives each agent indoors, so it is the same agent outside.
   const resolveLook = useMemo(() => createTownLookResolver(), []);
+  const looks = usePublishedLooks();
   const lookOf = useCallback(
     (key: string) => resolveLook(model.agents.get(key), key),
-    [resolveLook, model],
+    // A new publication's looks draw the riders again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolveLook, model, looks],
   );
   return {
     bin,

@@ -14,6 +14,7 @@ import {
   apartmentResumeCommand,
   searchApartments,
 } from "../../../../shared/apartments";
+import type { ResidentShownLook } from "../../../../shared/worldAppearance";
 import { AgentHistoryChat } from "../../components/AgentHistoryChat";
 import { AgentIcon } from "../../components/AgentIcon";
 import type { HistoryEntry } from "../../components/agentHistory";
@@ -26,8 +27,7 @@ import {
   harnessLabel,
   launchAgent,
   type LaunchTarget,
-  type ProfilesDocument,
-  useAgentProfiles,
+  townLookOf,
 } from "../agentProfiles";
 import { launchConfirmedTerminal, noteAgentStarted } from "../agentStarts";
 import { ProfileSprite } from "../ProfileSprite";
@@ -36,31 +36,16 @@ import { ResidentUsageLine } from "../usage/ResidentUsageLine";
 import { residentUsageSharing } from "../usage/usageModel";
 import { type OpenUsage, useUsageOpener } from "../usage/usageOpener";
 import { useUsageAnalytics, type UsageReadState } from "../usage/usageStore";
-import type { WorldObject, WorldSpaceObject } from "../worldObject";
-import { residentLook, residentLookNote } from "./residentLook";
+import type { WorldObject } from "../worldObject";
+import { townLookFor } from "../town/townSprites";
+import { worldObjectId } from "../worldObject";
 import { useApartments, worldApartmentsStore } from "./useApartments";
+import { ResumeAgents, resumeRooms } from "./ResumeAgents";
 import "./apartments.css";
 
 /** Rows shown at once; a search narrows a long history. */
 export const APARTMENT_ROWS_SHOWN = 200;
 const when = (at: number) => formatUiDateTime(new Date(at).toISOString());
-
-/** Rooms that can start an agent on this resident's host. */
-export function resumeRooms(
-  world: Pick<WorldObject, "spaces" | "hosts">,
-  resident: Pick<ApartmentResident, "connection_id">,
-): WorldSpaceObject[] {
-  return world.spaces.filter((space) => {
-    if (space.connectionId !== resident.connection_id || space.stale)
-      return false;
-    if (space.actionable || space.coreControl) return true;
-    const host = world.hosts.find(({ id }) => id === space.parentId);
-    return (
-      host?.connection.state === "ready" &&
-      host.connection.generation === space.generation
-    );
-  });
-}
 
 /**
  * Apartments: every agent not running now, searchable; one opens with its
@@ -85,7 +70,6 @@ export function ApartmentsDialog({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const apartments = useApartments();
-  const profiles = useAgentProfiles().document;
   const [query, setQuery] = useState(initialQuery);
   const [openId, setOpenId] = useState<string | null>(null);
   // One usage read for every resident's line.
@@ -139,7 +123,6 @@ export function ApartmentsDialog({
         <ResidentDetail
           key={open.id}
           resident={open}
-          profiles={profiles}
           world={world}
           usage={usage}
           usageShared={sharing.get(open.id) ?? 0}
@@ -171,13 +154,17 @@ export function ApartmentsDialog({
               ? ` · newest ${shown.length} shown; search to find older`
               : ""}
           </p>
+          <ResumeAgents
+            world={world}
+            residents={apartments.residents}
+            onDone={onClose}
+          />
           {found.length ? (
             <ul className="apartments-list" aria-label="Residents">
               {shown.map((resident) => (
                 <li key={resident.id}>
                   <ResidentRow
                     resident={resident}
-                    profiles={profiles}
                     onOpen={() => setOpenId(resident.id)}
                   />
                   <ResidentUsageLine
@@ -202,30 +189,52 @@ export function ApartmentsDialog({
   );
 }
 
+/** Says, for a title, where an avatar that is not its own comes from. */
+function residentLookNote(
+  shown: Pick<ResidentShownLook, "source" | "profile">,
+): string | null {
+  if (shown.source === "profile")
+    return `Avatar from its profile ${shown.profile}`;
+  if (shown.source === "harness")
+    return `Nearest avatar: the ${shown.profile} profile, same harness`;
+  if (shown.source === "default") return "World's default avatar";
+  return null;
+}
+
 /**
- * A resident's avatar: the Town character it had (residentLook.ts), on its
- * colour, with its harness's icon, as the Inspector shows a live agent.
+ * A resident's avatar: the look World resolved for it (its Town character,
+ * else the nearest; residentShownLook, shared/worldAppearance.ts), on its
+ * colour, with its harness's icon, as the Inspector shows a live agent. With
+ * no look, the character Town drew from the live agent's key.
  */
 export function ResidentAvatar({
   resident,
-  profiles,
   large = false,
 }: {
   resident: ApartmentResident;
-  profiles: Pick<ProfilesDocument, "profiles"> | null;
   large?: boolean;
 }) {
+  const shown = resident.shown_look ?? { look: null, source: "default" };
   const look = useMemo(
-    () => residentLook(resident, profiles),
-    [resident, profiles],
+    () =>
+      shown.look
+        ? townLookOf(shown.look)
+        : townLookFor(
+            worldObjectId(
+              resident.connection_id,
+              "terminal",
+              resident.terminal_id,
+            ),
+          ),
+    [shown.look, resident.connection_id, resident.terminal_id],
   );
   const color = resident.appearance?.color;
-  const note = residentLookNote(look);
+  const note = residentLookNote(shown);
   return (
     <span
       className="apartments-avatar"
       data-large={large || undefined}
-      data-avatar-source={look.source}
+      data-avatar-source={shown.source}
       style={
         color
           ? ({ "--agent-colour": TERMINAL_COLOR_HEX[color] } as CSSProperties)
@@ -233,7 +242,7 @@ export function ResidentAvatar({
       }
       title={note ?? undefined}
     >
-      <ProfileSprite look={look.look} scale={large ? 3 : 2} />
+      <ProfileSprite look={look} scale={large ? 3 : 2} />
       <span className="apartments-avatar-harness">
         <AgentIcon agent={resident.harness ?? undefined} compact />
       </span>
@@ -243,17 +252,15 @@ export function ResidentAvatar({
 
 function ResidentRow({
   resident,
-  profiles,
   onOpen,
 }: {
   resident: ApartmentResident;
-  profiles: Pick<ProfilesDocument, "profiles"> | null;
   onOpen(): void;
 }) {
   const project = apartmentProject(resident);
   return (
     <button type="button" className="apartments-row" onClick={onOpen}>
-      <ResidentAvatar resident={resident} profiles={profiles} />
+      <ResidentAvatar resident={resident} />
       <span className="apartments-row-body">
         <span className="apartments-row-head">
           <strong>{resident.name}</strong>
@@ -293,7 +300,6 @@ function ResidentRow({
 
 function ResidentDetail({
   resident,
-  profiles,
   world,
   usage,
   usageShared,
@@ -304,7 +310,6 @@ function ResidentDetail({
   onBack,
 }: {
   resident: ApartmentResident;
-  profiles: Pick<ProfilesDocument, "profiles"> | null;
   world: WorldObject;
   usage: UsageReadState;
   usageShared: number;
@@ -405,7 +410,7 @@ function ResidentDetail({
   return (
     <div className="apartments-detail">
       <header className="apartments-detail-head">
-        <ResidentAvatar resident={resident} profiles={profiles} large />
+        <ResidentAvatar resident={resident} large />
         <div>
           <h2>{resident.name}</h2>
           <p className="apartments-muted">
@@ -445,9 +450,11 @@ function ResidentDetail({
         <dd>
           {resident.move_out === "retired"
             ? "Retired by the bus"
-            : resident.move_out === "found"
-              ? "Asleep: found in its harness's history"
-              : "Its terminal ended"}
+            : resident.move_out === "found" && resident.away_agent_id
+              ? "Away: its terminal is gone; Resume agents brings it back"
+              : resident.move_out === "found"
+                ? "Asleep: found in its harness's history"
+                : "Its terminal ended"}
         </dd>
       </dl>
       {resident.summary ? (

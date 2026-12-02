@@ -180,3 +180,44 @@ for (const mode of ["contention", "retirement"])
     expect(board.get().layout.colors[key]).toBe("green");
     expect(board.get().layout.desk_pins[key]).toBeDefined();
   });
+
+test("a room or tab the runtime proves closed ends World's place; one still there keeps it", async () => {
+  const board = new BoardStore(join(root, "board.json"));
+  const closed: string[] = [];
+  const host = (present: boolean) => ({
+    call: async (method: string) => {
+      if (present) return {};
+      if (method === "tab.get") throw new Error("tab_not_found: closed");
+      if (method === "workspace.get")
+        throw new Error("workspace_not_found: closed");
+      return { panes: [] };
+    },
+    isCurrent: () => true,
+    changed: () => undefined,
+    placeClosed: async (kind: "room" | "tab", id: string) =>
+      closed.push(`${kind}:${id}`),
+  });
+  await afterHerdrClose(
+    board,
+    "conn-a",
+    "tab_closed",
+    { data: { tab_id: "t1" } },
+    host(false),
+  );
+  await afterHerdrClose(
+    board,
+    "conn-a",
+    "workspace_closed",
+    { data: { workspace_id: "w1" } },
+    host(false),
+  );
+  // A stale close event for a tab Herdr still shows ends nothing.
+  await afterHerdrClose(
+    board,
+    "conn-a",
+    "tab_closed",
+    { data: { tab_id: "t2" } },
+    host(true),
+  );
+  expect(closed).toEqual(["tab:t1", "room:w1"]);
+});

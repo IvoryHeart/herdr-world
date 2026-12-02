@@ -52,11 +52,11 @@ type AppearanceReadHost = {
   call(method: string, params: Record<string, unknown>): Promise<unknown>;
   isCurrent(): boolean;
 };
-const pendingSnapshots = new WeakSet<BoardStorePort>();
+const pendingSnapshots = new WeakSet<object>();
 
 /** One background sweep per store preserves the aggregate snapshot response deadline. */
 export async function pruneSnapshotAppearance(
-  board: BoardStorePort,
+  board: Pick<BoardStorePort, "get" | "patchIf">,
   before: BoardDocument,
   snapshot: WorldSnapshotResult,
   hostFor: (

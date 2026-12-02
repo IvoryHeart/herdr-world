@@ -1,3 +1,4 @@
+import { actingHost } from "../testing/actingHost";
 import { expect, mock, test } from "bun:test";
 if (process.env.ROAMGATE_AUTO_RENAME_DOM_TEST !== "1") {
   test("auto-rename settings across connection changes in an isolated runtime", async () => {
@@ -44,18 +45,22 @@ if (process.env.ROAMGATE_AUTO_RENAME_DOM_TEST !== "1") {
     const first = {
       current: true,
       isCurrent: () => first.current,
-      call: (method: string, params: unknown) =>
-        new Promise((r) =>
-          requests.push({ connection: "first", method, params, resolve: r }),
-        ),
+      call: actingHost(
+        (method: string, params: unknown) =>
+          new Promise((r) =>
+            requests.push({ connection: "first", method, params, resolve: r }),
+          ),
+      ),
     };
     const second = {
       current: true,
       isCurrent: () => second.current,
-      call: (method: string, params: unknown) =>
-        new Promise((r) =>
-          requests.push({ connection: "second", method, params, resolve: r }),
-        ),
+      call: actingHost(
+        (method: string, params: unknown) =>
+          new Promise((r) =>
+            requests.push({ connection: "second", method, params, resolve: r }),
+          ),
+      ),
     };
     let client = first;
     mock.module("../useConnectionClient", () => ({

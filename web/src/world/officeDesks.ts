@@ -1,5 +1,6 @@
 import type { OfficeAgent, OfficeDesk } from "./herdrOfficeProjection";
 import type { WorldAgentStatus } from "./worldObject";
+import { STATUS_ORDER } from "../../../shared/agentStatus";
 
 export function prioritizeRoomRoster<T>(
   items: T[],
@@ -51,7 +52,7 @@ export function boundedDesks(
   const need = new Map<string, number>();
   for (const agent of agents) {
     if (!agent.deskKey) continue;
-    const rank = DESK_STATUS_RANK[agent.semanticStatus];
+    const rank = STATUS_ORDER.indexOf(agent.semanticStatus);
     need.set(agent.deskKey, Math.min(need.get(agent.deskKey) ?? 9, rank));
   }
   const newestStart = desks.length - NEWEST_DESKS_KEPT;
@@ -84,14 +85,8 @@ export function boundedDesks(
 /** After protected desks, prefer this many newest tabs. */
 const NEWEST_DESKS_KEPT = 3;
 
-const DESK_STATUS_RANK: Record<WorldAgentStatus, number> = {
-  blocked: 0,
-  working: 1,
-  unknown: 2,
-  done: 3,
-  idle: 4,
-};
-const UNNAMED_DESK_RANK = 5;
+/** Desks without an agent rank after every status in World's one order. */
+const UNNAMED_DESK_RANK = STATUS_ORDER.length;
 
 /** `first` ranks some priority values ahead of the rest of them. */
 export function boundedWithPriority<T>(

@@ -311,3 +311,24 @@ test("a cursor from before close/reopen always resets, even at an in-range seque
     /^q-[0123456789abcdefghjkmnpqrstvwxyz]{8}$/,
   );
 });
+
+test("history is never trimmed: every change survives reopen", async () => {
+  const target = paths();
+  const first = await open(target);
+  const count = 2_050;
+  await first.ledger.update((doc) => {
+    for (let index = 0; index < count; index++)
+      doc.changes.push({
+        id: `c-${index}`,
+        at: 1000 + index,
+        actor: { label: "Synthetic agent", verified: false },
+        command: "room order",
+        summary: `Synthetic change ${index}`,
+        undo: null,
+      });
+  });
+  await first.close();
+  const changes = (await open(target)).ledger.get().changes;
+  expect(changes).toHaveLength(count);
+  expect(changes[0]?.id).toBe("c-0");
+});

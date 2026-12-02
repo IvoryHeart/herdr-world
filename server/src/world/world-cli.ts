@@ -9,11 +9,6 @@ import { registeredVerb } from "../verbs/registry";
 import type { Admission } from "../verbs/types";
 import { guardCliCommand, guardCliHost } from "./world-cli-dispatch";
 import { createBoardChange, authoredOps } from "./world-cli-board-change";
-import {
-  appearanceFor,
-  appearanceKey,
-  parseAppearanceTarget,
-} from "../../../shared/appearance";
 import { handleWorldAsk, type AskRuntimeDeps } from "./world-cli-asks";
 export { answerAsk, ASK_WAIT_MAX_MS, dismissAsk } from "./world-cli-asks";
 import { teamMembers } from "../../../shared/groups";
@@ -36,13 +31,26 @@ export {
 import type { GroupWorkSources } from "../../../shared/groupViews";
 export { CliError, type CliErrorCode } from "./world-cli-errors";
 import { randomUUID } from "node:crypto";
+import type {
+  PublishedCommand,
+  WorldCommandEntity,
+  WorldCommandField,
+  WorldCommandInput,
+} from "./commands";
+import type { SettingCommandRecord } from "./setting-commands";
+import {
+  orderThroughWorld,
+  throughWorld,
+  undoThroughWorld,
+} from "./world-cli-appearance";
+import { undoRefusal } from "./world-history";
 import { stampSpawn } from "../herdr/spawn-stamp";
 import {
   terminalKey,
   type RelationGroup,
   type TerminalRef,
 } from "../../../shared/relations";
-import { deskReorderIndex } from "../../../shared/tabOrder";
+import { encodeOrder, orderOnto, tabOrder } from "../../../shared/worldOrder";
 import {
   cardKey,
   tabCardKey,
@@ -54,7 +62,6 @@ import type {
   BoardStorePort,
   BoardOp,
   BoardPoint,
-  CardColor,
 } from "./board-store";
 import type { CallerLocator } from "./caller-identity";
 import { identifyWorldCaller, type CliHost } from "./world-cli-actor";
@@ -121,6 +128,32 @@ export type WorldCliDeps = {
   elements?: import("./board-element-service").BoardElementService;
   groupMove?(request: GroupMoveRequest, recheck?: () => void): Promise<unknown>;
   publishBoard(revision: number): void;
+  /**
+   * A colour, status, look or desk order, or an undo's inverse, through
+   * World's commands, recorded under the caller
+   * (service/world-command-history.ts); absent: unavailable.
+   */
+  appearance?(
+    request: {
+      entity: WorldCommandEntity;
+      field: WorldCommandField;
+      value: string;
+      expected?: string;
+      options?: WorldCommandInput["options"];
+    },
+    actor: CliActor,
+  ): Promise<{ command: PublishedCommand; change: LedgerChange | undefined }>;
+  /**
+   * Undo a stored setting change through World's setting commands, refused
+   * when the setting changed since (world-one-object 13.1).
+   */
+  undoSetting?(
+    record: SettingCommandRecord,
+    actor: CliActor,
+  ): Promise<{
+    record: SettingCommandRecord;
+    change: LedgerChange | undefined;
+  }>;
   /** Tell World's pages; `asks` when a question was asked or answered. */
   publishLedger(revision: number, asks?: boolean): void;
   now?: () => number;
@@ -307,7 +340,6 @@ function regroupOps(
 type Planned = {
   ops: BoardOp[];
   undo: BoardOp[];
-  revert?: BoardOp[];
   summary: string;
   probe: LedgerProbe;
   regroup?: LedgerChange["regroup"];
@@ -367,64 +399,6 @@ function planBoard(
         probe: { aspect: "offset", key },
       };
     }
-    case "colour set":
-    case "colour reset": {
-      const colour = command === "colour set" ? params.colour : null;
-      if (colour !== null && !TERMINAL_COLOR_NAMES.includes(colour as never))
-        usage(`colour: one of ${TERMINAL_COLOR_NAMES.join(", ")}`);
-      let before: CardColor | null = document.layout.colors[key] ?? null;
-      let ops: BoardOp[] = [{ op: "card.color", key, color: colour as never }];
-      let revert: BoardOp[] | undefined;
-      if (target.kind !== "workspace") {
-        const native_id = target.kind === "tab" ? target.id : target.tab_id;
-        const witness = topology.panes
-          .filter((pane) => pane.tab_id === native_id)
-          .map((pane) => str(pane.terminal_id));
-        const identity = parseAppearanceTarget({
-          connection_id: topology.host.connection_id,
-          kind: "tab",
-          native_id,
-          witness,
-          color_key: key,
-        });
-        const previous = document.appearance?.[appearanceKey(identity)] ?? null;
-        if (previous)
-          before = appearanceFor(document.appearance, identity)
-            ? (document.layout.colors[previous.color_key ?? key] ?? null)
-            : null;
-        revert = [
-          ...new Set([
-            key,
-            ...(previous?.color_key ? [previous.color_key] : []),
-          ]),
-        ].map(
-          (key): BoardOp => ({
-            op: "card.color",
-            key,
-            color: document.layout.colors[key] ?? null,
-          }),
-        );
-        revert.push({
-          op: "appearance.restore",
-          key: appearanceKey(identity),
-          record: previous,
-        });
-        ops = [
-          {
-            op: "appearance.set",
-            target: identity,
-            fields: { color: colour as CardColor | null },
-          },
-        ];
-      }
-      return {
-        ops,
-        ...(revert ? { revert } : {}),
-        undo: [{ op: "card.color", key, color: before }],
-        summary: colour ? `coloured ${key} ${colour}` : `reset ${key}'s colour`,
-        probe: { aspect: "colour", key },
-      };
-    }
     case "board card group":
     case "board card ungroup": {
       const ref = terminalOf(target, topology);
@@ -475,9 +449,10 @@ const BOARD_COMMANDS: ReadonlySet<string> = new Set<LegacyWorldCliCommand>([
   "board card unpin",
   "board card group",
   "board card ungroup",
-  "colour set",
-  "colour reset",
 ]);
+
+/** How history shows a change made in World's own page. */
+const PAGE_ACTOR: CliActor = { label: "World", verified: false };
 
 export function createWorldCli(
   deps: WorldCliDeps,
@@ -654,9 +629,9 @@ export function createWorldCli(
           actor,
           planBoardPatch([params, topology, actor], (current) => {
             plan = planBoard(command, params, current, topology, actor);
-            revert =
-              plan.revert ??
-              (plan.regroup ? regroupOps(current, plan.regroup) : plan.undo);
+            revert = plan.regroup
+              ? regroupOps(current, plan.regroup)
+              : plan.undo;
             return plan.ops;
           }),
           () => revert,
@@ -672,6 +647,29 @@ export function createWorldCli(
         );
       });
     switch (command) {
+      case "colour set":
+      case "colour reset": {
+        const colour = command === "colour set" ? params.colour : null;
+        if (colour !== null && !TERMINAL_COLOR_NAMES.includes(colour as never))
+          usage(`colour: one of ${TERMINAL_COLOR_NAMES.join(", ")}`);
+        const topology = await topologyFor(host, params);
+        const target = resolveTarget(params.target, topology, actor);
+        const { connection_id, generation } = topology.host;
+        const entity: WorldCommandEntity =
+          target.kind === "workspace"
+            ? { kind: "room", connection_id, generation, room_id: target.id }
+            : {
+                kind: "tab",
+                connection_id,
+                generation,
+                tab_id: target.kind === "tab" ? target.id : target.tab_id,
+              };
+        return throughWorld(
+          deps,
+          { entity, field: "colour", value: (colour as string | null) ?? "" },
+          actor,
+        );
+      }
       case "whoami":
         return actor;
       case "ls":
@@ -696,12 +694,11 @@ export function createWorldCli(
             typeof params.id === "string" ? params.id : usage("undo ID");
           const change = deps.ledger.change(id);
           if (!change) notFound(`no change ${id}`);
-          if (change!.undone_by)
-            refused(`${id} was already undone by ${change!.undone_by}`);
-          if (!change!.undo)
-            refused(
-              `${id} changed Herdr, which World cannot take back; make the opposite change instead`,
-            );
+          const refusal = undoRefusal(change!);
+          if (refusal) refused(refusal);
+          // A World command is undone by its inverse, through World.
+          const world = change!.world_command;
+          if (world) return undoThroughWorld(deps, id, world, actor);
           return changeBoard(
             actor,
             planBoardPatch([change, params], (current) => {
@@ -759,33 +756,34 @@ export function createWorldCli(
               : onto.kind === "pane"
                 ? onto.tab_id
                 : usage("--onto a tab or pane");
-        const listed = (await topology.host.call("tab.list", {})) as {
-          tabs?: { tab_id: string; workspace_id: string }[];
-        };
-        const tabs = listed?.tabs ?? [];
-        const workspace = tabs.find(
-          (tab) => tab.tab_id === tabId,
-        )?.workspace_id;
-        const order = tabs
-          .filter((tab) => tab.workspace_id === workspace)
-          .map((tab) => tab.tab_id);
+        // The order World publishes, changed through World (world-one-object
+        // 9.2): World checks it is still the order, records the change under
+        // the caller and moves the tab on its own host and generation.
+        const room = target.workspace_id;
+        const order = tabOrder(topology.tabs, room);
         if (ontoTab !== null && !order.includes(ontoTab))
           refused("desks reorder only within one room");
-        const insert = deskReorderIndex(order, tabId, ontoTab);
-        if (insert === undefined) notFound(`tab ${tabId} changed; try again`);
+        const next = orderOnto(order, tabId, ontoTab);
+        if (!next) notFound(`tab ${tabId} changed; try again`);
+        const expected = encodeOrder(order);
+        const value = encodeOrder(next!);
         recheck();
-        if (insert !== null)
-          await topology.host.call("tab.move", {
-            tab_id: tabId,
-            insert_index: insert,
-          });
-        return record(
+        if (value === expected)
+          return record(actor, command, `left ${tabId} in place`, null);
+        return orderThroughWorld(
+          deps,
+          {
+            entity: {
+              kind: "room",
+              connection_id: topology.host.connection_id,
+              generation: topology.host.generation,
+              room_id: room,
+            },
+            field: "order",
+            expected,
+            value,
+          },
           actor,
-          command,
-          insert === null
-            ? `left ${tabId} in place`
-            : `moved ${tabId} ${ontoTab ? `into ${ontoTab}'s place` : "last"} (Herdr)`,
-          null,
         );
       }
       case "result": {
@@ -847,6 +845,17 @@ export function createWorldCli(
   }
 
   return {
+    /**
+     * The History panel's Undo (world.history.undo): the same undo as
+     * `herdr-world undo`, recorded as World's own page.
+     */
+    async undoFromPage(id: unknown) {
+      try {
+        return await run(deps, "undo", { id }, PAGE_ACTOR, undefined, () => {});
+      } catch (error) {
+        throw error instanceof CliError ? new Error(error.message) : error;
+      }
+    },
     /** Handle one CLI request; `locate` finds the caller among a pane's processes (null off Linux). */
     async handle(
       request: WorldCliRequest,

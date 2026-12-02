@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { bridge, type ConnectionClient } from "../api";
 import { __storeTesting, store } from "../store";
 import { connectionStorageKey } from "../connectionStorage";
-import { WORKSPACE_PINS_STORAGE_KEY } from "../workspacePins";
 import { COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY } from "../workspaceTreeCollapse";
 import {
   AGENT_LIST_SCOPE_STORAGE_KEY,
@@ -15,6 +14,8 @@ import type { ConnectionAgentSessions } from "../useAllServerAgentSessions";
 import { fakeWorldAggregate } from "../world/testing/fakeWorldAggregate";
 import { WorkspaceTree } from "./WorkspaceTree";
 import { TREE_DEPTH_INDENT } from "./treeIndent";
+import type { Pane } from "../types";
+import type { WorldPins } from "../../../shared/worldPins";
 
 function snapshot(id: string): ConnectionAgentSessions {
   const worktree = {
@@ -31,6 +32,7 @@ function snapshot(id: string): ConnectionAgentSessions {
       unstaged: 1,
       untracked: 1,
       conflicted: 0,
+      changed: 2,
       dirty: true,
     },
   };
@@ -77,16 +79,19 @@ function snapshot(id: string): ConnectionAgentSessions {
       },
     ],
     panes: ["w1", "w3"]
-      .map((workspace_id) => ({
-        workspace_id,
-        pane_id: `${workspace_id}:p1`,
-        tab_id: `${workspace_id}:t1`,
-        terminal_id: `${workspace_id}:term`,
-        agent: "codex",
-        agent_status: "working",
-        focused: workspace_id === "w1",
-        revision: 1,
-      }))
+      .map(
+        (workspace_id): Pane => ({
+          workspace_id,
+          pane_id: `${workspace_id}:p1`,
+          tab_id: `${workspace_id}:t1`,
+          terminal_id: `${workspace_id}:term`,
+          agent: "codex",
+          agent_name: `${id} ${workspace_id} seat`,
+          agent_status: "working",
+          focused: workspace_id === "w1",
+          revision: 1,
+        }),
+      )
       .concat([
         {
           workspace_id: "w2",
@@ -168,7 +173,11 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
     try {
       jest.useFakeTimers();
       // World feeds All servers from its aggregate observation, not a poll.
-      const aggregate = fakeWorldAggregate(() => ({ sessions: snapshots }));
+      const published: { pins?: WorldPins } = {};
+      const aggregate = fakeWorldAggregate(() => ({
+        sessions: snapshots,
+        ...published,
+      }));
       const summary = aggregate.get;
       mocks.push(aggregate.subscribe);
       const navigate = spyOn(store, "focusWorkspaceSource").mockResolvedValue(
@@ -271,8 +280,9 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
       expect(agent("beta").getAttribute("aria-selected")).toBe("false");
       expect(agent("beta").getAttribute("aria-level")).toBe("2");
       expect(agent("beta").style.marginLeft).toBe(`${2 * TREE_DEPTH_INDENT}px`);
-      expect(agent("beta").textContent).toContain("beta w1 tab");
-      expect(agent("beta").textContent).not.toContain("alpha w1 tab");
+      // The row reads World's published name for that connection's agent.
+      expect(agent("beta").textContent).toContain("beta w1 seat");
+      expect(agent("beta").textContent).not.toContain("alpha w1 seat");
       expect(store.get().activeConnectionId).toBe("alpha");
 
       await act(async () => workspace("beta", "beta w1").click());
@@ -344,7 +354,11 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
       await act(async () => localChip.click());
       expect(clientCalls).toContainEqual(["tab.focus", { tab_id: "w2:t2" }]);
       expect(focusTab).not.toHaveBeenCalled();
-      expect(onSelect).toHaveBeenLastCalledWith(snapshots[0].workspaces[1]);
+      // The room as World published it, with its one name.
+      expect(onSelect).toHaveBeenLastCalledWith({
+        ...snapshots[0].workspaces[1],
+        name: "alpha w2",
+      });
 
       await write(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY, "nested");
       await act(async () =>
@@ -359,10 +373,9 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
           `herdr-world:foundation-v2:${connectionStorageKey("beta", COLLAPSED_WORKTREE_GROUPS_STORAGE_KEY)}`,
         ),
       ).toContain("workspace:w2");
-      await write(
-        connectionStorageKey("beta", WORKSPACE_PINS_STORAGE_KEY),
-        '["workspace:w1"]',
-      );
+      // World publishes beta's room pin; the tree only shows it.
+      published.pins = { tabs: {}, rooms: ["beta:w1"] };
+      await act(async () => aggregate.publish());
       expect(workspace("beta", "beta w1").classList.contains("is-pinned")).toBe(
         true,
       );

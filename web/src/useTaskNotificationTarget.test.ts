@@ -109,6 +109,22 @@ if (process.env.NOTIFICATION_TARGET_DOM_TEST !== "1") {
             ...baseline,
             selectedPaneId: "pane",
             panes: [pane],
+            // World's published geometry of the target's tab.
+            layout: {
+              workspace_id: "workspace",
+              tab_id: "tab",
+              zoomed: false,
+              area: { x: 0, y: 0, width: 80, height: 24 },
+              focused_pane_id: "pane",
+              panes: [
+                {
+                  pane_id: "pane",
+                  focused: true,
+                  rect: { x: 0, y: 0, width: 80, height: 24 },
+                },
+              ],
+              splits: [],
+            },
             workspaces: [
               {
                 workspace_id: "workspace",

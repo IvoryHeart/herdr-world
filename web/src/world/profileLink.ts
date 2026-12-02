@@ -1,27 +1,21 @@
-import type { ProfilesDocument } from "./agentProfiles";
+import { type WorldProfiles, profileOf } from "../../../shared/worldProfiles";
 
 /**
- * The profile an agent was launched from (one assignment per terminal), as
- * the agent-settings link shows it: Edit profile · <name>, else Profiles….
+ * The profile an agent was launched from, as World published it
+ * (shared/worldProfiles.ts) and the agent-settings link shows it: Edit
+ * profile · <name> when World's catalogue holds it, Profile · <name> for one
+ * only the terminal recorded, else Profiles….
  */
 export function profileLinkFor(
-  document: Pick<ProfilesDocument, "assignments" | "profiles"> | null,
+  profiles: WorldProfiles | null,
   connectionId: string,
   terminalId: string | undefined,
 ): { profileId?: string; label: string } {
-  const assignment = terminalId
-    ? document?.assignments.find(
-        (a) => a.connection_id === connectionId && a.terminal_id === terminalId,
-      )
-    : undefined;
-  const profile = assignment
-    ? document?.profiles.find((p) => p.id === assignment.profile_id)
-    : undefined;
-  return profile
-    ? { profileId: profile.id, label: `Edit profile · ${profile.name}` }
-    : {
-        label: assignment?.profile_name
-          ? `Profile · ${assignment.profile_name}`
-          : "Profiles…",
-      };
+  const profile = profileOf(profiles, connectionId, terminalId);
+  if (profile?.known && profile.name)
+    return {
+      profileId: profile.profile_id,
+      label: `Edit profile · ${profile.name}`,
+    };
+  return { label: profile?.name ? `Profile · ${profile.name}` : "Profiles…" };
 }

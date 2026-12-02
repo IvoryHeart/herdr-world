@@ -48,7 +48,7 @@ none pending. A retired table is kept one release and never deleted automaticall
 | Table | Why |
 | --- | --- |
 | `asks`, `results`, `outbox`, `answer_attempts`, `effect_decisions` | records, not entity fields |
-| `ledger_changes` | the history every command writes; its trim is replaced in step 13 |
+| `ledger_changes` | the history every command writes; never trimmed since World-as-one step 13.1 |
 | `ledger_meta`, `replay_changes`, `sqlite_sequence`, `imports`, `world_ids` | plumbing |
 | `world_binding_legacy`, `world_binding_sync`, `retired_completion_reviews` | finished imports and an archive, kept until the user clears them |
 | `agent_profiles`, `profile_chimes`, `profile_store_meta` | launch profiles and chime settings; an agent's profile assignment moves in step 12, the profiles do not |

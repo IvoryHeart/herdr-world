@@ -1,0 +1,113 @@
+import { withNames } from "../../../../shared/worldNames";
+import { withStatuses } from "../../../../shared/agentStatus";
+import { hostAuthority, withFacts } from "../../../../shared/worldFacts";
+import { topologyCoverage } from "../../../../server/src/world/snapshot-records";
+import type { WorldRuntimeConnection } from "../runtimeStore";
+import { readWorldObject, type WorldObject } from "../worldObject";
+
+type Rows = {
+  workspaces: Record<string, unknown>[];
+  tabs: Record<string, unknown>[];
+  panes: Record<string, unknown>[];
+  agents: Record<string, unknown>[];
+};
+
+const namedLists = new WeakMap<readonly object[], object[]>();
+
+/**
+ * Fixture connections as the service publishes them in `world.snapshot`
+ * (server/src/world/snapshot-records.ts, server/src/world/snapshot.ts). The
+ * browser derives no fact, so a fixture that stands in for World's
+ * publication gets its names, statuses, terminal facts, coverage and host
+ * authority here, by the service's own rules (shared/worldNames.ts,
+ * shared/agentStatus.ts, shared/worldFacts.ts). The same fixture list gives
+ * the same published list, as readWorldObject caches by list.
+ */
+export function publishedNames<
+  Connection extends Pick<WorldRuntimeConnection, "snapshot">,
+>(connections: readonly Connection[]): Connection[] {
+  const known = namedLists.get(connections);
+  if (known) return known as Connection[];
+  const named = connections.map(publishedConnection);
+  namedLists.set(connections, named);
+  return named;
+}
+
+type Lifecycle = Record<string, unknown>;
+
+/** World's authority over a fixture host, from its wire or replica fields. */
+function authorityOf(connection: Lifecycle) {
+  const wire = "snapshot_generation" in connection;
+  return hostAuthority({
+    state: String(connection.state ?? "ready"),
+    actionable: connection.actionable !== false,
+    stale: connection.stale === true,
+    generation: Number(connection.generation ?? 0),
+    snapshot_generation: (wire
+      ? connection.snapshot_generation
+      : connection.snapshotGeneration) as number | null,
+    ...(connection.runtime === "herdr-core"
+      ? { runtime: "herdr-core" as const }
+      : {}),
+  });
+}
+
+/** The service's coverage of a fixture snapshot, in the fixture's shape. */
+function coverageOf(rows: Rows, wire: boolean) {
+  const coverage = topologyCoverage(
+    rows.workspaces,
+    rows.tabs,
+    rows.panes,
+    rows.workspaces,
+  );
+  if (wire) return coverage;
+  return {
+    workspaces: coverage.workspaces,
+    tabs: coverage.tabs,
+    panes: coverage.panes,
+    agentPanes: coverage.agent_panes,
+    status: coverage.status,
+    byWorkspace: coverage.by_workspace.map((room) => ({
+      workspaceId: room.workspace_id,
+      tabs: room.tabs,
+      panes: room.panes,
+      agentPanes: room.agent_panes,
+      status: room.status,
+    })),
+  };
+}
+
+/** One fixture connection as World publishes it. */
+export function publishedConnection<
+  Connection extends Pick<WorldRuntimeConnection, "snapshot">,
+>(connection: Connection): Connection {
+  const snapshot = connection.snapshot;
+  const host = connection as unknown as Lifecycle;
+  const wire = "snapshot_generation" in host;
+  const rows = snapshot as unknown as Rows | null;
+  return {
+    ...connection,
+    // The service derives authority from the host's lifecycle on every
+    // publication, so a fixture that changes a host's state changes it too.
+    authority: authorityOf(host),
+    ...(rows
+      ? {
+          snapshot: {
+            ...rows,
+            ...(rows.workspaces && !("coverage" in rows && rows.coverage)
+              ? { coverage: coverageOf(rows, wire) }
+              : {}),
+            ...withFacts(withStatuses(withNames(rows))),
+          },
+        }
+      : {}),
+  };
+}
+
+/** readWorldObject over fixture connections as World publishes them. */
+export function publishedWorldObject(
+  connections: readonly WorldRuntimeConnection[],
+  selectedConnectionId: string | null = null,
+): WorldObject {
+  return readWorldObject(publishedNames(connections), selectedConnectionId);
+}

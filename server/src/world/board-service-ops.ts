@@ -10,6 +10,9 @@ const SERVICE_ONLY_BOARD_OPS = new Set<unknown>([
   "anchor.recipient",
   "spawn.record",
   "relations.prune",
+  // Pins change only through a World command (world-one-object 6.1, 6.2).
+  "desk.pin",
+  "desk.unpin",
 ]);
 
 export function isServiceOnlyBoardOp(op: unknown): boolean {

@@ -2,6 +2,7 @@ import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { askerName, type WorldAsk } from "../worldAsks";
 import { askLeaves } from "../worldAskTargets";
 import type { WorldObject } from "../worldObject";
+import type { WorldNeedsYou } from "../worldNeedsYou";
 
 /**
  * Who asked a question, as Town names them, and what Open agent opens: the
@@ -18,9 +19,10 @@ export function townAskers(
   asks: readonly WorldAsk[],
   world: Pick<WorldObject, "leaves">,
   office: Pick<HerdrOfficeProjection, "roster" | "paneRoster">,
+  published: WorldNeedsYou,
 ): ReadonlyMap<string, TownAsker> {
   if (asks.length === 0) return new Map();
-  const leaves = askLeaves(asks, world);
+  const leaves = askLeaves(asks, world, published);
   const agents = new Map(
     office.roster.map((entry) => [entry.agent.key, entry.agent.displayLabel]),
   );

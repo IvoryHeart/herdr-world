@@ -55,7 +55,10 @@ export function sameObservationHost(
   b: WorldRuntimeConnection,
 ) {
   return (
-    a.snapshot === b.snapshot && metadata.every((key) => a[key] === b[key])
+    a.snapshot === b.snapshot &&
+    metadata.every((key) => a[key] === b[key]) &&
+    (a.authority === b.authority ||
+      JSON.stringify(a.authority) === JSON.stringify(b.authority))
   );
 }
 

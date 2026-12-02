@@ -10,14 +10,12 @@ export function CorePinButton({
   target,
   className,
   disabled = false,
-  notify,
 }: {
   target: { connectionId: string; terminal: string };
   className: string;
   disabled?: boolean;
-  notify?: (message: string) => void;
 }) {
-  const { pinned, pending, toggle } = useCoreAgentPin(target, notify);
+  const { pinned, pending, toggle } = useCoreAgentPin(target);
   return (
     <button
       type="button"

@@ -1,3 +1,4 @@
+import { actingHost } from "./testing/actingHost";
 import { clock as fixtureTime } from "./world/testing/installTestClock";
 import { observeCondition } from "./world/testing/browserEvents";
 import { getSharedHighlighter } from "@pierre/diffs";
@@ -8,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { bridge, type ConnectionClient } from "./api";
 import { worldLocalStorage } from "./browserStorage";
 import { __storeTesting, store } from "./store";
+import { serveWorldFromRuntimeFakes } from "./store/testing/worldService";
 import { detectShortcutPlatform } from "./shortcutBindings";
 import type { GitDiffEntry, GitDiffFile, Workspace } from "./types";
 import { DiffContentView } from "./components/DiffContentView";
@@ -70,7 +72,7 @@ const client: ConnectionClient = {
   serverRuntimeGeneration: 1,
   isCurrent: () => true,
   acceptsServerGeneration: (generation) => generation === 1,
-  call: async (method, params = {}) => {
+  call: actingHost(async (method, params = {}) => {
     if (method === "git.diff_summary") {
       summaryCalls += 1;
       return {
@@ -95,7 +97,7 @@ const client: ConnectionClient = {
       return { workspaces: [workspace] };
     }
     return {};
-  },
+  }),
 };
 const initialSelection: ActiveDiffSelection = {
   entry: entries[0],
@@ -148,6 +150,8 @@ async function run() {
   const previousState = store.get();
   const originalConnection = bridge.connection;
   bridge.connection = () => client;
+  // World reads this fake host as it reads a runtime (refresh goes through World).
+  serveWorldFromRuntimeFakes();
   __storeTesting.replaceState({
     ...previousState,
     activeConnectionId: client.connectionId,

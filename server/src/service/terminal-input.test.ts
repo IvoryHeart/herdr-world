@@ -83,7 +83,6 @@ for (const foreground of ["bash", "vim", "ssh"])
           clients,
           connectionManager: manager,
           snapshotAdmission: { acknowledge: () => false },
-          focusedAcquisition: { recordReply() {} },
           markRpcError() {},
           safeSend(_ws: unknown, line: string) {
             replies.push(JSON.parse(line));

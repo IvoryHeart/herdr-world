@@ -5,6 +5,25 @@ import { sharedBoardStore } from "../../board/boardDocument";
 import { worldRuntimeStore } from "../../runtimeStore";
 import { openGroups } from "../groupActions";
 
+/**
+ * The replica holds the publication a fixture write reported (`/compete`,
+ * `/advance`), as the service's notice brings it. A refresh asked for while
+ * another is in flight runs after it, so the wait ends on the revision.
+ */
+export async function republished(response: Response) {
+  const { published } = (await response.json()) as { published: number };
+  await new Promise<void>((resolve) => {
+    const reached = () => {
+      if (worldRuntimeStore.get().revision < published) return;
+      stop();
+      resolve();
+    };
+    const stop = worldRuntimeStore.subscribe(reached);
+    void worldRuntimeStore.refresh();
+    reached();
+  });
+}
+
 /** Real forms and service Board conflicts, with only synthetic fixture data. */
 export async function verifyGroupEdits(
   check: (value: unknown, message: string) => void,
@@ -42,8 +61,13 @@ export async function verifyGroupEdits(
   const board = async (): Promise<BoardDocument> =>
     (await fetch("/board")).json();
   const compete = async (ops: GroupOp[]) => {
-    await fetch("/compete", { method: "POST", body: JSON.stringify(ops) });
+    const saved = await fetch("/compete", {
+      method: "POST",
+      body: JSON.stringify(ops),
+    });
+    // Another writer's save: the Board notifies and World republishes.
     await sharedBoardStore().refresh();
+    await republished(saved);
   };
   const open = async (id: string) => {
     // Changing the selected Group resets the previous form's local draft.

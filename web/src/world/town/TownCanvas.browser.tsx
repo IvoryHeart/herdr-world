@@ -1,3 +1,4 @@
+import { actingHost } from "../../testing/actingHost";
 import { withTestClock } from "../testing/testClock";
 import { townCanvasPhase } from "./TownCanvas.cases";
 import {
@@ -19,8 +20,18 @@ import { TERMINAL_COMPOSER_REQUEST_EVENT } from "../terminalComposerRequest";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Pane, Tab, Workspace } from "../../types";
-import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject, type WorldObject } from "../worldObject";
+import {
+  worldRuntimeStore,
+  type WorldRuntimeConnection,
+} from "../runtimeStore";
+import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
+import {
+  hostColorKey,
+  type TerminalColorName,
+  workspaceColorKey,
+} from "../../../../shared/terminalColor";
+import type { WorldObject } from "../worldObject";
+import { publishedWorldObject } from "../testing/publishedNames";
 import TownView from "../TownView";
 import { AgentLauncherDialog } from "../AgentLauncherDialog";
 import { WORLD_AGENT_LAUNCH_EVENT, type LaunchTarget } from "../agentProfiles";
@@ -70,7 +81,10 @@ import {
   type SpawnClaim,
   type TerminalRef,
 } from "../../../../shared/relations";
-import { relationObservations } from "../relations";
+import {
+  connectionObservations,
+  publishedRelationsAndTeams,
+} from "../testing/relationsFixture";
 import { worldLocalStorage } from "../../browserStorage";
 import {
   readOfficePreferences,
@@ -78,6 +92,7 @@ import {
   writeOfficePreferences,
 } from "../officePreferences";
 import { waitForElement } from "../testing/waitForElement";
+import { publishFixtureNeedsYou } from "../testing/needsYouFixture";
 import { WorldBin } from "../bin/WorldBin";
 
 /*
@@ -500,7 +515,7 @@ let latestText =
   serverRuntimeGeneration: generation,
   isCurrent: () => true,
   acceptsServerGeneration: () => true,
-  call: async (method: string, params?: Record<string, unknown>) => {
+  call: actingHost(async (method: string, params?: Record<string, unknown>) => {
     const paneId = String(params?.pane_id ?? "");
     if (method === "pane.read") {
       const status = statusOf(paneId);
@@ -600,10 +615,6 @@ let latestText =
       moves.push({ method, params: { ...params, connectionId } });
       return { type: "tab_list", tabs: [] };
     }
-    if (method === "town.move_desk" || method === "town.move_pane") {
-      moves.push({ method, params: { ...params, connectionId } });
-      return { status: "moved", tab_id: "moved-tab", workspace_id: "moved" };
-    }
     if (method === "pane.send_input") {
       sent.push({
         paneId,
@@ -613,7 +624,7 @@ let latestText =
       return {};
     }
     throw new Error(`unsupported ${method}`);
-  },
+  }),
 });
 
 /*
@@ -719,7 +730,119 @@ const binState = () =>
       next_measured: false,
     },
   };
+/**
+ * World's colours for the shown hosts and the saved Board, as the service
+ * publishes them in `world.snapshot`. This fixture has no service: it answers
+ * that read with the colours alone and republishes after each Board change.
+ */
+let appearanceRevision = 1;
+/** The shown hosts as `world.snapshot` lists them. */
+const publishedConnections = () =>
+  shownConnections.map((connection) => ({
+    connection_id: connection.connectionId,
+    label: connection.label,
+    source: connection.source,
+    is_default: connection.isDefault,
+    state: connection.state,
+    generation: connection.generation,
+    snapshot_generation: connection.snapshotGeneration,
+    stale: connection.stale,
+    actionable: connection.actionable,
+    snapshot: connection.snapshot && {
+      workspaces: connection.snapshot.workspaces.map((row) => ({ ...row })),
+      tabs: connection.snapshot.tabs.map((row) => ({ ...row })),
+      panes: connection.snapshot.panes.map((row) => ({ ...row })),
+      agents: [],
+      coverage: {
+        workspaces: connection.snapshot.workspaces.length,
+        tabs: connection.snapshot.tabs.length,
+        panes: connection.snapshot.panes.length,
+        agent_panes: 0,
+        status: { working: 0, idle: 0, blocked: 0, done: 0, unknown: 0 },
+        by_workspace: [],
+      },
+    },
+  }));
+const publishedAppearance = () =>
+  resolveWorldAppearance(
+    { board: boardDocument, profileOf: () => null },
+    publishedConnections(),
+  );
+const publishAppearance = () => {
+  appearanceRevision++;
+  return withTestClock(clock, worldRuntimeStore.refresh());
+};
 worldBridge.call = async (method, params) => {
+  if (method === "world.snapshot")
+    return {
+      revision: appearanceRevision,
+      observed_at: 1,
+      connections: publishedConnections(),
+      appearance: publishedAppearance(),
+      ...publishedRelationsAndTeams(
+        boardDocument.relations,
+        connectionObservations(shownConnections),
+      ),
+    };
+  if (method === "world.command" && params?.field === "colour") {
+    // A room's or building's colour through World (world-agent-identity
+    // 8.2): World's own store commits it, and the commit is its observation.
+    const entity = params.entity as Record<string, string>;
+    if (entity.kind !== "room" && entity.kind !== "host")
+      return { ...params, state: "refused", detail: "Not in this fixture." };
+    const key =
+      entity.kind === "host"
+        ? hostColorKey(entity.connection_id!)
+        : workspaceColorKey(entity.connection_id!, entity.room_id!);
+    const colors = (boardDocument.layout.colors ??= {});
+    if (params.value) colors[key] = params.value as TerminalColorName;
+    else delete colors[key];
+    boardDocument = { ...boardDocument, revision: boardDocument.revision + 1 };
+    void publishAppearance();
+    return { ...params, state: "stored", observed: params.value, at: 1 };
+  }
+  if (method === "world.command" && params?.field === "placement") {
+    // A desk's or agent's move through World (world-one-object 9.1), recorded
+    // as the request it stands for. This fixture has no service, so World
+    // answers with the move already seen where it went.
+    const entity = params.entity as Record<string, unknown>;
+    const desk = entity.kind === "tab";
+    moves.push({
+      method: desk ? "world.command:desk" : "world.command:agent",
+      params: {
+        connectionId: entity.connection_id,
+        ...(desk
+          ? { tab_id: entity.tab_id, workspace_id: params.value }
+          : { pane_id: entity.pane_id, tab_id: params.value }),
+        expected: params.expected,
+        ...(params.options as Record<string, unknown>),
+      },
+    });
+    return {
+      ...params,
+      state: "observed",
+      observed: params.value,
+      at: 1,
+      result: { status: "moved", tab_id: "moved-tab", workspace_id: "moved" },
+    };
+  }
+  if (method === "world.command" && params?.field === "order") {
+    // A room's desk order or a host's room order through World
+    // (world-one-object 9.2), recorded as the request it stands for. This
+    // fixture has no service, so World answers with the order already seen.
+    const entity = params.entity as Record<string, unknown>;
+    moves.push({
+      method: "world.command:order",
+      params: {
+        connectionId: entity.connection_id,
+        entity,
+        expected: params.expected,
+        value: params.value,
+        ...(params.options as Record<string, unknown>),
+      },
+    });
+    return { ...params, state: "observed", observed: params.value, at: 1 };
+  }
   if (method === "world.core.move") {
     moves.push({ method, params: { ...params } });
     return {
@@ -769,12 +892,16 @@ worldBridge.call = async (method, params) => {
       },
       next: null,
     });
-  if (method === "world.asks.get") return structuredClone(ledger);
+  if (method === "world.asks.get") {
+    publishAsked();
+    return structuredClone(ledger);
+  }
   if (method === "world.ask.dismiss") {
     const id = String(params?.id);
     askDismissals.push(id);
     ledger.asks = ledger.asks.filter((ask) => ask.id !== id);
     ledger.revision += 1;
+    publishAsked();
     return structuredClone({ revision: ledger.revision, asks: ledger.asks });
   }
   if (method === "world.ask.answer") {
@@ -782,6 +909,7 @@ worldBridge.call = async (method, params) => {
     askAnswers.push({ id, answer: String(params?.answer) });
     ledger.asks = ledger.asks.filter((ask) => ask.id !== id);
     ledger.revision += 1;
+    publishAsked();
     return structuredClone({ revision: ledger.revision, asks: ledger.asks });
   }
   if (method === "world.board.get") return structuredClone(boardDocument);
@@ -820,6 +948,7 @@ worldBridge.call = async (method, params) => {
             : groups;
     }
     boardDocument = { ...boardDocument, revision: boardDocument.revision + 1 };
+    void publishAppearance();
     for (const listener of boardListeners)
       listener({
         type: "world_board_changed",
@@ -1038,7 +1167,7 @@ async function groupTwoDesks(
   );
   // Joining moves no other desk, and leaves Herdr's tab order alone.
   check(
-    !moves.some((move) => move.method === "tab.move"),
+    !moves.some((move) => move.method === "world.command:order"),
     "grouping reordered tabs in Herdr",
   );
   check(
@@ -1161,7 +1290,8 @@ function coreTopology(): WorldRuntimeConnection {
 }
 
 function worldFor(connections: WorldRuntimeConnection[]) {
-  const world = buildWorldObject(connections, "local");
+  // Rows are named as World publishes them; the browser names none itself.
+  const world = publishedWorldObject(connections, "local");
   // The merged service names every stopped agent, including its first read.
   for (const leaf of world.leaves) {
     if (
@@ -1188,7 +1318,22 @@ function worldFor(connections: WorldRuntimeConnection[]) {
       desk.revision++;
     }
   }
+  shownConnections = connections;
+  publishAsked();
+  // World republishes the new topology with its colours (`?colors=demo`, or
+  // picked earlier) and saved relations, so a command finds what it shows.
+  void publishAppearance();
   return world;
+}
+
+/**
+ * World's needs-you set for the connections shown and the open questions,
+ * as the service would publish it (shared/needsYou.ts); this fixture has no
+ * service, so it states that publication whenever either changes.
+ */
+let shownConnections: WorldRuntimeConnection[] = [];
+function publishAsked() {
+  publishFixtureNeedsYou(shownConnections, ledger.asks as never);
 }
 
 const phone = window.innerWidth < 640;
@@ -1218,7 +1363,7 @@ async function run() {
     spawns: [],
   };
   boardDocument.relations.spawns = observedSpawnClaims(
-    relationObservations(base.connections),
+    connectionObservations(base.connections),
     1,
   );
   herdrTabs = (connectionId) =>
@@ -1301,7 +1446,7 @@ async function run() {
         {/* The shared Needs you counter, as the top bar shows it; kept out
             of Town's layout. */}
         <div hidden>
-          <NeedsYouCounter world={world} />
+          <NeedsYouCounter />
         </div>
         <TownView
           world={world}
@@ -1849,9 +1994,10 @@ async function run() {
             .slice(before)
             .every(
               (move) =>
-                move.method === "workspace.move" &&
+                move.method === "world.command:order" &&
                 move.params.connectionId === connectionId &&
-                typeof move.params.insert_index === "number",
+                (move.params.entity as { kind: string }).kind === "host" &&
+                typeof move.params.value === "string",
             ),
           `a room drop sent ${JSON.stringify(moves.slice(before))}`,
         );
@@ -3643,7 +3789,7 @@ async function run() {
     );
     const deskMove = moves[0]!;
     check(
-      deskMove.method === "town.move_desk" &&
+      deskMove.method === "world.command:desk" &&
         typeof deskMove.params.tab_id === "string" &&
         typeof deskMove.params.workspace_id === "string" &&
         !String(deskMove.params.tab_id).startsWith(
@@ -3851,11 +3997,16 @@ async function run() {
       );
       const [connectionId, , tabId] = JSON.parse(fromDesk.dataset.targetKey!);
       const reorder = moves[before]!;
+      // One room order command on the desk's own host: its room's desks,
+      // the dragged one in a new place.
       check(
-        reorder.method === "tab.move" &&
-          reorder.params.tab_id === tabId &&
+        reorder.method === "world.command:order" &&
           reorder.params.connectionId === connectionId &&
-          typeof reorder.params.insert_index === "number",
+          (reorder.params.entity as { kind: string }).kind === "room" &&
+          (JSON.parse(String(reorder.params.value)) as string[]).includes(
+            tabId,
+          ) &&
+          reorder.params.value !== reorder.params.expected,
         `desk reorder sent ${JSON.stringify(reorder)}`,
       );
       await landed(drawn, "a reordered desk");
@@ -3910,8 +4061,8 @@ async function run() {
       binRoot.unmount();
       binHost.remove();
 
-      // Carried to another room's floor, the desk moves there with
-      // town.move_desk and lands the same way.
+      // Carried to another room's floor, the desk moves there through World
+      // and lands the same way.
       const rooms = [
         ...host.querySelectorAll<HTMLElement>(
           '.world-semantic-target[data-kind="room"]',
@@ -4030,7 +4181,7 @@ async function run() {
           "dropping a desk in another room did not move it",
         );
         check(
-          moves[before]!.method === "town.move_desk",
+          moves[before]!.method === "world.command:desk",
           `a cross-room drop sent ${JSON.stringify(moves[before])}`,
         );
         await landed(drawn, "a desk moved to another room");
@@ -4064,7 +4215,7 @@ async function run() {
           "dropping a desk in a room scrolled into view did not move it",
         );
         check(
-          moves[before]!.method === "town.move_desk" &&
+          moves[before]!.method === "world.command:desk" &&
             moves[before]!.params.connectionId === target.connection &&
             moves[before]!.params.workspace_id === target.workspace &&
             moves[before]!.params.tab_id === target.tab,

@@ -1,3 +1,4 @@
+import { worldAct } from "../../../shared/worldActions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Info, Wifi } from "lucide-react";
 import { bridge } from "../api";
@@ -73,9 +74,12 @@ export function TerminalTransportSettings() {
     setError(null);
     sequence.current += 1;
     try {
-      await client.call("settings.terminal_transport.update", {
-        surface_codecs: value,
-      });
+      await client.call(
+        "world.act",
+        worldAct("settings.terminal_transport.update", {
+          surface_codecs: value,
+        }),
+      );
       if (mounted.current && client.isCurrent()) await load();
     } catch (e) {
       if (mounted.current && client.isCurrent())

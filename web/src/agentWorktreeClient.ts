@@ -1,3 +1,4 @@
+import { actedVerb, worldAct } from "../../shared/worldActions";
 import type { ConnectionClient } from "./api";
 import type { AgentWorktreeTarget } from "../../shared/agentWorktree";
 
@@ -24,7 +25,10 @@ export function agentWorktreeClient(
     isCurrent: () => base.isCurrent(),
     acceptsServerGeneration: (value) => base.acceptsServerGeneration(value),
     call(method, params, timeout) {
-      if (!method.startsWith("file.") && !method.startsWith("git."))
+      // An action asked for through World carries its own parameters.
+      const acted = actedVerb(method, params);
+      const runs = acted ?? method;
+      if (!runs.startsWith("file.") && !runs.startsWith("git."))
         return base.call(method, params, timeout);
       if (!base.isCurrent())
         return Promise.reject(
@@ -40,7 +44,16 @@ export function agentWorktreeClient(
           ),
         );
       return base
-        .call(method, { ...params, agent_worktree: target }, timeout)
+        .call(
+          method,
+          acted
+            ? worldAct(acted, {
+                ...(params?.params as Record<string, unknown> | undefined),
+                agent_worktree: target,
+              })
+            : { ...params, agent_worktree: target },
+          timeout,
+        )
         .then((value) => {
           if (!isResourceCurrent()) throw changed();
           return value;

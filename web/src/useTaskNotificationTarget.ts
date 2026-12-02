@@ -89,6 +89,11 @@ export function useTaskNotificationTarget(options: {
       )
     )
       return;
+    // Spaces shows the target once World's published geometry has its tab:
+    // the terminal takes its active pane from that layout, and a Chat opened
+    // before then would be closed as belonging to an inactive pane.
+    if (!snapshot.layout?.panes.some((each) => each.pane_id === target.paneId))
+      return;
     if (
       taskNotificationView(
         pane,

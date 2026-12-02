@@ -23,7 +23,7 @@ function derive(scene: TownScene, alpha: string[]) {
     }),
     terminalColors: {},
     deskPins: {},
-    relations: { relations: [], places: new Map() },
+    relations: { relations: [], places: new Map(), teams: [] },
     sources: {
       observedAt: 0,
       refreshing: false,

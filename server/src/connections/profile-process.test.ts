@@ -11,6 +11,7 @@ import {
 import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { worldAct } from "../../../shared/worldActions";
 import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
 import { deskSessionFingerprint } from "../world/desk-observation";
 import type { LocalConnectionProfile } from "./profiles";
@@ -129,6 +130,8 @@ async function fakeHerdr(
                   workspaces: [
                     {
                       workspace_id: "shared-workspace",
+                      // Herdr's room name, which World publishes as `name`.
+                      label: `from-${id}`,
                       name: `from-${id}`,
                     },
                   ],
@@ -586,8 +589,11 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     expect(initialAlpha.result.workspaces[0].name).toBe("from-alpha");
     expect(
       await rpc(
-        "file.mkdir",
-        { workspace_id: "shared-workspace", name: "files-target" },
+        "world.act",
+        worldAct("file.mkdir", {
+          workspace_id: "shared-workspace",
+          name: "files-target",
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -595,12 +601,12 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     writeFileSync(join(root, "move-me.txt"), "file contents");
     expect(
       await rpc(
-        "file.move",
-        {
+        "world.act",
+        worldAct("file.move", {
           workspace_id: "shared-workspace",
           path: "move-me.txt",
           directory: "files-target",
-        },
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -612,12 +618,12 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     writeFileSync(join(root, "move-me.txt"), "keep source");
     await expect(
       rpc(
-        "file.move",
-        {
+        "world.act",
+        worldAct("file.move", {
           workspace_id: "shared-workspace",
           path: "move-me.txt",
           directory: "files-target",
-        },
+        }),
         "alpha",
         oldAlphaGeneration,
       ),
@@ -632,8 +638,8 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
     ]) {
       writeFileSync(hookPath, config);
       const removal = await rpc(
-        "worktree.remove",
-        { workspace_id: "shared-workspace" },
+        "world.act",
+        worldAct("worktree.remove", { workspace_id: "shared-workspace" }),
         "alpha",
         oldAlphaGeneration,
       );
@@ -887,8 +893,8 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
       ).length;
     const beforeStalePaneClose = betaPaneCloseCalls();
     const staleAction = await browserA.raw(
-      "pane.close",
-      { pane_id: "shared-pane" },
+      "world.act",
+      worldAct("pane.close", { pane_id: "shared-pane" }),
       "alpha",
       oldAlphaGeneration,
     );
@@ -915,19 +921,18 @@ test("production dispatcher isolates two local profiles and profile CRUD", async
 
     // Explicitly retain old-client compatibility for both RPC and HTTP while
     // proving generation-bound current requests reach only the replacement.
-    // Launching an agent invalidates World when it finishes, whatever
-    // happened, since Herdr need not report the agent starting.
+    // Launching an agent (World's launch route on the replacement's
+    // generation) invalidates World when it finishes, whatever happened,
+    // since Herdr need not report the agent starting.
     const controlsBeforeStart = browserB.controls.length;
-    await browserA.raw(
-      "launcher.start",
-      {
-        workspace_id: "shared-workspace",
-        kind: "claude",
-        label: "note",
-        text: "Synthetic note",
-      },
-      "alpha",
-    );
+    await browserA.raw("world.launch", {
+      connection_id: "alpha",
+      connection_generation: newAlphaGeneration,
+      workspace_id: "shared-workspace",
+      kind: "claude",
+      label: "note",
+      text: "Synthetic note",
+    });
     for (
       const iterationDeadline = Date.now() + 500;
       Date.now() < iterationDeadline &&
@@ -1228,9 +1233,23 @@ test("production routing bootstraps only a verified empty session and serializes
     expect(
       await rpc(browsers[0], "connections.connect", { id: "empty" }),
     ).toMatchObject({ result: { state: "ready" } });
+    // Rooms are created through World on the empty host's generation.
+    const shown = (await rpc(browsers[0]!, "workspace.list", {}))
+      .connection_generation as number;
+    expect(Number.isInteger(shown)).toBe(true);
+    const create = (
+      ws: WebSocket,
+      params: Record<string, unknown>,
+      generation = shown,
+    ) =>
+      rpc(ws, "world.create", {
+        connection_id: "empty",
+        connection_generation: generation,
+        kind: "room",
+        ...params,
+      });
     expect(
-      (await rpc(browsers[0], "workspace.create", { browser_source: null }))
-        .error,
+      (await create(browsers[0]!, { browser_source: null })).error,
     ).toMatchObject({
       message: "Cannot verify an empty session. Refresh and retry creation.",
     });
@@ -1246,9 +1265,7 @@ test("production routing bootstraps only a verified empty session and serializes
     });
     valid = true;
     const results = await Promise.all(
-      browsers.map((ws) =>
-        rpc(ws, "workspace.create", { browser_source: null, focus: true }),
-      ),
+      browsers.map((ws) => create(ws, { browser_source: null, focus: true })),
     );
     expect(
       results.filter((result) => result.result?.type === "workspace_created"),
@@ -1258,7 +1275,7 @@ test("production routing bootstraps only a verified empty session and serializes
     expect(mutations).toEqual([{ focus: false }]);
     expect(
       (
-        await rpc(browsers[0], "workspace.create", {
+        await create(browsers[0]!, {
           browser_source: null,
           cwd: join(root, "missing"),
         })
@@ -1270,7 +1287,7 @@ test("production routing bootstraps only a verified empty session and serializes
     workspaces = [];
     expect(
       (
-        await rpc(browsers[0], "workspace.create", {
+        await create(browsers[0]!, {
           browser_source: null,
           cwd: "~/chosen",
           focus: true,
@@ -1286,7 +1303,7 @@ test("production routing bootstraps only a verified empty session and serializes
       await releaseTopology.promise;
     };
     try {
-      const creating = rpc(browsers[0], "workspace.create", {
+      const creating = create(browsers[0]!, {
         browser_source: null,
         cwd: "~/chosen",
       });
@@ -1302,14 +1319,7 @@ test("production routing bootstraps only a verified empty session and serializes
       beforeTopology = undefined;
     }
     expect(
-      (
-        await rpc(
-          browsers[0],
-          "workspace.create",
-          { browser_source: null },
-          99999,
-        )
-      ).error,
+      (await create(browsers[0]!, { browser_source: null }, 99999)).error,
     ).toBeDefined();
     expect(mutations).toHaveLength(2);
   } finally {

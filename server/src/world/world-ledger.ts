@@ -145,8 +145,12 @@ export interface LedgerStore {
   ): number | Promise<number>;
 }
 
+/**
+ * Results and closed questions are bounded; history (`changes`) is not:
+ * World never trims it, its size is the user's decision (world-one-object
+ * 13.1).
+ */
 export const LEDGER_LIMITS = {
-  changes: 2000,
   asks: 500,
   /** Open questions one caller may have at once. */
   asksPerActor: 20,
@@ -267,7 +271,6 @@ export class WorldLedger {
     const next = structuredClone(this.document);
     change(next);
     next.revision = this.document.revision + 1;
-    trim(next.changes, LEDGER_LIMITS.changes);
     trim(next.results, LEDGER_LIMITS.results);
     // Keep open questions: only closed ones are dropped, oldest first
     // (`ask` refuses a new question when the open ones fill the list).

@@ -1,3 +1,7 @@
+import {
+  CORE_VIEW_ONLY_REASON,
+  hostAuthority,
+} from "../../../shared/worldFacts";
 import { describe, expect, test } from "bun:test";
 import { herdrRuntimeFixture } from "../../../server/src/adapters/testing/runtime";
 import { parseAppLayout } from "../../../server/src/herdr-core/app-layout";
@@ -16,11 +20,7 @@ import {
   spaceRoomActionCapabilities,
 } from "./officeRoomActions";
 import { WorldRuntimeStore } from "./runtimeStore";
-import {
-  buildWorldObject,
-  CORE_VIEW_ONLY_REASON,
-  type WorldLeafObject,
-} from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import { viewOnlyMessage } from "./viewOnly";
 import { projectAgent } from "./officeAgent";
 import { projectBoard } from "./board/boardModel";
@@ -36,6 +36,7 @@ import {
   chatOpeningPane,
   worldInspectorForNode,
 } from "./worldTerminalPresentation";
+import { needsYouFor } from "./testing/needsYouFixture";
 
 /**
  * Core agents through World's real read path into the objects Town, Desk,
@@ -175,7 +176,7 @@ function manager<Runtime>(id: string, runtime: Runtime) {
 }
 
 async function worldOf(coreStale = false, records = coreTerminals) {
-  return buildWorldObject(await connectionsOf(coreStale, records));
+  return readWorldObject(await connectionsOf(coreStale, records));
 }
 
 async function connectionsOf(coreStale = false, records = coreTerminals) {
@@ -224,12 +225,28 @@ async function connectionsOf(coreStale = false, records = coreTerminals) {
     async () => {},
   );
   await store.refresh();
-  return store
-    .get()
-    .connections.map((c) =>
-      coreStale && c.connectionId === "box-core" ? { ...c, stale: true } : c,
-    );
+  return store.get().connections.map((c) =>
+    coreStale && c.connectionId === "box-core"
+      ? {
+          ...c,
+          stale: true,
+          // A stale host as World publishes it (shared/worldFacts.ts).
+          authority: hostAuthority({
+            state: c.state,
+            actionable: c.actionable,
+            stale: true,
+            generation: c.generation,
+            snapshot_generation: c.snapshotGeneration,
+            runtime: c.runtime,
+          }),
+        }
+      : c,
+  );
 }
+
+/** The status World published for a leaf's row (`status`, task 7.1). */
+const publishedOf = (leaf: WorldLeafObject) =>
+  (leaf.pane as { status?: string }).status;
 
 const byName = (leaves: readonly WorldLeafObject[]) =>
   leaves
@@ -268,12 +285,15 @@ describe("core agents in World's views", () => {
       ["scout", "done"],
       ["Terminal t4", "unknown"],
     ]);
-    // The same names, harnesses and statuses as Herdr's TUI gives.
+    // The same names, harnesses and statuses as Herdr's TUI gives. This
+    // browser holds no lease, so the TUI host is stale and its desks show
+    // unknown (shared/agentStatus.ts); World published its rows' statuses.
     expect(
       core.map((leaf) => [leaf.agentName, leaf.agentLabel, leaf.status]),
     ).toEqual(
-      tui.map((leaf) => [leaf.agentName, leaf.agentLabel, leaf.status]),
+      tui.map((leaf) => [leaf.agentName, leaf.agentLabel, publishedOf(leaf)]),
     );
+    expect(tui.every((leaf) => leaf.status === "unknown")).toBe(true);
     expect(core[0]!.spaceLabel).toBe("web");
     expect(core[0]!.tabLabel).toBe("review");
     for (const leaf of core) {
@@ -317,8 +337,14 @@ describe("core agents in World's views", () => {
   });
 
   test("Needs you lists the waiting core agent; Desk lists every core agent", async () => {
-    const world = await worldOf();
-    const items = needsYouItems(world, [], (leaf) => leaf.status === "done");
+    const connections = await connectionsOf();
+    const world = readWorldObject(connections);
+    const items = needsYouItems(
+      world,
+      [],
+      (leaf) => leaf.status === "done",
+      needsYouFor(connections, []),
+    );
     const core = items.filter((item) => item.leaf?.connectionId === "box-core");
     expect(core.map((item) => [item.kind, item.leaf?.agentName])).toEqual([
       ["needs", "reviewer"],
@@ -338,10 +364,14 @@ describe("core agents in World's views", () => {
     const blocked = world.leaves.find(
       (leaf) => leaf.connectionId === "box-core" && leaf.status === "blocked",
     )!;
-    const tui = (status: WorldLeafObject["status"]) =>
-      world.leaves.find(
-        (leaf) => leaf.connectionId === "tui" && leaf.status === status,
-      )!;
+    // The TUI host is stale here (no lease); its agent stands in live, with
+    // the status World published for its row.
+    const tui = (status: WorldLeafObject["status"]) => ({
+      ...world.leaves.find(
+        (leaf) => leaf.connectionId === "tui" && publishedOf(leaf) === status,
+      )!,
+      status,
+    });
     const crowd = (count: number) =>
       Array.from({ length: count }, (_, index) => ({
         ...blocked,
@@ -480,7 +510,7 @@ describe("core agents in World's views", () => {
     // the pane must come from World's core observation (it was always
     // missing, and core agents stayed on Terminal).
     const connections = await connectionsOf();
-    const agent = buildWorldObject(connections).leaves.find(
+    const agent = readWorldObject(connections).leaves.find(
       (l) => l.connectionId === "box-core" && l.kind === "agent",
     )!;
     const opening = worldInspectorForNode(
@@ -515,7 +545,7 @@ describe("core agents in World's views", () => {
     ).toBeUndefined();
     // A Herdr agent still reads its Herdr session (its host is stale here,
     // so the window is built by hand).
-    const tui = buildWorldObject(connections).leaves.find(
+    const tui = readWorldObject(connections).leaves.find(
       (l) => l.connectionId === "tui" && l.kind === "agent",
     )!;
     const tuiOpening = {

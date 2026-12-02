@@ -45,6 +45,31 @@ pins) SHALL run once, on the service.
 - **THEN** every view and `herdr-world ls` shows 2 hosts under either setting
 - **AND** Town draws 2 buildings under "One per machine" and 3 under "One per runtime"
 
+#### Scenario: Agents, terminals and desks are named once
+- **WHEN** the service reads a runtime's panes and tabs, from either runtime and for
+  any harness
+- **THEN** each agent is named by the name its runtime gave it (Herdr's agent list or
+  herdr-core's terminal name), else by its harness, else "Agent"; a harness thread
+  title is never its name
+- **AND** each plain terminal is named by its runtime label, else by its pane ID
+- **AND** each tab (a Town desk) is named by the given name of its only agent, else by
+  its runtime label, else by its number
+- **AND** `world.snapshot` carries each name under the revision, nothing stores it, and
+  Town, Desk, Board, Spaces, the Inspector, Needs you, Code, Memory and
+  `herdr-world ls` show it
+
+#### Scenario: Rooms, terminals and hosts are described once
+- **WHEN** the service reads a host's rooms and terminals
+- **THEN** `world.snapshot` carries each room's name, each terminal's title, task
+  summary (only for the session that wrote it) and labels, and what World may do on
+  the host: ready, reconnecting or offline, why a herdr-core host is view-only, and
+  the actions each kind of node allows
+- **AND** Town, Desk, Board, Spaces, the Inspector and `herdr-world ls` show those
+  facts and derive none; a browser keeps only which host it focuses and whether its
+  own link to a host is down
+- **AND** when a host goes down, one revision shows it offline in every view and the
+  CLI, keeping its last rooms and titles
+
 ### Requirement: Views display World
 
 A view SHALL NOT keep its own copy of World state, SHALL NOT derive a World fact in its
@@ -80,6 +105,21 @@ are not facts and stay on the qualified terminal relay.
 - **WHEN** a command names a runtime generation that is no longer current
 - **THEN** World refuses it and sends nothing
 
+#### Scenario: An agent launch from any view
+- **WHEN** the user starts an agent from the launcher in a Herdr room or a herdr-core room
+- **THEN** the view sends one World launch on that room's connection and generation,
+  World runs it on that host's own runtime, and History lists the launch and its outcome
+
+#### Scenario: A host action from any view
+- **WHEN** the user closes a room or tab, splits, moves or resizes a pane, or changes a
+  host's worktrees, Git, files or settings from any view
+- **THEN** the view sends one World action on that host's connection and the runtime
+  generation it showed, World runs it on that host's own runtime, History lists the
+  action and its outcome, and every view and the CLI show what it changed
+- **AND** the same runtime call sent by the browser directly is refused
+- **AND** World refuses an action that names no target room, tab, pane or path, so
+  the runtime never picks its own focused one
+
 ### Requirement: Observation decides World's value
 
 For a runtime-owned fact, a command acknowledgement SHALL NOT change World's value.
@@ -96,6 +136,89 @@ observation.
 #### Scenario: The source changes after a command
 - **WHEN** someone renames the tab in the runtime after a World rename was acknowledged
 - **THEN** every view ends on the runtime's newest name
+
+### Requirement: Agent names go both ways
+
+A rename command SHALL make an agent's name World-owned and SHALL mirror it to the
+runtime's own name for its seat: the Herdr tab label when that tab seats only this
+agent, or the herdr-core `where` caption. Renaming a tab that seats exactly one
+agent SHALL rename that agent. A runtime name that changes after World last saw it
+agree SHALL be a rename made in the runtime: the record SHALL follow it, and history
+SHALL record it with the runtime as its actor.
+
+#### Scenario: Renamed in World
+- **WHEN** the user renames an agent, or the tab it alone sits in, in any view
+- **THEN** World stores the name, every view and the CLI show it, and World renames
+  that agent's seat on its own runtime connection
+
+#### Scenario: Renamed in Herdr
+- **WHEN** someone renames that agent's tab in Herdr afterwards
+- **THEN** the agent takes Herdr's name in every view and the CLI, and history names
+  Herdr as the actor
+
+### Requirement: Only a rename command writes a runtime name
+
+World SHALL write a runtime name only for an accepted rename command. Connecting,
+reading, previews and migrations SHALL write none.
+
+#### Scenario: Reading writes nothing
+- **WHEN** World connects to a runtime, reads it, or previews or migrates its data
+- **THEN** it writes no runtime name
+
+#### Scenario: An automatic tab name is a rename command
+- **WHEN** the agent tab auto-rename names a tab after its agent's title
+- **THEN** World sends it as a rename command recorded in its history
+- **AND** refuses it, writing nothing, when a person named that tab in World
+
+### Requirement: One agent status
+
+The service SHALL map each runtime's status word to one of five states once per
+read and publish it on every pane. An agent on a host World can no longer read
+SHALL be `unknown`. Every list SHALL order agents blocked, done, working, idle,
+unknown, and a room or tab SHALL show its most urgent agent. No view SHALL map a
+runtime word or rank statuses itself.
+
+#### Scenario: Status in every view
+- **WHEN** a runtime reports a status in its own word, in any case
+- **THEN** Town, Desk, Board, Spaces and the CLI show the same state for that agent
+
+#### Scenario: A host goes stale
+- **WHEN** World can no longer read a host
+- **THEN** its cached agents show `unknown` in every view and the CLI until it answers
+
+### Requirement: One needs-you set
+
+The service SHALL derive one "needs you" set per publication and publish it
+with its count: every open question, oldest first, each on the pane it was
+asked from while that pane's occupant and generation still match, otherwise
+unplaced; then every blocked agent on a live host. Desk, Board, Town, the
+Needs you list, the other-hosts list and the CLI SHALL show this set and its
+count; no view SHALL decide who needs you or count it itself.
+
+#### Scenario: A question and a blocked agent
+- **WHEN** an agent asks a question and another agent is blocked
+- **THEN** every view and the CLI count both and place the question on its agent
+
+#### Scenario: The asking host goes offline or restarts
+- **WHEN** the host a question was asked from goes offline or returns with a new generation
+- **THEN** the question stays in the set, unplaced, and that host's blocked agents leave it until it answers
+
+### Requirement: One pin per tab and room
+
+Each tab and room SHALL have one pin, published by World. A herdr-core tab's pin
+SHALL be its runtime's own pin label; a Herdr TUI tab's pin and every room's pin
+SHALL be World's own. Every view and the CLI SHALL show this pin and change it only
+through a World command. Pins a browser kept before SHALL be sent through World
+once and removed only after World accepts them. The Bin SHALL decide whether a tab
+keeps its last agent from World's pin, not from the view.
+
+#### Scenario: Pin a tab in one view
+- **WHEN** a tab is pinned in Desk, Board, Town or Spaces
+- **THEN** every view and `herdr-world ls --json` show it pinned from the next revision
+
+#### Scenario: A browser's old pins
+- **WHEN** a browser still holds tab or room pins from before World held them
+- **THEN** World pins them once and the browser's keys are removed; a refused pin keeps its key
 
 ### Requirement: Pending, refused and uncertain commands
 
@@ -154,7 +277,7 @@ before and after values and final state, readable by the CLI and the views alike
 Undo SHALL be a new command that restores the before value and SHALL be refused when
 the fact changed since. Undo SHALL cover World-owned facts and reversible runtime
 facts (name, order, placement); destructive runtime changes SHALL appear in history
-without undo. History SHALL NOT be trimmed automatically.
+without undo.
 
 #### Scenario: Undo a Town change from the CLI
 - **WHEN** the user changes an agent's colour in Town and runs `herdr-world undo` for that change
@@ -163,6 +286,21 @@ without undo. History SHALL NOT be trimmed automatically.
 #### Scenario: Undo after a later change
 - **WHEN** the fact changed again after the change being undone
 - **THEN** World refuses the undo and says to undo the later change first
+
+### Requirement: History panel
+
+Settings → This World → History SHALL list World's history entries with Undo
+through World. History SHALL NOT be trimmed automatically; it SHALL be cleared only
+when the user chooses, in this panel.
+
+#### Scenario: Undo from the History panel
+- **WHEN** the user opens Settings → This World → History and clicks Undo on a change
+- **THEN** the panel lists the same entries as `herdr-world history`, the change goes
+  back through World in every view, and a second Undo is refused with its reason
+
+#### Scenario: The user clears old history
+- **WHEN** the user clears history older than a week in the History panel
+- **THEN** World removes only the settled entries older than a week, and no view changes
 
 ### Requirement: Cross-view consistency check
 

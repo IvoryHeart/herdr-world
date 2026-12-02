@@ -95,9 +95,7 @@ export function useBoardPaneMoves(props: {
       return;
     }
     busy.current = true;
-    current.notice(
-      `Moving ${pane.leaf.agentName ?? pane.leaf.label} to ${target.label}…`,
-    );
+    current.notice(`Moving ${pane.leaf.name} to ${target.label}…`);
     try {
       const outcome = await (current.move ?? moveBoardPane)(
         request,
@@ -111,11 +109,7 @@ export function useBoardPaneMoves(props: {
         setConfirm(job);
       } else {
         latest.current.notice(
-          townMoveNotice(
-            pane.leaf.agentName ?? pane.leaf.label,
-            outcome,
-            source.nativeId,
-          ),
+          townMoveNotice(pane.leaf.name, outcome, source.nativeId),
         );
         if (outcome.status === "moved") latest.current.moved();
       }
@@ -161,7 +155,7 @@ export function useBoardPaneMoves(props: {
     cancel();
     const element = document.createElement("div");
     element.className = "board-pane-drag";
-    element.textContent = pane.leaf.agentName ?? pane.leaf.label;
+    element.textContent = pane.leaf.name;
     document.body.appendChild(element);
     const origin = document.querySelector(
       `[data-pane="${CSS.escape(pane.key)}"]`,

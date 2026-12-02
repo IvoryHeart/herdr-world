@@ -1,0 +1,65 @@
+.world-history {
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.world-history p {
+  margin: 0;
+}
+
+.world-history-hint,
+.world-history-meta,
+.world-history-undone {
+  color: var(--muted);
+}
+
+.world-history-error {
+  color: var(--danger, #c0392b);
+}
+
+.world-history-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world-history-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+}
+
+.world-history-summary {
+  font-weight: 600;
+}
+
+.world-history-meta {
+  grid-column: 1;
+}
+
+.world-history-undo,
+.world-history-undone {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.world-history-entry .world-history-error {
+  grid-column: 1 / -1;
+}
+
+.world-history-clear {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

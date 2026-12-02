@@ -8,7 +8,8 @@ import {
 import type { GroupView } from "../../../../shared/groupViews";
 import type { GroupInterest } from "../../../../shared/interest";
 import { useAgentInterest } from "../useAgentInterest";
-import { sharedBoardStore, useBoardDocument } from "../board/boardDocument";
+import { useWorldRuntime } from "../runtimeStore";
+import { sharedBoardStore } from "../board/boardDocument";
 import "../../components/InterestButton.css";
 
 /** Viewer preference for stored Teams/Pods. Room/Desk controls stay hidden in v1. */
@@ -20,15 +21,14 @@ export function GroupInterestButton({
   onError(message: string): void;
 }) {
   const [open, setOpen] = useState(false);
-  const store = sharedBoardStore();
-  const { document } = useBoardDocument(store);
-  const effective = useAgentInterest(store);
+  const effective = useAgentInterest();
+  // The group's stored intent, as World publishes it.
+  const intent = useWorldRuntime().interest?.groups;
   if (!group.stored || (group.kind !== "team" && group.kind !== "pod"))
     return null;
-  const intent = document?.layout.group_interest;
   const current =
     intent && Object.prototype.hasOwnProperty.call(intent, group.id)
-      ? intent[group.id]
+      ? intent[group.id]!
       : null;
   const empty =
     current === "focused" &&
@@ -42,11 +42,9 @@ export function GroupInterestButton({
     current === "focused" ? Crosshair : current === "muted" ? BellOff : Eye;
   const choose = async (interest: GroupInterest | null) => {
     setOpen(false);
-    if (!document) return;
-    const error = await store.patch(
-      [{ op: "group.interest", id: group.id, interest }],
-      document.revision,
-    );
+    const error = await sharedBoardStore().patch([
+      { op: "group.interest", id: group.id, interest },
+    ]);
     if (error) onError(error);
   };
   return (

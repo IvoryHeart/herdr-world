@@ -1155,16 +1155,9 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/store/focusedInterest.ts": {
-      "counts": {
-        "setTimeout": 2
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/store/refresh.ts": {
       "counts": {
         "Date.now": 2,
-        "performance.now": 1,
         "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -1250,9 +1243,7 @@
     },
     "web/src/useWorktreePullRequests.ts": {
       "counts": {
-        "Date.now": 2,
-        "new Date": 1,
-        "setTimeout": 1
+        "new Date": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1397,12 +1388,6 @@
     "web/src/world/code/IdeServers.tsx": {
       "counts": {
         "new Date": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/corePins.ts": {
-      "counts": {
-        "setTimeout": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
@@ -1613,7 +1598,6 @@
     },
     "web/src/world/town/townPlaceUsage.ts": {
       "counts": {
-        "Date.now": 2,
         "setInterval": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
@@ -1666,7 +1650,6 @@
     },
     "web/src/world/usage/usageStore.ts": {
       "counts": {
-        "Date.now": 1,
         "setInterval": 1
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."

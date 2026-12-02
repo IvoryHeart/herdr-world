@@ -1,6 +1,8 @@
 import type { Pane } from "./types";
 import { activityIdentity, activityKey } from "../../shared/agentActivity";
+import { agentStatus, STATUS_ORDER } from "../../shared/agentStatus";
 
+/** Spaces' legacy browser agent order, uploaded once through World. */
 export const AGENT_ORDER_STORAGE_KEY = "agentOrder.v1";
 
 const MAX_AGENT_ORDER_ENTRIES = 512;
@@ -30,10 +32,6 @@ export function parseAgentOrder(raw: string | null): string[] {
   } catch {
     return [];
   }
-}
-
-export function serializeAgentOrder(paneIds: readonly string[]): string {
-  return JSON.stringify(paneIds.slice(0, MAX_AGENT_ORDER_ENTRIES));
 }
 
 export function orderAgentPanes<T extends { pane_id: string }>(
@@ -102,19 +100,12 @@ export function parseAgentListPreferences(
   };
 }
 
-const ATTENTION_STATUSES = [
-  "blocked",
-  "done",
-  "working",
-  "idle",
-  "unknown",
-] as const;
-
-export function agentAttentionPriority(status: string): number {
-  const index = ATTENTION_STATUSES.indexOf(
-    status.toLowerCase() as (typeof ATTENTION_STATUSES)[number],
-  );
-  return index < 0 ? ATTENTION_STATUSES.length - 1 : index;
+/**
+ * A status word's place in World's one status order (shared/agentStatus.ts),
+ * mapped by World's one rule.
+ */
+function agentAttentionPriority(status: string): number {
+  return STATUS_ORDER.indexOf(agentStatus(status));
 }
 
 /** Join names and sequence metadata; recency additionally requires session identity. */
@@ -226,8 +217,7 @@ export function groupOrderedAgentPanes<
 ): { key: string; label: string; panes: T[] }[] {
   const groups = new Map<string, { key: string; label: string; panes: T[] }>();
   for (const pane of panes) {
-    const status =
-      ATTENTION_STATUSES[agentAttentionPriority(pane.agent_status)];
+    const status = agentStatus(pane.agent_status);
     const key =
       grouping === "workspace"
         ? (pane.workspaceKey ?? pane.workspace_id)

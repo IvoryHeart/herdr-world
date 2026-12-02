@@ -10,6 +10,7 @@ import {
   EMPTY_APARTMENTS,
   parseApartmentAppearance,
 } from "../../../../shared/apartments";
+import { parseResidentShownLook } from "../../../../shared/worldAppearance";
 
 /** The service's apartments as this page last read them. */
 export type WorldApartmentsState = ApartmentState & { verified: boolean };
@@ -84,7 +85,11 @@ function residentOf(value: unknown): ApartmentResident | null {
       .filter((link): link is ApartmentLink => link !== null),
     session_id: text(value.session_id),
     appearance: parseApartmentAppearance(value.appearance),
+    shown_look: parseResidentShownLook(value.shown_look),
     usage_agent_ids: apartmentUsageAgentIds(value.usage_agent_ids),
+    ...(text(value.away_agent_id)
+      ? { away_agent_id: text(value.away_agent_id)! }
+      : {}),
   };
 }
 

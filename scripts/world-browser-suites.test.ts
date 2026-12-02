@@ -28,6 +28,18 @@ test("World selections and unknown selectors take the browser slot", () => {
   expect(includesBrowserSuites([plain, "-t", "name"])).toBe(false);
   expect(includesBrowserSuites([plain, "--timeout", "30000"])).toBe(false);
   expect(includesBrowserSuites([plain, "--timeout=30000"])).toBe(false);
+  // World case tasks add this switch; it must not make a plain file a browser
+  // run, or every nested CI runner warms Chrome (#1578).
+  expect(includesBrowserSuites([plain, "--pass-with-no-tests"])).toBe(false);
+  expect(includesBrowserSuites(["--pass-with-no-tests"])).toBe(true);
+  expect(includesBrowserSuites([plain, "--pass-with-no-tests=1"])).toBe(true);
+  expect(includesBrowserSuites([plain, "--bail"])).toBe(true);
+  expect(
+    includesBrowserSuites([
+      worldLatencyTrendSuites[0]!,
+      "--pass-with-no-tests",
+    ]),
+  ).toBe(true);
   expect(
     includesBrowserSuites([worldLatencyTrendSuites[0]!, "-t", "name"]),
   ).toBe(true);

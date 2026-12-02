@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import {
   type CaseTimings,
   executeWorldBrowserCases,
+  exclusiveWorldCase,
   planWorldBrowserCases,
   worldCasePattern,
   worldCaseTestArgs,
@@ -171,9 +172,21 @@ for (const negativeControl of [false, true])
             "--reporter=junit",
             `--reporter-outfile=${output}`,
           ],
-          { cwd: directory, stdout: "ignore", stderr: "ignore" },
+          {
+            cwd: directory,
+            // Hosted CI sets CI=true, which lets a runner that may include
+            // Chrome warm it first. Seal the case so it behaves the same
+            // everywhere; plain case files must never start Chrome (#1578).
+            env: { ...process.env, CI: "true" },
+            stdout: "pipe",
+            stderr: "ignore",
+          },
         );
-        const code = await child.exited;
+        const [code, stdout] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+        ]);
+        expect(stdout).not.toContain("[chrome-warmup]");
         if (
           !task.remaining &&
           task.names.every((name) => ["old name", "deleted"].includes(name))
@@ -448,6 +461,99 @@ test("shared dispatch conserves cases and failures across every four-task comple
       checked++;
     }
   expect(checked).toBe(48);
+});
+
+test("exclusive cases run first and alone, so no shared case waits behind them", async () => {
+  const town = '{"view":"town","entry":"","width":390}';
+  const queues = [
+    [
+      { file: "web/src/world/HostsFilter.test.ts", names: ["s1"] },
+      {
+        file: "web/src/world/ProductionContexts.town.test.ts",
+        names: [`acceptance: ${town}`],
+      },
+    ],
+    [
+      {
+        file: "web/src/world/ProductionContexts.test.ts",
+        names: ['acceptance: {"view":"uncertain","entry":"popup","width":390}'],
+      },
+      {
+        file: "web/src/world/HostsFilter.test.ts",
+        names: ['scope {"width":1440,"operation":"town-idle","view":"town"}'],
+      },
+    ],
+    [
+      { file: "web/src/world/BoardView.test.ts", names: ["s2"] },
+      {
+        file: "web/src/world/BoardView.test.ts",
+        names: ["capture readiness (assets): fences"],
+      },
+    ],
+  ].map((tasks) =>
+    tasks.map((task) => ({ ...task, remaining: false, seconds: 1 })),
+  );
+  const files = [...new Set(queues.flat().map((task) => task.file))];
+  const active = new Set<string>();
+  const log: string[] = [];
+  const result = await executeWorldBrowserCases(
+    queues,
+    files,
+    async (task, worker, index) => {
+      const id = `${worker}/${index}`;
+      const alone = exclusiveWorldCase(task);
+      expect(
+        alone
+          ? active.size
+          : [...active].filter((other) => other.startsWith("x")),
+      ).toEqual(alone ? 0 : []);
+      active.add(`${alone ? "x" : "s"}${id}`);
+      log.push(`${alone ? "x" : "s"}${id}`);
+      await Promise.resolve();
+      await Promise.resolve();
+      active.delete(`${alone ? "x" : "s"}${id}`);
+      return 0;
+    },
+    3,
+  );
+  expect(result).toBe(0);
+  // Receipts keep their logical worker/index; exclusives keep plan order.
+  expect(log.slice(0, 3)).toEqual(["x0/1", "x1/1", "x2/1"]);
+  expect(log.slice(3).sort()).toEqual(["s0/0", "s1/0", "s2/0"]);
+});
+
+test("the exclusive list names the cases whose fixtures ask for an exclusive context", () => {
+  const exclusive = Object.entries(timings.cases as CaseTimings).flatMap(
+    ([file, cases]) =>
+      Object.keys(cases)
+        .filter((name) => exclusiveWorldCase({ file, names: [name] }))
+        .map(
+          (name) =>
+            `${file.replace(/^web\/src\/world\//, "")} ${name.slice(0, 40)}`,
+        ),
+  );
+  // ProductionContexts town/board/animated (not "uncertain"), Hosts idle
+  // draws, capture readiness and the whole-file exclusive suites.
+  expect(
+    exclusive.filter((entry) => entry.startsWith("ProductionContexts")),
+  ).toHaveLength(10);
+  expect(exclusive.some((entry) => entry.includes("uncertain"))).toBe(false);
+  expect(
+    exclusive.filter((entry) => entry.startsWith("HostsFilter")),
+  ).toHaveLength(4);
+  expect(
+    exclusive.filter((entry) => entry.includes(" capture readiness")),
+  ).toHaveLength(
+    Object.values(timings.cases as CaseTimings)
+      .flatMap(Object.keys)
+      .filter((name) => name.startsWith("capture readiness")).length,
+  );
+  expect(
+    exclusive.some((entry) => entry.startsWith("ConcurrentContexts.test.ts")),
+  ).toBe(true);
+  expect(
+    exclusive.some((entry) => entry.startsWith("ComposerTypingStyle")),
+  ).toBe(true);
 });
 
 test("World case concurrency honors both Bun argument forms and the worker cap", () => {

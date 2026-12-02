@@ -13,7 +13,13 @@ import {
 } from "./ask-delivery-types";
 import { randomBytes } from "node:crypto";
 import { handleWorldCliEndpoint } from "../http/world-cli-endpoint";
-import { answerAsk, CliError, createWorldCli, dismissAsk } from "./world-cli";
+import {
+  answerAsk,
+  CliError,
+  createWorldCli,
+  dismissAsk,
+  type WorldCliDeps,
+} from "./world-cli";
 import { type CliActor, type LedgerStore } from "./world-ledger";
 import { handleAskPeerRequest, type AskPeers } from "./ask-peers";
 import { createAttentionDispatcher } from "./attention-dispatch";
@@ -25,6 +31,7 @@ import type {
 import type { WorldSnapshotResult } from "./snapshot";
 import type { WorldSourcesSnapshot } from "../../../shared/worldSources";
 import { runGroupMove } from "./group-move";
+import { clearHistory, historyPage } from "./world-history";
 import type { TownMoveContext } from "./town-move";
 import type { FeatureApis } from "../features/cli-contract";
 
@@ -60,6 +67,10 @@ export function createWorldCliService(deps: {
   } | null;
   sources?(): Promise<WorldSourcesSnapshot>;
   townMoveQueues: TownMoveContext["queues"];
+  /** Colour, status and look through World's commands (world-commands.ts). */
+  appearance?: WorldCliDeps["appearance"];
+  /** A setting change's undo through World's setting commands. */
+  undoSetting?: WorldCliDeps["undoSetting"];
   publishBoard(revision: number): void;
   /** Send one control line to every connected page. */
   broadcast(line: string): void;
@@ -340,6 +351,8 @@ export function createWorldCliService(deps: {
       return snapshots.snapshot({});
     },
     sources: deps.sources,
+    appearance: deps.appearance,
+    undoSetting: deps.undoSetting,
     groupMove: (request, recheck) => {
       const lease = deps.connections().readyRuntimeLease(request.connection_id);
       if (
@@ -411,9 +424,31 @@ export function createWorldCliService(deps: {
     }
   }
   return {
+    /** The open questions, this World's and its siblings' (`needs_you`). */
+    openAsks: () => openAsks().asks,
     /** A page's question method; undefined when `method` is not one. */
     async rpc(method: string, params: unknown): Promise<unknown> {
       if (method === "world.asks.get") return openAsks();
+      // The History panel (world-one-object 13.2): what `herdr-world
+      // history` reads, undo through World, and the clear the user chooses.
+      if (method === "world.history.get")
+        return historyPage(ledger().get().changes);
+      if (method === "world.history.undo") {
+        await cli.undoFromPage((params as { id?: unknown } | null)?.id);
+        return historyPage(ledger().get().changes);
+      }
+      if (method === "world.history.clear") {
+        const cleared = await clearHistory(
+          ledger(),
+          (params as { older_than_days?: unknown } | null)?.older_than_days,
+          now(),
+        );
+        publishLedger(cleared.revision, false, false);
+        return {
+          ...historyPage(ledger().get().changes),
+          removed: cleared.removed,
+        };
+      }
       if (method === "world.ask.delivery.get") {
         const p = (params ?? {}) as Record<string, unknown>;
         if (
@@ -542,6 +577,33 @@ export function createWorldCliService(deps: {
           };
         },
       });
+    },
+    /**
+     * A runtime change World made with no undo (an agent launch,
+     * world-one-object 11.2): one history entry, published to every view.
+     */
+    async recordRuntimeChange(entry: {
+      command: string;
+      summary: string;
+      connection_id: string;
+    }) {
+      const id = await ledger().nextId("c");
+      const revision = await ledger().update((document) => {
+        document.changes.push({
+          id,
+          at: now(),
+          actor: {
+            label: "World",
+            verified: false,
+            connection_id: entry.connection_id,
+          },
+          command: entry.command,
+          summary: entry.summary,
+          undo: null,
+        });
+      });
+      publishLedger(revision, false, false);
+      return id;
     },
     /** Sibling questions changed: pages fetch the open questions again. */
     peersChanged: () => publishLedger(ledger().get().revision, true, false),

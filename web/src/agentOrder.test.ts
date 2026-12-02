@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  moveAgentPane,
-  orderAgentPanes,
-  parseAgentOrder,
-  serializeAgentOrder,
-} from "./agentOrder";
+import { moveAgentPane, orderAgentPanes, parseAgentOrder } from "./agentOrder";
 
 describe("agent panel ordering", () => {
   test("parses only bounded unique pane ids", () => {
@@ -15,7 +10,6 @@ describe("agent panel ordering", () => {
     ).toEqual(["p2", "p1"]);
     expect(parseAgentOrder("bad json")).toEqual([]);
     expect(parseAgentOrder("{}" as string)).toEqual([]);
-    expect(JSON.parse(serializeAgentOrder(["p2", "p1"]))).toEqual(["p2", "p1"]);
   });
 
   test("applies stored order and appends new panes in source order", () => {
@@ -352,4 +346,44 @@ describe("Herdr agent names", () => {
         withAgentActivity([activityPane], { agents: [other] })[0],
       ).not.toHaveProperty("agent_name");
   });
+});
+
+const recencyPane = {
+  pane_id: "pane",
+  terminal_id: "terminal",
+  workspace_id: "workspace",
+  tab_id: "tab",
+  focused: false,
+  agent: "codex",
+  agent_status: "idle",
+  revision: 1,
+  agent_session: { value: "session-one" },
+};
+
+test("a status transition preserves session recency but does not lend a sequence", () => {
+  const merged = withAgentActivity([recencyPane], {
+    agents: [
+      {
+        ...recencyPane,
+        agent_status: "working",
+        state_change_seq: 42,
+        last_activity_at: 100,
+      },
+    ],
+  })[0]!;
+  expect(merged.last_activity_at).toBe(100);
+  expect(merged.state_change_seq).toBeUndefined();
+});
+
+test("an agent.list reply for another session never lends its timestamp", () => {
+  const merged = withAgentActivity([recencyPane], {
+    agents: [
+      {
+        ...recencyPane,
+        agent_session: { value: "replacement-session" },
+        last_activity_at: 200,
+      },
+    ],
+  })[0]!;
+  expect(merged.last_activity_at).toBeUndefined();
 });

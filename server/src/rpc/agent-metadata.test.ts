@@ -34,7 +34,6 @@ test.each(["agent_commands.get", "agent_artifacts.get"])(
     const services = {
       clients: new Set([ws]),
       snapshotAdmission: { acknowledge: () => false },
-      focusedAcquisition: { recordReply: () => {} },
       connectionManager: {
         has: () => true,
         defaultId: () => "alpha",

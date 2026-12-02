@@ -202,7 +202,7 @@ export const TownArrivalLayer = memo(function TownArrivalLayer({
               ))}
             </span>
             <span className="town-arrival-tag">
-              {agent?.agentName ?? agent?.displayLabel ?? "New agent"}
+              {agent?.displayLabel ?? "New agent"}
             </span>
           </div>,
         ];

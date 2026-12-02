@@ -13,7 +13,8 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../../../web/src/world/herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../../../web/src/world/runtimeStore";
-import { buildWorldObject } from "../../../web/src/world/worldObject";
+// The rows as World publishes them in world.snapshot.
+import { publishedWorldObject as readWorldObject } from "../../../web/src/world/testing/publishedNames";
 import {
   requestAgentMove,
   requestDeskMove,
@@ -70,7 +71,7 @@ test("Town moves core agents and desks through the shared layout", async () => {
   const core = await sharedLayout();
   const rows = await core.rows();
   const lease = core.lease();
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       {
         connectionId: "box",

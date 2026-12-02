@@ -14,6 +14,7 @@ import {
   Download,
   FileClock,
   FolderGit2,
+  History,
   Keyboard,
   MessageSquare,
   LayoutList,
@@ -54,6 +55,7 @@ import {
 } from "../../terminalOptionKey";
 import {
   connectionPage,
+  historyPage,
   integrationsPage,
   runtimePage,
   speechPage,
@@ -409,6 +411,17 @@ defineSettings("system", [
     icon: <TerminalSquare size={15} />,
     scope: "connection",
     page: runtimePage,
+  },
+  {
+    kind: "panel",
+    id: "system.history",
+    category: "system",
+    title: "History",
+    description: "Every change made through World, with Undo",
+    words: ["undo", "changes", "ledger", "audit", "clear history"],
+    icon: <History size={15} />,
+    scope: "world",
+    page: historyPage,
   },
   {
     kind: "command",

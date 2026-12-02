@@ -12,7 +12,7 @@ observation. World never owns a copy of a runtime fact.
 
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
-| Herdr TUI | Workspaces (name, order, cwd), tabs (name, order), panes (cwd, layout, process), agent kind and status, `agent_session`, pane metadata tokens, focus | `workspace/tab/pane/agent.list` in `adapters/herdr-runtime.ts`, batched by `adapters/runtime-ports.ts`; event subscription in `connections/runtime.ts` (`DEFAULT_EVENTS`), agent status in `connections/agent-status-subscription.ts`; cached 15 s in `world/snapshot.ts` | Runtime verbs: rename, create, close, move, split, `launcher.start`; World verbs that call the runtime (`world.appearance.rename`, `town.move_desk`, worktree verbs) |
+| Herdr TUI | Workspaces (name, order, cwd), tabs (name, order), panes (cwd, layout, process), agent kind and status, `agent_session`, pane metadata tokens, focus | `workspace/tab/pane/agent.list` in `adapters/herdr-runtime.ts`, batched by `adapters/runtime-ports.ts`; event subscription in `connections/runtime.ts` (`DEFAULT_EVENTS`), agent status in `connections/agent-status-subscription.ts`; cached 15 s in `world/snapshot.ts` | Runtime verbs: rename, create, close, move, split, `launcher.start`; World verbs that call the runtime (`world.command` room, tab and agent renames and desk and agent placement, worktree verbs) |
 | herdr-core | Terminals (address, argv, pid, state, cwd), shared app document spaces/tabs/names/membership, shared labels `herdr.seen` and `herdr.pinned`, World's own labels (`herdr-world.summary`, `herdr-world.spawned-by`) | Event stream with baseline and `missed` into `herdr-core/mirror.ts`; local document observation in `herdr-core/app-layout.ts`; projected by `herdr-core/topology.ts` | `world.core.launch`, `world.core.kill`, `world.core.input`, `world.core.seen`, `world.core.favourite`; versioned `doc.set` intents via `herdr-core/app-layout-edit.ts` |
 
 Not owned by the runtime: profile assignment and Town Master are World's
@@ -41,7 +41,7 @@ They stay on the qualified terminal relay and are outside this design.
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
 | Transcripts (Claude Code `projects/*.jsonl`, Codex `sessions/`, others) | Conversation content, turns, history, past sessions | File watches (`agent/conversation-watch.ts`, `agent/codex-session-watch.ts`); census every 15 min (`world/apartment-census.ts`) | Read only; eviction is a World record (`world.apartments.evict`) |
-| Running-session records (Claude `sessions/<pid>.json`, Codex thread locks, `/proc`) | Which conversation a process is running | On demand (`agent/claude-process-session.ts`, `agent/process-transcript.ts`); the conversation claim in #1315 | Read only |
+| Running-session records (Claude `sessions/<pid>.json`, Codex thread locks, `/proc`) | Which conversation a process is running | Read for a Herdr TUI Claude or Codex agent, ahead of Herdr's report, on a listing that shows it changed and otherwise at most every 5 s (`world/process-conversations.ts`); herdr-core reads them for its terminals (`herdr-core/agent-sessions.ts`). Published as each World agent's conversation with its source or reason | Read only |
 | Harness settings, status line, skills, memory files | Status line, installed skills, memory and rules files | On demand (`usage/claude-tap.ts`, `agent/skills.ts`, `memory/adapters.ts`) | `world.integration.install`, `world.memory.*` |
 | Usage (transcripts, status-line tap, Prometheus) | Tokens, context, cost, plan limits | Collected every 20 s (`usage/service.ts`); Prometheus every 30 s (`world/observability.ts`) | Read only |
 | Harness binaries and login | Installed, logged in | On demand (`agent/harness-readiness.ts`) | `launcher.login` |
@@ -70,10 +70,10 @@ committed write is the observation: World's value changes when the store commits
 
 | Store | Facts |
 |---|---|
-| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, desk pins and rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, and the agent and place records of #1315 |
+| `world.sqlite` | Board document (notes, strings, shapes, layout, card placement), colours and appearance, pins of Herdr TUI tabs and of rooms, desk rank, interest, groups, spawn claims, profiles and assignments, Town Master, chimes, asks and results, outbox and effects, identities and bindings, terminal marks, apartments, `core_topology` import/provenance/checkout metadata, and the agent and place records of #1315 |
 | `settings.json` | Repository and worktree settings, auto-sync, terminal transport, UI settings such as `ui.runtimeGrouping` |
 | `connections.json` | Connection and host profiles |
-| Browser keys | Listed in the catalog. Some hold World facts today (pins, agent order, PR summaries); [audit.md](audit.md) lists them and [tasks.md](tasks.md) moves them |
+| Browser keys | Listed in the catalog. Some hold World facts today (agent order, PR summaries); the old pin keys are uploaded through World once and removed; [audit.md](audit.md) lists them and [tasks.md](tasks.md) moves them |
 
 ## 7. Other files and processes
 

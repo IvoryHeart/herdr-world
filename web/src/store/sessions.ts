@@ -22,7 +22,6 @@ export function emptyServerSessionState(
     workspaces: [],
     tabs: [],
     panes: [],
-    agentActivity: {},
     layout: null,
     selectedPaneId: null,
     recentPaneIds: [],
@@ -47,7 +46,6 @@ const SERVER_SESSION_KEYS: Array<keyof ServerSessionState> = [
   "workspaces",
   "tabs",
   "panes",
-  "agentActivity",
   "layout",
   "selectedPaneId",
   "recentPaneIds",
@@ -71,7 +69,6 @@ function serverSessionFromState(snapshot: State): ServerSessionState {
     workspaces: snapshot.workspaces,
     tabs: snapshot.tabs,
     panes: snapshot.panes,
-    agentActivity: snapshot.agentActivity,
     layout: snapshot.layout,
     selectedPaneId: snapshot.selectedPaneId,
     recentPaneIds: snapshot.recentPaneIds,
@@ -298,36 +295,6 @@ function pickActiveTabId(s: State): string | undefined {
   return focusedTab?.tab_id ?? s.tabs[0]?.tab_id;
 }
 
-interface NumberedTabRename {
-  tabId: string;
-  label: string;
-}
-
-/** Builds a stable GUI label from Herdr's authoritative created-tab number. */
-export function numberedCreatedTabRename(
-  result: unknown,
-): NumberedTabRename | null {
-  if (!result || typeof result !== "object") return null;
-  const response = result as { type?: unknown; tab?: unknown };
-  if (response.type !== "tab_created" || !response.tab) return null;
-  if (typeof response.tab !== "object") return null;
-
-  const { tab_id: tabId, number } = response.tab as {
-    tab_id?: unknown;
-    number?: unknown;
-  };
-  if (
-    typeof tabId !== "string" ||
-    !tabId ||
-    typeof number !== "number" ||
-    !Number.isInteger(number) ||
-    number < 1
-  ) {
-    return null;
-  }
-  return { tabId, label: `Tab ${number}` };
-}
-
 /**
  * Structural equality for JSON-shaped values. Fails open (reports unequal)
  * when a value cannot be serialized, so callers fall back to publishing.
@@ -356,7 +323,6 @@ const REFRESH_SLICE_KEYS = [
   "workspaces",
   "tabs",
   "panes",
-  "agentActivity",
   "layout",
   "browserNavigation",
   "endpointAvailability",

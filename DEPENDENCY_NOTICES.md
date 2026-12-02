@@ -253,7 +253,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | comma-separated-tokens | 2.0.3 | MIT |
 | commander | 14.0.3 | MIT |
 | crelt | 1.0.6 | MIT |
-| cross-spawn | 7.0.6 | MIT |
+| cross-spawn | 7.1.2 | MIT |
 | csstype | 3.2.3 | MIT |
 | data-uri-to-buffer | 4.0.1 | MIT |
 | data-urls | 8.0.0 | MIT |
@@ -345,7 +345,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | micromark-util-types | 2.0.2 | MIT |
 | mimic-function | 5.0.1 | MIT |
 | minimalistic-assert | 1.0.1 | ISC |
-| minimatch | 11.0.1 | BlueOak-1.0.0 |
+| minimatch | 11.0.9 | BlueOak-1.0.0 |
 | minipass | 7.1.3 | BlueOak-1.0.0 |
 | minizlib | 3.1.0 | MIT |
 | ms | 2.1.3 | MIT |
@@ -457,7 +457,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | whatwg-url | 17.2.0 | MIT |
 | whatwg-url | 17.3.0 | MIT |
 | which | 2.0.2 | ISC |
-| ws | 8.22.0 | MIT |
+| ws | 8.23.1 | MIT |
 | xml-name-validator | 5.0.0 | Apache-2.0 |
 | xmlchars | 2.2.0 | MIT |
 | yallist | 5.0.0 | BlueOak-1.0.0 |

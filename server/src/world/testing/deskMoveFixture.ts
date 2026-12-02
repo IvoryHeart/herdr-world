@@ -148,3 +148,29 @@ export function fakeHerdr(options: {
     calls,
   };
 }
+
+/**
+ * A World move port (service/world-moves.ts) over one fake Herdr host: the
+ * entity's own connection and generation, whose lease answers with `call`.
+ */
+export function worldMoveHost(
+  connectionId: string,
+  generation: number,
+  call: HerdrCall,
+  isCurrent: () => boolean = () => true,
+) {
+  return {
+    has: (id: string) => id === connectionId,
+    readyRuntimeLease: (id: string) =>
+      id === connectionId
+        ? {
+            connectionId,
+            generation,
+            isCurrent,
+            runtime: { tui: { call } },
+          }
+        : null,
+  } as unknown as Parameters<
+    typeof import("../../service/world-moves").createWorldMoves
+  >[0]["connectionManager"];
+}

@@ -12,7 +12,8 @@ import {
   type OfficeObservability,
 } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedNeedsYou } from "../testing/needsYouFixture";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { TownBoard, TownPlaceSummaryCard } from "./TownBoard";
 import { TownDeskTitle } from "./TownDeskTitle";
@@ -89,7 +90,7 @@ function host(id: string, rooms: Record<string, string[]>) {
  * someone working and someone waiting, the lab only quiet agents.
  */
 async function twoBuildings() {
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       host("studio", { alpha: ["working", "blocked"] }),
       host("lab", { beta: ["idle", "idle", "idle"] }),
@@ -109,7 +110,14 @@ async function twoBuildings() {
     (key) => office.roster.find(({ agent }) => agent.key === key),
     500,
   );
-  return { office, summary: townSummary(office, calls, NO_METRICS) };
+  // World's needs-you set: the studio's blocked agent (shared/needsYou.ts).
+  const published = publishedNeedsYou({
+    blocked: world.leaves.filter((leaf) => leaf.status === "blocked"),
+  });
+  return {
+    office,
+    summary: townSummary(office, calls, NO_METRICS, undefined, [], published),
+  };
 }
 
 test("the Town board counts every agent in every building, quiet ones too", async () => {

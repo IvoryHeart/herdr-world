@@ -6,7 +6,7 @@
 
 - Town moves desks by mouse drag or touch hold-and-drag; M on a focused target opens destinations.
 - A desk can reorder within its room or move rooms; an agent can join another desk.
-- Board cross-workspace moves and CLI town desk/group membership moves share service orchestration.
+- Town's and Board's Herdr desk and agent moves are World commands (the `placement` field of `world.command`, world-one-object 9.1); Board cross-workspace moves and CLI town desk/group membership moves share service orchestration.
 - TUI exports/replays split trees; core uses placement operations in herdr-core-runtime.
 
 **Code:**
@@ -16,6 +16,10 @@
 - `web/src/world/officeRoomActions.test.ts`
 - `web/src/world/town/townMoveActions.tsx`
 - `web/src/world/town/townMoveMenu.ts`
+- `web/src/world/town/townMoves.ts` (`requestPlacement` reads a published `placement` command as a move outcome)
+- `web/src/world/worldCommands.ts` (`placeThroughWorld`)
+- `web/src/world/board/boardPaneMove.ts`
+- `server/src/service/world-moves.ts`
 - `web/src/components/PaneMoveMenu.tsx`
 - `server/src/world/town-move.ts`
 - `server/src/herdr-core/town-move.ts`

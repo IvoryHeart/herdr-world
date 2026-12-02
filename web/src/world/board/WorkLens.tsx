@@ -9,9 +9,9 @@ import type {
 import { useLayer } from "../../layerStack";
 import { workBadgeText } from "../../../../shared/worldSources";
 import { openIntegrations } from "../../integrations";
-import { leafPinnedBy, useDeskPins } from "../useDeskPins";
+import { leafPinnedBy } from "../deskPins";
+import { useDeskPins } from "../useDeskPins";
 import type { WorldObject } from "../worldObject";
-import type { BoardDocumentStore } from "./boardDocument";
 import { useWorldSources } from "../worldSources";
 import { actionablePullRequest } from "../../../../shared/pullRequests";
 import { PullRequestCard } from "../PullRequestCard";
@@ -54,7 +54,6 @@ export function WorkLens({
   anchor,
   onSelectAgent,
   onClose,
-  store,
   sources,
   className,
   agentAction = (label) => `Show agent ${label} on Board`,
@@ -78,8 +77,6 @@ export function WorkLens({
   className?: string;
   /** A card's agent button's accessible name. */
   agentAction?(label: string): string;
-  /** Board's document store, for the desk pins that order a card's agents. */
-  store?: BoardDocumentStore;
   /** The control that toggles the lens; pressing it is not outside. */
   anchor?: () => Element | null;
   onSelectAgent(id: string): void;
@@ -97,7 +94,7 @@ export function WorkLens({
   const group: WorkLensGroup = releases ? "pull_requests" : tab;
   // History days the user opened or closed; the newest day starts open.
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
-  const deskPins = useDeskPins(store);
+  const deskPins = useDeskPins();
   const columns = useMemo(
     () =>
       workLensColumns(

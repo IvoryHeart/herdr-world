@@ -75,7 +75,7 @@ export function BoardPeek({
     leaf.pane,
   );
   useCoreSeen(coreShared ? { ...coreShared, stale: leaf.stale } : null);
-  const status = leaf.stale ? "unknown" : leaf.status;
+  const status = leaf.status;
   const blocked = status === "blocked";
   // Finished work waiting for review, as Town and Needs you count it: done,
   // or idle after a turn the service saw end.
@@ -170,7 +170,6 @@ export function BoardPeek({
             className="board-peek-icon board-peek-pin"
             target={coreShared}
             disabled={leaf.stale}
-            notify={(message) => notify("error", message)}
           />
         ) : null}
         {canOpenRoomShell(leaf) ? (

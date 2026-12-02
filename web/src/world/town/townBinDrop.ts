@@ -1,6 +1,6 @@
 import type { BinStop } from "../../../../shared/bin";
 import { aimAtBinTarget } from "../bin/binDrop";
-import { putAgentInBin } from "../bin/WorldBin";
+import { putInBin } from "../bin/WorldBin";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type { WorldObject } from "../worldObject";
 import type { TownInteractionPorts } from "./scene/townInteraction";
@@ -79,6 +79,6 @@ export function putTownDropInBin(
       !node.stale &&
       (node.actionable || node.coreControl)
     )
-      void putAgentInBin(node, "town", world, stop);
+      void putInBin(node, "town", stop);
   }
 }

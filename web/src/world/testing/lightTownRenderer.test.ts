@@ -55,7 +55,7 @@ test("behaviour renderer keeps real scene/camera/actors, draws on demand and can
       projection: office({ room: ["working"] }),
       terminalColors: {},
       deskPins: {},
-      relations: { relations: [], places: new Map() },
+      relations: { relations: [], places: new Map(), teams: [] },
       sources: {
         observedAt: 0,
         refreshing: false,

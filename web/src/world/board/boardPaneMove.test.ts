@@ -8,7 +8,13 @@ import {
   requestAgentHandoff,
   workspaceRoom,
 } from "../town/townRuntimeMove";
-import { townMoveNotice, townMoveResult } from "../town/townMoves";
+import {
+  townMoveNotice,
+  townMoveResult,
+  type TownMoveOutcome,
+} from "../town/townMoves";
+import type { PlacedEntity, PlacementOutcome } from "../worldCommands";
+import type { WorldCommand } from "../worldReplica";
 
 function fixture() {
   const spaces = [
@@ -37,37 +43,72 @@ function fixture() {
   return { model, request };
 }
 
-test("a single-pane move calls the shared service on its captured host and runtime", async () => {
+/** World's published end of a move (worldReplica.ts). */
+const settled = (
+  entity: PlacedEntity,
+  value: string,
+  state: WorldCommand["state"],
+  extra: Partial<WorldCommand> = {},
+): PlacementOutcome => ({
+  command: {
+    id: "move",
+    entity,
+    field: "placement",
+    expected: "before",
+    value,
+    state,
+    ...extra,
+  },
+});
+
+test("a single-pane move is a World placement on its captured host and runtime", async () => {
   const { request } = fixture();
   const calls: unknown[] = [];
   const outcome = await moveBoardPane(
     request,
     false,
-    (connectionId, generation) => ({
-      async call(method, params, timeout) {
-        calls.push({ connectionId, generation, method, params, timeout });
-        return {
+    async (entity, value, options, shown) => {
+      calls.push({ entity, value, options, shown });
+      return settled(entity, value, "observed", {
+        observed: value,
+        result: {
           status: "moved",
           tab_id: request.target.nativeId,
           workspace_id: request.targetWorkspace.nativeId,
-        };
-      },
-    }),
+        },
+      });
+    },
   );
   expect(outcome.status).toBe("moved");
   expect(calls).toEqual([
     {
-      connectionId: "alpha",
-      generation: 1,
-      method: "town.move_pane",
-      params: {
+      entity: {
+        kind: "pane",
+        connection_id: "alpha",
+        generation: 1,
         pane_id: request.pane.leaf.pane.pane_id,
-        tab_id: request.target.nativeId,
-        allow_close_room: false,
       },
-      timeout: 90_000,
+      value: request.target.nativeId,
+      options: { allow_close_room: false },
+      // Where Board shows it: World refuses if it moved since.
+      shown: request.source.nativeId,
     },
   ]);
+  // World saw the pane elsewhere: the runtime's "moved" is not believed.
+  expect(
+    await moveBoardPane(request, false, async (entity, value) =>
+      settled(entity, value, "observed", {
+        observed: "elsewhere",
+        detail: "The pane is not where it was moved.",
+        result: { status: "moved", tab_id: value, workspace_id: "w" },
+      }),
+    ),
+  ).toEqual({
+    status: "failed",
+    message: "The pane is not where it was moved.",
+    rolled_back: false,
+    topology_known: false,
+  });
 });
 
 test("foreign, stale and replaced runtime targets cannot receive a pane move", async () => {
@@ -91,26 +132,67 @@ test("foreign, stale and replaced runtime targets cannot receive a pane move", a
   for (const attempt of attempts) {
     const outcome = await moveBoardPane(attempt, true, () => {
       connections++;
-      throw new Error("must not connect");
+      throw new Error("must not move");
     });
     expect(outcome.status).toBe("refused");
   }
   expect(connections).toBe(0);
 });
 
-test("a missing move outcome stays uncertain instead of claiming rollback", async () => {
+test("an uncertain or lost World move stays uncertain instead of claiming rollback", async () => {
   const { request } = fixture();
   expect(
-    await moveBoardPane(request, true, () => ({
-      async call() {
-        return undefined;
-      },
+    await moveBoardPane(request, true, async (entity, value) =>
+      settled(entity, value, "uncertain", {
+        detail: "World did not see the result in time.",
+      }),
+    ),
+  ).toEqual({
+    status: "failed",
+    message: "World did not see the result in time.",
+    rolled_back: false,
+    topology_known: false,
+  });
+  // World took it, then restarted without its record.
+  expect(
+    await moveBoardPane(request, true, async () => ({
+      command: null,
+      replied: true,
+      detail: "World restarted before it saw where it went; look again.",
     })),
   ).toMatchObject({
     status: "failed",
     rolled_back: false,
     topology_known: false,
   });
+  // Refused before World recorded it: nothing moved.
+  expect(
+    await moveBoardPane(request, true, async () => ({
+      command: null,
+      replied: false,
+      detail:
+        "The pane's place changed since you looked; look again and retry.",
+    })),
+  ).toEqual({
+    status: "refused",
+    reason: "world",
+    message: "The pane's place changed since you looked; look again and retry.",
+  });
+  // The runtime's own failure report, with its rollback, is kept.
+  const failed = {
+    status: "failed",
+    message: "The host refused the move.",
+    rolled_back: true,
+  };
+  expect(
+    await moveBoardPane(request, true, async (entity, value) =>
+      settled(entity, value, "failed", {
+        observed: "before",
+        detail: "The host refused the move.",
+        result: failed,
+      }),
+    ),
+  ).toEqual(failed as TownMoveOutcome);
 });
 
 test("a one-agent card dropped on another runtime's tab resumes there", async () => {
@@ -130,7 +212,7 @@ test("a one-agent card dropped on another runtime's tab resumes there", async ()
     },
     false,
     () => {
-      throw new Error("must not move a pane");
+      throw new Error("must not move a pane within the runtime");
     },
     async (method, params) => {
       calls.push({ method, params });

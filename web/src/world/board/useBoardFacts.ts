@@ -28,6 +28,8 @@ import { useTownFinished, withTownFinished } from "../town/townFinished";
 import { townSummary, type TownSummary } from "../town/townSummary";
 import { reviewedAgentKeys, useReviewedWork } from "../useReviewedWork";
 import { worldRuntimeStore } from "../runtimeStore";
+import { useWorldNeedsYou } from "../useWorldNeedsYou";
+import type { WorldNeedsYou } from "../worldNeedsYou";
 import { useWorldAsks } from "../worldAsks";
 import type { WorldAgentStatus, WorldObject } from "../worldObject";
 
@@ -45,6 +47,7 @@ export function boardFacts(
   world: Pick<WorldObject, "nodeById">,
   asks: Parameters<typeof townSummary>[4],
   blockedSince: Map<string, number>,
+  published: WorldNeedsYou,
 ): BoardFacts {
   const shown = withTownFinished(office, finished, reviewed);
   const byKey = new Map(shown.roster.map((entry) => [entry.agent.key, entry]));
@@ -60,6 +63,7 @@ export function boardFacts(
     EMPTY_OFFICE_OBSERVABILITY,
     (agent) => townLeaf(world as WorldObject, agent.nodeId)?.lastActivityAt,
     asks,
+    published,
   );
   const presented = new Map(
     shown.roster.map(({ agent }) => [agent.nodeId, agent.semanticStatus]),
@@ -98,10 +102,19 @@ export function useBoardFacts(world: WorldObject): BoardFacts {
     [office, finished, reviewedLeaf],
   );
   const asks = useWorldAsks();
+  const needsYou = useWorldNeedsYou();
   const blockedSince = useRef(new Map<string, number>());
   return useMemo(
     () =>
-      boardFacts(office, finished, reviewed, world, asks, blockedSince.current),
-    [office, finished, reviewed, world, asks],
+      boardFacts(
+        office,
+        finished,
+        reviewed,
+        world,
+        asks,
+        blockedSince.current,
+        needsYou,
+      ),
+    [office, finished, reviewed, world, asks, needsYou],
   );
 }

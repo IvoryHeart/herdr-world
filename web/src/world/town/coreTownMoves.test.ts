@@ -6,13 +6,13 @@ import {
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { townDragFor, townDropTarget } from "./townDrag";
 import { canHandoffDesk } from "./townMoveEligibility";
 import { townModelFromProjection } from "./townModel";
 import { townMoveActions } from "./townMoveActions";
 import { sharedBoardStore, type BoardOp } from "../board/boardDocument";
-import type { DeskPins } from "../useDeskPins";
+import type { DeskPins } from "../deskPins";
 import { townDeskColorTarget } from "./townModel";
 import { terminalColorKey } from "../terminalColor";
 
@@ -60,7 +60,7 @@ async function setup(counted = true) {
     })),
     agents: [],
   };
-  const world = buildWorldObject(
+  const world = readWorldObject(
     [
       {
         connectionId: "box",

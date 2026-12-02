@@ -218,7 +218,7 @@ describe("World sources in the browser", () => {
     ]);
     expect(columns[0]!.cards.map((card) => card.item.number)).toEqual([3, 1]);
     expect(columns[1]!.cards[0]!.agents).toEqual([
-      { id: leaf.id, label: "login", idle: false },
+      { id: leaf.id, label: leaf.name, idle: false },
     ]);
     expect(columns[0]!.cards.flatMap((card) => card.agents)).toEqual([]);
     const tickets = workLensColumns(data, world, "tickets");

@@ -5,7 +5,8 @@ import {
   prepareWorldBoard,
   projectBoard,
 } from "./boardModel";
-import { CORE_VIEW_ONLY_REASON, worldObjectWithWatches } from "../worldObject";
+import { CORE_VIEW_ONLY_REASON } from "../../../../shared/worldFacts";
+import { worldObjectWithWatches } from "../worldObject";
 import { anchorFor, targetOf } from "./boardAnchors";
 
 describe("Board model", () => {
@@ -104,7 +105,9 @@ describe("Board model", () => {
       "working",
       "idle",
     ]);
-    expect(mostUrgentStatus(["idle", "unknown", "done"])).toBe("unknown");
+    expect(mostUrgentStatus(["idle", "unknown", "done"])).toBe("done");
+    expect(mostUrgentStatus(["unknown"])).toBe("unknown");
+    expect(mostUrgentStatus([])).toBe("idle");
   });
 
   test("a tab with the same ID as its workspace (older Herdr) gets its own card key", () => {
@@ -245,7 +248,8 @@ test("failed cached Board panes keep history without live status or action admis
   expect(board.tabs[0]!.actionable).toBe(false);
   expect(board.tabs[0]!.status).toBe("unknown");
   expect(board.tabs[0]!.panes[0]!.status).toBe("unknown");
-  expect(board.tabs[0]!.panes[0]!.leaf.status).toBe("working");
+  // World published the stale rule (shared/agentStatus.ts).
+  expect(board.tabs[0]!.panes[0]!.leaf.status).toBe("unknown");
   expect(board.tabs[1]!.actionable).toBe(true);
   expect(board.tabs[1]!.status).toBe("working");
 });

@@ -86,6 +86,24 @@ export function parseTimings(text: string): Timings {
   return value;
 }
 
+/** @internal True only for a scoped CI selection that runs no unit, web or World browser test. */
+export function selectsNoTests(
+  selection: {
+    full?: boolean;
+    unit?: string[];
+    web?: string[];
+    world?: string[];
+  } | null,
+): boolean {
+  return (
+    !!selection &&
+    selection.full !== true &&
+    [selection.unit, selection.web, selection.world].every(
+      (files) => Array.isArray(files) && files.length === 0,
+    )
+  );
+}
+
 /** @internal Newest attempt per shard, sum disjoint batches, max retries/stability passes. */
 export function reportTimings(
   reports: Map<string, string>,

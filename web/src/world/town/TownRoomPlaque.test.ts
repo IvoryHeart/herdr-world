@@ -9,7 +9,8 @@ import {
 } from "../herdrOfficeProjection";
 import { officeReadModel } from "../officeReadModel";
 import type { WorldRuntimeConnection } from "../runtimeStore";
-import { buildWorldObject, type WorldAgentStatus } from "../worldObject";
+import type { WorldAgentStatus } from "../worldObject";
+import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import type { TownRoomActions } from "./TownCanvas";
 import { townModelFromProjection } from "./townModel";
 import { TownRoomPlaque } from "./TownRoomPlaque";
@@ -62,7 +63,7 @@ function roomWith(
     actionable: true,
     snapshot: { workspaces: [workspace], tabs: [tab], panes, agents: [] },
   };
-  return projectWorldOffice(buildWorldObject([connection], "host"), 1);
+  return projectWorldOffice(readWorldObject([connection], "host"), 1);
 }
 
 const actions = {
@@ -190,7 +191,7 @@ test("a folded plaque totals hidden agents as well as its 24 visible desks", asy
     snapshot: { workspaces: [workspace], tabs, panes, agents: [] },
   };
   const office = projectWorldOffice(
-    buildWorldObject([connection], "host"),
+    readWorldObject([connection], "host"),
     1,
     null,
     TOWN_PRESENTATION_BOUNDS,

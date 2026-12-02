@@ -10,7 +10,7 @@ import {
   type HerdrOfficeProjection,
 } from "../../herdrOfficeProjection";
 import type { WorldRuntimeConnection } from "../../runtimeStore";
-import { buildWorldObject } from "../../worldObject";
+import { publishedWorldObject as readWorldObject } from "../../testing/publishedNames";
 import type { TownClock } from "./ports";
 
 /** A clock that moves only when the test advances it. */
@@ -114,7 +114,7 @@ export function town(
 ): HerdrOfficeProjection {
   const names = Object.keys(hosts);
   return projectWorldOffice(
-    buildWorldObject(
+    readWorldObject(
       names.map((name, index) => connection(name, hosts[name]!, index === 0)),
       names[0]!,
     ),

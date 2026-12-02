@@ -275,3 +275,26 @@ describe("git status stale-while-revalidate", () => {
     expect(runs).toHaveLength(1);
   });
 });
+
+test("World counts each changed file once, whatever its index and worktree states", async () => {
+  const { status, runs } = setup();
+  await list(status, "/a");
+  runs[0].reply.resolve({
+    code: 0,
+    stdout: "## main\nMM both\nA  added\n?? new\nUU conflict\n",
+    stderr: "",
+  });
+  await status.gitStatusRefreshSettled();
+  const result = (await status.enrichWorkspacesWithGitStatus(
+    workspaceList("/a"),
+  )) as {
+    workspaces: Array<{ worktree: { git_status?: Record<string, unknown> } }>;
+  };
+  expect(result.workspaces[0].worktree.git_status).toMatchObject({
+    staged: 2,
+    unstaged: 1,
+    untracked: 1,
+    conflicted: 1,
+    changed: 4,
+  });
+});

@@ -70,6 +70,7 @@ function workspace(
         unstaged: 2,
         untracked: 3,
         conflicted: 0,
+        changed: 6,
         dirty: true,
       },
     },

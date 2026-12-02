@@ -113,8 +113,8 @@ review. Source: Roamgate 10546ef8 (#518).
 Owner: a maintainer.
 
 Upstream sorts agents by a per-browser history of opens (`agentRecency.v1`). World
-keeps no activity history in the browser: its `agentRecency.ts` is service-backed,
-and the service records no "opened" signal. "Recently opened" could return later if
+keeps no activity history in the browser: the service publishes each session's
+latest activity, and it records no "opened" signal. "Recently opened" could return later if
 the service records owner opens as part of the World model. Revisit every source
 sync and when such a signal exists.
 

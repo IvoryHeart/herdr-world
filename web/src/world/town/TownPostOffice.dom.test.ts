@@ -57,6 +57,8 @@ if (process.env.TOWN_POST_DOM !== "1") {
   );
   const { needsYouState, resetNeedsYouForTest } = await import("../needsYou");
   const { TOWN_POST_SLOTS } = await import("./townPostModel");
+  const { publishedNeedsYou } = await import("../testing/needsYouFixture");
+  const { publishNeedsYouForFixture } = await import("../useWorldNeedsYou");
   type Source = import("./TownPostOffice").TownPostSource;
   type Leaf = import("../worldObject").WorldLeafObject;
   type WorldAsk = import("../worldAsks").WorldAsk;
@@ -180,11 +182,16 @@ if (process.env.TOWN_POST_DOM !== "1") {
       leaf("two", "blocked"),
       leaf("three", "working"),
     ];
+    // World's set for this world: its two blocked agents.
+    publishNeedsYouForFixture(
+      publishedNeedsYou({ blocked: [leaves[0]!, leaves[1]!] }),
+    );
     const office = await mountSign({
       world: { leaves, nodeById: new Map(leaves.map((l) => [l.id, l])) },
     });
     expect(office.counts()).toEqual([["needs", "!2 blocked"]]);
     await office.close();
+    publishNeedsYouForFixture(null);
   });
 
   test("drawn alone, it is a sign without counts", async () => {

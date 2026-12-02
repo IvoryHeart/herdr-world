@@ -1,3 +1,7 @@
+import {
+  agentStatus,
+  type WorldAgentStatus,
+} from "../../../shared/agentStatus";
 import type { ConnectionClient } from "../api";
 import { connectionHttpPath } from "../connectionHttp";
 import { downloadFileFromUrl } from "../downloadFile";
@@ -23,26 +27,11 @@ export function groupAgentPanesByWorkspace<
   return grouped;
 }
 
-export type AgentStateKind =
-  | "working"
-  | "blocked"
-  | "idle"
-  | "done"
-  | "unknown";
+export type AgentStateKind = WorldAgentStatus;
 
+/** A status word as World shows it, by World's one rule (shared/agentStatus.ts). */
 export function agentStateKind(status?: string): AgentStateKind {
-  switch ((status ?? "unknown").toLowerCase()) {
-    case "working":
-      return "working";
-    case "blocked":
-      return "blocked";
-    case "idle":
-      return "idle";
-    case "done":
-      return "done";
-    default:
-      return "unknown";
-  }
+  return agentStatus(status);
 }
 
 export function shouldShowAgentStatusLabel(status?: string): boolean {

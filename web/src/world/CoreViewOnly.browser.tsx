@@ -11,13 +11,14 @@ import { WorldRuntimeStore } from "./runtimeStore";
 import { TownPeek } from "./town/TownPeek";
 import { FloatShellOverlay } from "../components/FloatShellOverlay";
 import { CoreKillConfirmHost } from "./CoreKillConfirm";
-import { buildWorldObject, type WorldLeafObject } from "./worldObject";
+import { readWorldObject, type WorldLeafObject } from "./worldObject";
 import type { WorldAsksStore } from "./worldAsks";
 import "../styles/tokens.css";
 import "../styles/base.css";
 // The app loads xterm's styles with TerminalView's chunk before the overlay.
 import "@xterm/xterm/css/xterm.css";
 import "./world.css";
+import { needsYouFor } from "./testing/needsYouFixture";
 import "./town/town.css";
 import "./town/townAsks.css";
 import "./board/boardAppearance.css";
@@ -266,7 +267,7 @@ async function run() {
     async () => {},
   );
   await store.refresh();
-  const world = buildWorldObject(store.get().connections);
+  const world = readWorldObject(store.get().connections);
   const core = world.leaves.filter((leaf) => leaf.kind === "agent");
   const named = (name: string) =>
     core.find((leaf) => leaf.agentName === name) as WorldLeafObject & {
@@ -289,6 +290,9 @@ async function run() {
         >
           <NeedsYouList
             world={world}
+            // What World publishes for this core (shared/needsYou.ts): the
+            // page reads a bare snapshot, so it applies the service's rule.
+            needsYou={needsYouFor(store.get().connections, [])}
             request={{ sequence: 0 }}
             now={60_000}
             onChat={(id) => calls.push(`chat:${id}`)}

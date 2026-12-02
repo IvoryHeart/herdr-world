@@ -22,7 +22,7 @@
   "status": "alternative-evidence",
   "remaining": "Git/network/platform behavior and uncommitted user changes are not represented by an abstract branch flag.",
   "requiredChecks": ["bun run check", "bun run verification:gate"],
-  "evidenceDecision": "Real Git repositories and process tests exercise dirty-tree refusal, fetch/merge failures, qualified actions and synchronization. Candidate Roamgate transport consumers add explicit master/forward ownership, bounded session scheduling and qualified status reconciliation checks; existing model bounds and native-platform exclusions remain unchanged. Independent candidate acceptance is still required.",
+  "evidenceDecision": "Real Git repositories and process tests exercise dirty-tree refusal, fetch/merge failures, qualified actions and synchronization. Candidate Roamgate transport consumers add explicit master/forward ownership, bounded session scheduling and checks that Spaces shows only the Git status World publishes, even when an event overlaps a read; existing model bounds and native-platform exclusions remain unchanged. Independent candidate acceptance is still required.",
   "partialEvidence": {
     "models": [],
     "contracts": ["verification/consumer-evidence.md"],

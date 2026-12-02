@@ -693,6 +693,7 @@ test.each([false, true])(
     const retired: string[] = [];
     const service = createBinService({
       incarnation: storage.incarnation,
+      tabPinned: () => false,
       ...realTime,
       ledger: () => storage.ledger,
       outbox: () => storage.outbox,

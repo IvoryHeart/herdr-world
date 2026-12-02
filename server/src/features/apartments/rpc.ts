@@ -4,8 +4,8 @@ import type { ApartmentsService } from "./service";
 /**
  * Apartments (world.apartments.*): finished agents' records. Reading the
  * list or a resident's history never acts on a host; evicting removes
- * records only. Resuming is a launch (launcher.start or world.core.launch
- * with `resume_resident`), qualified by that launch's own connection.
+ * records only. Resuming is a launch (world.launch with `resume_resident`),
+ * qualified by that launch's own connection and generation.
  */
 export async function handleApartmentsRpc(
   rpc: Parameters<FeatureRpcHandler>[0],

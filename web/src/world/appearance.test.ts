@@ -3,108 +3,22 @@ import {
   applyAppearance,
   appearanceFor,
   appearanceKey,
+  type AppearanceDocument,
 } from "../../../shared/appearance";
-import {
-  BoardDocumentStore,
-  type BoardClient,
-  type BoardDocument,
-} from "./board/boardDocument";
+import { resolveWorldAppearance } from "../../../shared/worldAppearance";
 import { fixtureHost, fixtureWorld } from "./board/boardFixture";
-import { worldWithAppearance, visibleAppearanceColors } from "./appearance";
+import { worldWithAppearance } from "./appearance";
 import { projectBoard } from "./board/boardModel";
 import { projectWorldOffice } from "./herdrOfficeProjection";
 import { townDeskColors } from "./town/townModel";
 import { resolveTerminalByKeys } from "./terminalColor";
-import type { BridgeControlMsg } from "../api";
-const empty = (): BoardDocument => ({
-  version: 1,
-  revision: 0,
-  notes: [],
-  strings: [],
-  layout: { anchors: {}, offsets: {}, pinned: {}, folded: [], colors: {} },
+import { publishedAppearance } from "./testing/publishedAppearance";
+
+const empty = (): AppearanceDocument => ({
+  appearance: {},
+  layout: { colors: {} },
 });
 
-test("two browser colour edits converge in Town and Board through shared revisions", async () => {
-  let document = empty();
-  const controls = new Set<(event: BridgeControlMsg) => void>();
-  const client: BoardClient = {
-    onStatus: () => () => {},
-    onControl: (fn) => {
-      controls.add(fn);
-      return () => {
-        controls.delete(fn);
-      };
-    },
-    call: async (method, params) => {
-      if (method === "world.appearance.patch") {
-        const target = params as unknown as Parameters<
-          typeof applyAppearance
-        >[1];
-        applyAppearance(
-          document,
-          target,
-          params?.fields as Parameters<typeof applyAppearance>[2],
-        );
-        document = { ...document, revision: document.revision + 1 };
-        for (const fn of controls)
-          fn({ type: "world_board_changed", revision: document.revision });
-        return { document: structuredClone(document) };
-      }
-      return structuredClone(document);
-    },
-  };
-  const a = new BoardDocumentStore(client),
-    b = new BoardDocumentStore(client);
-  a.start();
-  b.start();
-  await Promise.all([a.refresh(), b.refresh()]);
-  const host = fixtureHost("alpha", [
-    {
-      label: "Synthetic workspace",
-      tabs: [{ label: "Synthetic reviewer", panes: [["working"]] }],
-    },
-  ]);
-  const world = fixtureWorld([host]);
-  const leaf = world.leaves[0]!;
-  const town = projectWorldOffice(world, 0),
-    board = projectBoard(world);
-  const expectColours = (page: BoardDocumentStore, color: "pink" | "teal") => {
-    const colors = visibleAppearanceColors(page.get().document, [
-      host.connection,
-    ]);
-    expect([...townDeskColors(town, colors).values()]).toEqual([color]);
-    expect(
-      board.tabs.map(
-        (tab) => resolveTerminalByKeys(colors, tab.key, tab.workspaceKey).color,
-      ),
-    ).toEqual([color]);
-  };
-  const target = {
-    connection_id: "alpha",
-    connection_generation: 1,
-    kind: "tab" as const,
-    native_id: leaf.tabId,
-    color_key: `alpha:${leaf.tabId}`,
-    witness: [leaf.terminalId],
-  };
-  expect(
-    await a.appearance(target, { status: "Checking", color: "pink" }),
-  ).toBeNull();
-  await b.refresh();
-  expect(b.get().document).toEqual(a.get().document);
-  expectColours(a, "pink");
-  expectColours(b, "pink");
-  expect(await b.appearance(target, { color: "teal" })).toBeNull();
-  await a.refresh();
-  expect(appearanceFor(a.get().document?.appearance, target)?.status).toBe(
-    "Checking",
-  );
-  expect(a.get().document?.layout.colors?.[target.color_key]).toBe("teal");
-  expectColours(a, "teal");
-  expectColours(b, "teal");
-  a.stop();
-  b.stop();
-});
 test("one tab's appearance projects consistently with independent pane avatars and runtime badges", () => {
   const world = fixtureWorld([
     fixtureHost("alpha", [
@@ -147,7 +61,11 @@ test("one tab's appearance projects consistently with independent pane avatars a
     },
     { avatar: "designer" },
   );
-  const shown = worldWithAppearance(world, document);
+  const connections = world.hosts.map((host) => host.connection);
+  const shown = worldWithAppearance(
+    world,
+    publishedAppearance(document, connections),
+  );
   const board = projectBoard(shown),
     town = projectWorldOffice(shown, 0);
   expect(shown.leaves.map((leaf) => leaf.status)).toEqual([
@@ -180,51 +98,21 @@ test("one tab's appearance projects consistently with independent pane avatars a
       witness: [replacement.terminalId],
     }),
   ).toBeNull();
-  expect(visibleAppearanceColors(document, [])[tab.color_key]).toBeUndefined();
+  // The colour World publishes is the one every view paints.
+  const colours = resolveWorldAppearance(
+    { board: document, profileOf: () => null },
+    connections.map((connection) => ({
+      connection_id: connection.connectionId,
+      generation: connection.generation,
+      snapshot: connection.snapshot as never,
+    })),
+  ).colours;
+  expect([...townDeskColors(town, colours).values()]).toEqual(["pink"]);
+  expect(
+    board.tabs.map(
+      (each) =>
+        resolveTerminalByKeys(colours, each.key, each.workspaceKey).color,
+    ),
+  ).toEqual(["pink"]);
   expect(Object.keys(document.appearance ?? {})).toContain(appearanceKey(tab));
-});
-
-test("a delayed save acknowledgement cannot replace a newer shared revision", async () => {
-  const document = empty();
-  const release = Promise.withResolvers<void>(),
-    started = Promise.withResolvers<void>();
-  let first = true;
-  const client: BoardClient = {
-    onStatus: () => () => {},
-    onControl: () => () => {},
-    call: async (method, params) => {
-      if (method !== "world.appearance.patch") return structuredClone(document);
-      applyAppearance(
-        document,
-        params as unknown as Parameters<typeof applyAppearance>[1],
-        params?.fields as Parameters<typeof applyAppearance>[2],
-      );
-      document.revision += 1;
-      const result = { document: structuredClone(document) };
-      if (first) {
-        first = false;
-        started.resolve();
-        await release.promise;
-      }
-      return result;
-    },
-  };
-  const a = new BoardDocumentStore(client),
-    b = new BoardDocumentStore(client);
-  const target = {
-    connection_id: "alpha",
-    connection_generation: 1,
-    kind: "tab" as const,
-    native_id: "tab-1",
-    color_key: "alpha:tab-1",
-    witness: ["terminal-1"],
-  };
-  const old = a.appearance(target, { status: "First edit" });
-  await started.promise;
-  await b.appearance(target, { color: "pink" });
-  await a.refresh();
-  release.resolve();
-  await old;
-  expect(a.get().document?.revision).toBe(2);
-  expect(a.get().document?.layout.colors?.[target.color_key]).toBe("pink");
 });

@@ -1,15 +1,18 @@
 import { expect, test } from "bun:test";
 import { needsYouItems } from "./needsYou";
+import { publishedNeedsYou } from "./testing/needsYouFixture";
 import { townAskers } from "./town/townAskers";
 import {
   askingKeysForWorld,
   askLeaves,
-  askMatchesLeaf,
   asksForWorld,
+  needsYouLeafIds,
 } from "./worldAskTargets";
 import type { WorldAsk } from "./worldAsks";
 import type { WorldLeafObject } from "./worldObject";
 
+// Where a question sits is World's (shared/needsYou.ts, its own tests);
+// views only read the placement World published.
 const ask: WorldAsk = {
   id: "q-example",
   at: 1,
@@ -23,136 +26,64 @@ const ask: WorldAsk = {
     connection_generation: 2,
     pane_id: "w1:p1",
     terminal_id: "terminal-a",
-    agent_session_fingerprint: "a".repeat(64),
   },
 };
 const leaf = {
   id: "alpha-agent",
+  kind: "agent",
   connectionId: "alpha",
   generation: 2,
   terminalId: "terminal-a",
   pane: { pane_id: "w1:p1" },
   actionable: true,
   stale: false,
-  agentSessionFingerprint: "a".repeat(64),
 } as WorldLeafObject;
+const world = { leaves: [leaf] };
 
-test("an ask marks only its original current pane, runtime and session", () => {
-  expect(askMatchesLeaf(ask, leaf)).toBe(true);
-  for (const change of [
-    { connectionId: "beta" },
-    { generation: 3 },
-    { terminalId: "replacement" },
-    { agentSessionFingerprint: "b".repeat(64) },
-    { stale: true },
-    { actionable: false },
-  ])
-    expect(askMatchesLeaf(ask, { ...leaf, ...change })).toBe(false);
+test("a question marks the leaf World placed it on, and only while open", () => {
+  const placed = publishedNeedsYou({ asks: [["q-example", 1, leaf]] });
+  expect([...askingKeysForWorld([ask], world, placed)]).toEqual([
+    "alpha-agent",
+  ]);
+  expect(asksForWorld([ask], world, placed).get("alpha-agent")?.id).toBe(
+    "q-example",
+  );
+  // Unplaced by World: no leaf, whatever pane the question names.
+  const unplaced = publishedNeedsYou({ asks: [["q-example", 1]] });
+  expect(askingKeysForWorld([ask], world, unplaced).size).toBe(0);
+  // Placed on a leaf these views leave out (another host's filter): none.
+  expect(askLeaves([ask], { leaves: [] }, placed).size).toBe(0);
+  // A question answered, dismissed or withdrawn since marks nothing.
   for (const closed of [
     { withdrawn: { at: 2 } },
     { dismissed: { at: 2, by: "owner" } },
     { answer: { text: "Yes", at: 2, by: "owner" } },
   ])
-    expect(askMatchesLeaf({ ...ask, ...closed }, leaf)).toBe(false);
+    expect(askLeaves([{ ...ask, ...closed }], world, placed).size).toBe(0);
 });
 
-test("an unverified ask reaches reception only at the pane it was placed on", () => {
-  // The service placed the claim: one local Herdr had that pane's terminal.
-  const placed: WorldAsk = {
-    ...ask,
-    actor: { ...ask.actor, verified: false, label: "unverified w1:p1" },
-  };
-  expect(askMatchesLeaf(placed, leaf)).toBe(true);
-  expect([...askingKeysForWorld([placed], { leaves: [leaf] })]).toEqual([
-    "alpha-agent",
+test("several questions on one leaf: its mark stands for the oldest", () => {
+  const second = { ...ask, id: "q-second", at: 5 };
+  const placed = publishedNeedsYou({
+    asks: [
+      ["q-example", 1, leaf],
+      ["q-second", 5, leaf],
+    ],
+  });
+  expect([...askLeaves([ask, second], world, placed)]).toEqual([
+    ["q-example", "alpha-agent"],
+    ["q-second", "alpha-agent"],
   ]);
-  expect(askMatchesLeaf(placed, { ...leaf, terminalId: "later" })).toBe(false);
-  // A bare claim names a pane ID only: it never picks a connection.
-  const bare: WorldAsk = {
-    ...ask,
-    actor: { label: "unverified w1:p1", verified: false, pane_id: "w1:p1" },
-  };
-  expect(askMatchesLeaf(bare, leaf)).toBe(false);
-  expect(askingKeysForWorld([bare], { leaves: [leaf] }).size).toBe(0);
-});
-
-test("a herdr-core agent's verified ask marks it while the same program runs", () => {
-  const program = "c".repeat(64);
-  const coreAsk: WorldAsk = {
-    ...ask,
-    actor: {
-      verified: true,
-      label: "claude in t3",
-      connection_id: "box",
-      connection_generation: 4,
-      pane_id: "t3",
-      terminal_id: "t3",
-      agent_session_fingerprint: program,
-    },
-  };
-  // World only watches a core agent: it is not actionable, yet live.
-  const coreLeaf = {
-    id: "box-agent",
-    connectionId: "box",
-    generation: 4,
-    terminalId: "t3",
-    pane: { pane_id: "t3", core_occupant_fingerprint: program },
-    actionable: false,
-    viewOnly: "World can't open herdr-core terminals or chat with them yet",
-    coreControl: true,
-    stale: false,
-  } as unknown as WorldLeafObject;
-  expect(askMatchesLeaf(coreAsk, coreLeaf)).toBe(true);
-  expect([...askingKeysForWorld([coreAsk], { leaves: [coreLeaf] })]).toEqual([
-    "box-agent",
-  ]);
-  // A replaced program (a shell left at the address) never inherits it.
   expect(
-    askMatchesLeaf(coreAsk, {
-      ...coreLeaf,
-      pane: { ...coreLeaf.pane, core_occupant_fingerprint: "d".repeat(64) },
-    }),
-  ).toBe(false);
-  // No occupant print on the row, or none on the ask: no match.
-  expect(
-    askMatchesLeaf(coreAsk, { ...coreLeaf, pane: { pane_id: "t3" } as never }),
-  ).toBe(false);
-  expect(
-    askMatchesLeaf(
-      {
-        ...coreAsk,
-        actor: { ...coreAsk.actor, agent_session_fingerprint: undefined },
-      },
-      coreLeaf,
-    ),
-  ).toBe(false);
-  for (const change of [
-    { stale: true },
-    { generation: 5 },
-    { connectionId: "other-core" },
-    { coreControl: undefined },
-  ])
-    expect(askMatchesLeaf(coreAsk, { ...coreLeaf, ...change })).toBe(false);
-  // A Herdr (TUI) pane of the same ID on another connection never matches.
-  expect(
-    askMatchesLeaf(coreAsk, { ...leaf, pane: { pane_id: "t3" } } as never),
-  ).toBe(false);
+    asksForWorld([ask, second], world, placed).get("alpha-agent")?.id,
+  ).toBe("q-example");
 });
 
 test("Needs you, Town reception and Board place a core agent's ask on it", () => {
-  const program = "e".repeat(64);
   const coreAsk: WorldAsk = {
     ...ask,
     id: "q-core",
-    actor: {
-      verified: true,
-      label: "claude in t3",
-      connection_id: "box",
-      connection_generation: 4,
-      pane_id: "t3",
-      terminal_id: "t3",
-      agent_session_fingerprint: program,
-    },
+    actor: { ...ask.actor, connection_id: "box", pane_id: "t3" },
   };
   const coreLeaf = {
     id: "box-agent",
@@ -161,28 +92,62 @@ test("Needs you, Town reception and Board place a core agent's ask on it", () =>
     generation: 4,
     terminalId: "t3",
     status: "blocked",
-    pane: { pane_id: "t3", core_occupant_fingerprint: program },
+    pane: { pane_id: "t3" },
     actionable: false,
     viewOnly: "World can't open herdr-core terminals or chat with them yet",
     coreControl: true,
     stale: false,
   } as unknown as WorldLeafObject;
-  const world = {
+  const core = {
     leaves: [coreLeaf],
     nodeById: new Map([[coreLeaf.id, coreLeaf]]),
   } as never;
-  expect(askLeaves([coreAsk], world).get("q-core")).toBe("box-agent");
+  const placed = publishedNeedsYou({ asks: [["q-core", 1, coreLeaf]] });
+  expect(askLeaves([coreAsk], core, placed).get("q-core")).toBe("box-agent");
   // Board and Desk draw the ? on the leaf this map names.
-  expect(asksForWorld([coreAsk], world).get("box-agent")?.id).toBe("q-core");
+  expect(asksForWorld([coreAsk], core, placed).get("box-agent")?.id).toBe(
+    "q-core",
+  );
   // Needs you: the ask item opens the core agent.
-  const item = needsYouItems(world, [coreAsk], () => false).find(
+  const item = needsYouItems(core, [coreAsk], () => false, placed).find(
     (entry) => entry.kind === "asks",
   );
   expect(item?.kind === "asks" ? item.leaf?.id : null).toBe("box-agent");
   // Town reception names the agent as its desk does.
-  const asker = townAskers([coreAsk], world, {
-    roster: [{ agent: { key: "box-agent", displayLabel: "builder" } }],
-    paneRoster: [],
-  } as never).get("q-core");
+  const asker = townAskers(
+    [coreAsk],
+    core,
+    {
+      roster: [{ agent: { key: "box-agent", displayLabel: "builder" } }],
+      paneRoster: [],
+    } as never,
+    placed,
+  ).get("q-core");
   expect(asker).toEqual({ name: "builder", key: "box-agent", terminal: false });
+});
+
+test("the leaves needing you are World's: placed questions and published blocked agents", () => {
+  const blocked = {
+    ...leaf,
+    id: "alpha-blocked",
+    status: "blocked",
+    pane: { pane_id: "w1:p2" },
+  } as WorldLeafObject;
+  const silent = {
+    ...blocked,
+    id: "alpha-unpublished",
+    pane: { pane_id: "w1:p3" },
+  } as WorldLeafObject;
+  const both = { leaves: [leaf, blocked, silent] };
+  const placed = publishedNeedsYou({
+    asks: [["q-example", 1, leaf]],
+    blocked: [blocked],
+  });
+  const asking = asksForWorld([ask], both, placed);
+  // A blocked row World did not publish (a stale host's cache) is not one.
+  expect([...needsYouLeafIds(asking, both, placed)]).toEqual([
+    "alpha-agent",
+    "alpha-blocked",
+  ]);
+  expect(needsYouLeafIds(new Map(), both, publishedNeedsYou({})).size).toBe(0);
 });

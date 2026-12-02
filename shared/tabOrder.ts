@@ -1,6 +1,6 @@
 /*
- * Herdr's tab order rules, shared by Spaces, Town and the World service's
- * `herdr-world town desk move`.
+ * Herdr's tab order rule for Spaces' pin groups. Room and desk order change
+ * through World (shared/worldOrder.ts).
  */
 
 /**
@@ -26,21 +26,4 @@ export function tabMoveInsertIndex(
   else return null;
   if (insertIndex < 0) return null;
   return insertIndex === from || insertIndex === from + 1 ? null : insertIndex;
-}
-
-/**
- * Herdr's tab.move index that puts `tabId` into `ontoId`'s slot of a room's
- * tab order (or last when `ontoId` is null): null when it is already there,
- * undefined when either tab is not in the order.
- */
-export function deskReorderIndex(
-  order: readonly string[],
-  tabId: string,
-  ontoId: string | null,
-): number | null | undefined {
-  const slot = ontoId === null ? order.length - 1 : order.indexOf(ontoId);
-  if (slot < 0 || !order.includes(tabId)) return undefined;
-  const next = order.filter((id) => id !== tabId);
-  next.splice(slot, 0, tabId);
-  return tabMoveInsertIndex(order, tabId, next);
 }

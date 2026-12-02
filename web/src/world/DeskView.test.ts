@@ -9,7 +9,7 @@ import {
   partitionDesk,
 } from "./DeskView";
 import { deskHostLabel } from "./deskOtherHostsModel";
-import { agentThreadTitle } from "./worldObject";
+import { agentThreadTitle } from "../../../shared/worldFacts";
 import {
   deskClient,
   handoffId,
@@ -377,21 +377,34 @@ describe("other-host summaries", () => {
       ...leaf("here", "blocked"),
       selectedHost: true,
     } as WorldLeafObject;
-    const summaries = otherHostSummaries({
-      leaves: [
-        local,
-        remote("r1", "blocked"),
-        remote("r2", "done"),
-        remote("r3", "working"),
-      ],
-    } as unknown as WorldObject);
+    // World published r1 blocked and one question there: needs counts both.
+    const summaries = otherHostSummaries(
+      {
+        leaves: [
+          local,
+          remote("r1", "blocked"),
+          remote("r2", "done"),
+          remote("r3", "working"),
+        ],
+      } as unknown as WorldObject,
+      undefined,
+      undefined,
+      {
+        entries: [],
+        count: 2,
+        byConnection: {
+          "build-vm": { asks: 1, blocked: 1 },
+          local: { asks: 0, blocked: 1 },
+        },
+      },
+    );
     expect(summaries).toEqual([
       {
         key: "runtime:build-vm",
         connectionIds: ["build-vm"],
         label: "build-vm",
         stale: false,
-        needs: 1,
+        needs: 2,
         done: 1,
         working: 1,
       },
@@ -420,7 +433,14 @@ describe("other-host summaries follow Group runtimes", () => {
   } as unknown as WorldObject;
   test("one per machine: a machine's runtimes are one summary", () => {
     const machine = { key: "ssh:build.example.test", label: "build-tui" };
-    expect(otherHostSummaries(world, undefined, () => machine)).toEqual([
+    const published = {
+      entries: [],
+      count: 1,
+      byConnection: { "build-tui": { asks: 0, blocked: 1 } },
+    };
+    expect(
+      otherHostSummaries(world, undefined, () => machine, published),
+    ).toEqual([
       {
         key: "ssh:build.example.test",
         connectionIds: ["build-tui", "build-core"],
