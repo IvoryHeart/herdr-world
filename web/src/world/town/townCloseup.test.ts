@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
+  contrast,
   createTownFrameCache,
   townCloseup,
   type TownCloseupPose,
@@ -9,6 +10,7 @@ import {
   townCrispZoom,
   townPortraitIsCloseup,
 } from "./townCloseup";
+import { townStubbleTones } from "./townCloseupStubble";
 import { TOWN_AGENT_SCALE } from "./townLayout";
 import {
   townCharacter,
@@ -131,7 +133,10 @@ test("every hair style, outfit and accessory renders at both sizes from one look
           ? townShade(base.hair, 0.1)
           : base.hair;
     expect(today.has(mark)).toBe(true);
-    expect(closeup.has(mark)).toBe(true);
+    // Up close, shaved hair is stubble: a tone between the skin and the hair.
+    expect(closeup.has(style === 4 ? townStubbleTones(base).tone : mark)).toBe(
+      true,
+    );
   }
   // Five hair styles, five different close-ups.
   expect(closeupShapes.size).toBe(5);
@@ -264,6 +269,139 @@ test("the bun is a round knot about 12 art pixels across in every direction and 
   const asleep = bunRows({ ...base, outfit: "captain" }, "down", "sleep");
   expect(asleep.length).toBeGreaterThanOrEqual(5);
   expect(asleep).toEqual(bunRows(base, "down", "sleep"));
+});
+
+test("shaved hair reads as short stubble, not a dotted net, in every direction", () => {
+  const looks: TownLook[] = [
+    base,
+    { ...base, skin: "#f2c9a0", hair: "#2b2026" },
+    { ...base, skin: "#8d5a3b", hair: "#2b2026" },
+    { ...base, skin: "#f7d9bb", hair: "#e8c26a" },
+  ];
+  for (const look of looks) {
+    const shaved = { ...look, style: 4 } as const;
+    const { tone, soft, grain } = townStubbleTones(shaved);
+    // Its tones sit between the skin and the hair, apart from both.
+    expect(new Set([tone, soft, grain, look.skin, look.hair]).size).toBe(5);
+    const stubbleTones = new Set([tone, soft, grain]);
+    for (const [dir, pose] of [
+      ["down", "stand"],
+      ["up", "stand"],
+      ["right", "stand"],
+      ["down", "sit"],
+      ["up", "slump"],
+      ["right", "carry"],
+      ["down", "sleep"],
+    ] as const) {
+      const pixels = raster(
+        paintsOf(() => townCloseup(fresh(shaved), dir, 0, pose, false)).body,
+      );
+      const is = (x: number, y: number, colours: Set<string>) =>
+        colours.has(pixels.get(`${x},${y}`) ?? "");
+      const scalp = [...pixels]
+        .filter(([, colour]) => stubbleTones.has(colour))
+        .map(([key]) => key.split(",").map(Number) as [number, number]);
+      // One solid shade over the scalp...
+      expect(scalp.length).toBeGreaterThanOrEqual(80);
+      const count = (colour: string) =>
+        scalp.filter(([x, y]) => pixels.get(`${x},${y}`) === colour).length;
+      expect(count(tone) / scalp.length).toBeGreaterThanOrEqual(0.6);
+      // ...with a sparse grain whose specks never touch.
+      const specks = scalp.filter(([x, y]) => is(x, y, new Set([grain])));
+      expect(specks.length).toBeGreaterThan(0);
+      expect(specks.length / scalp.length).toBeLessThanOrEqual(0.15);
+      for (const [x, y] of specks)
+        for (const [dx, dy] of [
+          [-1, -1],
+          [0, -1],
+          [1, -1],
+          [-1, 0],
+          [1, 0],
+          [-1, 1],
+          [0, 1],
+          [1, 1],
+        ] as const)
+          expect(is(x + dx, y + dy, new Set([grain]))).toBe(false);
+      // No checkerboard anywhere on it: that reads as a net cap.
+      for (const [x, y] of scalp) {
+        const block = [
+          pixels.get(`${x},${y}`),
+          pixels.get(`${x + 1},${y}`),
+          pixels.get(`${x},${y + 1}`),
+          pixels.get(`${x + 1},${y + 1}`),
+        ];
+        if (block.some((colour) => !stubbleTones.has(colour ?? ""))) continue;
+        const checker =
+          block[0] === block[3] &&
+          block[1] === block[2] &&
+          block[0] !== block[1];
+        expect(checker).toBe(false);
+      }
+      // No loose dots: every stubble pixel touches more stubble.
+      for (const [x, y] of scalp)
+        expect(
+          [
+            [x - 1, y],
+            [x + 1, y],
+            [x, y - 1],
+            [x, y + 1],
+          ].some(([nx, ny]) => is(nx!, ny!, stubbleTones)),
+        ).toBe(true);
+    }
+    // It stays apart from the cap style: none of the cap's colours, and the
+    // cap shares none of the stubble's.
+    const capped = colourSet(
+      paintsOf(() =>
+        townCloseup(fresh({ ...look, style: 2 }), "down", 0, "stand", false),
+      ).body,
+    );
+    for (const colour of stubbleTones) expect(capped.has(colour)).toBe(false);
+  }
+});
+
+test("a carrying arm reads against the jacket from every side, the captain's navy too", () => {
+  const tops: Record<TownOutfit, string> = {
+    shirt: base.shirt,
+    hoodie: base.shirt,
+    coat: "#eef0ea",
+    dress: base.shirt,
+    captain: "#1f2a44",
+  };
+  const bodyOf = (look: TownLook, dir: "down" | "up" | "left" | "right") =>
+    paintsOf(() => townCloseup(look, dir, 0, "carry", false)).body;
+  for (const outfit of Object.keys(tops) as TownOutfit[]) {
+    const look = fresh({ ...base, outfit });
+    // From the side the raised near arm crosses the shoulder below the chin
+    // (art x 24-31, y 28-35; canvas pixels sit 4 in for the outline). Each
+    // of its pixels stands out from the jacket around it.
+    const side = raster(bodyOf(look, "right"));
+    for (let x = 28; x < 36; x += 1)
+      for (let y = 32; y < 40; y += 1) {
+        const colour = side.get(`${x},${y}`)!;
+        expect(colour).not.toBe(tops[outfit]);
+        expect(contrast(colour, tops[outfit])).toBeGreaterThanOrEqual(1.5);
+      }
+    // Facing left is the same frame mirrored.
+    expect(bodyOf(look, "left")).toEqual(bodyOf(look, "right"));
+    // Front and back, the raised arms stand clear of the head and jacket
+    // above the shoulders (art y 16-31), so they read against the ground.
+    for (const dir of ["down", "up"] as const) {
+      const pixels = raster(bodyOf(look, dir));
+      for (let y = 20; y < 36; y += 1) {
+        expect(pixels.has(`8,${y}`)).toBe(true);
+        expect(pixels.has(`12,${y}`)).toBe(false);
+        expect(pixels.has(`43,${y}`)).toBe(false);
+        expect(pixels.has(`47,${y}`)).toBe(true);
+      }
+    }
+  }
+  // Only a dark top changes: the captain's arm is the jacket's lit tone, every
+  // other outfit keeps the sleeve's shade.
+  const armOf = (outfit: TownOutfit) =>
+    raster(bodyOf(fresh({ ...base, outfit }), "right")).get("30,34");
+  expect(armOf("captain")).toBe(townShade("#1f2a44", 0.25));
+  expect(armOf("coat")).toBe(townShade("#eef0ea", -0.28));
+  expect(armOf("shirt")).toBe(townShade(base.shirt, -0.28));
 });
 
 test("a look derived from its identity keeps a shirt and no accessory up close", () => {

@@ -3,7 +3,7 @@ export type PullRequestEvent = {
   sender?: GitHubIdentity;
   pull_request?: {
     user?: GitHubIdentity;
-    base?: { sha?: string };
+    base?: { sha?: string; ref?: string };
     head?: { sha?: string };
     body?: string | null;
     title?: string;
