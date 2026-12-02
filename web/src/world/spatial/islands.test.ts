@@ -1,0 +1,322 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ISLES_CIVIC_PLACES,
+  ISLES_GAP,
+  ISLES_SLOT_RADIUS,
+  type IslandInput,
+  type IslandLayout,
+  islandInputs,
+  layoutIslands,
+  spiralCell,
+} from "./islands";
+
+/** `count` groups, the first local, with 1–8 rooms of 2–9 tabs each. */
+function groups(count: number, local = true): IslandInput[] {
+  return Array.from({ length: count }, (_, g) => ({
+    key: `group-${g}`,
+    label: `host ${g}`,
+    local: local && g === 0,
+    rooms: Array.from({ length: 1 + ((g * 5) % 8) }, (_, r) => ({
+      key: `group-${g}-room-${r}`,
+      desks: 2 + ((g + r * 3) % 8),
+    })),
+  }));
+}
+
+const byKey = (islands: readonly IslandLayout[]) =>
+  new Map(islands.map((island) => [island.key, island]));
+
+function expectApart(islands: readonly IslandLayout[]) {
+  for (let a = 0; a < islands.length; a++)
+    for (let b = a + 1; b < islands.length; b++) {
+      const one = islands[a]!;
+      const two = islands[b]!;
+      expect(
+        Math.hypot(one.x - two.x, one.z - two.z) + 1e-6,
+      ).toBeGreaterThanOrEqual(one.radius + two.radius + ISLES_GAP);
+    }
+}
+
+describe("square spiral", () => {
+  test("cells are distinct and the first nine fill a 3 by 3 block", () => {
+    const cells = Array.from({ length: 49 }, (_, n) => spiralCell(n).join());
+    expect(new Set(cells).size).toBe(49);
+    for (let n = 0; n < 9; n++) {
+      const [x, z] = spiralCell(n);
+      expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThanOrEqual(1);
+    }
+    for (let n = 9; n < 25; n++) {
+      const [x, z] = spiralCell(n);
+      expect(Math.max(Math.abs(x), Math.abs(z))).toBe(2);
+    }
+  });
+});
+
+describe("archipelago layout", () => {
+  for (const count of [1, 9, 30, 31])
+    test(`${count} groups: deterministic, home first, no overlaps`, () => {
+      const input = groups(count);
+      const layout = layoutIslands(input);
+      expect(layoutIslands(structuredClone(input))).toEqual(layout);
+      expect(layout.islands).toHaveLength(count);
+      const [home, ...others] = layout.islands;
+      expect(home).toMatchObject({ key: "group-0", home: true, x: 0, z: 0 });
+      expect(home!.plots.slice(0, ISLES_CIVIC_PLACES.length)).toEqual(
+        ISLES_CIVIC_PLACES.map((key) =>
+          expect.objectContaining({ key, kind: "civic" }),
+        ),
+      );
+      expect(others.map((island) => island.key)).toEqual(
+        input.slice(1).map((group) => group.key),
+      );
+      expect(others.map((island) => island.slot)).toEqual(
+        others.map((_, n) => n + 1),
+      );
+      expectApart(layout.islands);
+      for (const island of layout.islands)
+        expect(
+          Math.hypot(island.x, island.z) + island.radius,
+        ).toBeLessThanOrEqual(layout.extent + 1e-9);
+    });
+
+  test("the first ring holds eight islands, the second sixteen", () => {
+    const layout = layoutIslands(groups(26));
+    const distance = (island: IslandLayout) => Math.hypot(island.x, island.z);
+    const ring1 = layout.islands.slice(1, 9).map(distance);
+    const ring2 = layout.islands.slice(9, 25).map(distance);
+    expect(Math.max(...ring1)).toBeLessThan(Math.min(...ring2));
+    expect(Math.max(...ring2)).toBeLessThan(distance(layout.islands[25]!));
+  });
+
+  test("with no local group the home island holds the civic places alone", () => {
+    const layout = layoutIslands(groups(4, false));
+    expect(layout.islands[0]).toMatchObject({
+      key: "home",
+      group: null,
+      home: true,
+    });
+    expect(layout.islands[0]!.plots.map((plot) => plot.key)).toEqual([
+      ...ISLES_CIVIC_PLACES,
+    ]);
+    expect(layout.islands.slice(1).map((island) => island.key)).toEqual([
+      "group-0",
+      "group-1",
+      "group-2",
+      "group-3",
+    ]);
+  });
+
+  test("the home island is the first local group in published order", () => {
+    const input = groups(5, false);
+    input[2] = { ...input[2]!, local: true };
+    input[4] = { ...input[4]!, local: true };
+    const layout = layoutIslands(input);
+    expect(layout.islands[0]!.key).toBe("group-2");
+    expect(
+      layout.islands.find((island) => island.key === "group-4")!.home,
+    ).toBe(false);
+  });
+
+  test("removing a group keeps earlier islands and moves later ones as a fresh layout does", () => {
+    const input = groups(12);
+    const before = byKey(layoutIslands(input).islands);
+    const without = input.filter((group) => group.key !== "group-5");
+    const after = layoutIslands(without);
+    expect(after).toEqual(layoutIslands(structuredClone(without)));
+    for (const key of ["group-0", "group-1", "group-2", "group-3", "group-4"])
+      expect(byKey(after.islands).get(key)).toEqual(before.get(key));
+    // group-6 takes group-5's slot.
+    expect(byKey(after.islands).get("group-6")!.slot).toBe(5);
+    expectApart(after.islands);
+  });
+
+  test("inserting a group moves only the islands after it", () => {
+    const input = groups(10);
+    const before = byKey(layoutIslands(input).islands);
+    const inserted = [
+      ...input.slice(0, 3),
+      { key: "new", label: "new", local: false, rooms: [] },
+      ...input.slice(3),
+    ];
+    const after = byKey(layoutIslands(inserted).islands);
+    for (const key of ["group-0", "group-1", "group-2"])
+      expect(after.get(key)).toEqual(before.get(key));
+    expect(after.get("new")!.slot).toBe(3);
+    expect(after.get("group-3")!.slot).toBe(4);
+    expectApart([...after.values()]);
+  });
+
+  test("a reorder swaps slots, the same way on every run", () => {
+    const input = groups(6);
+    const swapped = [input[0]!, input[2]!, input[1]!, ...input.slice(3)];
+    const one = layoutIslands(swapped);
+    expect(one).toEqual(layoutIslands(structuredClone(swapped)));
+    const before = byKey(layoutIslands(input).islands);
+    const after = byKey(one.islands);
+    expect(after.get("group-2")!.slot).toBe(1);
+    expect(after.get("group-1")!.slot).toBe(2);
+    expect(after.get("group-5")).toEqual(before.get("group-5"));
+  });
+
+  test("a room crossing six tabs becomes a tower on the same plot", () => {
+    const input: IslandInput[] = [
+      groups(1)[0]!,
+      {
+        key: "remote",
+        label: "remote",
+        local: false,
+        rooms: [
+          { key: "a", desks: 3 },
+          { key: "b", desks: 6 },
+        ],
+      },
+    ];
+    const before = layoutIslands(input);
+    const grown = structuredClone(input);
+    grown[1]!.rooms = [
+      { key: "a", desks: 3 },
+      { key: "b", desks: 7 },
+    ];
+    const after = layoutIslands(grown);
+    const plotOf = (layout: typeof before) =>
+      layout.islands[1]!.plots.find((plot) => plot.key === "b")!;
+    expect(plotOf(before)).toMatchObject({ kind: "house", floors: 1 });
+    expect(plotOf(after)).toMatchObject({ kind: "tower", floors: 3 });
+    expect([plotOf(after).x, plotOf(after).z]).toEqual([
+      plotOf(before).x,
+      plotOf(before).z,
+    ]);
+    expect(after.islands[1]!.radius).toBe(before.islands[1]!.radius);
+  });
+
+  test("a tower folds at 24 desks with the rest as +N", () => {
+    const layout = layoutIslands([
+      {
+        key: "local",
+        label: "local",
+        local: true,
+        rooms: [{ key: "big", desks: 40 }],
+      },
+    ]);
+    expect(layout.islands[0]!.plots.at(-1)).toMatchObject({
+      key: "big",
+      kind: "tower",
+      floors: 8,
+      folded: 16,
+    });
+  });
+
+  test("an island that outgrows its slot moves outward and overlaps nothing", () => {
+    const input = groups(12);
+    const big = structuredClone(input);
+    big[3] = {
+      ...big[3]!,
+      rooms: Array.from({ length: 40 }, (_, r) => ({
+        key: `big-${r}`,
+        desks: 4,
+      })),
+    };
+    const before = byKey(layoutIslands(input).islands);
+    const layout = layoutIslands(big);
+    const after = byKey(layout.islands);
+    const grown = after.get("group-3")!;
+    const was = before.get("group-3")!;
+    expect(grown.radius).toBeGreaterThan(ISLES_SLOT_RADIUS);
+    // Outward along the same ray.
+    expect(Math.hypot(grown.x, grown.z)).toBeGreaterThan(
+      Math.hypot(was.x, was.z),
+    );
+    expect(Math.atan2(grown.z, grown.x)).toBeCloseTo(
+      Math.atan2(was.z, was.x),
+      9,
+    );
+    // Islands placed before it stay.
+    for (const key of ["group-0", "group-1", "group-2"])
+      expect(after.get(key)).toEqual(before.get(key));
+    expectApart(layout.islands);
+  });
+});
+
+describe("island inputs", () => {
+  const host = (key: string, connectionId: string, buildingKey?: string) => ({
+    key,
+    connectionId,
+    displayLabel: key,
+    ...(buildingKey ? { buildingKey } : {}),
+  });
+  const room = (
+    key: string,
+    hostKey: string,
+    order: number,
+    desks: number,
+    extra: object = {},
+  ) => ({ key, hostKey, order, observedDeskCount: desks, ...extra });
+  const office = {
+    hosts: [
+      host("h-remote", "remote"),
+      host("h-local", "local-tui"),
+      host("h-core", "local-core", "h-local"),
+    ],
+    rooms: [
+      room("r2", "h-local", 2, 4),
+      room("core-1", "h-core", 1, 1, {
+        buildingKey: "h-local",
+        buildingOrder: 1000,
+      }),
+      room("r1", "h-local", 1, 9),
+      room("x1", "h-remote", 1, 2),
+    ],
+  } as unknown as Parameters<typeof islandInputs>[0];
+  const grouping = {
+    grouping: "machine",
+    hosts: [],
+    endpoints: [],
+    groups: [
+      {
+        key: "local",
+        host: "local",
+        label: "This computer",
+        members: [
+          { connection_id: "local-tui", runtime: "herdr", label: "tui" },
+          { connection_id: "local-core", runtime: "herdr-core", label: "core" },
+        ],
+      },
+      {
+        key: "ssh:remote",
+        host: "ssh:remote",
+        label: "remote",
+        members: [{ connection_id: "remote", runtime: "herdr", label: "r" }],
+      },
+    ],
+  } as unknown as Parameters<typeof islandInputs>[1];
+
+  test("one island per building, in published group order, rooms in published order", () => {
+    expect(islandInputs(office, grouping)).toEqual([
+      {
+        key: "h-local",
+        label: "h-local",
+        local: true,
+        rooms: [
+          { key: "r1", desks: 9 },
+          { key: "r2", desks: 4 },
+          { key: "core-1", desks: 1 },
+        ],
+      },
+      {
+        key: "h-remote",
+        label: "h-remote",
+        local: false,
+        rooms: [{ key: "x1", desks: 2 }],
+      },
+    ]);
+  });
+
+  test("groups World has not published yet follow in the projection's order", () => {
+    expect(
+      islandInputs(office, undefined).map(({ key, local }) => [key, local]),
+    ).toEqual([
+      ["h-remote", false],
+      ["h-local", false],
+    ]);
+  });
+});
