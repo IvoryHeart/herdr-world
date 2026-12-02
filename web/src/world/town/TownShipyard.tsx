@@ -188,6 +188,14 @@ export const TownShipyard = memo(function TownShipyard({
   const signText = townHarbourSignText(lanes, chosen);
   const label = `Shipyard: ${signText}`;
   const signAt = { x: lot.streetEnd * T + 4, y: townHarbourSignRow(lot) * T };
+  // The sign at its largest (its CSS: 260 px wide, two lines, scaled up to
+  // 2.4 times), so a walked pier never shows it through Town's sea.
+  const signCovered = pier.covers({
+    x0: signAt.x,
+    y0: signAt.y,
+    x1: signAt.x + 260 * 2.4,
+    y1: signAt.y + 2 * T * 2.4,
+  });
   return (
     <>
       <div
@@ -202,6 +210,7 @@ export const TownShipyard = memo(function TownShipyard({
           type="button"
           className="town-harbour-sign"
           data-help="town.shipyard"
+          data-covered={signCovered || undefined}
           style={{ left: signAt.x, top: signAt.y }}
           data-at-x={signAt.x}
           data-at-y={signAt.y + 40}
@@ -227,6 +236,7 @@ export const TownShipyard = memo(function TownShipyard({
             index={index}
             lane={lane}
             now={now}
+            covered={pier.coversLane(index)}
             onWalk={pier.walk}
             onFocus={reveal}
           />
@@ -236,6 +246,7 @@ export const TownShipyard = memo(function TownShipyard({
             lot={lot}
             index={shown}
             lanes={rest}
+            covered={pier.coversLane(shown)}
             onWalk={pier.walk}
             onFocus={reveal}
           />
@@ -267,6 +278,7 @@ function LaneView({
   index,
   lane,
   now,
+  covered,
   onWalk,
   onFocus,
 }: {
@@ -274,6 +286,8 @@ function LaneView({
   index: number;
   lane: Lane;
   now: number;
+  /** Under a walked pier, which shows Town's sea: it steps aside. */
+  covered: boolean;
   onWalk: Walk;
   onFocus: Reveal;
 }) {
@@ -297,6 +311,7 @@ function LaneView({
       aria-label={`Shipping lane ${repo}`}
       data-quiet={!open || undefined}
       data-stale={open?.stale || undefined}
+      data-covered={covered || undefined}
       data-at-x={pier.x + pier.w / 2}
       data-at-y={pier.y}
       style={style}
@@ -475,12 +490,15 @@ function MoreLanes({
   lot,
   index,
   lanes,
+  covered,
   onWalk,
   onFocus,
 }: {
   lot: TownHarbourLot;
   index: number;
   lanes: readonly Lane[];
+  /** Under a walked pier: it steps aside. */
+  covered: boolean;
   onWalk: Walk;
   onFocus: Reveal;
 }) {
@@ -491,6 +509,7 @@ function MoreLanes({
     <div
       className="town-harbour-lane"
       data-more
+      data-covered={covered || undefined}
       data-at-x={pier.x + pier.w / 2}
       data-at-y={pier.y}
     >

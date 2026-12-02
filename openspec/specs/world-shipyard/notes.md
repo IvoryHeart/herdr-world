@@ -102,7 +102,9 @@
 - **Harbour in place** (change town-shipyard-pier, #1594): the Shipyard sign
   opens the harbour as a place that opens in place (world-surfaces `town`
   notes), path `Town › Shipyard`. It has no building: no wall fades and the
-  sea stays undimmed. Every drawn pier shows its full board (lane colour,
+  sea stays undimmed. One line over the sign (`SHIPYARD_WORDS.harbourIntro`)
+  says what each pier shows; the place reaches two tiles above the sign to
+  hold it. Every drawn pier shows its full board (lane colour,
   main's tone, repository, the sign line and **Walk the pier**); the harbour
   master's hut on the promenade offers **Read GitHub again** for the chosen
   repository (with GitHub off or signed out it opens Integrations in Town's
@@ -113,9 +115,15 @@
   harbour steps aside (inert) while it stands, and Escape folds it back, a
   second Escape returns to Town. At the pier zoom the close-up art
   (`townShipyardPierArt.ts`, four art pixels per Town pixel) replaces the
-  harbour art; the camera settles on the pier and its boards. Stations in
+  harbour art; the pier paints no water of its own, so Town's lit sea shows
+  round it, and Town's lanes and sign under it are hidden while it stands
+  (`useTownShipyardPier().covers`, `data-covered`). The camera settles on the
+  pier and its boards. Stations in
   tab order: the board (sign line, last read, **Read GitHub again** for that
-  repository; it becomes the chosen one), the lighthouse and the signal mast
+  repository; it becomes the chosen one), **Main's checks** over the berths
+  (each run on main by name and state, failing first in red — `shipyardChecks`,
+  `shipyardChecksLine`; up to six, then `+N more`; the card lists them in the
+  same order; on a phone its cell is the pier's top strip), the lighthouse and the signal mast
   (one lamp per workflow run on main, up to four, then `+N`) both opening
   **Main's checks**, the slipway (**Waiting to ship**: the hull's planks are
   the proven merged pull requests; a shortened or unknown comparison never

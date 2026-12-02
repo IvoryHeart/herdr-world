@@ -59,6 +59,8 @@ export type TownShipyardHarbour = {
   hutHit: TownBox;
   /** "Another repository…", after the last lane. */
   another: TownBox;
+  /** The line saying what the harbour shows, over the sea above the lanes. */
+  intro: TownBox;
 };
 
 /**
@@ -123,9 +125,19 @@ export function townShipyardHarbour(
     x1: lot.coast * T + (phone ? 18 : 10) * T,
     y1: end + 4 + (phone ? 4 : 1) * T,
   };
+  // The harbour's one-line summary stands over its sign, clear of the sign
+  // and the boards, across the promenade to the boards' right edge; the
+  // place reaches two tiles above the sign to hold it.
+  const signTop = townHarbourSignRow(lot) * T;
+  const intro = {
+    x0: promenade,
+    y0: signTop - 2,
+    x1: Math.max(another.x1, ...boards.map((board) => board.x1)),
+    y1: signTop - 2,
+  };
   const box = {
     x0: promenade,
-    y0: townHarbourSignRow(lot) * T,
+    y0: Math.max(0, signTop - 2 * T),
     x1: lot.right * T,
     y1: another.y1 + T,
   };
@@ -155,7 +167,7 @@ export function townShipyardHarbour(
       return { x0: pier.x, y0: foot, x1: pier.x + pier.w, y1: foot };
     },
   };
-  return { shape, lanes, boards, hut, hutHit, another };
+  return { shape, lanes, boards, hut, hutHit, another, intro };
 }
 
 /** A box `x`, `y` (Town pixels within the walked pier) from `upper`. */
@@ -191,6 +203,13 @@ export function townPierStations(upper: TownBox, phone = false) {
     /** The lamp room's glass, where main's light shows. */
     lamp: at(upper, 328, DECK - 86, 344, DECK - 78),
     deck: at(upper, 0, DECK, 352, DECK + 16),
+    /**
+     * Main's checks board, over the berths' masts: up to the lighthouse's
+     * cap; on a phone, its cell between the board and the lighthouse.
+     */
+    checks: phone
+      ? at(upper, ROOT + 2, 2, HEAD - 2, CHECKS_ROW - 2)
+      : at(upper, ROOT + 4, 4, 350, CHECKS_TOP),
   };
 }
 
@@ -214,14 +233,16 @@ export function townPierLabels(upper: TownBox) {
  * tile the walked pier without overlapping, each at least PHONE_CELL Town
  * pixels a side, so each stays a 44 px target at the zoom the pier fills a
  * phone's width with, down to TOWN_PIER_PHONE_WIDTH. The board takes
- * the top of the root; the slipway and crates the root's deck; each ship a
- * column of its berth's row (the back row up to the top); the head's three
+ * the top of the root; the slipway and crates the root's deck; main's checks
+ * the top over the berths; each ship a column of its berth's row (the back
+ * row up to the checks); the head's three
  * stations stack: the lighthouse above, the signal mast, then the Worlds
  * board on the deck.
  */
 export function townPierHits(upper: TownBox) {
   return {
     board: at(upper, 0, 0, ROOT, SPLIT),
+    checks: at(upper, ROOT, 0, HEAD, CHECKS_ROW),
     slipway: at(upper, 0, SPLIT, ROOT - PHONE_CELL, RISE),
     crates: at(upper, ROOT - PHONE_CELL, SPLIT, ROOT, RISE),
     lighthouse: at(upper, HEAD, 0, PIER, SPLIT),
@@ -235,7 +256,7 @@ export function townPierHits(upper: TownBox) {
       return at(
         upper,
         x0,
-        row ? 0 : BACK_ROW,
+        row ? CHECKS_ROW : BACK_ROW,
         x0 + BERTH_PITCH,
         row ? BACK_ROW : RISE,
       );
@@ -269,6 +290,10 @@ const HEAD = ROOT + 3 * BERTH_PITCH;
 const SPLIT = 100;
 /** Where the back row of berths' cells end and the front row's begin. */
 const BACK_ROW = 128;
+/** On a phone, where the checks' cell ends and the back row's begins. */
+const CHECKS_ROW = 72;
+/** Where the checks board ends: above the back row's mastheads. */
+const CHECKS_TOP = DECK - 100;
 
 /** Ship `index`'s berth (0: newest, front row by the slipway). */
 export function townPierBerth(upper: TownBox, index: number) {
@@ -304,12 +329,7 @@ export function townPierArt(
   };
 }
 
-const SEA = "#2d6a9a";
-const SEA_TROUGH = "#28608d";
-const SEA_FACE = "#3474a6";
-const SEA_CREST = "#4b8fc2";
 const SEA_FOAM = "#79b6df";
-const SEA_DEEP = "#24597f";
 const SEA_SHADOW = "rgba(10,30,50,.35)";
 const WOOD = "#9b6a3f";
 const WOOD_LIGHT = "#c9925c";
@@ -340,32 +360,6 @@ const TONES: Record<string, string> = {
   pending: "#ffd166",
   unknown: "#9aa3ad",
 };
-
-/** A small fixed hash: the same sea every paint. */
-const hash = (x: number, y: number) => {
-  let h = (x * 374761393 + y * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
-/** Open sea over `w` by `h` art pixels: Town's sea colours, in close-up. */
-function sea(art: TownPierArt, w: number, h: number) {
-  art(SEA, 0, 0, w, h);
-  for (let y = 0; y < h; y += 16) {
-    for (let x = (y / 16) % 2 ? 0 : 24; x < w; x += 48) {
-      const r = hash(x, y);
-      const len = 14 + Math.floor(r * 18);
-      art(SEA_TROUGH, x, y + 8, len, 2);
-      art(SEA_FACE, x + 2, y + 6, len - 4, 2);
-      art(r > 0.55 ? SEA_FOAM : SEA_CREST, x + 4, y + 4, len - 10, 2);
-    }
-  }
-  for (let i = 0; i < (w * h) / 900; i += 1) {
-    const x = Math.floor(hash(i, 7) * w);
-    const y = Math.floor(hash(i, 11) * h);
-    art(hash(i, 3) > 0.5 ? "#3a7db0" : SEA_DEEP, x, y, 2, 2);
-  }
-}
 
 /** A Bresenham line of art pixels: rigging, stays, ropes. */
 function rope(
@@ -646,7 +640,8 @@ export function paintTownPier(
   const w = (upper.x1 - upper.x0) * D;
   const h = (upper.y1 - upper.y0) * D;
   const foot = DECK * D;
-  sea(art, w, h);
+  // No sea of its own: Town's sea, lit by its time of day and weather,
+  // shows through between the pier's posts and hulls.
   deck(art, w, foot);
   flag(art, picture.colour, 24, foot);
   slipway(art, picture.colour, 128, foot, picture.planks);
@@ -659,8 +654,14 @@ export function paintTownPier(
     picture.lamps.map((tone) => TONES[tone] ?? TONES.unknown!),
   );
   lighthouse(art, 1290, foot);
-  // An out-of-date read: the whole pier fades, as its lane does in Town.
-  if (picture.stale) art("rgba(120,130,140,.38)", 0, 0, w, h);
+  // An out-of-date read: the whole pier fades, as its lane does in Town;
+  // only what it painted, never the sea through it.
+  if (picture.stale) {
+    context.save();
+    context.globalCompositeOperation = "source-atop";
+    art("rgba(120,130,140,.38)", 0, 0, w, h);
+    context.restore();
+  }
 }
 
 /** The harbour master's hut on the promenade, at the harbour's first level. */

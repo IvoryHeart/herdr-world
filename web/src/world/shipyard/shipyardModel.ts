@@ -420,6 +420,8 @@ export const SHIPYARD_WORDS = {
   waitingToShip: "Waiting to ship",
   release: "Release",
   runningWorlds: "Running Worlds",
+  harbourIntro:
+    "Each pier shows its releases, what waits since the last release, main's checks and running Worlds.",
 } as const;
 
 /** "Read 4 min ago", "Out of date · last read 2 h ago", "Reading GitHub…". */
@@ -460,6 +462,29 @@ export function shipyardMastWords(view: ShipyardOpen) {
     .map((run) => `${run.name} ${workflowWords(run).words}`)
     .join(", ");
   return view.stale ? `last seen: ${words}` : words;
+}
+
+const CHECK_ORDER: Record<ShipyardBeacon, number> = {
+  fail: 0,
+  pending: 1,
+  unknown: 2,
+  pass: 3,
+};
+
+/**
+ * Main's runs as a checks board shows them: failing first, then running,
+ * then the rest, each with its state in words (`failed`, `running`,
+ * `passed`); old checks keep that order, all `unknown` in tone.
+ */
+export function shipyardChecks(view: ShipyardOpen) {
+  return view.main.workflows
+    .map((run) => ({ run, ...workflowWords(run) }))
+    .sort((a, b) => CHECK_ORDER[a.tone] - CHECK_ORDER[b.tone])
+    .map(({ run, tone, words }) => ({
+      run,
+      tone: view.stale ? ("unknown" as const) : tone,
+      words,
+    }));
 }
 
 /**
@@ -522,7 +547,7 @@ export const shipyardCratesWords = (count: number) =>
  * The signal mast's label: its runs by state (`2 failed · 1 passed`), and
  * `+N` for runs past the `lamps` it holds; old checks say so first.
  */
-export function shipyardMastLabel(view: ShipyardOpen, lamps: number) {
+function shipyardMastLabel(view: ShipyardOpen, lamps: number) {
   const runs = view.main.workflows;
   if (!runs.length) return "no workflow runs";
   const counts = new Map<string, number>();
@@ -533,4 +558,18 @@ export function shipyardMastLabel(view: ShipyardOpen, lamps: number) {
   const parts = [...counts].map(([words, n]) => `${n} ${words}`);
   if (runs.length > lamps) parts.push(`+${runs.length - lamps}`);
   return (view.stale ? ["last seen", ...parts] : parts).join(" · ");
+}
+
+/** "+3 more": what a list on the pier leaves to its card. */
+export const shipyardMoreWords = (count: number) => `+${count} more`;
+
+/**
+ * Main's checks board's line under its heading: the head and its runs by
+ * state, `head 3f9c2ab · 1 failed · 2 passed`; old checks say so first.
+ */
+export function shipyardChecksLine(view: ShipyardOpen) {
+  const runs = view.main.workflows.length;
+  const counts = shipyardMastLabel({ ...view, stale: false }, runs);
+  const line = `head ${shortSha(view.main.sha)} · ${counts}`;
+  return view.stale ? `last seen · ${line}` : line;
 }

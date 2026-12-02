@@ -66,6 +66,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
   const { SHIPYARD_REPO_KEY, shipyardStore } = await import(
     "../shipyard/shipyardStore"
   );
+  const { SHIPYARD_WORDS: W } = await import("../shipyard/shipyardModel");
   const { worldLocalStorage } = await import("../../browserStorage");
   const {
     FIXTURE_REPO,
@@ -314,6 +315,8 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     expect(harbour.path()).toEqual(["Town", "Shipyard"]);
     expect(harbour.opened).toEqual([]);
     expect(document.querySelector(".modal.place-window")).toBeNull();
+    // One line at its top says what each pier shows, in the model's words.
+    expect(harbour.label("intro")).toBe(W.harbourIntro);
     // Every pier's full board, then the hut and Another repository….
     expect(harbour.controls()).toEqual([
       ...repos.map((repo) => `board:${repo}`),
@@ -380,6 +383,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       .map((release) => `ship:${release.id}`);
     expect(harbour.controls()).toEqual([
       "board",
+      "checks",
       "lighthouse",
       "mast",
       "slipway",
@@ -387,12 +391,32 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       ...ships,
       "worlds",
     ]);
-    // Town's harbour steps aside while a pier is walked.
+    // Town's harbour steps aside while a pier is walked: the pier shows
+    // Town's own sea, so its lane and the sign it grows over are hidden;
+    // the lane below it is not.
     expect(
       harbour.host.querySelector<HTMLElement>(".town-harbour")!.inert,
     ).toBe(true);
+    expect(harbour.lane(FIXTURE_REPO).dataset.covered).toBe("true");
+    expect(harbour.sign()!.dataset.covered).toBe("true");
+    expect(harbour.lane(repos[2]!).dataset.covered).toBeUndefined();
+    // Main's checks: each run with its state, in the model's words.
+    const checks = harbour.control("checks")!;
+    expect(checks.getAttribute("aria-label")).toStartWith(
+      "Main's checks: main passing · head ",
+    );
+    expect(
+      [...checks.querySelectorAll<HTMLElement>(".town-pier-run")].map((run) => [
+        run.textContent,
+        run.dataset.tone,
+      ]),
+    ).toEqual([
+      ["Checkspassed", "pass"],
+      ["Browser acceptancepassed", "pass"],
+      ["Pagespassed", "pass"],
+    ]);
+    expect(checks.textContent).toContain("3 passed");
     // Labels in the Shipyard model's words.
-    expect(harbour.label("head")).toContain("main passing");
     expect(harbour.label("slipway")).toContain("4 waiting");
     expect(
       harbour.control("lighthouse")!.getAttribute("aria-label"),
@@ -496,9 +520,45 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     expect(
       harbour.host.querySelector<HTMLElement>(".town-pier-lamp")!.dataset.tone,
     ).toBe("unknown");
-    expect(harbour.label("head")).toContain("old");
+    const checks = harbour.control("checks")!;
+    expect(checks.getAttribute("aria-label")).toContain("old");
+    expect(checks.textContent).toContain("last seen");
+    expect(
+      [...checks.querySelectorAll<HTMLElement>(".town-pier-run")].map(
+        (run) => run.dataset.tone,
+      ),
+    ).toEqual(["unknown", "unknown", "unknown"]);
     await harbour.press(harbour.control("lighthouse"));
     expect(harbour.card()!.textContent).toContain("Out of date");
+    await harbour.close();
+  });
+
+  test("a failing check stands first on the pier's checks board, and in its card", async () => {
+    serve("failing");
+    const harbour = await mount();
+    await harbour.press(harbour.board());
+    const checks = harbour.control("checks")!;
+    const runs = [...checks.querySelectorAll<HTMLElement>(".town-pier-run")];
+    expect(runs.map((run) => [run.textContent, run.dataset.tone])).toEqual([
+      ["Checksfailed", "fail"],
+      ["Browser acceptancepassed", "pass"],
+      ["Pagespassed", "pass"],
+    ]);
+    expect(checks.textContent).toContain("1 failed · 2 passed");
+    await harbour.press(checks);
+    const card = harbour.card()!;
+    expect(card.getAttribute("aria-label")).toBe("Main's checks");
+    expect(
+      [...card.querySelectorAll<HTMLElement>(".shipyard-list li")].map(
+        (row) => row.dataset.tone,
+      ),
+    ).toEqual(["fail", "pass", "pass"]);
+    // Leaving the pier brings its lane and the sign back.
+    await harbour.escape();
+    await harbour.escape();
+    expect(harbour.level()).toBe("1");
+    expect(harbour.lane(FIXTURE_REPO).dataset.covered).toBeUndefined();
+    expect(harbour.sign()!.dataset.covered).toBeUndefined();
     await harbour.close();
   });
 

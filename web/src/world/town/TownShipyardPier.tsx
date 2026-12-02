@@ -21,10 +21,12 @@ import {
 } from "../shipyard/ShipyardPipeline";
 import {
   SHIPYARD_WORDS as W,
+  shipyardChecks,
+  shipyardChecksLine,
   shipyardCratesWords,
   shipyardMainLabel,
-  shipyardMastLabel,
   shipyardMastWords,
+  shipyardMoreWords,
   shipyardReadWords,
   shipyardShipTag,
   shipyardShipWords,
@@ -40,6 +42,7 @@ import type { TownHarbourLot } from "./townHarbour";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceUpper,
+  type TownBox,
   type TownInPlaceLevel,
 } from "./townInPlace";
 import {
@@ -275,6 +278,50 @@ function PierShip({
     >
       <canvas ref={ref} aria-hidden="true" />
       <Plate at="below">{shipyardShipTag(ship)}</Plate>
+    </span>
+  );
+}
+
+/** Checks the board lists; the rest are its card's (`+N more`). */
+const CHECKS_SHOWN = 6;
+
+/**
+ * Main's checks on a walked pier: what they come to, then every run with
+ * its state in words, failing ones first and marked, as many as fit.
+ */
+function ChecksBoard({
+  view,
+}: {
+  view: Extract<ShipyardView, { status: "open" }>;
+}) {
+  const checks = shipyardChecks(view);
+  const more = checks.length - CHECKS_SHOWN;
+  return (
+    <span
+      className="town-pier-board town-pier-checks"
+      data-stale={view.stale || undefined}
+    >
+      <Plate at="fill" tone={view.stale ? "unknown" : view.main.beacon}>
+        <b>
+          <i aria-hidden="true" />
+          {W.mainChecks}
+        </b>
+        <small>{shipyardChecksLine(view)}</small>
+        {checks.length ? (
+          <span className="town-pier-runs">
+            {checks.slice(0, CHECKS_SHOWN).map(({ run, tone, words }) => (
+              <span key={run.id} className="town-pier-run" data-tone={tone}>
+                <i aria-hidden="true" />
+                <span>{run.name}</span>
+                <b>{words}</b>
+              </span>
+            ))}
+          </span>
+        ) : (
+          <small>{W.noRuns}</small>
+        )}
+        {more > 0 ? <em>{shipyardMoreWords(more)}</em> : null}
+      </Plate>
     </span>
   );
 }
@@ -594,6 +641,15 @@ export function useTownShipyardPier({
         },
       },
       {
+        id: "checks",
+        label: `${W.mainChecks}: ${shipyardMainLabel(view)}. ${shipyardMastWords(view)}`,
+        box: at.checks,
+        hit: hits?.checks,
+        look: "board",
+        content: <ChecksBoard view={view} />,
+        card: main,
+      },
+      {
         id: "lighthouse",
         label: `${W.lighthouse}: ${shipyardMainLabel(view)}`,
         box: at.lighthouse,
@@ -723,16 +779,6 @@ export function useTownShipyardPier({
         ),
       },
       {
-        id: "head",
-        box: points.head,
-        content: (
-          <Plate at="above-right" tone={view.main.beacon}>
-            <Lines text={shipyardMainLabel(view)} />
-            <Lines text={shipyardMastLabel(view, TOWN_PIER_LAMPS)} />
-          </Plate>
-        ),
-      },
-      {
         id: "slipway",
         box: points.slipway,
         content: (
@@ -774,17 +820,40 @@ export function useTownShipyardPier({
     ];
   };
 
+  const level1Labels = (): TownInPlaceLabel[] => [
+    {
+      id: "intro",
+      box: harbour.intro,
+      content: (
+        <span className="town-pier-intro">
+          <Plate at="above">{W.harbourIntro}</Plate>
+        </span>
+      ),
+    },
+  ];
+
   const place: TownInPlacePlace = {
     key: KEY,
     name: "Shipyard",
     shape: harbour.shape,
     layers,
     controls: (at) => (at === 2 ? level2() : level1()),
-    labels: (at) => (at === 2 ? level2Labels() : []),
+    labels: (at) => (at === 2 ? level2Labels() : level1Labels()),
     steps: (at, target) =>
       at === 2 && target ? [{ label: target, level: 2 }] : [],
   };
   const enter = useTownInPlace(place);
+  /**
+   * Whether the walked pier covers `box` (world pixels): its sea is Town's
+   * own, so what it grows over steps aside while it is walked.
+   */
+  const covers = (box: TownBox) =>
+    level === 2 &&
+    !!upper &&
+    box.x0 < upper.x1 &&
+    box.x1 > upper.x0 &&
+    box.y0 < upper.y1 &&
+    box.y1 > upper.y0;
   return {
     open: enter ? () => enter({ from: "sign" }) : null,
     walk: enter
@@ -792,6 +861,12 @@ export function useTownShipyardPier({
           enter({ from: "building", level: 2, target: repo, card })
       : null,
     walking: level === 2,
+    covers,
+    /** Whether the walked pier covers drawn lane `index` ("+N" included). */
+    coversLane: (index: number) => {
+      const box = harbour.lanes[index];
+      return !!box && covers(box);
+    },
     window: connecting ? (
       <TownIntegrationsWindow onClose={() => setConnecting(false)} />
     ) : null,

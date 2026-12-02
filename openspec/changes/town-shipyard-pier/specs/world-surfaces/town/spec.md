@@ -7,12 +7,12 @@ The harbour (world-shipyard) SHALL open in place, as *Places that open in place*
 #### Scenario: Harbour opens in place acceptance rules
 
 - **WHEN** the harbour opens at either level
-- **THEN** having no building, its first level SHALL fade no wall and grow nothing. Its second level SHALL grow the walked pier upward from its lowest berth row, over the harbour's sea and the sign and lanes above it, never over Town's lots or streets, and fold it back when the user leaves it. The sea and its lanes, being the place, SHALL stay undimmed. The location path SHALL read `Town › Shipyard`, then the walked repository.
+- **THEN** having no building, its first level SHALL fade no wall and grow nothing. Its second level SHALL grow the walked pier upward from its lowest berth row, over the harbour's sea and the sign and lanes above it, never over Town's lots or streets, and fold it back when the user leaves it. The sea and its lanes, being the place, SHALL stay undimmed, and a walked pier SHALL draw no water of its own: Town's sea shows around it, and Town's lanes and sign under it are hidden while it stands. The location path SHALL read `Town › Shipyard`, then the walked repository.
 
 #### Scenario: Open the harbour
 
 - **WHEN** the user presses the Shipyard sign
-- **THEN** Town's camera settles on the harbour, every pier shows its full board with **Walk the pier**, the harbour master hut offers **Read GitHub again**, and no place window opens
+- **THEN** Town's camera settles on the harbour, one line over its sign says what each pier shows (releases, what waits since the last release, main's checks and running Worlds), every pier shows its full board with **Walk the pier**, the harbour master hut offers **Read GitHub again**, and no place window opens
 
 #### Scenario: Open the harbour on a phone
 

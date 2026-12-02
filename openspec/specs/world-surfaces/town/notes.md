@@ -341,8 +341,10 @@
     sized to read at the zoom the warehouse opens at.
   - The **harbour** (the Shipyard) opens in place too, from its sign: every
     pier's full board with **Walk the pier**, the harbour master's **Read
-    GitHub again** and **Another repository…**. A board, the hull or a ship
-    walks that project's pier: it grows up over the sea with the lighthouse,
+    GitHub again** and **Another repository…**, under one line saying what
+    each pier shows. A board, the hull or a ship
+    walks that project's pier: it grows up over Town's own sea with **Main's
+    checks** (each run's state, failing first in red), the lighthouse,
     signal mast, slipway, crates, ships and Worlds board, each with its card
     in the Shipyard's words; the crates count your open pull requests in
     that repository and open the warehouse. Escape folds the pier, then

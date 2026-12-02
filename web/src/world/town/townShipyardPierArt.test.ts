@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   townHarbourLot,
   townHarbourPlaced,
+  townHarbourSignRow,
   townLanePierAt,
 } from "./townHarbour";
 import {
@@ -19,6 +20,7 @@ import {
   TOWN_PIER_PHONE_WIDTH,
   TOWN_PIER_GROWTH,
   TOWN_PIER_SHIPS,
+  paintTownPier,
   townPierBerth,
   townPierHits,
   townPierStations,
@@ -113,10 +115,87 @@ for (const shape of ["wide", "phone"] as const)
           stations.slipway,
           stations.crates,
           stations.board,
+          stations.checks,
         ])
           expect(overlap(berth, station)).toBe(false);
         for (const other of berths.slice(index + 1))
           expect(overlap(berth, other)).toBe(false);
+      }
+    });
+
+    test("main's checks board stands over the berths, clear of the other stations", () => {
+      const upper = townInPlaceUpper(place, repos[0])!;
+      const stations = townPierStations(upper);
+      for (const name of [
+        "board",
+        "lighthouse",
+        "mast",
+        "slipway",
+        "crates",
+        "worlds",
+      ] as const)
+        expect({
+          name,
+          overlap: overlap(stations.checks, stations[name]),
+        }).toEqual({ name, overlap: false });
+      // Wider than the pier's own board: the checks are what to read.
+      expect(stations.checks.x1 - stations.checks.x0).toBeGreaterThan(
+        stations.board.x1 - stations.board.x0,
+      );
+    });
+
+    test("the harbour's line stands at its top, over its sign and clear of it", () => {
+      const { intro } = harbour;
+      const signTop = townHarbourSignRow(lot) * T;
+      // Inside the place, which reaches above the sign to hold it, and
+      // standing on nothing lower than the sign's top.
+      expect(intro.y0).toBeGreaterThan(place.box.y0);
+      expect(intro.y0).toBeLessThan(signTop);
+      expect(intro.y0).toBeLessThan(harbour.lanes[0]!.y0);
+      expect(intro.x0).toBe(place.box.x0);
+      // As wide as the boards reach, past the piers' heads.
+      expect(intro.x1).toBe(
+        Math.max(...harbour.boards.map((board) => board.x1)),
+      );
+    });
+
+    test("the walked pier paints no sea of its own: Town's lit sea shows through", () => {
+      const upper = townInPlaceUpper(place, repos[0])!;
+      const area = (upper.x1 - upper.x0) * (upper.y1 - upper.y0);
+      for (const stale of [false, true]) {
+        const fills: { area: number; mode: string }[] = [];
+        let mode = "source-over";
+        const saved: string[] = [];
+        const context = {
+          fillStyle: "",
+          get globalCompositeOperation() {
+            return mode;
+          },
+          set globalCompositeOperation(value: string) {
+            mode = value;
+          },
+          save: () => saved.push(mode),
+          restore: () => {
+            mode = saved.pop() ?? "source-over";
+          },
+          fillRect: (_x: number, _y: number, w: number, h: number) =>
+            fills.push({ area: w * h, mode }),
+        } as unknown as CanvasRenderingContext2D;
+        paintTownPier(context, upper, {
+          colour: "#3b82f6",
+          planks: 2,
+          crates: 1,
+          lamps: ["pass", "fail"],
+          worlds: { fresh: 1, stale: 0 },
+          stale,
+        });
+        // Nothing covers the pier's whole box but an out-of-date read's
+        // fade, which only tints what was painted.
+        const whole = fills.filter((fill) => fill.area >= area * 0.9);
+        expect(whole.map((fill) => fill.mode)).toEqual(
+          stale ? ["source-atop"] : [],
+        );
+        expect(mode).toBe("source-over");
       }
     });
 
@@ -176,6 +255,7 @@ describe("the harbour on a phone", () => {
     const hits = townPierHits(upper);
     const cells: [string, TownBox, TownBox][] = [
       ["board", hits.board, stations.board],
+      ["checks", hits.checks, stations.checks],
       ["slipway", hits.slipway, stations.slipway],
       ["crates", hits.crates, stations.crates],
       ["lighthouse", hits.lighthouse, stations.lamp],
@@ -244,6 +324,7 @@ describe("a phone's targets through Town's own camera", () => {
         const hits = townPierHits(townInPlaceUpper(shape, repos[0])!);
         const cells = {
           board: hits.board,
+          checks: hits.checks,
           slipway: hits.slipway,
           crates: hits.crates,
           lighthouse: hits.lighthouse,

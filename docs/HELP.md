@@ -153,11 +153,11 @@ Where: Town, before a room's name on its plate and its card. Since 0.3.7.
 
 ![Shipyard: your projects' releases](../web/public/help/town.shipyard.desktop.light.webp)
 
-The harbour shows a pier for each project on GitHub. Its lighthouse is main's checks, its signal mast the changes waiting to ship, and its ships the releases.
+The harbour shows a pier for each project on GitHub. Its ships are the releases, its slipway what waits since the last release, and its checks board, lighthouse and signal mast main's checks, failing ones first and red.
 
 1. Press the Shipyard sign by the sea; press ALL if it is out of view.
 2. Press a project's board, Walk the pier, to step onto its pier.
-3. Press the lighthouse, the mast, a ship or the Worlds board to read its card.
+3. Press the checks board, the lighthouse, the mast, a ship or the Worlds board to read its card.
 4. Press the crates to open your pull requests in the Warehouse.
 5. Press Escape to step off the pier, and again to leave the harbour.
 

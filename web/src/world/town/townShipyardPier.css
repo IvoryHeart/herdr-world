@@ -295,3 +295,116 @@
 .town-pier-card .town-pier-read {
   margin-top: 8px;
 }
+
+/* The harbour's line at its top, saying what each pier shows: as wide as
+   the harbour's sea, wrapping on a phone. */
+.town-world .town-pier-intro {
+  position: absolute;
+  inset: 0;
+}
+
+.town-world .town-pier-intro .town-pier-in {
+  width: calc(100% / var(--iz));
+  box-sizing: border-box;
+  white-space: normal;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .town-world .town-pier-intro .town-pier-in {
+    padding: 2px 5px;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+}
+
+/* Main's checks on a walked pier: each run's state at a glance, failing
+   ones red and first. */
+.town-world .town-pier-checks .town-pier-in {
+  border-color: var(--pier-tone, #8a6420);
+  align-content: start;
+  justify-items: start;
+  gap: 3px;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+/* On a wide screen it hugs its runs; its box still takes presses. */
+@media (min-width: 641px) {
+  .town-world .town-pier-checks .town-pier-in {
+    min-height: 0;
+  }
+}
+
+.town-world .town-pier-runs {
+  display: grid;
+  gap: 2px;
+  justify-self: stretch;
+}
+
+.town-world .town-pier-run {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.town-world .town-pier-run span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-world .town-pier-run i {
+  margin: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--run-tone, #9aa3ad);
+}
+
+.town-world .town-pier-run b {
+  color: var(--run-tone, #9aa3ad);
+}
+
+.town-world .town-pier-run[data-tone="pass"] {
+  --run-tone: #5fbf5a;
+}
+
+.town-world .town-pier-run[data-tone="pending"] {
+  --run-tone: #ffd166;
+}
+
+.town-world .town-pier-run[data-tone="fail"] {
+  --run-tone: #fff;
+  background: #a81e23;
+}
+
+.town-world .town-pier-run[data-tone="fail"] i {
+  background: #ff6b6f;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* A phone shows the heading's line and the runs too: they are the point. */
+@media (max-width: 640px) {
+  .town-world .town-pier-checks .town-pier-in {
+    gap: 1px;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+
+  .town-world .town-pier-checks .town-pier-in > small {
+    display: none;
+  }
+
+  .town-world .town-pier-runs {
+    gap: 0;
+  }
+
+  .town-world .town-pier-run {
+    gap: 4px;
+    padding: 0 2px;
+  }
+}

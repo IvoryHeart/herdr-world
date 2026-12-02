@@ -6,12 +6,12 @@ import {
   instanceWords,
   runningCount,
   SHIPYARD_WORDS as W,
+  shipyardChecks,
   shipyardCommitsWords,
   shipyardDate,
   shipyardReadWords,
   shipyardView,
   shortSha,
-  workflowWords,
   type ShipyardShip,
   type ShipyardView,
 } from "./shipyardModel";
@@ -284,14 +284,10 @@ export function MainStage({ view }: { view: Open }) {
       </p>
       {main.workflows.length ? (
         <ul className="shipyard-list">
-          {main.workflows.map((run) => {
-            const { tone, words } = workflowWords(run);
+          {shipyardChecks(view).map(({ run, tone, words }) => {
             return (
-              <li key={run.id}>
-                <span
-                  className="shipyard-dot"
-                  data-tone={view.stale ? "unknown" : tone}
-                />
+              <li key={run.id} data-tone={tone}>
+                <span className="shipyard-dot" data-tone={tone} />
                 <a href={run.url} target="_blank" rel="noopener noreferrer">
                   {run.name}
                 </a>
