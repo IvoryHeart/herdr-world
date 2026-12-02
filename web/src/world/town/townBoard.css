@@ -14,7 +14,30 @@
   gap: var(--town-glass-gap, 6px);
   width: 236px;
   box-sizing: border-box;
+  /* Never taller than the visible Town below it (townBoardInView.ts, #1602):
+     the rest scrolls inside the border, and the scroll stays in the board. */
+  max-height: var(--town-board-room, none);
+  /* The safe-area insets, which townBoardInView.ts reads to keep the board
+     clear of a notch or home indicator. */
+  scroll-margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   pointer-events: auto;
+}
+
+.town-board[data-scroll="true"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: currentColor transparent;
+}
+
+.town-board::-webkit-scrollbar {
+  width: 8px;
+}
+
+.town-board::-webkit-scrollbar-thumb {
+  background: currentColor;
+  border-radius: 4px;
 }
 
 .town-board-counts {
@@ -222,7 +245,9 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  max-width: calc(100vw - 32px);
+  /* Within the Town area, which is narrower than the window beside the
+     navigator. */
+  max-width: calc(100% - 32px);
   min-height: 30px;
   padding: 0 10px;
   font-size: 12px;
@@ -243,7 +268,7 @@
   .town-recap-chip {
     left: 12px;
     top: 90px;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100% - 24px);
   }
   .town-recap-chip ~ .town-board {
     top: 128px;
