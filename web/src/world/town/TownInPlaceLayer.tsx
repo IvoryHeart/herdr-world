@@ -15,7 +15,7 @@ import { closeTopLayer, useLayer } from "../../layerStack";
 import { useMediaQuery } from "../deskMediaQuery";
 import { townBrowserFrames } from "./townBrowserClock";
 import type { TownCamera } from "./townCamera";
-import { townIsCrisp } from "./townCloseup";
+import { townArtSharp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimRects,
@@ -313,16 +313,17 @@ export class TownInPlaceController {
   }
 
   /**
-   * Once per drawn frame: the inside layers are sampled crisp only at rest
-   * on a zoom that puts whole canvas pixels under each art pixel, and
-   * smoothed while they shrink or move.
+   * Once per drawn frame: the inside layers are sampled crisp only at rest,
+   * by the close-up art's rule (`townArtSharp`: two or more canvas pixels,
+   * or a whole number, under each art pixel), and smoothed while they
+   * shrink or move.
    */
   drew(camera: TownCamera) {
     this.settle();
     this.foldOnZoom(camera);
     if (!this.state.shown) return;
     const crisp =
-      !camera.moving && townIsCrisp(1 / D, devicePixelRatio || 1, camera.z);
+      !camera.moving && townArtSharp((camera.z * (devicePixelRatio || 1)) / D);
     if (crisp === this.crisp) return;
     this.crisp = crisp;
     this.write();

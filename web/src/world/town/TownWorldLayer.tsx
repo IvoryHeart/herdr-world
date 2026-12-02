@@ -13,6 +13,7 @@ import type { TownBuildingSigns } from "./townBuildingSigns";
 import type { TownRoomActions } from "./TownCanvas";
 import { ReceptionEntry } from "./TownReceptionEntry";
 import { useTownPortraits } from "./townAppearance";
+import { TownPortraitImage } from "./TownPortraitImage";
 import { TownReceptionMarquee } from "./TownReceptionMarquee";
 import {
   TownRoomOverviewSummary,
@@ -435,7 +436,8 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                 waiting={queue.length}
                 faces={visitors.map((agent) => ({
                   key: agent.key,
-                  portrait: portrait(agent),
+                  // Shown 24 × 34: 1.7 CSS pixels per character pixel.
+                  portrait: portrait(agent, 1.7),
                   done:
                     "semanticStatus" in agent &&
                     agent.semanticStatus === "done" &&
@@ -514,9 +516,8 @@ export const TownWorldLayer = memo(function TownWorldLayer({
                           disabled={agent.stale || !agent.canOpenInSpaces}
                           onClick={() => onActivateAsk?.(agent.nodeId)}
                         >
-                          <img
-                            src={portrait(agent)}
-                            alt=""
+                          <TownPortraitImage
+                            portrait={portrait(agent, 20 / 14)}
                             width={28}
                             height={40}
                           />

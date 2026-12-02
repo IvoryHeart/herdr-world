@@ -55,6 +55,7 @@ export function WorkspaceInspectorAgentIdentity({
   ) : context.portrait ? (
     <img
       className="workspace-inspector-portrait"
+      data-smooth={context.portraitSmooth || undefined}
       src={context.portrait}
       alt=""
     />
