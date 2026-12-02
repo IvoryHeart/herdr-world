@@ -388,12 +388,10 @@ The *Places that open in place* rules apply, drawn in 3D:
   `server/src/world/bin.ts`, which is this change's only shared and service
   edit. It records no drop stop.
 - **Dropping on a stop** is not offered in the first version.
-- **Who measures when no Town is open.** If no Town browser has measured a
-  route yet, World uses a **fixed default trip**: the duration of Town's
-  one-stop route at the bus's speed. The deadline it gives is published like
-  any other. A Town measure that arrives later applies to the next trip, never
-  to agents already waiting, so a countdown never jumps. The World view only
-  shows what is published.
+- **No change to how World times the bus.** The deadline and its route
+  measure stay exactly as `bin-bus-route` defines them. The World view only
+  shows what is published. What happens when no Town browser has measured a
+  route is a later decision (D16).
 
 ### D10. Motion
 
@@ -515,6 +513,9 @@ Each becomes its own change once its source publishes the fact:
 - **Other teams' towns** via federation, ferries and joint docks.
 - **Post office Mail and Chats windows.**
 - **Deploy environments:** staging and production health.
+- **Bus deadline without a Town measure:** whether World should time the
+  bus some other way when no Town browser has measured a route. This change
+  leaves World's bus timing as it is.
 
 ## Risks / Trade-offs
 
@@ -561,7 +562,8 @@ with the default switch, after the parity checklist (D13).
 
 14. **Bridges.** Option A, kept simple for beginners: one plain lane until
     the runtimes disagree or the user zooms in (D4).
-15. **Bus deadline without a Town measure.** A fixed default trip (D9).
+15. **Bus deadline.** No change to World's bus timing in this change; the
+    no-Town-measure case is left for later (D9, D16).
 
 ## Open Questions
 

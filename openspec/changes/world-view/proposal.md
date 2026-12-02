@@ -43,8 +43,8 @@ Those checks also gate making it the desktop default (design D13).
     marks.
   - **Pull requests** are trucks placed exactly by their published Warehouse
     bay.
-  - **The bin's bus** shows the published close deadline. When no Town
-    browser has measured a route, World uses a fixed default trip.
+  - **The bin's bus** shows the published close deadline. World's bus
+    timing does not change.
 - **Bridges** stay simple for beginners. A bridge is one plain lane with a
   gate for the connection's state, and it splits into a lane per runtime only
   when the runtimes disagree or the user zooms in (design D4).
@@ -82,8 +82,6 @@ where an agent was binned (design D9).
 
 - `world-surfaces`: places share one model across views (contents, facts,
   actions, cards), and a place change updates every view that shows it.
-- `world-surfaces/town`: the bin deadline uses a fixed default trip when no
-  browser has measured a route.
 - `world-surfaces/shell-navigation`: the World view joins the views, placed
   before Town. On the desktop layout with a capable GPU it becomes the
   default view. This is rebased on `world-code-view`'s text.
@@ -100,11 +98,8 @@ where an agent was binned (design D9).
   - view-neutral rules extracted from `web/src/world/town/` into
     `web/src/world/spatial/`;
   - shell capability checks in place of `view === "town"`.
-- **Service and shared:**
-  - `world` added to `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`);
-  - the bin's fixed default trip when no route was measured.
-
-  Nothing else.
+- **Service and shared:** `world` added to `BinView` (`shared/bin.ts`,
+  `server/src/world/bin.ts`). Nothing else.
 - **Budgets:** the web asset budget is raised once at the start of the
   feature branch, in raw bytes, and reviewed at merge. The startup budget
   changes with the default switch.

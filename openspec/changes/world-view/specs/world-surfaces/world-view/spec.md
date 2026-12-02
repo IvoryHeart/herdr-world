@@ -181,11 +181,6 @@ SHALL NOT measure or publish a route, and SHALL NOT offer dropping an agent
 on a stop. Binning from the World view SHALL record the view as `world`. Undo
 SHALL return the agent before dispatch.
 
-#### Scenario: No Town has measured a route
-
-- **WHEN** an agent is binned from the World view and no Town browser has measured a bus route
-- **THEN** the countdown uses World's fixed default trip, and a Town measure that arrives later applies only to the next trip
-
 #### Scenario: Two views, one countdown
 
 - **WHEN** an agent waits for the bus while Town is open in another browser

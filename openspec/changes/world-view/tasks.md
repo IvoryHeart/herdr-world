@@ -11,7 +11,7 @@ separate PRs.
 
 - [x] 0.1 Proposal, design, requirement deltas, screens and reference prototype.
 - [x] 0.2 Revision after the three reviews and the owner's decisions on #1624.
-- [x] 0.3 Owner picks the bridge option (D4: Option A, simple for beginners) and the bus deadline fallback (D9: fixed default trip).
+- [x] 0.3 Owner picks the bridge option (D4: Option A, simple for beginners); World's bus timing stays as it is (D9).
 - [ ] 0.4 Design approved.
 
 ## 1. Branch start (checkpoint 1)
@@ -49,7 +49,7 @@ separate PRs.
 
 - [ ] 5.1 Trucks from published bays (repository colour, reason text, unknown mark), moving on bay changes; merge to the pier; closed fade; GitHub off/signed-out/error states.
 - [ ] 5.2 Harbour piers from the Shipyard projection (after the Shipyard pier change ships its model).
-- [ ] 5.3 Stops and the bus timed to the published deadline; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); the fixed default trip when no route was measured (service, with a unit test); Undo; no drop on stop.
+- [ ] 5.3 Stops and the bus timed to the published deadline; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Undo; no drop on stop.
 
 ## 6. Places (checkpoint 6, one review per place)
 
