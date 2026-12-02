@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useContext } from "react";
 import type { UsageRunRole } from "../../../../shared/usage";
 import type {
   UsageAnalyticsMetrics,
@@ -37,6 +37,7 @@ import {
   type TownSky,
   type TownSkyNames,
 } from "./townObservatoryInsideModel";
+import { townDomeHarnessColour } from "./townObservatoryInsidePaint";
 
 /**
  * The observatory's cards (change town-observatory-inside): a gauge's
@@ -104,7 +105,14 @@ export function BudgetCard({
     .sort((a, b) => b.observed_at! - a.observed_at!)[0];
   const hosts = [...new Set(gauge.hosts.map((p) => p.connection_id))];
   return (
-    <div className="town-dome-card">
+    <div
+      className="town-dome-card"
+      style={
+        {
+          "--harness": townDomeHarnessColour(gauge.harness),
+        } as CSSProperties
+      }
+    >
       {gauge.covered ? (
         <p>
           <strong>No reading.</strong> {gauge.why}
@@ -113,9 +121,21 @@ export function BudgetCard({
         gauge.rings.map((ring) => (
           <section key={ring.label}>
             <h4>
-              {ring.label}: {cellText(ring)}
+              <span>{ring.label}</span>
+              <span>
+                {ring.cell.kind === "none"
+                  ? "no reading"
+                  : ring.cell.kind === "reached"
+                    ? "limit reached"
+                    : `${ring.cell.used}% used`}
+              </span>
             </h4>
             <Bar ring={ring} />
+            {ring.cell.kind === "none" || ring.cell.resetsAt === null ? null : (
+              <p className="town-dome-resets">
+                Resets {townResetTime(ring.cell.resetsAt)}
+              </p>
+            )}
             <p data-tone={ring.tone}>
               {gauge.stale
                 ? "Out of date: pace unknown"
@@ -207,14 +227,14 @@ export function RunCard({
       "Earlier project")
     : "No project";
   return (
-    <dl className="town-sky-card">
+    <dl className="town-chart-card">
       <Fact name="Item">
         {run.item.key === "none" ? "No branch" : run.item.label}
         {run.round ? ` · fixer round ${run.round}` : ""}
       </Fact>
       <Fact name="Role">
         <i
-          className="town-sky-dot"
+          className="town-chart-dot"
           style={{ background: townStarColour(run.role) }}
         />
         {usageRoleLabel(run.role)}
@@ -275,7 +295,7 @@ export function GroupCard({ group }: { group: TownConstellation }) {
     .sort((a, b) => b.row.total_tokens.value! - a.row.total_tokens.value!)
     .slice(0, 3);
   return (
-    <div className="town-sky-card">
+    <div className="town-chart-card">
       <dl>
         <Fact name="Runs">{group.stars.length}</Fact>
         {metricsFacts(group.metrics)}
@@ -317,7 +337,7 @@ export function TableCard({
     star?.focus({ preventScroll: true });
   };
   return (
-    <div className="town-sky-card town-sky-table">
+    <div className="town-chart-card town-chart-table">
       <table>
         <caption>
           Every run shown as stars, by{" "}
@@ -332,7 +352,7 @@ export function TableCard({
         </thead>
         {sky.constellations.map((c) => (
           <tbody key={c.key}>
-            <tr className="town-sky-table-group">
+            <tr className="town-chart-table-group">
               <th scope="rowgroup">
                 {c.label} · {c.stars.length} run
                 {c.stars.length === 1 ? "" : "s"}
@@ -345,7 +365,7 @@ export function TableCard({
                 <th scope="row">
                   <button
                     type="button"
-                    className="town-sky-run-open"
+                    className="town-chart-run-open"
                     onClick={() => open(star.key)}
                   >
                     {usageTime(star.row.run.first_at)} · {townStarTitle(star)}
@@ -389,7 +409,7 @@ export function TableCard({
 export function RolesCard({ data }: { data: WorldUsageAnalytics }) {
   const roles = data.runs?.by_role ?? [];
   return (
-    <div className="town-sky-card">
+    <div className="town-chart-card">
       <table>
         <thead>
           <tr>
@@ -405,7 +425,7 @@ export function RolesCard({ data }: { data: WorldUsageAnalytics }) {
             <tr key={role.role ?? "none"}>
               <th scope="row">
                 <i
-                  className="town-sky-dot"
+                  className="town-chart-dot"
                   style={{ background: townStarColour(role.role) }}
                 />
                 {usageRoleLabel(role.role)}
@@ -420,11 +440,11 @@ export function RolesCard({ data }: { data: WorldUsageAnalytics }) {
       </table>
       {roles.length ? null : <p>No runs this week.</p>}
       <h4>Runs at once</h4>
-      <ul className="town-sky-legend">
+      <ul className="town-chart-legend">
         {USAGE_WORK.map((work) => (
           <li key={work}>
             <i
-              className="town-sky-dot"
+              className="town-chart-dot"
               style={{ background: WORK_COLOUR[work] }}
             />
             {USAGE_WORK_LABEL[work]}
@@ -443,7 +463,7 @@ export function ReadCard({ data }: { data: WorldUsageAnalytics }) {
     ]),
   ].sort();
   return (
-    <ul className="town-sky-card town-sky-read">
+    <ul className="town-chart-card town-chart-read">
       {harnesses.map((harness) => (
         <li key={harness}>
           <strong>{usageHarnessName(harness)}</strong>{" "}

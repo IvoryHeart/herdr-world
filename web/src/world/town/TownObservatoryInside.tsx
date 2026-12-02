@@ -30,7 +30,7 @@ import {
 } from "./TownInPlaceLayer";
 import { townInPlaceUpper, type TownBox } from "./townInPlace";
 import type { TownLayout } from "./townLayout";
-import { townResetTime } from "./townLimits";
+import { townFuelClock } from "./townLimits";
 import {
   TOWN_DOME_AGENTS,
   TOWN_SKY_GROUP_LABEL,
@@ -42,6 +42,7 @@ import {
   townSky,
   townSkyAreas,
   townSkyGroupOf,
+  skyCount,
   townSkyline,
   townStarLabelled,
   townStarTitle,
@@ -56,7 +57,7 @@ import {
   paintDomePlate,
   paintDomeRoom,
   paintPlanetarium,
-  paintSkyPlaque,
+  townDomeHarnessColour,
 } from "./townObservatoryInsidePaint";
 import { townObservatoryWorking } from "./townObservatoryModel";
 import { townPlaceBoxes } from "./townPlaces";
@@ -150,6 +151,22 @@ function gaugeSpoken(gauge: TownDomeGauge, now: number) {
   const [five, week] = gauge.rings;
   const pace = five.pace ? `. ${usagePaceShort(five.pace, now)}` : "";
   return `${gauge.name}: 5 h ${cellText(five)}, week ${cellText(week)}${pace}${gauge.stale ? ". Out of date" : ""}`;
+}
+
+/** @internal The observatory as a place that opens in place. */
+/**
+ * The plaque's second line: the week's tokens over its runs, the tokens
+ * World could not read left out by name, never counted as zero.
+ */
+function weekLine(runs: readonly UsageRunRow[]) {
+  if (!runs.length) return null;
+  const known = runs.filter((row) => row.total_tokens.value !== null);
+  const tokens = known.reduce((sum, row) => sum + row.total_tokens.value!, 0);
+  const count = `${runs.length} run${runs.length === 1 ? "" : "s"}`;
+  if (!known.length) return `${count} this week, tokens unknown`;
+  return known.length === runs.length
+    ? `${skyCount(tokens)} tokens over ${count} this week`
+    : `${skyCount(tokens)} tokens read over ${count} this week`;
 }
 
 /** @internal The observatory as a place that opens in place. */
@@ -254,11 +271,17 @@ export function townObservatoryPlace(
       tab: false,
     });
   });
+  const week = weekLine(runs);
   level1.push({
     id: "sky",
-    label: "Open the sky chart",
+    label: week ? `Open the sky chart: ${week}` : "Open the sky chart",
     box: fixtures.plaque,
-    text: "Open the sky chart",
+    text: (
+      <span className="town-dome-plaque">
+        <b>Open the sky chart</b>
+        {week ? <small>{week}</small> : null}
+      </span>
+    ),
     up: { target: null },
   });
 
@@ -271,7 +294,8 @@ export function townObservatoryPlace(
       level: 1,
       box: wall,
       facts: "room",
-      paint: (context) => paintDomeRoom(context, wall),
+      paint: (context) =>
+        paintDomeRoom(context, { x0: wall.x0, y0: wall.y0 }, fixtures),
     },
     {
       id: "gauges",
@@ -287,13 +311,12 @@ export function townObservatoryPlace(
         ]),
       ),
       paint(context) {
-        paintSkyPlaque(context, fixtures.plaque);
         gauges.forEach((gauge, index) => {
           const spot = spots[index]!;
           context.save();
           if (gauge.stale) context.globalAlpha = 0.45;
           paintDomePlate(context, spot.plate);
-          paintDomeGauge(context, spot.gauge, gauge);
+          paintDomeGauge(context, spot.gauge, gauge, spot.feet[0]!.y - 1);
           context.restore();
         });
       },
@@ -329,6 +352,7 @@ export function townObservatoryPlace(
       vector: (
         <DomeReadouts
           wall={wall}
+          picture={fixtures.picture}
           gauges={gauges}
           spots={spots}
           standing={standing}
@@ -362,7 +386,7 @@ export function townObservatoryPlace(
       level: 2,
       box: upper,
       facts: "planetarium",
-      paint: (context) => paintPlanetarium(context, upper),
+      paint: (context) => paintPlanetarium(context, upper, areas.disc),
     },
     {
       id: "sky",
@@ -387,25 +411,21 @@ export function townObservatoryPlace(
     },
   );
 
+  // The chart's buttons are chips that keep one size on screen: a row of
+  // them hangs from one point (`anchor`), laid out in screen pixels.
+  const disc = areas.disc;
+  const toolbar = { x: disc.cx, y: upper.y0 + 1 };
+  const below = { y: disc.base + 16 };
   const level2 = (target: string | null): TownInPlaceControl[] => {
     const sky = skyOf(target);
     const current = townSkyGroupOf(target);
-    const controls: TownInPlaceControl[] = TOWN_SKY_GROUPS.map((g, i) => ({
-      id: `by:${g}`,
-      label: `Stars by ${TOWN_SKY_GROUP_LABEL[g]}`,
-      box: {
-        x0: upper.x0 + 6,
-        y0: upper.y0 + 22 + i * 14,
-        x1: upper.x0 + 70,
-        y1: upper.y0 + 23 + i * 14,
-      },
-      text:
-        i === 0
-          ? `Stars by ${TOWN_SKY_GROUP_LABEL[g]}`
-          : TOWN_SKY_GROUP_LABEL[g],
-      up: { target: g === "day" ? null : g },
-      pressed: g === current,
-    }));
+    const point = (x: number, y: number): TownBox => ({
+      x0: x,
+      y0: y,
+      x1: x + 1,
+      y1: y + 1,
+    });
+    const groups = TOWN_SKY_GROUPS.map((g) => TOWN_SKY_GROUP_LABEL[g]);
     const cards: [string, string, ReactNode][] = data
       ? [
           ["table", "Table", <TableCard key="t" sky={sky!} data={data} />],
@@ -413,72 +433,131 @@ export function townObservatoryPlace(
           ["read", "What World can read", <ReadCard key="w" data={data} />],
         ]
       : [];
+    const bar = chipRow(
+      [
+        { text: "Stars by", label: true },
+        ...groups.map((text) => ({ text })),
+        { text: "", gap: true },
+        ...cards.map(([, title]) => ({ text: title })),
+      ],
+      "centre",
+    );
+    const chips = bar.slice(1).filter((chip) => !chip.gap);
+    const controls: TownInPlaceControl[] = TOWN_SKY_GROUPS.map((g, i) => ({
+      id: `by:${g}`,
+      label: `Stars by ${TOWN_SKY_GROUP_LABEL[g]}`,
+      box: point(toolbar.x, toolbar.y),
+      text: (
+        <>
+          {i === 0 ? <ChipBar row={bar} /> : null}
+          <Chip at={chips[i]!} />
+        </>
+      ),
+      up: { target: g === "day" ? null : g },
+      pressed: g === current,
+    }));
     cards.forEach(([id, title, body], i) =>
       controls.push({
         id,
         label: title,
-        box: {
-          x0: upper.x1 - 90,
-          y0: upper.y0 + 22 + i * 14,
-          x1: upper.x1 - 6,
-          y1: upper.y0 + 23 + i * 14,
-        },
-        text: title,
+        box: point(toolbar.x, toolbar.y),
+        text: <Chip at={chips[groups.length + i]!} />,
         card: { title, body },
       }),
     );
-    [null, ...skylineHarnesses].forEach((harness, i, all) =>
+    const switches = [null, ...skylineHarnesses];
+    const runs = chipRow(
+      [
+        { text: "Runs at once · last 24 h", label: true },
+        ...switches.map((h) => ({ text: h ? usageHarnessName(h) : "All" })),
+      ],
+      "end",
+    );
+    switches.forEach((harness, i) =>
       controls.push({
         id: `skyline:${harness ?? "all"}`,
         label: `Runs at once: ${harness ? usageHarnessName(harness) : "every harness"}`,
-        box: {
-          x0: upper.x1 - 90 + (i * 84) / all.length,
-          y0: upper.y0 + 76,
-          x1: upper.x1 - 90 + ((i + 1) * 84) / all.length,
-          y1: upper.y0 + 77,
-        },
-        text: harness ? usageHarnessName(harness) : "All",
+        box: point(shape.box.x0 - 4, below.y),
+        text: (
+          <>
+            {i === 0 ? <ChipBar row={runs} /> : null}
+            <Chip at={runs[i + 1]!} />
+          </>
+        ),
         run: () => input.setSkyline(harness),
         pressed: input.skyline === harness,
       }),
     );
+    controls.push({
+      id: "dome",
+      label: "Back to the dome",
+      box: point(shape.box.x1 + 4, below.y),
+      text: (
+        <Chip at={chipRow([{ text: "▼ Back to the dome" }], "start")[0]!} />
+      ),
+      down: true,
+    });
     if (!sky) return controls;
     const stars = areas.stars;
     const sw = stars.x1 - stars.x0;
     const sh = stars.y1 - stars.y0;
-    for (const c of sky.constellations)
+    // Past seven groups a label keeps only its name so the two arcs stay
+    // legible; the caption stays in the card and the spoken label.
+    const crowded = sky.constellations.length > 7;
+    for (const c of sky.constellations) {
+      const day = current === "day";
+      const top = Math.min(...c.stars.map((star) => stars.y1 - star.y * sh));
+      const cx = day
+        ? stars.x0 + ((c.x0 + c.x1) / 2) * sw
+        : stars.x0 +
+          (c.stars.reduce((sum, star) => sum + star.x, 0) / c.stars.length) *
+            sw;
       controls.push({
         id: `group:${c.key}`,
         label: `${c.label}: ${c.stars.length} run${c.stars.length === 1 ? "" : "s"}, ${c.caption}`,
-        box: {
-          x0: stars.x0 + c.x0 * sw + 1,
-          y0: stars.y0 - 2,
-          x1: stars.x0 + c.x1 * sw - 1,
-          y1: stars.y0 - 1,
-        },
+        box: day
+          ? { x0: cx - 1, y0: areas.days, x1: cx + 1, y1: areas.days + 1 }
+          : { x0: cx - 1, y0: top - 5, x1: cx + 1, y1: top - 4 },
         text: (
           <>
             <span>{c.label}</span>
-            <small>{c.caption}</small>
+            {crowded && !day ? null : <small>{c.caption}</small>}
           </>
         ),
         card: { title: c.label, body: <GroupCard group={c} /> },
       });
+    }
+    // A day's labels skip a star whose label would sit on one already
+    // written; the star keeps its card and its place in the tab order.
+    const written: { x: number; y: number }[] = [];
     for (const star of sky.stars) {
       const labelled = townStarLabelled(star);
       const x = stars.x0 + star.x * sw;
       const y = stars.y1 - star.y * sh;
+      const room =
+        labelled &&
+        current === "day" &&
+        !written.some(
+          (at) =>
+            Math.abs(at.x - x) < sw * 0.1 && Math.abs(at.y - y) < sh * 0.06,
+        );
+      if (room) written.push({ x, y });
       const r = Math.max(2.5, star.r * sh + 1);
+      const { run } = star.row;
       controls.push({
         id: `run:${star.key}`,
-        label: `${townStarTitle(star)}, ${usageTime(star.row.run.first_at)}`,
+        label: `${townStarTitle(star)}, ${usageTime(run.first_at)}`,
         box: { x0: x - r, y0: y - r, x1: x + r, y1: y + r },
-        text:
-          labelled && current === "day"
-            ? star.row.run.item.key === "none"
-              ? usageRoleLabel(star.role)
-              : star.row.run.item.label
-            : undefined,
+        text: room
+          ? run.live
+            ? `${usageRoleLabel(star.role)} · now`
+            : [
+                run.item.key === "none"
+                  ? usageRoleLabel(star.role)
+                  : run.item.label,
+                skyCount(star.row.total_tokens.value),
+              ].join(" · ")
+          : undefined,
         card: runCard(star.row),
         ...(labelled ? {} : { tab: false as const }),
       });
@@ -493,10 +572,10 @@ export function townObservatoryPlace(
     layers,
     controls: (level, target) => (level === 1 ? level1 : level2(target)),
     steps: (level, target) => {
-      if (level === 1) return [];
+      if (level === 1) return [{ label: "The dome", level: 1, target: null }];
       const g = townSkyGroupOf(target);
       return [
-        { label: "Sky chart", level: 2, target: null },
+        { label: "The sky chart", level: 2, target: null },
         ...(g === "day"
           ? []
           : [
@@ -569,37 +648,58 @@ export function useTownObservatoryInside({
 
 function GaugeTag({ gauge, now }: { gauge: TownDomeGauge; now: number }) {
   const [five, week] = gauge.rings;
+  const pace = gauge.stale
+    ? "Out of date: pace unknown"
+    : five.pace
+      ? usagePaceShort(five.pace, now)
+      : "Pace unknown";
   return (
     <span
       className="town-dome-tag"
       data-stale={gauge.stale || undefined}
       data-covered={gauge.covered || undefined}
+      style={
+        { "--harness": townDomeHarnessColour(gauge.harness) } as CSSProperties
+      }
     >
-      <b>
-        {gauge.name}
-        <span className="town-dome-tag-short">
-          {" "}
-          {gauge.covered
-            ? "no reading"
-            : five.cell.kind === "used"
-              ? `${five.cell.used}%`
-              : five.cell.kind === "reached"
-                ? "limit"
-                : "—"}
-        </span>
-      </b>
+      <span className="town-dome-tag-head">
+        <b>
+          {gauge.name}
+          <span className="town-dome-tag-short">
+            {" "}
+            {gauge.covered
+              ? "no reading"
+              : five.cell.kind === "used"
+                ? `${five.cell.used}%`
+                : five.cell.kind === "reached"
+                  ? "limit"
+                  : "—"}
+          </span>
+        </b>
+        {gauge.atWork ? (
+          <span className="town-dome-tag-more">{gauge.atWork} at work</span>
+        ) : null}
+      </span>
       {gauge.covered ? (
-        <span className="town-dome-tag-more">{gauge.why}</span>
+        <>
+          <span className="town-dome-tag-more">
+            <i>limits</i> no reading
+          </span>
+          <span className="town-dome-tag-more">{gauge.why}</span>
+          <span className="town-dome-tag-short">
+            {gauge.atWork} at work · tokens still count
+          </span>
+        </>
       ) : (
         <>
-          <span className="town-dome-tag-more">5 h {cellText(five)}</span>
-          <span className="town-dome-tag-more">week {cellText(week)}</span>
-          <span className="town-dome-tag-more" data-tone={five.tone}>
-            {gauge.stale
-              ? "Out of date: pace unknown"
-              : five.pace
-                ? usagePaceShort(five.pace, now)
-                : "Pace unknown"}
+          <span className="town-dome-tag-more">
+            <i>5 h</i> {cellText(five)}
+          </span>
+          <span className="town-dome-tag-more">
+            <i>week</i> {cellText(week)}
+          </span>
+          <span className="town-dome-tag-pace" data-tone={five.tone}>
+            {pace}
           </span>
         </>
       )}
@@ -609,21 +709,35 @@ function GaugeTag({ gauge, now }: { gauge: TownDomeGauge; now: number }) {
 
 function DomeReadouts({
   wall,
+  picture,
   gauges,
   spots,
   standing,
   waiting,
 }: {
   wall: TownBox;
+  picture: TownBox;
   gauges: readonly TownDomeGauge[];
   spots: ReturnType<typeof townDomeSpots>;
   standing: readonly (readonly OfficeAgent[])[];
   waiting: string | null;
 }) {
+  const percent = (cell: TownDomeGauge["rings"][number]["cell"]) =>
+    cell.kind === "used"
+      ? `${cell.used}%`
+      : cell.kind === "reached"
+        ? "limit"
+        : "—";
   return (
     <div className="town-dome-readouts" aria-hidden="true">
+      <span
+        className="town-dome-picture"
+        style={at({ ...picture, y0: picture.y1 - 6, y1: picture.y1 - 2 }, wall)}
+      >
+        Lyra
+      </span>
       {waiting ? (
-        <p className="town-dome-waiting" style={{ top: 84 }}>
+        <p className="town-dome-waiting" style={{ top: 130 }}>
           {waiting}
         </p>
       ) : null}
@@ -632,50 +746,67 @@ function DomeReadouts({
         const size = spot.gauge.x1 - spot.gauge.x0;
         const [five, week] = gauge.rings;
         const more = standing[index]!.length - TOWN_DOME_AGENTS;
+        const reset =
+          five.cell.kind !== "none" && five.cell.resetsAt !== null
+            ? // Within five hours, so the time alone is unambiguous.
+              townFuelClock(five.cell.resetsAt)
+            : null;
         return (
           <div key={gauge.harness} data-stale={gauge.stale || undefined}>
             <span
               className="town-dome-plate"
-              style={{ ...at(spot.plate, wall), fontSize: 4.5 }}
+              style={{ ...at(spot.plate, wall), fontSize: 3.6 }}
             >
               {gauge.name}
             </span>
-            <span
-              className="town-dome-dial"
-              data-tone={five.tone}
-              style={{ ...at(spot.gauge, wall), fontSize: size * 0.1 }}
-            >
-              {gauge.covered ? (
-                <em>no reading</em>
-              ) : (
-                <>
-                  <strong style={{ fontSize: size * 0.22 }}>
-                    {five.cell.kind === "used"
-                      ? `${five.cell.used}%`
-                      : five.cell.kind === "reached"
-                        ? "limit"
-                        : "—"}
-                  </strong>
-                  <span>
-                    week{" "}
-                    {week.cell.kind === "used"
-                      ? `${week.cell.used}%`
-                      : week.cell.kind === "reached"
-                        ? "limit"
-                        : "—"}
-                  </span>
-                  {five.cell.kind !== "none" && five.cell.resetsAt !== null ? (
-                    <span>{townResetTime(five.cell.resetsAt)}</span>
-                  ) : null}
-                  {gauge.stale ? <span>out of date</span> : null}
-                </>
-              )}
-            </span>
+            {gauge.covered ? (
+              <span
+                className="town-dome-bell"
+                style={{
+                  ...at(
+                    {
+                      ...spot.gauge,
+                      y0: spot.gauge.y0 + size * 0.55,
+                      y1: spot.gauge.y0 + size * 0.55 + 4,
+                    },
+                    wall,
+                  ),
+                  fontSize: 2.6,
+                }}
+              >
+                no reading
+              </span>
+            ) : (
+              <span
+                className="town-dome-dial"
+                data-tone={five.tone}
+                style={{ ...at(spot.gauge, wall), fontSize: size * 0.062 }}
+              >
+                <span>5 h</span>
+                <strong style={{ fontSize: size * 0.15 }}>
+                  {percent(five.cell)}
+                </strong>
+                <span>wk {percent(week.cell)}</span>
+                {gauge.stale ? <span>out of date</span> : null}
+              </span>
+            )}
+            {!gauge.covered && reset ? (
+              <span
+                className="town-dome-reset"
+                style={{
+                  left: (spot.gauge.x0 + spot.gauge.x1) / 2 - wall.x0,
+                  top: spot.gauge.y1 - wall.y0 - size * 0.1,
+                  fontSize: Math.max(2, size * 0.06),
+                }}
+              >
+                ↻ {reset}
+              </span>
+            ) : null}
             {more > 0 ? (
               <span
                 className="town-dome-more"
                 style={{
-                  left: spot.feet[TOWN_DOME_AGENTS - 1]!.x - wall.x0 + 8,
+                  left: spot.feet[TOWN_DOME_AGENTS - 1]!.x - wall.x0 + 6,
                   top: spot.feet[0]!.y - wall.y0 - 10,
                 }}
               >
@@ -704,6 +835,62 @@ function useOpenSkyTarget() {
   return useSyncExternalStore(state?.subscribe ?? noSubscribe, read, read);
 }
 const noSubscribe = () => () => {};
+
+type TownChartChip = {
+  text: string;
+  /** Screen pixels from the row's point. */
+  x: number;
+  w: number;
+  label?: boolean;
+  gap?: boolean;
+};
+
+/**
+ * A row of chips laid out in screen pixels from its point: centred on it,
+ * starting at it or ending at it. Widths follow the text's length in the
+ * chart's pixel font.
+ */
+function chipRow(
+  items: readonly { text: string; label?: boolean; gap?: boolean }[],
+  align: "centre" | "start" | "end",
+): TownChartChip[] {
+  let x = 8;
+  const row = items.map((item) => {
+    const w = item.gap
+      ? 6
+      : Math.round(item.text.length * (item.label ? 5.2 : 6.4) + 14);
+    const chip = { ...item, x, w };
+    x += w + 2;
+    return chip;
+  });
+  const total = x + 6;
+  const shift = align === "centre" ? -total / 2 : align === "end" ? -total : 0;
+  return row.map((chip) => ({ ...chip, x: chip.x + shift }));
+}
+
+/** The panel behind a row of chips, with the row's label. */
+function ChipBar({ row }: { row: readonly TownChartChip[] }) {
+  const last = row[row.length - 1]!;
+  const first = row[0]!;
+  return (
+    <i
+      className="town-chart-bar"
+      style={{ left: first.x - 8, width: last.x + last.w - first.x + 16 }}
+    >
+      {first.label ? (
+        <span style={{ left: 8, width: first.w }}>{first.text}</span>
+      ) : null}
+    </i>
+  );
+}
+
+function Chip({ at }: { at: TownChartChip }) {
+  return (
+    <span className="town-chart-chip" style={{ left: at.x, width: at.w }}>
+      {at.text}
+    </span>
+  );
+}
 
 function SkySvg({
   upper,
@@ -744,41 +931,46 @@ function SkySvg({
   const bar = skyline.length ? (k.x1 - k.x0) / skyline.length : 0;
   return (
     <svg
-      className="town-sky"
+      className="town-chart"
       viewBox={`0 0 ${w} ${h}`}
       aria-hidden="true"
       data-group={sky?.group}
     >
       {waiting ? (
-        <text x={w / 2} y={s.y0 + sh / 2} className="town-sky-note">
+        <text x={w / 2} y={s.y0 + sh / 2} className="town-chart-note">
           {waiting}
         </text>
       ) : null}
-      {sky?.ticks.map((tick) => (
-        <g key={tick.label} className="town-sky-grid">
-          <line
-            x1={s.x0}
-            x2={s.x1}
-            y1={s.y1 - tick.y * sh}
-            y2={s.y1 - tick.y * sh}
-          />
-          <text x={s.x0 - 2} y={s.y1 - tick.y * sh + 1.5}>
-            {tick.label}
-          </text>
-        </g>
-      ))}
-      {sky?.constellations.map((c) => (
-        <line
-          key={c.key}
-          className="town-sky-slot"
-          x1={s.x0 + c.x0 * sw}
-          x2={s.x0 + c.x0 * sw}
-          y1={s.y0}
-          y2={s.y1}
-        />
-      ))}
+      {/* The token scale and the day columns belong to the week by day. */}
+      {sky?.group !== "day"
+        ? null
+        : sky.ticks.map((tick) => (
+            <g key={tick.label} className="town-chart-grid">
+              <line
+                x1={s.x0}
+                x2={s.x1}
+                y1={s.y1 - tick.y * sh}
+                y2={s.y1 - tick.y * sh}
+              />
+              <text x={s.x0 + 1} y={s.y1 - tick.y * sh - 1}>
+                {tick.label}
+              </text>
+            </g>
+          ))}
+      {sky?.group !== "day"
+        ? null
+        : sky.constellations.map((c) => (
+            <line
+              key={c.key}
+              className="town-chart-slot"
+              x1={s.x0 + c.x0 * sw}
+              x2={s.x0 + c.x0 * sw}
+              y1={s.y0}
+              y2={s.y1}
+            />
+          ))}
       {sky && !sky.stars.length ? (
-        <text x={w / 2} y={s.y0 + sh / 2} className="town-sky-note">
+        <text x={w / 2} y={s.y0 + sh / 2} className="town-chart-note">
           No runs this week
         </text>
       ) : null}
@@ -789,7 +981,7 @@ function SkySvg({
         return (
           <polyline
             key={line.keys.join(",")}
-            className="town-sky-round"
+            className="town-chart-round"
             points={points.map((star) => `${px(star)},${py(star)}`).join(" ")}
           />
         );
@@ -837,9 +1029,9 @@ function SkySvg({
           </g>
         );
       })}
-      <g className="town-skyline" data-hours={skyline.length}>
+      <g className="town-chartline" data-hours={skyline.length}>
         <line
-          className="town-sky-grid-base"
+          className="town-chart-grid-base"
           x1={k.x0}
           x2={k.x1}
           y1={k.y1}

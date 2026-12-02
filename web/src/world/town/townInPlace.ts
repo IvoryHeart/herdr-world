@@ -60,6 +60,17 @@ export type TownInPlaceShape = {
    * the lots beside it (the observatory's planetarium); 0 by default.
    */
   spread?: number;
+  /**
+   * How far the second level reaches down over the building from its top,
+   * covering what it stands in front of (the observatory's tower); 0 by
+   * default.
+   */
+  overlap?: number;
+  /**
+   * The building's outline where the second level overlaps it, kept
+   * undimmed at the first level; the whole box by default.
+   */
+  outline?: readonly TownBox[];
   /** One art pixel of its inside, in Town pixels at zoom 1. */
   artPixel: number;
   /** Where an agent leaving the place steps out to walk to its desk. */
@@ -77,16 +88,20 @@ export type TownInPlaceStep = {
   target?: string | null;
 };
 
-/** The second level's box: above the building, as tall as its rise. */
+/**
+ * The second level's box: above the building (down to its overlap), as tall
+ * as its rise.
+ */
 export function townInPlaceUpper(shape: TownInPlaceShape): TownBox | null {
   if (shape.rise <= 0) return null;
   const { box } = shape;
   const spread = Math.max(0, shape.spread ?? 0);
+  const base = box.y0 + Math.max(0, shape.overlap ?? 0);
   return {
     x0: box.x0 - spread,
-    y0: box.y0 - shape.rise,
+    y0: base - shape.rise,
     x1: box.x1 + spread,
-    y1: box.y0,
+    y1: base,
   };
 }
 
@@ -165,6 +180,27 @@ export function townDimRects(
     else joined.push({ ...rect });
   }
   return joined;
+}
+
+/**
+ * `outer` less the `holes` as one even-odd SVG path, in pixels from
+ * `outer`'s corner. The holes must not overlap one another.
+ */
+export function townDimPath(outer: TownBox, holes: readonly TownBox[]) {
+  const w = outer.x1 - outer.x0;
+  const h = outer.y1 - outer.y0;
+  const rect = (x0: number, y0: number, x1: number, y1: number) =>
+    `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
+  return [
+    rect(0, 0, w, h),
+    ...holes.flatMap((hole) => {
+      const x0 = Math.max(0, hole.x0 - outer.x0);
+      const y0 = Math.max(0, hole.y0 - outer.y0);
+      const x1 = Math.min(w, hole.x1 - outer.x0);
+      const y1 = Math.min(h, hole.y1 - outer.y0);
+      return x1 > x0 && y1 > y0 ? [rect(x0, y0, x1, y1)] : [];
+    }),
+  ].join("");
 }
 
 /** How long the wall takes to fade (and the dimming to come). @internal */

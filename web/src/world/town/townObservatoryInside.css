@@ -8,7 +8,7 @@
 .town-dome-readouts {
   position: absolute;
   inset: 0;
-  color: #1d2440;
+  color: #f3ecd8;
   font-family: "Pixelify Sans", ui-monospace, monospace;
   pointer-events: none;
 }
@@ -20,6 +20,9 @@
 .town-dome-plate,
 .town-dome-dial,
 .town-dome-more,
+.town-dome-bell,
+.town-dome-picture,
+.town-dome-reset,
 .town-dome-waiting {
   position: absolute;
   margin: 0;
@@ -32,8 +35,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #1d2440;
-  font-weight: 600;
+  padding-bottom: 0.4px;
+  color: #3a2a10;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .town-dome-dial {
@@ -41,41 +47,129 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
+  padding-bottom: 6%;
+  color: #c9cde0;
 }
 
 .town-dome-dial strong {
+  color: #fff;
   line-height: 1;
-}
-
-.town-dome-dial[data-tone="early"] strong {
-  color: #b85a00;
 }
 
 .town-dome-dial[data-tone="low"] strong,
 .town-dome-dial[data-tone="reached"] strong {
-  color: #a8261e;
+  color: #ff8a73;
 }
 
-.town-dome-dial em {
-  font-style: normal;
+/* The reset time: a pill under the dial's centre, in the gap of its rings. */
+.town-dome-reset {
+  padding: 0.2px 1.2px;
   color: #f3ecd8;
+  background: #10162e;
+  border-radius: 1.5px;
+  transform: translate(-50%, -50%);
+}
+
+/* "no reading", engraved on a covered gauge's bell. */
+.town-dome-bell {
+  display: flex;
+  justify-content: center;
+  color: #3e3d39;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.town-dome-picture {
+  display: flex;
+  justify-content: center;
+  color: #c9cde0;
+  font-size: 2.4px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .town-dome-more {
   color: #f3ecd8;
-  font-size: 5px;
+  font-size: 4px;
 }
 
 .town-dome-waiting {
   left: 0;
   right: 0;
   color: #f3ecd8;
-  font-size: 6px;
+  font-size: 5px;
 }
 
-/* A gauge's tag under the building: one line per fact. */
-.town-world .town-dome-tag > * {
-  display: block;
+/*
+ * A gauge's tag: a card hanging under the building, as wide as its share
+ * of the row, keeping one size on screen.
+ */
+.town-world .town-in-place-control[data-control^="tag:"] > .town-in-place-tag {
+  top: 100%;
+  bottom: auto;
+  left: 0;
+  width: calc(100% / var(--iz) - 6px);
+  padding: 0;
+  background: none;
+  border: 0;
+  transform: translate(0, 2px) scale(var(--iz));
+  transform-origin: 0 0;
+  white-space: normal;
+}
+
+.town-dome-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px 6px;
+  color: #c9cde0;
+  background: #161d38;
+  border: 2px solid #b8862f;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.town-dome-tag[data-covered] {
+  border-style: dashed;
+  border-color: #9a8a6c;
+}
+
+.town-dome-tag-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  color: #f3ecd8;
+}
+
+.town-dome-tag-head b {
+  font-size: 12px;
+}
+
+.town-dome-tag-head b::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  background: var(--harness);
+  border-radius: 50%;
+}
+
+.town-dome-tag i {
+  display: inline-block;
+  min-width: 3.2em;
+  color: #8f95b2;
+  font-style: normal;
+}
+
+.town-dome-tag-pace {
+  color: #9fd8a0;
 }
 
 .town-dome-tag [data-tone="early"] {
@@ -95,7 +189,7 @@
   display: none;
 }
 
-/* A phone's tags show the harness and its 5-hour percent. */
+/* A phone's tags show the harness, its 5-hour percent and the pace. */
 @media (max-width: 640px) {
   .town-world .town-dome-tag .town-dome-tag-more {
     display: none;
@@ -106,38 +200,196 @@
   }
 }
 
+/* The plaque beside the dome that opens the sky chart. */
+.town-world .town-in-place-control[data-control="sky"] > .town-in-place-tag {
+  left: 100%;
+  bottom: auto;
+  top: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  transform: translate(6px, 0) scale(var(--iz));
+  transform-origin: 0 0;
+}
+
+.town-dome-plaque {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  padding: 6px 12px 7px 10px;
+  color: #f3ecd8;
+  background: #3a2614;
+  border: 2px solid #d6a640;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.4);
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.town-dome-plaque::before {
+  content: "▲";
+  grid-row: span 2;
+  align-self: center;
+  color: #f0c96a;
+}
+
+.town-dome-plaque b {
+  font-weight: 500;
+}
+
+.town-dome-plaque small {
+  color: #d9c9a0;
+  font-size: 10px;
+}
+
+/* A phone's plaque stands above the dome. */
+@media (max-width: 640px) {
+  .town-world .town-in-place-control[data-control="sky"] > .town-in-place-tag {
+    left: 50%;
+    top: auto;
+    bottom: 100%;
+    transform: translate(-50%, -12px) scale(var(--iz));
+    transform-origin: 50% 100%;
+  }
+}
+
+/* The plaque and the tags show their own cards: no box behind them. */
+.town-world .town-in-place-control[data-control="sky"]:hover,
+.town-world .town-in-place-control[data-control^="tag:"]:hover {
+  background: transparent;
+}
+
+.town-world .town-in-place-control[data-control="sky"]:hover .town-dome-plaque {
+  border-color: #f0c96a;
+  background: #4a321b;
+}
+
+/* The exterior's sign gives way while the observatory is open. */
+.town-world:has(.town-in-place[data-place="observatory"]:not([data-level="0"]))
+  .town-observatory-sign {
+  visibility: hidden;
+}
+
+/*
+ * The sky chart's chips: rows of buttons hanging from one point, laid out
+ * in screen pixels (TownObservatoryInside.tsx chipRow).
+ */
+.town-world .town-in-place-control:has(.town-chart-chip) > .town-in-place-tag {
+  left: 0;
+  top: 0;
+  bottom: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  transform: scale(var(--iz));
+  transform-origin: 0 0;
+}
+
+.town-chart-bar,
+.town-chart-chip {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 26px;
+}
+
+.town-chart-bar {
+  background: #161d38;
+  border: 2px solid #b8862f;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+  top: -4px;
+  height: 34px;
+}
+
+.town-chart-bar > span {
+  position: absolute;
+  top: 9px;
+  color: #8f95b2;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.town-chart-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #e8e2cf;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.town-world .town-in-place-control:hover > .town-in-place-tag .town-chart-chip {
+  background: rgb(255 209 102 / 0.18);
+}
+
+.town-world .town-in-place-control[aria-pressed="true"] .town-chart-chip {
+  color: #2b1d08;
+  background: #e6b450;
+}
+
+.town-world .town-in-place-control:has(.town-chart-chip):focus-visible {
+  outline: none;
+}
+
+.town-world .town-in-place-control:focus-visible .town-chart-chip {
+  outline: 2px solid #ffd166;
+}
+
+.town-world .town-in-place-control[data-control="dome"] .town-chart-chip {
+  background: #3a2614;
+  border: 2px solid #d6a640;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+}
+
+/* Day labels stand under their columns as plain text. */
+.town-world
+  .town-in-place-control[data-control^="group:day:"]
+  > .town-in-place-tag {
+  color: #8f95b2;
+  background: none;
+  border: 0;
+}
+
+.town-world .town-in-place-control[data-control^="group:day:"] small {
+  display: none;
+}
+
 /* The sky chart's marks, drawn crisp at screen resolution. */
-.town-sky {
+.town-chart {
   font-family: "Pixelify Sans", ui-monospace, monospace;
 }
 
-.town-sky text {
+.town-chart text {
   fill: #c9cde0;
   font-size: 4px;
 }
 
-.town-sky .town-sky-note {
+.town-chart .town-chart-note {
   font-size: 7px;
   text-anchor: middle;
 }
 
-.town-sky-grid line,
-.town-sky-slot,
-.town-sky-grid-base {
+.town-chart-grid line,
+.town-chart-slot,
+.town-chart-grid-base {
   stroke: rgb(201 205 224 / 0.18);
   stroke-width: 0.3;
 }
 
-.town-sky-grid text {
-  text-anchor: end;
+/* The scale reads inside the sky, over its line, clear of the dome's rim. */
+.town-chart-grid text {
+  text-anchor: start;
 }
 
-.town-skyline text {
+.town-chartline text {
   text-anchor: middle;
   font-size: 3.5px;
 }
 
-.town-sky-round {
+.town-chart-round {
   fill: none;
   stroke: #ff9f5a;
   stroke-width: 0.5;
@@ -184,18 +436,18 @@
 
 /* Cards. */
 .town-dome-card h4,
-.town-sky-card h4 {
+.town-chart-card h4 {
   margin: 8px 0 2px;
   font-size: 12px;
 }
 
 .town-dome-card p,
-.town-sky-card p {
+.town-chart-card p {
   margin: 2px 0;
 }
 
 .town-dome-card ul,
-.town-sky-card ul {
+.town-chart-card ul {
   margin: 2px 0;
   padding-left: 16px;
 }
@@ -245,53 +497,53 @@
   background: #fff;
 }
 
-dl.town-sky-card,
-.town-sky-card dl {
+dl.town-chart-card,
+.town-chart-card dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2px 8px;
   margin: 0;
 }
 
-.town-sky-card dt {
+.town-chart-card dt {
   opacity: 0.7;
 }
 
-.town-sky-card dd {
+.town-chart-card dd {
   margin: 0;
 }
 
-.town-sky-card table {
+.town-chart-card table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
 }
 
-.town-sky-card th,
-.town-sky-card td {
+.town-chart-card th,
+.town-chart-card td {
   padding: 1px 4px 1px 0;
   text-align: left;
   font-weight: normal;
   vertical-align: top;
 }
 
-.town-sky-card thead th,
-.town-sky-table-group th,
-.town-sky-table-group td {
+.town-chart-card thead th,
+.town-chart-table-group th,
+.town-chart-table-group td {
   font-weight: 600;
 }
 
-.town-sky-card caption {
+.town-chart-card caption {
   text-align: left;
   opacity: 0.75;
 }
 
-.town-sky-table {
+.town-chart-table {
   max-height: 320px;
   overflow: auto;
 }
 
-.town-sky-run-open {
+.town-chart-run-open {
   padding: 0;
   border: 0;
   background: none;
@@ -302,7 +554,7 @@ dl.town-sky-card,
   cursor: pointer;
 }
 
-.town-sky-dot {
+.town-chart-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
@@ -310,12 +562,12 @@ dl.town-sky-card,
   border-radius: 50%;
 }
 
-.town-sky-legend {
+.town-chart-legend {
   list-style: none;
   padding-left: 0;
 }
 
-.town-sky-read li + li {
+.town-chart-read li + li {
   margin-top: 4px;
 }
 
@@ -332,4 +584,87 @@ dl.town-sky-card,
 
 .town-in-place-control[aria-pressed="true"] .town-in-place-tag {
   background: #8a6420;
+}
+
+/*
+ * The observatory's cards: navy behind a brass border in Town's pixel face,
+ * each window of a gauge in its own panel (style guide #1534).
+ */
+.town-world .town-in-place[data-place="observatory"] .town-in-place-card {
+  color: #e8e2cf;
+  background: #161d38;
+  border: 2px solid #b8862f;
+  border-radius: 4px;
+  box-shadow:
+    0 4px 0 rgb(0 0 0 / 0.35),
+    0 10px 24px rgb(0 0 0 / 0.4);
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.town-world
+  .town-in-place[data-place="observatory"]
+  .town-in-place-card-head
+  h3 {
+  color: #f3ecd8;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.town-dome-card > section {
+  margin: 6px 0;
+  padding: 6px 8px;
+  background: #10162e;
+  border: 1px solid #2c3660;
+  border-radius: 3px;
+}
+
+/* A window's panel: its name and how much is used on one line (spec). */
+.town-dome-card > section > h4 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: #f3ecd8;
+  font-weight: 500;
+}
+
+.town-dome-card > section > p {
+  color: #9fd8a0;
+}
+
+.town-dome-card > section > p.town-dome-resets {
+  margin: 4px 0 2px;
+  color: #c9cde0;
+}
+
+.town-dome-card h4 {
+  color: #8f95b2;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.town-dome-card .town-dome-bar {
+  height: 7px;
+  background: #0a0f22;
+  border: 1px solid #2c3660;
+}
+
+.town-dome-card .town-dome-bar > i {
+  background: var(--harness, #7fd3ff);
+}
+
+.town-dome-card .town-dome-bar[data-tone="early"] > i {
+  background: #f08a24;
+}
+
+.town-dome-card .town-dome-bar[data-tone="low"] > i,
+.town-dome-card .town-dome-bar[data-tone="reached"] > i {
+  background: #e0533f;
+}
+
+.town-chart-card h4 {
+  color: #8f95b2;
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }

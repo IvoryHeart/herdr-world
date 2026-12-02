@@ -18,6 +18,7 @@ import type { TownCamera } from "./townCamera";
 import { townArtSharp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
+  townDimPath,
   townDimRects,
   townInPlaceFrame,
   townInPlacePath,
@@ -81,6 +82,8 @@ export type TownInPlaceControl = {
   card?: { title: string; body: ReactNode };
   /** Pressing it goes up to the second level, opened on `target`. */
   up?: { target: string | null };
+  /** Pressing it goes back down to the first level. */
+  down?: true;
   /** Pressing it does this. */
   run?: () => void;
   /** A toggle's state, for its accessible name's pressed state. */
@@ -444,8 +447,23 @@ export function TownInPlaceStage({
         {dim.map((rect, index) => (
           <div key={index} style={box(rect)} />
         ))}
+        {/*
+         * The second level's sky, less the building it stands over: one
+         * path, so the outline's steps leave no seams.
+         */}
         {upper ? (
-          <div className="town-in-place-dim-upper" style={box(upper)} />
+          <svg
+            className="town-in-place-dim-upper"
+            style={box(upper)}
+            viewBox={`0 0 ${upper.x1 - upper.x0} ${upper.y1 - upper.y0}`}
+            preserveAspectRatio="none"
+          >
+            <path
+              fillRule="evenodd"
+              shapeRendering="crispEdges"
+              d={townDimPath(upper, shape.outline ?? [shape.box])}
+            />
+          </svg>
         ) : null}
       </div>
       <div className="town-in-place-inside" aria-hidden="true">
@@ -486,6 +504,7 @@ export function TownInPlaceStage({
                     open.card === control.id ? null : control.id,
                   );
                 else if (control.up) controller.stepTo(2, control.up.target);
+                else if (control.down) controller.stepTo(1);
                 else control.run?.();
               }}
             >
