@@ -1,7 +1,7 @@
 import {
   launchTestBrowser,
   type TestBrowser,
-} from "../../../../scripts/testing/browser-session";
+} from "../../../../../scripts/testing/browser-session";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -12,22 +12,25 @@ import {
   stopChrome,
   waitForBrowserFixture,
   waitForChromePort,
-} from "../../browserChrome";
-import { casePhases } from "../testing/casePhases";
-import { worldBrowserBundle } from "../testing/worldBrowserBundle";
-import { SWIFTSHADER_FLAGS } from "../testing/chromeRendering";
-import { connectCapture } from "../testing/connectCapture";
+} from "../../../browserChrome";
+import { casePhases } from "../casePhases";
+import { worldBrowserBundle } from "../worldBrowserBundle";
+import { SWIFTSHADER_FLAGS } from "../chromeRendering";
+import { connectCapture } from "../connectCapture";
+import type { IslesScaleFixture } from "./islesScaleFixture";
 
 /*
  * The World view's scale lane (world-view design D2), GPU-free: Chrome on
  * software GL (SwiftShader) renders the production stage with the scale
- * fixtures (testing/isles-scale/IslesScale.browser.tsx) through the
- * test-only probe override. It checks counts software GL measures honestly
- * (draw calls at rest, visible labels, live WebGL contexts, and three.js's
- * geometry and texture counts after 20 view switches) and records the JS
- * heap; never frame time, which is measured on a real GPU. Without the
- * override the hardware probe fails on software GL, and the view shows its
- * fallback with Town and Retry. Each case runs from a fresh fixture.
+ * fixtures (IslesScale.browser.tsx) through the test-only probe override.
+ * It checks counts software GL measures honestly (draw calls at rest,
+ * visible labels, live WebGL contexts, and three.js's geometry and texture
+ * counts after 20 view switches) and records the JS heap; never frame time,
+ * which is measured on a real GPU. Without the override the hardware probe
+ * fails on software GL, and the view shows its fallback with Town and
+ * Retry. Each case runs from a fresh fixture in a file of its own
+ * (web/src/world/isles/Isles*.browser.test.ts), so each file stays within
+ * the browser file budget on CI.
  */
 
 const chrome =
@@ -150,7 +153,8 @@ async function scaleCase(
   }
 }
 
-for (const fixture of ["town", "thirty"] as const)
+/** One scale case: `fixture` at rest and after the switches. */
+export function islesScaleTest(fixture: IslesScaleFixture) {
   test.skipIf(!chrome)(
     `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches`,
     () =>
@@ -179,26 +183,30 @@ for (const fixture of ["town", "thirty"] as const)
       }),
     180000 + BROWSER_STARTUP_TIMEOUT_MS,
   );
+}
 
-test.skipIf(!chrome)(
-  "World view fallback: without hardware WebGL2 it offers Town and Retry and makes no context",
-  () =>
-    scaleCase("fixture=town&probe=hardware", async (evaluate) => {
-      const gate = await evaluate("window.islesScale.ready");
-      expect(gate.text).toContain("needs hardware graphics");
-      expect(gate.buttons).toEqual(["Open Town", "Retry"]);
-      expect(gate.stage).toBe(false);
-      expect(gate.contexts).toBe(0);
-      // Retry probes again and, on software GL, stays on the fallback.
-      const retried = await evaluate(
-        `(async () => {
-          document.querySelectorAll(".isles-gate button")[1].click();
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return { text: document.querySelector(".isles-gate")?.textContent ?? "", stage: !!document.querySelector(".isles-stage") };
-        })()`,
-      );
-      expect(retried.text).toContain("needs hardware graphics");
-      expect(retried.stage).toBe(false);
-    }),
-  60000 + BROWSER_STARTUP_TIMEOUT_MS,
-);
+/** The fallback without hardware WebGL2. */
+export function islesFallbackTest() {
+  test.skipIf(!chrome)(
+    "World view fallback: without hardware WebGL2 it offers Town and Retry and makes no context",
+    () =>
+      scaleCase("fixture=town&probe=hardware", async (evaluate) => {
+        const gate = await evaluate("window.islesScale.ready");
+        expect(gate.text).toContain("needs hardware graphics");
+        expect(gate.buttons).toEqual(["Open Town", "Retry"]);
+        expect(gate.stage).toBe(false);
+        expect(gate.contexts).toBe(0);
+        // Retry probes again and, on software GL, stays on the fallback.
+        const retried = await evaluate(
+          `(async () => {
+            document.querySelectorAll(".isles-gate button")[1].click();
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return { text: document.querySelector(".isles-gate")?.textContent ?? "", stage: !!document.querySelector(".isles-stage") };
+          })()`,
+        );
+        expect(retried.text).toContain("needs hardware graphics");
+        expect(retried.stage).toBe(false);
+      }),
+    60000 + BROWSER_STARTUP_TIMEOUT_MS,
+  );
+}

@@ -1,7 +1,7 @@
 /*
  * The World view at scale (world-view design D2): the production stage with
  * the scale fixtures (islesScaleFixture.ts), for the scale lane's counts on
- * software GL (isles/IslesScale.browser.test.ts) and for frame time on a
+ * software GL (testing/isles-scale/islesScaleCase.ts) and for frame time on a
  * real GPU. `?fixture=town|thirty` picks the fixture. `?probe=hardware`
  * keeps the hardware probe, so on software GL the view shows its fallback.
  * Counts, never milliseconds, are what the lane checks.
