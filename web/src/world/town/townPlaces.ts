@@ -18,6 +18,12 @@ export type TownPlaceKey =
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 
+/** Where in Town a place was opened: its building or the center's ring. */
+export type TownPlaceFrom = "building" | "ring";
+
+/** What opening a place in place does; told where it was opened from. */
+export type TownPlaceOpener = (from: TownPlaceFrom) => void;
+
 /** A tile of roof above a house's top row is still the building. */
 const ROOF = T;
 
@@ -74,26 +80,45 @@ export function townPlaceAt(
  * A place without an opener (a town drawn alone, a Library no host serves)
  * is not a target. A place with no room for its building still registers: it has no box here, but the town center's
  * Buildings ring (townCenterBuildings.ts) opens it.
+ *
+ * A place that opens in place (townInPlace.ts) registers that opener
+ * with `registerInPlace`: from Town (its building, its sign, the ring) it opens in place
+ * instead of in the place window, whatever else is registered for it.
  */
 export class TownPlaces {
   private readonly openers = new Map<TownPlaceKey, () => void>();
+  private readonly inPlace = new Map<TownPlaceKey, TownPlaceOpener>();
   private hovered: TownPlaceKey | null = null;
 
   register(key: TownPlaceKey, open: () => void) {
-    this.openers.set(key, open);
+    return this.keep(this.openers, key, open);
+  }
+
+  /** Register what opening `key` in place does (townInPlace.ts). */
+  registerInPlace(key: TownPlaceKey, open: TownPlaceOpener) {
+    return this.keep(this.inPlace, key, open);
+  }
+
+  private keep<F>(openers: Map<TownPlaceKey, F>, key: TownPlaceKey, open: F) {
+    openers.set(key, open);
     return () => {
-      if (this.openers.get(key) === open) this.openers.delete(key);
+      if (openers.get(key) === open) openers.delete(key);
     };
   }
 
   opens(key: TownPlaceKey) {
-    return this.openers.has(key);
+    return this.inPlace.has(key) || this.openers.has(key);
   }
 
-  open(key: TownPlaceKey) {
-    const open = this.openers.get(key);
-    if (!open) return false;
-    open();
+  /** Open `key` as a press on `from` does: its building or the ring. */
+  open(key: TownPlaceKey, from: TownPlaceFrom = "building") {
+    const inPlace = this.inPlace.get(key);
+    if (inPlace) inPlace(from);
+    else {
+      const open = this.openers.get(key);
+      if (!open) return false;
+      open();
+    }
     return true;
   }
 
