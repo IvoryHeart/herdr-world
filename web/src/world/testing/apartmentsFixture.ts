@@ -343,11 +343,14 @@ export function fixtureApartmentsClient(
   {
     residents = fixtureResidents(now),
     host,
+    reading = false,
   }: {
     /** In place of fixtureResidents. */
     residents?: readonly ApartmentResident[];
     /** Shows every resident on this host (a preview's own), when there is one. */
     host?: FixtureApartmentsHost;
+    /** Counts as World's first census publishes them while it still reads. */
+    reading?: boolean;
   } = {},
 ): ApartmentsClient {
   let state: ApartmentState = {
@@ -366,7 +369,10 @@ export function fixtureApartmentsClient(
     }));
   };
   return {
-    counts: () => apartmentCounts(state.residents, now),
+    counts: () => ({
+      ...apartmentCounts(state.residents, now),
+      ...(reading ? { reading: true as const } : {}),
+    }),
     async call(method, params = {}) {
       if (method === "world.apartments.list") {
         const query = parseApartmentBlocksQuery(params.query);

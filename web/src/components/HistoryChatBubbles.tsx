@@ -222,6 +222,7 @@ function sameBubble(a: BubbleProps, b: BubbleProps): boolean {
         x.role === y.role &&
         x.kind === y.kind &&
         x.sent_at === y.sent_at &&
+        x.cwd === y.cwd &&
         x.queued === y.queued &&
         x.compact_summary === y.compact_summary &&
         x.text_bytes === y.text_bytes &&
@@ -338,6 +339,7 @@ export const ChatBubble = memo(function ChatBubble({
           )
         ) : (
           <MarkdownPreview
+            sourceCwd={entry.cwd}
             text={preview}
             className="agent-history-chat-markdown"
             breaks

@@ -15,8 +15,7 @@ import { validColour } from "./place-store";
  * reading those rows until the World-as-one step that moves the fact. Rows are
  * never deleted: a cleared value is `null`.
  *
- * Desk marks, Apartment residents and usage rows gain their agent the same
- * way (task 7.4): a link fact on the agent, keyed by the row's own ID, so the
+ * Desk marks and usage rows gain their agent the same way (task 7.4): a link fact on the agent, keyed by the row's own ID, so the
  * old rows stay unchanged and keep their own lifetimes. A row links once, to
  * the one agent that proves it; a row no agent proves stays pending.
  */
@@ -109,7 +108,11 @@ export const copiedAgentFields = {
     "desk.mark",
     nullable((body) => body === "desk" || body === "watchlist", "a mark kind"),
   ),
-  /** An Apartment resident whose session is in its history, by resident ID. */
+  /**
+   * A residents-table row that named this agent by its session (task 7.4),
+   * by the row's old ID. The table's rows moved onto agent records (task
+   * 7.5, moveResidentsToAgents); these links stay as written.
+   */
   resident: owned(
     "resident",
     nullable((body) => bounded(body, 512), "a resident session"),
@@ -129,7 +132,7 @@ export const copiedAgentFields = {
   ),
 } as const;
 type CopiedField = keyof typeof copiedAgentFields;
-type LinkField = "desk.mark" | "resident" | "usage";
+type LinkField = "desk.mark" | "usage";
 
 /** One agent's values as the rows that own them hold them now. */
 export type AgentCopy = {
@@ -192,10 +195,9 @@ function link(
 
 /**
  * Links the rows agents prove (task 7.4), run by the single writer after each
- * write to agents, Desk marks or residents: a live Desk mark or watchlist
- * entry links to the one live agent seated in its terminal; a resident links
- * to the one agent, live or ended, whose history holds its session. Only rows
- * no agent holds yet are read, so a settled store reads nothing more.
+ * write to agents or Desk marks: a live Desk mark or watchlist entry links to
+ * the one live agent seated in its terminal. Only rows no agent holds yet are
+ * read, so a settled store reads nothing more.
  */
 export function linkAgentRows(db: Database, at: number) {
   const marks = db
@@ -234,25 +236,6 @@ export function linkAgentRows(db: Database, at: number) {
         link(db, agents[0]!, "desk.mark", mark.id, mark.kind, at);
     }
   }
-  // A retired residents table (table-retirement.ts) has nothing pending.
-  if (
-    !db
-      .query(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='apartment_residents'",
-      )
-      .get()
-  )
-    return;
-  const residents = db
-    .query(
-      `SELECT r.id,r.session_key,min(c.entity_id) AS agent FROM apartment_residents r
-       JOIN facts c ON c.field='conversation' AND c.item=r.session_key
-       WHERE NOT EXISTS (SELECT 1 FROM facts f WHERE f.field='resident' AND f.item=r.id)
-       GROUP BY r.id HAVING count(DISTINCT c.entity_id)=1`,
-    )
-    .all() as { id: string; session_key: string; agent: string }[];
-  for (const resident of residents)
-    link(db, resident.agent, "resident", resident.id, resident.session_key, at);
 }
 
 /**

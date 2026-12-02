@@ -7,6 +7,7 @@ import {
   type HarnessSessionFixture,
 } from "../agent/testing/harness-session-fixtures";
 import { herdrRuntimeFixture } from "../adapters/testing/runtime";
+import { CODEX_SEVERAL_THREADS } from "../agent/process-transcript";
 import { runWorldCommand } from "../cli/world";
 import type { CliContext } from "../cli/command";
 import { createGuiSettingsStore } from "../config/gui-settings";
@@ -30,7 +31,7 @@ import { handleWorldCreate } from "../rpc/world-create";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import { worldAct } from "../../../shared/worldActions";
-import { memoryApartmentsPort } from "../storage/apartments";
+import { createApartmentsPort } from "../storage/apartments";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
@@ -206,6 +207,15 @@ type Fixture = {
    */
   processes?: Record<string, string>;
   /**
+   * The Codex thread each Herdr TUI's foreground Codex process names (the
+   * host's read of its locks and rollouts), for a Codex agent Herdr reports
+   * no conversation for. The test changes it in place.
+   */
+  codexThreads?: Record<
+    string,
+    { kind: "id" | "path"; value: string } | { kind: "unknown"; reason: string }
+  >;
+  /**
    * World reads each Herdr TUI host as the service does (host-read.ts):
    * its lists, navigation facts and the geometry of its active tabs.
    */
@@ -262,17 +272,23 @@ function agentStore(database: string) {
     "synthetic",
   );
   const pending: Promise<unknown>[] = [];
-  const port = createAgentsPort(
-    writer.read().agents ?? [],
-    async <T>(
-      request: Parameters<typeof writer.batch>[0][number]["request"],
-    ) => {
-      const [result] = writer.batch([{ ticket: 0, request }], 2_000);
-      if (result!.error) throw new Error(result!.error);
-      return result!.result as T;
-    },
+  const request = async <T>(
+    request: Parameters<typeof writer.batch>[0][number]["request"],
+  ) => {
+    const [result] = writer.batch([{ ticket: 0, request }], 2_000);
+    if (result!.error) throw new Error(result!.error);
+    return result!.result as T;
+  };
+  // Apartments reads the same store; an agent write lists it again.
+  const apartments = createApartmentsPort(
+    writer.read().apartments ?? [],
+    request,
+  );
+  const port = createAgentsPort(writer.read().agents ?? [], request, (each) =>
+    apartments.replace(each),
   );
   return {
+    apartments,
     port: {
       ...port,
       observe: (adapter, observation) => {
@@ -289,6 +305,7 @@ function agentStore(database: string) {
     settled: () => Promise.all(pending.splice(0)),
     close: () => {
       port.close();
+      apartments.close();
       writer.close();
     },
   };
@@ -304,6 +321,7 @@ function service(
     statuses,
     spawnedBy,
     processes,
+    codexThreads,
     hostRead,
     branches,
   }: Fixture = sharedSocket,
@@ -565,9 +583,11 @@ function service(
               processReads.push(`${id} ${String(params?.pane_id)}`);
               return {
                 process_info: {
-                  foreground_processes: processes?.[id]
-                    ? [{ pid: 4242, name: "claude" }]
-                    : [{ pid: 4241, name: "zsh" }],
+                  foreground_processes: codexThreads?.[id]
+                    ? [{ pid: 4243, name: "codex" }]
+                    : processes?.[id]
+                      ? [{ pid: 4242, name: "claude" }]
+                      : [{ pid: 4241, name: "zsh" }],
                 },
               };
             }
@@ -578,7 +598,9 @@ function service(
                   tab_id,
                   pane_id,
                   terminal_id: `${id}-${home}`,
-                  agent: harness?.reported ?? "claude",
+                  agent: codexThreads?.[id]
+                    ? "codex"
+                    : (harness?.reported ?? "claude"),
                   ...(harness
                     ? {
                         agent_session: {
@@ -663,7 +685,13 @@ function service(
               agentSessionFiles: {
                 findClaudeSessionForProcess: async (pid: number) =>
                   pid === 4242 ? (processes?.[id] ?? null) : null,
-                findAgentSessionForProcess: async () => null,
+                findAgentSessionForProcess: async (
+                  agent: string,
+                  pid: number,
+                ) =>
+                  agent === "codex" && pid === 4243
+                    ? (codexThreads?.[id] ?? null)
+                    : null,
               } as never,
             },
           }
@@ -3880,6 +3908,179 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
   store.close();
 });
 
+// Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
+// the process holds the old thread and the new one, and nothing it holds
+// says which is current (a `/resume` changes no file). While it holds both,
+// every reply and `ls` show the agent's conversation as unknown, with the
+// reason, never the older thread. Apartments lists every conversation the
+// agent's record holds that nothing runs now (7.5): its earlier one while it
+// lives, and every one once it has ended.
+test("conversations: a Codex agent holding two threads shows neither as current in any view; Apartments lists its recorded conversations", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const first = "019a0000-0000-7000-8000-0000000000d1";
+  const second = "019a0000-0000-7000-8000-0000000000d2";
+  const rollout = (id: string) =>
+    `/home/example/.codex/sessions/2026/12/01/rollout-2026-12-01T09-00-00-${id}.jsonl`;
+  const codexThreads: NonNullable<Fixture["codexThreads"]> = {
+    tui: { kind: "path", value: rollout(first) },
+  };
+  const world = service({ ...twoMachines, codexThreads }, store.port);
+  type Reply = {
+    agents?: {
+      seat: { connection_id: string } | null;
+      conversation: Record<string, unknown>;
+    }[];
+  };
+  const views = async () => {
+    const replies = await Promise.all([world.reply(), world.reply()]);
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      connections: {
+        connection_id: string;
+        workspaces: { tabs: { panes: { conversation?: unknown }[] }[] }[];
+      }[];
+    };
+    const tui = listed.connections.find(
+      (connection) => connection.connection_id === "tui",
+    )!;
+    return [
+      ...replies.map(
+        (reply) =>
+          ((reply as Reply).agents ?? []).find(
+            (agent) => agent.seat?.connection_id === "tui",
+          )!.conversation,
+      ),
+      tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+    ];
+  };
+  // The turn changes the agent's status, and the listing reads it again.
+  let turns = 0;
+  const read = async () => {
+    world.status("tui", ++turns % 2 ? "working" : "idle");
+    await world.reply();
+    await world.processesRead();
+    await store.settled();
+  };
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  const known = (id: string) => ({
+    state: "known",
+    item: `codex/${id}`,
+    source: "process",
+  });
+  expect(await views()).toEqual(Array(3).fill(known(first)));
+  // `/new`: both threads held, none written since.
+  codexThreads.tui = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
+  await read();
+  expect(await views()).toEqual(
+    Array(3).fill({
+      state: "unknown",
+      item: null,
+      reason: CODEX_SEVERAL_THREADS,
+    }),
+  );
+  // Codex restarted with `codex resume <second>`: it holds that one thread.
+  codexThreads.tui = { kind: "path", value: rollout(second) };
+  await read();
+  expect(await views()).toEqual(Array(3).fill(known(second)));
+  // Apartments reads the agent's record: its earlier conversation is listed,
+  // the one it runs now is not.
+  const apartments = new WorldApartments({
+    port: store.apartments,
+    now: () => 1_000,
+    host: () => ({ label: "Laptop", runtime: "herdr" }),
+    publish: () => {},
+    agents: () => store.port.list(),
+  });
+  const listed = () =>
+    apartments
+      .list()
+      .residents.map((resident) => `${resident.harness}/${resident.session_id}`)
+      .sort();
+  apartments.agentsChanged();
+  await apartments.settled();
+  expect(listed()).toEqual([`codex/${first}`]);
+  // The user ends the agent: every conversation it ran is listed.
+  const [agent] = store.port
+    .list()
+    .filter((each) => each.seat?.connection_id === "tui");
+  await store.port.end(agent!.id);
+  apartments.agentsChanged();
+  await apartments.settled();
+  expect(listed()).toEqual([`codex/${first}`, `codex/${second}`].sort());
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
+// One store (world-agent-identity 7.5): a session the census finds in a
+// harness history becomes an ended agent record holding that conversation,
+// though World never started it. Apartments lists it from that record, and
+// the service reading the database again lists the same resident.
+test("apartments: a session the census finds is an ended agent record, listed from the one store", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const session = "019a0000-0000-7000-8000-0000000000e1";
+  const apartments = new WorldApartments({
+    port: store.apartments,
+    now: () => 1_000,
+    host: () => ({ label: "Laptop", runtime: "herdr" }),
+    publish: () => {},
+    agents: () => store.port.list(),
+  });
+  await store.apartments.found([
+    {
+      name: "found-agent",
+      harness: "codex",
+      cwd: "/work/synthetic",
+      room: null,
+      tab: null,
+      connection_id: "tui",
+      connection_label: "Laptop",
+      runtime: "herdr",
+      terminal_id: `session:${session}`,
+      first_seen_at: 500,
+      moved_out_at: 900,
+      move_out: "found",
+      summary: null,
+      last_report: null,
+      links: [],
+      session_id: session,
+      appearance: null,
+    },
+  ]);
+  const [resident] = apartments.list().residents;
+  expect(resident).toMatchObject({
+    harness: "codex",
+    session_id: session,
+    move_out: "found",
+  });
+  const agent = resident!.id.slice(0, resident!.id.indexOf("/"));
+  // An ended record: no live view counts it as an agent.
+  expect(store.port.list().map((each) => each.id)).not.toContain(agent);
+  const stored = store.apartments.list();
+  store.close();
+  const db = new Database(database, { readonly: true });
+  expect(
+    db
+      .query("SELECT kind,ended_at FROM entities WHERE id=?")
+      .get(agent) as Record<string, unknown>,
+  ).toEqual({ kind: "agent", ended_at: 900 });
+  expect(
+    db
+      .query(
+        "SELECT name FROM sqlite_master WHERE name IN ('apartment_residents','apartment_evictions')",
+      )
+      .all(),
+  ).toEqual([]);
+  db.close();
+  // The service reading the store again lists the same resident.
+  const again = agentStore(database);
+  expect(again.apartments.list()).toEqual(stored);
+  expect(stored.map((each) => each.id)).toEqual([resident!.id]);
+  again.close();
+});
+
 // Same agent (world-agent-identity 9.1): a conversation resumed in a
 // terminal World did not start is a new agent, offered as the earlier one
 // that ran it; only the user's command binds it. Every reply, the browser's
@@ -4058,7 +4259,7 @@ test("resume agents: after a runtime restart World's resume brings back the same
   // A runtime restart is no ending Apartments sees: the away agent moves in
   // from World's record of it, naming itself.
   const apartments = new WorldApartments({
-    port: memoryApartmentsPort([], () => 1_000),
+    port: store.apartments,
     now: () => 1_000,
     host: () => ({ label: "Laptop", runtime: "herdr" }),
     publish: () => {},
@@ -4076,25 +4277,50 @@ test("resume agents: after a runtime restart World's resume brings back the same
   ]);
   const resident: ApartmentResident = apartments.list().residents[0]!;
 
-  // Resume agents: World launched the resume and its reply named the
-  // terminal; World's result binds the same agent there (world.launch).
   // Apartments' counts in World's snapshot (town-apartments-blocks D8,
-  // D10): Town's away line and every browser read the same count.
-  const world = service(
-    { ...twoMachines, processes: { tui: session } },
-    store.port,
-    () => apartmentCounts(apartments.list().residents, 1_000),
-  );
+  // D10): Town's away line and every browser read the same count. Before
+  // Resume the restarted runtime runs nothing.
+  const counts = () => apartmentCounts(apartments.list().residents, 1_000);
   type Counted = { apartments?: WorldApartmentCounts };
-  const away = browser(world.reply);
+  const restarted = service(
+    { ...twoMachines, rooms: { ...twoMachines.rooms, tui: [] } },
+    store.port,
+    counts,
+  );
+  const away = browser(restarted.reply);
   await away.refresh();
-  const before = ((await world.reply()) as Counted).apartments;
+  const before = ((await restarted.reply()) as Counted).apartments;
   expect(before).toMatchObject({
     total: 1,
     away: 1,
     harnesses: [{ harness: "claude", total: 1 }],
   });
   expect(away.get().apartments).toEqual(before);
+  // While World's first census still reads the hosts' histories, the
+  // snapshot says so and every browser reads it, not a climbing count.
+  const reading = service(
+    { ...twoMachines, rooms: { ...twoMachines.rooms, tui: [] } },
+    store.port,
+    () => ({ ...counts(), reading: true }),
+  );
+  const stillReading = browser(reading.reply);
+  await stillReading.refresh();
+  expect(((await reading.reply()) as Counted).apartments).toMatchObject({
+    reading: true,
+  });
+  expect(stillReading.get().apartments).toMatchObject({
+    total: 1,
+    reading: true,
+  });
+  expect(away.get().apartments).not.toHaveProperty("reading");
+
+  // Resume agents: World launched the resume and its reply named the
+  // terminal; World's result binds the same agent there (world.launch).
+  const world = service(
+    { ...twoMachines, processes: { tui: session } },
+    store.port,
+    counts,
+  );
   expect(
     await bindResumedAgent(store.port, resident, {
       adapter: "herdr",
@@ -4103,12 +4329,9 @@ test("resume agents: after a runtime restart World's resume brings back the same
       launched_at: 1_000,
     }),
   ).toBe(agent!.id);
+  // Seated again, it runs that conversation: Apartments no longer lists it.
   apartments.agentsChanged();
-  expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
-  // Apartments changed: World republishes, and no one is away.
-  world.world.publishWorld();
-  await away.refresh();
-  expect(away.get().apartments).toMatchObject({ total: 1, away: 0 });
+  expect(apartments.list().residents).toEqual([]);
 
   // The next listing shows its harness there: the same agent, live, with
   // its conversation and no "Same agent?" offer, in every view.
@@ -4146,6 +4369,8 @@ test("resume agents: after a runtime restart World's resume brings back the same
       .connections.find((each) => each.connectionId === "tui")!
       .snapshot!.panes.find((pane) => pane.agent)!.agent_id,
   ).toBe(agent!.id);
+  // World publishes the changed Apartments: no one is away or listed.
+  expect(replica.get().apartments).toMatchObject({ total: 0, away: 0 });
   type Listed = {
     connections: {
       connection_id: string;

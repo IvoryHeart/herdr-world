@@ -3,6 +3,7 @@ import {
   AGENT_START_KEEP_MS,
   agentStarts,
   launchConfirmedTerminal,
+  launchCreatedTerminal,
   noteAgentStarted,
   resetAgentStarts,
 } from "./agentStarts";
@@ -21,6 +22,15 @@ test("only a confirmed start with its terminal counts as started", () => {
   expect(
     launchConfirmedTerminal({ status: "uncertain", terminal_id: "t" }),
   ).toBeNull();
+});
+
+test("a start that created its terminal counts as created, even waiting on a question", () => {
+  for (const status of ["sent", "started", "uncertain"] as const)
+    expect(launchCreatedTerminal({ status, terminal_id: "t" })).toBe("t");
+  expect(
+    launchCreatedTerminal({ status: "failed", terminal_id: "t" }),
+  ).toBeNull();
+  expect(launchCreatedTerminal({ status: "uncertain" })).toBeNull();
 });
 
 test("noted starts are page memory with unique ids, and old ones are let go", () => {

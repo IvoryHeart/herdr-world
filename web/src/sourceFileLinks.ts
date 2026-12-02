@@ -4,7 +4,7 @@ import { relativePathWithinCheckout } from "./workspaceResource";
 export type SourceFileLink = { path: string; line?: number; fragment?: string };
 
 export const SourceFileLinkContext = createContext<
-  ((href: string) => void) | null
+  ((href: string, cwd?: string) => void) | null
 >(null);
 
 /** Undefined is a web/fragment link; null is an invalid local reference. */
@@ -63,12 +63,23 @@ export function parseSourceFileLink(
 export function sourceFileWithinWorktree(
   root: string,
   link: SourceFileLink,
+  cwd?: string,
 ): SourceFileLink | null {
   const windows = /^[a-z]:[\\/]/i.test(root);
   if (!windows && link.path.includes("\\")) return null;
   const path = windows ? link.path.replace(/\\/g, "/") : link.path;
   const absolute = /^(?:\/|[a-z]:\/)/i.test(path);
-  const relative = absolute ? relativePathWithinCheckout(root, path) : path;
+  const folder = cwd ? relativePathWithinCheckout(root, cwd) : undefined;
+  if (
+    !absolute &&
+    (folder === undefined || path.startsWith("~") || /^[a-z]:/i.test(path))
+  )
+    return null;
+  const relative = absolute
+    ? relativePathWithinCheckout(root, path)
+    : folder
+      ? `${folder}/${path}`
+      : path;
   if (
     relative === undefined ||
     relative.startsWith("~") ||
@@ -90,6 +101,7 @@ export function sourceFileWithinWorktree(
 export function sourceFileOnHost(
   root: string | undefined,
   link: SourceFileLink,
+  cwd = root,
 ): SourceFileLink | null {
   const windows = /^[a-z]:[\\/]/i.test(root ?? "");
   if (!windows && link.path.includes("\\")) return null;
@@ -100,7 +112,35 @@ export function sourceFileOnHost(
       (root ? sourceFileWithinWorktree(root, link) : null) ?? { ...link, path }
     );
   }
-  return sourceFileWithinWorktree(root ?? "", link);
+  return sourceFileWithinWorktree(root ?? "", link, cwd);
+}
+
+/** Native message cwd identifies an exact host path, even in an older checkout. */
+export function sourceFileFromMessage(
+  root: string | undefined,
+  link: SourceFileLink,
+  cwd?: string,
+): SourceFileLink | null {
+  if (/^(?:\/|[a-z]:[\\/])/i.test(link.path))
+    return sourceFileOnHost(root, link);
+  if (
+    !cwd ||
+    !/^(?:\/|[a-z]:[\\/])/i.test(cwd) ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(cwd) ||
+    /^(?:\/\/|\\\\)/.test(cwd) ||
+    cwd.replace(/\\/g, "/").split("/").includes("..")
+  )
+    return null;
+  const filesystemRoot = /^[a-z]:[\\/]/i.test(cwd)
+    ? `${cwd.slice(0, 2)}/`
+    : "/";
+  const resolved = sourceFileWithinWorktree(filesystemRoot, link, cwd);
+  return resolved
+    ? sourceFileOnHost(root, {
+        ...resolved,
+        path: filesystemRoot + resolved.path,
+      })
+    : null;
 }
 
 export type TerminalWorkspaceFileRequest = {

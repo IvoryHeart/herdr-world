@@ -548,7 +548,7 @@ export function openWorldWriter(
       case "core-topology":
         return writeCoreTopology(db, request.expected, request.document);
       case "apartments":
-        return linked(writeApartments(db, request.operation, at), at);
+        return writeApartments(db, request.operation, at);
       case "agents":
         return linked(
           writeAgents(

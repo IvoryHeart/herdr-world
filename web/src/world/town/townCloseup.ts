@@ -15,6 +15,7 @@
  *   only for agents on screen and evicting those no longer shown.
  */
 
+import { townStubble } from "./townCloseupStubble";
 import { TOWN_AGENT_SCALE } from "./townLayout";
 import {
   townCanvas,
@@ -144,21 +145,6 @@ function bun(R: Rect, p: Palette, x: number, y: number) {
   R(x + 2, y + 8, 2, 1, p.hd);
   R(x + 8, y + 8, 2, 1, p.hd);
   R(x + 3, y + 9, 6, 1, p.hd);
-}
-
-/** Shaved hair: stubble dotted over the scalp. */
-function stubble(
-  R: Rect,
-  p: Palette,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const dot = townShade(p.hair, 0.1);
-  for (let row = y; row < y + h; row += 1)
-    for (let col = x + ((row + x) % 2); col < x + w; col += 2)
-      R(col, row, 1, 1, dot);
 }
 
 /** Legs and shoes, front or back; `frame` 1 and 3 lift a foot. */
@@ -378,10 +364,24 @@ function headFront(R: Rect, p: Palette, blink: boolean) {
   R(27, 23, 1, 1, MOUTH);
   // Hair.
   if (p.style === 4) {
-    R(16, 4, 16, 2, p.skin);
-    R(13, 6, 22, 7, p.skin);
-    R(12, 8, 24, 4, p.skin);
-    stubble(R, p, 13, 5, 22, 7);
+    // Down to a hairline above the brows, and over the temples to the ears.
+    townStubble(
+      R,
+      p,
+      [
+        [16, 4, 16, 2],
+        [13, 6, 22, 2],
+        [12, 8, 24, 3],
+        [12, 11, 2, 3],
+        [34, 11, 2, 3],
+      ],
+      [
+        [17, 4, 6, 1],
+        [14, 6, 4, 1],
+        [13, 7, 2, 2],
+        [14, 10, 20, 1],
+      ],
+    );
   } else if (p.style === 2) {
     R(11, 12, 2, 6, p.hair);
     R(35, 12, 2, 6, p.hair);
@@ -473,9 +473,23 @@ function headBack(R: Rect, p: Palette) {
   R(12, 10, 24, 16, p.skin);
   R(14, 26, 20, 2, p.sk2);
   if (p.style === 4) {
-    R(16, 4, 16, 2, townShade(p.skin, -0.05));
-    R(12, 6, 24, 20, townShade(p.skin, -0.05));
-    stubble(R, p, 13, 5, 22, 14);
+    // The whole back of the head, down to a hairline at the nape.
+    townStubble(
+      R,
+      p,
+      [
+        [16, 4, 16, 2],
+        [13, 6, 22, 2],
+        [12, 8, 24, 15],
+        [14, 23, 20, 1],
+      ],
+      [
+        [17, 4, 6, 1],
+        [14, 6, 4, 1],
+        [13, 7, 2, 4],
+        [14, 23, 20, 1],
+      ],
+    );
   } else {
     R(16, 2, 16, 2, p.hair);
     R(13, 4, 22, 2, p.hair);
@@ -603,8 +617,24 @@ function side(
   R(30, 21, 3, 2, CHEEK);
   R(32, 24, 3, 1, MOUTH);
   if (p.style === 4) {
-    R(16, 4, 18, 8, p.skin);
-    stubble(R, p, 16, 4, 18, 7);
+    // The crown, back to above the ear, forward to a hairline over the brow.
+    R(16, 5, 18, 7, p.skin);
+    townStubble(
+      R,
+      p,
+      [
+        [18, 4, 14, 1],
+        [16, 5, 18, 5],
+        [16, 10, 12, 1],
+        [16, 11, 4, 5],
+      ],
+      [
+        [20, 4, 6, 1],
+        [18, 5, 4, 1],
+        [30, 9, 4, 1],
+        [24, 10, 4, 1],
+      ],
+    );
   } else if (p.style === 2) {
     R(12, 10, 6, 8, p.hair);
     R(16, 2, 18, 2, p.cap);
@@ -665,8 +695,19 @@ function sleeping(R: Rect, p: Palette, options: TownCloseupOptions) {
     R(6, 12, 20, 10, p.cap);
     R(6, 12, 6, 3, p.capl);
   } else if (p.style === 4) {
-    R(8, 14, 16, 8, p.skin);
-    stubble(R, p, 8, 14, 16, 6);
+    R(8, 15, 16, 7, p.skin);
+    townStubble(
+      R,
+      p,
+      [
+        [10, 14, 12, 1],
+        [8, 15, 16, 5],
+      ],
+      [
+        [10, 15, 4, 1],
+        [9, 19, 14, 1],
+      ],
+    );
   } else {
     R(6, 14, 20, 10, p.hair);
     R(8, 12, 16, 2, p.hair);
