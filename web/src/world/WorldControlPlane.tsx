@@ -294,14 +294,9 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     },
   });
   useWorldPanelFocus(panelRegistry, managedWindows, windowCommand);
-  /**
-   * Only the spatial views (Town) read where a window was left docked, so
-   * only they write it: snapping or floating a window in Desk never changes
-   * where it opens in Town.
-   */
-  const rememberTownDock = (
-    ...args: Parameters<typeof writeFloatingTerminalDock>
-  ) => {
+  // Only spatial views read where a window was left docked, so only they
+  // write it: docking a window in Desk never moves where it opens in Town.
+  const rememberTownDock: typeof writeFloatingTerminalDock = (...args) => {
     if (spatial) writeFloatingTerminalDock(...args);
   };
   const {
@@ -418,7 +413,6 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       else openInBackground(id, view);
     },
   );
-  // What Town receives, and any view feature declaring `spatial: true`.
   const spatialViewProps: SpatialViewProps = {
     onOpenInspectorView: stableOpenInspectorView,
     toolbarPortal: viewToolbarPortal,
