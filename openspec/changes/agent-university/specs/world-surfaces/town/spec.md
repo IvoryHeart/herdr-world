@@ -4,20 +4,24 @@
 
 A Town place whose requirement says it opens in place SHALL open inside Town,
 not in the place window frame, and SHALL behave as every other such place does:
-the same levels, dimming, way out and keyboard controls.
+the same levels, dimming, way out and keyboard controls. Such a place SHALL open
+in place from Town instead of in the place window, and entry points outside
+Town SHALL keep what their own requirement says.
 
 #### Scenario: Places that open in place acceptance rules
 
 - **WHEN** the user opens such a place from its building, its sign or another
   entry point
 - **THEN** Town's camera SHALL settle on the building and its front wall SHALL
-  fade to show the place's first level, without the building growing. A second
-  level, where the place has one, SHALL grow the building upward and fold back
-  when the user leaves it. The rest of Town SHALL stay visible and dimmed. Back,
-  Escape and the location path SHALL step out one level at a time. Every action
-  SHALL have a focusable control with an accessible name, pinned over its
-  object. Under reduced motion the levels SHALL appear without animation. The
-  level open, the camera and open cards SHALL be per-browser presentation.
+  fade to show the place's first level, without the building growing; a place
+  with no wall SHALL fade none. A second level, where the place has one, SHALL
+  grow the building upward and fold back when the user leaves it. The rest of
+  Town SHALL stay visible and dimmed, except an area the place keeps undimmed
+  as part of itself. Back, Escape and the location path SHALL step out one
+  level at a time. Every action SHALL have a focusable control with an
+  accessible name, pinned over its object. Under reduced motion the levels SHALL
+  appear without animation. The level open, the camera and open cards SHALL be
+  per-browser presentation.
 
 #### Scenario: Step out one level at a time
 

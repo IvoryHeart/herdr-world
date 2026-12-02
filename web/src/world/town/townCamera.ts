@@ -9,7 +9,9 @@ import {
   TOWN_CITY_BOARD_SCALE,
   townCityBoardScale,
 } from "./townCenter";
+import { townCrispZoom } from "./townCloseup";
 import { townHarbourLot } from "./townHarbour";
+import type { TownBox } from "./townInPlace";
 import { TOWN_TILE, type TownLayout } from "./townLayout";
 import { TOWN_RECEPTION_LIFT } from "./townBoardPlacement";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
@@ -237,6 +239,9 @@ export function townBlend(from: number, to: number, z: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** Screen pixels kept around a place the camera settles on. */
+const SETTLE_MARGIN = 24;
+
 const easeInOut = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 
@@ -281,6 +286,28 @@ export class TownCamera {
   boardHeights: TownBoardHeights = new Map();
   reducedMotion = false;
   calm = false;
+  /** A finger or button is down on the town: the camera does not settle. */
+  held = false;
+  /**
+   * World pixels the camera may go above the town: a place that opens in
+   * place (townInPlace.ts) grown over the town's top is framed whole.
+   */
+  above = 0;
+  /** Back within the town once the flight there ends (settleBack). */
+  private leaving = false;
+  /**
+   * While a place is open in place (settleOn): its art-pixel size and the
+   * zoom that fits it. Town's automatic crisp settle then keeps the place's
+   * art crisp instead of the agents' and does not zoom past the fit
+   * (townRendererCloseup.ts); null when no place is open.
+   */
+  place: { artPixel: number; fit: number } | null = null;
+  /**
+   * Zoom-out requests the minimum zoom refused, counted: a place open in
+   * place steps out on one although the zoom cannot drop further
+   * (TownInPlaceController.foldOnZoom).
+   */
+  refusedOut = 0;
 
   configure(layout: TownLayout, viewport: TownViewport) {
     this.viewport = viewport;
@@ -299,11 +326,22 @@ export class TownCamera {
     return limits ? Math.min(limits.max, Math.max(limits.min, z)) : z;
   }
 
+  /** A requested zoom, clamped; counted when it asks below the minimum the zoom is already at. */
+  private requestZoom(z: number) {
+    const min = this.limits?.min;
+    if (min !== undefined && z < min && this.targetZ <= min) this.refusedOut++;
+    return this.clampZoom(z);
+  }
+
   private clampPosition() {
     // A glide ends inside the bounds but may begin outside them (the town
     // shrank under the camera): its path stays allowed.
+    if (this.leaving && !this.flight) {
+      this.leaving = false;
+      this.above = 0;
+    }
     const glide = this.glide;
-    const lo = { x: 0, y: 0 };
+    const lo = { x: 0, y: -this.above };
     const hi = { x: this.bounds.width, y: this.bounds.height };
     if (glide) {
       lo.x = Math.min(lo.x, glide.x0, glide.x0 + glide.dx);
@@ -402,6 +440,72 @@ export class TownCamera {
     return this.flight !== null;
   }
 
+  /**
+   * Settle on a place that opens in place (townInPlace.ts): `area` whole in
+   * the usable view, less `below` screen pixels a card covers at the bottom,
+   * at the largest zoom that fits where one of its art pixels (`artPixel`
+   * Town pixels) lands on whole canvas pixels at `resolution`
+   * (townCrispZoom), else at the zoom that fits. The camera may go above the
+   * town to frame a place grown over its top. Returns the zoom it settles on.
+   */
+  settleOn(
+    area: TownBox,
+    artPixel: number,
+    resolution: number,
+    below = 0,
+    duration = 0.6,
+  ) {
+    const { width, height, inset } = this.viewport;
+    const usable = {
+      w: Math.max(1, width - inset.left - inset.right - 2 * SETTLE_MARGIN),
+      h: Math.max(
+        1,
+        height - inset.top - inset.bottom - below - 2 * SETTLE_MARGIN,
+      ),
+    };
+    const fit = this.clampZoom(
+      Math.min(
+        usable.w / Math.max(1, area.x1 - area.x0),
+        usable.h / Math.max(1, area.y1 - area.y0),
+      ),
+    );
+    const min = this.limits?.min ?? 0;
+    const step = 1 / Math.max(1e-6, artPixel * resolution);
+    const z =
+      townCrispZoom(artPixel, resolution, fit, min, fit) ??
+      townCrispZoom(artPixel, resolution, fit - step, min, fit) ??
+      fit;
+    const wx = (area.x0 + area.x1) / 2;
+    // The focus point less half the card: the area's middle above the card.
+    const wy = (area.y0 + area.y1) / 2 + below / 2 / z;
+    // The camera's centre there, which may lie above the town's top.
+    const centre = this.centreFor(wx, wy, z);
+    this.leaving = false;
+    this.above = Math.max(this.above, -centre.y, 0);
+    this.place = { artPixel, fit };
+    this.flyTo(wx, wy, z, duration, { level: true });
+    return this.clampZoom(z);
+  }
+
+  /** The place closed: back within the town if the camera is above it. */
+  settleBack(duration = 0.45) {
+    this.place = null;
+    if (this.above === 0) return;
+    const { x, y, z } = this.destination;
+    if (y < 0) {
+      const focus = this.focusPoint();
+      this.flyTo(
+        x + (focus.x - this.viewport.width / 2) / z,
+        (focus.y - this.viewport.height / 2) / z,
+        z,
+        duration,
+        { level: true },
+      );
+    }
+    this.leaving = true;
+    this.clampPosition();
+  }
+
   /** Whether a glide with the town's buildings is still under way. */
   get gliding() {
     return this.glide !== null;
@@ -492,7 +596,7 @@ export class TownCamera {
   /** Multiply zoom by `factor`, keeping screen point (sx, sy) fixed. */
   zoomAt(factor: number, sx: number, sy: number, smooth = true) {
     this.flight = null;
-    this.targetZ = this.clampZoom(this.targetZ * factor);
+    this.targetZ = this.requestZoom(this.targetZ * factor);
     this.anchor = { x: sx, y: sy };
     if (!smooth || this.reducedMotion) this.applyZoom(this.targetZ);
   }
@@ -500,7 +604,7 @@ export class TownCamera {
   setZoom(z: number, sx: number, sy: number) {
     this.flight = null;
     this.anchor = { x: sx, y: sy };
-    this.targetZ = this.clampZoom(z);
+    this.targetZ = this.requestZoom(z);
     this.applyZoom(this.targetZ);
   }
 

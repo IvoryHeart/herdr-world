@@ -30,6 +30,7 @@ import { readAntigravitySessionRecords } from "./antigravity-session";
 import { questFromSession, type Quest } from "./quest";
 import { usageStopFromRecords } from "./usage-stop";
 import type { AgentUsageStop } from "../../../shared/usageStop";
+import { type Clock, systemClock } from "../service/clock";
 
 function parseJsonl(text: string) {
   const records: Record<string, unknown>[] = [];
@@ -157,6 +158,23 @@ function signature(file: SessionFile, text?: string) {
       : createHash("sha256").update(text).digest("hex"),
   ]);
 }
+/**
+ * How old a local transcript's change and modification times must be, when
+ * its content is read, for those times to vouch for that content later. A
+ * filesystem can give two quick same-size writes identical times; any write
+ * after this margin gets a later time, so an unchanged stat means unchanged
+ * content (as Git treats "racily clean" index entries).
+ * @internal
+ */
+export const STABLE_STAT_MS = 2_000;
+function settledBefore(file: SessionFile, readAt: number) {
+  const changed = Number(file.changeToken);
+  return (
+    Number.isFinite(changed) &&
+    changed < readAt - STABLE_STAT_MS &&
+    file.mtimeMs < readAt - STABLE_STAT_MS
+  );
+}
 function sessionKey(resolved: AgentSessionResolved) {
   return JSON.stringify([
     resolved.agent,
@@ -176,6 +194,7 @@ export function createSessionProjectionCache(
   },
   /** The immutable connection these sessions are read through. */
   connectionId = "",
+  clock: Pick<Clock, "now"> = systemClock,
 ) {
   const cache = new Map<string, Cached>();
   // The room each artefact's maker session was in when World first saw it,
@@ -201,6 +220,11 @@ export function createSessionProjectionCache(
     "signature" | "epoch" | "revision" | "fallbackTime"
   > & { identity: unknown; size: number; createdAtMs: number | undefined };
   const identities = new Map<string, Identity>();
+  // Local transcripts whose content was read after their times settled: the
+  // stat that vouches for that read and the signature it gave (references
+  // only). Desk reads of every agent then stat an unchanged transcript
+  // instead of reading and hashing all of it (#1603).
+  const settled = new Map<string, { stat: string; signature: string }>();
   let retainedBytes = 0;
   async function readSnapshot(
     resolved: AgentSessionResolved,
@@ -208,17 +232,33 @@ export function createSessionProjectionCache(
   ) {
     const file = resolved.file;
     if (!file) throw new Error("Session file unavailable");
+    const readAt = clock.now();
     const current = stat ?? (await files.statFile(file.path));
     if (!current)
       throw new Error("Session file disappeared; refresh to resolve it again");
     const descriptor = { ...file, ...current };
-    // Local files can be rewritten without any stat field changing. Read once
-    // to validate content, reusing the text if a new projection is needed.
-    const text =
-      !files.remote && resolved.agent !== "agy"
-        ? await files.readText(descriptor.path)
-        : undefined;
-    return { file: descriptor, text, signature: signature(descriptor, text) };
+    if (files.remote || resolved.agent === "agy")
+      return {
+        file: descriptor,
+        text: undefined,
+        signature: signature(descriptor),
+      };
+    const key = `${sessionKey(resolved)}:${descriptor.path}`;
+    const known = settled.get(key);
+    if (known && known.stat === signature(descriptor))
+      return { file: descriptor, text: undefined, signature: known.signature };
+    // Local files can be rewritten within one timestamp tick without any stat
+    // field changing. Read once to validate content, reusing the text if a
+    // new projection is needed.
+    const text = await files.readText(descriptor.path);
+    const value = signature(descriptor, text);
+    settled.delete(key);
+    if (settledBefore(descriptor, readAt)) {
+      settled.set(key, { stat: signature(descriptor), signature: value });
+      while (settled.size > (limits.quests ?? 256))
+        settled.delete(settled.keys().next().value!);
+    }
+    return { file: descriptor, text, signature: value };
   }
   type Snapshot = Awaited<ReturnType<typeof readSnapshot>>;
   function remove(key: string) {
@@ -233,6 +273,8 @@ export function createSessionProjectionCache(
       if (key.startsWith(prefix)) quests.delete(key);
     for (const key of identities.keys())
       if (key.startsWith(prefix)) identities.delete(key);
+    for (const key of settled.keys())
+      if (key.startsWith(prefix)) settled.delete(key);
     for (const key of pending.keys())
       if (key.startsWith(prefix)) pending.delete(key);
   }

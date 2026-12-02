@@ -26,6 +26,9 @@ import type { TownRendererHandle } from "./townRenderer";
 import type { TownLook } from "./townSprites";
 import "./townArrivals.css";
 
+/** How far off screen, in Town pixels, an arriving agent still turns up close. */
+const ARRIVAL_REACH = 32;
+
 const reducedMotion = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -48,9 +51,9 @@ export function useTownArrivals(
     const changed = planner.update(
       starts,
       townAgentsByTerminal(model),
-      (agentKey, from) => {
+      (agentKey, from, door) => {
         const agent = model.agents.get(agentKey);
-        const path = agent && townArrivalPath(layout, route, agent, from);
+        const path = agent && townArrivalPath(layout, route, agent, from, door);
         return path ? townArrivalWalkMs(path) : null;
       },
       now,
@@ -79,10 +82,10 @@ function useKeySet(keys: readonly string[]): ReadonlySet<string> {
 }
 
 /**
- * Each arriving agent on its walk from the town center or its bus stop to
- * its front door, as the same character it is indoors, and its welcome once
- * it has sat down: a burst of sparkles and its name, fading. With reduced
- * motion the welcome is a still highlight that fades.
+ * Each arriving agent on its walk from the town center, a place's door or
+ * its bus stop to its front door, as the same character it is indoors, and
+ * its welcome once it has sat down: a burst of sparkles and its name, fading.
+ * With reduced motion the welcome is a still highlight that fades.
  */
 export const TownArrivalLayer = memo(function TownArrivalLayer({
   arrivals,
@@ -109,7 +112,7 @@ export const TownArrivalLayer = memo(function TownArrivalLayer({
       const agent = model.agents.get(arrival.agentKey);
       const path =
         agent && !arrival.still
-          ? townArrivalPath(layout, route, agent, arrival.from)
+          ? townArrivalPath(layout, route, agent, arrival.from, arrival.door)
           : null;
       if (path) byId.set(arrival.id, path);
     }
@@ -145,6 +148,8 @@ export const TownArrivalLayer = memo(function TownArrivalLayer({
             lookOf(arrival.agentKey),
             pose.dir,
             pose.frame,
+            // Up close with the agents indoors, only while on screen.
+            renderer.current?.closeupAt(pose.x, pose.y, ARRIVAL_REACH) ?? false,
           );
         }
         const welcome = welcomes.current.get(arrival.id);
