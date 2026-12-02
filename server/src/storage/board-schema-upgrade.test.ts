@@ -3,7 +3,11 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apartmentsMigration, apartmentSessionsMigration } from "./apartments";
+import {
+  apartmentsMigration,
+  apartmentSessionsMigration,
+  readApartments,
+} from "./apartments";
 import { readBoard, worldBoardElementsMigration } from "./world-board";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
 import { openWorldWriter } from "./world-writer";
@@ -227,22 +231,41 @@ test.each([
   ["main v14", worldMigrations.slice(0, 14)],
   ["main v15", worldMigrations.slice(0, 15)],
   ["Board-only preview v14", previewMigrations],
-  ["current v16", [...worldMigrations]],
+  ["current", [...worldMigrations]],
 ] as const)(
   "%s upgrades with records, backup and repeated startup intact",
   (_, migrations) => {
     const { root, path, db } = fixture([...migrations]);
     const hasElements = migrations.includes(worldBoardElementsMigration);
-    const hasApartments = migrations.includes(apartmentsMigration);
+    // The current schema has retired the residents table (task 7.5).
+    const hasApartments = !!db
+      .query("SELECT 1 FROM sqlite_master WHERE name='apartment_residents'")
+      .get();
     const resident = JSON.stringify({
+      name: "synthetic",
       harness: "codex",
+      cwd: null,
+      room: null,
+      tab: null,
+      connection_id: "local",
+      connection_label: "This computer",
+      runtime: "herdr",
+      terminal_id: "t1",
+      first_seen_at: 0,
+      moved_out_at: 1,
+      move_out: "ended",
+      summary: "Kept summary",
+      last_report: null,
+      links: [],
       session_id: "synthetic-session",
+      appearance: null,
     });
     if (hasApartments)
       db.query(
         "INSERT INTO apartment_residents(id,moved_out_at,body) VALUES('resident',1,?)",
       ).run(resident);
-    const hasEvictions = migrations.includes(apartmentSessionsMigration);
+    const hasEvictions =
+      hasApartments && migrations.includes(apartmentSessionsMigration);
     if (hasEvictions)
       db.exec(
         "INSERT INTO apartment_evictions VALUES('codex/evicted-session',2)",
@@ -266,25 +289,34 @@ test.each([
       );
       expect(readBoard(db)).toMatchObject({ revision: 7, notes: [note] });
       if (hasElements) expect(readBoard(db)!.elements).toEqual([element]);
+      // The residents table retired: its row is an ended agent's move-out,
+      // its eviction an evicted fact, and both tables are gone.
       expect(
-        db.query("SELECT session_key FROM apartment_residents").all(),
-      ).toEqual(
+        db
+          .query(
+            "SELECT name FROM sqlite_master WHERE name IN ('apartment_residents','apartment_evictions')",
+          )
+          .all(),
+      ).toEqual([]);
+      expect(readApartments(db)).toEqual(
         hasApartments
           ? [
-              {
-                session_key:
-                  migrations.length === 14 ? "codex/synthetic-session" : null,
-              },
+              expect.objectContaining({
+                name: "synthetic",
+                harness: "codex",
+                session_id: "synthetic-session",
+                summary: "Kept summary",
+              }),
             ]
           : [],
       );
-      if (hasApartments)
-        expect(db.query("SELECT body FROM apartment_residents").get()).toEqual({
-          body: resident,
-        });
-      expect(db.query("SELECT * FROM apartment_evictions").all()).toEqual(
-        hasEvictions ? [{ session_key: "codex/evicted-session", at: 2 }] : [],
-      );
+      expect(
+        db
+          .query(
+            "SELECT item FROM facts WHERE field='apartment.evicted' AND value<>'null'",
+          )
+          .all(),
+      ).toEqual(hasEvictions ? [{ item: "codex/evicted-session" }] : []);
       if (migrations.length < worldMigrations.length) {
         const backup = new Database(backupPath!, { readonly: true });
         try {
@@ -337,7 +369,11 @@ test("preview recovery rolls back with a later migration and retries without los
     expect(tables(db)).toEqual(before);
     expect(db.query("SELECT * FROM board_elements").all()).toEqual(elementRows);
     migrateWorldDatabase(db, path, worldMigrations, 1002);
-    expect(db.query("SELECT * FROM apartment_evictions").all()).toEqual([]);
+    expect(
+      db
+        .query("SELECT 1 FROM sqlite_master WHERE name='apartment_evictions'")
+        .all(),
+    ).toEqual([]);
     expect(db.query("SELECT * FROM board_elements").all()).toEqual(elementRows);
   } finally {
     db.close();

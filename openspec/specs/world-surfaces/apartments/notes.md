@@ -19,8 +19,8 @@
 - `server/src/world/apartment-census.ts`
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
-- `server/src/storage/apartments.ts`
-- `server/src/storage/agent-conversations.ts` (`readAgentConversations`: every agent's recorded conversation items, ended agents' included, newest first and bounded by the building's capacity; the agents port keeps them current from each write)
+- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, newest 5,000; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
+- `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
 - `web/src/world/apartments/ApartmentsDialog.tsx`
 - `web/src/world/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`
@@ -28,6 +28,8 @@
 **Tests:**
 
 - `server/src/world/apartments.test.ts`
+- `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table)
+- `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store)
 - `server/src/world/apartment-census.test.ts`
 - `server/src/world/apartment-history.test.ts`
 - `web/src/world/apartments/ApartmentsDialog.dom.test.ts`
@@ -36,7 +38,7 @@
 
 **Pitfalls:**
 
-- Disconnect/restart is not an observed ending; census is a separate admission route. Every conversation an agent record holds that nothing runs now moves in from the record (`moveInRecorded`, reading `AgentsPort.conversations()`) as a found resident: an agent's earlier conversations, an away agent's current one and an ended agent's. One a full building trimmed is not moved in again while World runs; one older than every resident of a full building is skipped. An away agent's current one moves in with the room, table and folder of the tenant World last saw run it before the restart (kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room).
+- Disconnect/restart is not an observed ending; census is a separate admission route. Apartments lists every conversation an agent record holds that nothing runs now straight from the store, with nothing copied: an agent's earlier conversations, an away agent's current one and an ended agent's; each agent write publishes the new listing. An away agent's current one gains the room, table and folder of the tenant World last saw run it before the restart (`keepAwayPlaces`, kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room). Capacity bounds only the listing: records are never trimmed.
 - One session is one resident; a running session hides its asleep record.
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
 - Fallback looks disclose their basis instead of inventing captured appearance.

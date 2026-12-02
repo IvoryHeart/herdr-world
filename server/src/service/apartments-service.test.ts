@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { memoryApartmentsPort } from "../storage/apartments";
+import { memoryApartmentsPort } from "../storage/testing/apartments";
 import { createApartmentsService } from "../features/apartments/service";
 
 const NOW = 1_800_000_000_000;
@@ -272,7 +272,7 @@ test("World lists each resident with the look it shows", async () => {
   const shown = Object.fromEntries(
     service.apartments
       .list()
-      .residents.map((item) => [item.id, item.shown_look]),
+      .residents.map((item) => [item.name, item.shown_look]),
   );
   expect(shown).toEqual({
     kept: { look: builder.look, source: "own" },

@@ -31,7 +31,7 @@ import { handleWorldCreate } from "../rpc/world-create";
 import { createRpcDispatcher } from "../service/rpc-dispatch";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import { worldAct } from "../../../shared/worldActions";
-import { memoryApartmentsPort } from "../storage/apartments";
+import { createApartmentsPort } from "../storage/apartments";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
@@ -262,18 +262,23 @@ function agentStore(database: string) {
     "synthetic",
   );
   const pending: Promise<unknown>[] = [];
-  const port = createAgentsPort(
-    writer.read().agents ?? [],
-    async <T>(
-      request: Parameters<typeof writer.batch>[0][number]["request"],
-    ) => {
-      const [result] = writer.batch([{ ticket: 0, request }], 2_000);
-      if (result!.error) throw new Error(result!.error);
-      return result!.result as T;
-    },
-    writer.read().agentConversations ?? [],
+  const request = async <T>(
+    request: Parameters<typeof writer.batch>[0][number]["request"],
+  ) => {
+    const [result] = writer.batch([{ ticket: 0, request }], 2_000);
+    if (result!.error) throw new Error(result!.error);
+    return result!.result as T;
+  };
+  // Apartments reads the same store; an agent write lists it again.
+  const apartments = createApartmentsPort(
+    writer.read().apartments ?? [],
+    request,
+  );
+  const port = createAgentsPort(writer.read().agents ?? [], request, (each) =>
+    apartments.replace(each),
   );
   return {
+    apartments,
     port: {
       ...port,
       observe: (adapter, observation) => {
@@ -290,6 +295,7 @@ function agentStore(database: string) {
     settled: () => Promise.all(pending.splice(0)),
     close: () => {
       port.close();
+      apartments.close();
       writer.close();
     },
   };
@@ -3929,12 +3935,11 @@ test("conversations: a Codex agent holding two threads shows neither as current 
   // Apartments reads the agent's record: its earlier conversation is listed,
   // the one it runs now is not.
   const apartments = new WorldApartments({
-    port: memoryApartmentsPort([], () => 1_000),
+    port: store.apartments,
     now: () => 1_000,
     host: () => ({ label: "Laptop", runtime: "herdr" }),
     publish: () => {},
     agents: () => store.port.list(),
-    conversations: () => store.port.conversations(),
   });
   const listed = () =>
     apartments
@@ -3954,6 +3959,74 @@ test("conversations: a Codex agent holding two threads shows neither as current 
   expect(listed()).toEqual([`codex/${first}`, `codex/${second}`].sort());
   expect(world.writes).toEqual([]);
   store.close();
+});
+
+// One store (world-agent-identity 7.5): a session the census finds in a
+// harness history becomes an ended agent record holding that conversation,
+// though World never started it. Apartments lists it from that record, and
+// the service reading the database again lists the same resident.
+test("apartments: a session the census finds is an ended agent record, listed from the one store", async () => {
+  const database = join(root, "world.sqlite");
+  const store = agentStore(database);
+  const session = "019a0000-0000-7000-8000-0000000000e1";
+  const apartments = new WorldApartments({
+    port: store.apartments,
+    now: () => 1_000,
+    host: () => ({ label: "Laptop", runtime: "herdr" }),
+    publish: () => {},
+    agents: () => store.port.list(),
+  });
+  await store.apartments.found([
+    {
+      name: "found-agent",
+      harness: "codex",
+      cwd: "/work/synthetic",
+      room: null,
+      tab: null,
+      connection_id: "tui",
+      connection_label: "Laptop",
+      runtime: "herdr",
+      terminal_id: `session:${session}`,
+      first_seen_at: 500,
+      moved_out_at: 900,
+      move_out: "found",
+      summary: null,
+      last_report: null,
+      links: [],
+      session_id: session,
+      appearance: null,
+    },
+  ]);
+  const [resident] = apartments.list().residents;
+  expect(resident).toMatchObject({
+    harness: "codex",
+    session_id: session,
+    move_out: "found",
+  });
+  const agent = resident!.id.slice(0, resident!.id.indexOf("/"));
+  // An ended record: no live view counts it as an agent.
+  expect(store.port.list().map((each) => each.id)).not.toContain(agent);
+  const stored = store.apartments.list();
+  store.close();
+  const db = new Database(database, { readonly: true });
+  expect(
+    db
+      .query("SELECT kind,ended_at FROM entities WHERE id=?")
+      .get(agent) as Record<string, unknown>,
+  ).toEqual({ kind: "agent", ended_at: 900 });
+  expect(
+    db
+      .query(
+        "SELECT name FROM sqlite_master WHERE name IN ('apartment_residents','apartment_evictions')",
+      )
+      .all(),
+  ).toEqual([]);
+  db.close();
+  // The service reading the store again lists the same resident.
+  const again = agentStore(database);
+  expect(again.apartments.list()).toEqual(stored);
+  expect(stored.map((each) => each.id)).toEqual([resident!.id]);
+  again.close();
 });
 
 // Same agent (world-agent-identity 9.1): a conversation resumed in a
@@ -4134,12 +4207,11 @@ test("resume agents: after a runtime restart World's resume brings back the same
   // A runtime restart is no ending Apartments sees: the away agent moves in
   // from World's record of it, naming itself.
   const apartments = new WorldApartments({
-    port: memoryApartmentsPort([], () => 1_000),
+    port: store.apartments,
     now: () => 1_000,
     host: () => ({ label: "Laptop", runtime: "herdr" }),
     publish: () => {},
     agents: () => store.port.list(),
-    conversations: () => store.port.conversations(),
   });
   apartments.agentsChanged();
   await apartments.settled();
@@ -4167,8 +4239,9 @@ test("resume agents: after a runtime restart World's resume brings back the same
       launched_at: 1_000,
     }),
   ).toBe(agent!.id);
+  // Seated again, it runs that conversation: Apartments no longer lists it.
   apartments.agentsChanged();
-  expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
+  expect(apartments.list().residents).toEqual([]);
 
   // The next listing shows its harness there: the same agent, live, with
   // its conversation and no "Same agent?" offer, in every view.

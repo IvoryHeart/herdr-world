@@ -188,6 +188,10 @@ export const EMPTY_APARTMENTS: ApartmentState = {
 
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 
+/** A well-formed harness session ID: the only kind World resumes or lists. */
+export const isApartmentSession = (id: unknown): id is string =>
+  typeof id === "string" && SESSION.test(id);
+
 /**
  * One agent's identity across Apartments: its harness and session. Two
  * records with the same key are the same agent (a session ID is the

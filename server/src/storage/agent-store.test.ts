@@ -7,7 +7,7 @@ import { openWorldWriter } from "./world-writer";
 import { worldMigrations } from "./world-schema";
 import type { AgentStoreOperation, AgentWriteResult } from "./agent-store";
 import { agentFields, createAgentsPort, setAgentFact } from "./agent-store";
-import { readAgentConversations } from "./agent-conversations";
+import { readApartments } from "./apartments";
 import {
   AGENT_RESUME_START_MS,
   type AgentObservation,
@@ -164,18 +164,20 @@ test("a closed terminal leaves an agent away, or ends it with nothing to resume;
   const away = changed.find((agent) => agent.id === byTerminal.get("t1"))!;
   const ended = changed.find((agent) => agent.id === byTerminal.get("t2"))!;
   expect(away).toMatchObject({ ended_at: null, seat: null });
-  // Where its conversation ran, for Apartments and Resume agents (7.5).
-  expect(writer.read().agentConversations).toEqual([
+  // Apartments lists its conversation where it ran, for Resume agents (7.5).
+  expect(writer.read().apartments).toMatchObject([
     {
-      agent: away.id,
-      ended_at: null,
-      item: "claude/c1",
+      id: `${away.id}/claude/c1`,
+      name: "claude",
       harness: "claude",
-      folder: "/work/synthetic",
-      name: null,
+      session_id: "c1",
+      cwd: "/work/synthetic",
       connection_id: created[0]!.seat!.connection_id,
-      first_seen: 2000,
-      last_seen: 3000,
+      runtime: "herdr",
+      terminal_id: "t1",
+      first_seen_at: 2000,
+      moved_out_at: 3000,
+      move_out: "found",
     },
   ]);
   expect(ended).toMatchObject({ ended_at: 3000, seat: null });
@@ -437,7 +439,7 @@ test("facts refuse undeclared fields and values over the limit", () => {
   expect(Object.keys(agentFields).slice(-2)).toEqual(["name", "resume"]);
 });
 
-test("every recorded conversation is read, newest first: earlier ones, an away agent's and an ended agent's (7.5)", async () => {
+test("Apartments lists every recorded conversation: earlier ones, an away agent's and an ended agent's (7.5)", async () => {
   const { database, open } = fresh();
   const writer = open();
   const [first, second] = observe(
@@ -454,21 +456,17 @@ test("every recorded conversation is read, newest first: earlier ones, an away a
   );
   // The user ends the second agent: its conversation stays recorded.
   write(writer, { type: "end", agent: second!.id }, 4000);
-  const conversations = writer.read().agentConversations!;
+  const listed = writer.read().apartments!;
+  // A running conversation sorts newest; the service hides it while it runs.
   expect(
-    conversations.map((each) => [
-      each.agent,
-      each.item,
-      each.ended_at,
-      each.last_seen,
-    ]),
+    listed.map((each) => [each.id, each.move_out, each.moved_out_at]),
   ).toEqual([
-    [first!.id, "claude/c2", null, null],
-    [second!.id, "claude/d1", 4000, 4000],
-    [first!.id, "claude/c1", null, 3000],
+    [`${first!.id}/claude/c1`, "found", 3000],
+    [`${second!.id}/claude/d1`, "ended", 4000],
+    [`${first!.id}/claude/c2`, "found", 3000],
   ]);
-  // A write's result carries its agents' conversations, and the port keeps
-  // every agent's, ended ones included, as the store orders them.
+  // A write's result carries Apartments as it left it, and the port hands
+  // it to Apartments' port.
   const [result] = writer.batch(
     [
       {
@@ -486,31 +484,36 @@ test("every recorded conversation is read, newest first: earlier ones, an away a
     5000,
   );
   const renamed = result!.result as AgentWriteResult;
-  expect(renamed.conversations!.map((each) => each.item)).toEqual([
-    "claude/c2",
-    "claude/c1",
+  expect(
+    renamed.residents!.map((each) => [each.session_id, each.name]),
+  ).toEqual([
+    ["c1", "ada"],
+    ["d1", "claude"],
+    ["c2", "ada"],
   ]);
-  expect(renamed.conversations!.every((each) => each.name === "ada")).toBe(
-    true,
+  const handed: unknown[] = [];
+  const port = createAgentsPort(
+    [],
+    async <T>() => renamed as T,
+    (residents) => handed.push(residents),
   );
-  const port = createAgentsPort([], async <T>() => renamed as T, conversations);
   await port.rename(first!.id, { name: "ada", mirror: null });
-  expect(port.conversations().map((each) => [each.item, each.name])).toEqual([
-    ["claude/c2", "ada"],
-    ["claude/d1", null],
-    ["claude/c1", "ada"],
-  ]);
+  expect(handed).toEqual([renamed.residents]);
+  // A write that changed no agent hands nothing.
+  const quiet = createAgentsPort(
+    [],
+    async <T>() => ({ changed: [] }) as T,
+    (residents) => handed.push(residents),
+  );
+  await quiet.rename(first!.id, { name: "ada", mirror: null });
+  expect(handed).toHaveLength(1);
   writer.close();
-  // Bounded: at most `limit`, the newest kept.
+  // Bounded: at most `capacity`, the newest kept.
   const db = new Database(database, { readonly: true });
   try {
     expect(
-      readAgentConversations(db, undefined, 1).map((each) => each.item),
-    ).toEqual(["claude/c2"]);
-    expect(
-      readAgentConversations(db, [second!.id]).map((each) => each.item),
-    ).toEqual(["claude/d1"]);
-    expect(readAgentConversations(db, [])).toEqual([]);
+      readApartments(db, { capacity: 1 }).map((each) => each.session_id),
+    ).toEqual(["c2"]);
   } finally {
     db.close();
   }

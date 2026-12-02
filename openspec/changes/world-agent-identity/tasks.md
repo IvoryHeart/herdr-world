@@ -141,39 +141,37 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   mark or watchlist entry to the one live agent seated in its terminal, a
   resident to the one agent (live or ended) whose history holds its session,
   and each copy's usage key to its agent. A row no single agent proves stays
-  pending. `table-retirement.ts` checks a folded table per row and renames it
-  `retired_<name>` only with none pending (restoring renames it back);
-  `apartment_residents` is its first entry, retired by 7.5. An older release
-  refusing a newer schema names the snapshot the upgrade took.
+  pending. An older release refusing a newer schema names the snapshot the
+  upgrade took. The per-table rename check (`table-retirement.ts`) had only
+  `apartment_residents` as its entry; 7.5 moves that table's rows into agent
+  records instead, so the check is removed with it.
 
-- [ ] 7.5 Apartments: once task 2 records every session as a `conversation` item,
+- [x] 7.5 Apartments: once task 2 records every session as a `conversation` item,
   Apartments reads past sessions from agent records and stops writing
-  `apartment_residents`. Residents whose session is in an agent's history count as
-  copied; pre-agent residents stay and keep displaying, so the table retires only
-  if none is pending.
-  Pending: task 2 records every session a running Claude or Codex process
-  names on the Herdr TUI and herdr-core (2.1–2.4; a Codex process holding
-  several threads, or attached to a shared `codex app-server`, is `unknown`
-  while it does).
-  Delivered so far: Apartments lists every conversation item agent records
-  hold that nothing runs now: an agent's earlier conversations while it
-  lives, an away agent's current one and every one of an ended agent.
-  `readAgentConversations` (`server/src/storage/agent-conversations.ts`) reads them
-  newest first, bounded by the building's capacity, with where each ran and
-  when it was first and last seen; the snapshot loads them and each agent
-  write returns its agents' items, so `AgentsPort.conversations()` stays
-  current. `WorldApartments.moveInRecorded` moves each one no resident holds
-  in as a found resident: an eviction keeps it out, its harness's history
-  later brings it up to date, and one a full building trimmed does not move
-  in again. A resident names the one away agent whose current conversation
-  it is (`away_agent_id`). The cross-view test shows a Codex agent's earlier
-  conversation listed while it runs the next, and both once it has ended.
-  Remaining: stopping the `apartment_residents` writes. It needs agent fields
-  for what a resident shows and no agent record holds (summary, last report,
-  links, look at move-out, room and table, move-out kind, usage), and a home
-  for sessions the census finds in harness histories that no World agent
-  ran, which are in no agent's history; until then the table keeps them and
-  stays the read path for them.
+  `apartment_residents`.
+  Task 2 records every session a running Claude or Codex process names on
+  the Herdr TUI and herdr-core (2.1–2.4; a Codex process holding several
+  threads, or attached to a shared `codex app-server`, is `unknown` while it
+  does).
+  Delivered: every resident is an agent record. A move-out is the agent's
+  `apartment` fact keyed by the conversation item (`<harness>/<ID>`, or `''`
+  with no session), with `apartment.summary`, `apartment.report`,
+  `apartment.links` and `apartment.evicted` beside it, each value fit to
+  4 KiB. An observed ending writes onto the agent seated in that terminal (or
+  holding the conversation); a session the census finds that no World agent
+  ran becomes a new ended agent record holding that conversation.
+  `readApartments` lists every conversation item and move-out agent records
+  hold, live and ended, newest first; one conversation two records hold is
+  listed once, and an evicted one stays out. The building's capacity bounds
+  only the listing; no record is trimmed. A resident's ID is
+  `<agent>/<item>`. Each agent write returns the new listing, which the
+  service publishes, and `WorldApartments` hides what runs now and fills the
+  host label and usage. The upgrade moves each `apartment_residents` row onto
+  the agent its `resident` link names, else the newest agent holding its
+  conversation, else a new ended agent, and each eviction onto every holder;
+  with every row moved it drops both tables and their catalog rows (the
+  pre-upgrade snapshot keeps them). This follows the decision on #1574 that
+  supersedes the per-table retirement rule for this table.
 
 ## 8. One record in every view
 

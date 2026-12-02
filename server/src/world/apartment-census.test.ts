@@ -6,7 +6,7 @@ import {
   type CensusFile,
 } from "../agent/session-census-files";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
-import { memoryApartmentsPort } from "../storage/apartments";
+import { memoryApartmentsPort } from "../storage/testing/apartments";
 import {
   ApartmentCensus,
   CENSUS_INTERVAL_MS,

@@ -11,7 +11,6 @@ import { resolveWorldAppearance } from "../../../../shared/worldAppearance";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { AgentSessionFileAccess } from "../../agent/session-file-access";
 import type { ApartmentsPort } from "../../storage/apartments";
-import type { AgentConversation } from "../../storage/agent-conversations";
 import type { AgentRecord } from "../../world/agent-resolver";
 import { ApartmentCensus } from "../../world/apartment-census";
 import { readApartmentHistory } from "../../world/apartment-history";
@@ -76,8 +75,6 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     | "folder"
     | "name"
   >[];
-  /** Every conversation World's agents recorded (task 7.5). */
-  conversations?(): readonly AgentConversation[];
   publish(revision: number): void;
   log(message: string): void;
 }) {
@@ -222,12 +219,10 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     },
     profiles: () => deps.profiles?.().get().profiles ?? [],
     agents: () => deps.agents?.() ?? [],
-    conversations: () => deps.conversations?.() ?? [],
     publish: deps.publish,
     log: deps.log,
   });
-  // The conversations World's agents recorded before this start move in now;
-  // each later change to the agents moves in what it recorded.
+  // Agents away since before this start keep the room and tab they left.
   apartments.agentsChanged();
   // Every agent not running now, from the histories each host keeps.
   const census = deps.port

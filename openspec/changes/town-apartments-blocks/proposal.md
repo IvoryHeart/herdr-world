@@ -48,7 +48,7 @@ that reaches everyone.
 
 - **Service:** `world.snapshot` publishes resident counts by harness (today,
   yesterday and total); `world.apartments.list` gains a query by harness, day
-  and page. Both read today's `apartment_residents` store. No new store.
+  and page. Both read the residents in World's agent store. No new store.
 - **Browser:** a Town lot that opens in place: lobby, blocks, flats, older
   floors, directory and phone block chooser. The resident detail moves from the
   dialog into a pinned card; its content is unchanged.

@@ -7,15 +7,17 @@ import { resolveDataPaths } from "../config/data-paths";
 import { openStorage, type WorldStorage } from "../service/storage";
 import { systemClock, systemScheduler } from "../service/ports";
 import {
+  apartmentFields,
   createApartmentsPort,
-  memoryApartmentsPort,
   parseApartmentMoveIn,
   readApartments,
   writeApartments,
   type ApartmentMoveIn,
 } from "./apartments";
+import { createWorldIds } from "./world-ids";
 import { migrateWorldDatabase, worldMigrations } from "./world-schema";
 import type { StorageRequest } from "./world-protocol";
+import { memoryApartmentsPort } from "./testing/apartments";
 
 const roots: string[] = [];
 const stores: WorldStorage[] = [];
@@ -76,7 +78,7 @@ const found = (
     ...extra,
   });
 
-describe("apartment residents live in World's SQLite", () => {
+describe("apartment residents live on World's agent records", () => {
   test("a resident survives a round trip with its links bounded and deduplicated", () => {
     const db = database();
     try {
@@ -94,7 +96,30 @@ describe("apartment residents live in World's SQLite", () => {
         10 * DAY,
       );
       expect(residents).toHaveLength(1);
-      expect(residents[0]!.id).toMatch(/^r-/);
+      // No agent ran it: it is a new ended agent holding its conversation.
+      const [agent] = db
+        .query("SELECT id,created_at,ended_at FROM entities WHERE kind='agent'")
+        .all() as { id: string; created_at: number; ended_at: number }[];
+      expect(agent).toMatchObject({
+        created_at: 10 * DAY - 60_000,
+        ended_at: 10 * DAY,
+      });
+      expect(residents[0]!.id).toBe(`${agent!.id}/claude/session-ada`);
+      expect(
+        db
+          .query(
+            "SELECT field,item FROM facts WHERE entity_id=? ORDER BY field,item",
+          )
+          .all(agent!.id),
+      ).toEqual([
+        { field: "apartment", item: "claude/session-ada" },
+        { field: "apartment.links", item: "claude/session-ada" },
+        { field: "apartment.report", item: "claude/session-ada" },
+        { field: "apartment.summary", item: "claude/session-ada" },
+        { field: "conversation", item: "claude/session-ada" },
+        { field: "folder", item: "" },
+        { field: "harness", item: "" },
+      ]);
       expect(residents[0]!.links).toHaveLength(20);
       expect(residents[0]!.links[0]).toEqual({ kind: "pr", number: 7 });
       expect(readApartments(db)).toEqual(residents);
@@ -103,7 +128,7 @@ describe("apartment residents live in World's SQLite", () => {
     }
   });
 
-  test("capacity moves out the oldest, at any age; evict removes by ID", () => {
+  test("capacity bounds the listing to the newest, never the records; evict removes by ID", () => {
     const db = database();
     try {
       const bounds = { capacity: 2 };
@@ -119,22 +144,32 @@ describe("apartment residents live in World's SQLite", () => {
           at,
           bounds,
         );
-      expect(readApartments(db).map((row) => row.name)).toEqual(["a", "b"]);
-      writeApartments(
+      expect(readApartments(db, bounds).map((row) => row.name)).toEqual([
+        "a",
+        "b",
+      ]);
+      const listed = writeApartments(
         db,
         { type: "move-in", resident: resident("c", at + 3 * DAY) },
         at,
         bounds,
-      );
-      expect(readApartments(db).map((row) => row.name)).toEqual(["b", "c"]);
-      const b = readApartments(db)[0]!.id;
+      ).residents;
+      expect(listed.map((row) => row.name)).toEqual(["b", "c"]);
+      // The agent records stay: a larger building lists them all.
+      expect(readApartments(db).map((row) => row.name)).toEqual([
+        "ancient",
+        "a",
+        "b",
+        "c",
+      ]);
+      const b = listed[0]!.id;
       const { residents } = writeApartments(
         db,
         { type: "evict", ids: [b, "r-unknown"] },
         at,
         bounds,
       );
-      expect(residents.map((row) => row.name)).toEqual(["c"]);
+      expect(residents.map((row) => row.name)).toEqual(["a", "c"]);
     } finally {
       db.close();
     }
@@ -263,34 +298,259 @@ describe("apartment residents live in World's SQLite", () => {
     ]);
   });
 
-  test("an older database gains session keys for the residents it has", () => {
+  test("an older database's residents and evictions move onto agent records, and both tables go", () => {
     const path = join(folder(), "world.sqlite");
     const db = new Database(path);
     try {
-      const before = worldMigrations.findIndex(
-        (sql) =>
-          typeof sql === "string" && sql.includes("ADD COLUMN session_key"),
+      const before = worldMigrations.indexOf(
+        worldMigrations[worldMigrations.length - 1]!,
       );
-      expect(before).toBeGreaterThan(0);
       migrateWorldDatabase(db, path, worldMigrations.slice(0, before), 0);
-      const old = resident("grace", 10 * DAY, { harness: "codex" });
-      db.query("INSERT INTO apartment_residents VALUES(?,?,?)").run(
-        "r-old",
-        old.moved_out_at,
-        JSON.stringify(old),
+      const ids = createWorldIds(db);
+      // A World agent that ran grace's conversation, then ended.
+      const agent = ids.issue("a");
+      db.query(
+        "INSERT INTO entities(id,kind,created_at,ended_at) VALUES(?,'agent',?,?)",
+      ).run(agent, 9 * DAY, 10 * DAY);
+      const fact = (field: string, item: string, value: unknown) =>
+        db
+          .query(
+            "INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,?,?,?,1,0)",
+          )
+          .run(agent, field, item, JSON.stringify(value));
+      fact("harness", "", "codex");
+      fact("name", "", { name: "Grace", mirror: false });
+      fact("conversation", "codex/session-grace", {
+        connection_id: "local",
+        source: null,
+        first_seen: 9 * DAY,
+        last_seen: 10 * DAY,
+      });
+      fact("resident", "r-grace", "codex/session-grace");
+      const row = (id: string, value: ApartmentMoveIn) =>
+        db
+          .query(
+            "INSERT INTO apartment_residents(id,moved_out_at,body,session_key) VALUES(?,?,?,?)",
+          )
+          .run(
+            id,
+            value.moved_out_at,
+            JSON.stringify(value),
+            value.session_id
+              ? `${value.harness ?? ""}/${value.session_id}`
+              : null,
+          );
+      row(
+        "r-grace",
+        resident("grace", 10 * DAY, {
+          harness: "codex",
+          last_report: "Opened PR #42",
+        }),
       );
-      migrateWorldDatabase(db, path, worldMigrations, 0);
+      // Pre-agent residents: one with a session, one without.
+      row("r-old", resident("old", 5 * DAY));
+      row("r-bare", resident("bare", 6 * DAY, { session_id: null }));
+      db.query("INSERT INTO apartment_evictions VALUES(?,?)").run(
+        "claude/session-gone",
+        7 * DAY,
+      );
+      migrateWorldDatabase(db, path, worldMigrations, 20 * DAY);
+      expect(
+        db
+          .query(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'apartment%'",
+          )
+          .all(),
+      ).toEqual([]);
+      const listed = readApartments(db);
+      expect(listed.map((each) => [each.name, each.move_out])).toEqual([
+        ["old", "ended"],
+        ["bare", "ended"],
+        ["grace", "ended"],
+      ]);
+      // The resident link names the agent that ran it: no second record.
+      expect(listed[2]).toMatchObject({
+        id: `${agent}/codex/session-grace`,
+        last_report: "Opened PR #42",
+        summary: "Synthetic summary for grace",
+        room: "alpha",
+      });
+      expect(
+        (
+          db
+            .query("SELECT count(*) n FROM entities WHERE kind='agent'")
+            .get() as {
+            n: number;
+          }
+        ).n,
+      ).toBe(4);
+      // The evicted session stays out, also when a census finds it again.
       writeApartments(
         db,
-        {
-          type: "found",
-          residents: [found("grace", 20 * DAY, { harness: "codex" })],
-        },
-        20 * DAY,
+        { type: "found", residents: [found("gone", 30 * DAY)] },
+        30 * DAY,
       );
+      expect(readApartments(db)).toHaveLength(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a resident ends on the agent that ran its conversation, else the one seated in its terminal", () => {
+    const db = database();
+    try {
+      const ids = createWorldIds(db);
+      const agentAt = (terminal: string, item?: string) => {
+        const id = ids.issue("a");
+        db.query(
+          "INSERT INTO entities(id,kind,created_at,ended_at) VALUES(?,'agent',?,NULL)",
+        ).run(id, DAY);
+        db.query(
+          "INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,'harness','',?,1,0)",
+        ).run(id, JSON.stringify("claude"));
+        if (item)
+          db.query(
+            "INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,'conversation',?,?,1,0)",
+          ).run(
+            id,
+            item,
+            JSON.stringify({
+              connection_id: "local",
+              source: null,
+              first_seen: DAY,
+              last_seen: null,
+            }),
+          );
+        const binding = ids.issue("b");
+        db.query(
+          "INSERT INTO world_bindings(id,record_id,slot,body) VALUES(?,?,?,?)",
+        ).run(
+          binding,
+          id,
+          `seat:${binding}`,
+          JSON.stringify({
+            id: binding,
+            policy: "seat",
+            state: "ended",
+            instance: "local",
+            native_id: terminal,
+            adapter: "herdr",
+          }),
+        );
+        return id;
+      };
+      const ran = agentAt("t-ada", "claude/session-ada");
+      const seated = agentAt("t-bo");
+      const at = 10 * DAY;
+      const ada = writeApartments(
+        db,
+        { type: "move-in", resident: resident("ada", at) },
+        at,
+      ).id;
+      const bo = writeApartments(
+        db,
+        { type: "move-in", resident: resident("bo", at) },
+        at,
+      ).id;
+      expect(ada).toBe(`${ran}/claude/session-ada`);
+      expect(bo).toBe(`${seated}/claude/session-bo`);
+      expect(
+        (
+          db
+            .query("SELECT count(*) n FROM entities WHERE kind='agent'")
+            .get() as {
+            n: number;
+          }
+        ).n,
+      ).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a conversation an agent record holds is listed without a move-out, as found or ended", () => {
+    const db = database();
+    try {
+      const ids = createWorldIds(db);
+      const agent = ids.issue("a");
+      db.query(
+        "INSERT INTO entities(id,kind,created_at,ended_at) VALUES(?,'agent',?,?)",
+      ).run(agent, DAY, 3 * DAY);
+      const fact = (field: string, item: string, value: unknown) =>
+        db
+          .query(
+            "INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,?,?,?,1,0)",
+          )
+          .run(agent, field, item, JSON.stringify(value));
+      fact("harness", "", "codex");
+      fact("folder", "", "/srv/example/project-alpha");
+      fact("name", "", { name: "Grace", mirror: false });
+      for (const [session, first, last] of [
+        ["one", DAY, 2 * DAY],
+        ["two", 2 * DAY, 3 * DAY],
+      ] as const)
+        fact("conversation", `codex/${session}`, {
+          connection_id: "local",
+          source: null,
+          first_seen: first,
+          last_seen: last,
+        });
       expect(readApartments(db)).toMatchObject([
-        { id: "r-old", move_out: "ended" },
+        {
+          id: `${agent}/codex/one`,
+          name: "Grace",
+          harness: "codex",
+          session_id: "one",
+          cwd: "/srv/example/project-alpha",
+          connection_id: "local",
+          connection_label: "local",
+          terminal_id: "session:one",
+          moved_out_at: 2 * DAY,
+          move_out: "ended",
+        },
+        { id: `${agent}/codex/two`, moved_out_at: 3 * DAY },
       ]);
+      // An eviction keeps a recorded conversation out too.
+      writeApartments(
+        db,
+        { type: "evict", ids: [`${agent}/codex/one`] },
+        4 * DAY,
+      );
+      expect(readApartments(db).map((each) => each.session_id)).toEqual([
+        "two",
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a value over the fact limit loses only the end of its longest text", () => {
+    const db = database();
+    try {
+      // Three bytes per character: bounded texts can pass 4096 bytes.
+      const wide = (n: number) => "\u8a9e".repeat(n);
+      const { residents } = writeApartments(
+        db,
+        {
+          type: "move-in",
+          resident: resident("ada", DAY, {
+            name: wide(100),
+            connection_label: wide(200),
+            cwd: `/srv/${wide(1019)}`,
+            room: "alpha",
+            summary: wide(2000),
+          }),
+        },
+        DAY,
+      );
+      expect(residents).toHaveLength(1);
+      expect(residents[0]!.room).toBe("alpha");
+      expect(residents[0]!.name).toBe(wide(100));
+      expect(residents[0]!.cwd!.endsWith("…")).toBe(true);
+      expect(residents[0]!.summary!.endsWith("…")).toBe(true);
+      expect(() =>
+        apartmentFields.apartment.validate({ move_out: "x" }),
+      ).toThrow();
     } finally {
       db.close();
     }
@@ -397,7 +657,8 @@ describe("apartment residents live in World's SQLite", () => {
     await port.report(b.id, "Opened PR #42");
     expect(port.get(b.id)?.last_report).toBe("Opened PR #42");
     await port.evict([b.id]);
-    expect(port.list().map((row) => row.name)).toEqual(["y"]);
+    // The records stay; the building lists the newest two again.
+    expect(port.list().map((row) => row.name)).toEqual(["z", "y"]);
   });
 
   test("the real storage worker keeps residents across a reopen", async () => {
