@@ -1,0 +1,208 @@
+import { expect, test } from "bun:test";
+
+if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
+  test("Apartments in place in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, TOWN_APARTMENTS_IN_PLACE_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 15_000);
+} else {
+  const browser = globalThis.window as unknown as typeof globalThis;
+  Object.defineProperty(globalThis, "matchMedia", {
+    value: browser.matchMedia.bind(browser),
+    configurable: true,
+    writable: true,
+  });
+  const { act, createElement, isValidElement } = await import("react");
+  type Element = import("react").ReactElement<Record<string, unknown>>;
+  const { createRoot } = await import("react-dom/client");
+  const { injectClock } = await import("../../clock");
+  const { apartmentBlocks, apartmentCounts, parseApartmentBlocksQuery } =
+    await import("../../../../shared/apartmentBlocks");
+  const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
+    "../testing/apartmentsFixture"
+  );
+  const { setApartmentsClient } = await import("../apartments/useApartments");
+  const { TownInPlaceContext, TownInPlaceController } = await import(
+    "./TownInPlaceLayer"
+  );
+  const { useTownApartmentsInPlace } = await import("./TownApartmentsInPlace");
+  const { TownWorldObjectContext } = await import("./townWorldObject");
+  type WorldObject = import("../worldObject").WorldObject;
+  type TownInPlaceControl = import("./TownInPlaceLayer").TownInPlaceControl;
+
+  // Frames never run: the in-place motion is not under test here.
+  injectClock({
+    monotonic: () => 0,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+  });
+
+  const NOW = new Date(2026, 10, 27, 15, 0, 0).getTime();
+  const residents = fixtureBlockResidents(NOW);
+  const client = fixtureApartmentsClient(NOW, [], [], { residents });
+  setApartmentsClient(client);
+  /** The service's answer to a Town query, as World computes it. */
+  const service = async (query: unknown) =>
+    apartmentBlocks(
+      (
+        (await client.call("world.apartments.list", {})) as {
+          residents: typeof residents;
+        }
+      ).residents,
+      parseApartmentBlocksQuery(query)!,
+      NOW,
+      1,
+    );
+  const counts = apartmentCounts(residents, NOW);
+  // A lot four 40-pixel blocks wide: one flat a floor below, three above.
+  const box = { x0: 0, y0: 200, x1: 160, y1: 300 };
+  const door = { x: 80, y: 296 };
+  const world = { spaces: [], hosts: [] } as unknown as WorldObject;
+  const controller = new TownInPlaceController({ current: null });
+
+  function Apartments() {
+    useTownApartmentsInPlace({ box, door, counts });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const settle = async () => {
+    for (let turn = 0; turn < 20; turn += 1)
+      await act(async () => {
+        await Promise.resolve();
+      });
+  };
+  await act(async () =>
+    root.render(
+      createElement(
+        TownInPlaceContext.Provider,
+        { value: controller },
+        createElement(
+          TownWorldObjectContext.Provider,
+          { value: world },
+          createElement(Apartments),
+        ),
+      ),
+    ),
+  );
+  const place = () => controller.place("apartments")!;
+  const controls = (): TownInPlaceControl[] => {
+    const open = controller.state.open!;
+    return [...place().controls(open.level, open.target)];
+  };
+  const flats = () =>
+    controls()
+      .filter((control) => control.id.startsWith("flat:"))
+      .map((control) => control.id.slice(5));
+  const card = () => {
+    const open = controller.state.open!;
+    return controls().find((control) => control.id === open.card) ?? null;
+  };
+  /** The resident card's body: its Suspense, keyed by resident. */
+  const cardKey = (control: TownInPlaceControl | null) =>
+    isValidElement(control?.card?.body)
+      ? (control.card.body as Element).key
+      : null;
+
+  test("the lobby asks the service for the flats it draws", async () => {
+    await act(async () => controller.enter("apartments", { from: "sign" }));
+    await settle();
+    const lobby = await service({ flats: 1 });
+    const shown = lobby.blocks.flatMap((block) =>
+      block.floors.flatMap((floor) => floor.residents.map(({ id }) => id)),
+    );
+    expect(shown.length).toBeGreaterThan(0);
+    expect(flats()).toEqual(shown);
+  });
+
+  test("each resident's card is its own: no state carries to the next", async () => {
+    const [a, b] = flats();
+    await act(async () => controller.showCard(`flat:${a}`));
+    expect(cardKey(card())).toBe(a!);
+    await act(async () => controller.showCard(`flat:${b}`));
+    expect(cardKey(card())).toBe(b!);
+  });
+
+  test("older floors render every resident the service picked for them", async () => {
+    await act(async () =>
+      controller.stepTo(2, JSON.stringify({ h: "claude" })),
+    );
+    await settle();
+    const older = await service({ harness: "claude", flats: 3 });
+    const picked = older.blocks[0]!.floors.flatMap((floor) =>
+      floor.residents.map(({ id }) => id),
+    );
+    // Today's floor alone holds three of its 28.
+    expect(older.blocks[0]!.floors[0]!.residents).toHaveLength(3);
+    expect(flats()).toEqual(picked);
+  });
+
+  test("a resident without a flat on screen opens its own card", async () => {
+    // The first Claude Code resident of today: 28th newest, no flat.
+    const hidden = residents.find((r) => r.id === "r-block1")!;
+    expect(flats()).not.toContain(hidden.id);
+    const day = controls().find((c) => c.id.startsWith("day:"))!;
+    const pick = (day.card!.body as Element).props.children as Element;
+    await act(async () =>
+      (pick.props.onPick as (r: typeof hidden) => void)(hidden),
+    );
+    await settle();
+    expect(card()?.id).toBe(`resident:${hidden.id}`);
+    expect(card()?.pinned).toBe(true);
+    expect(cardKey(card())).toBe(hidden.id);
+    // Picking it again keeps its card open.
+    await act(async () =>
+      (pick.props.onPick as (r: typeof hidden) => void)(hidden),
+    );
+    await settle();
+    expect(card()?.id).toBe(`resident:${hidden.id}`);
+  });
+
+  test("Resume agents walks each confirmed agent out of the building", async () => {
+    await act(async () => controller.stepTo(1));
+    await settle();
+    const slot = place().slot as Element;
+    const resume = (slot.props.children as (Element | null)[])[0]!;
+    const away = resume.props.residents as typeof residents;
+    expect(away.length).toBeGreaterThan(0);
+    const onStarted = resume.props.onStarted as (
+      resident: (typeof residents)[number],
+      started: { connectionId: string; generation: number; terminalId: string },
+    ) => void;
+    await act(async () =>
+      away.forEach((resident, index) =>
+        onStarted(resident, {
+          connectionId: "fixture",
+          generation: 1,
+          terminalId: `t-back${index}`,
+        }),
+      ),
+    );
+    const walkers = place().overlay as Element[];
+    expect(walkers.map((walker) => walker.key)).toEqual(
+      away.map((_, index) => `t-back${index}`),
+    );
+  });
+
+  test("teardown", async () => {
+    await act(async () => root.unmount());
+  });
+}
