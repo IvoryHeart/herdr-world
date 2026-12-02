@@ -20,14 +20,16 @@ test("the dialogs slot mounts Apartments, then the Memory Library", () => {
   ]);
 });
 
-test("Desk and appearance are discovered in their shell slots", () => {
+test("the World view, Desk and appearance are discovered in their shell slots", () => {
   expect(featuresIn("view")).toMatchObject([
+    { id: "world", label: "World", spatial: true, phone: false },
     { id: "desk", reveal: true, binOrigin: "desk", greeting: true },
   ]);
   expect(featuresIn("editors").map(({ id }) => id)).toEqual(["appearance"]);
   expect(
     WORLD_VIEW_DESTINATIONS.map(({ view, label }) => `${view}:${label}`),
   ).toEqual([
+    "world:World",
     "town:Town",
     "board:Board",
     "desk:Desk",

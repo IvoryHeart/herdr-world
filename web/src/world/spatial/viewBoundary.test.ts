@@ -10,17 +10,25 @@ import { join, relative } from "node:path";
  * Town in and the shared rules never fork. Town never imports three.js, and
  * neither does the shared code Town reaches, so three.js never enters Town's
  * graph through it.
+ *
+ * It reads what a bundle of each module contains, so it sees what runs:
+ * type-only imports (`import type`) are erased and never cross, which lets
+ * shared code name Town's types (TownLook, the office projection's) without
+ * drawing Town in. Town's avatar art (AVATAR_ART) is the one exemption: the
+ * app's avatar component draws with it everywhere, and it needs neither
+ * Pixi nor Town's layout. It moves out of town/ with the close-up agents
+ * (world-view task 3.4), which the World view draws from the same looks.
  */
 
 const root = join(import.meta.dir, "../../../..");
 
-/** Shared and World view code: no Pixi, nothing from town/. */
 /** What Town itself imports from them, which must stay free of three.js. */
 const TOWN_REACHES = [
   "web/src/world/spatial/",
   "web/src/world/places/",
   "web/src/world/scale/",
 ];
+/** Shared and World view code: no Pixi, nothing from town/. */
 const SHARED = [
   "web/src/world/spatial",
   "web/src/world/places",

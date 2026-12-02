@@ -269,7 +269,6 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
   } = controller;
   const featureView = featuresIn("view").find(({ id }) => id === view);
   const ViewHost = featureView?.Host;
-  // Town and any view feature declaring `spatial: true` (world-view D1).
   const spatial = isSpatialView(view);
   const viewLabel =
     featureView?.label ?? `${view[0]!.toUpperCase()}${view.slice(1)}`;
@@ -428,6 +427,14 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
     floatingTerminals: inspectorConversations,
     onConversationNodeAnchorsChange: setVisualConversationAnchors,
     onOpenTerminal: stableOpenTerminalById,
+    onGoToTown: props.onGoToTown,
+    stage: (
+      <FeatureHosts
+        slot="stage"
+        world={presentedWorld}
+        aggregate={aggregateWorld}
+      />
+    ),
   };
   const connectionRequired =
     controller.hosts.length === 0 && inspectorConversations.length === 0;
@@ -550,7 +557,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                 {ViewHost ? (
                   <ViewHost
                     {...(featureView?.spatial ? spatialViewProps : {})}
-                    world={world}
+                    world={featureView?.spatial ? presentedWorld : world}
                     aggregate={aggregateWorld}
                     onOpen={stableOpenNodeById}
                     onReveal={stableRevealDeskAgent}

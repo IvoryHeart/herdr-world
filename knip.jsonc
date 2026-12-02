@@ -40,14 +40,9 @@
     },
     "web": {
       // CSS font URLs are outside Knip's JS graph (web/src/world/worldFonts.css).
-      // three.js is pinned at the World 3D branch's start (world-view task
-      // 1.2); remove both entries when the World view's lazy chunk imports it
-      // (checkpoint 2).
       "ignoreDependencies": [
         "@fontsource/jetbrains-mono",
-        "@fontsource/pixelify-sans",
-        "three",
-        "@types/three"
+        "@fontsource/pixelify-sans"
       ],
       // Old Town paths kept while the open Town place PRs (#1600, #1601, #1609,
       // #1628) import them; remove each when its PR has landed on the World 3D

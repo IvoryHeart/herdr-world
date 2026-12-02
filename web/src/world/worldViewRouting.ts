@@ -16,7 +16,12 @@ export const WORLD_VIEWS = [
   "code",
   "spaces",
 ] as const;
-export type WorldView = (typeof WORLD_VIEWS)[number];
+/**
+ * Each view's name as a plain string literal: feature ids arrive as
+ * widening literals (a mount's `export const id`), which a union of two or
+ * more widens to `string` wherever TypeScript infers a mutable type.
+ */
+export type WorldView = `${(typeof WORLD_VIEWS)[number]}`;
 
 const SPATIAL_VIEWS: ReadonlySet<string> = new Set([
   "town",

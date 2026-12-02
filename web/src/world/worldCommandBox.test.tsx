@@ -663,15 +663,26 @@ describe("opening a find", () => {
 describe("the command box's views", () => {
   test("goes to every view but the current one", () => {
     const went: string[] = [];
-    const group = worldViewGroup("town", (view) => went.push(view));
+    const group = worldViewGroup("town", (view) => went.push(view), false);
+    expect(group.actions.map((action) => action.title)).toEqual([
+      "Go to World",
+      "Go to Board",
+      "Go to Desk",
+      "Go to Code",
+      "Go to Spaces",
+    ]);
+    group.actions[1]!.run();
+    expect(went).toEqual(["board"]);
+  });
+
+  test("on the phone layout it leaves out views the phone reaches by address", () => {
+    const group = worldViewGroup("town", () => {}, true);
     expect(group.actions.map((action) => action.title)).toEqual([
       "Go to Board",
       "Go to Desk",
       "Go to Code",
       "Go to Spaces",
     ]);
-    group.actions[0]!.run();
-    expect(went).toEqual(["board"]);
   });
 
   test("join the view's actions, never replacing an empty set", () => {

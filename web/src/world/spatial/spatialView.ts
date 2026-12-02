@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { WorldCanvasAnchor } from "../worldConnectorGeometry";
 
 /**
@@ -27,4 +28,12 @@ export type SpatialViewProps = {
   onConversationNodeAnchorsChange(
     anchors: Record<string, WorldCanvasAnchor> | null,
   ): void;
+  /** Switch to Town (the World view's fallback offers it). */
+  onGoToTown?: () => void;
+  /**
+   * The shell's view-neutral stage slot (the runtime setup offer and the
+   * Town master), rendered for the view to place on its stage, so a view
+   * feature never imports the feature index. Town hosts it itself.
+   */
+  stage?: ReactNode;
 };

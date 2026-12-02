@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- View picker and canonical /town, /board, /desk, /spaces routes reach the four views.
+- View picker and canonical /world (desktop picker; phones by address), /town, /board, /desk, /spaces routes reach the views.
 - The shared navigator, tab strip, Hosts filter, Actions and Find or act work across views.
 - Phone navigation, Zen, Back, transient menus and mobile shell commands share that frame.
 - TUI/core use the same shell; unsupported target actions explain their runtime capability.
@@ -21,7 +21,7 @@
 - `web/src/components/MobileControls.tsx`
 - `web/src/App.tsx`
 - `web/src/world/WorldTerminalHandoff.test.ts`
-- `web/src/world/WorldFoundationApp.tsx`
+- `web/src/world/WorldFoundationApp.tsx`; views and routes: `web/src/world/worldViewRouting.ts` (a view feature with a negative order, the World view, sits before Town), `web/src/world/WorldMobileNav.tsx` (a `phone: false` view stays out of the phone's navigation and its command box, `worldCommandBox.tsx`)
 - `web/src/world/visualRouteActions.ts`
 - `web/src/world/worldSearch.ts`
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
