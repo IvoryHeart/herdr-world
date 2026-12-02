@@ -11,6 +11,14 @@ import {
   parseApartmentAppearance,
 } from "../../../../shared/apartments";
 import { parseResidentShownLook } from "../../../../shared/worldAppearance";
+import type {
+  ApartmentBlock,
+  ApartmentBlocksQuery,
+  ApartmentBlocksResult,
+  ApartmentDirectoryPage,
+  ApartmentFloor,
+  WorldApartmentCounts,
+} from "../../../../shared/apartmentBlocks";
 
 /** The service's apartments as this page last read them. */
 export type WorldApartmentsState = ApartmentState & { verified: boolean };
@@ -19,6 +27,11 @@ export type ApartmentsClient = {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
   onControl(callback: (control: BridgeControlMsg) => void): () => void;
   onStatus(callback: (status: ConnectionStatus) => void): () => void;
+  /**
+   * Testing only: the counts a synthetic client's service would publish
+   * (apartmentsPreview.ts); World's own come from `world.snapshot`.
+   */
+  counts?(): WorldApartmentCounts;
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -93,6 +106,89 @@ function residentOf(value: unknown): ApartmentResident | null {
   };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const day = (value: unknown) =>
+  typeof value === "string" && DAY.test(value) ? value : null;
+const count = (value: unknown) => time(value) ?? 0;
+const residents = (value: unknown) =>
+  (Array.isArray(value) ? value : [])
+    .map(residentOf)
+    .filter((item): item is ApartmentResident => item !== null);
+const harnessOf = (value: unknown) =>
+  value === null ? null : (text(value) ?? undefined);
+
+function floorOf(value: unknown): ApartmentFloor | null {
+  if (!record(value) || !day(value.day)) return null;
+  return {
+    day: day(value.day)!,
+    count: count(value.count),
+    residents: residents(value.residents),
+  };
+}
+
+function blockOf(value: unknown): ApartmentBlock | null {
+  if (!record(value)) return null;
+  const harness = harnessOf(value.harness);
+  if (harness === undefined) return null;
+  return {
+    harness,
+    count: count(value.count),
+    floors: (Array.isArray(value.floors) ? value.floors : [])
+      .map(floorOf)
+      .filter((item): item is ApartmentFloor => item !== null),
+  };
+}
+
+function pageOf(value: unknown): ApartmentDirectoryPage | null {
+  if (!record(value) || !day(value.from) || !day(value.to)) return null;
+  return {
+    from: day(value.from)!,
+    to: day(value.to)!,
+    days: count(value.days),
+    residents: count(value.residents),
+  };
+}
+
+/**
+ * A query's reply (shared/apartmentBlocks.ts), or null when malformed.
+ * @internal
+ */
+export function parseApartmentBlocks(
+  value: unknown,
+): ApartmentBlocksResult | null {
+  if (
+    !record(value) ||
+    !Number.isSafeInteger(value.revision) ||
+    !day(value.today) ||
+    !day(value.yesterday) ||
+    !Array.isArray(value.blocks)
+  )
+    return null;
+  const directory = record(value.directory) ? value.directory : null;
+  const dayList = floorOf(value.day);
+  return {
+    revision: value.revision as number,
+    today: day(value.today)!,
+    yesterday: day(value.yesterday)!,
+    blocks: value.blocks
+      .map(blockOf)
+      .filter((item): item is ApartmentBlock => item !== null),
+    ...(directory
+      ? {
+          directory: {
+            page: count(directory.page),
+            pages: (Array.isArray(directory.pages) ? directory.pages : [])
+              .map(pageOf)
+              .filter((item): item is ApartmentDirectoryPage => item !== null),
+            earlier: count(directory.earlier),
+          },
+        }
+      : {}),
+    ...(dayList ? { day: dayList } : {}),
+    away: residents(value.away),
+  };
+}
+
 /** A service reply, or null when it is not an apartments state. */
 export function parseApartmentState(value: unknown): ApartmentState | null {
   if (
@@ -103,10 +199,7 @@ export function parseApartmentState(value: unknown): ApartmentState | null {
     return null;
   return {
     revision: value.revision as number,
-    residents: value.residents
-      .map(residentOf)
-      .filter((item): item is ApartmentResident => item !== null),
-    capacity: time(value.capacity) ?? EMPTY_APARTMENTS.capacity,
+    residents: residents(value.residents),
   };
 }
 
@@ -199,6 +292,32 @@ export class WorldApartmentsStore {
       if (generation === this.generation)
         this.set({ ...this.state, verified: false });
     }
+  }
+
+  private preview: { key: string; counts: WorldApartmentCounts } | null = null;
+
+  /**
+   * Testing only: a synthetic client's counts (ApartmentsClient.counts), the
+   * same object while they are unchanged so Town's place keeps its identity.
+   */
+  previewCounts(): WorldApartmentCounts | null {
+    const counts = this.client.counts?.() ?? null;
+    if (!counts) return null;
+    const key = JSON.stringify(counts);
+    if (this.preview?.key !== key) this.preview = { key, counts };
+    return this.preview.counts;
+  }
+
+  /**
+   * The service's floors, directory or day list for `query`, with every
+   * away agent's resident (town-apartments-blocks D8, D10).
+   */
+  async blocks(query: ApartmentBlocksQuery): Promise<ApartmentBlocksResult> {
+    const result = parseApartmentBlocks(
+      await this.client.call("world.apartments.list", { query }),
+    );
+    if (!result) throw new Error("World sent unreadable Apartments floors.");
+    return result;
   }
 
   async history(id: string): Promise<ApartmentHistory> {

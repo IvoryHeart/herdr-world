@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { openWorldWriter } from "./world-writer";
 import { worldMigrations } from "./world-schema";
 import type { AgentStoreOperation, AgentWriteResult } from "./agent-store";
-import { agentFields, setAgentFact } from "./agent-store";
+import { agentFields, createAgentsPort, setAgentFact } from "./agent-store";
+import { readApartments } from "./apartments";
 import {
   AGENT_RESUME_START_MS,
   type AgentObservation,
@@ -163,12 +164,23 @@ test("a closed terminal leaves an agent away, or ends it with nothing to resume;
   const away = changed.find((agent) => agent.id === byTerminal.get("t1"))!;
   const ended = changed.find((agent) => agent.id === byTerminal.get("t2"))!;
   expect(away).toMatchObject({ ended_at: null, seat: null });
-  // Where its conversation ran, for Apartments and Resume agents (7.5).
-  expect(away.away_from).toMatchObject({ last_seen: 3000 });
-  expect(away.away_from!.connection_id).toBe(created[0]!.seat!.connection_id);
+  // Apartments lists its conversation where it ran, for Resume agents (7.5).
+  expect(writer.read().apartments).toMatchObject([
+    {
+      id: `${away.id}/claude/c1`,
+      name: "claude",
+      harness: "claude",
+      session_id: "c1",
+      cwd: "/work/synthetic",
+      connection_id: created[0]!.seat!.connection_id,
+      runtime: "herdr",
+      terminal_id: "t1",
+      first_seen_at: 2000,
+      moved_out_at: 3000,
+      move_out: "found",
+    },
+  ]);
   expect(ended).toMatchObject({ ended_at: 3000, seat: null });
-  expect(ended.away_from).toBeUndefined();
-  expect(created.every((agent) => agent.away_from === undefined)).toBe(true);
   expect(writer.read().agents!.map((agent) => agent.id)).toEqual([away.id]);
   // An ended agent never returns: the same terminal gets a new agent.
   const [next] = observe(writer, ["t2"], [occupant("t2")], 4000);
@@ -425,4 +437,86 @@ test("facts refuse undeclared fields and values over the limit", () => {
     "world",
   ]);
   expect(Object.keys(agentFields).slice(-2)).toEqual(["name", "resume"]);
+});
+
+test("Apartments lists every recorded conversation: earlier ones, an away agent's and an ended agent's (7.5)", async () => {
+  const { database, open } = fresh();
+  const writer = open();
+  const [first, second] = observe(
+    writer,
+    ["t1", "t2"],
+    [occupant("t1", "claude/c1"), occupant("t2", "claude/d1")],
+  );
+  // t1 moves on to a new conversation; c1 stays in its history.
+  observe(
+    writer,
+    ["t1", "t2"],
+    [occupant("t1", "claude/c2"), occupant("t2", "claude/d1")],
+    3000,
+  );
+  // The user ends the second agent: its conversation stays recorded.
+  write(writer, { type: "end", agent: second!.id }, 4000);
+  const listed = writer.read().apartments!;
+  // A running conversation sorts newest; the service hides it while it runs.
+  expect(
+    listed.map((each) => [each.id, each.move_out, each.moved_out_at]),
+  ).toEqual([
+    [`${first!.id}/claude/c1`, "found", 3000],
+    [`${second!.id}/claude/d1`, "ended", 4000],
+    [`${first!.id}/claude/c2`, "found", 3000],
+  ]);
+  // A write's result carries Apartments as it left it, and the port hands
+  // it to Apartments' port.
+  const [result] = writer.batch(
+    [
+      {
+        ticket: 0,
+        request: {
+          type: "agents",
+          operation: {
+            type: "rename",
+            agent: first!.id,
+            name: { name: "ada", mirror: null },
+          },
+        },
+      },
+    ],
+    5000,
+  );
+  const renamed = result!.result as AgentWriteResult;
+  expect(
+    renamed.residents!.map((each) => [each.session_id, each.name]),
+  ).toEqual([
+    ["c1", "ada"],
+    ["d1", "claude"],
+    ["c2", "ada"],
+  ]);
+  const handed: unknown[] = [];
+  const port = createAgentsPort(
+    [],
+    async <T>() => renamed as T,
+    (residents) => handed.push(residents),
+  );
+  await port.rename(first!.id, { name: "ada", mirror: null });
+  expect(handed).toEqual([renamed.residents]);
+  // A write that changed no agent hands nothing.
+  const quiet = createAgentsPort(
+    [],
+    async <T>() => ({ changed: [] }) as T,
+    (residents) => handed.push(residents),
+  );
+  await quiet.rename(first!.id, { name: "ada", mirror: null });
+  expect(handed).toHaveLength(1);
+  writer.close();
+  // A fresh read lists every resident: nothing bounds the listing.
+  const db = new Database(database, { readonly: true });
+  try {
+    expect(readApartments(db).map((each) => each.session_id)).toEqual([
+      "c1",
+      "d1",
+      "c2",
+    ]);
+  } finally {
+    db.close();
+  }
 });

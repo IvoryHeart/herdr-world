@@ -5,7 +5,11 @@ import { CHAT_KEY } from "../../../shared/chatKeys";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { claudeConfigDirectory } from "../agent/claude-process-session";
-import { codexRolloutId } from "../agent/process-transcript";
+import {
+  codexRolloutId,
+  PROCESS_UNKNOWN_FIELD,
+  type ProcessUnknown,
+} from "../agent/process-transcript";
 import { createCodexSessionLinker } from "../agent/codex-session-link";
 import type {
   ConversationKeyResult,
@@ -13,6 +17,7 @@ import type {
   ConversationSource,
 } from "../agent/conversation";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import { CODEX_PROCESS_UNKNOWN } from "../agent/session-resolver";
 import type { HerdrCall } from "../agent/session-types";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import { deliverCore, type CoreDeliveryInput } from "./delivery";
@@ -71,6 +76,12 @@ function inCoreWords<T extends { status: string; unavailable: unknown }>(
   if (value.status !== "unavailable") return value;
   // An unlinked Codex conversation always gets core's linking advice, not
   // Herdr's (its integration, its startup report, its daemon issue).
+  // A Codex process World read and could not place keeps its own reason.
+  if (unavailable?.detail?.startsWith(CODEX_PROCESS_UNKNOWN))
+    return {
+      ...value,
+      unavailable: { reason: "codex_unlinked", detail: unavailable.detail },
+    };
   if (
     unavailable?.reason !== "codex_unlinked" &&
     (unavailable?.reason !== "no_session" ||
@@ -143,7 +154,7 @@ export function createCoreAgentSessions(args: {
     agent: string,
     address: string,
     record: Row | undefined,
-  ): Promise<Row | undefined> => {
+  ): Promise<Row | ProcessUnknown | undefined> => {
     const foreground = record?.foreground as
       | { pid?: unknown; name?: unknown; argv?: unknown }
       | undefined;
@@ -168,6 +179,10 @@ export function createCoreAgentSessions(args: {
       if (key) recorded.set(key, { at: Date.now(), value: found });
       if (recorded.size > 64) recorded.clear();
     }
+    // The process was read and names no single current thread: an older
+    // claim (the launch arguments) is not evidence of the current one, and
+    // the unknown stays explicit so Chat does not guess either.
+    if (found?.kind === "unknown") return found;
     if (found) return { ...found, source: "core-process", agent };
     const launched =
       argvSession(agent, foreground?.argv) ?? argvSession(agent, record?.argv);
@@ -208,8 +223,8 @@ export function createCoreAgentSessions(args: {
     const record = view.terminal(address) as Row | undefined;
     const foreground = record?.foreground as { cwd?: unknown } | undefined;
     const agent = normalizeAgentName(String(row.agent ?? ""));
-    const session =
-      linked(address) ?? (await sessionOf(agent, address, record));
+    const read = linked(address) ?? (await sessionOf(agent, address, record));
+    const session = read?.kind === "unknown" ? undefined : read;
     const turn = pane.turn;
     return {
       ...row,
@@ -222,6 +237,11 @@ export function createCoreAgentSessions(args: {
       // Changes when another program occupies the terminal or a turn passes.
       state_change_seq: `${view.occupancy(address) ?? 0}:${typeof turn === "number" ? turn : 0}`,
       ...(session ? { agent_session: session } : {}),
+      // Chat keeps it unknown and never infers a shared app-server's thread
+      // (session-resolver.ts).
+      ...(read?.kind === "unknown"
+        ? { [PROCESS_UNKNOWN_FIELD]: (read as ProcessUnknown).reason }
+        : {}),
     };
   };
 

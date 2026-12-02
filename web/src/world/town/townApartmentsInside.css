@@ -1,0 +1,162 @@
+/*
+ * Apartments opened in place (TownApartmentsInPlace.tsx): its plates' tags
+ * sit on their plates, its cards are wide enough for a resident, and a
+ * resumed resident walks from its bed to the door.
+ */
+
+/* A block's or a floor's plate carries its tag on the plate itself. */
+.town-world
+  .town-in-place[data-place="apartments"]
+  :is(
+    [data-control^="plate:"],
+    [data-control^="day:"],
+    [data-control="directory"],
+    [data-control="empty"]
+  )
+  .town-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%) scale(var(--iz));
+  transform-origin: 50% 50%;
+}
+
+.town-world
+  .town-in-place[data-place="apartments"]
+  [data-control^="day:"]
+  .town-in-place-tag {
+  background: #2c2420;
+  font-size: 10px;
+}
+
+.town-world .town-in-place[data-place="apartments"] .town-in-place-card {
+  width: 320px;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.town-in-place-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: var(--open);
+  pointer-events: none;
+}
+
+.town-apartments-walker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  animation:
+    town-apartments-walk var(--walk-ms) linear forwards,
+    town-apartments-step 0.36s steps(2, jump-none) infinite;
+}
+
+@keyframes town-apartments-walk {
+  0% {
+    transform: translate(var(--from-x), var(--from-y));
+  }
+  45% {
+    transform: translate(var(--turn-x), var(--from-y));
+  }
+  100% {
+    transform: translate(var(--turn-x), var(--to-y));
+  }
+}
+
+@keyframes town-apartments-step {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-apartments-walker {
+    animation-duration: 1ms, 0s;
+  }
+}
+
+.town-apartments-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-apartments-slot .apartments-resume-agents {
+  margin: 0;
+}
+
+.town-apartments-slot .apartments-resume {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-apartments-slot .apartments-resume-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+
+.town-apartments-chooser {
+  min-height: 32px;
+  max-width: 14rem;
+}
+
+.town-apartments-board,
+.town-apartments-rows,
+.town-apartments-pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-apartments-board button,
+.town-apartments-pages button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.town-apartments-pages button {
+  display: block;
+}
+
+.town-apartments-board button:hover,
+.town-apartments-pages button:hover,
+.town-apartments-pages button[aria-current="page"] {
+  background: rgb(255 209 102 / 0.14);
+}
+
+.town-apartments-board small {
+  grid-column: 1 / -1;
+  opacity: 0.7;
+}
+
+.town-apartments-search {
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
+.town-apartments-note {
+  margin: 4px 0;
+  opacity: 0.75;
+}

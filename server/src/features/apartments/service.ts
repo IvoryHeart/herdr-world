@@ -1,3 +1,10 @@
+import {
+  type ApartmentBlocksQuery,
+  apartmentBlocks,
+  apartmentCounts,
+  apartmentDays,
+  type WorldApartmentCounts,
+} from "../../../../shared/apartmentBlocks";
 import type {
   ApartmentAppearance,
   ApartmentLink,
@@ -74,7 +81,6 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     | "harness"
     | "folder"
     | "name"
-    | "away_from"
   >[];
   publish(revision: number): void;
   log(message: string): void;
@@ -223,6 +229,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     publish: deps.publish,
     log: deps.log,
   });
+  // Agents away since before this start keep the room and tab they left.
+  apartments.agentsChanged();
   // Every agent not running now, from the histories each host keeps.
   const census = deps.port
     ? new ApartmentCensus({
@@ -232,13 +240,49 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
         live: () => apartments.liveSessions(),
         found: (residents) => apartments.found(residents),
         now: deps.now,
+        // The counts in `world.snapshot` say whether it is still reading.
+        readingChanged: () => deps.publish(apartments.listed),
         log: deps.log,
       })
     : null;
 
+  /** The counts as last published, by list revision and today's day. */
+  let counted: { key: string; counts: WorldApartmentCounts } | null = null;
+
   return {
     apartments,
     census,
+    /**
+     * Resident counts by harness for `world.snapshot` (town-apartments-blocks
+     * D8); null without World storage. Counted again only when the list or
+     * the service's day changed.
+     */
+    counts(): WorldApartmentCounts | null {
+      if (!apartments.available) return null;
+      const now = deps.now();
+      const reading = census?.reading() ?? false;
+      const key = `${apartments.listed} ${apartmentDays(now).today} ${reading}`;
+      if (counted?.key !== key)
+        counted = {
+          key,
+          counts: {
+            ...apartmentCounts(apartments.list().residents, now),
+            // A first census still reading a long history (D8).
+            ...(reading ? { reading: true as const } : {}),
+          },
+        };
+      return counted.counts;
+    },
+    /** A floors, directory or day query on the listed residents (D8). */
+    blocks(query: ApartmentBlocksQuery) {
+      const listed = apartments.list();
+      return apartmentBlocks(
+        listed.residents,
+        query,
+        deps.now(),
+        listed.revision,
+      );
+    },
     /** A snapshot's fresh observer that also tells Apartments who is at a desk. */
     fresh(observer: Fresh): Fresh {
       return (...args) => {
@@ -278,3 +322,18 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
   };
 }
 export type ApartmentsService = ReturnType<typeof createApartmentsService>;
+
+/**
+ * The Apartments service, republishing World after each change: its counts
+ * are in `world.snapshot` (town-apartments-blocks D8).
+ */
+export const republishingApartmentsService =
+  (republish: () => void): typeof createApartmentsService =>
+  (deps) =>
+    createApartmentsService({
+      ...deps,
+      publish(revision) {
+        deps.publish(revision);
+        republish();
+      },
+    });

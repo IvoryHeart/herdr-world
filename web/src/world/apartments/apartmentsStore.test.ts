@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
-import { fixtureResidents } from "../testing/apartmentsFixture";
+import { apartmentBlocks } from "../../../../shared/apartmentBlocks";
+import {
+  fixtureApartmentsClient,
+  fixtureBlockResidents,
+  fixtureResidents,
+} from "../testing/apartmentsFixture";
 import {
   type ApartmentsClient,
+  parseApartmentBlocks,
   parseApartmentState,
   WorldApartmentsStore,
 } from "./apartmentsStore";
@@ -43,7 +49,6 @@ function client(replies: unknown[]) {
 const state = (revision: number, count = 1) => ({
   revision,
   residents: fixtureResidents(NOW).slice(0, count),
-  capacity: 500,
 });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -115,6 +120,18 @@ describe("Apartments in the browser", () => {
     expect(store.get().residents).toHaveLength(3);
   });
 
+  test("a preview client's counts keep one object while they are unchanged", () => {
+    // Town's in-place Apartments describes itself from these counts on every
+    // render; a new object each read would redescribe it without end.
+    const store = new WorldApartmentsStore(fixtureApartmentsClient(NOW));
+    const first = store.previewCounts();
+    expect(first?.total).toBeGreaterThan(0);
+    expect(store.previewCounts()).toBe(first);
+    expect(
+      new WorldApartmentsStore(client([]).fake).previewCounts(),
+    ).toBeNull();
+  });
+
   test("the last viewer to leave ends the subscription", () => {
     const io = client([state(1), state(1)]);
     const store = new WorldApartmentsStore(io.fake);
@@ -124,5 +141,85 @@ describe("Apartments in the browser", () => {
     expect(io.listening()).toBe(2);
     store.stop();
     expect(io.listening()).toBe(0);
+  });
+
+  test("a floors reply is checked field by field (town-apartments-blocks D8)", () => {
+    expect(parseApartmentBlocks(null)).toBeNull();
+    expect(
+      parseApartmentBlocks({ revision: 1, today: "today", blocks: [] }),
+    ).toBeNull();
+    const reply = apartmentBlocks(
+      fixtureBlockResidents(NOW),
+      { harness: "claude", resident: "r-block30", flats: 3 },
+      NOW,
+      4,
+    );
+    // A service reply reads back as it was sent.
+    expect(parseApartmentBlocks(JSON.parse(JSON.stringify(reply)))).toEqual(
+      reply,
+    );
+    const [resident] = fixtureResidents(NOW);
+    const parsed = parseApartmentBlocks({
+      revision: 2,
+      today: "2026-11-27",
+      yesterday: "2026-11-26",
+      blocks: [
+        {
+          harness: "codex",
+          count: 2,
+          floors: [
+            { day: "2026-11-27", count: 2, residents: [resident, { id: 7 }] },
+            { day: "someday", count: 1, residents: [] },
+          ],
+        },
+        { harness: 4, count: 1, floors: [] },
+        { harness: null, count: -3, floors: "none" },
+      ],
+      directory: { page: 0, pages: [{ from: "x", to: "2026-11-27" }] },
+      away: "none",
+    });
+    expect(parsed).toEqual({
+      revision: 2,
+      today: "2026-11-27",
+      yesterday: "2026-11-26",
+      blocks: [
+        {
+          harness: "codex",
+          count: 2,
+          floors: [
+            {
+              day: "2026-11-27",
+              count: 2,
+              residents: [parseApartmentState(state(1))!.residents[0]!],
+            },
+          ],
+        },
+        { harness: null, count: 0, floors: [] },
+      ],
+      directory: { page: 0, pages: [], earlier: 0 },
+      away: [],
+    });
+  });
+
+  test("the store asks World for a query's floors on the list call", async () => {
+    const store = new WorldApartmentsStore(
+      fixtureApartmentsClient(NOW, [], [], {
+        residents: fixtureBlockResidents(NOW),
+      }),
+    );
+    const lobby = await store.blocks({ flats: 1 });
+    expect(lobby.blocks.map((block) => block.harness)).toEqual([
+      "claude",
+      "codex",
+      "pi",
+      "omp",
+    ]);
+    expect(lobby.blocks[0]!.floors[0]!.count).toBe(28);
+    expect(lobby.blocks[0]!.floors[0]!.residents).toHaveLength(1);
+    expect(lobby.away.map((item) => item.id)).toEqual(["r-away1", "r-away2"]);
+    const broken = client(["floors"]);
+    await expect(
+      new WorldApartmentsStore(broken.fake).blocks({ flats: 1 }),
+    ).rejects.toThrow("World sent unreadable Apartments floors.");
   });
 });

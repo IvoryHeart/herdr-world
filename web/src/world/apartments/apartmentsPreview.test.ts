@@ -56,3 +56,38 @@ test("without the switch, or with an unknown value, the service answers", () => 
   expect(apartmentsPreviewClient(real)).toBe(real);
   expect(location.href).toBe("https://world.example.com/");
 });
+
+test("the blocks preview fills Town's blocks; the empty preview has no one", async () => {
+  page("https://world.example.com/?apartments-preview=blocks");
+  const blocks = apartmentsPreviewClient(real);
+  expect(blocks).not.toBe(real);
+  // Four blocks, with today and yesterday asleep and a day of 28.
+  expect(blocks.counts?.()).toMatchObject({
+    away: 2,
+    harnesses: [
+      { harness: "claude", today: 28, yesterday: 4 },
+      { harness: "codex", today: 2, yesterday: 1 },
+      { harness: "pi", today: 1 },
+      { harness: "omp", yesterday: 2 },
+    ],
+  });
+  const lobby = (await blocks.call("world.apartments.list", {
+    query: { flats: 3 },
+  })) as { blocks: { floors: { count: number }[] }[]; away: unknown[] };
+  expect(lobby.blocks[0]!.floors[0]!.count).toBe(28);
+  expect(lobby.away).toHaveLength(2);
+  page("https://world.example.com/?apartments-preview=empty");
+  const empty = apartmentsPreviewClient(real);
+  expect(empty.counts?.()).toMatchObject({ total: 0, harnesses: [] });
+});
+
+test("the reading preview publishes the blocks' counts as still reading", () => {
+  page("https://world.example.com/?apartments-preview=reading");
+  const reading = apartmentsPreviewClient(real);
+  expect(reading).not.toBe(real);
+  expect(reading.counts?.()).toMatchObject({ reading: true, total: 75 });
+  page("https://world.example.com/?apartments-preview=blocks");
+  expect(apartmentsPreviewClient(real).counts?.()).not.toHaveProperty(
+    "reading",
+  );
+});

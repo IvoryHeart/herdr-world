@@ -1,7 +1,7 @@
 ## Context
 
 Apartments (`world-surfaces/apartments`) keeps every agent that is not
-running: up to 5,000 residents across hosts, found in harness histories, seen
+running: every resident across hosts, found in harness histories, seen
 ending, retired by the bus, or moved in as an away agent's conversation after
 a runtime restart (`world-agent-identity`). Today Town's building, the town center ring and
 Board's hub open one list dialog. This change keeps the building's outside as
@@ -82,10 +82,10 @@ example "Claude Code 2,431". The lobby's board repeats the counts.
 
 An away agent's conversation moves in too, by the route
 `world-agent-identity` already delivers (task 7.5): after a runtime restart,
-an away agent whose current conversation no resident holds moves in from its
-agent record as a found resident naming that agent (`away_agent_id`,
-`WorldApartments.moveInAway`), for any harness whose conversation World
-knows. It lives in its harness's block like any resident (D10). This design
+an away agent's current conversation is listed from its agent record as a
+found resident naming that agent (`away_agent_id`; `readApartments` lists
+every conversation agent records hold, and the service hides what runs now),
+for any harness whose conversation World knows. It lives in its harness's block like any resident (D10). This design
 adds no route and changes none.
 
 A harness without residents has no block. When no harness has any, the
@@ -174,8 +174,9 @@ total.
 
 A resident's move-in day is the calendar day of its `moved_out_at` (for a
 found resident, its transcript's last write) in the service's local time;
-"today" and "yesterday" follow the same clock. Both read today's
-`apartment_residents` store, through its `moved_out_at` index and a harness
+"today" and "yesterday" follow the same clock. Both read the residents from
+World's agent store (the `apartment*` facts `readApartments` lists, since
+`world-agent-identity` task 7.5 retired `apartment_residents`), with a harness
 filter. Search, resume and eviction stay on their RPCs. Camera, the open
 level, the grown block and the open card are per-browser presentation.
 
@@ -233,8 +234,8 @@ identity or resume rules:
 ## Storage
 
 No new table, file or key. The new reads are aggregate and paged queries
-over `apartment_residents`. If the harness filter needs an index, it is added
-to that table's existing catalog entry.
+over the agent store's `apartment*` facts. If the harness filter needs an
+index, it is added to the `facts` table's existing catalog entry.
 
 ## Risks / Trade-offs
 

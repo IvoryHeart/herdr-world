@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { memoryApartmentsPort } from "../../storage/apartments";
+import type { ApartmentsPort } from "../../storage/apartments";
+import { memoryApartmentsPort } from "../../storage/testing/apartments";
 import { testFeatureKernel } from "../../testing/features";
 import { composeFeatures } from "../compose";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
@@ -9,7 +10,7 @@ test("discovered Apartments handlers retain list, history, eviction and error re
   const features = composeFeatures(
     testFeatureKernel({
       storage: {
-        apartments: memoryApartmentsPort([], () => 0),
+        apartments: memoryApartmentsPort([], () => 0) as ApartmentsPort,
       } as FeatureKernel["storage"],
     }),
   );
@@ -29,6 +30,17 @@ test("discovered Apartments handlers retain list, history, eviction and error re
       },
     } as Parameters<FeatureRpcHandler>[0]);
   await call("list");
+  expect(replies.at(-1)).toEqual([
+    { id: "list", result: service.apartments.list() },
+    "world-apartments",
+  ]);
+  // A query asks for floors (town-apartments-blocks D8): World picks them.
+  await call("list", { query: { harness: "codex", flats: 9 } });
+  expect(replies.at(-1)).toEqual([
+    { id: "list", result: service.blocks({ harness: "codex", flats: 3 }) },
+    "world-apartments",
+  ]);
+  await call("list", { query: "floors" });
   expect(replies.at(-1)).toEqual([
     { id: "list", result: service.apartments.list() },
     "world-apartments",

@@ -16,12 +16,6 @@ import type { ResidentShownLook } from "./worldAppearance";
  * person picks, with the harness's own resume command.
  */
 
-/**
- * How many residents World keeps: the whole history, up to this many; the
- * oldest move out first. There is no age limit.
- */
-export const APARTMENT_CAPACITY = 5000;
-
 export const APARTMENT_LIMITS = {
   name: 100,
   harness: 40,
@@ -177,16 +171,18 @@ export function apartmentUsageAgentIds(value: unknown): string[] {
 export type ApartmentState = {
   revision: number;
   residents: ApartmentResident[];
-  capacity: number;
 };
 
 export const EMPTY_APARTMENTS: ApartmentState = {
   revision: 0,
   residents: [],
-  capacity: APARTMENT_CAPACITY,
 };
 
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+/** A well-formed harness session ID: the only kind World resumes or lists. */
+export const isApartmentSession = (id: unknown): id is string =>
+  typeof id === "string" && SESSION.test(id);
 
 /**
  * One agent's identity across Apartments: its harness and session. Two
@@ -231,7 +227,8 @@ export function apartmentProject(
   return parts[parts.length - 1] ?? resident.room ?? null;
 }
 
-function day(at: number) {
+/** A moment's calendar day (`YYYY-MM-DD`) in local time; "" when invalid. */
+export function apartmentDay(at: number) {
   const date = new Date(at);
   if (!Number.isFinite(date.getTime())) return "";
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -251,8 +248,8 @@ export function apartmentSearchText(resident: ApartmentResident): string {
     resident.summary,
     resident.last_report,
     resident.session_id,
-    day(resident.first_seen_at),
-    day(resident.moved_out_at),
+    apartmentDay(resident.first_seen_at),
+    apartmentDay(resident.moved_out_at),
     ...resident.links.flatMap((link) => [
       `#${link.number}`,
       link.kind === "pr" ? `pr ${link.number}` : `issue ${link.number}`,
