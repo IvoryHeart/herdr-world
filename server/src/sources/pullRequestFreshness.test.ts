@@ -255,6 +255,8 @@ describe("PR detail freshness is independent of list success", () => {
       const query = argv.at(-1)!;
       if (query.includes("merged: search"))
         return ok({ merged: { nodes: [], pageInfo: { hasNextPage: false } } });
+      if (query.includes("followed: repository"))
+        return ok({ followed: { pullRequests: { nodes: [] } } });
       if (/reviewing: search|assigned: search/u.test(query))
         return ok({
           reviewing: { nodes: [] },

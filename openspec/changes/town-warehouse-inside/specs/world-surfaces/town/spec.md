@@ -43,7 +43,8 @@ Town art.
 - **THEN** no agents SHALL stand in it, and the loading floor SHALL show the
   heads of the swimlanes Ready, Your review, Failing, Waiting, Changes and
   Draft once along its top, each with its name and count, and under them a
-  storey per repository with open pull requests, in the Shipyard's order,
+  storey per repository with open pull requests (everyone's, in the
+  repositories World follows), in the Shipyard's order,
   each with a sign naming the repository and its count and its crates in the
   swimlane under each head, labelled "#n title", author and age as text;
   storeys past the room SHALL be reached by a floor pager. The docked card
@@ -54,7 +55,8 @@ Town art.
   open page. The card's actions and confirms SHALL be the existing card's. A
   button naming the merged window in plain words with its count ("Merged this
   week: 5") SHALL open that window by day, within the existing merged-history
-  bounds. The wall behind the swimlanes SHALL be one plain colour.
+  bounds. The wall behind the swimlanes and the merged days SHALL be one
+  plain colour, the storey signs' brown.
 
 #### Scenario: Readable headings
 

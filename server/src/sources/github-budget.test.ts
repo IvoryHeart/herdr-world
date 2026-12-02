@@ -35,7 +35,10 @@ const detail = {
   comments: { nodes: [] },
 };
 
-/** Measured-cost schedule: open work ~6s total, details 4s/batch, history 5s/page. */
+/**
+ * Measured-cost schedule: open work ~6s total, details 4s/batch, the
+ * followed repository as an open search (2s), history 5s/page.
+ */
 function fixture(
   total = 400,
   mergedMs = 5_000,
@@ -96,6 +99,7 @@ function fixture(
         reviewing: empty,
         assigned: empty,
         issues: empty,
+        followed: { pullRequests: empty },
       };
     }
     return { code: 0, stdout: JSON.stringify({ data }), stderr: "" };
@@ -110,7 +114,7 @@ test("400 merged PRs fit the measured schedule after both action-detail batches"
   expect(result).toMatchObject({ ok: true, pullRequestsComplete: true });
   if (!result.ok) throw new Error(result.detail);
   expect(result.items).toHaveLength(420);
-  expect(fx.clock()).toBe(55_000);
+  expect(fx.clock()).toBe(57_000);
   expect(
     result.items
       .filter((item) => item.lane !== "merged")
@@ -127,8 +131,9 @@ test("400 merged PRs fit the measured schedule after both action-detail batches"
   expect(
     fx.calls.slice(4, 6).every(({ query }) => query.includes("p0: repository")),
   ).toBe(true);
+  expect(fx.calls[6]!.query).toContain("followed: repository");
   expect(
-    fx.calls.slice(6).every(({ query }) => query.includes("merged: search(")),
+    fx.calls.slice(7).every(({ query }) => query.includes("merged: search(")),
   ).toBe(true);
   expect(
     fx.calls.filter(({ query }) => query.includes("issueCount")),
@@ -148,7 +153,7 @@ test("401 merged PRs stop cheaply after one page without invalidating fresh acti
   expect(
     fx.calls.filter(({ query }) => query.includes("merged: search(")),
   ).toHaveLength(1);
-  expect(fx.clock()).toBe(20_000);
+  expect(fx.clock()).toBe(22_000);
   expect(cache.size).toBe(20);
   expect(
     [...cache.values()].every((entry) => entry.readAt === NOW && !entry.failed),
@@ -205,12 +210,14 @@ test("deadline truncation uses only accepted page dates and preserves the detail
       "GitHub history was shortened; oldest confirmed merge: 2026-03-05. World keeps the last complete list. Shorten the merged window in Settings > Sources.",
   });
   expect(fx.clock()).toBe(60_000);
-  expect(fx.calls.at(-1)!.timeout).toBe(5_000);
+  expect(fx.calls.at(-1)!.timeout).toBe(3_000);
   expect([...cache.values()].every((entry) => !entry.failed)).toBe(true);
 });
 
 test("deadline before any accepted history page has no invented merge date", async () => {
-  const fx = fixture(400, 8_000, 9_000, 19_000);
+  // Sign-in, open work, details and the followed repository leave six
+  // seconds: less than a history page.
+  const fx = fixture(400, 8_000, 9_000, 10_000);
   expect(await refreshGitHub(fx.run, NOW, 7, fx.clock)).toMatchObject({
     ok: false,
     detail: expect.stringContaining("before a merge date could be confirmed"),

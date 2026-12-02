@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { pullRequestLane, workBadgeText } from "../../../shared/worldSources";
 import {
+  followedRepos,
   GITHUB_NOT_INSTALLED,
   GITHUB_SIGNED_OUT,
   githubQuery,
+  MAX_FOLLOWED_REPOS,
   mergedPageQuery,
   normalizeMergedDays,
   parseGitHubResponse,
@@ -27,13 +29,23 @@ const pr = (number: number, fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
+/** GitHub's answer; a followed repository's request reads `followed`. */
 const response = (data: Record<string, unknown[]>) => ({
-  data: Object.fromEntries(
-    ["authored", "reviewing", "assigned", "merged", "issues"].map((alias) => [
-      alias,
-      { nodes: data[alias] ?? [] },
-    ]),
-  ),
+  data: {
+    ...Object.fromEntries(
+      ["authored", "reviewing", "assigned", "merged", "issues"].map((alias) => [
+        alias,
+        { nodes: data[alias] ?? [] },
+      ]),
+    ),
+    followed: {
+      isArchived: false,
+      pullRequests: {
+        nodes: data.followed ?? [],
+        pageInfo: { hasNextPage: false },
+      },
+    },
+  },
 });
 
 describe("GitHub source", () => {
@@ -289,12 +301,14 @@ describe("GitHub source", () => {
     expect(items[0]).toMatchObject({
       finishedAt: Date.parse("2026-03-09T08:00:00Z"),
     });
-    // Three open searches, then five pages of merged pull requests.
-    expect(queries).toHaveLength(8);
-    expect(queries[3]).not.toContain("after:");
-    expect(queries[4]).toContain('after: "page-1"');
-    expect(queries[4]).not.toContain("review-requested");
-    expect(queries[7]).toContain('after: "page-4"');
+    // Three open searches, the followed repository, then five pages of
+    // merged pull requests.
+    expect(queries).toHaveLength(9);
+    expect(queries[3]).toContain("followed: repository");
+    expect(queries[4]).not.toContain("after:");
+    expect(queries[5]).toContain('after: "page-1"');
+    expect(queries[5]).not.toContain("review-requested");
+    expect(queries[8]).toContain('after: "page-4"');
   });
 
   test("reads a complete 400-result history within the page bound", async () => {
@@ -304,7 +318,7 @@ describe("GitHub source", () => {
       result.ok && result.items.filter((item) => item.lane === "merged"),
     ).toHaveLength(400);
     expect(result.ok && result.pullRequestsComplete).toBe(true);
-    expect(queries).toHaveLength(11);
+    expect(queries).toHaveLength(12);
   });
 
   test("401 results stop after the first count check with an observed merge date", async () => {
@@ -315,7 +329,7 @@ describe("GitHub source", () => {
       detail:
         "GitHub history was shortened; oldest confirmed merge: 2026-03-09. World keeps the last complete list. Shorten the merged window in Settings > Sources.",
     });
-    expect(queries).toHaveLength(4);
+    expect(queries).toHaveLength(5);
   });
 
   test("a shortened history without a valid observed merge date names no cutoff", async () => {
@@ -354,7 +368,7 @@ describe("GitHub source", () => {
         result.ok && result.items.filter((item) => item.lane === "merged"),
       ).toHaveLength(total);
       expect(result.ok && result.pullRequestsComplete).toBe(true);
-      expect(queries).toHaveLength(3 + merges);
+      expect(queries).toHaveLength(4 + merges);
     }
   });
 
@@ -364,7 +378,7 @@ describe("GitHub source", () => {
       ok: false,
       state: "error",
     });
-    expect(queries).toHaveLength(4);
+    expect(queries).toHaveLength(5);
   });
 
   test("a pull request merged between requests keeps its merged observation and every role", async () => {
@@ -415,9 +429,10 @@ describe("GitHub source", () => {
     expect(items[0]).not.toHaveProperty("pr");
     expect(items[0]).not.toHaveProperty("prObservation");
     // Details are read before history, but never attached to its merged row.
-    expect(queries).toHaveLength(5);
+    expect(queries).toHaveLength(6);
     expect(queries[3]).toContain("p0: repository");
-    expect(queries[4]).toContain("merged: search(");
+    expect(queries[4]).toContain("followed: repository");
+    expect(queries[5]).toContain("merged: search(");
   });
 
   test("a pull request that shifts onto the next page while paging is kept once", async () => {
@@ -500,6 +515,7 @@ describe("GitHub source", () => {
       ["gh", "api", "graphql"],
       ["gh", "api", "graphql"],
       ["gh", "api", "graphql"],
+      ["gh", "api", "graphql"],
     ]);
   });
 
@@ -517,6 +533,93 @@ describe("GitHub source", () => {
       expect(query).toMatch(/first: 50\b/u);
     }
     expect(queries[0]).not.toContain("merged: search(");
+  });
+
+  test("every open pull request in the repositories you work in, yours keeping your role", async () => {
+    const mine = pr(1);
+    const theirs = pr(2, { author: { login: "crew-app" } });
+    let followed: Record<string, unknown> = {
+      isArchived: false,
+      pullRequests: {
+        nodes: [mine, theirs],
+        pageInfo: { hasNextPage: false },
+      },
+    };
+    let failFollowed = false;
+    const queries: string[] = [];
+    const run: RunProcess = async (argv) => {
+      if (argv[1] === "auth") return { code: 0, stdout: "", stderr: "" };
+      const query = argv.at(-1)!;
+      queries.push(query);
+      if (query.includes("followed: repository") && failFollowed)
+        return { code: 1, stdout: "", stderr: "" };
+      const data: Record<string, unknown> = response({
+        authored: [mine],
+      }).data;
+      for (const alias of ["authored", "reviewing", "assigned", "merged"])
+        Object.assign(data[alias]!, { pageInfo: { hasNextPage: false } });
+      data.followed = followed;
+      return { code: 0, stdout: JSON.stringify({ data }), stderr: "" };
+    };
+    const result = await refreshGitHub(run, 0);
+    expect(result).toMatchObject({ ok: true, pullRequestsComplete: true });
+    expect(
+      result.ok &&
+        result.items.map((item) => [item.ref, item.roles, item.author]),
+    ).toEqual([
+      ["example-org/widgets#2", [], "crew-app"],
+      ["example-org/widgets#1", ["author"], undefined],
+    ]);
+    const read = queries.find((query) => query.includes("followed:"))!;
+    expect(read).toContain('repository(owner: "example-org", name: "widgets")');
+    expect(read).toContain("pullRequests(states: OPEN, first: 50");
+    // A list GitHub cut short cannot prove a pull request's absence.
+    followed = {
+      isArchived: false,
+      pullRequests: { nodes: [theirs], pageInfo: { hasNextPage: true } },
+    };
+    expect(await refreshGitHub(run, 0)).toMatchObject({
+      ok: true,
+      pullRequestsComplete: false,
+    });
+    // An archived repository adds nothing.
+    followed = { isArchived: true, pullRequests: followed.pullRequests };
+    const archived = await refreshGitHub(run, 0);
+    expect(archived.ok && archived.items.map((item) => item.ref)).toEqual([
+      "example-org/widgets#1",
+    ]);
+    // A failed repository read fails the refresh, like an open search.
+    failFollowed = true;
+    expect(await refreshGitHub(run, 0)).toMatchObject({
+      ok: false,
+      state: "error",
+    });
+  });
+
+  test("World follows the repositories of your open work, newest first, up to its bound", () => {
+    const items = parseGitHubResponse(
+      response({
+        authored: Array.from({ length: MAX_FOLLOWED_REPOS + 1 }, (_, index) =>
+          pr(index + 1, {
+            updatedAt: `2026-01-0${index + 1}T00:00:00Z`,
+            repository: { nameWithOwner: `example-org/repo-${index + 1}` },
+          }),
+        ),
+        merged: [
+          pr(20, {
+            state: "MERGED",
+            repository: { nameWithOwner: "example-org/merged-only" },
+          }),
+        ],
+      }),
+    );
+    const followed = followedRepos(items);
+    expect(followed.capped).toBe(true);
+    expect(followed.repos).toHaveLength(MAX_FOLLOWED_REPOS);
+    expect(followed.repos[0]).toBe(
+      `example-org/repo-${MAX_FOLLOWED_REPOS + 1}`,
+    );
+    expect(followed.repos).not.toContain("example-org/merged-only");
   });
 
   test("a failed request is an error, never raw CLI output", async () => {

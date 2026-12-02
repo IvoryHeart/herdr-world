@@ -91,16 +91,16 @@ export type TownWarehouse =
       stale: boolean;
     };
 
-/** Roles that bring a pull request to your warehouse. */
-const ROLES = new Set(["author", "reviewer", "assignee"]);
-
-/** An open pull request World's GitHub source brought for you. */
+/**
+ * An open pull request World's GitHub source publishes: yours and everyone
+ * else's in the repositories World follows (the filter's role and author
+ * narrow them).
+ */
 export function townWarehouseItem(item: WorkItem) {
   return (
     item.source === "github" &&
     item.kind === "pull_request" &&
-    item.lane !== "merged" &&
-    item.roles.some((role) => ROLES.has(role))
+    item.lane !== "merged"
   );
 }
 

@@ -244,6 +244,17 @@ export function townWarehouseFixtureSnapshot(
       lane: "review",
       repo: "example-org/service",
     }),
+    // Someone else's, in a repository World follows: no role and no detail.
+    pr(113, now, {
+      title: "Synthetic: crew's lint cleanup",
+      roles: [],
+      author: "synthetic-crew",
+      lane: "review",
+      review: "review_required",
+      repo: "example-org/docs",
+      pr: undefined,
+      prObservation: undefined,
+    }),
     ...[1, 1, 2, 3, 5].map((days, index) =>
       pr(90 + index, now, {
         title: `Synthetic: merged change ${90 + index}`,

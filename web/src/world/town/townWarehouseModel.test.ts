@@ -117,7 +117,7 @@ test("a parcel shows World's published bay and never sorts one itself", () => {
   });
 });
 
-test("the yard holds your open pull requests, ready first, and counts them", () => {
+test("the yard holds every open pull request World lists, ready first, and counts them", () => {
   const office = townWarehouse(
     snapshot([
       fixturePullRequest(1, { checks: "pending", updatedAt: 5 }),
@@ -125,24 +125,27 @@ test("the yard holds your open pull requests, ready first, and counts them", () 
       fixturePullRequest(3, { lane: "merged" }),
       fixturePullRequest(4, { checks: "fail", updatedAt: 3 }),
       fixturePullRequest(5, { draft: true, updatedAt: 9 }),
-      fixturePullRequest(6, { roles: ["watcher"] }),
+      // Someone else's, in a repository World follows: no role of yours.
+      fixturePullRequest(6, { roles: [], updatedAt: 4 }),
       fixturePullRequest(7, { updatedAt: 2 }),
       { ...fixturePullRequest(8), kind: "issue" },
     ]),
   );
   if (office.status !== "open") throw new Error("expected an open office");
   expect(office.parcels.map((parcel) => parcel.number)).toEqual([
-    7, 2, 4, 1, 5,
+    7, 2, 4, 1, 6, 5,
   ]);
+  // Never ready: no detail of someone else's is read.
+  expect(office.parcels[4]).toMatchObject({ bay: "waiting", unknown: false });
   expect(office.counts).toEqual({
     ready: 2,
     failing: 1,
-    waiting: 1,
+    waiting: 2,
     unknown: 0,
     draft: 1,
   });
   expect(townWarehouseSignText(office)).toBe(
-    "2 ready · 1 failing · 1 waiting · 1 draft",
+    "2 ready · 1 failing · 2 waiting · 1 draft",
   );
   // No pull requests is GitHub's answer: real zeros.
   expect(townWarehouseSignText(townWarehouse(snapshot([])))).toBe(
@@ -359,11 +362,17 @@ test("the testing fixture fills every bay, merges one and lets one expire", () =
     ready: 3,
     your_review: 1,
     failing: 2,
-    waiting: 4,
+    waiting: 5,
     changes: 1,
     draft: 1,
   });
   expect(townWarehouseMerged(fixture).length).toBeGreaterThan(1);
+  // Someone else's, in a repository World follows, waits for its review.
+  expect(office.parcels.find((parcel) => parcel.number === 113)).toMatchObject({
+    bay: "waiting",
+    why: "waiting for review",
+    author: "synthetic-crew",
+  });
   expect(
     fixture.items.every((item) => item.url.startsWith("https://example.com/")),
   ).toBe(true);

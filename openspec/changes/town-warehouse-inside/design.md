@@ -81,13 +81,19 @@ wins:
 | Your review | GitHub lists your review as requested (the `review-requested:@me` search) |
 | Failing | GitHub reports a failed check on its head |
 | Changes | changes were requested, or it conflicts with its base |
-| Waiting | everything else: checks running, waiting for review, GitHub still checking for conflicts, assigned to you, or details stale, partial or not read |
+| Waiting | everything else: checks running, waiting for review, GitHub still checking for conflicts, assigned to you, someone else's ready for its author to merge, or details stale, partial or not read |
 
 The floor shows the bays in the order Ready, Your review, Failing, Waiting,
 Changes, Draft. The unknown mark is set when the bay rests on stale, partial
 or unread detail ("details out of date", "changed files not read") or on a
 failed refresh, where every pull request sits in Waiting with "GitHub out of
 date", as today.
+
+Someone else's pull request in a repository World follows (D9) carries none
+of your roles and no detail read: Draft, Your review, Failing and Changes
+apply from GitHub's list as above; otherwise it waits ("waiting for CI",
+"waiting for review", or "ready, for its author to merge"), without the
+unknown mark, since no detail is expected for it.
 
 Ready depends on time: detail is fresh for ten minutes
 (`shared/pullRequestFreshness.ts`). World recomputes the bay when a detail's
@@ -116,8 +122,9 @@ storey gives one project's pull requests in each bay. A storey has:
   is the button; "+N more" under a lane pages it.
 
 The swimlanes line up under their heads, so a bay also reads down the whole
-building. The wall behind the racks is one plain colour, not brick, so the
-boards and labels on it stay legible. A desktop shows up to three storeys at once; their crates per lane
+building. The wall behind the racks is one plain colour, not brick: the
+storey signs' brown, on both levels, so the boards and labels on it stay
+legible and the room reads as one timber colour. A desktop shows up to three storeys at once; their crates per lane
 follow the room (two each with three storeys, more with fewer), and
 **Floors 1–3 of 5 ›** at the floor's foot pages through the rest. The
 storey holding the docked pull request is shown on arrival.
@@ -206,6 +213,33 @@ in `PR_FIELDS`) to the work item, bounded like the title. It is used for the
 Author filter and the list rows. It is read in the same GraphQL calls within
 today's limits. The service keeps the Sources observation in memory, so no
 store or catalog entry changes.
+
+### D9. Every open pull request in the repositories World follows
+
+The warehouse shows every open pull request in the repositories World
+follows, not only those you are part of; the filter board's **Your role**
+and **Author** narrow them. GitHub is the source of record and World widens
+the Sources observation itself, so every view (the warehouse, Board's Work
+lens, the yard, the CLI) gets the same set.
+
+The repositories World follows are those of your open pull requests, review
+requests and assigned issues, most recently active first, up to six. After
+your own searches and their action details, the GitHub reader makes one
+GraphQL request per followed repository for its fifty most recently updated
+open pull requests (`repository { pullRequests(states: OPEN, first: 50) }`,
+the same fields and size as a merged page), and only then reads merged
+history. Rows already found by your searches keep your role; the others
+carry none, so they get no action detail and the card offers them only Open
+on GitHub. A repository with more than fifty open pull requests shows its
+fifty newest; the lanes' "+N more" pages within them.
+
+Cost: at most six more requests a refresh, each about one GraphQL rate-limit
+point, at the existing refresh rate (once a minute while a browser asks,
+never more often than every five seconds when forced): at most 360 points an
+hour against GitHub's 5,000. A failed or timed-out repository read fails the
+refresh like an open search, so World keeps the last list. The list proves a
+pull request's absence (for agent links) only when every followed repository
+was read to its end and none was left out.
 
 ### D8. Phone, reduced motion and access
 

@@ -44,7 +44,10 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
 
 - **GitHub** uses the GitHub CLI signed in as the user that runs World (`gh
   auth login`): open pull requests you opened, were asked to review or are
-  assigned, pull requests you opened that were merged in the last 7 days
+  assigned, then every open pull request in the repositories those are in
+  (up to six repositories, most recently active first, the fifty most
+  recently updated open pull requests each, one request per repository),
+  pull requests you opened that were merged in the last 7 days
   (change the window in **Settings → Integrations**, 1 to 90 days) and issues
   assigned to you, each with review state, checks and mergeability. World
   stores no GitHub credentials. Work's **Merged** and **Done** columns group
@@ -65,13 +68,16 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   (for example `abc-12-fix-login` and `ABC-12`). Its Town desk shows the badge
   on its nameplate (`#123 ✓`, `#123 ✗`, `#123 ●` or `ABC-12`), its Board tab
   card shows the same badge, and Board's Work lens names it on the card. Town's warehouse shows every open pull
-  request for you as a crate, including those whose agent has gone. A link holds only for the agent session and
+  request World lists as a crate, including those whose agent has gone. A link holds only for the agent session and
   Herdr runtime it was made in.
 - **Bays.** World sorts each open pull request into one bay, the first that
   matches: Waiting "GitHub out of date" after a failed refresh, Draft, Ready
   (your own, not sent back, every merge rule passing on fresh detail), Your
   review, Failing, Changes, then Waiting with its reason (assigned, CI,
-  findings open, "details out of date"). The service computes it on every
+  findings open, "details out of date"). Someone else's pull request gets
+  no action detail: it waits "waiting for CI", "waiting for review" or
+  "ready, for its author to merge" unless GitHub's list puts it in Draft,
+  Your review, Failing or Changes. The service computes it on every
   read with its own clock (`withPullRequestBays` in `shared/worldSources.ts`)
   and publishes it on the work item with the author's login (read in the
   same GitHub calls; a missing one is unknown) and `baysChangeAt`, the next

@@ -288,8 +288,9 @@
     parameter at once, only the post office uses it, and a test letter's
     card has nothing to answer.
   - Town's **warehouse** stands on the shore at the first street's end, by
-    the harbour, its yard on the pavement: your open pull requests (opened by
-    you, waiting on your review or assigned to you) as crates in its yard,
+    the harbour, its yard on the pavement: the open pull requests World
+    lists (yours, those waiting on your review or assigned to you, and
+    everyone else's in the repositories those are in) as crates in its yard,
     ready to merge first. Its sign counts them without hovering, such as "2
     ready · 1 failing · 3 waiting", adding unknown and draft when there are
     some. A crate's straps and stencil show World's bay for it (published by
@@ -310,7 +311,8 @@
     **Your review**, **Failing**, **Waiting**, **Changes**, **Draft**, each
     with the floor's count), and under them a storey per repository (its
     sign plank names it with its count) with its crates on the racks under
-    each head, so a storey reads across; the wall behind is plain. Each
+    each head, so a storey reads across; the wall behind is plain, the
+    storey signs' brown, on both levels. Each
     crate carries a paper label ("#123 title" over "author · age") and its
     state's strap; **+N more** and **Back to first** page a lane. A desktop
     shows three storeys at once and **Floors 1–3 of 5 ›** at the foot turns
