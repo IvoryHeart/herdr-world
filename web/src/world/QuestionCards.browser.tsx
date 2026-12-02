@@ -471,12 +471,16 @@ async function run() {
   historyFailure = true;
   await act(async () =>
     root.render(
-      <AgentChat
-        pane={pane("w1:history-failure")}
-        active
-        onClose={() => {}}
-        onOpenTerminal={() => {}}
-      />,
+      // Match the bounded Inspector used by the other full-Chat scenes. An
+      // auto-height grid cannot allocate the transcript's remaining flex space.
+      <div style={{ height: "calc(100vh - 24px)", display: "flex" }}>
+        <AgentChat
+          pane={pane("w1:history-failure")}
+          active
+          onClose={() => {}}
+          onOpenTerminal={() => {}}
+        />
+      </div>,
     ),
   );
   const errorDeadline = performance.now() + 5000;
