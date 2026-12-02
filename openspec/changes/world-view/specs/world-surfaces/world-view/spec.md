@@ -47,10 +47,10 @@ bounds. Two browsers at one revision SHALL draw the same world.
 - **WHEN** two browsers show the World view at the same revision
 - **THEN** each island, house and bridge is in the same place in both
 
-#### Scenario: A host is removed
+#### Scenario: A host is added or removed
 
-- **WHEN** a host group disappears
-- **THEN** its island's slot stays empty and no other island moves
+- **WHEN** a host group is added or removed
+- **THEN** later islands may move to their new slots in published order, and every browser at that revision draws the same arrangement
 
 #### Scenario: A room crosses six tabs
 
@@ -67,35 +67,57 @@ bounds. Two browsers at one revision SHALL draw the same world.
 Each island other than home SHALL be reached by a bridge. While every runtime
 of its group is ready, the bridge SHALL be one plain lane. When its runtimes'
 states differ, or the user zooms in to the bridge or focuses its gate, it SHALL
-show a lane per runtime, up to three, with more folded into a counted lane.
-The gate at the island end SHALL show the host's published state in text and
-mark. Pull request checks SHALL NOT be drawn on bridges.
+show a lane per installed runtime, up to three, with more folded into a
+counted lane. The gate SHALL show the machine's state on a machine island and
+the runtime's own state on a per-runtime island. Pull request checks SHALL NOT
+be drawn on bridges.
 
 #### Scenario: Everything ready
 
-- **WHEN** both runtimes of a host are ready
-- **THEN** its bridge is one plain lane with an open gate, and no runtime lanes, colours or labels show at overview distance
+- **WHEN** both runtimes of a machine are ready and the bridge's on-screen length is under 240 px
+- **THEN** its bridge is one plain lane with an open gate, and no runtime lanes, icons or labels show
 
 #### Scenario: One runtime degrades
 
-- **WHEN** a host has two runtimes and one becomes unavailable
-- **THEN** the bridge splits into its two runtime lanes whose lamps follow each runtime's published state: that runtime's lane goes dark, the other stays lit, and the gate reads degraded and names the runtime
+- **WHEN** a machine has two runtimes and one's published runtime state becomes error
+- **THEN** the bridge splits into its two runtime lanes whose lamps follow each runtime's published state: that lane goes dark with its error in the gate card, the other stays lit, and the gate reads degraded and names the runtime
+
+#### Scenario: A per-runtime island
+
+- **WHEN** Group runtimes is per runtime and a machine's other runtime fails
+- **THEN** the healthy runtime's island gate stays open, because it shows that runtime's own state, not the machine's
+
+#### Scenario: A runtime that is not installed
+
+- **WHEN** a runtime's published state is absent
+- **THEN** its bridge has no lane for it and the gate card lists it as not installed
 
 #### Scenario: A host with no runtime
 
 - **WHEN** a host's published state is empty
 - **THEN** its island has no rooms and its gate shows No runtime installed with the registered runtime choices, as Town does
 
-### Requirement: Stale hosts are readable, not actionable, in the World view
+### Requirement: World view greys what World marks stale or view-only
 
-When a host's published state is unavailable or disconnected, its island
-SHALL turn grey, its gate SHALL close, and its rooms and agents SHALL remain
-visible and readable but offer no action. The camera SHALL still visit it.
+Grey and read-only SHALL follow each node's published `stale`, `actionable`
+and `viewOnly`, through the same press rules as Town, not the host's state.
+An island SHALL grey as a whole only when every node on it is stale. The
+camera SHALL still visit grey islands.
+
+#### Scenario: A degraded machine
+
+- **WHEN** one of a machine's two runtimes goes down and its rooms become stale
+- **THEN** that runtime's rooms and agents grey and their peeks open read-only, while the other runtime's rooms on the same island stay live
+
+#### Scenario: A view-only agent
+
+- **WHEN** an agent on a ready host is published as view-only
+- **THEN** its controls show as view-only, as in Town, and its island is not greyed
 
 #### Scenario: Visit a stale island
 
-- **WHEN** the user frames an island whose host is disconnected
-- **THEN** its rooms and agents show greyed, their peeks open read-only, and the gate's card offers Reconnect through the existing connection command
+- **WHEN** every node of a disconnected host is stale and the user frames its island
+- **THEN** the island is grey, its rooms and agents are readable, and the gate's card offers Reconnect through the existing connection command
 
 ### Requirement: World view rooms and desks follow published order and pins
 
@@ -131,7 +153,7 @@ never be shown by colour, place or pose alone.
 #### Scenario: A checked finish
 
 - **WHEN** the user marks a finished agent reviewed
-- **THEN** it leaves the reception queue for a lounge table on its island, or stays seated with the idle cue when no lounge spot is free
+- **THEN** it leaves the reception queue for a lounge table on its island, unless its desk is pinned, and stays seated with the idle cue when no lounge spot is free
 
 #### Scenario: Quiet working
 
@@ -144,7 +166,8 @@ Each open pull request World publishes SHALL be a truck in its repository's
 colour, standing in its published bay's lane in the Warehouse yard (Ready,
 Your review, Failing, Waiting, Changes or Draft), with the published reason
 as its text. A truck carrying the unknown mark SHALL be grey. A truck SHALL
-move only when its bay changes.
+move only when its bay changes or when the Shipyard projection lists it as
+merged.
 
 #### Scenario: A draft with a failing check
 
@@ -153,7 +176,7 @@ move only when its bay changes.
 
 #### Scenario: A merge
 
-- **WHEN** a pull request merges
+- **WHEN** the Shipyard projection's merged-waiting list gains a pull request
 - **THEN** its truck drives to its repository's pier and the pier's waiting count rises by one
 
 #### Scenario: GitHub off
@@ -171,14 +194,15 @@ requests waiting to ship. Each station SHALL open the Shipyard's shared cards.
 #### Scenario: Main fails
 
 - **WHEN** main's checks fail in a repository
-- **THEN** that pier's lighthouse lamp flashes red, steady under calm motion, and its label names the failing runs
+- **THEN** that pier's lighthouse lamp flashes red under default motion and stays steady red under calm, and its label names the failing runs
 
 ### Requirement: World view bin bus shows the published deadline
 
 An agent in the bin SHALL wait at its island's stop. The bus SHALL be timed
-to the published close deadline and go to the Apartments. The World view
-SHALL NOT measure or publish a route, and SHALL NOT offer dropping an agent
-on a stop. Binning from the World view SHALL record the view as `world`. Undo
+to the published close deadline, fitting its drive into the published trip
+whatever its own path's length, and go to the Apartments. The World view SHALL
+NOT measure or publish a route, and SHALL NOT offer dropping an agent on a
+stop. Binning from the World view SHALL record the view as `world`. Put back
 SHALL return the agent before dispatch.
 
 #### Scenario: Two views, one countdown
@@ -186,9 +210,9 @@ SHALL return the agent before dispatch.
 - **WHEN** an agent waits for the bus while Town is open in another browser
 - **THEN** both views show the same countdown to the same deadline
 
-#### Scenario: Undo
+#### Scenario: Put back
 
-- **WHEN** the user presses Undo for a waiting agent before the bus leaves
+- **WHEN** the user presses Put back for a waiting agent before the bus leaves
 - **THEN** the agent walks back to its desk and nothing closes
 
 ### Requirement: Places open in place in the World view
@@ -222,7 +246,7 @@ world.
 #### Scenario: Look in at night
 
 - **WHEN** the time of day is night and the user opens the Library
-- **THEN** the reading room is lit warmly and reads clearly, and the rest of the world stays dimmed
+- **THEN** the reading room's lights are on, its text passes the place's contrast check, and the rest of the world stays dimmed
 
 ### Requirement: World view close-up agents
 
@@ -258,7 +282,8 @@ Every island, gate, reception, house, agent pin, truck and place SHALL be
 reachable by keyboard in a defined order, with an accessible name that
 includes its state. A list tree of islands, rooms and agents SHALL be
 available to screen readers. Single-key shortcuts SHALL work only while the
-stage has focus, never while typing, and SHALL be possible to turn off.
+stage has focus, never while typing, and SHALL be registered in the shortcut
+editor, where they can be remapped or cleared.
 
 #### Scenario: Close the command box
 
@@ -303,6 +328,11 @@ WebGL2, after context loss that is not restored, or when its code fails to
 load, it SHALL say what happened and offer to open Town, with Retry where
 retrying can help. It SHALL render no frames while hidden.
 
+#### Scenario: While its code loads
+
+- **WHEN** the user opens the World view for the first time and its code is still loading
+- **THEN** the stage shows a loading line and the shell stays usable
+
 #### Scenario: Software GPU
 
 - **WHEN** the WebGL2 probe fails with a major performance caveat
@@ -320,11 +350,19 @@ retrying can help. It SHALL render no frames while hidden.
 
 ### Requirement: World view performance and lifetime
 
-The World view SHALL stay within its draw-call, frame-time and label budgets
-on the scale lane's Town fixture and its 30-host, 300-agent fixture. It SHALL
-be kept alive across view switches without leaking contexts or GPU memory.
+CI SHALL check the World view without a GPU: correctness, the WebGL fallback,
+and the scale lane's recorded counts (draw calls, visible labels, live
+contexts and `renderer.info` memory counts) at its two fixtures. Frame time
+SHALL be measured on the owner's machine with a real GPU at each review
+checkpoint, and SHALL NOT be a CI check. The view SHALL be kept alive across
+view switches without leaking contexts or renderer resources.
 
 #### Scenario: Twenty switches
 
 - **WHEN** the user switches between Town and the World view twenty times
-- **THEN** one WebGL context exists and GPU memory returns to its level after the first switch
+- **THEN** one WebGL context is live and the `renderer.info.memory` geometry and texture counts are back at their first-switch level
+
+#### Scenario: CI without a GPU
+
+- **WHEN** the scale lane runs under software GL with the test-only probe override
+- **THEN** it checks the scene's counts against their recorded thresholds and checks no frame time; without the override it checks the WebGL fallback

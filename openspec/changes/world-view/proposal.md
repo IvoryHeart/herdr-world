@@ -21,7 +21,8 @@ places. We count it a success when, in review sessions on the feature branch:
   view;
 - users find "which host or runtime is unhealthy" and "where is pull request
   N" faster than in Town;
-- the performance lane is green at its fixtures.
+- the CI scale lane's counts and the fallback pass, and frame time is within
+  budget on the owner's GPU machine.
 
 Those checks also gate making it the desktop default (design D13).
 
@@ -35,8 +36,9 @@ Those checks also gate making it the desktop default (design D13).
   terms, and it diverges only where 3D needs it, saying why (design D3):
   - **Islands** are World's published host groups, following Group runtimes
     and the Hosts filter.
-  - **Host and runtime states** are World's: ready, degraded, unavailable,
-    empty and disconnected.
+  - **Host and runtime states** are World's: `WorldHost.state` for a machine
+    and `HostRuntime.state` for each runtime. Grey and read-only follow each
+    node's published `stale` / `actionable` / `viewOnly` flags.
   - **Rooms and desks** follow published order and room and desk pins.
   - **Agents** go to the Office projection's destinations: their seat, their
     host's reception with its bounded queue, or the lounge. They use Town's
@@ -60,10 +62,14 @@ Those checks also gate making it the desktop default (design D13).
   Close-up characters appear inside places and near desks. Nothing moves
   unless a published fact changed; under calm or reduced motion, nothing
   loops.
-- **Desktop default at merge.** On the desktop layout with a capable GPU, the
-  World root opens the World view. Town stays the default on phones,
-  software-rendered GPUs and without WebGL2. The switch ships when the
-  feature branch merges, gated by the parity checklist in design D13.
+- **Desktop default at merge.** The World view (3D) is the default on the
+  desktop layout with a capable GPU. Town (2D) stays the default on phones,
+  software-rendered GPUs and without WebGL2.
+  - The switch ships when the feature branch merges, gated by the parity
+    checklist in design D13.
+  - It does not wait for drag gestures or the Idle time, Quests and Harness
+    lenses, which are listed follow-ups (design D17).
+  - Frame time is checked on the owner's GPU machine. CI stays GPU-free.
 - **Visual quality** (Auto / High / Low) is a Settings registry entry. More
   per-browser presentation settings may follow.
 
@@ -88,9 +94,9 @@ where an agent was binned (design D9).
 
 ## Impact
 
-- **Branch.** Built on one feature branch, `feature/world-3d`, by one builder
-  with review checkpoints (`tasks.md`). The branch merges to `main` once,
-  with the default switch.
+- **Branch.** Built in parallel on one feature branch, `feature/world-3d`,
+  by one builder with review checkpoints (`tasks.md`). Main is merged in
+  regularly. The branch merges to `main` once, with the default switch.
 - **Browser:**
   - a view feature at `web/src/features/world/`;
   - the scene in `web/src/world/isles/`;

@@ -16,8 +16,8 @@ change to a place SHALL update every view that shows it.
 
 #### Scenario: A place change
 
-- **WHEN** a change adds a field to the Warehouse's docked card
-- **THEN** the card shows it in Town and in the World view, and the Warehouse's scenarios pass in both views
+- **WHEN** Town and the World view show the Warehouse's docked card
+- **THEN** both mount the same card component with the same props from the shared place model, so a field added to it appears in both
 
 #### Scenario: A view's own art
 

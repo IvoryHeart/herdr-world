@@ -46,7 +46,7 @@ owner's decisions on them are on PR #1624. This revision follows them.
 - A start-view preference. It is owner-approved but separate from this work.
 - Dragging in 3D: room moves, drop on a bus stop, Tidy. The World view offers
   the same peek and Inspector actions as Town; drag gestures stay in Town and
-  Board for now.
+  Board until their follow-up (D17).
 - Phone navigation. The phone bar entry is decided when the UI exists (D14).
 
 ## Decisions
@@ -70,15 +70,16 @@ the scene from `web/src/world/isles/`.
     - the bin's view and bus props
   - The shell checks the capability instead of `view === "town"` in
     `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and
-    `web/src/help/helpEvents.ts`. This seam lands first, with no visible
-    change.
+    `web/src/help/helpEvents.ts`. It is built first on the feature branch,
+    with no visible change in Town.
 - **Order.** The view list lets a feature sit before Town (for example
   `order < 0`). `WORLD_VIEWS` and the switcher follow the same order.
 - **Lifetime.** The view is kept alive across view switches, like Code's kept
   view. Its WebGL context, shaders and geometry are not rebuilt on every
   switch. It is disposed on context loss that cannot be restored and when the
   page unloads. A test switches between Town and the World view 20 times and
-  checks that no contexts or GPU memory leak.
+  checks that one WebGL context stays live and the `renderer.info.memory`
+  geometry and texture counts return to their first-switch level.
 
 *Rejected alternative:* a 3D mode inside Town. It would double Town's
 contract in one component. The views share models (D6), not renderers.
@@ -92,7 +93,10 @@ DOM labels and cards.
 - **Size.** In the budget's own unit (raw bytes on disk), three.js core,
   bloom and the scene layer come to roughly **0.8–1.1 MB raw, in a few files**.
   The owner raises the web asset budget once, at the start of
-  `feature/world-3d`, and reviews it when the branch merges.
+  `feature/world-3d`, to the upper estimate (about 1.1 MB raw plus the
+  chunk's files), because the scene, interiors and close-ups arrive after
+  that first measure. The chunk is measured again and reviewed when the
+  branch merges.
 - **Frames.** The frame loop registers through `registerWorldFrames`
   (`web/src/world/worldFrameScheduler.ts`), as Town does. That gives it:
   - hidden-tab and off-screen pauses
@@ -105,25 +109,37 @@ DOM labels and cards.
 - **Draw calls.** Static geometry is merged **per island per material**.
   Agents are instanced by part, and close-up characters exist only near the
   camera. Interiors are built when first opened.
-- **Performance budgets.** Budgets are measured on the scale lane's fixtures
-  (`scripts/scale/`), with Town's fixture (three hosts, eight rooms, fifteen
-  desks, four panes) and a 30-host, 300-agent fixture. Initial targets,
-  revisited at merge:
+- **Performance, in two places.**
+  - **CI stays GPU-free.** The scale lane (`scripts/scale/`) runs Chrome
+    with software GL (SwiftShader). There it checks correctness and the
+    WebGL fallback, plus counts that software GL measures honestly. It never
+    checks frame time.
+    - A test-only probe override lets the lane render the scene under
+      software GL. Without the override, it checks the fallback.
+    - It uses two fixtures: Town's (three hosts, eight rooms, fifteen desks,
+      four panes) and a 30-host, 300-agent fixture. The thresholds it records
+      are the normative numbers:
 
-  | Measure | Town fixture | 30-host fixture |
-  | --- | --- | --- |
-  | Draw calls at rest | 350 | 900 |
-  | Extra with a place open | 300 | 300 |
-  | p95 frame time on the reference desktop profile | ≤ 16.7 ms | ≤ 16.7 ms |
-  | Visible labels | ≤ 120 | ≤ 120 |
+      | Measure (CI, software GL) | Town fixture | 30-host fixture |
+      | --- | --- | --- |
+      | Draw calls at rest | ≤ 350 | ≤ 900 |
+      | Extra draw calls with a place open | ≤ 300 | ≤ 300 |
+      | Visible labels | ≤ 120 | ≤ 120 |
+      | Live WebGL contexts after 20 view switches | 1 | 1 |
+      | `renderer.info.memory` geometries and textures after 20 switches | first-switch level | first-switch level |
 
-  The lane also records heap and GPU memory at rest, with a place open, and
-  after 20 view switches.
+      The lane also records the JS heap at rest, with a place open, and after
+      the switches.
+  - **Frame time on a real GPU.** p95 frame time is measured on the owner's
+    own machine with a real GPU, at each review checkpoint, with the same two
+    fixtures. Each checkpoint records the machine, GPU, browser and result.
+    The gate is p95 at or under the display's refresh interval (16.7 ms at
+    60 Hz) at rest and with a place open. No CI job measures it.
 - **Labels are DOM.** Names, counts and buttons are real DOM projected over
   their anchors. They are capped by zoom and collision, and updated only when
   the camera or the facts change, never rewritten every frame.
 - **Visual quality** (Auto / High / Low) is a Settings registry entry: id
-  `world.visualQuality`, category Appearance, search words "3D, graphics,
+  `appearance.visual-quality`, category Appearance, search words "3D, graphics,
   performance, bloom, shadows".
   - **High:** bloom, 2048 px soft shadows, device pixel ratio up to 2.
   - **Low:** no bloom, 1024 px shadows, pixel ratio up to 1.25, no ambient
@@ -141,14 +157,15 @@ are in D16, not here.
 
 | Published fact (source) | In the World view |
 | --- | --- |
-| Host groups: `host_grouping` (`shared/hostGrouping.ts`), Group runtimes setting | One island per published group: per machine, or per runtime when Group runtimes says so. Its size follows its rooms. The group holding the local runtime is the home island. |
-| Hosts filter (shell, per browser) | Filtered-out islands hide; the others do not move (layout from the aggregate, D5). |
-| `WorldHost.state`: ready, degraded, unavailable, empty, disconnected, plus each runtime's state (`shared/hosts.ts`) | The bridge gate and lanes (D4). Unavailable and disconnected hosts are stale: the island greys, the gate closes, and rooms and agents stay readable but not actionable. The camera can still visit. Empty shows the island with no rooms and the gate's "No runtime installed" text. |
-| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms fold and expand by `TOWN_PRESENTATION_BOUNDS`: a room with more than six tabs is a tower block of three desks a floor, folded at 24 desks with Town's "+N". |
+| Host groups: `host_grouping` (`shared/hostGrouping.ts`), Group runtimes setting | One island per published group: per machine, or per runtime when Group runtimes says so. Its size follows its rooms. The home island is the first group in World's order whose host is local. With no local group, the home island holds only the civic places. |
+| Hosts filter (shell, per browser) | Filtered-out islands hide. Filtering never moves the others, because the layout comes from the aggregate (D5). |
+| `WorldHost.state` (the machine: ready, degraded, unavailable, empty, disconnected) and each runtime's `HostRuntime.state` (disconnected, connecting, ready, reconnecting, stopping, error, absent), in `shared/hosts.ts` | Bridge lanes and gates (D4). A machine whose state is empty shows an island with no rooms and the gate's "No runtime installed" with the registered runtime choices. |
+| Each node's `stale`, `actionable` and `viewOnly` (`web/src/world/worldObject.ts`), applied through the extracted press rules (`townOpen.ts`) | Grey and read-only follow each node, not the host. A stale room or agent greys and offers no action, even on a live machine: on a degraded machine, the down runtime's rooms grey while the others stay live. A `viewOnly` agent shows its controls as view-only. A whole island greys only when every node on it is stale. The camera can still visit. |
+| Rooms, their colour, order and tab counts; room spots and desk pins (`board_room_pins`, `board_desk_pins`) | Houses in published order with roof and rug in the room colour. Pinned desks come first and keep their rank. Free-form room spots do not apply (islands are not Town's ground plan). Rooms fold and expand by `TOWN_PRESENTATION_BOUNDS`: a room with more than six tabs is a tower block of three desks a floor, folded at 24 desks with Town's "+N". Each window is lit by its desk's agent mark, using Town's urgency order (blocked, question, out of fuel, finished), extracted with the shared rules (D6). |
 | Agent destination and placement (Office projection: room, reception or bar; seated, standing, waiting or bar) | Agent table below. |
 | Groups (Teams and Pods, `shared/groups.ts`) | Threads between members' figures when a member or the group is opened, as Town draws team connectors. |
-| Town master (Settings) | Stands on the town centre steps. Opens the Town master as in Town. |
-| Pull request bays (`shared/worldSources.ts`: Draft, Ready, Your review, Failing, Changes, Waiting; reason; unknown mark; repository) | One truck per open pull request, in its bay's lane in the Warehouse yard, in **repository colour**, with the published reason as its text. A grey truck carries the unknown mark. A truck moves only when its bay changes. When it merges, it drives to its repository's pier and becomes a plank. A closed pull request's truck fades. |
+| Town master (Settings) | The Town master figure lives in the view-neutral stage slot both views host (D13). The World view draws no second figure. |
+| Pull request bays (`shared/worldSources.ts`: Draft, Ready, Your review, Failing, Changes, Waiting; reason; unknown mark; repository) | One truck per open pull request, in its bay's lane in the Warehouse yard, in **repository colour**, with the published reason as its text. A grey truck carries the unknown mark. A truck moves only when its bay changes. Merges are read from the Shipyard projection's merged-waiting list: when a pull request appears there, its truck drives to its repository's pier and becomes a plank. A pull request that leaves the bay feed without appearing there has closed, and its truck fades. |
 | Shipyard projection (releases, merged pull requests waiting, main's checks, Worlds) | One pier per repository in the home island's harbour (D7). |
 | Bin entries and the published close deadline (`bin-bus-route`) | Stops and the bus (D9). |
 | Daylight (`townDaylight.v1`) and weather (`shared/weather.ts`) | Sun, sky, lamps, rain, snow and cloud. The World view adds no key of its own. |
@@ -162,11 +179,11 @@ destination drawn on an island:
 | Working | room, seated | at its desk, screen lit (working colour token) | none |
 | Quiet working (static mark) | room, seated | stays seated with the static quiet mark | none |
 | Unknown (`??`) | room, seated | at its desk with the unknown mark | none |
-| Out of fuel (red fuel can and reset time) | room, seated | head down at its desk, fuel can and reset time on its pin | none |
+| Out of fuel (red fuel can and reset time; Town's out-of-fuel rule, extracted in D6) | room, seated | head down at its desk, fuel can and reset time on its pin | none |
 | Blocked (`!`) | reception | in its island's reception queue, oldest first | Town's queue positions; further blocked agents stay seated with the waiting cue, and the reception shows the exact overflow count |
 | Asking (quiet `?`) | reception | in the reception queue after blocked agents | same bound |
 | Finished, unchecked (completion marker) | reception | queued after blocked and asking agents | same bound |
-| Finished, checked; idle | bar | at a lounge table on its island | when no lounge spot is free, seated with the idle cue |
+| Finished, checked; idle | bar | at a lounge table on its island; an agent at a pinned desk stays seated, as in Town | when no lounge spot is free, seated with the idle cue |
 
 - **The reception filter** that keeps asking, blocked or finished agents at
   their desk applies exactly as in Town.
@@ -189,20 +206,38 @@ they must stay simple.
 **Option A: lanes and one gate (recommended)**
 
 ```
- home ══════╤═══ lane: herdr      (amber lamps) ═══╗  ┌──────┐
- island     │                                      ╠══│ GATE │══ island
-        ════╧═══ lane: herdr-core (teal lamps)  ═══╝  └──────┘
+ home ══════╤═══ lane: [icon] herdr      ═══╗  ┌──────┐
+ island     │                                ╠══│ GATE │══ island
+        ════╧═══ lane: [icon] herdr-core ═══╝  └──────┘
                  a dark lane = that runtime is not ready
 ```
 
-- **One lane per runtime** in the runtime's colour, up to three, shown when
-  the runtimes differ or the bridge is close (see the decision below). More
-  fold into one lane labelled "+N runtimes".
-- **Lane lamps** follow that runtime's published state: lit when ready, dim
-  when degraded, dark when unavailable.
-- **The gate** at the island end is the host's `state`, shown as text and a
-  mark: open when ready, half-open when degraded, closed when unavailable or
-  disconnected. A closed gate also means nothing can act across it.
+- **One lane per installed runtime**, marked with the runtime's published
+  icon (`town-runtime-icons`), never a colour World does not publish. Up to
+  three lanes show when the runtimes differ or the bridge is close (see the
+  decision below). More fold into one lane labelled "+N runtimes".
+- **Lane lamps** follow that runtime's `HostRuntime.state`, always with text
+  on focus or in the gate card:
+
+  | `HostRuntime.state` | Lane |
+  | --- | --- |
+  | ready | lit |
+  | connecting, reconnecting | dim; steady under calm |
+  | stopping | dim |
+  | disconnected, error | dark with a mark; error shows its message in the card |
+  | absent | no lane; the gate card lists the runtime as not installed |
+
+- **The gate** at the island end shows a state as text and a mark.
+  - On a machine island it shows `WorldHost.state`: open when ready,
+    half-open when degraded, closed when unavailable or disconnected, empty
+    when no runtime is installed.
+  - On a per-runtime island (Group runtimes per runtime) it shows **that
+    runtime's** `HostRuntime.state`, never the machine's, so a healthy
+    runtime does not read degraded because a sibling is down. It is open when
+    ready, half-open while connecting, reconnecting or stopping, and closed
+    when disconnected, error or absent.
+  - The gate shows state only. Whether anything can act comes from each
+    node's flags (D3).
 - **Pull request checks never ride bridges.** They live on the truck and its
   Warehouse bay (Failing names the check), and main's checks are the
   repository's lighthouse.
@@ -246,11 +281,12 @@ to say:
 
 - **All runtimes ready:** the bridge is one plain lane with an open gate. No
   per-runtime lanes, colours or labels.
-- **Runtimes disagree** (one is degraded or unavailable): the bridge splits
-  into its runtime lanes, and only the lane that is not ready changes. The
-  gate text names it.
-- **Zoomed in to the bridge, or its gate focused:** the lanes and runtime
-  names show, up to three, with "+N runtimes" beyond.
+- **Runtimes disagree** (one is not ready): the bridge splits into its
+  runtime lanes, and only the lane that is not ready changes. The gate text
+  names it.
+- **Close, or its gate focused:** when the bridge's on-screen length exceeds
+  240 px, or its gate has focus, the lanes and runtime names show, up to
+  three, with "+N runtimes" beyond.
 - **The gate's card** holds the rest: versions, generations and Reconnect.
 
 Option C can follow if World publishes check groups.
@@ -271,10 +307,11 @@ Two browsers at one revision draw the same world.
   read per host (the Library's memory, the Observatory's readings) use a host
   picker.
 - **Other islands** sit on a spiral around the home island: the first ring
-  holds 8, then rings grow outward. Each island keeps its slot by group
-  identity, not by index, so removing one leaves a gap and nothing moves. An
-  island that outgrows its slot extends outward, away from the home island.
-  It never pushes a neighbour.
+  holds 8, then rings grow outward. Slots follow World's published group
+  order, as Town's buildings follow its order. Adding, removing or reordering
+  groups can therefore move later islands, the same way in every browser. An
+  island that outgrows its slot extends outward, away from the home island,
+  and never overlaps a neighbour.
 - **Within an island,** a new room is added at the edge of the island's
   street. A reorder in the runtime moves houses, as *Stable Town placement*
   moves desks in Town. A room crossing six tabs turns from a house into a
@@ -284,8 +321,10 @@ Two browsers at one revision draw the same world.
 - **Keys and choosers.** 1–9 frame the first nine islands. Past nine, the
   island chooser (a button in the view's controls) and One search reach every
   island.
-- **Tests** run at 1, 9, 30 and 31 groups, checking removal, reorder,
-  house-to-tower changes and growth at the edge.
+- **Tests** run at 1, 9, 30 and 31 groups. They check that two runs on the
+  same structure give the same layout, and cover removal, insertion, reorder
+  (later islands move deterministically), house-to-tower changes and
+  outgrowing a slot.
 
 ### D6. Places share one model across views
 
@@ -312,7 +351,9 @@ the style guide. Neither view's art constrains the other.
   - Next order (`townNext.ts`)
   - pin order (`townPinOrder.ts`)
   - look resolution (`townAppearance.ts`)
-  - actionability (`townOpen.ts`)
+  - actionability and press rules (`townOpen.ts`)
+  - the out-of-fuel rule (`townOutOfFuel.ts`)
+  - the urgency order Town uses to light rooms
   - the read models of the limits, Observatory, Post office and Warehouse
   - the bus schedule
   - daylight and weather
@@ -323,6 +364,10 @@ the style guide. Neither view's art constrains the other.
 - **Every future place change** updates every view that shows the place:
   Town, the World view, and Desk and Board where they show it. Each place's
   scenarios run as tests against the shared model and in each view.
+- **On a parallel branch.** Until the branch merges, place changes on main
+  update Town only. The builder brings each one into the shared model when
+  merging main into `feature/world-3d`, and resolves any conflicts with the
+  extraction there.
 - **Adoption order.** A place gets its World view art only after its Town
   change has shipped its model. Until then, pressing it in the World view
   opens what Town opens today. Expected order: Apartments, then Warehouse,
@@ -349,11 +394,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   camera and open the place's card. Only the Library's own field and the
   Warehouse's filter board, defined in their place specs, are inside a
   place.
-- **The town centre** opens the centre ring (*Town centre ring*), as in Town.
+- **The town centre** opens the center ring (*Town center ring*), as in Town.
 - **Lenses.** The first version has Attention, the default. Spend (roof
   pillars) and Pull requests (Warehouse and harbour highlighted) follow on
-  the branch. Idle time, Quests and Harness come later, after the view
-  merges.
+  the branch. Idle time, Quests and Harness are follow-ups after the merge
+  (D17); the desktop default does not wait for them.
 
 ### D8. Art direction
 
@@ -362,6 +407,7 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Colour.** Warm neutral materials from one art palette module. Room
   colours come from World, and state colours come from the style guide's role
   tokens, used only for light and marks. UI over the world uses tokens only.
+  Runtimes are marked by their published icons.
 - **No trees.** Islands carry sparse bushes, flowers and shore rocks. Owner
   review found forests to be noise.
 - **Close-up characters** come from the look *Town close-up agents* resolves,
@@ -371,18 +417,18 @@ The *Places that open in place* rules apply, drawn in 3D:
   - **Switch:** to the close-up when a figure's on-screen height reaches
     48 px, and back below 40 px.
   - The tab colour never recolours the body.
-- **Daylight and weather** follow Town's settings and published weather. Night
-  lights windows by room state.
+- **Daylight and weather** follow Town's settings and published weather. At
+  night windows light by Town's urgency order (D3).
 
 ### D9. The bin and its bus
 
-- **Deadline.** The World view displays the published close deadline. Its
-  bus is timed to that deadline at the bin's speed. It never measures or
-  publishes a route.
+- **Deadline.** The World view displays the published close deadline and fits
+  its bus's drive into the published trip, whatever its own path's length, as
+  Town does. It never measures or publishes a route.
 - **Stops and riders.** Each island has a stop by its reception. The bus
   calls at stops with riders and goes to the Apartments, the deadline's
-  anchor, where riders close. **Undo** (the bin's name) returns an agent to
-  its desk before dispatch.
+  anchor, where riders close. **Put back**, the bin's control, returns an
+  agent to its desk before dispatch.
 - **Where an agent was binned.** Binning from the World view records the view
   as `world`: a new `BinView` value in `shared/bin.ts` and
   `server/src/world/bin.ts`, which is this change's only shared and service
@@ -390,8 +436,8 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Dropping on a stop** is not offered in the first version.
 - **No change to how World times the bus.** The deadline and its route
   measure stay exactly as `bin-bus-route` defines them. The World view only
-  shows what is published. What happens when no Town browser has measured a
-  route is a later decision (D16).
+  shows what is published. Until a Town browser measures a route, World
+  already uses `BIN_BUS_ROUTE_M` (500 m), so the countdown is always defined.
 
 ### D10. Motion
 
@@ -404,6 +450,8 @@ The *Places that open in place* rules apply, drawn in 3D:
   - levels appear without growing
   - nothing loops: no pulsing lanterns, blinking racks, drifting symbols,
     flags, beams, water or CSS animations
+- **State signals** that pulse in Town (a failing lighthouse, a waiting
+  lantern) pulse only under default motion, and are steady under calm.
 - **Ambient motion** under the default setting: water, sway, smoke and clouds
   at the horizon. It is capped at 30 fps and sleeps after a quiet period.
 
@@ -422,7 +470,8 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Visible controls.** Every gesture has a visible control: zoom in and out,
   turn left and right, frame all, and the island chooser.
 - **Shortcuts.** Q, E, N, 1–9, + and − work only while the stage has focus,
-  never while typing, and can be turned off.
+  never while typing. They are registered in the shortcut editor
+  (`keyboard.shortcuts`), where they can be remapped or cleared.
 - **Closing the command box** returns focus to the stage.
 - **Places.** Focus moves into an opened place and returns to its opener on
   exit. Hidden labels are inert.
@@ -461,16 +510,25 @@ The default switch ships with the merge of `feature/world-3d` to main.
 - **Budgets and docs at merge:**
   - the startup budget's `STARTUP_SOURCES`, through the owner-approved budget
     change
-  - the PWA `start_url` behaviour
+  - the PWA `start_url` (`/`), which follows the same root rule
   - `docs/TUTORIAL.md` step 4, README first run and Help
   - routing tests with an injected probe
 - **Parity checklist** before the switch:
   - every Needs you action works from the World view
   - every Town peek action works from the World view
-  - every adopted place is reachable
+  - every adopted place is reachable; places not yet adopted open what Town
+    opens and do not block the switch
   - the keyboard and screen-reader journeys pass
-  - the performance lane is green at both fixtures
-  - 20 view switches leak nothing
+  - the CI scale lane is within its counts at both fixtures, and the WebGL
+    fallback passes
+  - p95 frame time is within budget on the owner's GPU machine (D2)
+  - after 20 view switches, one context and stable `renderer.info` counts
+- **Early warning.** The startup budget estimate (three.js on the desktop
+  first load against the startup limits) is given at checkpoint 2, so the
+  merge is not a surprise.
+- **Spec drift.** At merge, the `shell-navigation` delta is re-checked
+  against main, in case `world-code-view` or another change archived *Common
+  view navigation* first.
 
 ### D14. Phone
 
@@ -490,8 +548,9 @@ The root on phones opens Town.
 
 | Situation | World view |
 | --- | --- |
-| No WebGL2, or a software GPU (probe fails) | The view explains it needs hardware acceleration and offers Town. Not the default. |
+| No WebGL2, or a software GPU (probe fails), including CI | The view explains it needs hardware acceleration and offers Town. Not the default. Tests reach the scene only through the test-only probe override. |
 | The lazy chunk fails to load | Error and Retry in the stage, with a button to open Town. |
+| While the lazy chunk loads | A loading line in the stage; the shell stays usable. |
 | Before the first snapshot | Islands appear as soon as groups are known; a loading line until then. |
 | The World service is lost | The shell's offline state, as in Town; the scene stays at its last revision, marked out of date. |
 | Context lost, then restored | Rebuild silently and request a state frame. |
@@ -513,9 +572,17 @@ Each becomes its own change once its source publishes the fact:
 - **Other teams' towns** via federation, ferries and joint docks.
 - **Post office Mail and Chats windows.**
 - **Deploy environments:** staging and production health.
-- **Bus deadline without a Town measure:** whether World should time the
-  bus some other way when no Town browser has measured a route. This change
-  leaves World's bus timing as it is.
+
+### D17. Follow-ups after the merge (facts exist, work deferred)
+
+The desktop default ships without these. Each is a listed follow-up on main
+after the branch merges:
+
+- drag gestures: moving rooms, dropping an agent on a bus stop, Tidy;
+- the Idle time, Quests and Harness lenses;
+- the phone entry for the World view (D14).
+
+Until then, users switch to Town for them.
 
 ## Risks / Trade-offs
 
@@ -527,17 +594,27 @@ Each becomes its own change once its source publishes the fact:
 - **Two views drifting.** Mitigated by shared place models and cards, place
   scenarios run in both views, and the rule that a place change updates every
   view (D6).
-- **One long-lived feature branch** can drift from main. Mitigated by
-  merging main into the branch at each review checkpoint, and keeping the
-  extraction (D6) small and first.
+- **One long-lived feature branch** can drift from main. The owner chose to
+  build in parallel on the branch: main is merged into it regularly (at least
+  at every checkpoint), and conflicts are resolved there, including the
+  extraction against in-flight Town place changes.
 - **Picking in 3D is imprecise on touch and at a distance.** Every target
   also has a DOM label, the keyboard order and One search.
 
 ## Build plan
 
-There is one feature branch, `feature/world-3d`, with one builder and review
-checkpoints. `tasks.md` is ordered for it. The branch merges to main once,
-with the default switch, after the parity checklist (D13).
+There is one feature branch, `feature/world-3d`, built in parallel with
+main by one builder, with review checkpoints. No separate main-first PRs: the
+shell seam and the extraction are built on the branch too.
+
+- **CI.** A draft PR from `feature/world-3d` to `main` stays open for the
+  branch's life, so every push runs CI. Each checkpoint is reviewed there.
+- **Main.** Main is merged into the branch regularly, at least at every
+  checkpoint.
+- **Merge.** The branch merges to main once, with the default switch, after
+  the parity checklist (D13), as a squash merge with a `feat:` title.
+
+`tasks.md` is ordered for this plan.
 
 ## Decisions from owner review
 
@@ -562,8 +639,18 @@ with the default switch, after the parity checklist (D13).
 
 14. **Bridges.** Option A, kept simple for beginners: one plain lane until
     the runtimes disagree or the user zooms in (D4).
-15. **Bus deadline.** No change to World's bus timing in this change; the
-    no-Town-measure case is left for later (D9, D16).
+15. **Bus deadline.** No change to World's bus timing (D9).
+16. **Layout.** Islands may move when hosts change, like Town's buildings.
+    Positions stay a pure function of published structure (D5).
+17. **Frame time.** Measured on the owner's own GPU machine. CI stays
+    GPU-free and checks correctness and the fallback only (D2, D13).
+18. **Building.** Parallel on `feature/world-3d`, with main merged in
+    regularly and no separate main-first PRs (Build plan).
+
+19. **Default without everything Town has.** The World view (3D) is the
+    default on desktop, and Town (2D) on phones. The desktop default may ship
+    before the follow-ups in D17. They are listed, not part of the parity
+    checklist.
 
 ## Open Questions
 

@@ -2,9 +2,9 @@
 
 ### Requirement: Common view navigation
 
-The native World shell SHALL offer the World view, Town, Board, Desk, Code and Spaces once each and SHALL keep
-rendered view, browser history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/spaces`
-consistent.
+The native World shell SHALL offer Town, Board, Desk, Code and Spaces once each, and the World view once in
+the desktop view switcher (the phone layout reaches it by address), and SHALL keep rendered view, browser
+history and canonical paths `/world`, `/town`, `/board`, `/desk`, `/code` and `/spaces` consistent.
 
 #### Scenario: Common view navigation acceptance rules
 
