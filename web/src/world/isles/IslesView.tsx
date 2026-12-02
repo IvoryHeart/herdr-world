@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { worldLocalStorage } from "../../browserStorage";
 import { clock } from "../../clock";
 import { useLayoutPreferences } from "../../layoutPreferences";
@@ -43,7 +43,8 @@ import { useWorldNeedsYou } from "../useWorldNeedsYou";
 import { askingKeysForWorld } from "../worldAskTargets";
 import { useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
-import { islesStage } from "./islesStage";
+import { IslesLayer } from "./IslesLayer";
+import { type IslesStageHandle, islesStage } from "./islesStage";
 import type { IslesViewProps } from "./IslesGate";
 import { type IslesScene, islesScene, islesSceneKey } from "./islesModel";
 import "./isles.css";
@@ -98,7 +99,12 @@ const leafOf = (world: WorldObject, nodeId: string) => {
  * rules place them, on the page's one stage. This module and everything it
  * imports load in the view's lazy chunk with three.js.
  */
-export default function IslesView({ world, aggregate, onLost }: Props) {
+export default function IslesView({
+  world,
+  aggregate,
+  onLost,
+  ...spatial
+}: Props) {
   // The World view reads Town's office projection: keep it prepared.
   useEffect(() => worldRuntimeStore.retainView("town"), []);
   const grouping = useHostGrouping();
@@ -157,15 +163,17 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
   // Quiet work is judged on the shared cadence (spatial/quietWork.ts).
   const now = useTick(QUIET_CHECK_MS);
   const minutes = useQuietMinutes();
-  const quiet = useMemo(() => {
-    const quietSince = townQuietAgents(
-      office.roster.map(({ agent }) => agent),
-      (agent) => leafOf(source, agent.nodeId)?.lastActivityAt,
-      now,
-      minutes,
-    );
-    return new Set(quietSince.keys());
-  }, [office, source, now, minutes]);
+  const quietSince = useMemo(
+    () =>
+      townQuietAgents(
+        office.roster.map(({ agent }) => agent),
+        (agent) => leafOf(source, agent.nodeId)?.lastActivityAt,
+        now,
+        minutes,
+      ),
+    [office, source, now, minutes],
+  );
+  const quiet = useMemo(() => new Set(quietSince.keys()), [quietSince]);
   const colors = useTerminalColors();
   const looks = usePublishedLooks();
   // New published looks need a new resolver: its cache keeps the old ones.
@@ -205,6 +213,7 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
     quiet,
     look,
   ]);
+  const [stage, setStage] = useState<IslesStageHandle | null>(null);
   return (
     <IslesStageView
       layout={layout}
@@ -212,7 +221,25 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
       scene={scene}
       phone={mobile}
       onLost={onLost}
-    />
+      onStage={setStage}
+    >
+      <IslesLayer
+        {...spatial}
+        stage={stage}
+        world={world}
+        source={source}
+        office={office}
+        layout={layout}
+        visible={visible}
+        scene={scene}
+        colors={colors}
+        work={work}
+        deskReads={deskReads}
+        asks={asks}
+        quiet={quietSince}
+        now={now}
+      />
+    </IslesStageView>
   );
 }
 
@@ -227,16 +254,24 @@ export function IslesStageView({
   scene,
   phone,
   onLost,
+  onStage,
+  children,
 }: {
   layout: ArchipelagoLayout;
   visible: ReadonlySet<string>;
   scene: IslesScene;
   phone: boolean;
   onLost(): void;
+  /** The stage once attached, and null when it goes. */
+  onStage?: (stage: IslesStageHandle | null) => void;
+  /** The view's DOM over the stage: labels, list tree and controls. */
+  children?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const lost = useRef(onLost);
   lost.current = onLost;
+  const staged = useRef(onStage);
+  staged.current = onStage;
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -244,7 +279,11 @@ export function IslesStageView({
     // No context after all: the gate's fallback, not the view's error.
     if (!stage) return lost.current();
     stage.attach(element, { phone, onLost: () => lost.current() });
-    return () => stage.detach();
+    staged.current?.(stage);
+    return () => {
+      staged.current?.(null);
+      stage.detach();
+    };
   }, [phone]);
   // Only a change on screen reaches the stage, not every World revision:
   // the same layout keeps its key, the same scene its content key.
@@ -259,11 +298,14 @@ export function IslesStageView({
     islesStage()?.show(shown.current.layout, shown.current.visible, stable);
   }, [key, stable]);
   return (
-    <div
-      ref={ref}
-      className="isles-stage"
-      role="img"
-      aria-label={`World: ${layout.islands.length} ${layout.islands.length === 1 ? "island" : "islands"}`}
-    />
+    <>
+      <div
+        ref={ref}
+        className="isles-stage"
+        role="img"
+        aria-label={`World: ${layout.islands.length} ${layout.islands.length === 1 ? "island" : "islands"}`}
+      />
+      {children}
+    </>
   );
 }

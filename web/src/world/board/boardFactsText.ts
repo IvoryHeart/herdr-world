@@ -23,7 +23,7 @@ import {
   type TownFuelGauge,
   type TownFuelNote,
 } from "../places/limits";
-import { townIdleWords } from "../town/townLens";
+import { townIdleWords } from "../spatial/lens";
 import type { TownPlaceEconomy } from "../places/usage";
 import { townStepLabel, townStepLong, type TownStep } from "../spatial/steps";
 import type { TownSummaryCounts } from "../town/townSummary";

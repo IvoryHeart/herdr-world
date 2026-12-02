@@ -1,0 +1,422 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { clock } from "../../clock";
+import { formatShortcut } from "../../shortcutBindings";
+import { getShortcutSnapshot } from "../../shortcutPreferences";
+import type { AgentDeskReads } from "../agentQuests";
+import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import { needsYouItems, openNeedsYou } from "../needsYou";
+import { officePresentationKey } from "../officeSelection";
+import type { ArchipelagoLayout } from "../spatial/islands";
+import {
+  type TownNextCursor,
+  townNextLabel,
+  townNextStep,
+} from "../spatial/next";
+import { TownPeek } from "../spatial/peek/TownPeek";
+import { townPaneIdentity } from "../spatial/peek/townChat";
+import {
+  peekDeskColor,
+  sendPeekReply,
+  useAgentPeek,
+} from "../spatial/peek/useAgentPeek";
+import { townTargetActionable } from "../spatial/press";
+import { townQuietText } from "../spatial/quietWork";
+import type { SpatialViewProps } from "../spatial/spatialView";
+import "../town/town.css";
+import "../town/townLens.css";
+import type { TerminalColors } from "../terminalColor";
+import { awaitsReviewNow, type useReviewedWork } from "../useReviewedWork";
+import { publishedNeedsYou } from "../useWorldNeedsYou";
+import type { WorldAsk } from "../worldAsks";
+import { useWorldFinderSearch, worldFinder } from "../worldFinder";
+import type { WorldObject } from "../worldObject";
+import { worldSearchResults, type WorldSearchResult } from "../worldSearch";
+import { WorldViewToolbar } from "../WorldViewToolbar";
+import { placeFigures } from "./islesActors";
+import type { IslesScene } from "./islesModel";
+import { type IslesAnchor, IslesOverlay } from "./IslesOverlay";
+import { islesBeaches } from "./islesPlaces";
+import type { IslesStageHandle } from "./islesStage";
+import type { IslesLensId } from "./islesLens";
+import { type IslesTarget, islesPick, islesTargets } from "./islesTargets";
+import { useIslesLens } from "./useIslesLens";
+import type { TownLensView } from "../spatial/lens";
+
+type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
+  stage: IslesStageHandle | null;
+  /** The World as presented (the Hosts and watch filters applied). */
+  world: WorldObject;
+  /** The unfiltered World the scene is drawn from. */
+  source: WorldObject;
+  office: HerdrOfficeProjection;
+  layout: ArchipelagoLayout;
+  visible: ReadonlySet<string>;
+  scene: IslesScene;
+  colors: TerminalColors;
+  work: ReturnType<typeof useReviewedWork>;
+  deskReads: AgentDeskReads;
+  asks: readonly WorldAsk[];
+  /** Quiet working agents, by key: since when (spatial/quietWork.ts). */
+  quiet: ReadonlyMap<string, number>;
+  now: number;
+};
+
+/** A notice the World view shows for a moment, such as a sent answer. */
+function useNotice() {
+  const [notice, setNotice] = useState("");
+  const timer = useRef<ReturnType<typeof clock.setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clock.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const show = (text: string) => {
+    setNotice(text);
+    if (timer.current !== null) clock.clearTimeout(timer.current);
+    timer.current = clock.setTimeout(() => setNotice(""), 2_400);
+  };
+  return { notice, show };
+}
+
+/**
+ * The World view's interaction (world-view design D11, task 4.3): the
+ * targets its labels, list tree and keys reach; pressing an agent opens the
+ * same peek as Town, with its Chat, terminal and answers; N steps through
+ * Needs you; One search's chosen result flies the camera to it.
+ */
+export function IslesLayer(props: Props) {
+  const { stage, office, scene, layout, visible } = props;
+  const beaches = useMemo(
+    () => islesBeaches(layout, scene.bridges),
+    [layout, scene.bridges],
+  );
+  const targets = useMemo(() => {
+    const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+    const shown = scene.agents.filter((agent) => visible.has(agent.island));
+    return islesTargets({
+      layout,
+      scene,
+      office,
+      beaches,
+      figures: placeFigures(shown, byKey, beaches, scene.plots),
+      shown: (island) => visible.has(island.key),
+    });
+  }, [layout, scene, office, beaches, visible]);
+  const byKey = useMemo(
+    () => new Map(targets.map((target) => [target.key, target])),
+    [targets],
+  );
+  const [focused, setFocused] = useState<string | null>(null);
+
+  /* ---------- Lens ---------- */
+  const [lens, setLens] = useState<IslesLensId>("attention");
+  const overlay = () => document.querySelector(".isles-overlay");
+  const lensMarks = useIslesLens(lens, stage, {
+    office,
+    layout,
+    visible,
+    element: overlay,
+  });
+  // Under Spend a room's label says its spend, in words for screen readers.
+  const labelled = useMemo(
+    () =>
+      lensMarks
+        ? targets.map((target) => {
+            const mark =
+              target.kind === "house" && target.plot
+                ? lensMarks.rooms.get(target.plot)
+                : undefined;
+            return mark
+              ? {
+                  ...target,
+                  name: `${target.name}, ${mark.words}`,
+                  text: mark.short
+                    ? `${target.text} · ${mark.short}`
+                    : target.text,
+                }
+              : target;
+          })
+        : targets,
+    [targets, lensMarks],
+  );
+  const { notice, show } = useNotice();
+  const toast = (_kind: "ok" | "error", text: string) => show(text);
+
+  /* ---------- Peek ---------- */
+  const [peek, setPeek] = useState<{ key: string; anchor: IslesAnchor } | null>(
+    null,
+  );
+  const agentByKey = useMemo(
+    () => new Map(office.roster.map(({ agent }) => [agent.key, agent])),
+    [office.roster],
+  );
+  const peekAgent = peek ? agentByKey.get(peek.key) : undefined;
+  useEffect(() => {
+    if (peek && !peekAgent) setPeek(null);
+  }, [peek, peekAgent]);
+  const data = useAgentPeek(props.source, peekAgent);
+  const openChat = (key: string) => {
+    const agent = agentByKey.get(key);
+    if (!agent || !townTargetActionable(office, key)) return;
+    setPeek(null);
+    if (props.onOpenInspectorView)
+      props.onOpenInspectorView(agent.nodeId, "history", true);
+    else void props.onSelect?.(agent.nodeId);
+  };
+
+  /* ---------- Pressing a target ---------- */
+  const activate = (target: IslesTarget, anchor: IslesAnchor) => {
+    setFocused(target.key);
+    if (target.kind === "agent" && target.agent) {
+      setPeek({ key: target.agent, anchor });
+      return;
+    }
+    if (target.kind === "island") stage?.frameIsland(target.island);
+    else stage?.focus(target.x, target.z, target.radius * 4);
+    // A room is selected as Town selects it; World shows its Inspector.
+    if (target.kind === "house" && target.plot)
+      void props.onSelect?.(target.plot);
+  };
+  const activateRef = useRef(activate);
+  activateRef.current = activate;
+  const targetsRef = useRef(targets);
+  targetsRef.current = targets;
+  useEffect(() => {
+    if (!stage) return;
+    return stage.onTap((x, y) => {
+      const hit = islesPick(
+        targetsRef.current,
+        (target) => stage.project(target.x, target.y, target.z),
+        x,
+        y,
+      );
+      if (!hit) return setPeek(null);
+      const box = (
+        document.querySelector(".isles-overlay") as HTMLElement | null
+      )?.getBoundingClientRect();
+      activateRef.current(hit, {
+        x: (box?.left ?? 0) + x,
+        y: (box?.top ?? 0) + y,
+      });
+    });
+  }, [stage]);
+
+  /* ---------- Next: the next thing that needs you ---------- */
+  const cursor = useRef<TownNextCursor>(null);
+  const [status, setStatus] = useState("");
+  const statusTimer = useRef<ReturnType<typeof clock.setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (statusTimer.current !== null) clock.clearTimeout(statusTimer.current);
+    },
+    [],
+  );
+  const say = (text: string) => {
+    setStatus(text);
+    if (statusTimer.current !== null) clock.clearTimeout(statusTimer.current);
+    statusTimer.current = clock.setTimeout(() => setStatus(""), 2_200);
+  };
+  const next = (direction: 1 | -1) => {
+    const order = needsYouItems(
+      props.source,
+      props.asks,
+      awaitsReviewNow(),
+      publishedNeedsYou(),
+    );
+    const step = townNextStep(
+      order.map((item) => item.key),
+      cursor.current,
+      direction,
+    );
+    cursor.current = step;
+    if (!step) return say("Nothing needs you");
+    const item = order[step.index]!;
+    const target = item.leaf ? byKey.get(`agent:${item.leaf.id}`) : undefined;
+    if (target) {
+      setFocused(target.key);
+      stage?.focus(target.x, target.z, target.radius * 4);
+    }
+    openNeedsYou(item.key);
+    const { preset, platform } = getShortcutSnapshot();
+    const key = preset.bindings["town.next"][0];
+    say(
+      townNextLabel(
+        step.index,
+        order.length,
+        key ? formatShortcut(key, platform) : "",
+      ),
+    );
+  };
+
+  /* ---------- One search ---------- */
+  const running = useWorldFinderSearch("world");
+  const query = running?.query ?? "";
+  const results = useMemo(
+    () => (query.trim() ? worldSearchResults(props.world, query) : []),
+    [props.world, query],
+  );
+  const chosen = running?.chosen ?? null;
+  const targetOf = (result: WorldSearchResult) => {
+    const key =
+      result.kind === "terminal"
+        ? (officePresentationKey(office, result.id) ?? result.id)
+        : result.id;
+    return (
+      byKey.get(`agent:${key}`) ??
+      byKey.get(`house:${key}`) ??
+      targets.find(
+        (target) => target.kind === "island" && target.text === result.label,
+      )
+    );
+  };
+  const goneTo = useRef<number | null>(null);
+  useEffect(() => {
+    if (!chosen || goneTo.current === chosen.seq) return;
+    goneTo.current = chosen.seq;
+    const target = targetOf(chosen.result);
+    // Nothing to fly to: open it as selecting does, as Town does.
+    if (!target) return void props.onSelect?.(chosen.result.nodeId);
+    setFocused(target.key);
+    if (target.kind === "island") stage?.frameIsland(target.island);
+    else stage?.focus(target.x, target.z, target.radius * 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen]);
+  const toolbar = (
+    <WorldViewToolbar
+      viewLabel="World"
+      query={query}
+      resultLabel={
+        query.trim()
+          ? results.length
+            ? `${results.length} ${results.length === 1 ? "match" : "matches"}`
+            : "No matches"
+          : undefined
+      }
+      onClear={() => worldFinder.end("world")}
+    />
+  );
+
+  const leaf = data.leaf;
+  return (
+    <>
+      {props.toolbarPortal ? createPortal(toolbar, props.toolbarPortal) : null}
+      <IslesOverlay
+        stage={stage}
+        targets={labelled}
+        focused={focused}
+        onFocus={setFocused}
+        onActivate={activate}
+        onNext={next}
+        status={status || notice}
+        lens={lens}
+        onLens={setLens}
+      >
+        {lensMarks ? <IslesLegend view={lensMarks} /> : null}
+        {lens === "pulls" ? (
+          <div className="isles-legend" role="note">
+            <strong>Pull requests</strong>
+            <span>
+              The Warehouse holds open pull requests and their checks.
+            </span>
+          </div>
+        ) : null}
+        {peekAgent ? (
+          <div className="town-view-shell isles-peek-layer">
+            <TownPeek
+              key={leaf ? townPaneIdentity(leaf) : peekAgent.key}
+              agent={peekAgent}
+              where={byKey.get(`agent:${peekAgent.key}`)?.detail ?? ""}
+              conversation={data.conversation}
+              question={data.question}
+              choices={data.choices}
+              canReply={data.canReply}
+              anchor={peek!.anchor}
+              onAnswer={(key) =>
+                void sendPeekReply(
+                  leaf,
+                  peekAgent.displayLabel,
+                  key,
+                  false,
+                  toast,
+                )
+              }
+              deskColor={peekDeskColor(office, props.colors, peekAgent.key)}
+              review={data.report.review}
+              onReviewed={() =>
+                void data.report.markShown(
+                  props.work.mark,
+                  peekAgent.displayLabel,
+                  toast,
+                )
+              }
+              onChat={() => openChat(peekAgent.key)}
+              onTerminal={() => {
+                setPeek(null);
+                void props
+                  .onOpenTerminal?.(peekAgent.nodeId)
+                  .catch(() => undefined);
+              }}
+              leaf={leaf}
+              artefacts={leaf && props.deskReads.artefacts.get(leaf.id)}
+              onFiles={
+                peekAgent.viewOnly &&
+                props.onOpenInspectorView &&
+                props.source.nodeById.get(peekAgent.nodeId)?.capabilities.files
+                  ? () => {
+                      setPeek(null);
+                      props.onOpenInspectorView?.(
+                        peekAgent.nodeId,
+                        "files",
+                        true,
+                      );
+                    }
+                  : null
+              }
+              quiet={
+                props.quiet.has(peekAgent.key)
+                  ? townQuietText(props.quiet.get(peekAgent.key)!, props.now)
+                  : null
+              }
+              onNext={() => next(1)}
+              onClose={() => setPeek(null)}
+              onHold={() => undefined}
+            />
+          </div>
+        ) : null}
+      </IslesOverlay>
+    </>
+  );
+}
+
+/** Spend's legend: its scale, low to high, and what it measures. */
+function IslesLegend({ view }: { view: TownLensView }) {
+  return (
+    <div className="isles-legend" role="note" aria-label="Spend legend">
+      <strong>Spend</strong>
+      <ul>
+        {view.swatches.map((swatch) => (
+          <li key={swatch.label}>
+            <span
+              className="isles-swatch"
+              style={{ background: swatch.color }}
+              aria-hidden="true"
+            />
+            {swatch.label}
+          </li>
+        ))}
+        {view.noData ? (
+          <li>
+            <span
+              className="isles-swatch isles-swatch-no-data"
+              aria-hidden="true"
+            />
+            No data
+          </li>
+        ) : null}
+      </ul>
+      {view.note ? <span>{view.note}</span> : null}
+    </div>
+  );
+}

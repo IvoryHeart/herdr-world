@@ -132,7 +132,7 @@ import { paintShelfBands, shelfBand } from "./board/boardPinFirst";
 import { createFrameLoop, type FrameLoop } from "./board/boardScheduler";
 import { BoardZoneColor } from "./board/BoardZoneColor";
 import { WorkLens } from "./board/WorkLens";
-import { TOWN_LENS_NAMES } from "./town/townLens";
+import { TOWN_LENS_NAMES } from "./spatial/lens";
 import {
   BoardLensDock,
   BoardLensReading,

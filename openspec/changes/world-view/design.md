@@ -411,7 +411,13 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Lenses.** The first version has Attention, the default. Spend (roof
   pillars) and Pull requests (Warehouse and harbour highlighted) follow on
   the branch. Idle time, Quests and Harness are follow-ups after the merge
-  (D17); the desktop default does not wait for them.
+  (D17); the desktop default does not wait for them. **L** and **Shift+L**
+  step through the lenses (registered in the shortcut editor), the controls
+  hold a lens chooser, and each visit starts at Attention: the lens is not
+  stored. Spend reads the same room marks as Town's and Board's Spend lens
+  (`spatial/lens.ts`), and a room with no reading stands a short pale
+  pillar, never a zero. Until the harbour's piers stand (5.2), Pull
+  requests lights the Warehouse alone.
 
 ### D8. Art direction
 
@@ -490,6 +496,22 @@ The *Places that open in place* rules apply, drawn in 3D:
   exit. Hidden labels are inert.
 - **Sizes.** Targets follow Town's sizes (24 px compact, 48 px otherwise),
   and no text is below 11 px.
+- **As built (checkpoint 4).**
+  - Labels are DOM over the stage, placed when the camera or the facts
+    change, never per frame. Priority: an agent's mark (**!**, **?**, **✓**),
+    then islands, gates, receptions, houses and places. Each kind reads only
+    within its zoom, a label never overlaps one already shown, and at most
+    120 show. The focused target's label always shows. An agent with
+    nothing to say has no label, only its list entry.
+  - The command box is a popover that gives focus back to its trigger as it
+    closes; when it was opened from the stage, the stage takes focus back.
+  - Pressing a place flies the camera to it until places open in place
+    (6.1); focus then moves into the place and back out with it.
+  - With the Hosts filter set to pinned only, agents and their window
+    lights hide; islands, houses and bridges stay.
+  - Before any room is known (startup, a reconnect) the camera frames the
+    empty archipelago, and frames once more when the first rooms arrive,
+    unless you have moved it.
 
 ### D12. Presentation state and storage
 

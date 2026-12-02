@@ -41,7 +41,7 @@ import {
   subscribeTownLens,
   townLensSnapshot,
 } from "./townLensStore";
-import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "./townLens";
+import { TOWN_LENSES, TOWN_LENS_NAMES, type TownLensId } from "../spatial/lens";
 
 const preferences = () => readOfficePreferences(worldLocalStorage);
 

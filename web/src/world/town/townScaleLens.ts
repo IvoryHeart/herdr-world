@@ -9,7 +9,7 @@
  */
 
 import type { WorkItem } from "../../../../shared/worldSources";
-import type { LensAgent, LensDesk, TownLensFacts } from "./townLens";
+import type { LensAgent, LensDesk, TownLensFacts } from "../spatial/lens";
 import type { TownPlaceEconomy, TownUsagePlace } from "../places/usage";
 import type { TownQuestMark } from "./townQuestPennant";
 import {

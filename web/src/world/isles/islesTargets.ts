@@ -1,0 +1,293 @@
+/**
+ * What the World view lets you reach (world-view design D2, D11): every
+ * island, gate, reception, house, agent and place, in the keyboard order,
+ * with its accessible name (which carries its state), its label text and
+ * where its label stands. Pure: the labels, the list tree, keys, Next and
+ * One search all read this one list, so they never disagree.
+ */
+
+import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import { townStatusText } from "../spatial/peek/TownPeek";
+import {
+  ISLES_CIVIC_LABELS,
+  type ArchipelagoLayout,
+  type IslandLayout,
+} from "../spatial/islands";
+import type { PlacedFigure } from "./islesActors";
+import type { IslesBridge, IslesScene } from "./islesModel";
+import {
+  gateSpot,
+  HOUSE_HEIGHT,
+  type IslesBeach,
+  receptionSpot,
+} from "./islesPlaces";
+
+export type IslesTargetKind =
+  | "island"
+  | "gate"
+  | "reception"
+  | "house"
+  | "agent"
+  | "place";
+
+export type IslesTarget = {
+  /** Unique: `<kind>:<island, room, agent or place key>`. */
+  key: string;
+  kind: IslesTargetKind;
+  island: string;
+  /** Its accessible name, with its state. */
+  name: string;
+  /** What its label says. */
+  text: string;
+  /** Where its label stands, in world metres. */
+  x: number;
+  y: number;
+  z: number;
+  /** How much room it needs around it when the camera flies to it. */
+  radius: number;
+  /**
+   * Which labels stay when they collide or the cap is reached: lower
+   * first. An agent's pin (it needs you) outranks every name.
+   */
+  priority: number;
+  /** An agent target's office key (its World node ID). */
+  agent?: string;
+  /** A house's room key, a place's id, or an agent's room. */
+  plot?: string;
+  /** Where an agent is, as its peek says it. */
+  detail?: string;
+};
+
+const PRIORITY: Record<IslesTargetKind, number> = {
+  agent: 0,
+  island: 1,
+  gate: 2,
+  reception: 3,
+  house: 4,
+  place: 5,
+};
+
+/** An agent's mark as words; null when its pin is not shown. */
+const MARK_WORDS: Record<string, string> = {
+  blocked: "waiting for you",
+  ask: "asking you",
+  fuel: "out of fuel",
+  done: "finished",
+};
+
+const GATE_WORDS: Record<IslesBridge["gate"], string> = {
+  open: "open",
+  half: "half open",
+  closed: "closed",
+  empty: "no runtime",
+  unknown: "unknown",
+};
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The targets of the islands `shown` keeps (the Hosts filter), in the
+ * keyboard order: islands, home first; within an island its gate,
+ * reception, houses and agents; then the places.
+ */
+export function islesTargets(input: {
+  layout: ArchipelagoLayout;
+  scene: IslesScene;
+  office: HerdrOfficeProjection;
+  beaches: ReadonlyMap<string, IslesBeach>;
+  figures: readonly PlacedFigure[];
+  shown(island: IslandLayout): boolean;
+}): IslesTarget[] {
+  const { layout, scene, office } = input;
+  const roomName = new Map(
+    office.rooms.map((room) => [room.key, room.displayLabel]),
+  );
+  const agentOf = new Map(office.roster.map(({ agent }) => [agent.key, agent]));
+  const bridgeOf = new Map(scene.bridges.map((b) => [b.island, b]));
+  const figuresOf = new Map<string, PlacedFigure[]>();
+  for (const figure of input.figures) {
+    const list = figuresOf.get(figure.agent.island) ?? [];
+    list.push(figure);
+    figuresOf.set(figure.agent.island, list);
+  }
+  const islands: IslesTarget[] = [];
+  const places: IslesTarget[] = [];
+  const ordered = [...layout.islands].sort(
+    (a, b) => Number(b.home) - Number(a.home) || a.slot - b.slot,
+  );
+  for (const island of ordered) {
+    const shown = input.shown(island);
+    // The home island always shows its places (D5), whatever the filter.
+    if (island.home)
+      for (const plot of island.plots)
+        if (plot.kind === "civic") {
+          const label =
+            ISLES_CIVIC_LABELS[plot.key as keyof typeof ISLES_CIVIC_LABELS] ??
+            plot.key;
+          places.push({
+            key: `place:${plot.key}`,
+            kind: "place",
+            island: island.key,
+            name: label,
+            text: label,
+            x: island.x + plot.x,
+            y: HOUSE_HEIGHT + 2.4,
+            z: island.z + plot.z,
+            radius: 6,
+            priority: PRIORITY.place,
+            plot: plot.key,
+          });
+        }
+    if (!shown) continue;
+    const rooms = island.plots.filter((plot) => plot.kind !== "civic");
+    const figures = figuresOf.get(island.key) ?? [];
+    const reception = scene.receptions.get(island.key);
+    const waiting = (reception?.queued ?? 0) + (reception?.overflow ?? 0);
+    const bridge = bridgeOf.get(island.key);
+    const grey = scene.greyIslands.has(island.key);
+    const state = [
+      plural(rooms.length, "room"),
+      plural(figures.length, "agent"),
+      ...(waiting ? [`${waiting} waiting`] : []),
+      ...(bridge ? [`gate ${GATE_WORDS[bridge.gate]}`] : []),
+      ...(grey ? ["offline, last known state"] : []),
+    ].join(", ");
+    islands.push({
+      key: `island:${island.key}`,
+      kind: "island",
+      island: island.key,
+      name: `${island.label}: ${state}`,
+      text: island.label,
+      x: island.x,
+      y: HOUSE_HEIGHT + 5,
+      z: island.z,
+      radius: island.radius,
+      priority: PRIORITY.island,
+    });
+    const beach = input.beaches.get(island.key);
+    if (bridge && beach) {
+      const at = gateSpot(beach);
+      const lanes = bridge.lanes
+        .map((lane) => `${lane.kind} ${lane.state}`)
+        .join(", ");
+      islands.push({
+        key: `gate:${island.key}`,
+        kind: "gate",
+        island: island.key,
+        name: `Gate of ${island.label}: ${bridge.gateText}${lanes ? ` (${lanes})` : ""}`,
+        text: bridge.gateText,
+        x: island.x + at.x,
+        y: at.y + 2.2,
+        z: island.z + at.z,
+        radius: 5,
+        priority: PRIORITY.gate,
+      });
+    }
+    if (beach && (island.group !== null || island.home)) {
+      const at = receptionSpot(beach);
+      islands.push({
+        key: `reception:${island.key}`,
+        kind: "reception",
+        island: island.key,
+        name: `Reception of ${island.label}: ${waiting ? `${waiting} waiting` : "nobody waiting"}`,
+        text: waiting ? `${waiting} waiting` : "Reception",
+        x: island.x + at.x,
+        y: at.y + 2.4,
+        z: island.z + at.z,
+        radius: 5,
+        priority: PRIORITY.reception,
+      });
+    }
+    for (const plot of rooms) {
+      const look = scene.plots.get(plot.key);
+      const name = roomName.get(plot.key) ?? plot.key;
+      const lit = look?.windows.filter(Boolean).length ?? 0;
+      const desks = look?.windows.length ?? 0;
+      islands.push({
+        key: `house:${plot.key}`,
+        kind: "house",
+        island: island.key,
+        name: `${name}: ${plural(desks, "desk")}, ${lit} lit${look?.grey ? ", offline" : ""}`,
+        text: name,
+        x: island.x + plot.x,
+        y: HOUSE_HEIGHT * plot.floors + 1.6,
+        z: island.z + plot.z,
+        radius: 4,
+        priority: PRIORITY.house,
+        plot: plot.key,
+      });
+    }
+    for (const figure of figures) {
+      const agent = agentOf.get(figure.agent.key);
+      if (!agent) continue;
+      const mark = figure.agent.mark ? MARK_WORDS[figure.agent.mark] : null;
+      const where =
+        figure.agent.place.kind === "queue"
+          ? "at reception"
+          : figure.agent.place.kind === "lounge"
+            ? "in the lounge"
+            : `in ${roomName.get(figure.agent.plot) ?? "its room"}`;
+      islands.push({
+        key: `agent:${figure.agent.key}`,
+        kind: "agent",
+        island: island.key,
+        name: `${agent.displayLabel}, ${mark ?? townStatusText(agent)}, ${where}`,
+        text: agent.displayLabel,
+        x: figure.spot.x,
+        y: figure.spot.y + 2.1,
+        z: figure.spot.z,
+        radius: 3,
+        // Only an agent that needs you raises a pin over its head.
+        priority: mark ? PRIORITY.agent : Number.POSITIVE_INFINITY,
+        agent: figure.agent.key,
+        plot: figure.agent.plot,
+        detail: where,
+      });
+    }
+  }
+  return [...islands, ...places];
+}
+
+/** Which target a press means when several are within reach. */
+const PICK_ORDER: Record<IslesTargetKind, number> = {
+  agent: 0,
+  gate: 1,
+  reception: 1,
+  house: 2,
+  place: 2,
+  island: 3,
+};
+
+/** How near a press must land to a target's label anchor, in CSS pixels. */
+const REACH: Record<IslesTargetKind, number> = {
+  agent: 26,
+  gate: 26,
+  reception: 26,
+  house: 34,
+  place: 40,
+  island: 56,
+};
+
+/**
+ * The target a press at (x, y) on the stage means: the nearest within its
+ * reach, agents before houses before islands.
+ */
+export function islesPick(
+  targets: readonly IslesTarget[],
+  project: (target: IslesTarget) => { x: number; y: number; front: boolean },
+  x: number,
+  y: number,
+): IslesTarget | null {
+  let best: { target: IslesTarget; score: number } | null = null;
+  for (const target of targets) {
+    const spot = project(target);
+    if (!spot.front) continue;
+    const distance = Math.hypot(spot.x - x, spot.y - y);
+    if (distance > REACH[target.kind]) continue;
+    // Each kind ranks ahead of the next at any distance within reach.
+    const score = PICK_ORDER[target.kind] * 1000 + distance;
+    if (!best || score < best.score) best = { target, score };
+  }
+  return best?.target ?? null;
+}

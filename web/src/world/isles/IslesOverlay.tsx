@@ -1,0 +1,457 @@
+import {
+  Map as MapIcon,
+  Maximize,
+  RotateCcw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { matchesShortcut } from "../../shortcutBindings";
+import {
+  getShortcutSnapshot,
+  shortcutTitle,
+  useShortcutPreferences,
+} from "../../shortcutPreferences";
+import { townKeyIgnored } from "../spatial/next";
+import { type IslesLabelSpot, islesVisibleLabels } from "./islesLabels";
+import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
+import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
+import type { IslesStageHandle } from "./islesStage";
+import type { IslesTarget } from "./islesTargets";
+
+/** A client point beside a target, where its card stands. */
+export type IslesAnchor = { x: number; y: number };
+
+type Props = {
+  stage: IslesStageHandle | null;
+  targets: readonly IslesTarget[];
+  /** The target the keyboard or Next is on; its label always shows. */
+  focused: string | null;
+  onFocus(key: string | null): void;
+  /** Press a target: an agent's peek, a room's selection, an island framed. */
+  onActivate(target: IslesTarget, anchor: IslesAnchor): void;
+  /** N and Shift+N: the next thing that needs you. */
+  onNext(direction: 1 | -1): void;
+  /** Next's "2 of 7 · N next", read out as it changes. */
+  status: string;
+  /** The lens on (islesLens.ts) and how to change it. */
+  lens: IslesLensId;
+  onLens(lens: IslesLensId): void;
+  children?: ReactNode;
+};
+
+/**
+ * The World view's DOM over its stage (world-view design D2, D11): labels
+ * projected over their anchors, placed only when the camera or the facts
+ * change; the list tree (island, room, agent) that keyboards and screen
+ * readers use; the visible controls for every gesture; and the stage's keys,
+ * which work only while focus is in it, never while typing.
+ */
+export function IslesOverlay({
+  stage,
+  targets,
+  focused,
+  onFocus,
+  onActivate,
+  onNext,
+  status,
+  lens,
+  onLens,
+  children,
+}: Props) {
+  useShortcutPreferences();
+  const root = useRef<HTMLDivElement>(null);
+  const labels = useRef(new Map<string, HTMLButtonElement>());
+  const spots = useRef(new Map<string, IslesLabelSpot>());
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  // Labels for every target that may show: names, pins and the focused one.
+  const labelled = useMemo(
+    () =>
+      targets.filter(
+        (target) => Number.isFinite(target.priority) || target.key === focused,
+      ),
+    [targets, focused],
+  );
+  const byKey = useMemo(
+    () => new Map(targets.map((target) => [target.key, target])),
+    [targets],
+  );
+
+  /** Projects every label and shows those that fit. */
+  const place = useCallback(() => {
+    if (!stage) return;
+    const next = new Map<string, IslesLabelSpot>();
+    for (const target of labelled)
+      next.set(target.key, {
+        key: target.key,
+        ...stage.project(target.x, target.y, target.z),
+      });
+    spots.current = next;
+    const shown = islesVisibleLabels(
+      labelled,
+      next,
+      { ...stage.size, distance: stage.distance },
+      focusedRef.current,
+    );
+    for (const [key, element] of labels.current) {
+      const spot = next.get(key);
+      const show = Boolean(spot) && shown.has(key);
+      // A hidden label is inert: neither seen, read nor pressed.
+      element.hidden = !show;
+      if (show && spot)
+        element.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px) translate(-50%, -100%)`;
+    }
+    root.current?.setAttribute("data-labels", String(shown.size));
+  }, [stage, labelled]);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  useLayoutEffect(() => place(), [place, focused]);
+  useEffect(() => {
+    if (!stage) return;
+    return stage.onView(() => placeRef.current());
+  }, [stage]);
+
+  /** A target's client point, for its card. */
+  const anchorOf = (target: IslesTarget): IslesAnchor => {
+    const box = root.current?.getBoundingClientRect();
+    const spot =
+      spots.current.get(target.key) ??
+      (stage ? stage.project(target.x, target.y, target.z) : null);
+    return {
+      x: (box?.left ?? 0) + (spot?.x ?? 0),
+      y: (box?.top ?? 0) + (spot?.y ?? 0),
+    };
+  };
+
+  /** The keyboard reached a target: the camera goes to it. */
+  const reach = (target: IslesTarget) => {
+    onFocus(target.key);
+    if (target.kind === "island") stage?.frameIsland(target.island);
+    else stage?.focus(target.x, target.z, target.radius * 4);
+  };
+
+  const islands = targets.filter((target) => target.kind === "island");
+  const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || !stage || townKeyIgnored(event.target))
+      return;
+    const { bindings } = getShortcutSnapshot().preset;
+    const is = (id: Parameters<typeof matchesShortcut>[1]) =>
+      matchesShortcut(event.nativeEvent, id, bindings);
+    let handled = true;
+    if (is("stage.turnLeft")) stage.turnStep(1);
+    else if (is("stage.turnRight")) stage.turnStep(-1);
+    else if (is("stage.zoomIn")) stage.zoomStep(1);
+    else if (is("stage.zoomOut")) stage.zoomStep(-1);
+    else if (!event.repeat && is("town.next")) onNext(1);
+    else if (!event.repeat && is("town.previous")) onNext(-1);
+    else if (!event.repeat && is("stage.lens")) onLens(islesLensStep(lens, 1));
+    else if (!event.repeat && is("stage.lensPrevious"))
+      onLens(islesLensStep(lens, -1));
+    else {
+      const n = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).find((k) =>
+        is(`stage.island${k}`),
+      );
+      const island = n ? islands[n - 1] : undefined;
+      if (island) reach(island);
+      else handled = false;
+    }
+    if (handled) event.preventDefault();
+  };
+
+  useStageFocusReturn(root);
+
+  const treeItem = (target: IslesTarget, nested?: ReactNode) => (
+    <li key={target.key}>
+      <button
+        type="button"
+        data-target={target.key}
+        aria-label={target.name}
+        aria-current={target.key === focused ? "true" : undefined}
+        onFocus={() => reach(target)}
+        onClick={() => onActivate(target, anchorOf(target))}
+      >
+        {target.text}
+      </button>
+      {nested ? <ul>{nested}</ul> : null}
+    </li>
+  );
+  const tree = islands.map((island) => {
+    const own = targets.filter(
+      (target) => target.island === island.island && target !== island,
+    );
+    const agentsOf = (plot: string | undefined) =>
+      own.filter((target) => target.kind === "agent" && target.plot === plot);
+    const houses = own.filter((target) => target.kind === "house");
+    const housed = new Set(houses.map((house) => house.plot));
+    return treeItem(
+      island,
+      <>
+        {own
+          .filter(
+            (target) => target.kind === "gate" || target.kind === "reception",
+          )
+          .map((target) => treeItem(target))}
+        {houses.map((house) =>
+          treeItem(
+            house,
+            agentsOf(house.plot).map((a) => treeItem(a)),
+          ),
+        )}
+        {own
+          .filter(
+            (target) => target.kind === "agent" && !housed.has(target.plot),
+          )
+          .map((target) => treeItem(target))}
+      </>,
+    );
+  });
+  const places = targets.filter((target) => target.kind === "place");
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the stage's keys
+    <div
+      ref={root}
+      className="isles-overlay"
+      onKeyDown={keydown}
+      onPointerDown={(event) => {
+        // A press on the map gives the stage focus, so its keys work.
+        if (event.target === event.currentTarget)
+          root.current?.focus({ preventScroll: true });
+      }}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the stage takes focus for its keys
+      tabIndex={0}
+      aria-label="World map: use the list of islands, or the controls"
+    >
+      <div className="isles-labels" aria-hidden="true">
+        {labelled.map((target) => (
+          <button
+            key={target.key}
+            type="button"
+            tabIndex={-1}
+            hidden
+            ref={(element) => {
+              if (element) labels.current.set(target.key, element);
+              else labels.current.delete(target.key);
+            }}
+            className={`isles-label isles-label-${target.kind}`}
+            data-focused={target.key === focused ? "true" : undefined}
+            onClick={() => onActivate(target, anchorOf(target))}
+          >
+            {target.kind === "agent" ? <span aria-hidden="true">!</span> : null}
+            <span className={target.kind === "agent" ? "world-sr-only" : ""}>
+              {target.text}
+            </span>
+          </button>
+        ))}
+      </div>
+      <nav className="isles-tree world-sr-only" aria-label="Islands">
+        <ul>
+          {tree}
+          {places.length ? (
+            <li>
+              <span>Places</span>
+              <ul>{places.map((place) => treeItem(place))}</ul>
+            </li>
+          ) : null}
+        </ul>
+      </nav>
+      <IslesControls
+        stage={stage}
+        lens={lens}
+        onLens={onLens}
+        islands={islands}
+        onIsland={(island) => reach(byKey.get(island.key) ?? island)}
+      />
+      <div className="world-sr-only" role="status" aria-live="polite">
+        {status}
+      </div>
+      {status ? (
+        <div className="isles-next" aria-hidden="true">
+          {status}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+function IslesControls({
+  stage,
+  lens,
+  onLens,
+  islands,
+  onIsland,
+}: {
+  stage: IslesStageHandle | null;
+  lens: IslesLensId;
+  onLens(lens: IslesLensId): void;
+  islands: readonly IslesTarget[];
+  onIsland(island: IslesTarget): void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const menu = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (choosing) menu.current?.querySelector("button")?.focus();
+  }, [choosing]);
+  return (
+    <div
+      className="isles-controls"
+      role="toolbar"
+      aria-label="World view controls"
+    >
+      <div
+        className="isles-lenses"
+        role="group"
+        aria-label="Lens"
+        title={shortcutTitle("Lens", "stage.lens")}
+      >
+        {ISLES_LENSES.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={lens === id}
+            title={TOWN_LENS_HINTS[id]}
+            onClick={() => onLens(id)}
+          >
+            {TOWN_LENS_NAMES[id]}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        aria-label="Zoom in"
+        title={shortcutTitle("Zoom in", "stage.zoomIn")}
+        onClick={() => stage?.zoomStep(1)}
+      >
+        <ZoomIn size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="Zoom out"
+        title={shortcutTitle("Zoom out", "stage.zoomOut")}
+        onClick={() => stage?.zoomStep(-1)}
+      >
+        <ZoomOut size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="Turn left"
+        title={shortcutTitle("Turn left", "stage.turnLeft")}
+        onClick={() => stage?.turnStep(1)}
+      >
+        <RotateCcw size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="Turn right"
+        title={shortcutTitle("Turn right", "stage.turnRight")}
+        onClick={() => stage?.turnStep(-1)}
+      >
+        <RotateCw size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="Frame all islands"
+        title="Frame all islands"
+        onClick={() => stage?.frameAll(true)}
+      >
+        <Maximize size={16} aria-hidden="true" />
+      </button>
+      <div className="isles-chooser">
+        <button
+          type="button"
+          aria-label="Choose an island"
+          title="Choose an island"
+          aria-haspopup="menu"
+          aria-expanded={choosing}
+          onClick={() => setChoosing((open) => !open)}
+        >
+          <MapIcon size={16} aria-hidden="true" />
+        </button>
+        {choosing ? (
+          <ul
+            ref={menu}
+            role="menu"
+            aria-label="Islands"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setChoosing(false);
+              }
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const items = [
+                ...(menu.current?.querySelectorAll("button") ?? []),
+              ];
+              const at = items.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              items[(at + step + items.length) % items.length]?.focus();
+            }}
+          >
+            {islands.map((island, n) => (
+              <li key={island.key} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={island.name}
+                  onClick={() => {
+                    setChoosing(false);
+                    onIsland(island);
+                  }}
+                >
+                  {n < 9 ? <kbd>{n + 1}</kbd> : null}
+                  {island.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Closing the command box returns focus to the stage when the stage had it
+ * (design D11). The box (a Radix popover) gives focus back to its trigger
+ * as it closes; when the box was opened from the stage, the stage takes it.
+ */
+function useStageFocusReturn(root: { current: HTMLElement | null }) {
+  useEffect(() => {
+    let fromStage = false;
+    const focusout = (event: FocusEvent) => {
+      const from = event.target instanceof Node ? event.target : null;
+      const to =
+        event.relatedTarget instanceof Element ? event.relatedTarget : null;
+      if (from && root.current?.contains(from))
+        fromStage = Boolean(to?.closest(".command-popover"));
+    };
+    const focusin = (event: FocusEvent) => {
+      const to = event.target instanceof Element ? event.target : null;
+      if (!fromStage || !to || to.closest(".command-popover")) return;
+      fromStage = false;
+      // Only the box's own trigger, never a place the person chose.
+      if (to.matches('[aria-haspopup="dialog"][data-state]'))
+        root.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("focusout", focusout, true);
+    document.addEventListener("focusin", focusin, true);
+    return () => {
+      document.removeEventListener("focusout", focusout, true);
+      document.removeEventListener("focusin", focusin, true);
+    };
+  }, [root]);
+}

@@ -63,6 +63,21 @@ const LATE_SHORTCUT_IDS: ShortcutId[] = [
   "window.fitRight",
   "window.fitLeft",
   "pane.chat",
+  "stage.turnLeft",
+  "stage.turnRight",
+  "stage.zoomIn",
+  "stage.zoomOut",
+  "stage.lens",
+  "stage.lensPrevious",
+  "stage.island1",
+  "stage.island2",
+  "stage.island3",
+  "stage.island4",
+  "stage.island5",
+  "stage.island6",
+  "stage.island7",
+  "stage.island8",
+  "stage.island9",
 ];
 export function validateShortcutPreset(value: unknown): ShortcutPreset {
   if (!value || typeof value !== "object")

@@ -5,6 +5,7 @@
 **Surfaces:**
 
 - Town agent/reception hover previews; tap and keyboard activation open the agent's Inspector.
+- The World view opens the same peek as Town on a press or Enter on an agent.
 - Town and Board peeks offer Open chat, Open terminal, Files and qualified answer choices.
 - Agents open preference selects Chat/Terminal; phone Chat has one composer and no terminal key bar.
 - TUI/core share presentation; readable harness conversations and input capabilities determine availability.
@@ -12,6 +13,7 @@
 **Code:**
 
 - `web/src/world/spatial/peek/TownPeek.tsx`
+- `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesLayer.tsx`, show the same peek)
 - `web/src/world/board/BoardPeek.tsx`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx` (top selector; folds the tabs into the view menu when they do not fit)

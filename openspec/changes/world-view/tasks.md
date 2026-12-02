@@ -49,10 +49,10 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 4. Labels, access and instruments (checkpoint 4)
 
-- [ ] 4.1 DOM labels (islands, gates, receptions, houses, pins) capped and updated only on camera or fact changes; pin decluttering.
-- [ ] 4.2 Keyboard order, list tree, accessible names with state, visible gesture controls, shortcuts registered in the shortcut editor, focus return from the command box and places.
-- [ ] 4.3 Agent peek and Inspector from the World view; Needs you and Next; One search results fly the camera; island chooser.
-- [ ] 4.4 Lenses: Attention, then Spend and Pull requests.
+- [x] 4.1 DOM labels (islands, gates, receptions, houses, pins) capped and updated only on camera or fact changes; pin decluttering.
+- [x] 4.2 Keyboard order, list tree, accessible names with state, visible gesture controls, shortcuts registered in the shortcut editor, focus return from the command box and places.
+- [x] 4.3 Agent peek and Inspector from the World view; Needs you and Next; One search results fly the camera; island chooser.
+- [x] 4.4 Lenses: Attention, then Spend and Pull requests.
 
 ## 5. Delivery and the bin (checkpoint 5)
 

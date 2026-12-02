@@ -36,6 +36,7 @@ import { registerWorldFrames, type WorldFrames } from "../worldFrameScheduler";
 import {
   applyIslesPose,
   type IslesCameraPose,
+  blendIslesPose,
   ISLES_FOV,
   islesFrame,
   panIslesPose,
@@ -48,12 +49,13 @@ import {
   bridgesSignature,
   type DrawnBridge,
 } from "./islesBridges";
+import type { IslandDress } from "./islesGeometry";
+import { IslesIslands } from "./islesIslands";
 import {
-  type IslandDress,
-  islandGeometry,
-  islandSignature,
-  roofGeometry,
-} from "./islesGeometry";
+  type IslesLensColors,
+  type IslesLensDrawing,
+  IslesLensMeshes,
+} from "./islesLens";
 import type { IslesScene } from "./islesModel";
 import { deskSpot, islesBeaches, islesRoads } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
@@ -133,6 +135,32 @@ type AttachOptions = {
   onLost(): void;
 };
 
+/** How long the camera takes to fly to a target. */
+const FLIGHT_MS = 420;
+/** One press of zoom in or out, and one turn of Q or E. */
+const ZOOM_STEP = 0.72;
+const TURN_STEP = Math.PI / 8;
+/** A press that moved less than this is a tap, not a drag. */
+const TAP_SLOP = 5;
+/** How dark the land turns while a lens is on. */
+const LENS_DIM = 0.5;
+
+/** What the World view's DOM drives on the stage. */
+export type IslesStageHandle = Pick<
+  IslesStage,
+  | "project"
+  | "size"
+  | "distance"
+  | "focus"
+  | "frameIsland"
+  | "frameAll"
+  | "zoomStep"
+  | "turnStep"
+  | "onView"
+  | "onTap"
+  | "setLens"
+>;
+
 class IslesStage {
   readonly canvas = document.createElement("canvas");
   private readonly renderer: WebGLRenderer;
@@ -154,10 +182,6 @@ class IslesStage {
   private readonly sky = createIslesSky(SKY_RADIUS);
   private readonly weather = createIslesWeather();
   private readonly fog = new Fog(ISLES_PALETTE.skyHorizon, 200, 1200);
-  private readonly islands = new Map<
-    string,
-    { mesh: Mesh; roof: Mesh | null; signature: string }
-  >();
   private readonly lampMaterial = new MeshBasicMaterial({
     vertexColors: true,
     toneMapped: false,
@@ -165,6 +189,11 @@ class IslesStage {
   private readonly bridgeStructure = new Mesh(undefined, this.islandMaterial);
   private readonly bridgeLamps = new Mesh(undefined, this.lampMaterial);
   private readonly actors = new IslesActors();
+  private readonly islandMeshes = new IslesIslands(
+    this.scene,
+    this.islandMaterial,
+  );
+  private readonly lens = new IslesLensMeshes();
   private shownScene: IslesScene | null = null;
   private drawnBridges: DrawnBridge[] = [];
   private bridgeKey = "";
@@ -172,7 +201,6 @@ class IslesStage {
   private closeBridges = new Set<string>();
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
-  private roofsShown = true;
   private layout: ArchipelagoLayout | null = null;
   private pose: IslesCameraPose | null = null;
   /**
@@ -206,7 +234,20 @@ class IslesStage {
     x: number;
     y: number;
     turn: boolean;
+    /** How far it has moved, in CSS pixels: a short one is a tap. */
+    travel: number;
   } | null = null;
+  /** The camera flying to a target, eased from `from` to `to`. */
+  private flight: {
+    from: IslesCameraPose;
+    to: IslesCameraPose;
+    start: number;
+  } | null = null;
+  /** The pose and size the labels last projected from. */
+  private viewKey = "";
+  private readonly viewListeners = new Set<() => void>();
+  private readonly tapListeners = new Set<(x: number, y: number) => void>();
+  private readonly projected = new Vector3();
   disposed = false;
   readonly stats: IslesStats = {
     ready: false,
@@ -253,6 +294,7 @@ class IslesStage {
       this.bridgeStructure,
       this.bridgeLamps,
       this.actors.group,
+      this.lens.group,
     );
     this.bridgeStructure.name = "isles-bridges";
     this.bridgeStructure.castShadow = true;
@@ -356,43 +398,9 @@ class IslesStage {
         grey: scene.greyIslands.has(island.key),
         rooms: roomsShown(island),
       };
-      const signature = islandSignature(island, dress);
-      let entry = this.islands.get(island.key);
-      if (!entry) {
-        const mesh = new Mesh(
-          islandGeometry(island, dress),
-          this.islandMaterial,
-        );
-        mesh.name = `isles-island:${island.key}`;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        entry = { mesh, roof: null, signature };
-        this.islands.set(island.key, entry);
-        this.scene.add(mesh);
-        this.setRoof(entry, island, dress);
-      } else if (entry.signature !== signature) {
-        entry.mesh.geometry.dispose();
-        entry.mesh.geometry = islandGeometry(island, dress);
-        entry.signature = signature;
-        this.setRoof(entry, island, dress);
-      }
-      entry.mesh.position.set(island.x, 0, island.z);
-      entry.mesh.visible = islandShown(island);
-      if (entry.roof) {
-        entry.roof.position.copy(entry.mesh.position);
-        entry.roof.visible = entry.mesh.visible && this.roofsShown;
-      }
+      this.islandMeshes.set(island, dress, islandShown(island));
     }
-    for (const [key, entry] of this.islands)
-      if (!keys.has(key)) {
-        this.scene.remove(entry.mesh);
-        entry.mesh.geometry.dispose();
-        if (entry.roof) {
-          this.scene.remove(entry.roof);
-          entry.roof.geometry.dispose();
-        }
-        this.islands.delete(key);
-      }
+    this.islandMeshes.keepOnly(keys);
     this.drawnBridges = islesRoads(layout, scene.bridges, islandShown).map(
       (road) => ({
         ...road,
@@ -445,8 +453,8 @@ class IslesStage {
       shadow.far = reach * 4 + 200;
       shadow.updateProjectionMatrix();
       this.stats.islands = layout.islands.length;
-      this.stats.visibleIslands = layout.islands.filter(
-        (island) => this.islands.get(island.key)?.mesh.visible,
+      this.stats.visibleIslands = layout.islands.filter((island) =>
+        this.islandMeshes.shown(island.key),
       ).length;
       if (first || !this.pose || refill) {
         this.frameAll();
@@ -454,27 +462,6 @@ class IslesStage {
       }
       this.wake();
     } else this.request("state");
-  }
-
-  private setRoof(
-    entry: { mesh: Mesh; roof: Mesh | null },
-    island: IslandLayout,
-    dress: IslandDress,
-  ) {
-    const geometry = roofGeometry(island, dress);
-    if (entry.roof) {
-      entry.roof.geometry.dispose();
-      if (geometry) entry.roof.geometry = geometry;
-      else {
-        this.scene.remove(entry.roof);
-        entry.roof = null;
-      }
-    } else if (geometry) {
-      entry.roof = new Mesh(geometry, this.islandMaterial);
-      entry.roof.name = `isles-roofs:${island.key}`;
-      entry.roof.castShadow = true;
-      this.scene.add(entry.roof);
-    }
   }
 
   private buildBridges() {
@@ -501,11 +488,7 @@ class IslesStage {
     if (!pose || pose === this.judgedPose) return;
     this.judgedPose = pose;
     const roofs = pose.distance >= ROOF_LIFT;
-    if (roofs !== this.roofsShown) {
-      this.roofsShown = roofs;
-      for (const entry of this.islands.values())
-        if (entry.roof) entry.roof.visible = entry.mesh.visible && roofs;
-    }
+    this.islandMeshes.showRoofs(roofs);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
     const a = new Vector3();
@@ -537,15 +520,120 @@ class IslesStage {
   }
 
   /** Frames the whole archipelago. */
-  frameAll() {
+  /** Frames every island; `fly` eases the camera there. */
+  frameAll(fly = false) {
     if (!this.layout) return;
-    this.pose = islesFrame(
+    const pose = islesFrame(
       0,
       0,
       this.layout.extent,
       this.camera.aspect,
       this.pose?.azimuth ?? 0,
     );
+    if (fly) this.fly(pose);
+    else {
+      this.flight = null;
+      this.pose = pose;
+      this.wake();
+    }
+  }
+
+  /** Flies the camera to frame a circle of `radius` around (x, z). */
+  focus(x: number, z: number, radius: number) {
+    this.fly(
+      islesFrame(x, z, radius, this.camera.aspect, this.pose?.azimuth ?? 0),
+    );
+  }
+
+  /** Frames one island, by key; false when there is no such island. */
+  frameIsland(key: string) {
+    const island = this.layout?.islands.find((one) => one.key === key);
+    if (!island) return false;
+    this.focus(island.x, island.z, island.radius * 1.15);
+    return true;
+  }
+
+  /** One step of zoom in (1) or out (-1). */
+  zoomStep(direction: 1 | -1) {
+    const pose = this.flight?.to ?? this.pose;
+    if (!pose || !this.layout) return;
+    this.fly(
+      zoomIslesPose(
+        pose,
+        direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP,
+        this.layout.extent,
+      ),
+    );
+  }
+
+  /** One turn left (1) or right (-1). */
+  turnStep(direction: 1 | -1) {
+    const pose = this.flight?.to ?? this.pose;
+    if (!pose) return;
+    this.fly(turnIslesPose(pose, direction * TURN_STEP));
+  }
+
+  /**
+   * Calls `listener` after each frame drawn from a new camera pose or stage
+   * size, so the labels project again; never for frames that moved only
+   * the sea. Returns the unsubscribe.
+   */
+  onView(listener: () => void) {
+    this.viewListeners.add(listener);
+    return () => void this.viewListeners.delete(listener);
+  }
+
+  /** Calls `listener` for a press that did not drag, in CSS pixels. */
+  onTap(listener: (x: number, y: number) => void) {
+    this.tapListeners.add(listener);
+    return () => void this.tapListeners.delete(listener);
+  }
+
+  /**
+   * Draws a lens (islesLens.ts): its pillars and beacons, and the land
+   * greyed while it is on, so the lens's marks read.
+   */
+  setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
+    if (this.disposed || !this.lens.set(drawing, colors)) return;
+    this.islandMaterial.color.setScalar(drawing.dim ? LENS_DIM : 1);
+    this.request("state");
+  }
+
+  /** How far the camera stands from what it looks at, in metres. */
+  get distance() {
+    return this.pose?.distance ?? Number.POSITIVE_INFINITY;
+  }
+
+  /**
+   * Where a world point falls on the stage, in CSS pixels from its top
+   * left, and whether it is in front of the camera.
+   */
+  project(x: number, y: number, z: number) {
+    const point = this.projected.set(x, y, z).project(this.camera);
+    const width = this.container?.clientWidth ?? 0;
+    const height = this.container?.clientHeight ?? 0;
+    return {
+      x: ((point.x + 1) / 2) * width,
+      y: ((1 - point.y) / 2) * height,
+      front: point.z > -1 && point.z < 1,
+    };
+  }
+
+  /** The stage's size in CSS pixels. */
+  get size() {
+    return {
+      width: this.container?.clientWidth ?? 0,
+      height: this.container?.clientHeight ?? 0,
+    };
+  }
+
+  /** Eases the camera to `to`; at once under calm or reduced motion. */
+  private fly(to: IslesCameraPose) {
+    if (!this.pose || this.calm || this.frames?.motionAllowed === false) {
+      this.flight = null;
+      this.pose = to;
+    } else this.flight = { from: this.pose, to, start: clock.monotonic() };
+    this.asked();
     this.wake();
   }
 
@@ -562,11 +650,8 @@ class IslesStage {
       WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
       this.onPreferences,
     );
-    for (const entry of this.islands.values()) {
-      entry.mesh.geometry.dispose();
-      entry.roof?.geometry.dispose();
-    }
-    this.islands.clear();
+    this.islandMeshes.dispose();
+    this.lens.dispose();
     this.bridgeStructure.geometry.dispose();
     this.bridgeLamps.geometry.dispose();
     this.actors.dispose();
@@ -687,6 +772,12 @@ class IslesStage {
     );
     this.light(sky);
     this.sea.time = this.ambientTime;
+    const flight = this.flight;
+    if (flight) {
+      const t = Math.min(1, (clock.monotonic() - flight.start) / FLIGHT_MS);
+      this.pose = blendIslesPose(flight.from, flight.to, t);
+      if (t >= 1) this.flight = null;
+    }
     this.weather.update(sky, this.pose, animated ? dt : 0);
     if (this.pose) applyIslesPose(this.camera, this.pose);
     this.camera.updateMatrixWorld();
@@ -696,11 +787,23 @@ class IslesStage {
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.count();
+    // The labels follow the camera, never the sea's motion.
+    const pose = this.pose;
+    const view = pose
+      ? `${pose.x},${pose.z},${pose.distance},${pose.azimuth},${this.camera.aspect},${this.container.clientWidth}`
+      : "";
+    if (view !== this.viewKey) {
+      this.viewKey = view;
+      for (const listener of this.viewListeners) listener();
+    }
     // What asks for the next frame: a sky easing toward a new time or
     // weather draws back to back; ambient motion every 33 ms while awake;
     // a sky that follows the clock looks again later.
     this.stopAmbient();
-    if (moving) {
+    if (this.flight) {
+      this.asked();
+      this.request("state");
+    } else if (moving) {
       this.asked();
       this.request("state");
     } else if (animated && awake) {
@@ -793,7 +896,9 @@ class IslesStage {
       x: event.clientX,
       y: event.clientY,
       turn: event.button === 2 || event.shiftKey,
+      travel: event.button === 0 ? 0 : Number.POSITIVE_INFINITY,
     };
+    this.flight = null;
     this.canvas.setPointerCapture?.(event.pointerId);
     this.wake();
   };
@@ -805,6 +910,7 @@ class IslesStage {
     const dy = event.clientY - drag.y;
     drag.x = event.clientX;
     drag.y = event.clientY;
+    drag.travel += Math.hypot(dx, dy);
     this.pose = drag.turn
       ? turnIslesPose(this.pose, -dx * 0.006)
       : panIslesPose(this.pose, dx, dy, this.canvas.clientHeight);
@@ -813,12 +919,20 @@ class IslesStage {
   };
 
   private readonly onPointerUp = (event: PointerEvent) => {
-    if (this.drag?.id === event.pointerId) this.drag = null;
+    const drag = this.drag;
+    if (drag?.id !== event.pointerId) return;
+    this.drag = null;
+    if (event.type === "pointerup" && drag.travel < TAP_SLOP) {
+      const box = this.canvas.getBoundingClientRect();
+      for (const listener of this.tapListeners)
+        listener(event.clientX - box.left, event.clientY - box.top);
+    }
   };
 
   private readonly onWheel = (event: WheelEvent) => {
     if (!this.pose || !this.layout) return;
     event.preventDefault();
+    this.flight = null;
     this.pose = zoomIslesPose(
       this.pose,
       Math.exp(event.deltaY * 0.0015),

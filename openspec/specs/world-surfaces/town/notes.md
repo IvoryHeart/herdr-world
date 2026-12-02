@@ -13,7 +13,7 @@
 
 **Code:**
 
-- `web/src/world/town/`, including `web/src/world/town/townLens.ts` and `web/src/world/town/townLens.test.ts`.
+- `web/src/world/town/`, including `web/src/world/town/townLens.test.ts`; the lens model is shared, `web/src/world/spatial/lens.ts`.
 - `web/src/world/spatial/`: rules every spatial view shares, Town's to own until the World view's capability lands (world-view design D6): in-place state and path, Next and pin order (`pinOrder.ts`, with Town's desk pins), looks, press and actionability, out of fuel, urgency order, state colours (`stateColors.ts`), quiet work, reception filter, daylight, weather, bus schedule, host groups, steps; agent places (`agentPlaces.ts`: reception queue order and bound, overflow, lounge, and the page's waiting record Town's rail, Board and the World view share), finishes (`finished.ts`), the presented office with finishes and out of fuel (`presentedOffice.ts`), published machines (`publishedHosts.ts`). The scene runtime both views' observation uses: `web/src/world/scale/sceneRuntime.ts`. `spatialView.ts` holds the props a spatial view receives; `viewBoundary.test.ts` keeps it, `places/` and the World view free of Pixi and Town modules, and Town free of three.js.
 - `web/src/world/places/`: place read models every view shows: usage and limits, the post office, observatory and warehouse models; Apartments has its own notes. Town keeps only its geometry: `townPostYard.ts`, `townWarehouseYard.ts`, `townObservatoryLot.ts`, `townInPlaceBox.ts`, `townRoads.ts`, `townEdgeMarked.ts`.
 - `web/src/world/scale/`: the scale preview scene and values (`?townScale=`).

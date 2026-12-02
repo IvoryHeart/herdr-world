@@ -13,7 +13,7 @@ import {
   TOWN_LENSES,
   townLensView,
   type TownLensMark,
-} from "../town/townLens";
+} from "../spatial/lens";
 import { townModelFromProjection } from "../town/townModel";
 import { townScaleLensFacts } from "../town/townScaleLens";
 import { townScaleConnections } from "../scale/scaleScene";

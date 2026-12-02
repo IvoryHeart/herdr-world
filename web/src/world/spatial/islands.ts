@@ -51,6 +51,20 @@ export const ISLES_CIVIC_PLACES = [
   "post-office",
 ] as const;
 
+/** Each civic place's name, as every view shows it. */
+export const ISLES_CIVIC_LABELS: Record<
+  (typeof ISLES_CIVIC_PLACES)[number],
+  string
+> = {
+  "town-centre": "Town centre",
+  library: "Library",
+  apartments: "Apartments",
+  warehouse: "Warehouse",
+  observatory: "Observatory",
+  university: "University",
+  "post-office": "Post office",
+};
+
 export type IslandPlot = {
   /** A room's key, or a civic place's id. */
   key: string;

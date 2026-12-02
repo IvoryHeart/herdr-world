@@ -21,9 +21,9 @@ import type {
   OfficeDesk,
   OfficeRoom,
 } from "../officeProjectionTypes";
-import type { TownModel } from "./townModel";
+import type { TownModel } from "../town/townModel";
 import type { TownPlaceEconomy, TownUsagePlace } from "../places/usage";
-import type { TownQuestMark } from "./townQuestPennant";
+import type { TownQuestMark } from "../town/townQuestPennant";
 
 /** The lenses, in the order ‹ › and `L` step through them. */
 export const TOWN_LENSES = [

@@ -1,0 +1,105 @@
+import { type Material, Mesh, type Object3D } from "three";
+import type { IslandLayout } from "../spatial/islands";
+import {
+  type IslandDress,
+  islandGeometry,
+  islandSignature,
+  roofGeometry,
+} from "./islesGeometry";
+
+type Entry = { mesh: Mesh; roof: Mesh | null; signature: string };
+
+/**
+ * The stage's island meshes (world-view design D2): one merged geometry per
+ * island and one for its roofs, rebuilt only when that island's dress
+ * changes and freed when it leaves the layout. Roofs lift when the camera
+ * comes close (D7).
+ */
+export class IslesIslands {
+  private readonly entries = new Map<string, Entry>();
+  private roofsShown = true;
+
+  constructor(
+    private readonly parent: Object3D,
+    private readonly material: Material,
+  ) {}
+
+  /** Puts `island` on the stage in `dress`; `shown` while it is drawn. */
+  set(island: IslandLayout, dress: IslandDress, shown: boolean) {
+    const signature = islandSignature(island, dress);
+    let entry = this.entries.get(island.key);
+    if (!entry) {
+      const mesh = new Mesh(islandGeometry(island, dress), this.material);
+      mesh.name = `isles-island:${island.key}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      entry = { mesh, roof: null, signature };
+      this.entries.set(island.key, entry);
+      this.parent.add(mesh);
+      this.setRoof(entry, island, dress);
+    } else if (entry.signature !== signature) {
+      entry.mesh.geometry.dispose();
+      entry.mesh.geometry = islandGeometry(island, dress);
+      entry.signature = signature;
+      this.setRoof(entry, island, dress);
+    }
+    entry.mesh.position.set(island.x, 0, island.z);
+    entry.mesh.visible = shown;
+    if (entry.roof) {
+      entry.roof.position.copy(entry.mesh.position);
+      entry.roof.visible = shown && this.roofsShown;
+    }
+  }
+
+  /** Frees every island not in `keep`. */
+  keepOnly(keep: ReadonlySet<string>) {
+    for (const [key, entry] of this.entries)
+      if (!keep.has(key)) {
+        this.free(entry);
+        this.entries.delete(key);
+      }
+  }
+
+  shown(key: string) {
+    return this.entries.get(key)?.mesh.visible ?? false;
+  }
+
+  /** Roofs show from afar and lift close up. */
+  showRoofs(roofs: boolean) {
+    if (roofs === this.roofsShown) return;
+    this.roofsShown = roofs;
+    for (const entry of this.entries.values())
+      if (entry.roof) entry.roof.visible = entry.mesh.visible && roofs;
+  }
+
+  dispose() {
+    for (const entry of this.entries.values()) this.free(entry);
+    this.entries.clear();
+  }
+
+  private free(entry: Entry) {
+    this.parent.remove(entry.mesh);
+    entry.mesh.geometry.dispose();
+    if (entry.roof) {
+      this.parent.remove(entry.roof);
+      entry.roof.geometry.dispose();
+    }
+  }
+
+  private setRoof(entry: Entry, island: IslandLayout, dress: IslandDress) {
+    const geometry = roofGeometry(island, dress);
+    if (entry.roof) {
+      entry.roof.geometry.dispose();
+      if (geometry) entry.roof.geometry = geometry;
+      else {
+        this.parent.remove(entry.roof);
+        entry.roof = null;
+      }
+    } else if (geometry) {
+      entry.roof = new Mesh(geometry, this.material);
+      entry.roof.name = `isles-roofs:${island.key}`;
+      entry.roof.castShadow = true;
+      this.parent.add(entry.roof);
+    }
+  }
+}

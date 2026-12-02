@@ -1,0 +1,231 @@
+import { describe, expect, test } from "bun:test";
+import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
+import { placeFigures } from "./islesActors";
+import {
+  ISLES_LABEL_CAP,
+  type IslesLabelSpot,
+  islesVisibleLabels,
+} from "./islesLabels";
+import { islesBeaches } from "./islesPlaces";
+import { type IslesTarget, islesPick, islesTargets } from "./islesTargets";
+
+/*
+ * What the World view lets you reach (design D2, D11): the targets every
+ * label, the list tree, keys, Next and One search read, in keyboard order
+ * with their state in their names, and which labels show.
+ */
+
+function targetsOf(
+  machines: Parameters<typeof sceneOf>[0],
+  shown: (key: string) => boolean = () => true,
+) {
+  const { scene, office, layout } = sceneOf(machines);
+  const beaches = islesBeaches(layout, scene.bridges);
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const figures = placeFigures(scene.agents, byKey, beaches, scene.plots);
+  return islesTargets({
+    layout,
+    scene,
+    office,
+    beaches,
+    figures,
+    shown: (island) => island.home || shown(island.key),
+  });
+}
+
+describe("targets", () => {
+  test("the keyboard order: islands home first, each island's gate, reception, houses and agents, then places", () => {
+    const targets = targetsOf([
+      { name: "home", rooms: [["working"]] },
+      { name: "far", rooms: [["blocked", "idle"], ["working"]] },
+    ]);
+    const kinds = targets.map((target) => target.kind);
+    // Places come last, after every island's own targets.
+    const firstPlace = kinds.indexOf("place");
+    expect(kinds.slice(firstPlace).every((kind) => kind === "place")).toBe(
+      true,
+    );
+    expect(targets.slice(firstPlace).map((target) => target.text)).toContain(
+      "Library",
+    );
+    // Home first; within an island, in order.
+    const islands = targets.filter((target) => target.kind === "island");
+    expect(islands[0]!.text).toBe("home");
+    const far = targets.filter(
+      (target) => target.island === islands[1]!.island,
+    );
+    const rank = { island: 0, gate: 1, reception: 2, house: 3, agent: 4 };
+    const ranks = far.map((target) => rank[target.kind as keyof typeof rank]);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(far.map((target) => target.kind)).toEqual([
+      "island",
+      "gate",
+      "reception",
+      "house",
+      "house",
+      "agent",
+      "agent",
+      "agent",
+    ]);
+  });
+
+  test("names carry state: counts, the gate, an agent's mark and where it is", () => {
+    const targets = targetsOf([
+      { name: "home", rooms: [["working"]] },
+      { name: "far", rooms: [["blocked", "idle"]], runtime: "connecting" },
+    ]);
+    const far = targets.find(
+      (target) => target.kind === "island" && target.text === "far",
+    )!;
+    expect(far.name).toContain("1 room");
+    expect(far.name).toContain("2 agents");
+    expect(far.name).toContain("gate half open");
+    const gate = targets.find(
+      (target) => target.kind === "gate" && target.island === far.island,
+    )!;
+    expect(gate.name).toContain("herdr connecting");
+    const waiting = targets.find(
+      (target) => target.kind === "agent" && target.name.includes("waiting"),
+    )!;
+    expect(waiting.name).toMatch(/waiting for you, (at reception|in )/);
+    // Its pin outranks every name; an agent with nothing to say has none.
+    expect(waiting.priority).toBe(0);
+    const working = targets.find(
+      (target) => target.kind === "agent" && target.name.includes("Working"),
+    );
+    expect(working?.priority ?? Infinity).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  test("the Hosts filter leaves out an island's targets but never the places", () => {
+    const all = targetsOf([
+      { name: "home", rooms: [["working"]] },
+      { name: "far", rooms: [["working"]] },
+    ]);
+    const far = all.find(
+      (target) => target.kind === "island" && target.text === "far",
+    )!.island;
+    const filtered = targetsOf(
+      [
+        { name: "home", rooms: [["working"]] },
+        { name: "far", rooms: [["working"]] },
+      ],
+      (key) => key !== far,
+    );
+    expect(filtered.some((target) => target.island === far)).toBe(false);
+    expect(filtered.filter((target) => target.kind === "place")).toEqual(
+      all.filter((target) => target.kind === "place"),
+    );
+  });
+});
+
+/** A target at screen (x, y), in front of the camera. */
+const at = (
+  key: string,
+  kind: IslesTarget["kind"],
+  x: number,
+  y: number,
+  priority = kind === "agent" ? 0 : 1,
+) => ({
+  target: {
+    key,
+    kind,
+    island: "i",
+    name: key,
+    text: key,
+    x: 0,
+    y: 0,
+    z: 0,
+    radius: 1,
+    priority,
+  } satisfies IslesTarget,
+  spot: { key, x, y, front: true } as IslesLabelSpot,
+});
+
+function visible(
+  items: ReturnType<typeof at>[],
+  distance = 50,
+  focused: string | null = null,
+  cap?: number,
+) {
+  return islesVisibleLabels(
+    items.map(({ target }) => target),
+    new Map(items.map(({ spot }) => [spot.key, spot])),
+    { width: 800, height: 600, distance },
+    focused,
+    cap,
+  );
+}
+
+describe("labels", () => {
+  test("a pin outranks a name it would overlap, and off-screen or behind labels never show", () => {
+    const shown = visible([
+      at("island", "island", 400, 300),
+      at("pin", "agent", 402, 302),
+      at("off", "island", 900, 300),
+      {
+        ...at("behind", "island", 100, 100),
+        spot: { key: "behind", x: 100, y: 100, front: false },
+      },
+    ]);
+    expect([...shown]).toEqual(["pin"]);
+  });
+
+  test("names give way to the zoom: houses read only near, islands from anywhere", () => {
+    const items = [
+      at("home", "island", 100, 100),
+      at("house", "house", 400, 400),
+    ];
+    expect([...visible(items, 60)].sort()).toEqual(["home", "house"]);
+    expect([...visible(items, 400)]).toEqual(["home"]);
+  });
+
+  test("the keyboard's target always shows, even over another", () => {
+    const items = [
+      at("pin", "agent", 400, 300),
+      at("house", "house", 401, 301),
+    ];
+    expect(visible(items, 400, "house").has("house")).toBe(true);
+  });
+
+  test(`at most ${ISLES_LABEL_CAP} labels show`, () => {
+    const many = Array.from({ length: 300 }, (_, n) =>
+      at(`pin${n}`, "agent", (n % 30) * 30 + 15, Math.floor(n / 30) * 40 + 30),
+    );
+    const shown = visible(many, 50, null, ISLES_LABEL_CAP);
+    expect(shown.size).toBe(ISLES_LABEL_CAP);
+  });
+});
+
+describe("a press on the stage", () => {
+  const pick = (items: ReturnType<typeof at>[], x: number, y: number) => {
+    const spots = new Map(items.map(({ spot }) => [spot.key, spot]));
+    return islesPick(
+      items.map(({ target }) => target),
+      (target) => spots.get(target.key)!,
+      x,
+      y,
+    )?.key;
+  };
+
+  test("an agent near the press wins over the island around it", () => {
+    const items = [
+      at("island", "island", 400, 300),
+      at("a", "agent", 420, 300),
+    ];
+    // Nearer the island's anchor, yet within the agent's reach.
+    expect(pick(items, 405, 300)).toBe("a");
+    // Away from the agent, the island is what was meant.
+    expect(pick(items, 370, 300)).toBe("island");
+  });
+
+  test("nothing within reach, or only behind the camera, picks nothing", () => {
+    const behind = {
+      ...at("b", "agent", 100, 100),
+      spot: { key: "b", x: 100, y: 100, front: false },
+    };
+    expect(
+      pick([at("a", "agent", 400, 300), behind], 100, 100),
+    ).toBeUndefined();
+    expect(pick([at("a", "agent", 400, 300)], 600, 500)).toBeUndefined();
+  });
+});

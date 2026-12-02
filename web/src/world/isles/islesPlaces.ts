@@ -279,6 +279,11 @@ export function islesBeaches(
   );
 }
 
+/** Where the gate stands on the beach. */
+export function gateSpot(beachOf: IslesBeach): IslesSpot {
+  return beach(beachOf.island, beachOf.gate);
+}
+
 /** The reception pavilion on the beach, beside the gate. */
 export function receptionSpot(beachOf: IslesBeach): IslesSpot {
   return beach(beachOf.island, beachOf.pavilion);

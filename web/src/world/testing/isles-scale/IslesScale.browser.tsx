@@ -23,6 +23,11 @@ import {
   layoutIslands,
 } from "../../spatial/islands";
 import { IslesStageView } from "../../isles/IslesView";
+import { placeFigures } from "../../isles/islesActors";
+import { IslesOverlay } from "../../isles/IslesOverlay";
+import { islesBeaches } from "../../isles/islesPlaces";
+import type { IslesStageHandle } from "../../isles/islesStage";
+import { islesTargets } from "../../isles/islesTargets";
 import { islesScene } from "../../isles/islesModel";
 import { createTownLookResolver } from "../../spatial/look";
 import { readPublishedHosts } from "../../spatial/publishedHosts";
@@ -98,12 +103,27 @@ const scene = islesScene({
   since: { blocked: new Map(), done: new Map() },
   look: (agent) => resolveLook(agent, agent.key),
 });
+const beaches = islesBeaches(layout, scene.bridges);
+const targets = islesTargets({
+  layout,
+  scene,
+  office,
+  beaches,
+  figures: placeFigures(
+    scene.agents.filter((agent) => visible.has(agent.island)),
+    new Map(layout.islands.map((island) => [island.key, island])),
+    beaches,
+    scene.plots,
+  ),
+  shown: (island) => visible.has(island.key),
+});
 
 let toggle: (shown: boolean) => void = () => {};
 
 /** The World view, or another view in front of it, as the shell switches. */
 function Scene() {
   const [shown, setShown] = useState(true);
+  const [stage, setStage] = useState<IslesStageHandle | null>(null);
   useEffect(() => {
     toggle = setShown;
   }, []);
@@ -114,7 +134,21 @@ function Scene() {
       scene={scene}
       phone={false}
       onLost={() => {}}
-    />
+      onStage={setStage}
+    >
+      {/* The view's labels, list tree and controls, as the view has them. */}
+      <IslesOverlay
+        stage={stage}
+        targets={targets}
+        focused={null}
+        onFocus={() => {}}
+        onActivate={() => {}}
+        onNext={() => {}}
+        status=""
+        lens="attention"
+        onLens={() => {}}
+      />
+    </IslesStageView>
   ) : (
     <div className="other-view">Another view</div>
   );
@@ -149,7 +183,8 @@ const counts = () => {
     visibleIslands: s.visibleIslands,
     bridges: s.bridges,
     figures: s.figures,
-    labels: document.querySelectorAll(".isles-label").length,
+    // Shown labels only: a hidden one is inert and not drawn.
+    labels: document.querySelectorAll(".isles-label:not([hidden])").length,
     contexts: liveContexts(),
     heap: heap(),
   };

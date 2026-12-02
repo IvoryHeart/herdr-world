@@ -36,27 +36,11 @@ import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
 import type { TownQuestMark } from "./town/townQuestPennant";
-import {
-  townDeskColorTarget,
-  townPlaceConnectionOf,
-} from "./spatial/placeKeys";
+import { townPlaceConnectionOf } from "./spatial/placeKeys";
 import { TOWN_HOST_THEMES } from "./town/townPaint";
-import { resolveTerminal, type TerminalColor } from "./terminalColor";
-import {
-  setTerminalColor,
-  usePlaceColorChoices,
-  useTerminalColors,
-} from "./useTerminalColors";
+import { usePlaceColorChoices, useTerminalColors } from "./useTerminalColors";
 import { useRelations } from "./relations";
-import {
-  sendTownReply,
-  townChoices,
-  townLeaf,
-  townPaneIdentity,
-  townQuestion,
-  townScreenLines,
-  useTownScreen,
-} from "./spatial/peek/townChat";
+import { townLeaf, townPaneIdentity } from "./spatial/peek/townChat";
 import { requestTerminalComposer } from "./terminalComposerRequest";
 import { TownChooser } from "./town/TownChooser";
 import { TownPeek, townStatusText } from "./spatial/peek/TownPeek";
@@ -105,7 +89,11 @@ import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
 import { awaitsReviewNow, useReviewedWork } from "./useReviewedWork";
-import { useShownReport } from "./shownReport";
+import {
+  peekDeskColor,
+  sendPeekReply,
+  useAgentPeek,
+} from "./spatial/peek/useAgentPeek";
 import {
   needsYouItems,
   needsYouLeafKey,
@@ -511,7 +499,6 @@ export default function TownView({
       : null;
   };
   const {
-    deskForKey,
     runDeskMove,
     runDeskReorder,
     runAgentMove,
@@ -601,53 +588,16 @@ export default function TownView({
         .filter(({ device }) => device.deskKey === chooserDesk.key)
         .sort((a, b) => a.device.order - b.device.order)
     : [];
-  const peekLeaf = townLeaf(world, peekAgent?.nodeId);
-  // The screen is read only for a waiting agent's question and answers; the
-  // peek's message comes from Chat's conversation read model.
-  const peekBlocked = peekAgent?.semanticStatus === "blocked";
-  const peekScreen = useTownScreen(
-    peekLeaf,
-    Boolean(peekAgent) && peekBlocked,
-    2_000,
-  );
-  // The peek's report and its stop: Mark reviewed names only that stop.
-  const peekReport = useShownReport(
-    peekLeaf,
-    Boolean(peekAgent),
-    peekAgent?.semanticStatus === "done",
-  );
-  const peekConversation = peekReport.conversation;
-  const peekCanReply =
-    Boolean(peekLeaf) && !!peekAgent?.canOpenInSpaces && !peekAgent.stale;
-  // Answers come only from the question at the bottom of a waiting screen.
-  const peekChoices = peekBlocked
-    ? townChoices(townScreenLines(peekScreen, 12))
-    : [];
-  const peekQuestion = peekBlocked
-    ? townQuestion(
-        townScreenLines(peekScreen),
-        peekChoices.length > 0 && peekCanReply,
-      ).question
-    : [];
-  const reply = async (
-    leaf: ReturnType<typeof townLeaf>,
-    label: string,
-    text: string,
-    submit: boolean,
-  ) => {
-    if (!leaf) return false;
-    try {
-      await sendTownReply(leaf, text, submit);
-      toast("ok", text ? `Sent to ${label}` : `Pressed Enter for ${label}`);
-      return true;
-    } catch (cause) {
-      toast(
-        "error",
-        `Not sent to ${label}: ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
-      return false;
-    }
-  };
+  // The peek's pane, message, report, question and answers (shared with
+  // the World view, spatial/peek/useAgentPeek.ts).
+  const {
+    leaf: peekLeaf,
+    report: peekReport,
+    conversation: peekConversation,
+    canReply: peekCanReply,
+    choices: peekChoices,
+    question: peekQuestion,
+  } = useAgentPeek(world, peekAgent);
   const nextCall = (currentKey: string | null) =>
     nextTownCall(calls, currentKey);
   /**
@@ -728,24 +678,6 @@ export default function TownView({
       leafId: item.leaf?.id ?? null,
       mark: item.kind,
     }));
-  /** The peeked agent's desk colour: its terminal's, shared across World. */
-  const peekDeskColor = (agentKey: string) => {
-    const deskKey = office.paneRoster.find(
-      ({ device }) => device.agentKey === agentKey,
-    )?.device.deskKey;
-    const desk = deskKey ? deskForKey(deskKey) : null;
-    const target = desk ? townDeskColorTarget(office, desk) : null;
-    if (!target) return null;
-    const { color, own } = resolveTerminal(terminalColors, target);
-    return {
-      current: color,
-      // Only the tab's own colour can be reset; a workspace's is not its.
-      custom: own,
-      onColor: (color: TerminalColor | null) =>
-        void setTerminalColor(target, color),
-    };
-  };
-
   const search = useTownSearch(world, office, onSelect);
 
   if (!world.hosts.length) return <TownNoHosts />;
@@ -806,9 +738,15 @@ export default function TownView({
             canReply={peekCanReply}
             anchor={peek!.anchor}
             onAnswer={(key) =>
-              void reply(peekLeaf, peekAgent.displayLabel, key, false)
+              void sendPeekReply(
+                peekLeaf,
+                peekAgent.displayLabel,
+                key,
+                false,
+                toast,
+              )
             }
-            deskColor={peekDeskColor(peekAgent.key)}
+            deskColor={peekDeskColor(office, terminalColors, peekAgent.key)}
             review={peekReport.review}
             onReviewed={() =>
               void peekReport.markShown(

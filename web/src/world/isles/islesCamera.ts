@@ -99,3 +99,28 @@ export function turnIslesPose(
 ): IslesCameraPose {
   return { ...pose, azimuth: pose.azimuth + radians };
 }
+
+/**
+ * The pose `t` (0–1) of the way from `from` to `to`, eased in and out; the
+ * camera turns the short way round.
+ */
+export function blendIslesPose(
+  from: IslesCameraPose,
+  to: IslesCameraPose,
+  t: number,
+): IslesCameraPose {
+  const k = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  const turn = Math.atan2(
+    Math.sin(to.azimuth - from.azimuth),
+    Math.cos(to.azimuth - from.azimuth),
+  );
+  const mix = (a: number, b: number) => a + (b - a) * k;
+  return {
+    x: mix(from.x, to.x),
+    z: mix(from.z, to.z),
+    // Distance eases on a log scale, so a long zoom feels even.
+    distance: Math.exp(mix(Math.log(from.distance), Math.log(to.distance))),
+    azimuth: from.azimuth + turn * k,
+    elevation: mix(from.elevation, to.elevation),
+  };
+}

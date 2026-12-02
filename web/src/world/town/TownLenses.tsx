@@ -1,5 +1,5 @@
 /**
- * Town lenses (townLens.ts) in the page: which lens is on, the tints drawn
+ * Town lenses (spatial/lens.ts) in the page: which lens is on, the tints drawn
  * over the town, and the legend that takes over the Town board while a lens
  * is on. Town always opens in Attention; the last lens chosen is remembered
  * per browser, for `L` and the ring's Lenses action.
@@ -36,7 +36,7 @@ import {
   type TownLensId,
   type TownLensMark,
   type TownLensView,
-} from "./townLens";
+} from "../spatial/lens";
 import { TOWN_TILE as T, townSeat, type TownLayout } from "./townLayout";
 import type { TownModel } from "./townModel";
 import {

@@ -173,6 +173,9 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
         expect(rest.figures).toBe(ready.agents);
         expect(rest.calls).toBeGreaterThan(rest.islands);
         expect(rest.calls).toBeLessThanOrEqual(DRAW_CALLS_AT_REST[fixture]);
+        // Labels the view really shows (not hidden ones): some, never more
+        // than the cap.
+        expect(rest.labels).toBeGreaterThan(0);
         expect(rest.labels).toBeLessThanOrEqual(VISIBLE_LABELS);
         expect(rest.contexts).toBe(1);
         const { first, last } = (await evaluate(

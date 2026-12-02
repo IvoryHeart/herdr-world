@@ -1,25 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { HostGrouping } from "../../../../shared/hostGrouping";
-import {
-  createOfficeProjector,
-  TOWN_PRESENTATION_BOUNDS,
-} from "../herdrOfficeProjection";
 import type { OfficeAgent } from "../officeProjectionTypes";
-import type { WorldRuntimeConnection } from "../runtimeStore";
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
-import { createTownBuildings } from "../spatial/hostGroups";
-import {
-  islandInputs,
-  layoutIslands,
-  publishedHostIslandKey,
-} from "../spatial/islands";
-import { createTownLookResolver } from "../spatial/look";
+import { publishedHostIslandKey } from "../spatial/islands";
 import { townRoomColorKey } from "../spatial/placeKeys";
-import { readPublishedHosts } from "../spatial/publishedHosts";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
-import { islesSceneConnection } from "../testing/isles-scale/islesScaleFixture";
-import { readWorldObject } from "../worldObject";
-import { type IslesSceneInput, islesScene, islesSceneKey } from "./islesModel";
+import { sceneOf } from "../testing/isles-scale/islesSceneFixture";
+import { islesSceneKey } from "./islesModel";
 
 /*
  * The World view's scene model (world-view design D3, D4): bridges and
@@ -27,128 +13,6 @@ import { type IslesSceneInput, islesScene, islesSceneKey } from "./islesModel";
  * windows, and agents placed by the shared rules, from real office
  * projections of synthetic runtimes.
  */
-
-type Machine = {
-  name: string;
-  rooms: string[][];
-  stale?: boolean;
-  /** The published runtime's state; the machine's follows unless given. */
-  runtime?: string;
-  host?: string;
-};
-
-function groupingOf(
-  connections: readonly WorldRuntimeConnection[],
-  perRuntime = false,
-): HostGrouping {
-  const groups = connections.map((connection, index) => {
-    const machine = index === 0 ? "local" : `ssh:${connection.label}`;
-    return {
-      key: perRuntime ? `runtime:${connection.connectionId}` : machine,
-      host: machine,
-      label: connection.label,
-      members: [
-        {
-          connection_id: connection.connectionId,
-          runtime: "herdr" as const,
-          label: connection.label,
-        },
-      ],
-    };
-  });
-  return {
-    grouping: perRuntime ? "runtime" : "machine",
-    hosts: groups.map(({ host, label, members }) => ({
-      key: host,
-      label,
-      members,
-    })),
-    groups,
-    endpoints: [],
-  };
-}
-
-function published(
-  connections: readonly WorldRuntimeConnection[],
-  machines: readonly Machine[],
-  extra: Record<string, unknown>[] = [],
-) {
-  return [
-    ...connections.map((connection, index) => {
-      const machine = machines[index]!;
-      const runtime = machine.runtime ?? "ready";
-      return {
-        host_id: index === 0 ? "local" : `ssh:${connection.label}`,
-        type: index === 0 ? "local" : "ssh",
-        label: connection.label,
-        connection_ids: [connection.connectionId],
-        state:
-          machine.host ??
-          (runtime === "ready"
-            ? "ready"
-            : runtime === "absent"
-              ? "empty"
-              : "degraded"),
-        runtimes: [
-          {
-            connection_id: connection.connectionId,
-            kind: "herdr",
-            version: "0.0.0",
-            installed: runtime !== "absent",
-            state: runtime,
-            generation: 1,
-            ...(runtime === "error" ? { error: { message: "refused" } } : {}),
-            stale: runtime !== "ready",
-            actionable: runtime === "ready",
-          },
-        ],
-        installable_runtimes: [],
-      };
-    }),
-    ...extra,
-  ];
-}
-
-function sceneOf(
-  machines: readonly Machine[],
-  options: Partial<IslesSceneInput> & {
-    extraHosts?: Record<string, unknown>[];
-    perRuntime?: boolean;
-  } = {},
-) {
-  const connections = machines.map((machine, index) =>
-    islesSceneConnection(machine.name, machine.rooms, {
-      isDefault: index === 0,
-      stale: machine.stale,
-    }),
-  );
-  const grouping = groupingOf(connections, options.perRuntime);
-  const world = readWorldObject(connections, connections[0]!.connectionId);
-  const office = createTownBuildings()(
-    createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, 0, null),
-    grouping,
-  );
-  const hosts = readPublishedHosts(
-    published(connections, machines, options.extraHosts),
-  );
-  const layout = layoutIslands(islandInputs(office, grouping, hosts));
-  const look = createTownLookResolver(() => ({}));
-  const scene = islesScene({
-    office,
-    layout,
-    grouping,
-    hosts,
-    colors: {},
-    asking: new Set(),
-    held: new Set(),
-    pinnedDesks: new Set(),
-    quiet: new Set(),
-    since: { blocked: new Map(), done: new Map() },
-    look: (agent) => look(agent, agent.key),
-    ...options,
-  });
-  return { scene, office, layout, connections };
-}
 
 describe("bridges and gates", () => {
   test("a ready machine's bridge is one lit lane through an open gate", () => {

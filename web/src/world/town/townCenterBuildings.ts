@@ -14,6 +14,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
+import { ISLES_CIVIC_LABELS } from "../spatial/islands";
 import type { TownCenterAction } from "./TownCenterMenu";
 import type { TownPlaceKey, TownPlaces } from "./townPlaces";
 
@@ -28,11 +29,20 @@ export const TOWN_CENTER_BUILDINGS: readonly {
   /** What it opens, when its name does not say. */
   detail?: string;
 }[] = [
-  { key: "apartments", label: "Apartments", icon: Building2 },
-  { key: "library", label: "Library", icon: LibraryBig },
-  { key: "post", label: "Post office", icon: Mail, detail: "Needs you" },
-  { key: "observatory", label: "Observatory", icon: Telescope },
-  { key: "warehouse", label: "Warehouse", icon: Warehouse },
+  { key: "apartments", label: ISLES_CIVIC_LABELS.apartments, icon: Building2 },
+  { key: "library", label: ISLES_CIVIC_LABELS.library, icon: LibraryBig },
+  {
+    key: "post",
+    label: ISLES_CIVIC_LABELS["post-office"],
+    icon: Mail,
+    detail: "Needs you",
+  },
+  {
+    key: "observatory",
+    label: ISLES_CIVIC_LABELS.observatory,
+    icon: Telescope,
+  },
+  { key: "warehouse", label: ISLES_CIVIC_LABELS.warehouse, icon: Warehouse },
 ];
 
 /**

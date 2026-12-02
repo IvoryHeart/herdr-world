@@ -12,10 +12,11 @@ import {
 } from "../../buildFreshness";
 import type { WorldObject } from "../worldObject";
 import { islesHardwareGl, retryIslesHardwareGl } from "./probe";
+import type { SpatialViewProps } from "../spatial/spatialView";
 import "./isles.css";
 
 /** What the view uses of a view feature's props (features/FeatureHosts.tsx). */
-export type IslesViewProps = {
+export type IslesViewProps = Partial<SpatialViewProps> & {
   world: WorldObject;
   aggregate?: WorldObject;
   onGoToTown?: () => void;
