@@ -37,6 +37,7 @@ import {
   townFuelLowestText,
 } from "./TownFuelGauge";
 import { TownExpenseCaveats } from "./TownExpenseCaveats";
+import { useBoardInView } from "./townBoardInView";
 import { FOCUS_RECAP_EVENT } from "../focus";
 import {
   TownFocusMark,
@@ -96,6 +97,8 @@ export function TownBoard({
   const open = pinned || hovered;
   const chipRef = useRef<HTMLButtonElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  // Open, the board fits the visible Town area and scrolls inside (#1602).
+  useBoardInView(boardRef, open);
   const leaveTimer = useRef<number | undefined>(undefined);
   const close = () => {
     clock.clearTimeout(leaveTimer.current);
