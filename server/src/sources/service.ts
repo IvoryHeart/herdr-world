@@ -300,9 +300,10 @@ export class SourcesService {
     };
   }
 
-  /** Stops the expiry timer; the service is shutting down. */
+  /** Stops the expiry timer and weather; the service is shutting down. */
   close() {
     this.#closed = true;
+    this.weather.close();
     this.#expiry?.cancel();
     this.#expiry = null;
   }

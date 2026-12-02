@@ -960,7 +960,6 @@ async function compose(
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
     watch.now?.stop();
-    worldSources.weather.close();
     worldSources.close();
     shipyard.stop();
     askPeers.stop();
