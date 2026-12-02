@@ -111,8 +111,52 @@ export function maintainCoreAppLayout(
   });
 }
 
-function placed(document: AppDocument, address: string) {
-  return document.layout.spaces.some((s) =>
+/**
+ * Removes terminals that a World move just ended, so the desk an agent
+ * left goes too (#1620). Core keeps an ended terminal's record (`finished`),
+ * so upkeep, which waits for core's `not_found`, would leave its tab as an
+ * empty desk. Callers pass only terminals World killed with a confirmed
+ * kill, or that core no longer shows live. A terminal still live in the
+ * mirror is kept. `removeTerminal` drops the containers it emptied and a
+ * tab only when it held nothing else, so a desk that holds another pane
+ * stays. Spaces stay.
+ *
+ * Returns true when the document changed.
+ */
+export function forgetEndedCoreTerminals(
+  lease: CoreLayoutLease,
+  addresses: readonly string[],
+  killed: readonly string[] = [],
+): Promise<boolean> {
+  return serializeCoreLayout(lease, async () => {
+    if (!lease.runtime.offers("doc.set")) return false;
+    const mirror = lease.runtime.core.mirror;
+    const ended = addresses.filter(
+      (address) =>
+        !address.includes("/") &&
+        (killed.includes(address) ||
+          mirror.terminal(address)?.state !== "live"),
+    );
+    const shown = lease.runtime.appLayout.layout;
+    if (!ended.length || (shown && !ended.some((a) => placedIn(shown, a))))
+      return false;
+    let changed = false;
+    await editAppDocument(lease, () => (document) => {
+      changed = false;
+      for (const address of ended)
+        if (document.removeTerminal(address)) changed = true;
+    });
+    if (changed) lease.runtime.layoutChanged();
+    return changed;
+  });
+}
+
+function placedIn(layout: AppDocument["layout"], address: string) {
+  return layout.spaces.some((s) =>
     s.tabs.some((t) => t.terminals.includes(address)),
   );
+}
+
+function placed(document: AppDocument, address: string) {
+  return placedIn(document.layout, address);
 }

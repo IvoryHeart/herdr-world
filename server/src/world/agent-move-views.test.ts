@@ -51,6 +51,7 @@ function world(
             workspace_id,
           })),
         }),
+        listTabs: async () => ({ tabs: [] }),
         listTerminals: async () => ({ panes: [...herdr.panes] }),
         listAgents: async () => ({
           agents: herdr.panes.map((pane) => ({

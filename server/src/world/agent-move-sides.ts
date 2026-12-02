@@ -1,6 +1,9 @@
 import { tabCardKey } from "../../../shared/terminalColor";
 import type { TerminalRow } from "../adapters/runtime-ports";
+import { normalizeAgentName } from "../agent/chat-harnesses";
 import { launchAgent } from "../agent/launch";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import { forgetEndedCoreTerminals } from "../herdr-core/app-layout-maintain";
 import { CoreOperationFence } from "../herdr-core/fence";
 import { isIdleShell } from "../herdr-core/harness";
 import { resolveCoreExecutable } from "../herdr-core/host";
@@ -85,6 +88,24 @@ export async function followCoreDeskMove(
   return revision;
 }
 
+/**
+ * Whether `files`' machine keeps `session`'s conversation for `harness` to
+ * resume. Codex writes a thread's rollout only with its first turn, and
+ * `codex resume <id>` refuses one it has not saved. Claude and the rest
+ * can't be told apart here: they count as saved (Claude moves start-first,
+ * so a failed resume leaves it where it was).
+ */
+const savedOn =
+  (files: AgentSessionFileAccess) =>
+  async (harness: string, session: string) => {
+    if (normalizeAgentName(harness) !== "codex") return true;
+    try {
+      return (await files.findCodexSessionById(session)) !== null;
+    } catch {
+      return true;
+    }
+  };
+
 const READY_MS = 60_000;
 /** How long a closed Herdr pane may still show before the move says so. */
 const CLOSE_MS = 5_000;
@@ -105,16 +126,23 @@ export function moveSide(
   if (!resolved) return null;
   const operations = resolved.lease.runtime.operations;
   const rows = async () => {
-    const [{ workspaces = [] }, { panes = [] }, { agents = [] }] =
-      await Promise.all([
-        operations.listWorkspaces(),
-        operations.listTerminals(),
-        operations.listAgents(),
-      ]);
+    const [
+      { workspaces = [] },
+      { tabs = [] },
+      { panes = [] },
+      { agents = [] },
+    ] = await Promise.all([
+      operations.listWorkspaces(),
+      operations.listTabs(),
+      operations.listTerminals(),
+      operations.listAgents(),
+    ]);
     return {
       workspaces: workspaces.map((row) => text(row.workspace_id)),
       panes,
       names: new Map(agents.map((row) => [text(row.pane_id), text(row.name)])),
+      tabs,
+      agents,
     };
   };
   const base = { rows };
@@ -163,6 +191,7 @@ export function moveSide(
           }
         return null;
       },
+      saved: savedOn(runtime.agentSessionFiles),
       shellBusy: busy,
       // Views of one Herdr share tab IDs; Town keeps the pin under the
       // endpoint's anchor (web useDeskPins.ts), so read every view's key.
@@ -197,7 +226,8 @@ export function moveSide(
         if (request.kind === null) {
           const made = (await call("tab.create", {
             workspace_id: request.workspaceId,
-            label: request.label,
+            // An unnamed terminal keeps Herdr's own tab label.
+            ...(request.label ? { label: request.label } : {}),
             ...(request.cwd ? { cwd: request.cwd } : {}),
           })) as {
             tab?: { tab_id?: unknown };
@@ -268,6 +298,21 @@ export function moveSide(
   const core = services.coreControl!;
   const { lease } = resolved;
   const host = core.hostRuntime(lease);
+  /**
+   * The desk an ended terminal leaves goes with it (#1620): core keeps the
+   * ended record, so World removes it from Herdr's shared layout, and its
+   * tab only when nothing else is in it. A failed write only leaves the
+   * empty desk, never undoes the move.
+   */
+  const leave = async (address: string, killed: boolean) => {
+    try {
+      await forgetEndedCoreTerminals(lease, [address], killed ? [address] : []);
+    } catch (error) {
+      services.logger?.warn("An ended terminal's desk stayed in the layout", {
+        detail: String(error),
+      });
+    }
+  };
   return {
     ...base,
     machine: host.sshHost() ?? "",
@@ -286,6 +331,7 @@ export function moveSide(
         .knownSession(text(pane.terminal_id), text(pane.agent));
       return known?.id ?? null;
     },
+    saved: savedOn(host.agentSessionFiles),
     async shellBusy(pane) {
       // Idle only while its own shell is alone in front: any other program,
       // even one core started as the terminal's own (`sleep 3600`), is busy.
@@ -307,7 +353,8 @@ export function moveSide(
     async start(request) {
       const outcome = await launchCore(
         lease,
-        { ...request, text: "" },
+        // A moved shell keeps its desk, as an agent does.
+        { ...request, text: "", place: true },
         {
           topology: core.topology,
           resolveExecutable: (kind) => {
@@ -332,8 +379,10 @@ export function moveSide(
         const pane = now.panes.find(
           (row) => row.terminal_id === outcome.terminal_id,
         );
-        if (!pane)
+        if (!pane) {
+          await leave(outcome.terminal_id, false);
           return { message: "It exited at once.", pane_id: outcome.pane_id };
+        }
         if (
           request.kind === null ||
           (pane.agent === request.kind && pane.agent_status === "idle")
@@ -348,7 +397,10 @@ export function moveSide(
         const found = (await rows()).panes.find(
           (row) => row.pane_id === pane.pane_id,
         );
-        if (!found) return {};
+        if (!found) {
+          await leave(pane.pane_id, false);
+          return {};
+        }
         pane = { ...pane, terminal_id: text(found.terminal_id) };
       }
       // Only what was admitted ends: a child started since refuses the kill.
@@ -366,6 +418,7 @@ export function moveSide(
       );
       if (outcome.uncertain.length)
         return { uncertain: "core didn't confirm it ended." };
+      await leave(pane.terminal_id, outcome.killed.includes(pane.terminal_id));
       return {};
     },
     async moveDesk(request) {
