@@ -17,7 +17,6 @@ import { appearanceKey } from "../features/appearance/register";
 import { republishingProfileServices } from "../features/appearance/service";
 import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
-import { HerdrClient } from "../bridge/herdr-client";
 import { createServiceForwards } from "./forward-service";
 import { sweepOrphanedSshMasters } from "../bridge/ssh-master";
 import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
@@ -47,10 +46,6 @@ import { bindListenerBeforeConnectionStart } from "../connections/startup";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import type { IdeService } from "../ide/service";
 import { createWorldIde } from "../ide/world-ide";
-import {
-  createHerdrSetupHandlers,
-  herdrSetupGuardForProfile,
-} from "../http/herdr-setup";
 import { createWebPushService } from "../notifications/web-push";
 import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
@@ -66,6 +61,7 @@ import { apartmentsKey } from "../features/apartments/register";
 import { republishingApartmentsService } from "../features/apartments/service";
 import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
+import { composeHerdrSetup } from "./herdr-setup-service";
 import { inFlightWork } from "./in-flight";
 import type { createMoveQueue } from "../world/desk-move";
 import { createMoveSettle } from "../world/move-settle";
@@ -544,34 +540,10 @@ async function compose(
     },
   });
 
-  function defaultConnectionProfile() {
-    return connectionProfiles
-      .list()
-      .find((profile) => profile.id === connectionManager.defaultId());
-  }
-
-  const herdrSetup = createHerdrSetupHandlers({
-    ping: () => {
-      const runtime = connectionManager.defaultReadyRuntime();
-      return runtime
-        ? runtime.herdr.ping()
-        : new HerdrClient(config.socketPath).ping();
-    },
-    guard: () => herdrSetupGuardForProfile(config, defaultConnectionProfile()),
-    upgrade: {
-      worldVersion: config.appVersion,
-      server: () => {
-        const profile = defaultConnectionProfile();
-        if (profile?.type !== "local") return undefined;
-        const client = () => new HerdrClient(profile.control_socket_path);
-        return {
-          socketPath: profile.control_socket_path,
-          ping: () => client().ping(),
-          call: (method, params, timeoutMs) =>
-            client().call(method, params, timeoutMs),
-        };
-      },
-    },
+  const herdrSetup = composeHerdrSetup({
+    config,
+    connectionManager,
+    profiles: () => connectionProfiles,
   });
 
   function runtimeFactoryForProfile(
