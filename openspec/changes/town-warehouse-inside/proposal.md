@@ -19,10 +19,10 @@ your pull requests without extra steps.
   Town requirement *Places that open in place* (change `agent-university`)
   describes. Its first level is the **loading floor**. Its inside uses
   close-up art (style guide, "Town art at every zoom").
-- **A storey per project, bays as swimlanes.** Each repository has its own
-  storey of the warehouse. Inside it, crates stand in six swimlanes by what to
-  do: **Ready**, **Your review**, **Failing**, **Waiting**, **Changes** and
-  **Draft**. Each crate's label reads "#412 title", the author and the age,
+- **A storey per project, bays as swimlanes.** The six swimlanes by what to
+  do head the floor once: **Ready**, **Your review**, **Failing**,
+  **Waiting**, **Changes** and **Draft**. Under them each repository has its
+  own storey, its crates in each lane, so a storey reads across. Each crate's label reads "#412 title", the author and the age,
   and every sign and lane head is readable at the zoom the warehouse opens
   at, so the floor can be read without opening anything. No agents stand in
   the warehouse.
@@ -34,7 +34,7 @@ your pull requests without extra steps.
   crate swaps it in place. It is today's pull request card, with
   **Merge…**, **Mark ready…**, **Close…** and **Ask the author to fix**, each
   confirmed inside the card.
-- **Merged this week, its second level.** **Up to Merged this week** opens
+- **Merged this week, its second level.** **Merged this week: N ↑** opens
   your merged pull requests by day.
 - **Bays are World's.** The bay, its reason and an unknown mark are computed
   by World next to the existing lane, and recomputed when a pull request's

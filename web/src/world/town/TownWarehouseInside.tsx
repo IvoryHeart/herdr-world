@@ -38,6 +38,7 @@ import {
   townWarehouseFloorNote,
   townWarehouseFloorPager,
   townWarehouseInside,
+  townWarehouseLaneHeads,
   townWarehouseRepoColor,
   townWarehouseStoreyBoxes,
   townWarehouseStoreysAtOnce,
@@ -67,9 +68,11 @@ import "./townWarehouseInside.css";
 
 /**
  * The warehouse inside (town-warehouse-inside), opened in place
- * (TownInPlaceLayer.tsx): the loading floor grouped by project, a storey per
- * repository with the six bays as its swimlanes of labelled crates, the
- * filter board and the docked pull request card; upstairs, Merged this week.
+ * (TownInPlaceLayer.tsx): the loading floor grouped by project, the six
+ * bays' heads along the top once and under them a storey per repository with
+ * its labelled crates in each bay's swimlane (a phone stacks one storey's
+ * lanes under their own heads), the filter board and the docked pull request
+ * card; upstairs, what was merged in GitHub's window, by day.
  *
  * Every fact here is World's as published (the bay, its reason, the unknown
  * mark, the author, the checks, the repository): this file only lays them
@@ -246,10 +249,17 @@ export function useTownWarehouseInside({
     const mergedDays =
       github?.config.kind === "github" ? (github.config.mergedDays ?? 7) : 7;
     const historyNote = github?.state === "error" ? github.detail : null;
+    // The window in plain words, and how many were merged in it.
     const windowName =
-      mergedDays === 7
-        ? "Merged this week"
-        : `Merged in the last ${mergedDays} days`;
+      mergedDays === 1
+        ? "Merged today"
+        : mergedDays === 7
+          ? "Merged this week"
+          : `Merged in the past ${mergedDays} days`;
+    const mergedCount = merged.reduce(
+      (sum, entry) => sum + entry.items.length,
+      0,
+    );
 
     const dockControl = (level: TownInPlaceLevel): TownInPlaceControl[] => {
       const name = docked
@@ -383,12 +393,12 @@ export function useTownWarehouseInside({
         ...pager,
         {
           id: "up",
-          label: `Up to ${windowName}`,
+          label: `${windowName}: ${mergedCount}. Go up`,
           box: townWarehouseUp(inside),
           look: "up",
           content: (
             <span className="town-warehouse-in town-warehouse-in-up">
-              Up to {windowName} ↑
+              {windowName}: {mergedCount} ↑
             </span>
           ),
           up: { target: null },
@@ -491,10 +501,28 @@ export function useTownWarehouseInside({
       return [...controls, ...dockControl(2)];
     };
 
-    // The storeys' signs and lane heads, at both levels: the loading floor
-    // stays in view under the second.
-    const floorLabels = (): TownInPlaceLabel[] =>
-      storeyViews.flatMap(({ storey, box, lanes }): TownInPlaceLabel[] => [
+    // The lane heads and the storeys' signs, at both levels: the loading
+    // floor stays in view under the second. A desktop's heads stand once
+    // along the top, counting the whole floor; a phone's head each lane of
+    // the one storey on show.
+    const heads = townWarehouseLaneHeads(inside).map(
+      ({ bay, head }): TownInPlaceLabel => {
+        const lane = floor.bays.find((entry) => entry.bay === bay)!;
+        return {
+          id: `lane:${bay}`,
+          box: head,
+          look: "head",
+          content: (
+            <span className="town-warehouse-in town-warehouse-in-head">
+              {lane.label} · {townWarehouseBayCount(lane)}
+            </span>
+          ),
+        };
+      },
+    );
+    const floorLabels = (): TownInPlaceLabel[] => [
+      ...heads,
+      ...storeyViews.flatMap(({ storey, box, lanes }): TownInPlaceLabel[] => [
         {
           id: `storey:${storey.repo}`,
           box: box.sign,
@@ -511,22 +539,27 @@ export function useTownWarehouseInside({
             </span>
           ),
         },
-        ...lanes.map(
-          ({ lane, box: lanebox }): TownInPlaceLabel => ({
-            id: `lane:${storey.repo}:${lane.bay}`,
-            box: lanebox.head,
-            look: "head",
-            content: (
-              <span className="town-warehouse-in town-warehouse-in-head">
-                {lane.label} · {townWarehouseBayCount(lane)}
-                {!lane.matching.length ? (
-                  <i>{lane.others.length ? " · none match" : ""}</i>
-                ) : null}
-              </span>
-            ),
-          }),
+        ...lanes.flatMap(({ lane, box: lanebox }): TownInPlaceLabel[] =>
+          lanebox.head
+            ? [
+                {
+                  id: `lane:${storey.repo}:${lane.bay}`,
+                  box: lanebox.head,
+                  look: "head",
+                  content: (
+                    <span className="town-warehouse-in town-warehouse-in-head">
+                      {lane.label} · {townWarehouseBayCount(lane)}
+                      {!lane.matching.length ? (
+                        <i>{lane.others.length ? " · none match" : ""}</i>
+                      ) : null}
+                    </span>
+                  ),
+                },
+              ]
+            : [],
         ),
-      ]);
+      ]),
+    ];
     const level1Labels = (): TownInPlaceLabel[] => [
       ...(phone
         ? []

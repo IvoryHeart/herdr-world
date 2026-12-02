@@ -305,15 +305,17 @@
     fades. More than the yard holds make a "+N" pile.
   - **Inside the warehouse.** Its building, its sign, a yard crate or "+N"
     opens the warehouse in place (as every place that opens in place does):
-    the front wall fades onto the **loading floor**, grouped by project: a
-    storey per repository (its sign plank names it with its count), and in
-    each storey the six bays by what to do as its swimlanes (**Ready**,
-    **Your review**, **Failing**, **Waiting**, **Changes**, **Draft**),
-    each a rack with its head board and its crates on the shelves. Each
+    the front wall fades onto the **loading floor**, grouped by project:
+    the six bays by what to do head it once along the top (**Ready**,
+    **Your review**, **Failing**, **Waiting**, **Changes**, **Draft**, each
+    with the floor's count), and under them a storey per repository (its
+    sign plank names it with its count) with its crates on the racks under
+    each head, so a storey reads across; the wall behind is plain. Each
     crate carries a paper label ("#123 title" over "author · age") and its
     state's strap; **+N more** and **Back to first** page a lane. A desktop
     shows three storeys at once and **Floors 1–3 of 5 ›** at the foot turns
-    to the next; a phone shows one storey, its non-empty lanes stacked, with
+    to the next; a phone shows one storey, its non-empty lanes stacked
+    under their own heads, with
     **Floor 1 of 3 ›**. The most urgent pull request is
     already open in the docked card, today's pull request card with every
     action, confirm and refusal (**Details**, **Merge…** and the rest), and
@@ -323,12 +325,13 @@
     **filter board** above the building has
     **Repository**, **Your role**, **State**, **Checks**, **Author** (You
     or a login), **Search** and **Sort**; the lanes show only the matches,
-    a lane's and a storey's counts read "1 of 2", a storey with no match
+    a head's and a storey's counts read "1 of 2", a storey with no match
     folds away, the board says "Showing n of m" and offers
     **Clear**; the docked pull request stays while it still matches. The
     filter lives in this browser tab only, for this visit:
-    no setting, no storage and nothing another view reads. **Up to Merged
-    this week ↑** grows the second level: **Merged this week** (the GitHub
+    no setting, no storage and nothing another view reads. **Merged this
+    week: N ↑** (**Merged today: N ↑** for a one-day window) grows the
+    second level: **Merged this week** (the GitHub
     source's merged window, one board per day over a shelf of its crates,
     the open day's pull requests on a card; past seven days, the last slot
     pages to **+N older** and back to **Newest**); the filter does not

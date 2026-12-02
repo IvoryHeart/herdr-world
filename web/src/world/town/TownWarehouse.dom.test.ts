@@ -373,20 +373,17 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     expect(office.card()!.getAttribute("aria-label")).toBe(
       "#1 Synthetic ready change",
     );
-    // A storey per repository, alphabetical, the bays its swimlanes.
+    // The bays' heads once along the top, counting the whole floor; under
+    // them a storey per repository, alphabetical, read across its lanes.
+    expect(office.label("lane:ready")).toBe("Ready · 1");
+    expect(office.label("lane:failing")).toBe("Failing · 2");
+    expect(office.label("lane:your_review")).toBe("Your review · 0");
+    expect(office.label("lane:example-org/web-app:ready")).toBeNull();
     expect(office.label("storey:example-org/docs")).toBe(
       "example-org/docs · 1",
     );
     expect(office.label("storey:example-org/web-app")).toBe(
       "example-org/web-app · 3",
-    );
-    expect(office.label("lane:example-org/web-app:ready")).toBe("Ready · 1");
-    expect(office.label("lane:example-org/web-app:failing")).toBe(
-      "Failing · 1",
-    );
-    expect(office.label("lane:example-org/docs:failing")).toBe("Failing · 1");
-    expect(office.label("lane:example-org/web-app:your_review")).toBe(
-      "Your review · 0",
     );
     // The crates are the buttons, storey by storey: the first has the focus.
     expect(document.activeElement).toBe(office.control(`row:${items[2]!.key}`));
@@ -404,12 +401,8 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     expect(office.label("storey:example-org/web-app")).toBe(
       "example-org/web-app · 1 of 3",
     );
-    expect(office.label("lane:example-org/web-app:failing")).toBe(
-      "Failing · 1",
-    );
-    expect(office.label("lane:example-org/web-app:ready")).toBe(
-      "Ready · 0 of 1 · none match",
-    );
+    expect(office.label("lane:failing")).toBe("Failing · 1 of 2");
+    expect(office.label("lane:ready")).toBe("Ready · 0 of 1");
     expect(office.control(`row:${items[0]!.key}`)).toBeNull();
     expect(office.label("board")).toContain("Showing 1 of 4");
     expect(office.card()!.getAttribute("aria-label")).toBe(
@@ -426,8 +419,12 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       office.host.querySelector(".town-warehouse-filter button"),
     ).toBeNull();
 
-    // Up to Merged this week; the storeys stay labelled below it.
-    expect(office.control("up")!.textContent).toBe("Up to Merged this week ↑");
+    // Up to Merged this week, in plain words with its count; the storeys
+    // stay labelled below it.
+    expect(office.control("up")!.textContent).toBe("Merged this week: 0 ↑");
+    expect(office.control("up")!.getAttribute("aria-label")).toBe(
+      "Merged this week: 0. Go up",
+    );
     await office.press(office.control("up"));
     expect(office.level()).toBe("2");
     expect(office.path()).toEqual([
@@ -594,9 +591,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "Warehouse: 0 ready to merge, 0 failing, 0 waiting, 1 unknown. Open the warehouse",
     );
     await office.press(office.sign());
-    expect(office.label("lane:example-org/web-app:waiting")).toBe(
-      "Waiting · 1",
-    );
+    expect(office.label("lane:waiting")).toBe("Waiting · 1");
     expect(
       office.control(`row:${ready.key}`)!.getAttribute("aria-label"),
     ).toContain("details out of date");
@@ -650,6 +645,9 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       expect(office.card()!.className).toBe("town-in-place-sheet");
       expect(office.card()!.querySelector(".pr-card")).not.toBeNull();
       expect(office.label("board")).toBeNull();
+      // One storey on show: its non-empty lanes stacked under their own heads.
+      expect(office.label("lane:example-org/web-app:ready")).toBe("Ready · 1");
+      expect(office.label("lane:ready")).toBeNull();
       expect(office.controls()[0]).toBe("filter");
       await office.press(office.control("filter"));
       expect(office.card()!.getAttribute("aria-label")).toBe("Filter");
