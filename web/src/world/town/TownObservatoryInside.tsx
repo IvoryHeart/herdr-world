@@ -7,7 +7,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  USAGE_WORK,
   usageHarnessName,
   usagePaceShort,
   usageRoleLabel,
@@ -70,9 +69,8 @@ import {
   RolesCard,
   RunCard,
   TableCard,
-  townStarColour,
-  WORK_COLOUR,
 } from "./TownObservatoryCards";
+import { SkySvg } from "./TownObservatorySky";
 import "./townObservatoryInside.css";
 
 /**
@@ -82,13 +80,6 @@ import "./townObservatoryInside.css";
  * comes from the one usage read and World's agents and rooms; this file
  * places and words them, and writes nothing.
  */
-
-/** Every few stars twinkle, by a fixed pick of their key. */
-const twinkles = (key: string) => {
-  let h = 0;
-  for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) | 0;
-  return Math.abs(h) % 4 === 0;
-};
 
 type TownObservatoryInsideInput = {
   layout: TownLayout;
@@ -889,187 +880,5 @@ function Chip({ at }: { at: TownChartChip }) {
     <span className="town-chart-chip" style={{ left: at.x, width: at.w }}>
       {at.text}
     </span>
-  );
-}
-
-function SkySvg({
-  upper,
-  areas,
-  sky,
-  skyline,
-  waiting,
-}: {
-  upper: TownBox;
-  areas: ReturnType<typeof townSkyAreas>;
-  sky: TownSky | null;
-  skyline: ReturnType<typeof townSkyline>;
-  waiting: string | null;
-}) {
-  const w = upper.x1 - upper.x0;
-  const h = upper.y1 - upper.y0;
-  const s = {
-    x0: areas.stars.x0 - upper.x0,
-    y0: areas.stars.y0 - upper.y0,
-    x1: areas.stars.x1 - upper.x0,
-    y1: areas.stars.y1 - upper.y0,
-  };
-  const sw = s.x1 - s.x0;
-  const sh = s.y1 - s.y0;
-  const k = {
-    x0: areas.skyline.x0 - upper.x0,
-    y0: areas.skyline.y0 - upper.y0,
-    x1: areas.skyline.x1 - upper.x0,
-    y1: areas.skyline.y1 - upper.y0,
-  };
-  const px = (star: TownStar) => s.x0 + star.x * sw;
-  const py = (star: TownStar) => s.y1 - star.y * sh;
-  const byKey = new Map(sky?.stars.map((star) => [star.key, star]));
-  const peak = Math.max(
-    1,
-    ...skyline.map((hour) => hour.building + hour.checking + hour.other),
-  );
-  const bar = skyline.length ? (k.x1 - k.x0) / skyline.length : 0;
-  return (
-    <svg
-      className="town-chart"
-      viewBox={`0 0 ${w} ${h}`}
-      aria-hidden="true"
-      data-group={sky?.group}
-    >
-      {waiting ? (
-        <text x={w / 2} y={s.y0 + sh / 2} className="town-chart-note">
-          {waiting}
-        </text>
-      ) : null}
-      {/* The token scale and the day columns belong to the week by day. */}
-      {sky?.group !== "day"
-        ? null
-        : sky.ticks.map((tick) => (
-            <g key={tick.label} className="town-chart-grid">
-              <line
-                x1={s.x0}
-                x2={s.x1}
-                y1={s.y1 - tick.y * sh}
-                y2={s.y1 - tick.y * sh}
-              />
-              <text x={s.x0 + 1} y={s.y1 - tick.y * sh - 1}>
-                {tick.label}
-              </text>
-            </g>
-          ))}
-      {sky?.group !== "day"
-        ? null
-        : sky.constellations.map((c) => (
-            <line
-              key={c.key}
-              className="town-chart-slot"
-              x1={s.x0 + c.x0 * sw}
-              x2={s.x0 + c.x0 * sw}
-              y1={s.y0}
-              y2={s.y1}
-            />
-          ))}
-      {sky && !sky.stars.length ? (
-        <text x={w / 2} y={s.y0 + sh / 2} className="town-chart-note">
-          No runs this week
-        </text>
-      ) : null}
-      {sky?.lines.map((line) => {
-        const points = line.keys
-          .map((key) => byKey.get(key))
-          .filter((star): star is TownStar => !!star);
-        return (
-          <polyline
-            key={line.keys.join(",")}
-            className="town-chart-round"
-            points={points.map((star) => `${px(star)},${py(star)}`).join(" ")}
-          />
-        );
-      })}
-      {sky?.stars.map((star) => {
-        const r = Math.max(0.9, star.r * sh);
-        const colour = townStarColour(star.role);
-        return (
-          <g
-            key={star.key}
-            className="town-star"
-            data-run={star.key}
-            data-live={star.live || undefined}
-            data-twinkle={twinkles(star.key) || undefined}
-          >
-            {star.hollow ? (
-              <circle
-                cx={px(star)}
-                cy={py(star)}
-                r={r}
-                fill="none"
-                stroke={colour}
-                strokeWidth={0.5}
-              />
-            ) : (
-              <circle cx={px(star)} cy={py(star)} r={r} fill={colour} />
-            )}
-            {star.ringed ? (
-              <circle
-                className="town-star-flag"
-                cx={px(star)}
-                cy={py(star)}
-                r={r + 1.6}
-              />
-            ) : null}
-            {star.live ? (
-              <circle
-                className="town-star-live"
-                cx={px(star)}
-                cy={py(star)}
-                r={r + 2.6}
-                stroke={colour}
-              />
-            ) : null}
-          </g>
-        );
-      })}
-      <g className="town-chartline" data-hours={skyline.length}>
-        <line
-          className="town-chart-grid-base"
-          x1={k.x0}
-          x2={k.x1}
-          y1={k.y1}
-          y2={k.y1}
-        />
-        {skyline.map((hour, i) => {
-          let y = k.y1;
-          return (
-            <g key={hour.start}>
-              {USAGE_WORK.map((work) => {
-                const count = hour[work];
-                if (!count) return null;
-                const height = (count / peak) * (k.y1 - k.y0 - 6);
-                y -= height;
-                return (
-                  <rect
-                    key={work}
-                    x={k.x0 + i * bar + 0.3}
-                    y={y}
-                    width={Math.max(0.4, bar - 0.6)}
-                    height={height}
-                    fill={WORK_COLOUR[work]}
-                  />
-                );
-              })}
-            </g>
-          );
-        })}
-        <text x={k.x0} y={k.y0 + 3}>
-          −24 h
-        </text>
-        <text x={(k.x0 + k.x1) / 2} y={k.y0 + 3}>
-          −12 h
-        </text>
-        <text x={k.x1} y={k.y0 + 3}>
-          now
-        </text>
-      </g>
-    </svg>
   );
 }
