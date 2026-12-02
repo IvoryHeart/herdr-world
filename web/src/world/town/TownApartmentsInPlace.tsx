@@ -86,6 +86,10 @@ const SearchBody = lazyWithReload("town-apartments-search", () =>
 
 const reading = <p className="town-apartments-note">Reading…</p>;
 
+/** World's first census, still reading the hosts' histories (D8). */
+const STILL_READING =
+  "Still reading past agents. World is reading each harness's history for the first time; the numbers settle when it finishes.";
+
 /** The second level's target: a block, its directory page, a resident. */
 type OlderTarget = { h: string | null; p?: number; r?: string };
 
@@ -409,8 +413,10 @@ export function useTownApartmentsInPlace({
     [controller, door],
   );
 
-  // An empty town says so as it opens, with how agents move in.
-  const empty = counts?.total === 0;
+  // An empty town says so as it opens, with how agents move in; while
+  // World's first census still reads, it says that instead.
+  const stillReading = counts?.reading === true;
+  const empty = counts?.total === 0 && !stillReading;
   const opened = open ? `${open.level}:${open.from}` : "";
   useEffect(() => {
     if (controller && empty && opened.startsWith("1:"))
@@ -567,26 +573,33 @@ export function useTownApartmentsInPlace({
         card: {
           title: "Residents",
           body: (
-            <ul className="town-apartments-board">
-              {(counts?.harnesses ?? []).map((h) => (
-                <li key={blockKey(h.harness)}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChosen(blockKey(h.harness));
-                      controller?.stepTo(2, olderTarget({ h: h.harness }));
-                    }}
-                  >
-                    <span>{apartmentBlockName(h.harness)}</span>
-                    <span>{h.total.toLocaleString("en-US")}</span>
-                    <small>
-                      today {h.today.toLocaleString("en-US")} · yesterday{" "}
-                      {h.yesterday.toLocaleString("en-US")}
-                    </small>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              {stillReading ? (
+                <p className="town-apartments-note" data-reading="">
+                  {STILL_READING}
+                </p>
+              ) : null}
+              <ul className="town-apartments-board">
+                {(counts?.harnesses ?? []).map((h) => (
+                  <li key={blockKey(h.harness)}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChosen(blockKey(h.harness));
+                        controller?.stepTo(2, olderTarget({ h: h.harness }));
+                      }}
+                    >
+                      <span>{apartmentBlockName(h.harness)}</span>
+                      <span>{h.total.toLocaleString("en-US")}</span>
+                      <small>
+                        today {h.today.toLocaleString("en-US")} · yesterday{" "}
+                        {h.yesterday.toLocaleString("en-US")}
+                      </small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
           ),
         },
       },
@@ -614,6 +627,13 @@ export function useTownApartmentsInPlace({
         ),
       },
     };
+    const readingControl: TownInPlaceControl = {
+      id: "reading",
+      label: "Still reading past agents",
+      box: blocksArea,
+      text: "Still reading past agents…",
+      card: { title: "Still reading", body: <p>{STILL_READING}</p> },
+    };
     const plates = (onlyOthers: boolean) =>
       shownBlocks.flatMap((block, index): TownInPlaceControl[] => {
         if (onlyOthers && blockKey(block.harness) === grown) return [];
@@ -631,6 +651,8 @@ export function useTownApartmentsInPlace({
       });
     const firstLevel = (): TownInPlaceControl[] => {
       if (empty) return [...lobbyControls, emptyControl];
+      if (stillReading && !shownBlocks.length)
+        return [...lobbyControls, readingControl];
       return [
         ...lobbyControls,
         ...shownBlocks.flatMap((block, index) => {
@@ -838,6 +860,7 @@ export function useTownApartmentsInPlace({
     world,
     controller,
     empty,
+    stillReading,
     pick,
     pickedResident,
     walkOut,

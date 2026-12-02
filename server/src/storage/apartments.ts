@@ -179,8 +179,13 @@ export function parseApartmentMoveIn(value: unknown): ApartmentMoveIn {
   };
 }
 
-/** A fact value's largest JSON text, in bytes (the `facts` check). */
+/**
+ * A fact value's largest JSON text: the `facts` check counts characters
+ * (SQLite's `length`); a JS string's length counts UTF-16 units, never
+ * fewer, so a value within it passes the check.
+ */
 const FACT_LIMIT = 4096;
+const factSize = (value: unknown) => JSON.stringify(value).length;
 
 const apartmentFact = (name: string, validate: (body: unknown) => unknown) =>
   declareData({
@@ -228,7 +233,10 @@ export const apartmentFields = {
     "apartment.report",
     nullable((body) => typeof body === "string", "a report"),
   ),
-  /** Pull requests and issues linked to it. */
+  /**
+   * Pull requests and issues linked to it. Links past one value's limit
+   * continue in items `<item>#1`, `<item>#2`… (linkChunks), so none is lost.
+   */
   "apartment.links": apartmentFact(
     "apartment.links",
     nullable((body) => Array.isArray(body), "links"),
@@ -247,22 +255,25 @@ type MoveOutRecord = Omit<
   "harness" | "session_id" | "summary" | "last_report" | "links"
 >;
 
-const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
-
-/** Cuts `text` so its JSON is `excess` bytes shorter, or more. */
+/** Cuts `text` so its JSON is `excess` characters shorter, or more. */
 const cut = (text: string, excess: number) => {
   const keep = text.length - excess - 2;
   return keep > 0 ? `${text.slice(0, keep)}…` : null;
 };
 
 /**
- * A move-out record within the fact limit: only a record over it (long
- * multibyte paths or labels) loses the end of its longest text.
+ * A move-out record within the fact limit. Bounded fields fit it whole;
+ * only a record of paths and labels full of escaped quotes could pass it,
+ * and that loses the end of its longest text.
  */
 function fitRecord(value: MoveOutRecord): MoveOutRecord {
   const fitted = { ...value };
   const keys = ["cwd", "room", "tab", "name", "connection_label"] as const;
-  for (let size = bytes(fitted); size > FACT_LIMIT; size = bytes(fitted)) {
+  for (
+    let size = factSize(fitted);
+    size > FACT_LIMIT;
+    size = factSize(fitted)
+  ) {
     const key = [...keys].sort(
       (a, b) => (fitted[b]?.length ?? 0) - (fitted[a]?.length ?? 0),
     )[0]!;
@@ -275,17 +286,31 @@ function fitRecord(value: MoveOutRecord): MoveOutRecord {
   }
   return fitted;
 }
+/**
+ * A summary or report: at most APARTMENT_LIMITS.text characters, so its
+ * JSON fits whole even when every character is escaped as two.
+ */
 const fitText = (text: string | null) => {
   let fitted = text;
-  for (let size = bytes(fitted); fitted && size > FACT_LIMIT; )
-    size = bytes((fitted = cut(fitted, size - FACT_LIMIT)));
+  for (let size = factSize(fitted); fitted && size > FACT_LIMIT; )
+    size = factSize((fitted = cut(fitted, size - FACT_LIMIT)));
   return fitted;
 };
-const fitLinks = (links: ApartmentLink[]) => {
-  const fitted = [...links];
-  while (bytes(fitted) > FACT_LIMIT) fitted.pop();
-  return fitted;
-};
+/** At most this many link chunks (APARTMENT_LIMITS.links links). */
+const LINK_CHUNKS = APARTMENT_LIMITS.links;
+const linkChunkItem = (item: string, index: number) =>
+  index ? `${item}#${index}` : item;
+/** Links in values within the fact limit, in order; one when they fit. */
+function linkChunks(links: readonly ApartmentLink[]): ApartmentLink[][] {
+  const chunks: ApartmentLink[][] = [[]];
+  for (const each of links) {
+    const last = chunks.at(-1)!;
+    if (last.length && factSize([...last, each]) > FACT_LIMIT)
+      chunks.push([each]);
+    else last.push(each);
+  }
+  return chunks;
+}
 
 function putFact(
   db: Database,
@@ -298,8 +323,10 @@ function putFact(
   if (field in apartmentFields)
     apartmentFields[field as ApartmentField].validate(value);
   const body = JSON.stringify(value);
-  if (Buffer.byteLength(body) > FACT_LIMIT)
-    throw new Error(`apartment ${field} is larger than ${FACT_LIMIT} bytes`);
+  if (body.length > FACT_LIMIT)
+    throw new Error(
+      `apartment ${field} is longer than ${FACT_LIMIT} characters`,
+    );
   db.query(
     `INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,?,?,?,1,?)
      ON CONFLICT(entity_id,field,item) DO UPDATE SET value=excluded.value,
@@ -399,7 +426,9 @@ function listedResident(row: ListedRow): ApartmentResident | null {
         session_id: session,
         summary: parsed<string>(row.summary),
         last_report: parsed<string>(row.report),
-        links: parsed<ApartmentLink[]>(row.links) ?? [],
+        links: (parsed<(ApartmentLink[] | null)[]>(row.links) ?? []).flatMap(
+          (chunk) => chunk ?? [],
+        ),
       }),
       id: residentId(row.agent, row.item),
     };
@@ -414,8 +443,8 @@ const OPEN = Number.MAX_SAFE_INTEGER;
  * Every resident, oldest first: each conversation an agent record holds,
  * live or ended, and each move-out it recorded, unless evicted. One
  * conversation two records hold is listed once: the newest move-out, else
- * the newest record of it. At most `capacity`, the newest; the records
- * themselves are never trimmed.
+ * the newest record of it. At most `capacity` distinct residents, the
+ * newest; the records themselves are never trimmed.
  */
 export function readApartments(
   db: Database,
@@ -425,47 +454,47 @@ export function readApartments(
   const fact = (alias: string, field: string) =>
     `LEFT JOIN facts ${alias} ON ${alias}.entity_id=e.id AND ${alias}.field='${field}' AND ${alias}.item=k.item`;
   const own = (field: string) =>
-    `(SELECT value FROM facts WHERE entity_id=e.id AND field='${field}' AND item='')`;
-  const rows = db
-    .query(
-      `WITH k AS (SELECT DISTINCT entity_id,item FROM facts
-         WHERE field IN ('conversation','apartment'))
-       SELECT e.id agent,e.ended_at,k.item,c.value conversation,a.value apartment,
-         s.value summary,r.value report,l.value links,
-         ${own("harness")} harness,${own("folder")} folder,${own("name")} name,
-         (SELECT body FROM world_bindings b WHERE b.record_id=e.id
-            AND json_extract(b.body,'$.policy')='seat'
-            AND json_extract(b.body,'$.instance')=json_extract(c.value,'$.connection_id')
-            ORDER BY length(b.slot) DESC,b.slot DESC LIMIT 1) seat
+    `(SELECT value FROM facts WHERE entity_id=r.agent AND field='${field}' AND item='')`;
+  const at = `coalesce(json_extract(a.value,'$.moved_out_at'),json_extract(c.value,'$.last_seen'),${OPEN})`;
+  // Each conversation's one row is chosen before the bound, so records
+  // repeating a conversation never crowd another out.
+  const query = db.query(
+    `WITH k AS (SELECT DISTINCT entity_id,item FROM facts
+       WHERE field IN ('conversation','apartment')),
+     r AS (SELECT e.id agent,e.ended_at,k.item,c.value conversation,a.value apartment,
+         s.value summary,v.value report,${at} at,
+         row_number() OVER (PARTITION BY CASE WHEN k.item='' THEN '/'||e.id ELSE k.item END
+           ORDER BY a.value IS NOT NULL DESC,${at} DESC,e.id DESC) rank
        FROM k JOIN entities e ON e.id=k.entity_id AND e.kind='agent'
        ${fact("c", "conversation")} ${fact("a", "apartment")}
-       ${fact("s", "apartment.summary")} ${fact("r", "apartment.report")}
-       ${fact("l", "apartment.links")}
+       ${fact("s", "apartment.summary")} ${fact("v", "apartment.report")}
        WHERE (a.value IS NOT NULL OR c.value IS NOT NULL)
-         AND NOT EXISTS (SELECT 1 FROM facts v WHERE v.field='apartment.evicted'
-           AND v.item=k.item AND v.value<>'null' AND (k.item<>'' OR v.entity_id=e.id))
-       ORDER BY coalesce(json_extract(a.value,'$.moved_out_at'),
-         json_extract(c.value,'$.last_seen'),${OPEN}) DESC,e.id DESC,k.item DESC
-       LIMIT ?`,
-    )
-    .all(capacity * 2) as ListedRow[];
-  // Newest first; a conversation's move-out wins over a bare record of it.
-  type Listed = { at: number; resident: ApartmentResident; moved?: boolean };
-  const chosen = new Map<string, Listed>();
-  const bare: Listed[] = [];
-  rows.forEach((row, at) => {
-    const held = row.item ? chosen.get(row.item) : undefined;
-    if (held && (row.apartment === null || held.moved)) return;
-    const resident = listedResident(row);
-    if (!resident) return;
-    if (!row.item) bare.push({ at, resident });
-    else chosen.set(row.item, { at, resident, moved: row.apartment !== null });
-  });
-  return [...chosen.values(), ...bare]
-    .sort((a, b) => a.at - b.at)
-    .slice(0, capacity)
-    .map((each) => each.resident)
-    .reverse();
+         AND NOT EXISTS (SELECT 1 FROM facts x WHERE x.field='apartment.evicted'
+           AND x.item=k.item AND x.value<>'null' AND (k.item<>'' OR x.entity_id=e.id)))
+     SELECT r.agent,r.ended_at,r.item,r.conversation,r.apartment,r.summary,r.report,
+       (SELECT json_group_array(json(value)) FROM (SELECT value FROM facts
+          WHERE entity_id=r.agent AND field='apartment.links'
+            AND (item=r.item OR (substr(item,1,length(r.item)+1)=r.item||'#'))
+          ORDER BY length(item),item)) links,
+       ${own("harness")} harness,${own("folder")} folder,${own("name")} name,
+       (SELECT body FROM world_bindings b WHERE b.record_id=r.agent
+          AND json_extract(b.body,'$.policy')='seat'
+          AND json_extract(b.body,'$.instance')=json_extract(r.conversation,'$.connection_id')
+          ORDER BY length(b.slot) DESC,b.slot DESC LIMIT 1) seat
+     FROM r WHERE r.rank=1 ORDER BY r.at DESC,r.agent DESC,r.item DESC
+     LIMIT ? OFFSET ?`,
+  );
+  // Newest first; a row that is no resident leaves room for the next one.
+  const listed: ApartmentResident[] = [];
+  for (let offset = 0; listed.length < capacity; offset += capacity) {
+    const rows = query.all(capacity, offset) as ListedRow[];
+    for (const row of rows) {
+      const resident = listedResident(row);
+      if (resident && listed.length < capacity) listed.push(resident);
+    }
+    if (rows.length < capacity) break;
+  }
+  return listed.reverse();
 }
 
 type Holder = {
@@ -611,7 +640,21 @@ function recordMoveOut(
   putFact(db, agent, "apartment", item, fitRecord(record), at);
   putFact(db, agent, "apartment.summary", item, fitText(summary), at);
   putFact(db, agent, "apartment.report", item, fitText(last_report), at);
-  putFact(db, agent, "apartment.links", item, fitLinks(links), at);
+  const chunks = linkChunks(links);
+  for (let index = 0; index < LINK_CHUNKS; index++)
+    if (index < chunks.length)
+      putFact(
+        db,
+        agent,
+        "apartment.links",
+        linkChunkItem(item, index),
+        chunks[index],
+        at,
+      );
+    else if (index)
+      db.query(
+        "DELETE FROM facts WHERE entity_id=? AND field='apartment.links' AND item=?",
+      ).run(agent, linkChunkItem(item, index));
 }
 
 /** Every holder of `item` lists it again, or never (`at`). */

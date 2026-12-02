@@ -1,3 +1,22 @@
+## ADDED Requirements
+
+### Requirement: A first census says it is still reading
+
+What the census finds SHALL be kept in World's agent store. While a host's
+census pass leaves transcripts for a later pass, World SHALL publish the
+Apartments counts as still reading, and views SHALL say so instead of a count.
+
+#### Scenario: A first census still reading
+
+- **WHEN** a host's first census needs more than one pass
+- **THEN** `world.snapshot` counts say it is still reading until the pass that reads the last transcript, or until the host disconnects
+- **AND** Town's Apartments sign, its lobby board, the Apartments window and Board show that it is still reading rather than a number that keeps climbing
+
+#### Scenario: Restart after a census
+
+- **WHEN** World restarts after a census has recorded a host's residents
+- **THEN** the residents list from the agent store at once and the census reads none of their transcripts again
+
 ## MODIFIED Requirements
 
 ### Requirement: Eviction and resident bounds
@@ -22,3 +41,8 @@ recently regardless of age, and SHALL never trim the records automatically.
 
 - **WHEN** the agent store holds more residents than the bound
 - **THEN** Apartments lists the 5,000 that moved out most recently and every record stays in the store
+
+#### Scenario: Records repeating one conversation
+
+- **WHEN** several agent records hold the same conversation and are the newest
+- **THEN** that conversation is one resident, and older conversations keep their places within the bound

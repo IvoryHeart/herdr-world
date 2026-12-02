@@ -4296,6 +4296,23 @@ test("resume agents: after a runtime restart World's resume brings back the same
     harnesses: [{ harness: "claude", total: 1 }],
   });
   expect(away.get().apartments).toEqual(before);
+  // While World's first census still reads the hosts' histories, the
+  // snapshot says so and every browser reads it, not a climbing count.
+  const reading = service(
+    { ...twoMachines, rooms: { ...twoMachines.rooms, tui: [] } },
+    store.port,
+    () => ({ ...counts(), reading: true }),
+  );
+  const stillReading = browser(reading.reply);
+  await stillReading.refresh();
+  expect(((await reading.reply()) as Counted).apartments).toMatchObject({
+    reading: true,
+  });
+  expect(stillReading.get().apartments).toMatchObject({
+    total: 1,
+    reading: true,
+  });
+  expect(away.get().apartments).not.toHaveProperty("reading");
 
   // Resume agents: World launched the resume and its reply named the
   // terminal; World's result binds the same agent there (world.launch).

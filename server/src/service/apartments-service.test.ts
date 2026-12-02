@@ -412,3 +412,49 @@ test("without World storage there are no counts to publish", () => {
   });
   expect(service.counts()).toBeNull();
 });
+
+test("World's counts say a first census longer than one pass is still reading", async () => {
+  const { CENSUS_READS_PER_PASS } = await import("../world/apartment-census");
+  let now = NOW;
+  const published: number[] = [];
+  // More synthetic transcripts than one pass reads; none is a conversation.
+  const files = Array.from({ length: CENSUS_READS_PER_PASS + 1 }, (_, n) => ({
+    harness: "claude" as const,
+    path: `/home/example/.claude/projects/long/${n}.jsonl`,
+    mtimeMs: NOW - 24 * 3600_000 - n,
+    size: 10,
+  }));
+  const lease = {
+    runtime: {
+      agentSessionFiles: {
+        listCensusFiles: async () => files,
+        readPrefixes: async (paths: readonly string[]) =>
+          new Map(paths.map((path) => [path, new Uint8Array()])),
+      } as never,
+    },
+  };
+  const service = createApartmentsService({
+    port: memoryApartmentsPort([], () => now),
+    now: () => now,
+    tui: () => ({
+      has: (id) => id === "local",
+      list: () => [{ id: "local", label: "This computer" }],
+      readyRuntimeLease: () => lease,
+    }),
+    core: () => null,
+    publish: (revision) => published.push(revision),
+    log: () => {},
+  });
+  expect(service.counts()).not.toHaveProperty("reading");
+  service.fresh(() => {})("local", 1, [], NOW, [], {});
+  await service.census?.settled();
+  // Published as reading, so views say so instead of a climbing count.
+  expect(service.counts()).toMatchObject({ total: 0, reading: true });
+  expect(published).toHaveLength(1);
+  now += 60_000;
+  service.fresh(() => {})("local", 1, [], now, [], {});
+  await service.census?.settled();
+  expect(service.counts()).not.toHaveProperty("reading");
+  expect(published).toHaveLength(2);
+  await service.stop();
+});

@@ -347,8 +347,17 @@ describe("apartment residents live on World's agent records", () => {
           last_report: "Opened PR #42",
         }),
       );
-      // Pre-agent residents: one with a session, one without.
-      row("r-old", resident("old", 5 * DAY));
+      // Pre-agent residents: one with a session, one without. The first
+      // keeps its full multibyte summary and twenty long links.
+      const wide = "\u8a9e".repeat(2000);
+      const links = Array.from({ length: 20 }, (_, index) => ({
+        kind: "issue" as const,
+        number: index + 1,
+        repo: "example/project-alpha",
+        url: `https://example.test/${"q".repeat(400)}/${index}`,
+        title: "\u8a9e".repeat(200),
+      }));
+      row("r-old", resident("old", 5 * DAY, { summary: wide, links }));
       row("r-bare", resident("bare", 6 * DAY, { session_id: null }));
       db.query("INSERT INTO apartment_evictions VALUES(?,?)").run(
         "claude/session-gone",
@@ -368,6 +377,7 @@ describe("apartment residents live on World's agent records", () => {
         ["bare", "ended"],
         ["grace", "ended"],
       ]);
+      expect(listed[0]).toMatchObject({ summary: wide, links });
       // The resident link names the agent that ran it: no second record.
       expect(listed[2]).toMatchObject({
         id: `${agent}/codex/session-grace`,
@@ -524,33 +534,114 @@ describe("apartment residents live on World's agent records", () => {
     }
   });
 
-  test("a value over the fact limit loses only the end of its longest text", () => {
+  test("bounded multibyte texts and twenty long links are kept whole", () => {
     const db = database();
     try {
-      // Three bytes per character: bounded texts can pass 4096 bytes.
+      // Three bytes per character: the `facts` check counts characters.
       const wide = (n: number) => "\u8a9e".repeat(n);
+      const links = Array.from({ length: 20 }, (_, index) => ({
+        kind: "pr" as const,
+        number: index + 1,
+        repo: `example/${wide(190)}`,
+        url: `https://example.test/${"p".repeat(470)}/${index}`,
+        title: wide(200),
+      }));
+      const whole = resident("ada", DAY, {
+        name: wide(100),
+        connection_label: wide(200),
+        cwd: `/srv/${wide(1019)}`,
+        summary: wide(2000),
+        links,
+      });
       const { residents } = writeApartments(
         db,
-        {
-          type: "move-in",
-          resident: resident("ada", DAY, {
-            name: wide(100),
-            connection_label: wide(200),
-            cwd: `/srv/${wide(1019)}`,
-            room: "alpha",
-            summary: wide(2000),
-          }),
-        },
+        { type: "move-in", resident: whole },
         DAY,
       );
       expect(residents).toHaveLength(1);
-      expect(residents[0]!.room).toBe("alpha");
-      expect(residents[0]!.name).toBe(wide(100));
-      expect(residents[0]!.cwd!.endsWith("…")).toBe(true);
-      expect(residents[0]!.summary!.endsWith("…")).toBe(true);
+      expect(residents[0]).toMatchObject({
+        name: wide(100),
+        connection_label: wide(200),
+        cwd: `/srv/${wide(1019)}`,
+        summary: wide(2000),
+        links,
+      });
+      // Fewer links later leave no stale chunk behind.
+      const again = writeApartments(
+        db,
+        {
+          type: "move-in",
+          resident: {
+            ...whole,
+            moved_out_at: 2 * DAY,
+            links: links.slice(0, 1),
+          },
+        },
+        2 * DAY,
+      ).residents;
+      expect(again[0]!.links).toEqual(links.slice(0, 1));
+      // Only a record of escaped quotes passes the limit; it loses the end
+      // of its longest text.
+      const quoted = writeApartments(
+        db,
+        {
+          type: "move-in",
+          resident: resident("bob", 3 * DAY, {
+            cwd: `/${'"'.repeat(1023)}`,
+            room: '"'.repeat(200),
+            tab: '"'.repeat(200),
+            connection_label: '"'.repeat(200),
+            terminal_id: '"'.repeat(200),
+            connection_id: '"'.repeat(200),
+          }),
+        },
+        3 * DAY,
+      ).residents.find((each) => each.name === "bob")!;
+      expect(quoted.room).toBe('"'.repeat(200));
+      expect(quoted.cwd!.endsWith("…")).toBe(true);
       expect(() =>
         apartmentFields.apartment.validate({ move_out: "x" }),
       ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  test("records repeating one conversation never crowd another out of the listing", () => {
+    const db = database();
+    try {
+      const bounds = { capacity: 2 };
+      writeApartments(
+        db,
+        {
+          type: "move-in",
+          resident: resident("old", DAY, { session_id: "old" }),
+        },
+        DAY,
+        bounds,
+      );
+      const ids = createWorldIds(db);
+      // Five newer agent records all hold one conversation.
+      for (let index = 0; index < 5; index++) {
+        const agent = ids.issue("a");
+        db.query(
+          "INSERT INTO entities(id,kind,created_at,ended_at) VALUES(?,'agent',?,?)",
+        ).run(agent, 2 * DAY, 3 * DAY);
+        db.query(
+          "INSERT INTO facts(entity_id,field,item,value,revision,updated_at) VALUES(?,'conversation','claude/again',?,1,0)",
+        ).run(
+          agent,
+          JSON.stringify({
+            connection_id: "local",
+            source: null,
+            first_seen: 2 * DAY,
+            last_seen: 2 * DAY + index,
+          }),
+        );
+      }
+      expect(readApartments(db, bounds).map((each) => each.session_id)).toEqual(
+        ["old", "again"],
+      );
     } finally {
       db.close();
     }

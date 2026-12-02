@@ -11,6 +11,7 @@ import {
   ApartmentCensus,
   CENSUS_INTERVAL_MS,
   CENSUS_QUIET_MS,
+  CENSUS_READS_PER_PASS,
 } from "./apartment-census";
 import { WorldApartments } from "./apartments";
 import { APARTMENT_CAPACITY } from "../../../shared/apartments";
@@ -140,7 +141,8 @@ function world(disk: Disk) {
     publish: () => {},
   });
   const { files, reads } = host(disk);
-  const census = new ApartmentCensus({
+  const changes: boolean[] = [];
+  const census: ApartmentCensus = new ApartmentCensus({
     files: (connection) => (connection === "local" ? files : null),
     host: (connection) => ({
       label: `host ${connection}`,
@@ -150,10 +152,12 @@ function world(disk: Disk) {
     live: () => apartments.liveSessions(),
     found: (residents) => apartments.found(residents),
     now: () => now,
+    readingChanged: () => changes.push(census.reading()),
   });
   return {
     apartments,
     census,
+    changes,
     port,
     reads,
     advance: (ms: number) => {
@@ -423,6 +427,51 @@ describe("Apartments hold every agent not running now", () => {
     ]);
     // The evicted transcript is not read again either.
     expect(reads).toHaveLength(2);
+  });
+
+  test("a first census longer than one pass is reading until its last pass, not a climbing count", async () => {
+    const old = NOW - 24 * HOUR;
+    const disk: Disk = new Map();
+    for (let n = 0; n <= CENSUS_READS_PER_PASS; n += 1)
+      disk.set(`/home/example/.claude/projects/long/${id(2000 + n)}.jsonl`, {
+        harness: "claude",
+        text: claude(id(2000 + n), "Long history", old),
+        mtimeMs: old - n,
+      });
+    const { apartments, census, changes, reads, advance } = world(disk);
+    census.request("local");
+    await census.settled();
+    expect(reads).toHaveLength(CENSUS_READS_PER_PASS);
+    expect(census.reading()).toBe(true);
+    expect(changes).toEqual([true]);
+    // The next pass is a minute later, not a full interval.
+    advance(60 * 1000);
+    census.request("local");
+    await census.settled();
+    expect(reads).toHaveLength(CENSUS_READS_PER_PASS + 1);
+    expect(census.reading()).toBe(false);
+    expect(changes).toEqual([true, false]);
+    expect(apartments.list().residents).toHaveLength(CENSUS_READS_PER_PASS + 1);
+  });
+
+  test("a host that disconnects mid-census stops reading", async () => {
+    const old = NOW - 24 * HOUR;
+    const disk: Disk = new Map();
+    for (let n = 0; n <= CENSUS_READS_PER_PASS; n += 1)
+      disk.set(`/home/example/.claude/projects/long/${id(3000 + n)}.jsonl`, {
+        harness: "claude",
+        text: claude(id(3000 + n), "Long history", old),
+        mtimeMs: old - n,
+      });
+    const { census, changes } = world(disk);
+    census.request("local");
+    await census.settled();
+    expect(census.reading()).toBe(true);
+    census.connectionStatus({ id: "local", state: "ready" });
+    expect(census.reading()).toBe(true);
+    census.connectionStatus({ id: "local", state: "offline" });
+    expect(census.reading()).toBe(false);
+    expect(changes).toEqual([true, false]);
   });
 
   test("a host without history access, or with none, adds nobody", async () => {

@@ -11,6 +11,7 @@ import type { WorldObject } from "../worldObject";
 import { ResidentCard, ResidentRow } from "./ResidentCard";
 import { ResumeAgents } from "./ResumeAgents";
 import { useApartments } from "./useApartments";
+import { useApartmentCounts } from "./useApartmentBlocks";
 import "./apartments.css";
 
 /**
@@ -36,6 +37,8 @@ export function ApartmentsDialog({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const apartments = useApartments();
+  // World's first census still reading the hosts' histories (D8).
+  const reading = useApartmentCounts()?.reading === true;
   const [query, setQuery] = useState(initialQuery);
   const [openId, setOpenId] = useState<string | null>(null);
   // One usage read for every resident's line.
@@ -115,7 +118,9 @@ export function ApartmentsDialog({
               ? "Reading residents…"
               : query.trim()
                 ? `${found.length} of ${apartments.residents.length} residents`
-                : `${apartments.residents.length} residents · up to ${apartments.capacity}, newest kept`}
+                : reading
+                  ? "Still reading past agents…"
+                  : `${apartments.residents.length} residents · up to ${apartments.capacity}, newest kept`}
             {found.length > shown.length
               ? ` · newest ${shown.length} shown; search to find older`
               : ""}

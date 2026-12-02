@@ -331,6 +331,20 @@ if (process.env.APARTMENTS_DOM !== "1") {
     setApartmentsClient(fixtureApartmentsClient(Date.now()));
   });
 
+  test("while World's first census still reads, the count says so instead of climbing", async () => {
+    setApartmentsClient(
+      fixtureApartmentsClient(Date.now(), [], [], { reading: true }),
+    );
+    const view = await mount();
+    const text = view.dialog().textContent ?? "";
+    expect(text).toContain("Still reading past agents…");
+    expect(text).not.toContain("newest kept");
+    // Residents read so far are listed and searchable all the same.
+    expect(view.names()).toHaveLength(6);
+    await view.unmount();
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
+  });
+
   test("Esc goes back to the list, then closes", async () => {
     const view = await mount();
     await act(async () => view.button("grace").click());

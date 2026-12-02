@@ -81,7 +81,7 @@ The upgrade SHALL add agent storage without changing existing rows, after the us
 
 #### Scenario: Apartments residents move into agent records
 - **WHEN** the upgrade finds rows in `apartment_residents` and `apartment_evictions`
-- **THEN** each resident becomes the move-out of the agent its link names, else of the newest agent holding its conversation, else of a new ended agent record holding it, with its summary, last report, links, look, room and usage; each eviction becomes an evicted mark on every agent holding that conversation, else on a new ended agent record; only when every row has moved are both tables removed, and the pre-upgrade snapshot keeps the original rows
+- **THEN** each resident becomes the move-out of the agent its link names, else of the newest agent holding its conversation, else of a new ended agent record holding it, with its summary, last report, links, look, room and usage kept whole (links too long for one fact continue in further items, never cut); each eviction becomes an evicted mark on every agent holding that conversation, else on a new ended agent record; only when every row has moved are both tables removed, and the pre-upgrade snapshot keeps the original rows
 
 #### Scenario: Rollback
 - **WHEN** the user rolls back to the previous release
