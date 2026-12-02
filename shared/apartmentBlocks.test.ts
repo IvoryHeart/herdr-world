@@ -130,6 +130,15 @@ describe("apartment blocks", () => {
         ],
       })?.harnesses,
     ).toEqual([{ harness: "claude", total: 1, today: 1, yesterday: 0 }]);
+    // A first census still reading says so; anything else is not reading.
+    const base = { total: 3, today: 0, yesterday: 0, away: 0, harnesses: [] };
+    expect(parseWorldApartmentCounts({ ...base, reading: true })).toEqual({
+      ...base,
+      reading: true,
+    });
+    expect(
+      parseWorldApartmentCounts({ ...base, reading: "yes" }),
+    ).not.toHaveProperty("reading");
   });
 
   test("parses a query from untrusted params", () => {

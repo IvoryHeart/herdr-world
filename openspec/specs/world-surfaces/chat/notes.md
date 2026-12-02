@@ -15,32 +15,31 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 
 **Code:**
 
-- `web/src/components/TerminalComposer.css` (shared editor styles, including desktop answer recovery)
+- `web/src/components/TerminalComposer.tsx`, `web/src/components/TerminalComposer.css` (shared editor and styles, including desktop answer recovery)
 - `web/src/world/terminalComposerRequest.ts`, `web/src/world/CoreTerminalComposer.tsx`
-
-- `server/src/adapters/agent-input.ts`
-- `server/src/adapters/herdr-runtime.ts`
-- `server/src/adapters/agent-input.test.ts`
-- `server/src/service/rpc-dispatch.ts`
-- `server/src/service/terminal-input.test.ts`
-- `web/src/terminalComposer.ts`
-- `web/src/terminalPaste.ts`
-
+- `server/src/adapters/agent-input.ts`, `server/src/adapters/herdr-runtime.ts`, `server/src/adapters/agent-input.test.ts`
+- `server/src/service/rpc-dispatch.ts`, `server/src/service/terminal-input.test.ts`
+- `web/src/terminalComposer.ts`, `web/src/terminalPaste.ts`
 - `web/src/attachmentUploads.ts`
-- `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`
-- `web/src/components/ChatSessionTools.tsx`
+- `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`, `web/src/components/ChatSessionTools.tsx`
 - `web/src/components/ConversationMinimap.tsx`
 - `web/src/components/InspectorChat.tsx`
-- `web/src/components/TerminalComposer.tsx`
-- `server/src/agent/session-projection-cache.ts` (transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603)
-- `server/src/agent/conversation.ts`
-- `server/src/agent/pending-prompt.ts`
+- `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
+- `server/src/agent/grok-session.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/session-types.ts` (native session folder descriptors)
+- `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603)
+- `server/src/agent/session-history.ts`, `server/src/agent/session-messages.ts` (paged and full messages)
+- `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation and failure-specific chooser)
+- `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
+- `web/src/testing/MessageFoldersFixture.tsx` (synthetic preview)
+- `server/src/agent/conversation.ts`, `server/src/agent/pending-prompt.ts`
 - `server/src/herdr-core/recipient.ts`
 
 **Tests:**
 
 - `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, Refresh-row controls, visible panels/composer, tool hydration, statistics and qualified export.
-
+- `server/src/agent/session-message-folders.test.ts`
+- `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`
+- `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`
 - `web/src/world/WorldInspectorChatWorktree.test.ts`
@@ -48,6 +47,8 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 
 **Pitfalls:**
 
+- Relative source links use the message's native folder to identify an exact path on its originating host, even outside the current selected worktree. Files labels the actual location without changing that selection. Missing folder evidence is unavailable and has no worktree chooser. Try `?messageFoldersFixture=1` and the Older Codex/Claude file links with Current worktree selected.
+- Grok summary cwd and Antigravity workspace URI supply native session folders when a message omits its own; Kimi's store has no native working folder.
 - A reported session alone does not make startup Chat readable or authorize Send.
 - Prompt recognition needs complete native and transcript witnesses, not quoted prose.
 - Folder trust uses its pre-session process witness; do not fabricate a session fingerprint.

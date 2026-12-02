@@ -6391,6 +6391,10 @@ async function run() {
     // The closed terminal leaves no history entry: one system Back leaves
     // Town for the scene shown before it.
     await advance();
+    await observeCondition(
+      () => !isBackPending(),
+      "Back to Town's owned history traversal completed",
+    );
     check(
       !(
         typeof history.state === "object" &&

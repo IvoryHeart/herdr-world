@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { CodexDaemonThread } from "./codex-app-server";
 import { createHerdrConversationSource } from "./herdr-conversation";
+import {
+  CODEX_NO_THREAD,
+  CODEX_SEVERAL_THREADS,
+  type ProcessAgentSession,
+  type ProcessUnknown,
+} from "./process-transcript";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import { createSessionProjectionCache } from "./session-projection-cache";
 import {
@@ -40,6 +46,9 @@ function fixture(remote = false) {
     daemonCalls: 0,
     sends: [] as string[],
     onThreads: () => {},
+    /** The pane's foreground processes and what a read of them names. */
+    foreground: [] as { pid: number; name: string }[],
+    process: null as ProcessAgentSession | ProcessUnknown | null,
   };
   const file = {
     path: `/fixture/rollout-${ID}.jsonl`,
@@ -83,6 +92,9 @@ function fixture(remote = false) {
         path: `/fixture/rollout-${prefix === OTHER ? OTHER : ID}.jsonl`,
       };
     },
+    async findAgentSessionForProcess() {
+      return state.process;
+    },
     async listCodexThreads(cwd) {
       if (cwd !== undefined) expect(cwd).toBe("/work/demo");
       state.daemonCalls++;
@@ -113,6 +125,9 @@ function fixture(remote = false) {
       state.listCalls++;
       return { agents: state.panes };
     }
+    // A read of the pane's own process (World reads it the same way).
+    if (method === "pane.process_info")
+      return { process_info: { foreground_processes: state.foreground } };
     state.sends.push(method);
     throw new Error(`Unexpected mutation or screen read: ${method}`);
   };
@@ -135,6 +150,44 @@ function fixture(remote = false) {
 }
 
 describe("Codex shared-daemon inference", () => {
+  test("a Codex process read that names no current thread is never replaced by a daemon guess", async () => {
+    // A TUI attached to a shared app-server holds no thread itself; the
+    // daemon's one loaded thread in this folder may be another client's
+    // (world-agent-identity 2.4). Several held threads are unknown too.
+    for (const reason of [CODEX_NO_THREAD, CODEX_SEVERAL_THREADS]) {
+      const { state, resolve, source } = fixture();
+      state.foreground = [{ pid: 4242, name: "codex" }];
+      state.process = { kind: "unknown", reason };
+      expect(await resolve()).toMatchObject({
+        status: "missing_session",
+        reason: "codex_unlinked",
+        detail: expect.stringContaining(reason),
+        session: null,
+      });
+      const chat = source();
+      try {
+        expect(await chat.read({ pane_id: "w1:p1" })).toMatchObject({
+          status: "unavailable",
+          messages: [],
+          unavailable: { reason: "codex_unlinked" },
+        });
+      } finally {
+        chat.dispose();
+      }
+      expect(state.daemonCalls).toBe(0);
+      expect(state.lookups).toEqual([]);
+      expect(state.sends).toEqual([]);
+    }
+    // Control: a process that could not be read leaves the daemon binding.
+    const { state, resolve } = fixture();
+    state.foreground = [{ pid: 4242, name: "codex" }];
+    expect((await resolve()).session).toMatchObject({
+      source: "codex-daemon",
+      value: ID,
+    });
+    expect(state.daemonCalls).toBe(1);
+  });
+
   test("a recently unloaded own thread prevents borrowing another client's loaded thread", async () => {
     const { state, resolve } = fixture();
     state.pane.agent_status = "idle";

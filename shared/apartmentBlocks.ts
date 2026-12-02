@@ -83,6 +83,11 @@ export type WorldApartmentCounts = {
   away: number;
   /** Harnesses with residents, in block order. */
   harnesses: ApartmentHarnessCount[];
+  /**
+   * The census is still reading a host's long history (a first census):
+   * views say so instead of showing the count as final.
+   */
+  reading?: true;
 };
 
 /** The service's today and yesterday at `now`, as move-in day keys. */
@@ -186,7 +191,14 @@ export function parseWorldApartmentCounts(
       yesterday: counts[2]!,
     });
   }
-  return { total, today, yesterday, away, harnesses };
+  return {
+    total,
+    today,
+    yesterday,
+    away,
+    harnesses,
+    ...(item.reading === true ? { reading: true as const } : {}),
+  };
 }
 
 /**
@@ -251,8 +263,7 @@ export type ApartmentBlocksResult = {
   /**
    * Every resident that names an away agent, whatever floors were asked
    * for (D10), newest first. Not cut to a row limit, so the away line
-   * resumes every agent the published count names; `apartment_residents`'
-   * own capacity bounds it.
+   * resumes every agent the published count names.
    */
   away: ApartmentResident[];
 };

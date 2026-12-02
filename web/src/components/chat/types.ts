@@ -8,6 +8,7 @@ export type ConversationMessage = {
   kind: "message" | "error" | "activity" | "notice";
   text: string;
   sent_at: string;
+  cwd?: string;
   tools?: { name: string; calls: number }[];
   failed?: number;
 };

@@ -24,7 +24,11 @@ import {
 } from "./world-board";
 import { runtimeStatusMigration } from "./runtime-status";
 import { coreTopologyMigration } from "./core-topology";
-import { apartmentSessionsMigration, apartmentsMigration } from "./apartments";
+import {
+  apartmentSessionsMigration,
+  apartmentsMigration,
+  moveResidentsToAgents,
+} from "./apartments";
 import { worldProfilesMigration } from "./world-profiles";
 import { worldBindingsMigration } from "./world-bindings";
 import { agentStoreMigration } from "./agent-store";
@@ -116,6 +120,8 @@ export const worldMigrations = [
   worldBoardElementsMigration,
   agentStoreMigration,
   placeEntitiesMigration,
+  // Apartments reads agent records; the residents tables retire (task 7.5).
+  moveResidentsToAgents,
 ] as const;
 
 /** A consistent private rollback copy before any noninitial migration. */

@@ -12,6 +12,8 @@ export type HistoryEntry = {
   kind: "message" | "tool_call" | "tool_result" | "error";
   text: string;
   sent_at: string;
+  /** Folder at write time from the harness, never the current pane folder. */
+  cwd?: string;
   tool_name?: string;
   source_call_id?: string;
   is_error?: boolean;
@@ -103,6 +105,7 @@ export function allHistoryEntriesFromTrajectory(
         role: step.source === "user" ? "user" : "assistant",
         text: step.message,
         sent_at,
+        ...(typeof step.extra?.cwd === "string" ? { cwd: step.extra.cwd } : {}),
         ...(typeof step.extra?.notice === "string"
           ? { notice: step.extra.notice }
           : {}),
