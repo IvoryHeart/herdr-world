@@ -970,6 +970,15 @@ test("unit shards run four files at a time, build only for their consumers and r
   });
 });
 
+test("Delivery binds PR description paths to the immutable integration base", () => {
+  expect(
+    workflow.jobs.delivery.steps.find((step) => step.name === DESCRIPTION_STEP),
+  ).toMatchObject({
+    if: "always() && github.event_name == 'pull_request'",
+    run: 'bun run check:pr-body --event "$GITHUB_EVENT_PATH" "$GITHUB_SHA^1"',
+  });
+});
+
 test("Delivery reports timings after every verdict without making timing a gate", () => {
   const steps = workflow.jobs.delivery.steps;
   expect(steps.at(-1)).toEqual({
