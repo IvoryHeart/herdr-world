@@ -78,6 +78,12 @@ export const townCanvasCases = {
     [1440, 900, "places", 0],
     [390, 844, "places", 0],
   ],
+  // A place that opens in place, on the synthetic test place (#1589).
+  "in-place": [
+    [1440, 900, "in-place", 0],
+    [390, 844, "in-place", 0],
+    [1440, 900, "in-place-reduced", 0],
+  ],
 } satisfies Record<string, TownCanvasCase[]>;
 
 /** Split only the long interaction journeys; other scale names stay intact. */

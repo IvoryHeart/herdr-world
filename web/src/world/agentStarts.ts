@@ -8,6 +8,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { LaunchOutcome } from "./agentProfiles";
+import type { TownPoint } from "./town/townLayout";
 
 /** Where the start was asked for: Town's center, or anywhere else. */
 export type AgentStartFrom = "center" | "elsewhere";
@@ -19,6 +20,11 @@ export type AgentStart = {
   generation: number;
   terminalId: string;
   from: AgentStartFrom;
+  /**
+   * Started inside a place open in Town (townInPlace.ts): the place's door,
+   * in world pixels, where the agent steps out to walk to its desk.
+   */
+  door?: TownPoint;
   /** When World confirmed it (performance.now()). */
   at: number;
 };

@@ -4,6 +4,23 @@ import { ciRunsBetween, ciRunsSince, cachedCiHistory } from "./ci-run-history";
 const run = (id: number, run_number = id) => ({ id, run_number });
 const first = Array.from({ length: 100 }, (_, index) => run(119 - index));
 
+test("CI history normalizes API row order while requiring the complete immutable sequence", async () => {
+  const rows = [run(20, 3), run(10, 1), run(15, 2)];
+  expect(await ciRunsSince(10, async () => rows)).toEqual([
+    rows[0],
+    rows[2],
+    rows[1],
+  ]);
+  expect(await ciRunsBetween(10, 15, async () => rows)).toEqual([]);
+  for (const invalid of [
+    rows.slice(0, 2),
+    [...rows, run(15, 2)],
+    [run(20, 3), run(10, 2), run(15, 1)],
+  ]) {
+    expect(await ciRunsSince(10, async () => invalid)).toBeUndefined();
+  }
+});
+
 test("CI history crosses page boundaries and retains every intervening verdict", async () => {
   const calls: number[] = [];
   const failure = { ...run(15), conclusion: "failure" };

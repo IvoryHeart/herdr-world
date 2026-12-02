@@ -280,9 +280,11 @@ if (process.env.ROAMGATE_SERVER_TREE_DOM_TEST !== "1") {
       expect(agent("beta").getAttribute("aria-selected")).toBe("false");
       expect(agent("beta").getAttribute("aria-level")).toBe("2");
       expect(agent("beta").style.marginLeft).toBe(`${2 * TREE_DEPTH_INDENT}px`);
-      // The row reads World's published name for that connection's agent.
-      expect(agent("beta").textContent).toContain("beta w1 seat");
-      expect(agent("beta").textContent).not.toContain("alpha w1 seat");
+      // The row reads World's published name for that connection's agent:
+      // alone in a tab a person named, the agent takes the tab's name.
+      expect(agent("beta").textContent).toContain("beta w1 tab");
+      expect(agent("beta").textContent).not.toContain("beta w1 seat");
+      expect(agent("beta").textContent).not.toContain("alpha w1 tab");
       expect(store.get().activeConnectionId).toBe("alpha");
 
       await act(async () => workspace("beta", "beta w1").click());

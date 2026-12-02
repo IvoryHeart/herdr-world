@@ -107,8 +107,9 @@ export function createWorldRenames(deps: {
 
   /**
    * The name an automatic tab rename (Herdr's agent auto-rename) replaces:
-   * World's name for the tab, only while it is still the runtime's own name
-   * or the label the renamer saw. A name a person gave in World is refused.
+   * World's name for the tab, only while it is the label the renamer saw,
+   * or still the runtime's own name over the label it saw. A name a person
+   * gave since, in World or as the tab's label, is refused.
    */
   function automaticExpected(
     entity: Extract<NamedEntity, { kind: "tab" }>,
@@ -120,7 +121,9 @@ export function createWorldRenames(deps: {
       throw new WorldCommandRefused("That tab no longer exists.");
     const tab = read(entity)?.tabs.find((row) => row.tab_id === entity.tab_id);
     const value = current ?? "";
-    if (value !== seen && value !== (text(tab?.name) ?? ""))
+    const runtimeOwn =
+      value === (text(tab?.name) ?? "") && (text(tab?.label) ?? "") === seen;
+    if (value !== seen && !runtimeOwn)
       throw new WorldCommandRefused("A person named this tab in World.");
     return value;
   }
