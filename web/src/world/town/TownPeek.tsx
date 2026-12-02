@@ -14,6 +14,7 @@ import { AgentLatestMessage } from "../AgentHoverCard";
 import { CORE_WATCH_TITLE as WATCH_TITLE } from "../viewOnly";
 import type { TownChoice, TownConversation } from "./townChat";
 import { useTownPortraits } from "./townAppearance";
+import { TownPortraitImage } from "./TownPortraitImage";
 import "./townOverlay.css";
 import { store } from "../../store";
 import { canOpenRoomShell, openRoomShell } from "../floatShell";
@@ -185,7 +186,8 @@ export function TownPeek({
       onFocus={() => onHold(true)}
     >
       <div className="town-peek-head">
-        <img src={portrait(agent)} alt="" />
+        {/* 32 × 44, so 2.2 CSS pixels per pixel of today's character. */}
+        <TownPortraitImage portrait={portrait(agent, 2.2)} />
         <div>
           <b>{agent.displayLabel}</b>
           <small>

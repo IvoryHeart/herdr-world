@@ -595,11 +595,14 @@
   border-radius: 6px;
   background: var(--agent-colour, #1b2230);
 }
-/* Town's close-up portrait (town/townCloseup.ts), smoothed. */
 .workspace-inspector-portrait {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  image-rendering: pixelated;
+}
+/* Town's close-up portrait (town/townCloseup.ts), smoothed. */
+.workspace-inspector-portrait[data-smooth] {
   image-rendering: auto;
 }
 /* Chat's Town skin is in components/AgentChat.town.css. */

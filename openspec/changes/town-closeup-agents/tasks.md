@@ -12,11 +12,11 @@
 
 ## 3. Town
 
-- [x] 3.1 Desk level switch at zoom 2, back at 1.75, for seated, standing, walking, dragged and bus-riding agents, keeping seats, targets and paths.
+- [x] 3.1 Desk level switch at 2 canvas pixels per Town pixel (zoom × renderer resolution), back at 1.75, for seated, standing, walking, dragged and bus-riding agents, keeping seats, targets and paths.
 - [x] 3.2 Crisp settle (nearest zoom with whole canvas pixels per art pixel, when in range) and smoothing while moving.
-- [x] 3.3 Close-up portraits in the peek, reception entry, Inspector header, profile editor and Apartments resident card, drawn from the agent's resolved look (the one its Town character shows), not `townLookFor(key)`; no second look rule.
+- [x] 3.3 Close-up portraits (today's character where shown below twice Town's character scale in device pixels) in the peek, reception entry, Inspector header, profile editor and Apartments resident card, drawn from the agent's resolved look (the one its Town character shows), not `townLookFor(key)`; no second look rule.
 - [x] 3.4 Reduced and calm motion: the close-up holds still what today's character holds still.
-- [x] 3.5 Frame budget case (performance lane) zooming across the switch with a full room; web asset headroom checked.
+- [x] 3.5 Frame budget cases (performance lane) zooming across the switch with a full room on 1x and 2x screens; web asset headroom checked.
 
 ## 4. Docs
 

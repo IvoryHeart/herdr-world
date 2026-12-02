@@ -4,8 +4,9 @@ import {
   townCloseup,
   townCloseupFrame,
   townCloseupKey,
+  townArtSharp,
   townCrispZoom,
-  townIsCrisp,
+  townPortraitIsCloseup,
 } from "./townCloseup";
 import { TOWN_AGENT_SCALE } from "./townLayout";
 import {
@@ -303,9 +304,38 @@ test("the crisp zoom puts whole canvas pixels under each art pixel when in range
   expect(townCrispZoom(art, 2, 2.05, 2, 5)).toBeNull();
   expect(townCrispZoom(art, 1.5, 2, 2, 5)).toBeNull();
   expect(townCrispZoom(art, 1.5, 2, 1.75, 5)).toBeCloseTo(40 / 21);
-  expect(townIsCrisp(art, 1, 20 / 7)).toBe(true);
-  expect(townIsCrisp(art, 2, 20 / 7)).toBe(true);
-  expect(townIsCrisp(art, 1, 2.5)).toBe(false);
+  // A crisp zoom is its own nearest.
+  expect(townCrispZoom(art, 1, 20 / 7, 2, 5)).toBeCloseTo(20 / 7);
+  expect(townCrispZoom(art, 2, 20 / 7, 2, 5)).toBeCloseTo(20 / 7);
   // Generic over the art: Town's own pixels are crisp at whole zooms.
   expect(townCrispZoom(1, 1, 2.3, 1, 5)).toBe(2);
+});
+
+test("art is sampled nearest from 2 canvas pixels per art pixel, or on whole ones", () => {
+  // The wide desk step rests at zoom 3.6: 2.52 canvas pixels per art pixel
+  // at resolution 2, crisp zooms 15% or more away; it stays sharp.
+  expect(townArtSharp(2.52)).toBe(true);
+  expect(townArtSharp(2)).toBe(true);
+  expect(townArtSharp(1)).toBe(true);
+  // Shrinking below 2 between whole numbers it is smoothed (1.26: a 1x
+  // screen at 3.6; nearest there draws uneven pixels).
+  expect(townArtSharp(1.26)).toBe(false);
+  expect(townArtSharp(1.75)).toBe(false);
+  expect(townArtSharp(0.7)).toBe(false);
+});
+
+test("a portrait shows the close-up only where the screen keeps its art pixels", () => {
+  // Scale: CSS pixels per pixel of today's character. A building's queue face
+  // (24 x 34) and a reception entry (28 x 40) on a 1x screen keep today's
+  // character; shrinking 56 x 80 to them drops every other art pixel.
+  expect(townPortraitIsCloseup(1.7, 1)).toBe(false);
+  expect(townPortraitIsCloseup(20 / 14, 1)).toBe(false);
+  expect(townPortraitIsCloseup(2.2, 1)).toBe(false);
+  // At Town's own switch (2 × TOWN_AGENT_SCALE device pixels) and above: the close-up.
+  expect(townPortraitIsCloseup(2 * TOWN_AGENT_SCALE, 1)).toBe(true);
+  expect(townPortraitIsCloseup(3, 1)).toBe(true);
+  // The same boxes on a 2x screen show it.
+  expect(townPortraitIsCloseup(1.7, 2)).toBe(true);
+  expect(townPortraitIsCloseup(20 / 14, 2)).toBe(true);
+  expect(townPortraitIsCloseup(1, 2)).toBe(false);
 });

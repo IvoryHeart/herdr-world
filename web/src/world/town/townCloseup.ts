@@ -15,8 +15,10 @@
  *   only for agents on screen and evicting those no longer shown.
  */
 
+import { TOWN_AGENT_SCALE } from "./townLayout";
 import {
   townCanvas,
+  townCharacter,
   townFlip,
   townLookKey,
   townOutline,
@@ -794,15 +796,36 @@ export function townCloseupFrame(
   );
 }
 
+/**
+ * Whether a portrait shown at `scale` CSS pixels per pixel of today's
+ * character shows its close-up on a screen of `ratio` device pixels per CSS
+ * pixel. It uses Town's own switch: 2 canvas pixels per Town pixel at
+ * `TOWN_AGENT_SCALE`, where one close-up art pixel covers 0.7 device pixels.
+ * Smaller, the close-up would drop art pixels (a 1x screen's 28 × 40
+ * reception face loses its eyes), so the portrait shows today's character,
+ * crisp.
+ */
+export function townPortraitIsCloseup(
+  scale: number,
+  ratio = (typeof window === "undefined" ? 1 : window.devicePixelRatio) || 1,
+) {
+  return scale * ratio >= 2 * TOWN_AGENT_SCALE;
+}
+
 const portraits = createTownFrameCache<string>({ limit: 128 });
 /**
- * A portrait of `look` as an image URL: its close-up standing and facing
- * front, the same character Town draws at desk level. Pages show it smoothed
- * at about half its size, so a 2× screen shows every art pixel.
+ * A portrait of `look` as an image URL, standing and facing front, the same
+ * character Town draws at its desk: its close-up when `closeup` (pages show it
+ * smoothed), else today's character (shown pixelated).
  */
-export function townPortraitOf(look: TownLook) {
-  return portraits.get(townLookKey(look), () =>
-    townCloseupFrame(look, "down", 0, "stand", false).toDataURL(),
+export function townPortraitOf(look: TownLook, closeup = true) {
+  return portraits.get(
+    `${closeup ? "closeup" : "today"}|${townLookKey(look)}`,
+    () =>
+      (closeup
+        ? townCloseupFrame(look, "down", 0, "stand", false)
+        : townCharacter(look, "down", 0, "stand", false)
+      ).toDataURL(),
   );
 }
 
@@ -829,12 +852,15 @@ export function townCrispZoom(
   return best >= min - 1e-9 && best <= max + 1e-9 ? best : null;
 }
 
-/** Whether art at `artPixel` Town pixels lands on whole canvas pixels at `zoom`. */
-export function townIsCrisp(
-  artPixel: number,
-  resolution: number,
-  zoom: number,
-) {
-  const pixels = artPixel * resolution * zoom;
-  return Math.abs(pixels - Math.round(pixels)) < 1e-3 && pixels >= 1 - 1e-3;
+/**
+ * Whether art covering `pixels` canvas pixels per art pixel is sampled
+ * nearest (sharp edges) rather than smoothed: at 2 or more canvas pixels, or
+ * exactly a whole number. Only art shrinking below 2 canvas pixels between
+ * whole numbers is smoothed; nearest there draws uneven pixels.
+ */
+export function townArtSharp(pixels: number) {
+  return (
+    pixels >= 2 - 1e-3 ||
+    (Math.abs(pixels - Math.round(pixels)) < 1e-3 && pixels >= 1 - 1e-3)
+  );
 }
