@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { CodexDaemonThread } from "./codex-app-server";
 import { createHerdrConversationSource } from "./herdr-conversation";
+import { CODEX_NO_THREAD, CODEX_SEVERAL_THREADS } from "./process-transcript";
 import {
-  CODEX_NO_THREAD,
-  CODEX_SEVERAL_THREADS,
-  type ProcessAgentSession,
-  type ProcessUnknown,
-} from "./process-transcript";
+  readingPublishedConversations,
+  WORLD_NOT_PUBLISHED,
+  type PublishedConversation,
+} from "./published-conversation";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import { createSessionProjectionCache } from "./session-projection-cache";
 import {
@@ -46,9 +46,6 @@ function fixture(remote = false) {
     daemonCalls: 0,
     sends: [] as string[],
     onThreads: () => {},
-    /** The pane's foreground processes and what a read of them names. */
-    foreground: [] as { pid: number; name: string }[],
-    process: null as ProcessAgentSession | ProcessUnknown | null,
   };
   const file = {
     path: `/fixture/rollout-${ID}.jsonl`,
@@ -93,7 +90,7 @@ function fixture(remote = false) {
       };
     },
     async findAgentSessionForProcess() {
-      return state.process;
+      throw new Error("Chat reads World's conversation, not the process");
     },
     async listCodexThreads(cwd) {
       if (cwd !== undefined) expect(cwd).toBe("/work/demo");
@@ -125,39 +122,63 @@ function fixture(remote = false) {
       state.listCalls++;
       return { agents: state.panes };
     }
-    // A read of the pane's own process (World reads it the same way).
-    if (method === "pane.process_info")
-      return { process_info: { foreground_processes: state.foreground } };
     state.sends.push(method);
     throw new Error(`Unexpected mutation or screen read: ${method}`);
   };
   const context = createAgentSessionResolverContext();
+  // `published`: Chat's port reads World's publication for this seat
+  // (published-conversation.ts), as every production runtime wires it;
+  // undefined: a row without World's publication.
+  let published: PublishedConversation | null | undefined;
+  const chatCall: HerdrCall = (method, params) =>
+    published === undefined
+      ? call(method, params)
+      : readingPublishedConversations(
+          call,
+          { connectionId: "conn-a", generation: 1 },
+          { at: () => published ?? null, watch: () => () => {} },
+        )(method, params);
+  const publish = (next: PublishedConversation | null | undefined) => {
+    published = next;
+  };
   const resolve = () =>
     resolveAgentSession(
       { pane_id: String(state.pane.pane_id) },
-      call,
+      chatCall,
       files,
       context,
     );
   const source = () =>
     createHerdrConversationSource({
-      herdrCall: call,
+      herdrCall: chatCall,
       files,
       context,
       cache: createSessionProjectionCache(files),
     });
-  return { state, files, resolve, source, context };
+  return { state, files, resolve, source, context, publish };
 }
 
 describe("Codex shared-daemon inference", () => {
-  test("a Codex process read that names no current thread is never replaced by a daemon guess", async () => {
+  test("World names no Codex conversation: Chat shows why and never guesses a daemon thread", async () => {
     // A TUI attached to a shared app-server holds no thread itself; the
     // daemon's one loaded thread in this folder may be another client's
-    // (world-agent-identity 2.4). Several held threads are unknown too.
-    for (const reason of [CODEX_NO_THREAD, CODEX_SEVERAL_THREADS]) {
-      const { state, resolve, source } = fixture();
-      state.foreground = [{ pid: 4242, name: "codex" }];
-      state.process = { kind: "unknown", reason };
+    // (world-agent-identity 2.4). Several held threads, an unreadable host
+    // and a new agent World has not published yet are unknown too: Chat
+    // keeps World's reason (published-conversation.ts).
+    const unknown = (reason: string): PublishedConversation => ({
+      harness: "codex",
+      state: "unknown",
+      item: null,
+      reason,
+    });
+    for (const [published, reason] of [
+      [unknown(CODEX_NO_THREAD), CODEX_NO_THREAD],
+      [unknown(CODEX_SEVERAL_THREADS), CODEX_SEVERAL_THREADS],
+      [unknown("the host cannot be read"), "the host cannot be read"],
+      [null, WORLD_NOT_PUBLISHED],
+    ] as const) {
+      const { state, resolve, source, publish } = fixture();
+      publish(published);
       expect(await resolve()).toMatchObject({
         status: "missing_session",
         reason: "codex_unlinked",
@@ -178,14 +199,49 @@ describe("Codex shared-daemon inference", () => {
       expect(state.lookups).toEqual([]);
       expect(state.sends).toEqual([]);
     }
-    // Control: a process that could not be read leaves the daemon binding.
+    // Control: the same pane read without World's publication guesses the
+    // daemon's thread, so the cases above are refusals, not a quiet daemon.
     const { state, resolve } = fixture();
-    state.foreground = [{ pid: 4242, name: "codex" }];
     expect((await resolve()).session).toMatchObject({
       source: "codex-daemon",
       value: ID,
     });
     expect(state.daemonCalls).toBe(1);
+  });
+
+  test("a Codex title never replaces or fills in World's published conversation", async () => {
+    // The pane's title names another readable thread (OTHER).
+    const { state, resolve, publish } = fixture();
+    state.pane.terminal_title = `Codex ${OTHER}`;
+    publish({
+      harness: "codex",
+      state: "known",
+      item: `codex/${ID}`,
+      source: "process",
+    });
+    expect(await resolve()).toMatchObject({
+      status: "ok",
+      session: { source: "process", kind: "id", value: ID },
+      path: `/fixture/rollout-${ID}.jsonl`,
+    });
+    publish({
+      harness: "codex",
+      state: "unknown",
+      item: null,
+      reason: CODEX_SEVERAL_THREADS,
+    });
+    expect(await resolve()).toMatchObject({
+      status: "missing_session",
+      detail: expect.stringContaining(CODEX_SEVERAL_THREADS),
+      session: null,
+    });
+    expect(state.daemonCalls).toBe(0);
+    // Control: without World's publication the title names OTHER.
+    publish(undefined);
+    expect((await resolve()).session).toMatchObject({
+      source: "codex-title",
+      value: OTHER,
+    });
   });
 
   test("a recently unloaded own thread prevents borrowing another client's loaded thread", async () => {

@@ -3,6 +3,7 @@ import { TownCamera } from "./townCamera";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimRects,
+  townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlaceUpper,
   type TownBox,
@@ -62,6 +63,14 @@ test("the dim covers the rest of Town, never the place nor what it keeps undimme
   expect(area(bare)).toBe(area([outer]) - area([box]));
   // Holes outside the outer box are clipped to it.
   expect(area(townDimRects(outer, [{ ...outer, x0: -900 }]))).toBe(0);
+  // The sky a second level will fill is dimmed until it grows there, unless
+  // the place keeps that area undimmed (a harbour's sea under a pier).
+  expect(townInPlaceDimsUpper(upper, place.keep)).toBe(true);
+  expect(townInPlaceDimsUpper(upper, null)).toBe(true);
+  expect(townInPlaceDimsUpper(upper, { ...upper, y0: upper.y0 - 1 })).toBe(
+    false,
+  );
+  expect(townInPlaceDimsUpper(null, null)).toBe(false);
 });
 
 test("the second level grows upward by the place's rise; the frame grows with it", () => {
@@ -77,6 +86,51 @@ test("the second level grows upward by the place's rise; the frame grows with it
   // A place without a second level never grows.
   expect(townInPlaceUpper(shape({ rise: 0 }))).toBeNull();
   expect(townInPlaceFrame(shape({ rise: 0 }), 2)).toEqual(box);
+});
+
+test("a place with parts grows its second level from the part it opens on", () => {
+  // A harbour: no wall, the sea kept, a pier per lane growing from its
+  // lowest row (a box of no height at the lane's foot).
+  const piers: Record<string, TownBox> = {
+    a: { x0: 400, y0: 200, x1: 752, y1: 200 },
+    b: { x0: 400, y0: 296, x1: 752, y1: 296 },
+  };
+  const harbour = shape({
+    wall: null,
+    rise: 13 * T,
+    part: (target) => piers[target ?? ""] ?? box,
+  });
+  expect(townInPlaceUpper(harbour, "b")).toEqual({
+    x0: 400,
+    y0: 296 - 13 * T,
+    x1: 752,
+    y1: 296,
+  });
+  // The frame is the walked part and its growth, not the whole place.
+  expect(townInPlaceFrame(harbour, 2, "a")).toEqual({
+    x0: 400,
+    y0: 200 - 13 * T,
+    x1: 752,
+    y1: 200,
+  });
+  // The first level frames the whole place; no part grows without a target.
+  expect(townInPlaceFrame(harbour, 1, "a")).toEqual(box);
+  expect(townInPlaceUpper(harbour)).toEqual(
+    townInPlaceUpper(shape({ rise: 13 * T })),
+  );
+  // The state keeps what the second level grew on while it folds and fades.
+  const state = new TownInPlaceState<Place>((place) => place.upper);
+  const place: Place = { key: "observatory", upper: true };
+  state.enter(place, { from: "building", level: 2, target: "b" });
+  expect(state.grown).toBe("b");
+  state.stepTo(1);
+  expect(state.grown).toBe("b");
+  state.stepTo(2, "a");
+  expect(state.grown).toBe("a");
+  state.stepTo(0);
+  expect(state.grown).toBe("a");
+  state.enter(place, { from: "sign" });
+  expect(state.grown).toBeNull();
 });
 
 test("the location path is Town, the place and then the place's own segments", () => {

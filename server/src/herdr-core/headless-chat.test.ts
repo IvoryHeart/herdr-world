@@ -13,7 +13,9 @@ import { defaultGuiSettings } from "../config/gui-settings";
 import { callCoreHost } from "../rpc/core-host";
 import { createCoreFixture, CORE_FIXTURE_CONNECTION_ID } from "./fixture";
 import { createCoreHostRuntime } from "./host-runtime";
+import { createPublishedConversations } from "../service/world-agents";
 import { coreWorld, until } from "./testing/core-world";
+import { publishWorld } from "./testing/published-world";
 
 type Shown = { status: string; messages: { text: string }[] };
 
@@ -30,10 +32,22 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
           w.core.manager.status(CORE_FIXTURE_CONNECTION_ID).state === "ready",
       );
       const lease = w.lease(CORE_FIXTURE_CONNECTION_ID);
+      // Chat reads the conversation World publishes from the agent's real
+      // process (published-conversation.ts); World publishes before each read.
+      const world = createPublishedConversations();
+      // World reads the process on the core's host, as the host's Chat did.
+      const publish = () =>
+        publishWorld(
+          w,
+          host!.agentSessionFiles,
+          world,
+          CORE_FIXTURE_CONNECTION_ID,
+        );
       host = createCoreHostRuntime({
         lease,
         host: null,
         readSettings: async () => defaultGuiSettings(),
+        conversations: world.port,
       });
       for (const [agent, name] of [
         ["codex", "builder"],
@@ -48,8 +62,10 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
         )!;
         expect(pane).toBeDefined();
         const pane_id = pane.pane_id;
-        const call = (method: string) =>
-          callCoreHost(host!, method, { pane_id, history_version: 2 });
+        const call = async (method: string) => {
+          await publish();
+          return callCoreHost(host!, method, { pane_id, history_version: 2 });
+        };
         const shown = (await call("agent_conversation.get")) as Shown;
         expect(shown.status).toBe("ok");
         expect(shown.messages.map((m) => m.text)).toEqual(
@@ -109,6 +125,7 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
       const reviewer = rows.panes.find(
         (p) => lease.runtime.core.terminal(p.pane_id)?.name === "reviewer",
       )!;
+      await publish();
       expect(
         await callCoreHost(host, "agent_conversation.get", {
           pane_id: reviewer.pane_id,
@@ -147,30 +164,51 @@ test("a replacement during a delayed process lookup cannot publish the old conve
     await w.synchronize();
     const entered = Promise.withResolvers<void>();
     const found = Promise.withResolvers<{ kind: "path"; value: string }>();
+    const access = {
+      ...localAgentSessionFiles,
+      findCodexSessionById: async () => null,
+      listCodexThreads: async () => [],
+      listCodexThreadBatch: async (cwds: readonly string[]) =>
+        new Map(cwds.map((cwd) => [cwd, []])),
+      findAgentSessionForProcess: async () => {
+        entered.resolve();
+        return found.promise;
+      },
+    };
+    // Chat reads what World publishes; World's process read is the one the
+    // replacement lands in the middle of.
+    const world = createPublishedConversations();
     host = createCoreHostRuntime({
       lease: w.lease(),
       host: null,
       readSettings: async () => defaultGuiSettings(),
-      agentSessionFiles: {
-        ...localAgentSessionFiles,
-        findCodexSessionById: async () => null,
-        listCodexThreads: async () => [],
-        listCodexThreadBatch: async (cwds) =>
-          new Map(cwds.map((cwd) => [cwd, []])),
-        findAgentSessionForProcess: async () => {
-          entered.resolve();
-          return found.promise;
-        },
-      },
+      agentSessionFiles: access,
+      conversations: world.port,
     });
-    const pending = callCoreHost(host, "agent_conversation.get", {
-      pane_id: terminal,
-    });
+    const published = publishWorld(w, access, world);
     await entered.promise;
     w.fake.replaceWithShell(terminal, { reusePid: true });
     await w.synchronize();
     found.resolve({ kind: "path", value: path });
-    expect(await pending).not.toMatchObject({ status: "ok" });
+    await published;
+    // World's read was fenced: it publishes no conversation for the old
+    // program, so Chat shows none either.
+    const lease = w.lease();
+    expect(
+      world.port.at({
+        connectionId: lease.runtime.identity.id,
+        generation: lease.generation,
+        terminalId: terminal,
+      }),
+    ).toMatchObject({
+      state: "unknown",
+      item: null,
+      reason: "the terminal changed while World read it",
+    });
+    expect(
+      await callCoreHost(host, "agent_conversation.get", { pane_id: terminal }),
+    ).not.toMatchObject({ status: "ok" });
+    await publishWorld(w, access, world);
     expect(
       await callCoreHost(host, "agent_conversation.get", { pane_id: terminal }),
     ).not.toMatchObject({ status: "ok" });

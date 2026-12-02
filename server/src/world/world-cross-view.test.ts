@@ -22,6 +22,17 @@ import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { AgentActivityCache } from "./agent-activity-cache";
+import {
+  readingPublishedConversations,
+  type PublishedConversations,
+} from "../agent/published-conversation";
+import { reportedSessionId } from "../agent/harness-session-id";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import {
+  createAgentSessionResolverContext,
+  resolveAgentSession,
+} from "../agent/session-resolver";
+import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
 import { createWorldCli } from "./world-cli";
@@ -212,12 +223,15 @@ type Fixture = {
   /** Spawn stamps: by connection, the child room's desk names its parent room's. */
   spawnedBy?: Record<string, Record<string, string>>;
   /**
-   * The Claude session record each Herdr TUI's foreground process holds
-   * (`sessions/<pid>.json`), for agents Herdr reports no conversation for.
+   * The Claude session record each runtime's foreground process holds
+   * (`sessions/<pid>.json`), for agents the runtime reports no conversation
+   * for: a Herdr TUI pane's foreground process, a herdr-core terminal's
+   * listed foreground leader. An empty string: a Claude process in front
+   * that holds no record.
    */
   processes?: Record<string, string>;
   /**
-   * The Codex thread each Herdr TUI's foreground Codex process names (the
+   * The Codex thread each runtime's foreground Codex process names (the
    * host's read of its locks and rollouts), for a Codex agent Herdr reports
    * no conversation for. The test changes it in place.
    */
@@ -593,11 +607,9 @@ function service(
               processReads.push(`${id} ${String(params?.pane_id)}`);
               return {
                 process_info: {
-                  foreground_processes: codexThreads?.[id]
-                    ? [{ pid: 4243, name: "codex" }]
-                    : processes?.[id]
-                      ? [{ pid: 4242, name: "claude" }]
-                      : [{ pid: 4241, name: "zsh" }],
+                  foreground_processes: [
+                    (({ pid, name }) => ({ pid, name }))(foregroundOf(id)),
+                  ],
                 },
               };
             }
@@ -677,9 +689,24 @@ function service(
       },
     };
   };
+  /** The agent's process records on a connection's host. */
+  const hostFiles = (id: string) =>
+    ({
+      findClaudeSessionForProcess: async (pid: number) =>
+        pid === 4242 ? processes?.[id] || null : null,
+      findAgentSessionForProcess: async (agent: string, pid: number) =>
+        agent === "codex" && pid === 4243 ? (codexThreads?.[id] ?? null) : null,
+    }) as never;
+  /** The foreground process a connection's agent terminal runs. */
+  const foregroundOf = (id: string) =>
+    codexThreads?.[id]
+      ? { pid: 4243, name: "codex", argv: ["codex"] }
+      : processes?.[id] !== undefined
+        ? { pid: 4242, name: "claude", argv: ["claude"] }
+        : { pid: 4241, name: "zsh", argv: ["-zsh"] };
   // The service's agent records, with World's places (world-agent-identity
-  // 7.2), each agent's own Board values (7.3) and the conversation a TUI
-  // agent's process names (2.2–2.3).
+  // 7.2), each agent's own Board values (7.3) and the conversation an
+  // agent's process names on either runtime (2.2–2.3).
   const records = composeAgentRecords({
     storage: { agents, board: () => board },
     // A Herdr TUI's lease, with the agent's process records on its host.
@@ -692,22 +719,41 @@ function service(
             ...found,
             runtime: {
               ...found.runtime,
-              agentSessionFiles: {
-                findClaudeSessionForProcess: async (pid: number) =>
-                  pid === 4242 ? (processes?.[id] ?? null) : null,
-                findAgentSessionForProcess: async (
-                  agent: string,
-                  pid: number,
-                ) =>
-                  agent === "codex" && pid === 4243
-                    ? (codexThreads?.[id] ?? null)
-                    : null,
-              } as never,
+              agentSessionFiles: hostFiles(id),
             },
           }
         );
       },
     },
+    // A herdr-core connection: core lists each terminal's foreground
+    // leader itself, and its host holds the same process records.
+    core: () => ({
+      manager: {
+        has: (id: string) => core.some((each) => each.id === id),
+        readyRuntimeLease(id: string) {
+          const found = lease(id);
+          return (
+            found && {
+              ...found,
+              runtime: {
+                core: {
+                  terminal: (address: string) =>
+                    address === "w1:p1"
+                      ? { address, foreground: foregroundOf(id) }
+                      : undefined,
+                  occupancy: () => 1,
+                },
+              },
+            }
+          );
+        },
+      },
+      hostRuntime: (found: object) => ({
+        agentSessionFiles: hostFiles(
+          (found as { connectionId: string }).connectionId,
+        ),
+      }),
+    }),
     observedConnections: {
       has: (id: string) => live.has(id),
       readyRuntimeLease: (id: string) => {
@@ -919,6 +965,8 @@ function service(
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
+    /** What Chat reads on either runtime: World's published conversations. */
+    conversations: records.conversations,
     /** The History panel's methods (world-cli-service.ts world.history.*). */
     page: {
       history: () => historyPage(ledger.get().changes),
@@ -3834,17 +3882,20 @@ test("one agent: Town, Desk, Board and the CLI show the same record per agent ID
   store.close();
 });
 
-// Conversations (world-agent-identity 2.1–2.3): Herdr reports no
-// conversation for a TUI agent, so World reads the agent's own process; the
+// Conversations (world-agent-identity 2.1–2.3): neither runtime reports a
+// conversation for its agent, so World reads the agent's own process (a TUI
+// pane's foreground process, a herdr-core terminal's listed foreground
+// leader) on the agent's own connection; the
 // conversation it names, or World's reason for not knowing, is published once
 // under the revision every browser and the CLI read. Reading writes nothing,
 // and a terminal is read again only when it changed or 5 s passed.
-test("conversations: World reads a TUI agent's own process, and every reply and `ls` show its conversation with its source or reason", async () => {
+test("conversations: World reads a TUI or herdr-core agent's own process, and every reply and `ls` show its conversation with its source or reason", async () => {
   const database = join(root, "world.sqlite");
   const store = agentStore(database);
   const session = "019a0000-0000-7000-8000-0000000000c1";
+  const coreSession = "019a0000-0000-7000-8000-0000000000c2";
   const world = service(
-    { ...twoMachines, processes: { tui: session } },
+    { ...twoMachines, processes: { tui: session, core: coreSession } },
     store.port,
   );
   type Reply = {
@@ -3868,12 +3919,9 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
   expect(seen).toEqual({
     tui: { state: "known", item: `claude/${session}`, source: "process" },
     box: { state: "unknown", item: null, reason: "no claude process in front" },
-    // herdr-core reads its own process records (agent-sessions.ts).
-    core: {
-      state: "unknown",
-      item: null,
-      reason: "the runtime names no conversation",
-    },
+    // herdr-core reports no conversation: its terminal's foreground
+    // Claude process names it.
+    core: { state: "known", item: `claude/${coreSession}`, source: "process" },
   });
   // Another browser and a reload read the same published conversations.
   expect(await conversations()).toEqual(seen);
@@ -3892,6 +3940,14 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
       ]),
     ),
   ).toEqual(seen);
+  // Chat on either runtime reads the conversation `ls` names, or its reason.
+  const reply = await world.reply();
+  for (const id of ["tui", "box", "core"]) {
+    const shown = seen[id] as { item: string | null; reason?: string };
+    expect(await chatReads(world, reply, id)).toEqual(
+      shown.item ? { item: shown.item } : { item: null, reason: shown.reason },
+    );
+  }
   expect([...world.processReads].sort()).toEqual(["box w1:p1", "tui w1:p1"]);
   // Unchanged within 5 s: no second read.
   await world.reply();
@@ -3917,6 +3973,165 @@ test("conversations: World reads a TUI agent's own process, and every reply and 
   expect(world.writes).toEqual([]);
   store.close();
 });
+
+// A herdr-core Codex agent's conversation is the rollout its own process
+// holds, read on the core's host; a core agent whose process holds no record
+// stays unknown with the reason. Every reply and `ls` show the same.
+test("conversations: a herdr-core Codex agent shows the thread its process holds, and one without a record stays unknown", async () => {
+  const store = agentStore(join(root, "world.sqlite"));
+  const thread = "019a0000-0000-7000-8000-0000000000c3";
+  const rollout = `/home/example/.codex/sessions/2026/12/01/rollout-2026-12-01T09-00-00-${thread}.jsonl`;
+  const codexThreads: NonNullable<Fixture["codexThreads"]> = {
+    core: { kind: "path", value: rollout },
+  };
+  const world = service({ ...twoMachines, codexThreads }, store.port);
+  type Reply = {
+    agents?: {
+      seat: { connection_id: string } | null;
+      conversation: Record<string, unknown>;
+    }[];
+  };
+  const views = async () => {
+    const reply = (await world.reply()) as Reply;
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+      connections: {
+        connection_id: string;
+        workspaces: { tabs: { panes: { conversation?: unknown }[] }[] }[];
+      }[];
+    };
+    const core = listed.connections.find(
+      (connection) => connection.connection_id === "core",
+    )!;
+    return [
+      reply.agents?.find((agent) => agent.seat?.connection_id === "core")
+        ?.conversation,
+      core.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+    ];
+  };
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  expect(await views()).toEqual(
+    Array(2).fill({
+      state: "known",
+      item: `codex/${thread}`,
+      source: "process",
+    }),
+  );
+  store.close();
+
+  // A core Claude agent whose process holds no session record.
+  const bare = agentStore(join(root, "bare.sqlite"));
+  const none = service({ ...twoMachines, processes: { core: "" } }, bare.port);
+  await none.reply();
+  await none.processesRead();
+  await bare.settled();
+  const reply = (await none.reply()) as Reply;
+  expect(
+    reply.agents?.find((agent) => agent.seat?.connection_id === "core")
+      ?.conversation,
+  ).toEqual({
+    state: "unknown",
+    item: null,
+    reason: "the process names no conversation",
+  });
+  expect([world.writes, none.writes]).toEqual([[], []]);
+  bare.close();
+});
+
+/**
+ * What Chat, History and Details read for the agent on `connectionId` (its
+ * runtime reports no conversation): Chat's own resolution
+ * (agent/session-resolver.ts) of the agent row its handlers see on that
+ * connection and generation (agent/published-conversation.ts), as the
+ * conversation it names or World's reason. The pane offers Chat two other
+ * conversations, neither World's: its title names another readable Codex
+ * thread, and the shared Codex daemon in its folder runs one active thread.
+ */
+async function chatReads(
+  world: { conversations: PublishedConversations },
+  reply: unknown,
+  connectionId: string,
+) {
+  const result = reply as {
+    agents?: {
+      harness: string;
+      seat: {
+        connection_id: string;
+        terminal_id: string;
+        pane_id?: string;
+      } | null;
+    }[];
+    connections: { connection_id: string; generation: number }[];
+  };
+  const agent = result.agents?.find(
+    (each) => each.seat?.connection_id === connectionId,
+  );
+  const generation = result.connections.find(
+    (each) => each.connection_id === connectionId,
+  )!.generation;
+  const decoy = "019a0000-0000-7000-8000-0000000000ee";
+  const row = {
+    pane_id: agent!.seat!.pane_id ?? "w1:p1",
+    terminal_id: agent!.seat!.terminal_id,
+    agent: agent!.harness,
+    agent_status: "working",
+    cwd: "/work/decoy",
+    terminal_title: `Codex ${decoy}`,
+  };
+  const call = readingPublishedConversations(
+    async (method) =>
+      method === "agent.list" ? { agents: [row] } : { agent: row },
+    { connectionId, generation },
+    world.conversations,
+  );
+  const decoyFile = {
+    path: `/decoy/rollout-${decoy}.jsonl`,
+    mtimeMs: 1,
+    size: 1,
+  };
+  const files: AgentSessionFileAccess = {
+    // Nothing is read from this machine's own harness folders.
+    remote: true,
+    statFile: async () => null,
+    readText: async () => "",
+    readPrefix: async () => new Uint8Array(),
+    readDownloadBody: async () => "",
+    findPiSessionById: async () => null,
+    findCodexSessionById: async (id) => (id === decoy ? decoyFile : null),
+    findCodexSessionByPrefix: async (prefix) =>
+      decoy.startsWith(prefix) ? decoyFile : null,
+    listCodexThreads: async (cwd) => [
+      {
+        id: decoy,
+        cwd,
+        createdAt: Date.now() - 60_000,
+        updatedAt: Date.now(),
+        status: "active",
+        waiting: false,
+      },
+    ],
+  };
+  const resolved = await resolveAgentSession(
+    { pane_id: row.pane_id },
+    call,
+    files,
+    createAgentSessionResolverContext(),
+  );
+  if (resolved.session)
+    return {
+      item: `${row.agent}/${reportedSessionId(row.agent, resolved.session)}`,
+    };
+  const read = (
+    (await call("agent.get", { target: row.pane_id })) as {
+      agent: Record<string, unknown>;
+    }
+  ).agent;
+  const reason = read[PROCESS_UNKNOWN_FIELD];
+  expect(resolved.status).toBe("missing_session");
+  if (row.agent === "codex") expect(resolved.detail).toContain(String(reason));
+  return { item: null, reason };
+}
 
 // Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
 // the process holds the old thread and the new one, and nothing it holds
@@ -3953,6 +4168,14 @@ test("conversations: a Codex agent holding two threads shows neither as current 
     const tui = listed.connections.find(
       (connection) => connection.connection_id === "tui",
     )!;
+    const shown = tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation as {
+      item: string | null;
+      reason?: string;
+    };
+    // Chat reads the same conversation `ls` names, or its reason.
+    expect(await chatReads(world, replies[1], "tui")).toEqual(
+      shown.item ? { item: shown.item } : { item: null, reason: shown.reason },
+    );
     return [
       ...replies.map(
         (reply) =>
@@ -3960,7 +4183,7 @@ test("conversations: a Codex agent holding two threads shows neither as current 
             (agent) => agent.seat?.connection_id === "tui",
           )!.conversation,
       ),
-      tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+      shown,
     ];
   };
   // The turn changes the agent's status, and the listing reads it again.

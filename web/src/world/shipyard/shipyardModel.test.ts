@@ -9,6 +9,8 @@ import {
 import {
   runningCount,
   shipyardAge,
+  shipyardChecks,
+  shipyardChecksLine,
   shipyardSignText,
   shipyardView,
 } from "./shipyardModel";
@@ -205,5 +207,47 @@ describe("shipyard view", () => {
   test("ages in words", () => {
     expect(shipyardAge(null, NOW)).toBe("never");
     expect(shipyardAge(NOW - 30_000, NOW)).toBe("just now");
+  });
+});
+
+describe("main's checks, as the pier's checks board lists them", () => {
+  test("failing runs first, then running, then passed, each in plain words", () => {
+    const view = open("failing");
+    const { workflows } = view.main;
+    const running = {
+      ...workflows[2]!,
+      id: 99,
+      name: "Nightly",
+      status: "in_progress",
+      conclusion: null,
+    };
+    const checks = shipyardChecks({
+      ...view,
+      main: { ...view.main, workflows: [...workflows, running] },
+    });
+    expect(
+      checks.map(({ run, tone, words }) => [run.name, tone, words]),
+    ).toEqual([
+      ["Checks", "fail", "failed"],
+      ["Nightly", "pending", "running"],
+      ["Browser acceptance", "pass", "passed"],
+      ["Pages", "pass", "passed"],
+    ]);
+    expect(shipyardChecksLine(view)).toBe("head 1111111 · 1 failed · 2 passed");
+  });
+
+  test("old checks keep that order, all unknown in tone, and say last seen", () => {
+    const view = open("failing");
+    const stale = { ...view, stale: true };
+    expect(
+      shipyardChecks(stale).map(({ run, tone }) => [run.name, tone]),
+    ).toEqual([
+      ["Checks", "unknown"],
+      ["Browser acceptance", "unknown"],
+      ["Pages", "unknown"],
+    ]);
+    expect(shipyardChecksLine(stale)).toBe(
+      "last seen · head 1111111 · 1 failed · 2 passed",
+    );
   });
 });

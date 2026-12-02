@@ -354,7 +354,6 @@
     "server/src/herdr-core/harness-start.test.ts": 29,
     "server/src/herdr-core/harnesses.live.test.ts": 47,
     "server/src/herdr-core/headless-chat.test.ts": 125,
-    "server/src/herdr-core/history.test.ts": 13,
     "server/src/herdr-core/host-runtime.test.ts": 366,
     "server/src/herdr-core/host.test.ts": 10,
     "server/src/herdr-core/install.test.ts": 76,

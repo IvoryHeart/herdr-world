@@ -8,13 +8,16 @@ import { townPostLotBeside } from "./townPostLot";
 /**
  * Town's places with a window (#1170): a press on the building itself, not
  * only on its sign, opens it. The town center keeps its own hit (its ring).
+ * The harbour (`shipyard`) has no building: its sign, boards and ships open
+ * it in place (TownShipyardPier.tsx), so it has no box here.
  */
 export type TownPlaceKey =
   | "post"
   | "library"
   | "apartments"
   | "observatory"
-  | "warehouse";
+  | "warehouse"
+  | "shipyard";
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 

@@ -38,6 +38,11 @@ import {
 } from "../../world/testing/site-shots/siteStage";
 import { setApartmentsClient } from "../../world/places/apartments/useApartments";
 import { fixtureApartmentsClient } from "../../world/testing/apartmentsFixture";
+import { shipyardStore } from "../../world/shipyard/shipyardStore";
+import {
+  shipyardFixtureCatalog,
+  shipyardFixtureSnapshot,
+} from "../../world/shipyard/shipyardFixture";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";
 import { findHelpTarget } from "../helpTry";
@@ -127,6 +132,19 @@ quietGreetingForTest();
 // Town's Apartments sign counts synthetic residents rather than waiting.
 if (scene === "town")
   setApartmentsClient(fixtureApartmentsClient(Date.parse(AT)));
+// Its harbour reads the synthetic release pipeline in memory.
+if (scene === "town")
+  shipyardStore.useFetch((input) => {
+    const repo = new URL(String(input), location.href).searchParams.get("repo");
+    const now = Date.parse(AT);
+    return Promise.resolve(
+      Response.json(
+        repo
+          ? shipyardFixtureSnapshot("ready", now, repo)
+          : shipyardFixtureCatalog("ready", now),
+      ),
+    );
+  });
 
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 const frames = async (count: number) => {
