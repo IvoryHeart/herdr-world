@@ -302,11 +302,8 @@ span.town-library-host {
   outline: 2px solid #ffd166;
 }
 
-/* The Library's cards are wider than a sign's and scroll inside. */
-.town-world .town-in-place[data-place="library"] .town-in-place-card {
-  width: 340px;
-}
-
+/* The Library's cards are wider than a sign's (CARD_WIDTH in
+   TownLibraryInPlace.tsx sets their width) and scroll inside. */
 .town-in-place[data-place="library"] .town-in-place-card-body {
   max-height: 70vh;
   overflow: auto;

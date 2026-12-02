@@ -161,3 +161,31 @@ test("zoom outs refused before a place opens do not step it out", () => {
   expect(controller.state.open?.level).toBe(1);
   detach();
 });
+
+test("a place's card width is kept free beside it when the camera settles", () => {
+  const { handle, camera } = renderer();
+  const rights: unknown[] = [];
+  const settleOn = camera.settleOn.bind(camera);
+  camera.settleOn = (
+    area,
+    artPixel,
+    resolution,
+    below,
+    duration,
+    above,
+    right,
+  ) => {
+    rights.push(right);
+    return settleOn(area, artPixel, resolution, below, duration, above, right);
+  };
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  controller.define({ ...place, cardWidth: 340 });
+  controller.enter("observatory", { from: "sign" });
+  expect(rights).toEqual([340]);
+  // The card's whole width is on screen beside the framed place.
+  const frame = townInPlaceFrame(place.shape, 1);
+  camera.update(10);
+  expect(camera.toScreen(frame.x1, frame.y1).x + 340).toBeLessThanOrEqual(1440);
+  detach();
+});

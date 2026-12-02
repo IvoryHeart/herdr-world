@@ -200,8 +200,21 @@ const projectSources = (catalog: MemoryCatalog, ids: readonly string[]) =>
     )
     .sort(bySourceOrder);
 
-const projectLabel = (catalog: MemoryCatalog, id: string) =>
-  catalog.projects.find((project) => project.id === id)?.label ?? id;
+/**
+ * Room names as World publishes them (memoryTargets.ts), by workspace ID.
+ * A project's label is World's room name; the catalog's label stands only
+ * for a project World no longer has.
+ */
+export type LibraryRooms = Readonly<Record<string, string>>;
+
+const projectLabel = (
+  catalog: MemoryCatalog,
+  id: string,
+  rooms: LibraryRooms,
+) =>
+  rooms[id] ??
+  catalog.projects.find((project) => project.id === id)?.label ??
+  id;
 
 /**
  * All shelves' floors from the bottom: Yours, each project (at most
@@ -211,6 +224,7 @@ const projectLabel = (catalog: MemoryCatalog, id: string) =>
 export function libraryFloors(
   catalog: MemoryCatalog,
   activity: LibraryActivity,
+  rooms: LibraryRooms = {},
 ): LibraryFloor[] {
   const floors: LibraryFloor[] = [];
   const yours = catalog.sources
@@ -228,7 +242,7 @@ export function libraryFloors(
   for (const id of own)
     floors.push({
       id: `project:${id}`,
-      label: projectLabel(catalog, id),
+      label: projectLabel(catalog, id, rooms),
       sources: projectSources(catalog, [id]),
     });
   const rest = projects.slice(own.length);
@@ -254,6 +268,7 @@ export function libraryFloors(
 export function libraryWallCases(
   catalog: MemoryCatalog,
   activity: LibraryActivity,
+  rooms: LibraryRooms = {},
 ): LibraryWallCase[] {
   const entries = entriesBySource(catalog);
   const caseOf = (
@@ -282,7 +297,7 @@ export function libraryWallCases(
     cases.push(
       caseOf(
         `project:${id}`,
-        projectLabel(catalog, id),
+        projectLabel(catalog, id, rooms),
         projectSources(catalog, [id]),
       ),
     );

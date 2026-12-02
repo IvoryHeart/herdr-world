@@ -1,11 +1,18 @@
 import { clock } from "../testing/installTestClock";
 import { openLayerCount } from "../../layerStack";
+import {
+  TOWN_IN_PLACE_FADE_MS as FADE,
+  TOWN_IN_PLACE_GROW_MS as GROW,
+} from "./townInPlace";
 import type { TownPlaceKey } from "./townPlaces";
 
-/** The window each place's building opens (PlaceWindow's `name`). */
-const WINDOWS: Record<TownPlaceKey, string> = {
+/**
+ * The window each place's building opens (PlaceWindow's `name`), or null for
+ * a place that opens in place inside Town (the Library, #1593).
+ */
+const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
-  library: "library",
+  library: null,
   apartments: "apartments",
   observatory: "usage",
   warehouse: "work",
@@ -16,7 +23,8 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
 /**
  * Town's places in a real renderer (#1170): a press on each building itself,
  * away from its sign, opens that place's window, and every window is the
- * same frame. On a desktop it is a centred modal of one size over dimmed
+ * same frame. The Library opens in place instead (#1593): no window, and
+ * Escape steps back out to Town. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
  * `disconnect` then signs GitHub out: the warehouse building opens
@@ -107,26 +115,29 @@ export async function checkTownPlaces(
   if (phone) await civicApart("at home");
 
   // Zoom all the way out, so every building is on screen at once.
-  for (let step = 0; step < 40; step += 1) {
-    const before = town().zoom;
-    const box = rect();
-    canvas.dispatchEvent(
-      new WheelEvent("wheel", {
-        bubbles: true,
-        cancelable: true,
-        deltaY: 400,
-        clientX: box.left + box.width / 2,
-        clientY: box.top + box.height / 2,
-      }),
-    );
-    const drawn = town().frames;
-    await waitFor(
-      () => town().frames > drawn || town().zoom !== before,
-      "the wheel did not redraw Town",
-    );
-    await waitFor(() => !town().flying, "the camera kept flying");
-    if (Math.abs(town().zoom - before) < 1e-4) break;
-  }
+  const zoomOut = async () => {
+    for (let step = 0; step < 40; step += 1) {
+      const before = town().zoom;
+      const box = rect();
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: 400,
+          clientX: box.left + box.width / 2,
+          clientY: box.top + box.height / 2,
+        }),
+      );
+      const drawn = town().frames;
+      await waitFor(
+        () => town().frames > drawn || town().zoom !== before,
+        "the wheel did not redraw Town",
+      );
+      await waitFor(() => !town().flying, "the camera kept flying");
+      if (Math.abs(town().zoom - before) < 1e-4) break;
+    }
+  };
+  await zoomOut();
 
   if (phone) await civicApart("zoomed out");
 
@@ -238,7 +249,7 @@ export async function checkTownPlaces(
   };
 
   const frames: { key: string; box: DOMRect }[] = [];
-  const press = async (key: TownPlaceKey, name: string) => {
+  const press = async (key: TownPlaceKey, name: string | null) => {
     await bringIntoView(town().layout!.places[key]!);
     const at = pointOn(town().layout!.places[key]!);
     check(at !== null, `the ${key} building is not on screen to press`);
@@ -255,6 +266,39 @@ export async function checkTownPlaces(
     }
     pointer("pointerdown", at);
     pointer("pointerup", at);
+    if (name === null) {
+      const stage = () =>
+        host.querySelector<HTMLElement>(`.town-in-place[data-place="${key}"]`);
+      await waitFor(
+        () => stage()?.dataset.level === "1",
+        `a press on the ${key} building did not open it in place`,
+      );
+      check(
+        document.querySelector(".modal.place-window") === null,
+        `the ${key} building opened a window as well as its place`,
+      );
+      await clock.advance(FADE + GROW + 50);
+      await waitFor(() => !town().flying, `the camera kept flying into ${key}`);
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await waitFor(
+        () => (stage()?.dataset.level ?? "0") === "0",
+        `Escape left the ${key} open`,
+      );
+      await clock.advance(FADE + GROW + 50);
+      await waitFor(() => !town().flying, `the camera kept flying from ${key}`);
+      await waitFor(() => stage() === null, `the ${key} stayed shown after it`);
+      check(openLayerCount() === 0, `leaving the ${key} left a layer open`);
+      if (!phone)
+        pointer("pointermove", {
+          clientX: rect().left + 2,
+          clientY: rect().top + 2,
+        });
+      // Leaving keeps the camera at the place; zoom out for the next one.
+      await zoomOut();
+      return;
+    }
     const selector = `.modal.place-window[data-place-window="${name}"]`;
     const frame = () => document.querySelector<HTMLElement>(selector);
     await waitFor(

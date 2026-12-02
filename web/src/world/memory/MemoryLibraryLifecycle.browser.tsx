@@ -30,7 +30,11 @@ import {
  * - a named host that disconnects becomes unavailable, never another host's
  *   agent with the same native ID;
  * - a search still under way when the reader or host changes never shows
- *   its matches, and live search runs again for the new one.
+ *   its matches, and live search runs again for the new one;
+ * - a search reply arriving while a book is open keeps the book and its
+ *   unsaved draft; going back from the book shows the results;
+ * - a room World renames while the Library is open is renamed on the
+ *   readers' tags and the bookcases (World's name, not the catalog's).
  * Limits: one desktop viewport, a scripted client rather than the service
  * (the service's own refusals are covered by server/src/memory tests).
  * Every name is invented.
@@ -445,6 +449,68 @@ async function hostChangesMidSearch() {
   await waitFor(() => $(".memory-match"), "host B's matches never showed");
 }
 
+async function searchReplyKeepsDraft() {
+  await open({ connectionId: "host-a", agentId: "p1" });
+  hold.add("search");
+  await search("note");
+  // The same agent's reading list again: its search goes on.
+  tag("alpha-agent").click();
+  await waitFor(
+    () => card()?.dataset.card === "what:p1" && $(".memory-book-row"),
+    "alpha-agent's reading list never showed",
+  );
+  await openNote();
+  await edit("UNSAVED REVIEW DRAFT");
+  searches()[0]!.release();
+  await waitFor(
+    () => $(".town-library-mark[data-mark=found]"),
+    "the search reply never arrived",
+  );
+  await tick();
+  check(
+    card()?.dataset.card === "book",
+    `a search reply replaced the open book with ${card()?.dataset.card}`,
+  );
+  check(
+    $<HTMLTextAreaElement>(".memory-text")?.value === "UNSAVED REVIEW DRAFT",
+    "a search reply discarded the unsaved draft",
+  );
+  (
+    await waitFor(
+      () => $(".memory-book .memory-back"),
+      "the open book offers no way back",
+    )
+  ).click();
+  await waitFor(
+    () => card()?.dataset.card === "results" && $(".memory-match"),
+    "going back from the book did not show the results",
+  );
+}
+
+async function roomRenamed() {
+  await open({ connectionId: "host-a", agentId: "p1" });
+  const facts = () =>
+    tag("alpha-agent").parentElement!.querySelector(".town-library-tag-facts")
+      ?.textContent ?? "";
+  const shelf = () =>
+    byText(".town-library-case-label", "files")?.querySelector("b")
+      ?.textContent ?? "";
+  check(facts().includes("example-app"), `tag showed "${facts()}"`);
+  check(shelf() === "example-app", `bookcase showed "${shelf()}"`);
+  publishMemoryHosts([
+    { ...A, label: "Host A", names, rooms: { w1: "Renamed project" } },
+    { ...B, label: "Host B", names },
+  ]);
+  await waitFor(
+    () => facts().includes("Renamed project"),
+    `a renamed room kept "${facts()}" on the tag`,
+  );
+  check(
+    shelf() === "Renamed project",
+    `a renamed room kept "${shelf()}" on the bookcase`,
+  );
+}
+
 async function run() {
   for (const [label, scenario] of [
     ["uncertain save, lost", uncertainLost],
@@ -452,6 +518,8 @@ async function run() {
     ["named host disconnects", hostGoes],
     ["reader changes mid-search", readerChangesMidSearch],
     ["host changes mid-search", hostChangesMidSearch],
+    ["search reply over an open draft", searchReplyKeepsDraft],
+    ["room renamed while open", roomRenamed],
   ] as const) {
     try {
       await scenario();

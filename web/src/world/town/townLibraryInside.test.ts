@@ -207,6 +207,29 @@ test("the back wall holds Yours and the active projects, with their files and re
   );
 });
 
+test("floors and bookcases take World's room names, the catalog's only for a project World no longer has", () => {
+  const read = catalog({
+    projects: ["p1", "p2"],
+    agents: [agent("a", "p1"), agent("b", "p2")],
+    sources: [
+      source("s1", "project", { project_ids: ["p1"], agent_ids: ["a"] }),
+      source("s2", "project", { project_ids: ["p2"], agent_ids: ["b"] }),
+    ],
+  });
+  // World renamed p1's room after the catalog was read; p2 is gone from it.
+  const rooms = { p1: "Renamed project" };
+  const labels = (list: readonly { id: string; label: string }[]) =>
+    Object.fromEntries(list.map((one) => [one.id, one.label]));
+  expect(labels(libraryWallCases(read, { a: 2, b: 1 }, rooms))).toEqual({
+    "project:p1": "Renamed project",
+    "project:p2": "Project p2",
+  });
+  expect(labels(libraryFloors(read, { a: 2, b: 1 }, rooms))).toEqual({
+    "project:p1": "Renamed project",
+    "project:p2": "Project p2",
+  });
+});
+
 test("more active projects than the wall holds end on More projects", () => {
   const projects = ["p1", "p2", "p3", "p4", "p5", "p6"];
   const read = catalog({

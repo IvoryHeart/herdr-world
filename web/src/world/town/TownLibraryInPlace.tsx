@@ -85,8 +85,13 @@ const LibraryFloorCards = lazyWithReload("town-library-floor-cards", () =>
 );
 
 const PHONE = "(max-width: 640px)";
-/** World pixels right of the building that cards stand in. */
-const CARD_ROOM = 96;
+/**
+ * A desktop card's width in screen pixels. Cards stand right of the
+ * building, CARD_GAP world pixels from it; the camera keeps this much of the
+ * view free beside the frame, so the whole card shows at any zoom.
+ */
+const CARD_WIDTH = 340;
+const CARD_GAP = 4;
 /** World pixels below the building for the readers' tags. */
 const TAG_ROOM = 40;
 /** World pixels below a framed floor for its shelf cards. */
@@ -214,12 +219,19 @@ const LibraryInside = memo(function LibraryInside({
       controller.showCard("host-gone");
   }, [active, lib.host, lib.hostId, controller]);
   // Live results show as they arrive and leave when the search is cleared.
+  // An open book stays: a reply arriving while it is read or edited never
+  // replaces it (nor its unsaved draft); the books still glow, and going
+  // back from the book shows the results.
   const found = lib.madeFound !== null || lib.search !== null;
   useEffect(() => {
     if (!active) return;
+    const now = card();
     if (found) {
-      if (card() !== "results") controller.showCard("results");
-    } else if (card() === "results") controller.showCard(null);
+      if (now === "book") prior.current = "results";
+      else if (now !== "results") controller.showCard("results");
+    } else if (now === "results") controller.showCard(null);
+    else if (now === "book" && prior.current === "results")
+      prior.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, lib.madeFound, lib.search, controller]);
 
@@ -249,6 +261,7 @@ function useLibraryPlace(
 ): TownInPlacePlace | null {
   const { catalog, host } = lib;
   const agents = host?.agents;
+  const rooms = host?.rooms;
   const activity = useMemo(() => libraryActivity({ agents }), [agents]);
   const model = useMemo(() => {
     if (!catalog) return null;
@@ -259,10 +272,10 @@ function useLibraryPlace(
       seated,
       more,
       tables: libraryTables(seated),
-      floors: libraryFloors(catalog, activity),
-      cases: libraryWallCases(catalog, activity),
+      floors: libraryFloors(catalog, activity, rooms),
+      cases: libraryWallCases(catalog, activity, rooms),
     };
-  }, [catalog, activity]);
+  }, [catalog, activity, rooms]);
   if (!box) return null;
   const floors = model?.floors ?? [];
   const shape = libraryShape(box, floors.length);
@@ -761,13 +774,14 @@ function useLibraryPlace(
     slot,
     bar,
     card: cardOf,
+    cardWidth: phone ? undefined : CARD_WIDTH,
     overlay,
     frame: (level, target) => {
       if (level === 1)
         return {
           x0: box.x0 - 4,
           y0: box.y0,
-          x1: box.x1 + CARD_ROOM,
+          x1: box.x1 + CARD_GAP,
           y1: box.y1 + TAG_ROOM,
         };
       const framed = floorOf(target);
@@ -775,14 +789,14 @@ function useLibraryPlace(
         const frame = libraryFloorFrame(floorBoxes[framed]!, box);
         return {
           ...frame,
-          x1: frame.x1 + CARD_ROOM,
+          x1: Math.max(frame.x1, box.x1 + CARD_GAP),
           y1: frame.y1 + (phone ? 0 : SHELF_CARD_ROOM),
         };
       }
       return {
         x0: box.x0 - 4,
         y0: upper?.y0 ?? box.y0,
-        x1: box.x1 + CARD_ROOM,
+        x1: box.x1 + CARD_GAP,
         y1: box.y1 + 8,
       };
     },

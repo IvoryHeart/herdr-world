@@ -124,6 +124,12 @@ export type TownInPlacePlace = {
    * place (one floor of the second level); null keeps the whole place.
    */
   frame?(level: TownInPlaceLevel, target: string | null): TownBox | null;
+  /**
+   * A desktop card's width in screen pixels, when the place sets it: the
+   * card stands right of the framed area, so the camera keeps that much of
+   * the view free on the right and the whole card shows at any zoom.
+   */
+  cardWidth?: number;
 };
 
 /** A card opened by ID (TownInPlacePlace.card), beside `box`. */
@@ -298,6 +304,7 @@ export class TownInPlaceController {
       box:
         place.frame?.(open.level, open.target) ??
         townInPlaceFrame(place.shape, open.level),
+      right: place.cardWidth ?? 0,
     };
   }
 
@@ -306,7 +313,7 @@ export class TownInPlaceController {
     const area = this.area();
     if (!open || !area) return "";
     const { x0, y0, x1, y1 } = area.box;
-    return `${open.place.key}:${open.level}:${x0},${y0},${x1},${y1}:${this.below}:${this.above}`;
+    return `${open.place.key}:${open.level}:${x0},${y0},${x1},${y1}:${area.right}:${this.below}:${this.above}`;
   }
 
   /**
@@ -329,6 +336,7 @@ export class TownInPlaceController {
         this.below,
         undefined,
         this.above,
+        area.right,
       );
     } else {
       this.settledZ = null;
@@ -563,7 +571,11 @@ export function TownInPlaceStage({
           role="dialog"
           aria-label={card.title}
           data-card={open?.card}
-          style={{ left: card.box.x1 + 4, top: card.box.y0 }}
+          style={{
+            left: card.box.x1 + 4,
+            top: card.box.y0,
+            width: shown.cardWidth,
+          }}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <TownInPlaceCard

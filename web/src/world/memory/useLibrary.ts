@@ -192,11 +192,13 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     void requestArtefactShelf(host, { force: true });
   };
   const reading = (hasMemory ? state?.status : shelfStatus) === "loading";
+  // World's room name; the catalog's label only for a project World no
+  // longer has (a past reader's, say).
   const project = (id: string | null) =>
     id === null
       ? null
-      : (catalog?.projects.find((p) => p.id === id)?.label ??
-        host?.rooms?.[id] ??
+      : (host?.rooms?.[id] ??
+        catalog?.projects.find((p) => p.id === id)?.label ??
         null);
   const shelved = readerArtefacts(shelf?.artefacts ?? [], reader);
   const madeMatches =

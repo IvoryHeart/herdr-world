@@ -2,6 +2,7 @@ import { useState } from "react";
 import type {
   MemoryCatalog,
   MemoryEntry,
+  MemoryPastReader,
   MemorySource,
 } from "../../../../shared/memory";
 import { clock } from "../../clock";
@@ -409,6 +410,10 @@ function PastReaders({
 }) {
   const [filter, setFilter] = useState("");
   const names = lib.host?.names ?? {};
+  // A live project shows World's room name; a gone one, the name it had.
+  const roomOf = (reader: MemoryPastReader) =>
+    (reader.project_id && lib.project(reader.project_id)) ||
+    reader.project_label;
   const one = chosen
     ? catalog.past_readers.find((reader) => reader.id === chosen)
     : null;
@@ -427,7 +432,7 @@ function PastReaders({
         </button>
         <p className="memory-hint">
           {harnessLabel(one.harness)}
-          {one.project_label ? ` · ${one.project_label}` : ""} · moved out{" "}
+          {roomOf(one) ? ` · ${roomOf(one)}` : ""} · moved out{" "}
           {formatAge(clock.now() - one.moved_out_at)}
         </p>
         {one.project_id === null ? (
@@ -461,7 +466,7 @@ function PastReaders({
     (reader) =>
       !words ||
       reader.name.toLowerCase().includes(words) ||
-      (reader.project_label ?? "").toLowerCase().includes(words),
+      (roomOf(reader) ?? "").toLowerCase().includes(words),
   );
   return (
     <div className="library-card-list">
@@ -487,7 +492,7 @@ function PastReaders({
                 <span className="library-reader-name">{reader.name}</span>
                 <span className="library-reader-facts">
                   {harnessLabel(reader.harness)}
-                  {reader.project_label ? ` · ${reader.project_label}` : ""}
+                  {roomOf(reader) ? ` · ${roomOf(reader)}` : ""}
                   {reader.project_id === null ? " (gone)" : ""}
                 </span>
                 <span className="library-reader-counts">
