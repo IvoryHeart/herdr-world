@@ -391,12 +391,14 @@ that root; stat metadata cannot redirect the read to a different transcript.
   relative links explain that the message's working folder is unavailable;
   use an absolute reference. World never substitutes the current pane folder.
   Files and Changes keep their shared binding
-  to that host, runtime and worktree. Explicit absolute links use that host's
-  existing Files read policy, including other worktrees and repositories. A
-  missing or stale binding, or a relative path
-  outside the selected worktree, shows an unavailable notice with **Choose a
-  worktree**. Choose the intended worktree and click the reference again;
-  Chat never chooses another checkout or host for a link. HTTP and HTTPS
+  to that host, runtime and worktree. A relative link resolves to the exact host
+  path from its recorded folder, even when an older message belongs to another
+  worktree. Like explicit absolute links, it uses that host's existing Files
+  read policy, including other worktrees and repositories. Files labels the
+  actual location; opening the link does not change the selected worktree. A
+  missing or stale binding offers **Choose a worktree**. Missing folder evidence
+  explains why the link is unavailable without that chooser. Chat never infers
+  another checkout or host for a link. HTTP and HTTPS
   links continue to open as web links. Automatic basename links use known
   source/document formats: inline code or a line number supplies the file hint;
   standard document names such as README.md also link in prose. A command such

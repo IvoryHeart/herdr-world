@@ -10,7 +10,7 @@ import type { AgentWorktreeView } from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
   parseSourceFileLink,
-  sourceFileOnHost,
+  sourceFileFromMessage,
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
@@ -50,9 +50,11 @@ export function InspectorSourceFiles({
   const [noticeState, setNoticeState] = useState<{
     binding: symbol;
     message: string;
+    chooseWorktree: boolean;
   } | null>(null);
   const notice = noticeState?.binding === binding ? noticeState.message : "";
-  const setNotice = (message: string) => setNoticeState({ binding, message });
+  const setNotice = (message: string, chooseWorktree = false) =>
+    setNoticeState({ binding, message, chooseWorktree });
   const current = useRef<typeof binding | null>(binding);
   current.current = binding;
   useLayoutEffect(() => {
@@ -67,12 +69,14 @@ export function InspectorSourceFiles({
     if (!client.isCurrent() || current.current !== binding) {
       setNotice(
         "This source link is unavailable because its host or worktree changed. Refresh or choose a worktree.",
+        Boolean(worktree),
       );
       return;
     }
     if ((worktree && (!target || !worktree.selected)) || !source.onSelection) {
       setNotice(
         "Choose a current agent worktree before opening this source link.",
+        Boolean(worktree),
       );
       return;
     }
@@ -90,6 +94,7 @@ export function InspectorSourceFiles({
     ) {
       setNotice(
         "This source link is unavailable for the current agent. Refresh or choose a worktree.",
+        true,
       );
       return;
     }
@@ -101,10 +106,10 @@ export function InspectorSourceFiles({
     }
     const link =
       parsed &&
-      sourceFileOnHost(worktree?.selected?.canonicalRoot, parsed, cwd);
+      sourceFileFromMessage(worktree?.selected?.canonicalRoot, parsed, cwd);
     if (!link) {
       setNotice(
-        "This source link is outside the selected worktree, attempts to leave its relative root, or has an unsupported location. Choose its worktree and try again.",
+        "This source link is unavailable because its recorded folder or file location is unsupported, or it attempts to leave its relative root. Use an absolute file link.",
       );
       return;
     }
@@ -154,9 +159,11 @@ export function InspectorSourceFiles({
       {notice ? (
         <div className="workspace-inspector-unavailable" role="alert">
           <span>{notice}</span>
-          <button type="button" onClick={source.onChoose}>
-            Choose a worktree
-          </button>
+          {noticeState?.chooseWorktree ? (
+            <button type="button" onClick={source.onChoose}>
+              Choose a worktree
+            </button>
+          ) : null}
         </div>
       ) : null}
       {children}

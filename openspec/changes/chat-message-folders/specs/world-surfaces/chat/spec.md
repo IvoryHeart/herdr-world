@@ -20,17 +20,20 @@ open Files in that same Inspector at the referenced line or Markdown heading.
   SHALL require a qualified path prefix; explicit Markdown links SHALL remain
   available for ambiguous names or unrecognized automatic formats. Relative references SHALL resolve from the working folder recorded for that
   message in its harness transcript, including the turn context or recorded native
-  session folder when the message has no folder field. The resolved file SHALL remain within the selected agent
-  worktree. Unknown message folders SHALL make relative links explicitly
+  session folder when the message has no folder field. The recorded folder SHALL
+  identify the exact path on the originating host even when the selected agent
+  worktree differs. Unknown message folders SHALL make relative links explicitly
   unavailable; current pane folders and later turns SHALL NOT supply a fallback. HTTP and HTTPS links SHALL remain web links. Inspectors without an
   admitted agent-worktree integration, including Spaces, SHALL retain ordinary
   Markdown navigation and SHALL NOT offer a nonfunctional worktree chooser.
 
   Source navigation SHALL preserve the originating connection, runtime generation,
   pane/session and the shared Files/Changes worktree binding. Relative references
-  SHALL NOT admit a path outside that selected root or use a workspace default.
-  Explicit absolute references SHALL retain the originating host's existing Files
-  read authority. Source navigation SHALL NOT change another Inspector or accept
+  SHALL NOT use a workspace default or infer another checkout. References resolved
+  from native message folders and explicit absolute references SHALL retain the
+  originating host's existing Files read authority. Opening a recorded path SHALL
+  NOT change the selected worktree; Files SHALL identify the actual file location.
+  Source navigation SHALL NOT change another Inspector or accept
   a delayed result from a replaced binding. Missing or stale
   bindings and unresolved local paths SHALL show an explicit unavailable or
   choose-worktree state, without browser navigation to a local-path URL.
@@ -44,7 +47,7 @@ open Files in that same Inspector at the referenced line or Markdown heading.
 #### Scenario: Source link cannot use its originating worktree
 
 - **WHEN** the binding is stale or belongs to another host, generation or session,
-  or a relative path is outside the selected worktree
+  or the message folder or file location cannot be resolved
 - **THEN** no fallback file read or browser navigation occurs, and the Inspector
   offers an explicit unavailable notice or worktree choice
 
@@ -71,14 +74,27 @@ open Files in that same Inspector at the referenced line or Markdown heading.
 - **WHEN** an agent starts in one folder, writes a relative source reference in
   another, then changes folder again and the older message is loaded
 - **THEN** the reference retains its own recorded folder and location in Desk
-  Chat, Town and Board message consumers; a different admitted worktree or an
-  unknown folder produces an unavailable notice without a fallback read
+  Chat, Town and Board message consumers, even with a different worktree selected;
+  an unknown folder produces an unavailable notice without a fallback read
 
 #### Scenario: Native session folders supply missing message folders
 
 - **WHEN** a Pi, OMP, Grok or Antigravity message has a relative source reference
   without its own folder, and its native session records a working folder
 - **THEN** all message consumers resolve the reference from that recorded session
-  folder within the admitted worktree; missing or invalid native folder evidence
+  folder on the originating host; missing or invalid native folder evidence
   remains unavailable, including Kimi records without a native working folder
 
+#### Scenario: Older recorded folder differs from the current worktree
+
+- **WHEN** an older message records a folder outside the currently selected
+  worktree and its relative source link is activated
+- **THEN** the exact recorded host path opens in the same Inspector without a
+  worktree chooser; the selected worktree and qualified host binding stay intact,
+  and the file preview identifies the actual repository or worktree
+
+#### Scenario: A worktree choice cannot supply a missing message folder
+
+- **WHEN** a relative link has no usable native message folder
+- **THEN** Chat explains the missing folder and offers no worktree chooser for
+  that failure; changing the selected worktree cannot invent message evidence

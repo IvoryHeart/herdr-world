@@ -3,6 +3,7 @@ import {
   parseSourceFileLink,
   sourceFileWithinWorktree,
   sourceFileOnHost,
+  sourceFileFromMessage,
 } from "./sourceFileLinks";
 
 test("source links keep their line or Markdown heading, including escaped paths", () => {
@@ -42,6 +43,64 @@ test("source links keep their line or Markdown heading, including escaped paths"
     "%2f%2fother.example.test/src/main.ts",
   ])
     expect(parseSourceFileLink(href)).toBeNull();
+});
+
+test("message folders identify host files independently of the current worktree", () => {
+  for (const root of ["/project/current", undefined]) {
+    expect(
+      sourceFileFromMessage(
+        root,
+        { path: "main.ts", line: 12 },
+        "/project/older/src",
+      ),
+    ).toEqual({ path: "/project/older/src/main.ts", line: 12 });
+    expect(
+      sourceFileFromMessage(
+        root,
+        { path: "../README.md", fragment: "setup" },
+        "/project/older/src",
+      ),
+    ).toEqual({ path: "/project/older/README.md", fragment: "setup" });
+    for (const cwd of [
+      undefined,
+      "relative",
+      "//other.example.test/folder",
+      "/project/bad\nfolder",
+      "/project/../older",
+    ]) {
+      expect(sourceFileFromMessage(root, { path: "main.ts" }, cwd)).toBeNull();
+    }
+    for (const path of [
+      "../../../../escape.ts",
+      "~/main.ts",
+      "C:main.ts",
+      "..\\main.ts",
+    ]) {
+      expect(
+        sourceFileFromMessage(root, { path }, "/project/older/src"),
+      ).toBeNull();
+    }
+  }
+  expect(
+    sourceFileFromMessage(
+      "/project/older",
+      { path: "main.ts", line: 12 },
+      "/project/older/src",
+    ),
+  ).toEqual({ path: "src/main.ts", line: 12 });
+  expect(
+    sourceFileFromMessage(
+      "C:/project/current",
+      { path: "..\\README.md", line: 4 },
+      "C:\\project\\older\\src",
+    ),
+  ).toEqual({ path: "C:/project/older/README.md", line: 4 });
+  expect(
+    sourceFileFromMessage("/project/current", {
+      path: "/project/older/main.ts",
+      line: 4,
+    }),
+  ).toEqual({ path: "/project/older/main.ts", line: 4 });
 });
 
 test("escaped filename delimiters stay in the path and preserve line anchors", () => {

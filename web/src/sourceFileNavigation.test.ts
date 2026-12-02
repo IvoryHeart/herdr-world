@@ -201,12 +201,17 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     });
     messageCwd = "/project/another-worktree";
     await render();
-    const beforeUnresolved = calls.length;
     await click("bare");
-    expect(calls.length).toBe(beforeUnresolved);
-    expect(node.querySelector("[role=alert]")?.textContent).toContain(
-      "outside the selected worktree",
-    );
+    expect(selection).toMatchObject({
+      entry: { path: "/project/another-worktree/main.ts" },
+      line: 9,
+    });
+    expect(calls.at(-1)).toMatchObject({
+      path: "/project/another-worktree/main.ts",
+      agent_worktree: target,
+    });
+    expect(node.querySelector("[role=alert]")).toBeNull();
+    const beforeUnresolved = calls.length;
     messageCwd = undefined;
     await render();
     await click("bare");
@@ -214,6 +219,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     expect(node.querySelector("[role=alert]")?.textContent).toContain(
       "does not record",
     );
+    expect(node.querySelector("[role=alert] button")).toBeNull();
     messageCwd = "/project/demo";
     await render();
     const { ChatBubble } = await import("./components/HistoryChatBubbles");
@@ -227,7 +233,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       kind: "message" as const,
       text: "[Historical source](main.ts:9)",
       sent_at: "2026-01-01T00:00:00Z",
-      cwd: "/project/demo/older",
+      cwd: "/project/older/src",
     };
     const speech = { supported: false, state: null, toggle() {} };
     const bubbleProps = {
@@ -260,9 +266,14 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       await render();
       await click("Historical source");
       expect(selection).toMatchObject({
-        entry: { path: "older/main.ts" },
+        entry: { path: "/project/older/src/main.ts" },
         line: 9,
       });
+      expect(calls.at(-1)).toMatchObject({
+        path: "/project/older/src/main.ts",
+        agent_worktree: target,
+      });
+      expect(node.querySelector("[role=alert]")).toBeNull();
     }
     surface = h(ChatBubble, bubbleProps);
     await render();
@@ -562,21 +573,22 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       agent_worktree: target,
     });
     const before = calls.length;
-    await act(async () => navigate?.("../escape.ts:3", messageCwd));
+    await act(async () => navigate?.("../../../escape.ts:3", messageCwd));
     expect(node.querySelector("[role=alert]")?.textContent).toContain(
       "relative root",
     );
     expect(calls.length).toBe(before);
-    await act(async () =>
-      node.querySelector<HTMLButtonElement>("button")!.click(),
-    );
-    expect(chooses).toBe(1);
+    expect(node.querySelector("[role=alert] button")).toBeNull();
     view = { ...view, target: null };
     await render();
     expect(node.querySelector("[role=alert]")).toBeNull();
     await click("source");
     expect(node.textContent).toContain("Choose a current agent worktree");
     expect(calls.length).toBe(before);
+    await act(async () =>
+      node.querySelector<HTMLButtonElement>("[role=alert] button")!.click(),
+    );
+    expect(chooses).toBe(1);
     for (const mismatch of [
       { connectionId: "beta" },
       { generation: 8 },

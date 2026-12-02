@@ -115,6 +115,34 @@ export function sourceFileOnHost(
   return sourceFileWithinWorktree(root ?? "", link, cwd);
 }
 
+/** Native message cwd identifies an exact host path, even in an older checkout. */
+export function sourceFileFromMessage(
+  root: string | undefined,
+  link: SourceFileLink,
+  cwd?: string,
+): SourceFileLink | null {
+  if (/^(?:\/|[a-z]:[\\/])/i.test(link.path))
+    return sourceFileOnHost(root, link);
+  if (
+    !cwd ||
+    !/^(?:\/|[a-z]:[\\/])/i.test(cwd) ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(cwd) ||
+    /^(?:\/\/|\\\\)/.test(cwd) ||
+    cwd.replace(/\\/g, "/").split("/").includes("..")
+  )
+    return null;
+  const filesystemRoot = /^[a-z]:[\\/]/i.test(cwd)
+    ? `${cwd.slice(0, 2)}/`
+    : "/";
+  const resolved = sourceFileWithinWorktree(filesystemRoot, link, cwd);
+  return resolved
+    ? sourceFileOnHost(root, {
+        ...resolved,
+        path: filesystemRoot + resolved.path,
+      })
+    : null;
+}
+
 export type TerminalWorkspaceFileRequest = {
   connectionId: string;
   connectionGeneration: number;

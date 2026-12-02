@@ -7,8 +7,8 @@ agent changes folders or worktrees (#1565).
 ## What Changes
 
 - Retain native transcript folder evidence on individual messages, including older pages.
-- Resolve relative references from that folder inside the admitted worktree.
-- Explain missing folder evidence and refuse other-worktree fallback.
+- Resolve relative references to the exact recorded host path, even when the current selected worktree differs.
+- Explain missing folder evidence without a misleading chooser, and never infer another host or checkout.
 
 ## Capabilities
 

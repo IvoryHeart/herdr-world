@@ -23,8 +23,16 @@ const messages: HistoryEntry[] = [
     role: "assistant",
     kind: "message",
     cwd: "/project/topic/src",
-    text: "After changing worktree and folder: [Older file](main.ts:12)",
+    text: "Older Codex chat — recorded turn folder: [Older Codex file](main.ts:12)",
     sent_at: "2026-01-01T00:01:00Z",
+  },
+  {
+    id: "older-claude",
+    role: "assistant",
+    kind: "message",
+    cwd: "/project/previous/src",
+    text: "Older Claude chat — recorded message folder: [Older Claude file](main.ts:9)",
+    sent_at: "2026-01-01T00:01:30Z",
   },
   {
     id: "newer",
@@ -45,7 +53,7 @@ const messages: HistoryEntry[] = [
 
 /** Testing-only preview; every read terminates at this synthetic connection. */
 export default function MessageFoldersFixture() {
-  const [folder, setFolder] = useState("topic");
+  const [folder, setFolder] = useState("later");
   const [selection, setSelection] = useState<ActiveFilePreviewSelection | null>(
     null,
   );
@@ -95,7 +103,7 @@ export default function MessageFoldersFixture() {
           workspace_id: "workspace",
           root: selected.canonicalRoot,
           path: params?.path,
-          text: `Synthetic file: ${selected.canonicalRoot}/${params?.path}`,
+          text: `Synthetic file: ${String(params?.path).startsWith("/") ? params?.path : `${selected.canonicalRoot}/${params?.path}`}`,
           size: 100,
           mtime_ms: 0,
           binary: false,
@@ -122,7 +130,9 @@ export default function MessageFoldersFixture() {
       <h1>Message folder preview</h1>
       <p>
         Synthetic agent: started in one worktree, then changed folder twice.
-        Select the older worktree and open Older file; expect src/main.ts:12.
+        Keep Current worktree selected. Older Codex file opens
+        /project/topic/src/main.ts:12; Older Claude file opens
+        /project/previous/src/main.ts:9 from their recorded folders.
       </p>
       <nav aria-label="Admitted worktree">
         {[
