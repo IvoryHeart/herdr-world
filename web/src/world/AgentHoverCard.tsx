@@ -47,6 +47,7 @@ export function AgentLatestMessage({
           className={`town-peek-message${latest.kind === "error" ? " is-error" : ""}`}
         >
           <MarkdownPreview
+            sourceCwd={latest.cwd}
             text={latest.text}
             className="town-peek-markdown"
             breaks

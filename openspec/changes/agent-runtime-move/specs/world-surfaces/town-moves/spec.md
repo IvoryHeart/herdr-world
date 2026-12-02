@@ -17,18 +17,29 @@ move step, and a refusal SHALL tell the user its reason.
   across machines, for a desk with more than one terminal, for an agent that is
   working or waiting for an answer, for a plain terminal running a program
   other than its shell, and for a herdr-core agent whose own agents would end
-  with it. One service SHALL hand over one agent at a time, and an agent that
-  just moved SHALL be refused with "settling" until its move settles.
+  with it. A refusal for an agent waiting for an answer SHALL say plainly that
+  it is asking a question on its screen (such as a fresh agent's update or
+  startup question) and must be answered there first. One service SHALL hand
+  over one agent at a time, and an agent that just moved SHALL be refused with
+  "settling" until its move settles.
 
 #### Scenario: Agent moves between runtimes handoff rules
 
 - **WHEN** World hands an agent over to another runtime
 - **THEN** World SHALL start the agent's harness on the destination with its
   conversation resumed and wait until it is ready. When there is nothing to
-  resume (a plain terminal, or a harness whose conversation World cannot find),
-  World SHALL first say that the conversation won't continue and move only once
-  the user confirms; it SHALL then start the same harness fresh, or a new shell,
-  in the same folder. Right before closing, World SHALL check the original
+  resume (a plain terminal, a harness whose conversation World cannot find, or
+  one its harness has not saved yet, as a fresh Codex agent's before its first
+  turn), World SHALL first say that the conversation won't continue, or that
+  there is no saved conversation yet, and move only once the user confirms; it
+  SHALL then start the same harness fresh, or a new shell, in the same folder.
+  World SHALL never close an original to resume a conversation its harness has
+  not saved. The moved desk SHALL carry the name World shows for it: the
+  desk's own label when a person gave it (a bare number, `Tab <n>` or the
+  harness is not a name), else its agent's given name, else the agent's
+  harness. A desk with no agent (a plain shell) SHALL arrive as a desk of its
+  own in the destination room, also on herdr-core, where it is placed and kept
+  as an agent's desk is. Right before closing, World SHALL check the original
   again: it SHALL still be the same idle agent or idle shell, alone at its desk,
   or World SHALL put the desk back, close the new copy and leave the original
   running. World SHALL carry the desk to the new address before that check and
@@ -59,7 +70,17 @@ move step, and a refusal SHALL tell the user its reason.
   new one. A spawn claim whose parent moved SHALL name the new parent and keep
   the old one in `moved_from`, so the child's live token naming the old parent
   neither replaces nor duplicates the claim. Observations SHALL never infer a
-  move.
+  move. Once the original has closed, the desk it left SHALL go when nothing
+  else is in it: Herdr TUI closes a tab with its last pane, and on herdr-core
+  World SHALL remove the ended terminal from Herdr's shared layout, dropping
+  its tab only when that tab holds no other pane. A copy that ends as it
+  starts SHALL leave no desk either. A desk that still holds another pane
+  SHALL stay.
+
+#### Scenario: The last agent leaves its desk
+
+- **WHEN** the only agent of a desk moves to a room of the other runtime, either way
+- **THEN** its old desk is gone from Town, Desk, Board and the CLI on that runtime, and a desk on herdr-core that still holds another agent stays with that agent
 
 #### Scenario: Drag a desk to the other runtime
 
@@ -71,9 +92,19 @@ move step, and a refusal SHALL tell the user its reason.
 - **WHEN** a pinned desk moved from Herdr TUI to herdr-core is moved again, to another herdr-core room or back to a Herdr TUI room
 - **THEN** Town offers that room in the drag and the M list, the agent moves there, and its desk stays pinned
 
+#### Scenario: A desk keeps its name and stays a desk
+
+- **WHEN** the user moves an unnamed agent's desk named "reviewer", or a desk holding only an idle shell, to a room of the other runtime
+- **THEN** the desk arrives in that room with its name, and only the desk it left goes
+
+#### Scenario: A moved agent resumes its conversation
+
+- **WHEN** the user moves an idle Claude or Codex agent whose conversation is saved from a Herdr TUI room to a herdr-core room, or back
+- **THEN** its harness starts there resuming that conversation, and the original closes
+
 #### Scenario: Nothing to resume
 
-- **WHEN** the user moves a plain terminal, or an agent whose conversation World cannot find, to the other runtime
+- **WHEN** the user moves a plain terminal, an agent whose conversation World cannot find, or a fresh Codex agent that has saved no conversation yet, to the other runtime
 - **THEN** World says the conversation won't continue and, once confirmed, starts a new shell or the same harness fresh in the same folder there, keeps the desk's pin, colour and spawn lines, and closes the original
 
 #### Scenario: The original starts working during the handoff

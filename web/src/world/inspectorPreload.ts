@@ -15,9 +15,15 @@ export function registerWorkspaceInspectorLoader(load: Loader) {
 }
 
 /** Recorded by the loader once the Inspector's code is at hand. */
-export function workspaceInspectorLoaded(host: typeof Host) {
+function workspaceInspectorLoaded(host: typeof Host) {
   loaded = host;
 }
+
+export const loadWorkspaceInspector = () =>
+  import("../components/WorkspaceInspectorHost").then((module) => {
+    workspaceInspectorLoaded(module.WorkspaceInspectorHost);
+    return module;
+  });
 
 /**
  * The Inspector once its code has loaded: a window opened after that renders

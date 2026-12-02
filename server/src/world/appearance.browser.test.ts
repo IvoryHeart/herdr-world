@@ -32,6 +32,8 @@ test.skipIf(!chrome)(
     );
     const board = new BoardStore(join(dir, "board.json"));
     const events = new Set<ReadableStreamDefaultController<Uint8Array>>();
+    const streamRequested = Promise.withResolvers<void>();
+    const openStreams = Promise.withResolvers<void>();
     const publish = (control: Record<string, unknown>) => {
       const event = new TextEncoder().encode(
         `data: ${JSON.stringify(control)}\n\n`,
@@ -221,12 +223,17 @@ test.skipIf(!chrome)(
       async fetch(request) {
         const url = new URL(request.url);
         if (url.pathname === "/events") {
+          streamRequested.resolve();
+          await openStreams.promise;
           let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
           return new Response(
             new ReadableStream<Uint8Array>({
               start(controller) {
                 stream = controller;
                 events.add(controller);
+                // Flush the response so EventSource opens before any edit
+                // needs to publish its result (comments are not messages).
+                controller.enqueue(new TextEncoder().encode(": ready\n\n"));
               },
               cancel() {
                 if (stream) events.delete(stream);
@@ -410,8 +417,29 @@ test.skipIf(!chrome)(
         throw new AggregateError(build.logs, "appearance fixture build failed");
       for (const output of build.outputs)
         assets.set(`/${basename(output.path)}`, output);
-      const desktop = await start("desktop", 1200, 900, false),
-        phone = await start("phone", 375, 812, true);
+      const desktop = await start("desktop", 1200, 900, false);
+      await withBrowserDeadline(
+        streamRequested.promise,
+        "appearance stream request",
+      );
+      // Hold SSE closed until the fixture has mounted. A snapshot or edit
+      // before release would race publications on its independent HTTP path.
+      await desktop("Runtime.evaluate", {
+        awaitPromise: true,
+        expression: `new Promise(resolve => {
+          const observer = new MutationObserver(check);
+          function check() {
+            if (!document.querySelector("[data-pane]")) return;
+            observer.disconnect();
+            resolve();
+          }
+          observer.observe(document.body, { childList: true, subtree: true });
+          check();
+        })`,
+      });
+      expect(calls).toEqual([]);
+      openStreams.resolve();
+      const phone = await start("phone", 375, 812, true);
       const outcomes = await withBrowserDeadline(
         Promise.all(results.map((result) => result.promise)),
         "two browser appearance exchange",

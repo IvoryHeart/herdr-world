@@ -77,6 +77,7 @@ export function observedInspectorConversation(
   );
   // Only the focused list can prove removal from the bounded projection.
   const focusedListIsCurrent =
+    !conversation.focusPending &&
     owner?.state === "ready" &&
     focusedTopology.status === "connected" &&
     focusedTopology.lastTopologyObservationStartedAt >

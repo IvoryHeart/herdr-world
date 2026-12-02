@@ -50,12 +50,19 @@ bridge.call = (async (method: string, params?: Record<string, unknown>) => {
 // The browser's World replica: tab renames go through World, which must
 // have published the tab before the editor can name it.
 worldRuntimeStore.start();
-const worldReady = worldRuntimeStore.refresh();
 const stream = new EventSource("/events");
+const streamReady = new Promise<void>((resolve, reject) => {
+  stream.onopen = () => resolve();
+  stream.onerror = () => reject(new Error("appearance event stream failed"));
+});
 stream.onmessage = (event) => {
   for (const listener of controls) listener(JSON.parse(event.data));
   window.dispatchEvent(new Event("native-change"));
 };
+// Unlike the product's single WebSocket, this fixture reads over HTTP and
+// receives publications over SSE. Subscribe before reading or acting so a
+// publication between the first snapshot and stream setup cannot be missed.
+const worldReady = streamReady.then(() => worldRuntimeStore.refresh());
 function acceptNative(label: string, destination = false, moved = false) {
   __storeTesting.replaceState({
     ...runtimeStore.get(),

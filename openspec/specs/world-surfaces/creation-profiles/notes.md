@@ -18,6 +18,7 @@
 - `web/src/world/useWorldCreatedTerminal.ts`, `web/src/world/createdTerminalAdmission.ts` (bounded qualified completion, publication/navigation versions, cancellation)
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
 - `web/src/world/agentProfiles.ts`
+- `web/src/world/AgentLauncherDialog.tsx`, `web/src/world/agentStarts.ts` (closes on a created outcome; Town arrival on a confirmed one)
 - `web/src/world/ProfileEditor.tsx`
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
 - `server/src/rpc/world-launch.ts` (`world.launch`: the one agent launch route; runs the core launch or the Herdr launcher on the room's own connection and records history)
@@ -30,6 +31,7 @@
 - `web/src/world/SharedViewCreation.test.ts`
 - `web/src/world/useWorldCreatedTerminal.test.ts`, `web/src/world/createdTerminalAdmission.test.ts`
 - `web/src/worldCreation.test.ts`
+- `web/src/world/agentStarts.test.ts`, `web/src/components/AgentLaunch.browser.tsx` (launcher outcomes: created closes, failure stays)
 - `shared/agentProfile.test.ts`
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
@@ -71,10 +73,14 @@
   most 3 seconds and the walk in at most 2.5; several starts at once arrive
   0.7 seconds apart. Agents already in Town, a reload, a failed or uncertain
   start and returning to Town never play it. With reduced motion the agent is
-  at its desk at once with a still highlight that fades. A confirmed start closes the launcher and opens
-  the new agent's or terminal's window once World shows it, on Herdr TUI and herdr-core hosts alike, even when Hosts hides that host; an uncertain
-  attempt keeps its explanation and disables start choices. Open its existing
-  tab or close the launcher before another attempt. A definite failure lets
+  at its desk at once with a still highlight that fades. Once World created the agent (a confirmed
+  start, or an uncertain one that names its terminal, such as an agent
+  stopped on a trust, update or first-run question) the launcher closes and opens
+  the new agent's or terminal's window once World shows it, on Herdr TUI and herdr-core hosts alike, even when Hosts hides that host;
+  the outcome's reason stays as a notice and the desk shows the agent waiting
+  for you. An uncertain attempt with no terminal keeps its explanation and
+  disables start choices. Open its existing tab or close the launcher before
+  another attempt. A definite failure lets
   you retry, log in or edit profiles.
   - The launcher shows whether each harness is installed and logged in on the
     host, asked with the harness's own status command (`claude auth status`,

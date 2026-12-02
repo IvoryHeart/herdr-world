@@ -25,6 +25,8 @@ export type AgentMessageHistoryEntry = {
   role: "user" | "assistant";
   text: string;
   sent_at: string;
+  /** Native transcript folder for this message; absent when unknown. */
+  cwd?: string;
 };
 
 export type TokenUsage = {
@@ -89,6 +91,8 @@ export type AtifTrajectory = {
 export type SessionFile = {
   path: string;
   mtimeMs: number;
+  /** Native session folder from harness metadata, never a lookup/pane folder. */
+  cwd?: string;
   size?: number;
   identity?: string;
   changeToken?: string;

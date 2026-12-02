@@ -219,3 +219,76 @@ test("Town core moves require a scoped destination and a local native pane ID", 
       "invalid parameters",
     );
 });
+
+test("world.command admits every entity and setting a view changes through World", () => {
+  const browser: Admission = { ...admitted(), actor: "browser" };
+  const verb = registeredVerb("rpc", "world.command");
+  const on = { connection_id: "conn-example", generation: 2 };
+  const command = (
+    entity: object,
+    field: string,
+    expected: unknown,
+    value: unknown,
+    options?: object,
+  ) => ({
+    id: "cmd-1",
+    entity,
+    field,
+    expected,
+    value,
+    ...(options ? { options } : {}),
+  });
+  // A desk or agent moved in Town, a cleared colour, a renamed agent, a
+  // host's order, a pin, and both World settings.
+  for (const params of [
+    command({ kind: "tab", ...on, tab_id: "t1" }, "placement", "w1", "w2", {
+      allow_close_room: true,
+      inherited_color: true,
+    }),
+    command({ kind: "pane", ...on, pane_id: "p1" }, "placement", "t1", "w2", {
+      allow_close_room: false,
+    }),
+    command({ kind: "room", ...on, room_id: "w1" }, "colour", "teal", ""),
+    command(
+      { kind: "agent", ...on, agent_id: "p1" },
+      "name",
+      "agent",
+      "reviewer",
+    ),
+    command({ kind: "host", ...on }, "order", "a,b", "b,a", {
+      spots_follow: true,
+    }),
+    command({ kind: "tab", ...on, tab_id: "t1" }, "pinned", "false", "true"),
+    command(
+      { kind: "setting", key: "runtimeGrouping" },
+      "value",
+      null,
+      "runtime",
+    ),
+    command({ kind: "setting", key: "agentOrder" }, "value", null, [
+      "conn-example/p1",
+    ]),
+  ])
+    admitVerb(verb, params, browser);
+  for (const params of [
+    command({ kind: "tab", ...on }, "placement", "w1", "w2"),
+    command({ kind: "desk", ...on, tab_id: "t1" }, "placement", "w1", "w2"),
+    command(
+      { kind: "tab", connection_id: "conn-example", tab_id: "t1" },
+      "name",
+      "a",
+      "b",
+    ),
+    command({ kind: "tab", ...on, tab_id: "t1" }, "name", "a", 3),
+    command(
+      { kind: "setting", key: "agentOrder" },
+      "value",
+      null,
+      "conn-example/p1",
+    ),
+    command({ kind: "setting", key: "theme" }, "value", null, "dark"),
+  ])
+    expect(() => admitVerb(verb, params, browser)).toThrow(
+      "invalid parameters",
+    );
+});

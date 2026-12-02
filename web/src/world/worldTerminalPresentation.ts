@@ -39,6 +39,10 @@ export type WorldInspectorConversation = {
   focusedListAdmissionAt?: number;
   /** Local UI intent, never an observed session or persisted preference. */
   chatFocusIntent?: ChatFocusIntent | null;
+  /** Local activation failure, never an observed World fact. */
+  focusError?: string;
+  /** Admission precedes native focus; an earlier focused list cannot prove absence. */
+  focusPending?: boolean;
   /** One local file navigation, consumed after this qualified Inspector admits resources. */
   fileIntent?: SourceFileLink;
 };
@@ -71,6 +75,7 @@ export type WorldTerminalPresentation = Pick<
   terminalId: string;
   portal: Element | null;
   endpointReadiness?: boolean;
+  autoFocus?: boolean;
   /** Source terminals stay attached independently of the visible split pane. */
   retainedPanes?: readonly { paneId: string; terminalId: string }[];
   presentationKind?: "spaces";
@@ -183,6 +188,12 @@ export function reconcileWorldInspectorConversation(
     ...(samePane && !sessionReplaced && current.fileIntent
       ? { fileIntent: current.fileIntent }
       : {}),
+    ...(samePane && !sessionReplaced && current.focusPending !== undefined
+      ? { focusPending: current.focusPending }
+      : {}),
+    ...(samePane && current.focusError
+      ? { focusError: current.focusError }
+      : {}),
     ...(current.chatFocusIntent !== undefined
       ? { chatFocusIntent: current.chatFocusIntent }
       : {}),
@@ -209,6 +220,8 @@ function inspectorConversationEqual(
     left.agentSessionFingerprint === right.agentSessionFingerprint &&
     left.awaitChatSession === right.awaitChatSession &&
     left.fileIntent === right.fileIntent &&
+    left.focusError === right.focusError &&
+    left.focusPending === right.focusPending &&
     left.label === right.label &&
     left.hostLabel === right.hostLabel &&
     left.spaceLabel === right.spaceLabel &&

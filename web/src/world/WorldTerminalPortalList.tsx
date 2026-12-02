@@ -177,6 +177,7 @@ function WorldInspectorTabTerminal({
       panes={tabPanes}
       retainedPaneIds={retainedPaneIds}
       selectedPaneId={presentation.paneId}
+      autoFocus={presentation.autoFocus}
       connectionId={presentation.connectionId}
       connectionGeneration={connectionGeneration}
       onFocusPane={presentation.onFocusPane}
