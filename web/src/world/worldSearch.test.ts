@@ -133,13 +133,14 @@ describe("World search", () => {
 
   test("names come before places and task summaries", () => {
     const results = worldSearchResults(world, "release");
-    // The tables are named release; their panes are only at one.
+    // The tables are named release, and so is each one's only agent (an
+    // agent alone at a named desk takes its name); the terminal is only at one.
     expect(results.map((result) => [result.kind, result.rank])).toEqual([
       ["table", 0],
+      ["agent", 0],
       ["table", 0],
-      ["agent", 1],
+      ["agent", 0],
       ["terminal", 1],
-      ["agent", 1],
     ]);
     const summary = worldSearchResults(world, "invoice");
     expect(summary).toHaveLength(1);
