@@ -50,6 +50,7 @@ export const TOWN_ZOOM_READERS = [
   ".town-team-link",
   ".town-team-wall",
   ".town-tired",
+  ".town-warehouse-in",
   ".town-warehouse-label",
   ".town-warehouse-sign",
 ] as const;

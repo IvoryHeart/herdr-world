@@ -20,6 +20,8 @@ export interface BridgeControlMsg {
     | "world_desk_reads"
     // The Code view's installed IDEs or their servers changed.
     | "world_ide_changed"
+    // A published Sources fact changed by time alone (a bay's detail expired).
+    | "world_sources_changed"
     // World's float shell on herdr-core (server/src/rpc/float.ts).
     | "float_output"
     | "float_closed";

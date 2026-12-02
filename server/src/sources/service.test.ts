@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  pullRequestBay,
+  pullRequestBaysChangeAt,
+} from "../../../shared/worldSources";
 import type { GuiSettings } from "../config/gui-settings";
 import type { RunProcess } from "./github";
 import {
@@ -186,18 +190,19 @@ describe("World sources service", () => {
 
   test("refreshes at most once per interval; forcing waits five seconds", async () => {
     const { service, counts, advance } = setup();
-    // Sign-in, three open searches, then one merged page.
+    // Sign-in, three open searches, the followed repository, then one
+    // merged page.
     await service.snapshot();
     await service.snapshot();
-    expect(counts.gh).toBe(5);
+    expect(counts.gh).toBe(6);
     advance(60_000);
     await service.snapshot();
-    expect(counts.gh).toBe(10);
+    expect(counts.gh).toBe(12);
     await service.snapshot(true);
-    expect(counts.gh).toBe(10);
+    expect(counts.gh).toBe(12);
     advance(5_000);
     await service.snapshot(true);
-    expect(counts.gh).toBe(15);
+    expect(counts.gh).toBe(18);
   });
 
   test("a slow source never holds a request: it answers with what it has and refreshing", async () => {
@@ -250,6 +255,35 @@ describe("World sources service", () => {
     const failed = await service.snapshot(true);
     expect(failed.sources[0]!.state).toBe("error");
     expect(failed.items).toHaveLength(1);
+  });
+
+  test("each open pull request carries World's bay, read at the service clock", async () => {
+    let fail = false;
+    const run: RunProcess = async (argv) =>
+      argv[1] === "auth"
+        ? { code: 0, stdout: "", stderr: "" }
+        : fail
+          ? { code: 1, stdout: "", stderr: "" }
+          : argv[0] === "gh"
+            ? { code: 0, stdout: JSON.stringify(graphql), stderr: "" }
+            : { code: 1, stdout: "", stderr: "" };
+    const { service, advance } = setup({ run });
+    const first = await service.snapshot();
+    const [item] = first.items;
+    expect(item!.bay).toEqual(pullRequestBay(item!, first.observedAt));
+    expect(item!.bay!.name).not.toBe("ready");
+    expect(first.baysChangeAt).toBe(
+      pullRequestBaysChangeAt(first.items, first.observedAt),
+    );
+    // A failed refresh leaves every pull request waiting, out of date.
+    fail = true;
+    advance(5_000);
+    const failed = await service.snapshot(true);
+    expect(failed.items[0]!.bay).toEqual({
+      name: "waiting",
+      why: "GitHub out of date",
+      unknown: true,
+    });
   });
 
   test("Jira settings save, the token stays private, and the browser sees only that it is set", async () => {

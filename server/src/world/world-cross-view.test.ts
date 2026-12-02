@@ -87,6 +87,16 @@ import { publishedStatus } from "../../../shared/agentStatus";
 import { needsYouItems } from "../../../web/src/world/needsYou";
 import { townAskers } from "../../../web/src/world/town/townAskers";
 import { townSummary } from "../../../web/src/world/town/townSummary";
+import { SourcesService } from "../sources/service";
+import { CheckoutResolver } from "../sources/links";
+import type { RunProcess } from "../sources/github";
+import { openPullRequestsByRepo } from "../../../shared/worldSources";
+import { parseWorldSources } from "../../../web/src/world/worldSources";
+import {
+  TOWN_WAREHOUSE_NO_FILTER,
+  townWarehouse,
+  townWarehouseFloor,
+} from "../../../web/src/world/town/townWarehouseModel";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
 import { asksForWorld } from "../../../web/src/world/worldAskTargets";
 import type { WorldAsk } from "../../../web/src/world/worldAsks";
@@ -4883,4 +4893,148 @@ test("reads never write: a spawn is recorded by World's observation and by the l
   );
   await replica.refresh();
   expect(replica.get().relations).toHaveLength(2);
+});
+
+// The warehouse (town-warehouse-inside task 2.3): World sorts each open pull
+// request into one bay and reads its author once; the warehouse's yard, its
+// sign, its loading floor and the Shipyard's count read that bay in every
+// browser, and a failed refresh moves every one alike.
+test("bays: World publishes each pull request's bay and author once; the yard, sign, floor and Shipyard agree", async () => {
+  const node = (number: number, fields: Record<string, unknown>) => ({
+    number,
+    title: `Synthetic change ${number}`,
+    url: `https://github.com/example-org/widgets/pull/${number}`,
+    isDraft: false,
+    state: "OPEN",
+    updatedAt: "2026-01-01T00:00:00Z",
+    headRefName: `agent/change-${number}`,
+    reviewDecision: "REVIEW_REQUIRED",
+    mergeable: "MERGEABLE",
+    repository: { nameWithOwner: "example-org/widgets" },
+    headRepository: { nameWithOwner: "example-org/widgets" },
+    author: { login: "synthetic-you" },
+    commits: {
+      nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }],
+    },
+    ...fields,
+  });
+  const data = {
+    authored: {
+      nodes: [
+        node(1, {
+          commits: {
+            nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
+          },
+        }),
+        node(2, { isDraft: true }),
+      ],
+    },
+    reviewing: {
+      nodes: [
+        node(3, {
+          author: { login: "synthetic-colleague" },
+          repository: { nameWithOwner: "example-org/docs" },
+          headRepository: { nameWithOwner: "example-org/docs" },
+          url: "https://github.com/example-org/docs/pull/3",
+        }),
+      ],
+    },
+    assigned: { nodes: [] },
+    merged: { nodes: [] },
+    issues: { nodes: [] },
+    // Someone else's, in a repository World follows: no role, its own bay.
+    followed: {
+      isArchived: false,
+      pullRequests: {
+        nodes: [node(4, { author: { login: "synthetic-crew" } })],
+        pageInfo: { hasNextPage: false },
+      },
+    },
+  };
+  let now = 1_800_000_000_000;
+  let fail = false;
+  const run: RunProcess = async (argv) =>
+    argv[0] !== "gh"
+      ? { code: 1, stdout: "", stderr: "" }
+      : argv[1] === "auth"
+        ? { code: 0, stdout: "", stderr: "" }
+        : fail
+          ? { code: 1, stdout: "", stderr: "" }
+          : { code: 0, stdout: JSON.stringify({ data }), stderr: "" };
+  const sources = new SourcesService({
+    settings: { jira: { enabled: false } },
+    persistSettings: async () => {},
+    secrets: { read: () => ({}), write: () => {} },
+    run,
+    topology: async () => [],
+    resolver: new CheckoutResolver(run, () => ({ kind: "local" })),
+    now: () => now,
+  });
+  // Two browsers read the same published answer.
+  const browsers = async (force = false) => {
+    const body = JSON.stringify(await sources.snapshot(force));
+    return [
+      parseWorldSources(JSON.parse(body)),
+      parseWorldSources(JSON.parse(body)),
+    ];
+  };
+  const views = (snapshot: ReturnType<typeof parseWorldSources>) => {
+    const office = townWarehouse(snapshot);
+    if (office.status !== "open") throw new Error(`warehouse ${office.status}`);
+    const floor = townWarehouseFloor(office.parcels, TOWN_WAREHOUSE_NO_FILTER);
+    return {
+      published: snapshot.items.map((item) => [
+        item.number,
+        item.bay?.name,
+        item.author ?? null,
+      ]),
+      yard: office.parcels.map((parcel) => [
+        parcel.number,
+        parcel.bay,
+        parcel.author,
+      ]),
+      sign: office.counts,
+      floor: Object.fromEntries(
+        floor.bays.map((bay) => [bay.bay, bay.matching.map((p) => p.number)]),
+      ),
+      shipyard: [...openPullRequestsByRepo(snapshot.items)],
+    };
+  };
+  const first = (await browsers()).map(views);
+  expect(first[0]).toEqual(first[1]!);
+  const [view] = first;
+  expect(
+    Object.fromEntries(view!.published.map(([n, bay, who]) => [n, [bay, who]])),
+  ).toEqual({
+    1: ["failing", "synthetic-you"],
+    2: ["draft", "synthetic-you"],
+    3: ["your_review", "synthetic-colleague"],
+    4: ["waiting", "synthetic-crew"],
+  });
+  // The yard, the sign and the floor read the published bay, not their own.
+  for (const [number, bay, author] of view!.yard)
+    expect(view!.published).toContainEqual([number, bay, author]);
+  expect(view!.floor).toMatchObject({
+    failing: [1],
+    draft: [2],
+    your_review: [3],
+    waiting: [4],
+    ready: [],
+  });
+  expect(view!.sign).toMatchObject({ failing: 1, draft: 1, ready: 0 });
+  expect(view!.shipyard).toEqual([
+    ["example-org/widgets", 3],
+    ["example-org/docs", 1],
+  ]);
+
+  // A failed refresh: every pull request waits, unknown, in every view.
+  fail = true;
+  now += 5_000;
+  const failed = (await browsers(true)).map(views);
+  expect(failed[0]).toEqual(failed[1]!);
+  expect(new Set(failed[0]!.published.map(([, bay]) => bay))).toEqual(
+    new Set(["waiting"]),
+  );
+  expect(failed[0]!.floor.waiting).toHaveLength(4);
+  expect(failed[0]!.sign).toMatchObject({ unknown: 4, failing: 0, ready: 0 });
 });
