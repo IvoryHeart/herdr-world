@@ -17,7 +17,8 @@ import "./townOverlay.css";
  * phone, each with a top bar over the Town stage (and the phone's view bar
  * under it), show the status chip, a focus recap line ("While you focused ·
  * 1 h 30 m: …") and the board with its recap, counts, focus, economy and two
- * fuel gauges: taller than the room under the chip. The whole board stays
+ * fuel gauges: taller than the room under the chip. A landscape phone leaves
+ * less than the board's least height under it, and it still fits. The whole board stays
  * inside the window and the stage, its last row scrolls into reach, the chip
  * stays where it is, and on the laptop a revealed navigator over the left
  * edge moves the board clear of it. Each size is this page in a frame of
@@ -49,6 +50,14 @@ const SIZES: Record<string, Size> = {
   phone: {
     width: 390,
     height: 664,
+    top: 48,
+    bottom: 66,
+    chip: { left: 12, top: 52 },
+  },
+  // The same phone turned landscape: under 100 px below the board.
+  landscape: {
+    width: 568,
+    height: 320,
     top: 48,
     bottom: 66,
     chip: { left: 12, top: 52 },

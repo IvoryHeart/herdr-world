@@ -2,16 +2,21 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import { type Box, observeVisibleArea, visibleArea } from "../visibleArea";
 
 const BOARD_EDGE_GAP = 8;
-/** The least height a squeezed board keeps: its title and a few rows. */
+/**
+ * The height a squeezed board keeps before it gives up its gap to the
+ * visible bottom: its title and a few rows. It never grows past that bottom.
+ */
 const BOARD_MIN_ROOM = 96;
 
 /**
  * Where the board fits, given where its CSS hangs it (`hung`, its box with no
  * shift) and the visible `area`: a shift right or down only when a cover
  * (the navigator, a revealed top bar) or a safe-area inset hides its left or
- * top edge, and the height left for it down to the area's bottom. It never
- * moves up or left of where it hangs, so the status chip and the recap line
- * above it stay uncovered.
+ * top edge, and the height left for it down to the area's bottom, less a
+ * gap while that leaves it its least room. The room never passes the area's
+ * bottom, so a short window (a landscape phone) gets a shorter, scrolling
+ * board rather than a clipped one. It never moves up or left of where it
+ * hangs, so the status chip and the recap line above it stay uncovered.
  * @internal Test seam.
  */
 export function fitBoard(
@@ -21,10 +26,11 @@ export function fitBoard(
 ): { x: number; y: number; room: number } {
   const x = Math.max(0, area.left + gap - hung.left);
   const y = Math.max(0, area.top + gap - hung.top);
+  const below = area.bottom - (hung.top + y);
   return {
     x,
     y,
-    room: Math.max(BOARD_MIN_ROOM, area.bottom - gap - (hung.top + y)),
+    room: Math.max(0, Math.min(BOARD_MIN_ROOM, below), below - gap),
   };
 }
 
