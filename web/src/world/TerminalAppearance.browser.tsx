@@ -533,9 +533,17 @@ async function runAdapters() {
   // status in the destination tab, and the tab's other terminal keeps the
   // tab's (world-agent-identity 8.2, "Appearance follows the agent across a
   // native move").
+  // Both statuses already read so before World publishes the move, so wait
+  // for the moved pane in its new tab too: a save from the stale revision
+  // carries the tab's old value, and World refuses it.
   await untilWorld(() => {
-    const terminals = worldRuntimeStore.get().appearance?.terminals ?? null;
+    const world = worldRuntimeStore.get();
+    const terminals = world.appearance?.terminals ?? null;
+    const movedPane = world.connections
+      .find((connection) => connection.connectionId === "alpha")
+      ?.snapshot?.panes.find((pane) => pane.terminal_id === "terminal-2");
     return (
+      movedPane?.tab_id === "tab-2" &&
       terminalAppearance(terminals, "alpha", "terminal-2")?.status ===
         "Desktop Spaces status" &&
       terminalAppearance(terminals, "alpha", "terminal-3")?.status ===
