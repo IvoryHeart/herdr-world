@@ -150,11 +150,11 @@ describe("Pixel Office projection", () => {
     expect(agent.harness).toBe("claude");
   });
 
-  test("a desk prefers its sole named agent, then the tab label, then its number", () => {
+  test("a desk prefers its name, then its sole named agent, then the tab label, then its number", () => {
     const projectionFor = (
       paneCount: number,
       names: Array<string | undefined>,
-      tabLabel = "Claude",
+      tabLabel = "1",
     ) => {
       const source = connection(
         "alpha",
@@ -179,9 +179,14 @@ describe("Pixel Office projection", () => {
         .desks[0]!.displayLabel;
     };
 
+    // A desk a person named keeps its name over its agent's.
+    expect(projectionFor(1, ["example-seat"], "Designer")).toBe("Designer");
+    // Its default number is no name: its sole agent's name.
     expect(projectionFor(1, ["example-seat"])).toBe("example-seat");
-    expect(projectionFor(1, [undefined])).toBe("Claude");
-    expect(projectionFor(2, ["first-seat", "second-seat"])).toBe("Claude");
+    expect(projectionFor(1, [undefined])).toBe("1");
+    expect(projectionFor(2, ["first-seat", "second-seat"], "Pair")).toBe(
+      "Pair",
+    );
     expect(projectionFor(1, [undefined], "")).toBe("Tab 1");
   });
 

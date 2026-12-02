@@ -792,10 +792,14 @@ export function coreTopology(
     unnamed,
     evidence,
   );
-  // A folder room's one desk reads as its room.
+  // A folder room's one desk reads as its room. That title is World's
+  // default, not a name a person gave: shared/worldNames.ts does not name
+  // the desk's agent by it.
   for (const tab of tabs.values())
-    if (tab.label === "")
+    if (tab.label === "") {
       tab.label = String(workspaces.get(String(tab.workspace_id))?.label ?? "");
+      tab.label_derived_from = "room";
+    }
   // A core always offers a room to start in: with nothing else, an empty
   // one named after the core, so a new agent can start in core on first sight.
   if (workspaces.size === 0)
