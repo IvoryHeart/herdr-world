@@ -36,7 +36,7 @@ import {
   SiteTown,
   siteTownScene,
 } from "../../world/testing/site-shots/siteStage";
-import { setApartmentsClient } from "../../world/apartments/useApartments";
+import { setApartmentsClient } from "../../world/places/apartments/useApartments";
 import { fixtureApartmentsClient } from "../../world/testing/apartmentsFixture";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";

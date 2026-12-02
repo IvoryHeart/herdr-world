@@ -12,16 +12,16 @@
  * desks. An agent the user opened
  * (summoned) walks back to its desk whatever its status, until that status
  * changes. An agent whose mark its reception does not take (held, see
- * townReceptionFilter.ts) stays seated at its desk with its mark. An agent at a pinned desk never goes to the lounge: it leaves its
+ * spatial/receptionFilter.ts) stays seated at its desk with its mark. An agent at a pinned desk never goes to the lounge: it leaves its
  * desk only to wait at reception (blocked, or finished and not yet seen), and
  * walks straight back once seen. An agent out of fuel (stopped on its usage
- * limit, townOutOfFuel.ts) stays slumped at its desk. Movement never delays operational state,
+ * limit, spatial/outOfFuel.ts) stays slumped at its desk. Movement never delays operational state,
  * and every actor keeps its agent key, so its exact pane target is unchanged
  * wherever it stands. An agent in the bin (away) walks out of its building's
  * front door and is drawn outside by the bus layer until it is put back.
  */
 
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 import {
   TOWN_TILE as T,
   townSeat,

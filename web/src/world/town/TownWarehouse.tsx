@@ -20,16 +20,18 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
+  townWarehouseLot,
+  townWarehouseSlot,
+} from "./townWarehouseYard";
+import {
   townWarehouseCountParts,
   townWarehouseLabel,
-  townWarehouseLot,
   townWarehouseName,
   townWarehouse,
   townWarehouseSignText,
-  townWarehouseSlot,
   type TownWarehouse as Office,
   type TownWarehouseParcel,
-} from "./townWarehouseModel";
+} from "../places/warehouse/model";
 import { useTownWarehouseSources } from "./townWarehouseFixture";
 import type { TownRendererHandle } from "./townRenderer";
 import { useOpenTownWork } from "./TownWorkLens";

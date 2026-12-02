@@ -16,7 +16,7 @@
  */
 
 import { townStubble } from "./townCloseupStubble";
-import { TOWN_AGENT_SCALE } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import {
   townCanvas,
   townCharacter,
@@ -26,9 +26,9 @@ import {
   townShade,
   type TownCanvas,
   type TownDirection,
-  type TownLook,
   type TownPose,
 } from "./townSprites";
+import { type TownLook } from "../spatial/look";
 
 /** Art pixels per pixel of today's character. */
 export const TOWN_CLOSEUP_ART = 4;

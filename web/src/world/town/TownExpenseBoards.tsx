@@ -12,7 +12,7 @@ import {
   townUsageStore,
   type TownUsageStore,
   type TownUsageWindow,
-} from "./townPlaceUsage";
+} from "../places/usage";
 import {
   TOWN_WINDOW_LABEL,
   townCityExpenses,

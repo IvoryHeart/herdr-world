@@ -46,7 +46,7 @@ export type TownMoveMenuDeps = {
   deskForKey(key: string): OfficeDesk | null;
   roomForKey(key: string | null): OfficeRoom | null;
   agentOf(key: string): OfficeAgent | undefined;
-  /** A room's pinned desks by desk key, front first (townPinOrder.ts). */
+  /** A room's pinned desks by desk key, front first (spatial/pinOrder.ts). */
   pinnedSeats(room: OfficeRoom): string[];
   close(): void;
   runDeskReorder(deskKey: string, ontoKey: string | null): Promise<unknown>;

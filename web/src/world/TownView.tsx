@@ -2,7 +2,7 @@ import { lazyIndex } from "./town/lazyIndex";
 import { TownContexts, useTownLenses } from "./town/TownWorkLens";
 import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
-import { townScaleSceneRequested } from "./town/townScaleScene";
+import { townScaleSceneRequested } from "./scale/scaleScene";
 import { askingKeysForWorld } from "./worldAskTargets";
 import { publishedNeedsYou, useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
@@ -10,9 +10,9 @@ import {
   townDeskEmptyReason,
   townDeskOpenKey,
   townTargetActionable,
-} from "./town/townOpen";
+} from "./spatial/press";
 import { questMark, useAgentDeskReads } from "./agentQuests";
-import { useCurrentUsageStops, withTownOutOfFuel } from "./town/townOutOfFuel";
+import { useCurrentUsageStops, withTownOutOfFuel } from "./spatial/outOfFuel";
 import { useOutOfFuelTrial } from "./town/townOutOfFuelTrial";
 import { useCreationProgress } from "../creationRequests";
 import { isMobileLayout } from "../layoutPreferences";
@@ -34,7 +34,10 @@ import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
 import type { TownQuestMark } from "./town/townQuestPennant";
-import { townDeskColorTarget, townPlaceConnectionOf } from "./town/townModel";
+import {
+  townDeskColorTarget,
+  townPlaceConnectionOf,
+} from "./spatial/placeKeys";
 import { TOWN_HOST_THEMES } from "./town/townPaint";
 import { resolveTerminal, type TerminalColor } from "./terminalColor";
 import {

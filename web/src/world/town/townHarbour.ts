@@ -16,7 +16,7 @@ import {
  * ship), its latest releases moored along it as ships in the project's
  * colours (a pennant while a World here runs one), and at its head a
  * beacon for main's checks. Open pull requests are not the harbour's: they
- * are cargo in the warehouse on the shore (townWarehouseModel.ts).
+ * are cargo in the warehouse on the shore (places/warehouse/model.ts).
  *
  * Pure geometry for the layout, the landscape, the DOM layer
  * (TownShipyard.tsx) and tests.

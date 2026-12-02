@@ -6,20 +6,22 @@ import { TownCamera } from "./townCamera";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import {
   TOWN_LETTER_SIZE,
-  TOWN_POST_EMPTY,
   TOWN_POST_SLOTS,
   TOWN_POST_TROLLEY,
+  townPostSignAt,
+  townPostSlot,
+  townPostYardCount,
+} from "./townPostYard";
+import {
+  TOWN_POST_EMPTY,
   townLetterAge,
   townLetterLabel,
   townPostCounts,
   townPostOffice,
   townPostParts,
-  townPostSignAt,
-  townPostSlot,
   townPostSpoken,
   townPostWaiting,
-  townPostYardCount,
-} from "./townPostModel";
+} from "../places/post/model";
 import {
   TOWN_POST_WIDTH,
   TOWN_POST_YARD_ROWS,

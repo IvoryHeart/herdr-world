@@ -22,11 +22,11 @@ import type { DeskPins } from "../deskPins";
 import { saveDeskPinOrder } from "../useDeskPins";
 import { TownChooser } from "./TownChooser";
 import type { TownToast } from "./TownToasts";
-import { townDeskColorTarget } from "./townModel";
+import { townDeskColorTarget } from "../spatial/placeKeys";
 import { roomSpotsByRuntime, saveRoomSpots } from "./townRoomPins";
 import type { TownRoomPlacement } from "./townRoomPlace";
 import { townMoveMenu, type TownMoveFlow } from "./townMoveMenu";
-import { townPinnedReorder, townRoomPinnedSeats } from "./townPinOrder";
+import { townPinnedReorder, townRoomPinnedSeats } from "../spatial/pinOrder";
 import {
   requestAgentMove,
   requestDeskMove,

@@ -30,6 +30,7 @@ import {
   type TownVerticalRoad,
 } from "./townLots";
 import { TOWN_SHAPES, townRoomColumnsFor, type TownShape } from "./townShape";
+import { townPinnedOrder, type TownPinned } from "../spatial/pinOrder";
 import {
   NO_ROOM_SPOTS,
   townArrangeRooms,
@@ -99,11 +100,6 @@ const LOBBY_TOP = 2;
 /** Walkable top-road tiles kept right of the last crossing for the bus stop. */
 const BUS_STOP_CLEARANCE = 4;
 
-/**
- * Agents are drawn larger than the furniture's pixel grid so they read as the
- * subject of a room, not as props. Hit-testing and drawing share it.
- */
-export const TOWN_AGENT_SCALE = 1.4;
 const PARK_HEIGHT = 12;
 const QUEUE_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5];
 
@@ -263,27 +259,7 @@ type RoomMemory = {
 /** Cells desks keep by desk key: a team join's seats (townJoinSeats.ts). */
 export type TownHeldCells = ReadonlyMap<string, { col: number; row: number }>;
 
-/**
- * Pinned desks by desk key, with each one's saved place among its room's
- * pinned seats (null: none saved).
- */
-export type TownPinned = ReadonlyMap<string, number | null>;
-
 const NO_PINNED: TownPinned = new Map();
-
-/**
- * A room's pinned desks in seat order: by saved place, then the ones without
- * one in tab order, so a desk pinned later joins the end of the saved order.
- */
-export function townPinnedOrder(
-  deskKeys: readonly string[],
-  pinned: TownPinned,
-): string[] {
-  const rank = (key: string) => pinned.get(key) ?? Number.MAX_SAFE_INTEGER;
-  return deskKeys
-    .filter((key) => pinned.has(key))
-    .sort((a, b) => rank(a) - rank(b));
-}
 
 /** Placement memory carried between layouts of one live scene. */
 export type TownPlacementMemory = Map<string, RoomMemory>;

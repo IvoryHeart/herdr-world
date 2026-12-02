@@ -10,9 +10,9 @@ import {
 import {
   townCharacter,
   type TownDirection,
-  type TownLook,
   type TownPose,
 } from "./town/townSprites";
+import { type TownLook } from "./spatial/look";
 
 /**
  * A profile's Town character, drawn with the same sprites as Town. With

@@ -81,7 +81,7 @@ export function townPlaceAt(
  * is not a target. A place with no room for its building still registers: it has no box here, but the town center's
  * Buildings ring (townCenterBuildings.ts) opens it.
  *
- * A place that opens in place (townInPlace.ts) registers that opener
+ * A place that opens in place (spatial/inPlace.ts) registers that opener
  * with `registerInPlace`: from Town (its building, its sign, the ring) it opens in place
  * instead of in the place window, whatever else is registered for it.
  */
@@ -94,7 +94,7 @@ export class TownPlaces {
     return this.keep(this.openers, key, open);
   }
 
-  /** Register what opening `key` in place does (townInPlace.ts). */
+  /** Register what opening `key` in place does (spatial/inPlace.ts). */
   registerInPlace(key: TownPlaceKey, open: TownPlaceOpener) {
     return this.keep(this.inPlace, key, open);
   }

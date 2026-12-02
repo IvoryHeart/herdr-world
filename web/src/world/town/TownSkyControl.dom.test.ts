@@ -47,13 +47,13 @@ if (process.env.TOWN_SKY_DOM !== "1") {
     "./TownSkyControl"
   );
   const { townDaylightMode, TOWN_DAYLIGHT_KEY, resetTownDaylightForTest } =
-    await import("./townDaylight");
+    await import("../spatial/daylight");
   const {
     townWeatherMode,
     setTownRealWeather,
     TOWN_WEATHER_KEY,
     resetTownWeatherForTest,
-  } = await import("./townWeather");
+  } = await import("../spatial/weather");
   const { SETTINGS_OPEN_EVENT } = await import("../../settings/host");
   const { unavailableWeather } = await import("../../../../shared/weather");
   const { worldLocalStorage } = await import("../../browserStorage");

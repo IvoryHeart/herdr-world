@@ -41,7 +41,7 @@ import type { TownPlaceKey } from "../townPlaces";
 import type { TownTeams } from "../townTeams";
 import type { TownClock, TownFrames } from "./ports";
 import type { TownSceneCamera } from "./townSceneCamera";
-import { townBuildingOf } from "../townBuildings";
+import { townBuildingOf } from "../../spatial/hostGroups";
 
 type Point = { x: number; y: number };
 

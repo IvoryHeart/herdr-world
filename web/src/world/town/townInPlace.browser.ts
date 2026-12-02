@@ -5,7 +5,7 @@ import { requestTownPlace } from "./TownInPlaceLayer";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 
 type Check = (condition: boolean, message: string) => void;
 type WaitFor = (condition: () => boolean, message: string) => Promise<void>;

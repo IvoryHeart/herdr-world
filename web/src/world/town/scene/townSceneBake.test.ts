@@ -3,8 +3,9 @@ import type { HerdrOfficeProjection } from "../../herdrOfficeProjection";
 import { terminalColorKey, type TerminalColors } from "../../terminalColor";
 import type { DeskPins } from "../../deskPins";
 import { townShapeFor, type TownLayout } from "../townLayout";
-import { townDeskColorTarget, type TownModel } from "../townModel";
-import { townRandom } from "../townSprites";
+import { townDeskColorTarget } from "../../spatial/placeKeys";
+import { type TownModel } from "../townModel";
+import { townRandom } from "../../spatial/look";
 import { manualClock, town, working } from "./townScene.fixture";
 import { TownScene, type TownSemantics } from "./townScene";
 import {

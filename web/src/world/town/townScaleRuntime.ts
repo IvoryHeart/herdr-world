@@ -27,7 +27,7 @@ import {
   townScaleConnections,
   townScaleSceneConnection,
   townScaleSceneRequested,
-} from "./townScaleScene";
+} from "../scale/scaleScene";
 
 /** How long an answered agent works before it finishes (idle, unreviewed). */
 export const SCENE_ANSWER_WORK_MS = 4_000;

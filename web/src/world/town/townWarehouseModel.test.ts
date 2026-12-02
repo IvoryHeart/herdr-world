@@ -21,11 +21,13 @@ import {
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
   townWarehouseLot,
+  townWarehouseSlot,
+} from "./townWarehouseYard";
+import {
   townWarehouse,
   townWarehouseSignText,
-  townWarehouseSlot,
   townWarehouseState,
-} from "./townWarehouseModel";
+} from "../places/warehouse/model";
 import { townHarbourLot } from "./townHarbour";
 import { TOWN_HARBOUR_ROOM, townWarehouseReserve } from "./townHarbourLot";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";

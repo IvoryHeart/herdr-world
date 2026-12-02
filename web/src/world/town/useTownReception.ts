@@ -4,8 +4,8 @@ import {
   townReceptionHeld,
   townReceptionTakes,
   type TownReceptionTakes,
-} from "./townReceptionFilter";
-import { useTownReceptionFilter } from "./townReceptionSetting";
+} from "../spatial/receptionFilter";
+import { useTownReceptionFilter } from "../spatial/receptionSetting";
 
 type Anchor = { x: number; y: number };
 

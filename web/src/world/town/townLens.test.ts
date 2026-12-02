@@ -24,9 +24,9 @@ import {
   type TownLensId,
 } from "./townLens";
 import { townModelFromProjection } from "./townModel";
-import type { TownPlaceEconomy } from "./townPlaceUsage";
+import type { TownPlaceEconomy } from "../places/usage";
 import { townScaleLensFacts } from "./townScaleLens";
-import { townScaleConnections } from "./townScaleScene";
+import { townScaleConnections } from "../scale/scaleScene";
 import type { TownTarget } from "./townTargets";
 
 const NOW = Date.UTC(2026, 10, 8, 12);

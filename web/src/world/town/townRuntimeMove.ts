@@ -183,7 +183,7 @@ export async function requestAgentHandoff(
 /**
  * Board's Move to… rooms for `source`: rooms of another runtime only. Two
  * connections of one Herdr (a startup default and a saved profile of the
- * same socket) are one runtime (equal `endpoint`, townBuildings.ts), so its
+ * same socket) are one runtime (equal `endpoint`, spatial/hostGroups.ts), so its
  * rooms are not "another runtime".
  */
 export function otherRuntimeRooms<

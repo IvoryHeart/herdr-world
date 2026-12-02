@@ -12,14 +12,11 @@ import {
   type WorldRuntimeState,
 } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
-import { createTownBuildings, townBuildingOf } from "./townBuildings";
+import { createTownBuildings, townBuildingOf } from "../spatial/hostGroups";
 import { townRoomDrag, townRoomDropTarget } from "./townDrag";
 import { layoutTown, TOWN_TILE } from "./townLayout";
-import {
-  townModelFromProjection,
-  townPlaceConnectionOf,
-  townRoomColorKey,
-} from "./townModel";
+import { townModelFromProjection } from "./townModel";
+import { townPlaceConnectionOf, townRoomColorKey } from "../spatial/placeKeys";
 import { townMoveActions } from "./townMoveActions";
 import { townRoomMoves } from "./townRoomPins";
 import {

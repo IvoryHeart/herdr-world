@@ -7,9 +7,9 @@ import {
   type ApartmentResident,
   searchApartments,
 } from "../../../../shared/apartments";
-import { ResidentCard, ResidentRow } from "../apartments/ResidentCard";
-import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
-import { useApartments } from "../apartments/useApartments";
+import { ResidentCard, ResidentRow } from "../places/apartments/ResidentCard";
+import { useApartmentBlocks } from "../places/apartments/useApartmentBlocks";
+import { useApartments } from "../places/apartments/useApartments";
 import { residentUsageSharing } from "../usage/usageModel";
 import { useUsageOpener } from "../usage/usageOpener";
 import { useUsageAnalytics } from "../usage/usageStore";

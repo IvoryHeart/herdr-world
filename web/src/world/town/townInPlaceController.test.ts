@@ -10,7 +10,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceFrame,
   type TownBox,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import type { TownRendererHandle } from "./townRendererHandle";
 

@@ -23,7 +23,7 @@ import {
   TOWN_DAYLIGHT_MODES,
   townDaylightMode,
   type TownDaylightMode,
-} from "./townDaylight";
+} from "../spatial/daylight";
 import {
   setTownWeatherMode,
   subscribeTownWeather,
@@ -33,7 +33,7 @@ import {
   townWeatherMode,
   townWeatherShown,
   type TownWeatherMode,
-} from "./townWeather";
+} from "../spatial/weather";
 import "./townDaylight.css";
 
 const TIME_ICON = { clock: Clock, day: Sun, dusk: Sunset, night: Moon };
@@ -88,8 +88,8 @@ export function townRealWeatherLine(
 /**
  * The sky button under ALL, and its panel: follow your clock or hold a time
  * of day, follow the real weather at the Weather source's place, hold one
- * weather, or show none. Each browser keeps its choices (townDaylight.ts,
- * townWeather.ts). The place and the source are not set here: the panel
+ * weather, or show none. Each browser keeps its choices (spatial/daylight.ts,
+ * spatial/weather.ts). The place and the source are not set here: the panel
  * links to their row in Settings (integrations.weather), which Settings
  * search and the command box find too. The button's icon shows the weather Town shows, or the
  * time of day without weather.

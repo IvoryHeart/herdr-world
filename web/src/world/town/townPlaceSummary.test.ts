@@ -24,7 +24,7 @@ import {
   TownUsageStore,
   townPlaceEconomy,
   type TownUsageState,
-} from "./townPlaceUsage";
+} from "../places/usage";
 import type { UsageEntity, WorldUsageSnapshot } from "../../../../shared/usage";
 
 const NO_METRICS: OfficeObservability = {

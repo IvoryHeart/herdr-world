@@ -36,7 +36,7 @@ import {
   townBusParked,
   townBusPose,
   townBusTimeline,
-} from "./townBusDrive";
+} from "../spatial/busDrive";
 import {
   townBusDemoBin,
   townBusDemoNext,
@@ -45,21 +45,14 @@ import {
 } from "./townBusDemo";
 import { townApartmentsArrive } from "./townApartmentsArrivals";
 import { TOWN_WALK_SPEED } from "./townActors";
-import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
+import { createTownLookResolver, usePublishedLooks } from "../spatial/look";
 import { TOWN_CLOSEUP_ART, townCloseupFrame } from "./townCloseup";
-import {
-  TOWN_AGENT_SCALE,
-  type TownLayout,
-  type TownPoint,
-} from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
+import { type TownLayout, type TownPoint } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownRendererHandle } from "./townRenderer";
-import {
-  townCharacter,
-  townLookKey,
-  type TownDirection,
-  type TownLook,
-} from "./townSprites";
+import { townCharacter, townLookKey, type TownDirection } from "./townSprites";
+import { type TownLook } from "../spatial/look";
 import "./townBus.css";
 
 /** Riders at one stop step aboard at most this far apart, in seconds. */
@@ -286,7 +279,7 @@ function haltsOf(route: TownBusRoute, keys: string) {
  * indoors, to the stop nearest its room, where a clock shows the bin's own
  * countdown to the next bus (binBusCountdown, on the shared second clock).
  * The bus lives at Apartments' stop. While the service says a trip is out, it drives the town's roads on the trip's clock, the nearest
- * way past each stop where someone waits (townBusDrive.ts): it pulls away,
+ * way past each stop where someone waits (spatial/busDrive.ts): it pulls away,
  * turns its corners, slows and stops, opens its doors while they step aboard
  * (and ride in its windows), and drives back to Apartments, where they step
  * off one by one and walk in at the door, the sign counting each, the last

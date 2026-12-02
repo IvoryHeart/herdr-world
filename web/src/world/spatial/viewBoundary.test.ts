@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/*
+ * The import boundary between the views (world-view design D6). The rules
+ * and place models every spatial view shares (spatial/, places/), and the
+ * World view itself (isles/, features/world/), never reach Pixi or Town's
+ * own modules, even transitively, so the World view's lazy chunk never drags
+ * Town in and the shared rules never fork. Town never imports three.js.
+ */
+
+const root = join(import.meta.dir, "../../../..");
+
+/** Shared and World view code: no Pixi, nothing from town/. */
+const SHARED = [
+  "web/src/world/spatial",
+  "web/src/world/places",
+  "web/src/world/isles",
+  "web/src/features/world",
+];
+/** Town's code: never three.js. */
+const TOWN = ["web/src/world/town"];
+const TOWN_FILES = ["web/src/world/TownView.tsx"];
+/**
+ * Character art the app's avatar component (ProfileSprite.tsx, also in the
+ * launcher and profile editor) draws with: canvas sprites, no Pixi, no
+ * layout. A shared card (the Apartments resident) shows the avatar.
+ */
+const AVATAR_ART = [
+  "web/src/world/town/townSprites.ts",
+  "web/src/world/town/townCloseup.ts",
+  "web/src/world/town/townCloseupStubble.ts",
+];
+
+const isSource = (name: string) =>
+  /\.tsx?$/.test(name) &&
+  !/\.(test|browser|dom\.test|fixture|cases|browserMock)\.tsx?$/.test(name) &&
+  !name.endsWith(".d.ts");
+
+function sources(directory: string): string[] {
+  let entries;
+  try {
+    entries = readdirSync(join(root, directory), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory())
+      return entry.name === "testing" ? [] : sources(path);
+    return isSource(entry.name) ? [path] : [];
+  });
+}
+
+test("shared spatial rules, place models and the World view reach neither Pixi nor Town's modules", async () => {
+  const entries = SHARED.flatMap(sources);
+  // Sanity: the extracted rules are there to check.
+  expect(entries).toContain("web/src/world/spatial/inPlace.ts");
+  const build = await Bun.build({
+    entrypoints: entries.map((entry) => join(root, entry)),
+    root,
+    target: "browser",
+    sourcemap: "external",
+    // Assets are not modules: only the code graph matters here.
+    external: ["*.css", "*?raw", "*?url", "*.svg", "*.png", "*.webp"],
+  });
+  expect(build.success).toBe(true);
+  const reached = new Set<string>();
+  for (const output of build.outputs)
+    if (output.path.endsWith(".map"))
+      for (const source of (
+        JSON.parse(await output.text()) as {
+          sources: string[];
+        }
+      ).sources)
+        reached.add(relative(root, join(root, source)));
+  expect(reached.size).toBeGreaterThan(entries.length - 1);
+  const crossing = [...reached].filter(
+    (file) =>
+      (file.startsWith("web/src/world/town/") && !AVATAR_ART.includes(file)) ||
+      file === "web/src/world/TownView.tsx" ||
+      /node_modules\/(pixi\.js|@pixi)\//.test(file),
+  );
+  expect(crossing).toEqual([]);
+});
+
+test("Town never imports three.js", () => {
+  const files = [...TOWN.flatMap(sources), ...TOWN_FILES];
+  expect(files.length).toBeGreaterThan(100);
+  const three = files.filter((file) =>
+    /from\s+["']three(?:\/[^"']*)?["']|import\(\s*["']three(?:\/[^"']*)?["']/.test(
+      readFileSync(join(root, file), "utf8"),
+    ),
+  );
+  expect(three).toEqual([]);
+});

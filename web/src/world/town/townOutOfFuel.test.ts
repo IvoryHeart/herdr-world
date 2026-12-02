@@ -25,7 +25,7 @@ import {
   currentUsageStops,
   nextUsageStopReset,
   withTownOutOfFuel,
-} from "./townOutOfFuel";
+} from "../spatial/outOfFuel";
 import { townPlaceSummary, townSummary } from "./townSummary";
 
 const NO_METRICS: OfficeObservability = {

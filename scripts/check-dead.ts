@@ -77,6 +77,34 @@ export function subtract(current: Findings, baseline: Findings): Findings {
   ) as Findings;
 }
 
+/**
+ * The base allowance plus each allowance that followed its declaration to
+ * another file: same kind and name, its base identity gone from `baseline`,
+ * one for one. A move or split keeps its allowances; none multiplies.
+ * @internal Exported for its test.
+ */
+export function withMoves(base: Findings, baseline: Findings): Findings {
+  return Object.fromEntries(
+    KINDS.map((kind) => {
+      const kept = new Set(baseline[kind]);
+      const name = (item: string) => item.slice(item.lastIndexOf("#") + 1);
+      const left = new Map<string, number>();
+      for (const item of base[kind])
+        if (item.includes("#") && !kept.has(item))
+          left.set(name(item), (left.get(name(item)) ?? 0) + 1);
+      const known = new Set(base[kind]);
+      const moved = baseline[kind].filter((item) => {
+        if (known.has(item) || !item.includes("#")) return false;
+        const remaining = left.get(name(item)) ?? 0;
+        if (!remaining) return false;
+        left.set(name(item), remaining - 1);
+        return true;
+      });
+      return [kind, [...base[kind], ...moved]];
+    }),
+  ) as Findings;
+}
+
 export function prune(baseline: Findings, current: Findings): Findings {
   return Object.fromEntries(
     KINDS.map((kind) => {
@@ -321,7 +349,9 @@ export async function checkDead(root: string, args: string[]) {
     const baseline = parseBaseline(readFileSync(file, "utf8"));
     const added = subtract(current, baseline);
     const base = baselineAtBase(root);
-    const padding = base ? subtract(baseline, base) : undefined;
+    const padding = base
+      ? subtract(baseline, withMoves(base, baseline))
+      : undefined;
     const resolved = count(baseline) - count(prune(baseline, current));
     code = count(added) || (padding && count(padding)) ? 1 : 0;
     // A successful local run automatically retires resolved allowances. CI stays read-only.

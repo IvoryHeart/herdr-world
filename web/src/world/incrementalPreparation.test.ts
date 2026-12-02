@@ -8,7 +8,7 @@ import {
   projectWorldOffice,
 } from "./herdrOfficeProjection";
 import { withTownFinished } from "./town/townFinished";
-import { createTownLookResolver } from "./town/townAppearance";
+import { createTownLookResolver } from "./spatial/look";
 import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";
 import { expect, test } from "bun:test";

@@ -4,7 +4,7 @@ import type { TownPlaceKey } from "./townPlaces";
 import {
   TOWN_IN_PLACE_FADE_MS as FADE,
   TOWN_IN_PLACE_GROW_MS as GROW,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for

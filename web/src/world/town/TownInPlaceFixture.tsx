@@ -12,7 +12,7 @@ import {
   townInPlaceUpper,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
 

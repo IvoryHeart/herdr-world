@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WorldRuntimeConnection } from "./runtimeStore";
 import { TERMINAL_COLOR_HEX } from "./terminalColor";
-import { townScaleConnections } from "./town/townScaleScene";
+import { townScaleConnections } from "./scale/scaleScene";
 import { townLandmarkResults } from "./town/townSearch";
 import { spacesCoreChoice, spacesCoreLeaf } from "./spacesCore";
 import { SpacesCoreTerminal } from "./SpacesCoreTerminal";

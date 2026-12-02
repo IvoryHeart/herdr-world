@@ -1284,12 +1284,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/apartments/apartmentsPreview.ts": {
-      "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/artefactOpen.ts": {
       "counts": {
         "Date.now": 2
@@ -1596,27 +1590,9 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/town/townPlaceUsage.ts": {
-      "counts": {
-        "setInterval": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/town/townScaleUsage.ts": {
-      "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "web/src/world/town/TownSkyControl.tsx": {
       "counts": {
         "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/town/townWeather.ts": {
-      "counts": {
-        "Date.now": 3
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

@@ -1,5 +1,5 @@
 /**
- * Town's weather, drawn (the sky it reads is townWeather.ts's), in three
+ * Town's weather, drawn (the sky it reads is spatial/weather.ts's), in three
  * layers:
  *
  * - On the ground, under the sun's shadows: a wet street (a darker, cooler
@@ -20,9 +20,10 @@
  */
 
 import { CanvasSource, Container, Sprite, Texture } from "pixi.js";
-import type { TownSky } from "./townDaylight";
+import type { TownSky } from "../spatial/daylight";
 import { TOWN_TILE as T, TownGround, type TownLayout } from "./townLayout";
-import { townCanvas, townHash } from "./townSprites";
+import { townCanvas } from "./townSprites";
+import { townHash } from "../spatial/look";
 import type { TownRect } from "./townTransition";
 
 export type TownPuddle = { x: number; y: number; sx: number; sy: number };

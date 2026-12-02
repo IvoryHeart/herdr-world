@@ -10,18 +10,20 @@ import {
   type TownInput,
   type TownShape,
 } from "./townLayout";
-import { townResetTime } from "./townLimits";
+import { townResetTime } from "../places/limits";
 import {
   TOWN_OBSERVATORY_WINDOWS,
-  townObservatory,
-  townObservatoryCellText,
-  townObservatoryFrom,
   townObservatoryLit,
   townObservatoryLot,
   townObservatoryReserve,
+} from "./townObservatoryLot";
+import {
+  townObservatory,
+  townObservatoryCellText,
+  townObservatoryFrom,
   townObservatorySpoken,
   townObservatoryWorking,
-} from "./townObservatoryModel";
+} from "../places/observatory/model";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import { townLibraryLot, townLibraryReserve } from "./townLibraryLot";
 import { townHarbourLot } from "./townHarbour";

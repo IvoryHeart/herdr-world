@@ -15,9 +15,9 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
   type TownInPlaceShape,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import { townCloseupFrame } from "./townCloseup";
-import type { TownLook } from "./townSprites";
+import type { TownLook } from "../spatial/look";
 import { TOWN_TILE as T, type TownPoint } from "./townLayout";
 
 /** A block's plate row, in Town pixels. */

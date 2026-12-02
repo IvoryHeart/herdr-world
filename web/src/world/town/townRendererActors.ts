@@ -17,18 +17,15 @@ import {
 } from "./townBubbleCalm";
 import { townAgentChatting, townBubbleKind } from "./townBubbleKind";
 import type { TownCamera, TownLevel } from "./townCamera";
-import { TOWN_AGENT_SCALE, townSeat, type TownCell } from "./townLayout";
+import { TOWN_AGENT_SCALE } from "./townSprites";
+import { townSeat, type TownCell } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownSceneState } from "./townRenderer";
 import { textureOf, type BuildingView } from "./townRendererScene";
 import type { TownCloseups } from "./townRendererCloseup";
 import { townActorViewsToDrop } from "./scene/townSceneBake";
-import {
-  townCharacter,
-  townHash,
-  type TownLook,
-  type TownStaticSprites,
-} from "./townSprites";
+import { townCharacter, type TownStaticSprites } from "./townSprites";
+import { townHash, type TownLook } from "../spatial/look";
 
 type ActorView = { sprite: Sprite; shadow: Graphics; look: TownLook };
 
@@ -61,7 +58,7 @@ export type TownActorViewsContext = {
 
 /**
  * Whether a seated agent types: it is working and not quiet. A quiet working
- * agent (townQuietWork.ts) sits with its hands still.
+ * agent (spatial/quietWork.ts) sits with its hands still.
  */
 export const townTypes = (
   agent: { key: string; semanticStatus: string },

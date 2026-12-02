@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { townInPlaceUpper } from "./townInPlace";
+import { townInPlaceUpper } from "./townInPlaceBox";
 import {
   townApartmentsQuery,
   townApartmentsTarget,

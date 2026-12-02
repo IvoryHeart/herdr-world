@@ -34,7 +34,7 @@ import {
 } from "../town/TownLenses";
 import { TOWN_LENS_NAMES, type TownLensMark } from "../town/townLens";
 import type { TownQuestMark } from "../town/townQuestPennant";
-import { townScaleSceneRequested } from "../town/townScaleScene";
+import { townScaleSceneRequested } from "../scale/scaleScene";
 import { TownSinceYouLeft } from "../town/TownSinceYouLeft";
 import { useOwnerPresence } from "../presence";
 import type { WorldLeafObject, WorldObject } from "../worldObject";

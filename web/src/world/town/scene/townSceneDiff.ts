@@ -34,7 +34,7 @@ export type TownSceneState = {
    */
   openKeys?: ReadonlySet<string>;
   /**
-   * Working agents whose sessions have not moved (townQuietWork.ts): still
+   * Working agents whose sessions have not moved (spatial/quietWork.ts): still
    * seated, typing stilled, an hourglass over their heads.
    */
   quietKeys?: ReadonlySet<string>;
@@ -42,7 +42,7 @@ export type TownSceneState = {
   awayKeys?: ReadonlySet<string>;
   /**
    * Agents whose mark their reception does not take, who stay at their desks
-   * (townReceptionFilter.ts).
+   * (spatial/receptionFilter.ts).
    */
   heldKeys?: ReadonlySet<string>;
   /**

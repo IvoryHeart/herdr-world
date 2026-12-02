@@ -24,7 +24,7 @@ import { useLayer } from "../../layerStack";
 import { store } from "../../store";
 import { requestAgentLaunch } from "../agentProfiles";
 import { useWorldProfiles } from "../useWorldProfiles";
-import { useApartmentCounts } from "../apartments/useApartmentBlocks";
+import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import type { TownCenterAction } from "../town/TownCenterMenu";
 import {
   apartmentsAction,

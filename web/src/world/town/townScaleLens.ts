@@ -10,14 +10,14 @@
 
 import type { WorkItem } from "../../../../shared/worldSources";
 import type { LensAgent, LensDesk, TownLensFacts } from "./townLens";
-import type { TownPlaceEconomy, TownUsagePlace } from "./townPlaceUsage";
+import type { TownPlaceEconomy, TownUsagePlace } from "../places/usage";
 import type { TownQuestMark } from "./townQuestPennant";
 import {
   townScaleDeskTokens,
   townScaleRoll,
   TOWN_SCALE_NO_USAGE_HOST,
-} from "./townScaleValues";
-export { townScaleRoll, TOWN_SCALE_NO_USAGE_HOST } from "./townScaleValues";
+} from "../scale/scaleValues";
+export { townScaleRoll, TOWN_SCALE_NO_USAGE_HOST } from "../scale/scaleValues";
 
 const MINUTE = 60_000;
 /** Idle minutes: most agents recent, a tail of forgotten ones. */

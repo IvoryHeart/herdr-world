@@ -8,7 +8,7 @@ import {
   townRoomSpotAt,
   type TownRoomPlacement,
 } from "./townRoomPlace";
-import { townBuildingOf } from "./townBuildings";
+import { townBuildingOf } from "../spatial/hostGroups";
 
 /** A desk, agent or room being dragged, and where it would land. */
 export type TownDrag = {
@@ -64,7 +64,7 @@ export function townRoomDrag(
   )
     return null;
   // A room moves in its building, which may hold another runtime's rooms
-  // (townBuildings.ts); desks and agents keep to their own runtime's.
+  // (spatial/hostGroups.ts); desks and agents keep to their own runtime's.
   return {
     kind: "room",
     key: room.key,

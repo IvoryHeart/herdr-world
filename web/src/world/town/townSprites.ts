@@ -11,31 +11,19 @@ import {
   TERMINAL_COLORS,
   type TerminalColor,
 } from "../terminalColor";
+import { type TownLook } from "../spatial/look";
+
+/**
+ * Agents are drawn larger than the furniture's pixel grid so they read as the
+ * subject of a room, not as props. Hit-testing and drawing share it.
+ */
+export const TOWN_AGENT_SCALE = 1.4;
 
 export type TownCanvas = HTMLCanvasElement;
 type Rect = (x: number, y: number, w: number, h: number, color: string) => void;
 type Disc = (cx: number, cy: number, r: number, color: string) => void;
 
 export const TOWN_OUTLINE = "#1c1722";
-
-export function townHash(value: string) {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-export function townRandom(seed: number) {
-  let a = seed | 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function rgb(hex: string) {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -125,67 +113,6 @@ export function townFlip(source: TownCanvas) {
 }
 
 /* ---------- characters ---------- */
-
-const SKINS = ["#f2c9a0", "#e3ad80", "#c68a5c", "#8d5a3b", "#f7d9bb"];
-const HAIRS = [
-  "#2b2026",
-  "#5a3825",
-  "#a0522d",
-  "#e8c26a",
-  "#c94f4f",
-  "#3d4f8f",
-  "#ece4da",
-  "#1f3b2c",
-];
-const SHIRTS = [
-  "#4f7cc9",
-  "#d9644a",
-  "#59a86b",
-  "#9b6ad6",
-  "#e0b33c",
-  "#3fa7a3",
-  "#d65c8e",
-  "#6b7a8f",
-];
-const PANTS = ["#2e3447", "#4a3b2f", "#30404a", "#3b3247"];
-
-export type TownOutfit = "shirt" | "hoodie" | "coat" | "dress" | "captain";
-export type TownAccessory =
-  | "none"
-  | "glasses"
-  | "headset"
-  | "scarf"
-  | "badge"
-  | "pencil";
-
-/**
- * A character's appearance. `style` is the hair: 0 short, 1 long, 2 cap,
- * 3 bun, 4 shaved. An agent without a profile gets a look derived from its
- * identity (shirt, no accessory); a profile pins every field.
- */
-export type TownLook = {
-  skin: string;
-  hair: string;
-  shirt: string;
-  pants: string;
-  style: 0 | 1 | 2 | 3 | 4;
-  outfit?: TownOutfit;
-  accessory?: TownAccessory;
-};
-
-/** Deterministic appearance for an identity. */
-export function townLookFor(identity: string): TownLook {
-  const random = townRandom(townHash(identity) * 7 + 1);
-  const pick = <T>(values: readonly T[]) =>
-    values[Math.floor(random() * values.length)]!;
-  return {
-    skin: pick(SKINS),
-    hair: pick(HAIRS),
-    shirt: pick(SHIRTS),
-    pants: pick(PANTS),
-    style: Math.floor(random() * 3) as 0 | 1 | 2,
-  };
-}
 
 export type TownDirection = "down" | "up" | "left" | "right";
 /**

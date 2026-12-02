@@ -81,7 +81,7 @@
         "server/src/usage/claude-tap.ts",
         "server/src/cli/integration-claude.ts",
         "server/src/service/rpc-dispatch.ts",
-        "web/src/world/town/townPlaceUsage.ts",
+        "web/src/world/places/usage.ts",
         "web/src/world/town/townExpenses.ts"
       ],
       "status": "candidate",

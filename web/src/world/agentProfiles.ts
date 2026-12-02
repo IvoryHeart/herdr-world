@@ -14,7 +14,7 @@ import {
 } from "../../../shared/harnessReadiness";
 export type { HarnessReadiness } from "../../../shared/harnessReadiness";
 import type { ChimeSettings } from "../../../shared/chimes";
-import type { TownLook } from "./town/townSprites";
+import type { TownLook } from "./spatial/look";
 import type { AgentStartFrom } from "./agentStarts";
 
 /**

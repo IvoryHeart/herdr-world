@@ -30,7 +30,7 @@ import { TOWN_GESTURES } from "./townGesture";
 import { DEVTOOLS, NO_TRACE, type ViewTrace } from "../devtools/flag";
 import { traceGesture } from "../devtools/trace";
 import { TownZoomControls } from "./TownZoomControls";
-import { townDeskCardOpens } from "./townOpen";
+import { townDeskCardOpens } from "../spatial/press";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import type {
   WorldCanvasAnchor,
@@ -50,7 +50,7 @@ import {
 } from "./TownCenterMenu";
 import { withBuildingsAction } from "./townCenterBuildings";
 import { TownScene } from "./scene/townScene";
-import { useRedrawOnPublishedLooks } from "./townAppearance";
+import { useRedrawOnPublishedLooks } from "../spatial/look";
 import { holdTownReflowOnInput } from "./townSceneInput";
 import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 import { TownSceneDiff } from "./scene/townSceneDiff";
@@ -90,7 +90,7 @@ import { townBinDropPorts } from "./townBinDrop";
 import {
   townReceptionTakesAll,
   type TownReceptionTakes,
-} from "./townReceptionFilter";
+} from "../spatial/receptionFilter";
 import "./townBoard.css";
 import "./townOverlay.css";
 import { useTownCanvasSearch } from "./useTownCanvasSearch";
@@ -98,7 +98,7 @@ import "./townTeams.css";
 import { TownEdgeOverlay, TownPulseRing } from "./TownEdgeLayer";
 import { useTownEdgeNav, type TownNeedsYouOrder } from "./useTownEdgeNav";
 import { TownLensBoard, TownLensLayer, useTownLenses } from "./TownLenses";
-import { useTownRealWeather } from "./townWeather";
+import { useTownRealWeather } from "../spatial/weather";
 import type { OfficeAgent } from "../officeProjectionTypes";
 
 export type { PlaceColorChoice, TownRoomActions } from "./townRoomActions";

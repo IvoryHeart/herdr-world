@@ -27,7 +27,7 @@ import type {
   HerdrOfficeProjection,
   OfficeAgent,
 } from "../herdrOfficeProjection";
-import { openApartments } from "../apartments/apartmentsStore";
+import { openApartments } from "../places/apartments/apartmentsStore";
 import {
   type MemoryLibraryRequest,
   openMemoryLibrary,

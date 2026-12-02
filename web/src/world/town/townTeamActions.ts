@@ -13,7 +13,7 @@ import {
   type TerminalRef,
 } from "../../../../shared/relations";
 import { officeDeskKey } from "../officeRoom";
-import { townDeskColorTarget } from "./townModel";
+import { townDeskColorTarget } from "../spatial/placeKeys";
 import type { TownMoveResult } from "./townMoves";
 import type { TownJoinRequest } from "./townJoinSeats";
 

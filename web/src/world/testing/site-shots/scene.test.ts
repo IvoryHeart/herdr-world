@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { townStepLong, townStepOf } from "../../town/townSteps";
+import { townStepLong, townStepOf } from "../../spatial/steps";
 import {
   SITE_HOSTS,
   siteConnections,

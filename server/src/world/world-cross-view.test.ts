@@ -60,9 +60,9 @@ import {
   terminalColor,
 } from "../../../web/src/world/terminalColor";
 import { townDeskColors } from "../../../web/src/world/town/townModel";
-import { createTownLookResolver } from "../../../web/src/world/town/townAppearance";
+import { createTownLookResolver } from "../../../web/src/world/spatial/look";
 import { townLookOf } from "../../../web/src/world/agentProfiles";
-import { townLookFor } from "../../../web/src/world/town/townSprites";
+import { townLookFor } from "../../../web/src/world/spatial/look";
 import { AVATAR_CHOICES } from "../../../shared/appearance";
 import { SPAWN_TOKEN_SOURCE, terminalKey } from "../../../shared/relations";
 import { recordLaunchSpawn } from "./relations";
@@ -79,7 +79,7 @@ import { WorldRuntimeStore } from "../../../web/src/world/runtimeStore";
 import {
   createTownBuildings,
   townBuildingOf,
-} from "../../../web/src/world/town/townBuildings";
+} from "../../../web/src/world/spatial/hostGroups";
 import { projectWorldTree } from "../../../web/src/world/treeProjection";
 import { where } from "../../../web/src/world/deskAgentLabels";
 import { readWorldObject } from "../../../web/src/world/worldObject";

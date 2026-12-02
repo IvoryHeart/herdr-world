@@ -21,7 +21,7 @@ import {
   townLimitSourceName,
   townResetTime,
   townSeenAge,
-} from "../town/townLimits";
+} from "../places/limits";
 import {
   USAGE_WORK,
   USAGE_WORK_LABEL,

@@ -95,7 +95,7 @@ export type TownRendererDiagnostics = {
   summoned: string[];
   /**
    * Agents the reception filter keeps at their desks, seated there
-   * (townReceptionFilter.ts).
+   * (spatial/receptionFilter.ts).
    */
   held: string[];
   /** Agents seated at their own desks, by agent key (townPresence). */

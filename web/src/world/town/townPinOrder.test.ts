@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { terminalColorKey } from "../terminalColor";
 import { townMoveMenu, type TownMoveMenuDeps } from "./townMoveMenu";
-import { townPinnedReorder, townRoomPinnedSeats } from "./townPinOrder";
+import { townPinnedReorder, townRoomPinnedSeats } from "../spatial/pinOrder";
 
 const desk = (key: string) => ({
   key,

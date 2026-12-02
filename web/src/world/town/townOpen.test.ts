@@ -13,7 +13,7 @@ import {
   townDeskOpenKey,
   townDeskOpensAtOnce,
   townTargetActionable,
-} from "./townOpen";
+} from "../spatial/press";
 
 function office(stale: boolean) {
   return projectWorldOffice(

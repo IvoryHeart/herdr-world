@@ -21,7 +21,7 @@ import { BoardDocumentStore } from "../../board/boardDocument";
 import type { TownQuietMarks } from "../../town/TownBoard";
 import { TownCanvas, type TownRoomActions } from "../../town/TownCanvas";
 import type { TownCenterAction } from "../../town/TownCenterMenu";
-import { createTownBuildings } from "../../town/townBuildings";
+import { createTownBuildings } from "../../spatial/hostGroups";
 import { deriveHostGrouping } from "../../../../../shared/hostGrouping";
 import { TownStepStore } from "../../town/townStepStore";
 import { useTownStepReads } from "../../town/useTownStepReads";
@@ -105,7 +105,7 @@ export function installSiteBridge(
 /**
  * The scene's two hosts as one machine's two runtimes, as World publishes
  * them: studio's Herdr TUI and buildbox's rooms as herdr-core beside it, in
- * one building (townBuildings.ts).
+ * one building (spatial/hostGroups.ts).
  */
 const SITE_GROUPING = deriveHostGrouping(
   [

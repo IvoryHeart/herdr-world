@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const LOADED_ON_FIRST_OPEN = [
   "world/DeskView.tsx",
   "world/groups/GroupsBody.tsx",
-  "world/apartments/ApartmentsDialog.tsx",
+  "world/places/apartments/ApartmentsDialog.tsx",
   "components/AgentHistoryChat.tsx",
   "components/WorktreeLifecycleDialog.tsx",
 ];

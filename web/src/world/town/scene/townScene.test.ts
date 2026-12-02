@@ -13,11 +13,11 @@ import {
 } from "../townLayout";
 import {
   townDeskColors,
-  townDeskColorTarget,
   townDeskPins,
   townModelFromProjection,
   townPlaceColors,
 } from "../townModel";
+import { townDeskColorTarget } from "../../spatial/placeKeys";
 import { townTargets } from "../townTargets";
 import { townTeams } from "../townTeams";
 import { teamsOf } from "../../../../../shared/worldGroups";

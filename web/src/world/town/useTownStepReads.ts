@@ -15,12 +15,12 @@ import { bridge, type ConnectionClient } from "../../api";
 import { watchConversation } from "../../conversationWatch";
 import { deskClient } from "../handoffs";
 import type { WorldLeafObject } from "../worldObject";
-import { townScaleSceneConnection, townScaleStep } from "./townScaleScene";
+import { townScaleSceneConnection, townScaleStep } from "../scale/scaleScene";
 import {
   townStepOf,
   type TownStep,
   type TownStepConversation,
-} from "./townSteps";
+} from "../spatial/steps";
 import type { TownStepStore } from "./townStepStore";
 
 /** Changes within this window share one read. */

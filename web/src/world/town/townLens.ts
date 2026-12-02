@@ -22,7 +22,7 @@ import type {
   OfficeRoom,
 } from "../officeProjectionTypes";
 import type { TownModel } from "./townModel";
-import type { TownPlaceEconomy, TownUsagePlace } from "./townPlaceUsage";
+import type { TownPlaceEconomy, TownUsagePlace } from "../places/usage";
 import type { TownQuestMark } from "./townQuestPennant";
 
 /** The lenses, in the order ‹ › and `L` step through them. */

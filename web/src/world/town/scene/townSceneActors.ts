@@ -11,7 +11,7 @@
 
 import type { TownLayout } from "../townLayout";
 import type { TownModel } from "../townModel";
-import { townBuildingOf } from "../townBuildings";
+import { townBuildingOf } from "../../spatial/hostGroups";
 
 /** Each host's actor inputs, by host key. */
 export type TownActorKeys = ReadonlyMap<string, string>;

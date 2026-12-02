@@ -48,7 +48,7 @@ import { checkTownPlaces } from "./townPlaces.browser";
 import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
-import { setApartmentsClient } from "../apartments/useApartments";
+import { setApartmentsClient } from "../places/apartments/useApartments";
 import { setMemoryFixtureForTests } from "../memory/memoryFixture";
 import { fixtureApartmentsClient } from "../testing/apartmentsFixture";
 import { checkTownBusTrip } from "./townBusTrip.browser";
@@ -60,7 +60,7 @@ import {
   type WorldPanelEntry,
 } from "../windows/WorldPanel";
 import { TOWN_SHAPES, townShapeFor } from "./townLayout";
-import { setTownDaylightMode, townDaylightMode } from "./townDaylight";
+import { setTownDaylightMode, townDaylightMode } from "../spatial/daylight";
 import "../../components/TerminalView.css";
 import "../../components/MobileControls.css";
 import { requestTrace } from "../devtools/trace";

@@ -14,7 +14,7 @@ import {
   townHarnessName,
   townResetTime,
   townWindowLabel,
-} from "../town/townLimits";
+} from "../places/limits";
 import { usageLimitExpired } from "../../../../shared/usage";
 import { usageReadsTokens } from "../../../../shared/usageHarnesses";
 

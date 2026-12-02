@@ -11,7 +11,7 @@ import { publishedWorldObject as readWorldObject } from "../testing/publishedNam
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
 import { withTownFinished } from "../town/townFinished";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
-import { townPlaceEconomy } from "../town/townPlaceUsage";
+import { townPlaceEconomy } from "../places/usage";
 import { townSummary } from "../town/townSummary";
 import { publishedNeedsYou } from "../testing/needsYouFixture";
 import { usageFixture } from "../testing/usageFixture";

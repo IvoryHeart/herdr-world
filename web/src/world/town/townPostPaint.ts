@@ -20,7 +20,7 @@ import {
   TOWN_POST_WIDTH,
   TOWN_POST_YARD_ROWS,
 } from "./townPostLot";
-import { TOWN_LETTER_SIZE } from "./townPostModel";
+import { TOWN_LETTER_SIZE } from "./townPostYard";
 import {
   TOWN_OUTLINE,
   townCanvas,

@@ -20,16 +20,18 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimRects,
   townInPlaceFrame,
-  townInPlacePath,
   townInPlaceUpper,
+  type TownBox,
+  type TownInPlaceShape,
+} from "./townInPlaceBox";
+import {
+  townInPlacePath,
   TownInPlaceMotion,
   TownInPlaceState,
-  type TownBox,
   type TownInPlaceEntry,
   type TownInPlaceLevel,
-  type TownInPlaceShape,
   type TownInPlaceStep,
-} from "./townInPlace";
+} from "../spatial/inPlace";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
 import type { TownRendererHandle } from "./townRendererHandle";
@@ -37,7 +39,7 @@ import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
 
 /**
- * Places that open in place, shown (townInPlace.ts holds the state, motion
+ * Places that open in place, shown (spatial/inPlace.ts holds the state, motion
  * and geometry). A place describes itself once (TownInPlacePlace) and calls
  * `useTownInPlace`; this file does the rest for every place: the camera's
  * crisp settle, the fading wall, the growing second level, the dimmed rest of

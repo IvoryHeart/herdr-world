@@ -2,8 +2,8 @@
  * Town's facts on Board (#787), in Board's own way: a summary over the board,
  * a line on each host zone and workspace card, and what each agent is doing
  * on its tab card. Every figure is read from the read model Town reads
- * (useBoardFacts.ts, town/townExpenses.ts, town/townPlaceUsage.ts,
- * town/townLimits.ts, town/townSteps.ts); nothing here keeps its own copy.
+ * (useBoardFacts.ts, town/townExpenses.ts, places/usage.ts,
+ * places/limits.ts, spatial/steps.ts); nothing here keeps its own copy.
  */
 
 import { BarChart3 } from "lucide-react";
@@ -30,14 +30,14 @@ import {
   townFuelNotes,
   townLimits,
   useTownLimits,
-} from "../town/townLimits";
+} from "../places/limits";
 import {
   townPlaceEconomy,
   townUsageCurrent,
   townUsageStore,
   useTownUsage,
   type TownUsageWindow,
-} from "../town/townPlaceUsage";
+} from "../places/usage";
 import { townLocation } from "../town/TownRail";
 import type { TownStepStore } from "../town/townStepStore";
 import {

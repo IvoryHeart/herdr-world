@@ -12,7 +12,7 @@ import {
 } from "../worldNeedsYou";
 import { officeReadModel, type OfficeStatusCounts } from "../officeReadModel";
 import type { WorldAgentStatus } from "../worldObject";
-import { townOutOfFuelRooms } from "./townOutOfFuel";
+import { townOutOfFuelRooms } from "../spatial/outOfFuel";
 import type { AgentUsageStop } from "../../../../shared/usageStop";
 
 /**
@@ -62,7 +62,7 @@ export type TownSummaryCounts = {
   finished: number;
   quiet: number;
   unknown: number;
-  /** Stopped on a usage limit (townOutOfFuel.ts), apart from quiet. */
+  /** Stopped on a usage limit (spatial/outOfFuel.ts), apart from quiet. */
   outOfFuel: number;
 };
 
@@ -184,7 +184,7 @@ function summaryTopology(office: HerdrOfficeProjection) {
     ...new Set([...hostHarnesses.values()].flatMap((set) => [...set])),
   ].sort();
   // A machine's later runtimes stand in its first runtime's building under
-  // "Group runtimes": one per machine (townBuildings.ts), so they add none.
+  // "Group runtimes": one per machine (spatial/hostGroups.ts), so they add none.
   const buildings = office.hosts.filter((host) => !host.buildingKey).length;
   const result = { hosts, totals, harnesses, buildings };
   topologies.set(office, result);

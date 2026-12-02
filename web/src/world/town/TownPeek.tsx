@@ -71,7 +71,7 @@ export function TownPeek({
   quiet = null,
 }: {
   /**
-   * A working agent whose session has not moved (townQuietWork.ts): "No
+   * A working agent whose session has not moved (spatial/quietWork.ts): "No
    * progress for 23 m (last 14:02)".
    */
   quiet?: string | null;

@@ -164,7 +164,7 @@ import {
 import { useBoardFacts } from "./board/useBoardFacts";
 import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
-import { townScaleSceneRequested } from "./town/townScaleScene";
+import { townScaleSceneRequested } from "./scale/scaleScene";
 import { useBoardPaneMoves } from "./board/useBoardPaneMoves";
 import { useBoardHerdrActions } from "./board/useBoardHerdrActions";
 import type { BoardPaneMove } from "./board/boardPaneMove";

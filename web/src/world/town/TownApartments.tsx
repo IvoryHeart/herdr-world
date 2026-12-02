@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
-import { openApartments } from "../apartments/apartmentsStore";
-import { useApartmentCounts } from "../apartments/useApartmentBlocks";
-import { useApartments } from "../apartments/useApartments";
+import { openApartments } from "../places/apartments/apartmentsStore";
+import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
+import { useApartments } from "../places/apartments/useApartments";
 import { useTownApartmentsInPlace } from "./TownApartmentsInPlace";
 import {
   townApartmentsCount,

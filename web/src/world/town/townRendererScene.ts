@@ -8,8 +8,8 @@
 import { CanvasSource, Container, Graphics, Sprite, Texture } from "pixi.js";
 import type { OfficeDesk } from "../herdrOfficeProjection";
 import type { TerminalColor } from "../terminalColor";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import {
-  TOWN_AGENT_SCALE,
   TOWN_TILE as T,
   townDeskSlots,
   townDeskTable,
@@ -45,11 +45,10 @@ import {
   TOWN_BUS_STOP_SIGN,
   townCanvas,
   townCharacter,
-  townHash,
-  townLookFor,
   type TownCanvas,
   type TownStaticSprites,
 } from "./townSprites";
+import { townHash, townLookFor } from "../spatial/look";
 import type { TownBuildingMotion } from "./townTransition";
 
 const textureCache = new WeakMap<TownCanvas, Texture>();

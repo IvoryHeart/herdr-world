@@ -227,7 +227,7 @@ until it is archived. Navigation and usage guidance; contracts live in OpenSpec.
 - `web/src/worldHosts.ts` (reads the published grouping: `hostGroupOf`,
   `hostGroupRows`, `groupByRuntime` in published order; `buildingGroupOf`
   gives Board's zones Town's buildings)
-- `web/src/world/town/townBuildings.ts` (Town's rendering adapter over the published
+- `web/src/world/spatial/hostGroups.ts` (Town's rendering adapter over the published
   grouping and endpoint decisions)
 - `web/src/world/deskOtherHostsModel.ts` (Desk's other-host summaries by group)
 - `server/src/world/world-cross-view.test.ts` (cross-view test: one snapshot, every

@@ -10,7 +10,7 @@ import {
   type TownFuelGauge,
   type TownFuelNote,
   type TownFuelWindow,
-} from "./townLimits";
+} from "../places/limits";
 import "./townFuel.css";
 
 /** A window's level in words: "5 h 60 % left", or "5 h limit reached". */

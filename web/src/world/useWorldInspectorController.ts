@@ -512,7 +512,6 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
   const selectNode = (id: string, signal?: AbortSignal) => {
     if (signal?.aborted) return Promise.resolve(false);
     const node = world.nodeById.get(id);
-    const nodeId = id;
     const opens = node ? defaultOpenView(node) : null;
     if (
       isSpatialView(view) &&
@@ -532,7 +531,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         existing &&
         worldInspectorWindowId(existing) === dockedInspectorIdRef.current
       ) {
-        return applySelection(nodeId, opens, true, world, signal);
+        return applySelection(id, opens, true, world, signal);
       }
       return openFloatingInspector(node, signal, opens ?? "terminal")
         .then(() => true)
@@ -545,7 +544,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
           return false;
         });
     }
-    return applySelection(nodeId, opens, true, world, signal);
+    return applySelection(id, opens, true, world, signal);
   };
   const workspaceSurfaceSelectionHandlerRef = useRef<
     (

@@ -12,11 +12,11 @@
 
 **Code:**
 
-- `web/src/world/apartments/`
+- `web/src/world/places/apartments/`
 - `shared/apartments.ts`
 - `shared/apartmentBlocks.ts` (counts by harness for `world.snapshot`, the floors/directory/day/away query, block order and names)
 - `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
-- `web/src/world/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/apartments/residentLook.ts`, `web/src/world/apartments/useApartmentBlocks.ts` (published counts; a query's floors, fetched only while shown)
+- `web/src/world/places/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/places/apartments/residentLook.ts`, `web/src/world/places/apartments/useApartmentBlocks.ts` (published counts; a query's floors, fetched only while shown)
 - Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (layers, controls, cards, slot, walk-out), `web/src/world/town/TownApartmentsCards.tsx` (card bodies, loaded on first open), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
 - `server/src/world/apartments.ts`
@@ -25,8 +25,8 @@
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
 - `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
 - `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
-- `web/src/world/apartments/ApartmentsDialog.tsx`
-- `web/src/world/apartments/ResumeAgents.tsx`
+- `web/src/world/places/apartments/ApartmentsDialog.tsx`
+- `web/src/world/places/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`
 
 **Tests:**
@@ -36,9 +36,9 @@
 - `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store)
 - `server/src/world/apartment-census.test.ts`
 - `server/src/world/apartment-history.test.ts`
-- `web/src/world/apartments/ApartmentsDialog.dom.test.ts`
+- `web/src/world/places/apartments/ApartmentsDialog.dom.test.ts`
 - `server/src/service/apartments-service.test.ts` (each resident's shown look; counts and a block query)
-- `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/apartments/apartmentsStore.test.ts`, `web/src/world/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
+- `shared/apartmentBlocks.test.ts`, `web/src/world/town/townApartmentsInside.test.ts`, `web/src/world/places/apartments/apartmentsStore.test.ts`, `web/src/world/places/apartments/apartmentsPreview.test.ts`, `server/src/features/apartments/register.test.ts`
 - `server/src/world/world-cross-view.test.ts` (resume agents: published counts and away line in every browser)
 - `shared/worldAppearance.test.ts` (`residentShownLook`)
 

@@ -5,7 +5,11 @@ import type {
 } from "../herdrOfficeProjection";
 import type { OfficePreferences } from "../officePreferences";
 import type { TownBoardQuiet } from "./TownBoard";
-import { townQuietAgents, townQuietSame, townQuietText } from "./townQuietWork";
+import {
+  townQuietAgents,
+  townQuietSame,
+  townQuietText,
+} from "../spatial/quietWork";
 
 type Anchor = { x: number; y: number };
 const NONE: ReadonlyMap<string, number> = new Map();

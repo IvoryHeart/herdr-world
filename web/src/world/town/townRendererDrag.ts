@@ -23,8 +23,8 @@ import {
   townGroundedPose,
   type TownDragMotion,
 } from "./townDragMotion";
+import { TOWN_AGENT_SCALE } from "./townSprites";
 import {
-  TOWN_AGENT_SCALE,
   TOWN_TILE as T,
   townSeat,
   type TownCell,
@@ -36,7 +36,8 @@ import type { TownMoveResult } from "./townMoves";
 import { createTownRoomGlide } from "./townRendererGlide";
 import { textureOf, type PodView } from "./townRendererScene";
 import type { TownCloseups } from "./townRendererCloseup";
-import type { TownLook, TownStaticSprites } from "./townSprites";
+import type { TownLook } from "../spatial/look";
+import type { TownStaticSprites } from "./townSprites";
 
 /** What the drag effects read from the renderer that owns them. */
 export type TownDragContext = {

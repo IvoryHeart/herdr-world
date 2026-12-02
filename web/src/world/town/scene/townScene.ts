@@ -28,10 +28,10 @@ import {
   townShapeKey,
   type TownLayout,
   type TownHeldCells,
-  type TownPinned,
   type TownPlacementMemory,
   type TownShape,
 } from "../townLayout";
+import { type TownPinned } from "../../spatial/pinOrder";
 import type { TownJoinSeats } from "../townJoinSeats";
 import { NO_ROOM_SPOTS, townRoomsMoved } from "../townRoomPlace";
 import {

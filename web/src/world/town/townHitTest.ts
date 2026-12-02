@@ -1,7 +1,7 @@
 import type { TownLevel } from "./townCamera";
 import { townCenterContains } from "./townCenter";
+import { TOWN_AGENT_SCALE as S } from "./townSprites";
 import {
-  TOWN_AGENT_SCALE as S,
   TOWN_FACADE,
   TOWN_LOBBY_HEIGHT,
   TOWN_TILE as T,

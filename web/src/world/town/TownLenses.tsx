@@ -44,11 +44,11 @@ import {
   townUsageCurrent,
   townUsageStore,
   useTownUsage,
-} from "./townPlaceUsage";
+} from "../places/usage";
 import type { TownQuestMark } from "./townQuestPennant";
 import { TownLensSearch, type TownLensSearchSource } from "./TownLensSearch";
 import { townScaleLensFacts } from "./townScaleLens";
-import { townScaleSceneRequested } from "./townScaleScene";
+import { townScaleSceneRequested } from "../scale/scaleScene";
 import type { TownTarget } from "./townTargets";
 import { keyTakenByViewSearch } from "../viewSearchShortcut";
 import { useViewControlRequest } from "../../settings/viewControls";

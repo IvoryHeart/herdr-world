@@ -24,10 +24,10 @@ import {
 import { lazyWithReload } from "../../lazyWithReload";
 import { UI_LOCALE } from "../../uiLocale";
 import { noteAgentStarted } from "../agentStarts";
-import { residentLook } from "../apartments/residentLook";
-import { ResumeAgents } from "../apartments/ResumeAgents";
-import { useApartments } from "../apartments/useApartments";
-import { useApartmentBlocks } from "../apartments/useApartmentBlocks";
+import { residentLook } from "../places/apartments/residentLook";
+import { ResumeAgents } from "../places/apartments/ResumeAgents";
+import { useApartments } from "../places/apartments/useApartments";
+import { useApartmentBlocks } from "../places/apartments/useApartmentBlocks";
 import { useMediaQuery } from "../deskMediaQuery";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import {
@@ -54,9 +54,9 @@ import {
   townApartmentsWalk,
 } from "./townApartmentsInside";
 import { townCloseupFrame } from "./townCloseup";
-import { type TownBox, townInPlaceUpper } from "./townInPlace";
+import { type TownBox, townInPlaceUpper } from "./townInPlaceBox";
 import type { TownPoint } from "./townLayout";
-import { type TownLook, townLookFor } from "./townSprites";
+import { type TownLook, townLookFor } from "../spatial/look";
 import { TownWorldObjectContext } from "./townWorldObject";
 import "./townApartmentsInside.css";
 

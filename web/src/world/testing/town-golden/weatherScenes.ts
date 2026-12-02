@@ -1,8 +1,8 @@
 import type { WeatherCondition } from "../../../../../shared/weather";
-import type { TownDaylightMode } from "../../town/townDaylight";
+import type { TownDaylightMode } from "../../spatial/daylight";
 
 /**
- * Town's weather goldens: each weather held by hand (townWeather.ts) at a
+ * Town's weather goldens: each weather held by hand (spatial/weather.ts) at a
  * time of day that shows it, captured on a laptop and a phone. The night
  * scene without weather keeps its own five goldens, unchanged by weather.
  */
