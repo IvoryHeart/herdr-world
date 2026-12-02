@@ -1,107 +1,109 @@
 ## Why
 
-Town draws World as one flat pixel-art map. It reads well at room level, but it
-has no sense of place across hosts: every host is a building on one street,
-connections are invisible, and pull requests, releases and the bin are signs
-and lots, not things that move. A lot of what World already knows is about
-flow, from desk to review to release, from host to host, from running to
-asleep. A diorama shows flow better than a map.
+Town draws World as one flat map of buildings on a street. It answers "what is
+this agent doing" well. It is slower at questions that cross hosts and follow
+work as it moves:
 
-The World view is a second spatial view of the same facts. World becomes a
-small 2.5D/3D island world you can turn, zoom and open. It becomes the default
-view on large screens; Town stays the default on phones and wherever 3D cannot
-run. It adds no data, store or service read.
+- **Which machines need me, and is each connection healthy?** Health is a
+  badge on a building, and a runtime that stopped answering is easy to miss
+  next to one that works.
+- **Where is my work in the pipeline?** Pull requests, releases and the bin
+  are signs and lots, not things that move between places.
+- **What is happening across all my hosts at once?** At overview distance,
+  Town is a long street whose ends leave the screen.
+
+The World view is a second spatial view of the same published World object,
+drawn as a small 2.5D/3D archipelago. Each machine (or runtime, per Group
+runtimes) is an island, connections are bridges, and work moves between
+places. We count it a success when, in review sessions on the feature branch:
+
+- every Needs you item, Town peek action and place is reachable in the World
+  view;
+- users find "which host or runtime is unhealthy" and "where is pull request
+  N" faster than in Town;
+- the performance lane is green at its fixtures.
+
+Those checks also gate making it the desktop default (design D13).
 
 ## What Changes
 
-- **A new view, World**, in the shell's view switcher and phone
-  navigation, placed **before Town**, with a globe icon and the route
-  `/world`. It loads when first shown, like Desk and Board.
-- **Default view.**
-  - On large screens World is the default: the root and unknown paths open
-    it.
-  - On phones, and wherever WebGL2 is unavailable, Town stays the default.
-  - An explicit `/town` keeps opening Town.
-- **One grammar for the world** (design D3):
-  - **Hosts and connections.**
-    - Each host is an island. The local host is the home island.
-    - The home island holds the local host's offices (rooms) and every civic
-      place, along the town's streets and shore: Town hall, Library,
-      Apartments, Warehouse, Observatory, University, Post office, bus depot
-      and the Shipyard harbour. Remote islands hold only their host's rooms.
-    - Each connection is a bridge from the home island, and each runtime on
-      that host is a lit lane of the bridge.
-    - A host that drops raises its drawbridge and turns grey: cached,
-      readable, not actionable.
-    - A gatehouse at the island end shows the connection's health.
-  - **Rooms.** Each room is a house; a room with more than six tabs becomes
-    a tower block. At island zoom the roofs come off so the desks show.
-  - **Agents** stand where their state is:
-    - at the desk while working
-    - at the front door with a lantern while asking or finished
-    - at a café table while quiet
-    - at the bus stop while binned
-    - grey and still on a stale island
-    - The Town master and team leads stand by the door of what they lead.
-  - **Pull requests** are trucks, and their state is their place on the
-    road: parked at the room as a draft, under the check gantries while
-    checks run, stopped at a red gantry when failing, in a Warehouse bay
-    for review, on the road to the Shipyard when approved.
-  - **Releases** are ships at each repository's pier. Merged pull requests
-    waiting to ship are planks on the slipway hull.
-  - **Usage limits** are fuel tanks on the island they feed. **Memory** is
-    the Library. **Profiles** are the University.
-  - **The bin** is the bus. It carries binned agents to the Apartments,
-    where agents that are not running sleep.
-- **Places open in place, in 3D.** The seven places Town's designs open in
-  place keep their contracts: Library, Apartments, Warehouse, Shipyard,
-  Observatory, University and Post office. Each opens on its island:
-  - The shell fades and the rest of the world dims.
-  - Level 2 grows the building upward.
-  - Warm room lights come on when you look in at night.
-  - Back, Escape, the path, and zooming out step out one level at a time.
-- **Close-up agents** (Town requirement *Town close-up agents*) are used
-  inside places and when the camera reaches desk level.
-- **A visual quality setting** in the common settings menu: Auto, High or
-  Low. It controls bloom, shadows and pixel ratio for slower devices.
-- **Same instruments as Town.** Needs you, Next and search live in the
-  shell. Time of day follows Town's daylight setting. Calm motion holds
-  everything still. A minimap and island shortcuts help you navigate.
-- **Phone.** The world fills the screen above the shell's navigation. Cards
-  are bottom sheets, and every island and place has a chooser, so nothing is
-  reachable only by panning.
+- **A new view, World**, at `/world` with a globe icon, placed **before Town**
+  in the desktop view switcher. It loads when first shown. The phone bar is
+  unchanged in this change; the owner will decide the phone entry when the UI
+  exists.
+- **One vocabulary with World.** The view uses World's published facts and
+  terms, and it diverges only where 3D needs it, saying why (design D3):
+  - **Islands** are World's published host groups, following Group runtimes
+    and the Hosts filter.
+  - **Host and runtime states** are World's: ready, degraded, unavailable,
+    empty and disconnected.
+  - **Rooms and desks** follow published order and room and desk pins.
+  - **Agents** go to the Office projection's destinations: their seat, their
+    host's reception with its bounded queue, or the lounge. They use Town's
+    marks.
+  - **Pull requests** are trucks placed exactly by their published Warehouse
+    bay.
+  - **The bin's bus** shows the published close deadline.
+- **Bridges** carry a lane per runtime and a gate for the connection's state.
+  Design D4 sketches three options for showing lanes, checks and gates
+  without clutter, and recommends one.
+- **Places share one model across views.** A place's contents, the World
+  facts it shows, its actions and its cards and panels are one model shared
+  by Town and the World view. Switching views keeps the open place. Each view
+  draws its own art at its own fidelity under the style guide (#1534). Every
+  future place change updates every view that shows the place.
+- **Places open in place, in 3D.** A place adopts the World view's 3D art
+  after its Town change ships. Until then, pressing it opens what Town opens
+  today.
+- **Art.** A calm low-poly diorama that follows Town's daylight and weather.
+  Close-up characters appear inside places and near desks. Nothing moves
+  unless a published fact changed; under calm or reduced motion, nothing
+  loops.
+- **Desktop default at merge.** On the desktop layout with a capable GPU, the
+  World root opens the World view. Town stays the default on phones,
+  software-rendered GPUs and without WebGL2. The switch ships when the
+  feature branch merges, gated by the parity checklist in design D13.
+- **Visual quality** (Auto / High / Low) is a Settings registry entry. More
+  per-browser presentation settings may follow.
 
-Elements the prototype sketched that need facts World does not have
-(tracker epics, business metrics, other teams' towns, mail and chat
-accounts, deploy environments) are listed in design D12 as later phases.
-They are not part of this change.
+The view adds no World fact, read, command or store. It adds per-browser
+presentation settings, and one bin origin value (`world`) so the bin records
+where an agent was binned (design D9).
 
 ## Capabilities
 
 ### New Capabilities
 
-- `world-surfaces/world-view`: the World view, its world grammar,
-  camera, places that open in place, art, motion, phone and failure behaviour.
+- `world-surfaces/world-view`: the World view's grammar, layout, bridges,
+  places, art, motion, accessibility, failure behaviour and settings.
 
 ### Modified Capabilities
 
-- `world-surfaces/shell-navigation`: the view switcher and phone navigation
-  offer World before Town, and World becomes the default view on large
-  screens.
+- `world-surfaces`: places share one model across views (contents, facts,
+  actions, cards), and a place change updates every view that shows it.
+- `world-surfaces/shell-navigation`: the World view joins the views, placed
+  before Town. On the desktop layout with a capable GPU it becomes the
+  default view. This is rebased on `world-code-view`'s text.
 
 ## Impact
 
+- **Branch.** Built on one feature branch, `feature/world-3d`, by one builder
+  with review checkpoints (`tasks.md`). The branch merges to `main` once,
+  with the default switch.
 - **Browser:**
-  - a new lazily loaded view feature (`web/src/features/world/`, with
-    the scene under `web/src/world/worldview/`)
-  - the view list in `web/src/world/WorldMobileNav.tsx` and the desktop
-    switcher, so that a view feature can sit before Town
-  - `web/src/world/worldViewRouting.ts` for `/world`
-- **Projections:** the World view reads the same Town and Board fact
-  projections. No service, RPC, CLI, store or persisted data changes.
-- **Dependency:** one 3D rendering library in the web bundle, loaded only
-  with the view (design D2).
-- **Design only in this change.** Building follows approval.
-- **Prototype.** A playable, synthetic-data prototype is kept as the
-  reference example at `docs/design/world-view/prototype.html`, with a guide
-  in `docs/design/world-view/README.md`. Screens in `screens/` come from it.
+  - a view feature at `web/src/features/world/`;
+  - the scene in `web/src/world/isles/`;
+  - shared place models and cards in `web/src/world/places/`;
+  - view-neutral rules extracted from `web/src/world/town/` into
+    `web/src/world/spatial/`;
+  - shell capability checks in place of `view === "town"`.
+- **Service and shared:** `world` added to `BinView` (`shared/bin.ts`,
+  `server/src/world/bin.ts`). Nothing else.
+- **Budgets:** the web asset budget is raised once at the start of the
+  feature branch, in raw bytes, and reviewed at merge. The startup budget
+  changes with the default switch.
+- **Dependency:** three.js, pinned, in the view's lazy chunk.
+- **Docs at merge:** `docs/TUTORIAL.md`, README first run, Help, and capability
+  notes.
+- **Prototype.** The reference prototype `docs/design/world-view/prototype.html`
+  is for builders, not a product. Its README lists its known gaps.
