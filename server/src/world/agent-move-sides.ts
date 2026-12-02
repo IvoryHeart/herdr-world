@@ -121,7 +121,8 @@ export function moveSide(
       workspaces: workspaces.map((row) => text(row.workspace_id)),
       panes,
       names: new Map(agents.map((row) => [text(row.pane_id), text(row.name)])),
-      labels: new Map(tabs.map((row) => [text(row.tab_id), text(row.label)])),
+      tabs,
+      agents,
     };
   };
   const base = { rows };

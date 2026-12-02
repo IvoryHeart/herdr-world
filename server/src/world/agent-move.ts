@@ -11,7 +11,7 @@ import {
 } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { boundedOptionalText, paneName } from "../../../shared/worldNames";
-import type { TerminalRow } from "../adapters/runtime-ports";
+import type { RuntimeRow, TerminalRow } from "../adapters/runtime-ports";
 import type { RpcServices } from "../rpc/context";
 import { planBoardPatch } from "./board-plan";
 import type { BoardOp } from "./board-types";
@@ -30,8 +30,9 @@ export type MoveSide = {
     panes: TerminalRow[];
     /** Agent names by pane. */
     names: Map<string, string>;
-    /** Desk (tab) labels by tab. */
-    labels?: Map<string, string>;
+    /** The runtime's tab and agent rows, for the names World shows. */
+    tabs?: RuntimeRow[];
+    agents?: RuntimeRow[];
   }>;
   /**
    * Admit closing `pane`: why it would end more than the agent, or the exact
@@ -137,21 +138,28 @@ const where = (a: { connection_id: string; generation: number }) =>
   `${a.connection_id}#${a.generation}`;
 
 /**
- * The name a moving desk carries to its new place, as World shows it: its
- * agent's given name, else the desk's own label, else the agent's harness
- * (shared/worldNames.ts). A label that is only the desk's number (core's
- * unnamed tab) is not a name. An unnamed plain terminal carries none.
+ * The name a moving desk carries to its new place, as World shows it
+ * (shared/worldNames.ts): an agent's desk label a person gave, else its own
+ * name, else its harness; a plain
+ * terminal's desk label unless it is a default title (blank, a bare number,
+ * `Tab <n>` or one World derived), else none.
  */
 function carriedName(
   rows: Awaited<ReturnType<MoveSide["rows"]>>,
   pane: TerminalRow,
 ) {
-  const label = boundedOptionalText(rows.labels?.get(text(pane.tab_id)), 64);
-  return (
-    rows.names.get(text(pane.pane_id)) ||
-    (label && !/^\d+$/u.test(label) ? label : "") ||
-    (pane.agent ? paneName(pane, []) : "")
-  ).slice(0, 64);
+  const desk = rows.tabs?.find((tab) => text(tab.tab_id) === text(pane.tab_id));
+  if (pane.agent)
+    return paneName(
+      pane,
+      rows.agents ??
+        [...rows.names].map(([pane_id, name]) => ({ pane_id, name })),
+      desk,
+    ).slice(0, 64);
+  const label = boundedOptionalText(desk?.label, 64);
+  return label && !desk?.label_derived_from && !/^(?:tab\s+)?\d+$/iu.test(label)
+    ? label
+    : "";
 }
 
 /** Why `pane` may not move now, with its agent's `name`. */

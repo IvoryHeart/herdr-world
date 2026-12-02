@@ -133,7 +133,7 @@ test("an idle agent resumes on the other runtime before its original closes", as
 test('a moved desk carries the name World shows, not a bare "agent"', async () => {
   const labelOf = async (
     names: [string, string][],
-    labels: [string, string][],
+    label: string | null,
     agent?: string,
   ) => {
     const { deps, sides, pane } = setup();
@@ -143,7 +143,7 @@ test('a moved desk carries the name World shows, not a bare "agent"', async () =
       workspaces: ["w1", "c1"],
       panes: [pane],
       names: new Map(names),
-      labels: new Map(labels),
+      tabs: label === null ? [] : [{ tab_id: "w1:t1", label }],
     });
     const started: string[] = [];
     const start = sides.core!.start;
@@ -156,17 +156,18 @@ test('a moved desk carries the name World shows, not a bare "agent"', async () =
     ).toMatchObject({ status: "moved" });
     return started;
   };
-  // Its own name, else its desk's label, else its harness; a desk number
-  // (core's unnamed tab) is not a name, and an unnamed shell carries none.
-  expect(await labelOf([["p1", "Ada"]], [["w1:t1", "desk"]], "claude")).toEqual(
-    ["Ada"],
-  );
-  expect(
-    await labelOf([["p1", ""]], [["w1:t1", "reviewer"]], "claude"),
-  ).toEqual(["reviewer"]);
-  expect(await labelOf([], [["w1:t1", "2"]], "claude")).toEqual(["claude"]);
-  expect(await labelOf([], [["w1:t1", "build"]])).toEqual(["build"]);
-  expect(await labelOf([], [])).toEqual([""]);
+  // The desk's given label, else the agent's own name, else its harness;
+  // a default title (a bare number, the harness) is not a name, and an
+  // unnamed shell carries none.
+  expect(await labelOf([["p1", "Ada"]], "reviewer", "claude")).toEqual([
+    "reviewer",
+  ]);
+  expect(await labelOf([["p1", "Ada"]], "claude", "claude")).toEqual(["Ada"]);
+  expect(await labelOf([["p1", ""]], "Tab 2", "claude")).toEqual(["claude"]);
+  expect(await labelOf([], "2", "claude")).toEqual(["claude"]);
+  expect(await labelOf([], "build")).toEqual(["build"]);
+  expect(await labelOf([], "3")).toEqual([""]);
+  expect(await labelOf([], null)).toEqual([""]);
 });
 
 test("an agent asking its startup question is refused in plain words", async () => {
@@ -175,7 +176,7 @@ test("an agent asking its startup question is refused in plain words", async () 
     workspaces: ["w1", "c1"],
     panes: [pane],
     names: new Map(),
-    labels: new Map([["w1:t1", "reviewer"]]),
+    tabs: [{ tab_id: "w1:t1", label: "reviewer" }],
   });
   expect(await moveAgentAcross(deps, { source, destination })).toEqual({
     status: "refused",
@@ -944,7 +945,7 @@ test("a desk with no agent, moved into a core room, stays a desk there: named, p
       workspaces: ["w1"],
       panes: [pane],
       names: new Map(),
-      labels: new Map([["w1:t1", "build"]]),
+      tabs: [{ tab_id: "w1:t1", label: "build" }],
     });
     deps.side = (id) => (id === "box" ? core : id === "tui" ? tui : null);
     const outcome = await moveAgentAcross(deps, {
