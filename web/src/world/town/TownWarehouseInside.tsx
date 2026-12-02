@@ -57,6 +57,7 @@ import {
   townWarehouseMatches,
   townWarehouseMerged,
   townWarehouseName,
+  townWarehousePage,
   townWarehouseStoreys,
   type TownWarehouse as Office,
   type TownWarehouseFilter,
@@ -191,7 +192,7 @@ export function useTownWarehouseInside({
   const turn = (key: string, count: number, size: number) =>
     setPages((all) => ({
       ...all,
-      [key]: (page(key) + 1) % Math.max(1, Math.ceil(count / size)),
+      [key]: townWarehousePage(page(key) + 1, count, size),
     }));
   const show = (key: string) => {
     setChosen(key);
@@ -203,7 +204,7 @@ export function useTownWarehouseInside({
     const filtered = townWarehouseFiltered(filter);
     // The storeys on show: a page of them, the docked one's on arrival.
     const floorPages = Math.max(1, Math.ceil(storeys.length / atOnce));
-    const floorPage = page("floors") % floorPages;
+    const floorPage = townWarehousePage(page("floors"), storeys.length, atOnce);
     const onShow = storeys.slice(floorPage * atOnce, (floorPage + 1) * atOnce);
     const boxes = townWarehouseStoreyBoxes(
       inside,
@@ -215,7 +216,9 @@ export function useTownWarehouseInside({
       const lanes = box.lanes.map((lanebox) => {
         const lane = storey.lanes.find((entry) => entry.bay === lanebox.bay)!;
         const key = laneKey(storey.repo, lane.bay);
-        const start = page(key) * box.room;
+        const start =
+          townWarehousePage(page(key), lane.matching.length, box.room) *
+          box.room;
         const rows = lane.matching.slice(start, start + box.room);
         return {
           lane,
@@ -430,7 +433,9 @@ export function useTownWarehouseInside({
         });
       }
       if (openDay) {
-        const start = page("day") * dayRows;
+        const start =
+          townWarehousePage(page("day"), openDay.items.length, dayRows) *
+          dayRows;
         const rows = openDay.items.slice(start, start + dayRows);
         rows.forEach((item, index) =>
           controls.push({

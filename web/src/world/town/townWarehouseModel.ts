@@ -425,6 +425,16 @@ export type TownWarehouseMergedDay = {
 };
 
 /**
+ * The page a list shows: the one turned to, kept within the list's pages as
+ * its length or a page's room changes. A page turned to while a lane held
+ * more than fit, kept after the room grew (fewer storeys on show) or the lane
+ * shrank, would otherwise slice past the end and show no rows and no "+N".
+ */
+export function townWarehousePage(turned: number, count: number, size: number) {
+  return turned % Math.max(1, Math.ceil(count / Math.max(1, size)));
+}
+
+/**
  * Merged this week: your pull requests GitHub lists as merged within the
  * source's merged window, by local day, newest first. The window, its bounds
  * and a shortened history are the source's (GitHub's mergedDays).

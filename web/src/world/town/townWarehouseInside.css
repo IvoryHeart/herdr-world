@@ -7,8 +7,9 @@
 
 /*
  * Text colours are set per piece, never on .town-warehouse-in itself: a
- * colour there (two classes) would outrank every piece's (one class) and put
- * dark text on the dark signs (the unreadable headings of the first build).
+ * colour there would outrank a piece's and put dark text on the dark signs
+ * (the unreadable headings of the first build). A piece rule that reads --iz
+ * names .town-warehouse-in too, since only that zoom reader carries it.
  */
 .town-world .town-warehouse-in {
   position: absolute;
@@ -27,7 +28,7 @@
 }
 
 /* A crate's paper label: "#n title" over "author · age", clear of its post. */
-.town-world .town-warehouse-in-row {
+.town-world .town-warehouse-in.town-warehouse-in-row {
   display: grid;
   align-content: center;
   padding: 0 calc(2.5px / var(--iz)) 0 calc(4px / var(--iz));
@@ -52,7 +53,7 @@
 }
 
 /* Merged rows lie on the upper floor's card, without a post. */
-.town-world .town-warehouse-in-row[data-state="merged"] {
+.town-world .town-warehouse-in.town-warehouse-in-row[data-state="merged"] {
   padding-left: 4px;
   border-bottom: 1px solid rgb(42 33 22 / 0.18);
 }
@@ -77,8 +78,8 @@
 }
 
 /* A storey's sign: light on its dark plank, clear of the repository colour. */
-.town-world .town-warehouse-in-sign,
-.town-world .town-warehouse-in-title {
+.town-world .town-warehouse-in.town-warehouse-in-sign,
+.town-world .town-warehouse-in.town-warehouse-in-title {
   display: grid;
   align-items: center;
   padding: 0 4px 0 calc(3.5px / var(--iz));
@@ -96,7 +97,7 @@
 }
 
 /* A lane's head board: dark on cream, clear of its bay's colour. */
-.town-world .town-warehouse-in-head {
+.town-world .town-warehouse-in.town-warehouse-in-head {
   display: grid;
   align-items: center;
   padding: 0 3px 0 calc(3px / var(--iz));
