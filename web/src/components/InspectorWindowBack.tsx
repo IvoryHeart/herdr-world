@@ -32,7 +32,7 @@ export function useInspectorWindowBack(
     shown: boolean;
     /** Chat is available and another view is showing. */
     innerPanel: boolean;
-    /** The bar has room for the ‹ (WorkspaceInspectorHost measures it). */
+    /** The bar has room for the ‹ (useInspectorBarFit.ts). */
     barRoom: boolean;
     onView(view: InspectorView): void;
   },
@@ -46,8 +46,6 @@ export function useInspectorWindowBack(
   });
   useSystemBack(backToChat, toChat, "panel", { desktop: true });
   return {
-    /** The ‹ Back to chat is in the bar, not in ⋯. */
-    backInBar: backToChat && barRoom,
     // On an inner view the window keeps its Close: Back leads to Chat, so
     // only a window whose Back closes it shows no Close of its own.
     barControls:
