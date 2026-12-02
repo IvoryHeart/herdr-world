@@ -27,7 +27,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [x] 1.1 Create `feature/world-3d` from `main` and open its draft PR to `main` so every push runs CI.
 - [x] 1.2 Pin three.js; raise `scripts/web-asset-budget.json` once to the design's upper estimate (about 1.1 MB raw plus the chunk's files) with a history line (owner-approved, re-measured and reviewed at merge); `bun run notices:generate`.
 - [x] 1.3 Shell seam with no visible change: the `spatial` view capability and its props; capability checks instead of `view === "town"` in `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and `web/src/help/helpEvents.ts`; feature order before Town in `WORLD_VIEWS` and the switcher; a view-neutral stage slot for the setup offer and the Town master.
-- [x] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town).
+- [x] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town). Only Apartments' cards moved (`places/apartments/`); the Post office, Observatory and Warehouse cards (`TownPostOffice.tsx`, `TownObservatory.tsx`, `TownWarehouse.tsx`) stay in Town, on its renderer and layout, and move to `places/<place>/` with that place in 6.2. The old Town module paths re-export the moved code while the open Town place PRs (#1600, #1601, #1609, #1628) import them; each goes when its PR has landed here and its imports moved.
 - [x] 1.5 Shared open-place presentation in the shell (place, level, selection, card) so switching views keeps the open place.
 
 ## 2. World skeleton (checkpoint 2)
@@ -63,7 +63,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 ## 6. Places (checkpoint 6, one review per place)
 
 - [ ] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out and zoom-out fold, room lights, path rooted at World, focus in and out.
-- [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens.
+- [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
 
 ## 7. Calm and phone layout (checkpoint 7)
 

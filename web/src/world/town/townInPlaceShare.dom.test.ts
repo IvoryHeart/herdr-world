@@ -128,4 +128,32 @@ if (process.env.TOWN_IN_PLACE_SHARE_DOM !== "1") {
     expect(later.controller.state.open).toBeNull();
     later.close();
   });
+
+  test("a place that left Town while another view showed never opens on its own later", () => {
+    const first = mountTown();
+    act(() => first.controller.enter("observatory", { from: "sign" }));
+    first.close();
+    expect(openPlace.get()?.key).toBe("observatory");
+
+    // Back in Town without the place: Town shows and forgets it.
+    const back = mountTown(false);
+    expect(back.controller.state.open).toBeNull();
+    expect(openPlace.get()).toBeNull();
+    // The place comes back later: nothing opens.
+    back.render(true);
+    expect(back.controller.place("observatory")).not.toBeNull();
+    expect(back.controller.state.open).toBeNull();
+    back.close();
+  });
+
+  test("a request from another view opens its place, not the kept one", () => {
+    const first = mountTown();
+    act(() => first.controller.enter("observatory", { from: "sign" }));
+    first.close();
+    // Another view asks Town for a place Town does not have yet.
+    InPlace.requestTownPlace("post", { from: "view" });
+    const town = mountTown();
+    expect(town.controller.state.open).toBeNull();
+    town.close();
+  });
 }

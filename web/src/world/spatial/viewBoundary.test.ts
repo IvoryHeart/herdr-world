@@ -7,15 +7,24 @@ import { join, relative } from "node:path";
  * and place models every spatial view shares (spatial/, places/), and the
  * World view itself (isles/, features/world/), never reach Pixi or Town's
  * own modules, even transitively, so the World view's lazy chunk never drags
- * Town in and the shared rules never fork. Town never imports three.js.
+ * Town in and the shared rules never fork. Town never imports three.js, and
+ * neither does the shared code Town reaches, so three.js never enters Town's
+ * graph through it.
  */
 
 const root = join(import.meta.dir, "../../../..");
 
 /** Shared and World view code: no Pixi, nothing from town/. */
+/** What Town itself imports from them, which must stay free of three.js. */
+const TOWN_REACHES = [
+  "web/src/world/spatial/",
+  "web/src/world/places/",
+  "web/src/world/scale/",
+];
 const SHARED = [
   "web/src/world/spatial",
   "web/src/world/places",
+  "web/src/world/scale",
   "web/src/world/isles",
   "web/src/features/world",
 ];
@@ -83,6 +92,29 @@ test("shared spatial rules, place models and the World view reach neither Pixi n
       /node_modules\/(pixi\.js|@pixi)\//.test(file),
   );
   expect(crossing).toEqual([]);
+  // three.js belongs to the World view alone: the shared code Town reaches
+  // never pulls it in (checked per entry, as one build shares its graph).
+  const three: string[] = [];
+  for (const entry of entries.filter((path) =>
+    TOWN_REACHES.some((prefix) => path.startsWith(prefix)),
+  )) {
+    const own = await Bun.build({
+      entrypoints: [join(root, entry)],
+      root,
+      target: "browser",
+      sourcemap: "external",
+      external: ["*.css", "*?raw", "*?url", "*.svg", "*.png", "*.webp"],
+    });
+    for (const output of own.outputs)
+      if (output.path.endsWith(".map"))
+        for (const source of (
+          JSON.parse(await output.text()) as {
+            sources: string[];
+          }
+        ).sources)
+          if (/node_modules\/three\//.test(source)) three.push(entry);
+  }
+  expect([...new Set(three)]).toEqual([]);
 });
 
 test("Town never imports three.js", () => {

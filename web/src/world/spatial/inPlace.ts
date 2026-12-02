@@ -179,23 +179,40 @@ export class TownInPlaceState<P extends { key: string }> {
 
   /** Whether this view is on screen and keeps the shared open place. */
   private sharing = false;
+  /** Whether the view has just shown and may still resume the shared place. */
+  private resuming = false;
 
   /**
    * Share the open place while this view shows. Stop before a closing view
    * folds its places, so the next view still opens the one left open.
+   * Showing opens the window to resume it, until `settle`.
    */
   share(on: boolean) {
     this.sharing = on;
+    this.resuming = on;
+  }
+
+  /**
+   * The view has shown with every place it had at the switch: a place left
+   * open elsewhere that it did not resume has gone, and is forgotten, so it
+   * never opens on its own later.
+   */
+  settle() {
+    if (!this.resuming) return;
+    this.resuming = false;
+    if (!this.open) openPlace.set(null);
   }
 
   /**
    * Open `place` as the view shown before left it (openPlace.ts), when
-   * nothing is open here yet. A second level on a place without one opens at
-   * the first, on what the first opened on.
+   * nothing is open here yet and the view is still showing (`settle`). A
+   * second level on a place without one opens at the first, on what the
+   * first opened on.
    */
   resume(place: P) {
     const was = openPlace.get();
-    if (!this.sharing || this.open || was?.key !== place.key) return false;
+    if (!this.resuming || this.open || was?.key !== place.key) return false;
+    this.resuming = false;
     const level =
       was.level === 2 && this.hasUpper(place) ? 2 : (1 as TownInPlaceLevel);
     const kept = level === was.level;

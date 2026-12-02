@@ -49,6 +49,15 @@
         "three",
         "@types/three"
       ],
+      // Old Town paths kept while the open Town place PRs (#1600, #1601, #1609,
+      // #1628) import them; remove each when its PR has landed on the World 3D
+      // branch and its imports moved to spatial/ and places/.
+      "ignore": [
+        "src/world/town/townInPlace.ts",
+        "src/world/town/townLimits.ts",
+        "src/world/town/townObservatoryModel.ts",
+        "src/world/town/townWarehouseModel.ts"
+      ],
       // Vite alias replacement modules expose interfaces to dependency code.
       "ignoreIssues": {
         "src/shiki.ts": ["exports"],

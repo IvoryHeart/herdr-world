@@ -10,6 +10,13 @@ import {
 } from "../spatial/look";
 
 /**
+ * Kept at this path while the open Town place PRs (#1600, #1601, #1609,
+ * #1628) import it; each moves its imports when it lands, and this goes.
+ * @internal
+ */
+export { createTownLookResolver, usePublishedLooks } from "../spatial/look";
+
+/**
  * Town's portraits of agents and terminals, drawn from the look
  * spatial/look.ts resolves.
  */

@@ -14,6 +14,12 @@ import {
 import { type TownLook } from "../spatial/look";
 
 /**
+ * Kept at this path while the open Town place PRs (#1600, #1601, #1609,
+ * #1628) import it; each moves its imports when it lands, and this goes.
+ */
+export type { TownLook } from "../spatial/look";
+
+/**
  * Agents are drawn larger than the furniture's pixel grid so they read as the
  * subject of a room, not as props. Hit-testing and drawing share it.
  */

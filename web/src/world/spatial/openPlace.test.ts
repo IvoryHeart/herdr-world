@@ -86,3 +86,43 @@ test("a second level resumes at the first where the place has none", () => {
     card: null,
   });
 });
+
+test("only the switch resumes: a kept place that is not there by then is forgotten", () => {
+  const town = view();
+  town.share(true);
+  town.enter(tower, { from: "sign", level: 2, target: "floor-2" });
+  town.share(false);
+  town.stepTo(0);
+
+  const world = view();
+  world.share(true);
+  // The view showed without the place: it settles and forgets it.
+  world.settle();
+  expect(openPlace.get()).toBeNull();
+  expect(world.resume(tower)).toBe(false);
+  expect(world.open).toBeNull();
+
+  // Settling after a resume keeps the place the view opened.
+  openPlace.set({
+    key: "post",
+    level: 1,
+    target: null,
+    first: null,
+    card: null,
+  });
+  const again = view();
+  again.share(true);
+  expect(again.resume(shed)).toBe(true);
+  again.settle();
+  expect(openPlace.get()?.key).toBe("post");
+  // Later definitions never resume, even of the same place.
+  again.stepTo(0);
+  openPlace.set({
+    key: "post",
+    level: 1,
+    target: null,
+    first: null,
+    card: null,
+  });
+  expect(again.resume(shed)).toBe(false);
+});

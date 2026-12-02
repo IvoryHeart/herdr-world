@@ -210,10 +210,17 @@ export class TownInPlaceController {
       this.enter(key, entry);
       return;
     }
-    // The place the view shown before left open, once Town has it.
+    // The place the view shown before left open, while Town is showing; a
+    // request from another view waits for its own place instead.
+    if (request) return;
     const place = this.places.get(openPlace.get()?.key as TownPlaceKey);
     if (place && this.state.resume(place)) this.moved();
   };
+
+  /** Town has shown with its places: a kept place not there has gone. */
+  settled() {
+    this.state.settle();
+  }
 
   enter(key: TownPlaceKey, entry: TownInPlaceEntry) {
     const place = this.places.get(key);
@@ -357,6 +364,9 @@ export function useTownInPlaceController(
   // cleanups (useTownInPlace's forget), so they fold without clearing the
   // open place the next view opens.
   useLayoutEffect(() => controller.attach(), [controller]);
+  // A passive effect runs after every place's layout effect in the same
+  // commit, so the places Town shows with have all had their chance.
+  useEffect(() => controller.settled(), [controller]);
   const { state } = controller;
   useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
   return controller;
