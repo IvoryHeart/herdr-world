@@ -18,7 +18,9 @@ import {
   ISLES_BEACH,
   ISLES_FLOOR,
   ISLES_GROUND,
+  type IslesBeach,
   receptionSpot,
+  tableBenches,
   shoreWobble,
   TOWER_STOREY,
   TOWER_WIDTH,
@@ -41,8 +43,8 @@ const SEGMENTS = 28;
 export type IslandDress = {
   /** Each room plot's look; plots without one draw neutral. */
   looks: ReadonlyMap<string, IslesPlotLook>;
-  /** The gate's direction (islesPlaces.ts `gateAngle`). */
-  gate: number;
+  /** Its beach: gate, reception, queue and benches (islesPlaces.ts). */
+  beach: IslesBeach;
   /** Lounge spots: three per room (spatial/agentPlaces.ts). */
   lounge: number;
   /** Every node on the island is stale: grey throughout. */
@@ -253,8 +255,8 @@ function plotParts(plot: IslandPlot, dress: IslandDress) {
 }
 
 /** The reception pavilion: a deck, four posts and a counter. */
-function pavilion(island: IslandLayout, dress: IslandDress) {
-  const spot = receptionSpot(island, dress.gate);
+function pavilion(dress: IslandDress) {
+  const spot = receptionSpot(dress.beach);
   const turn = Math.PI / 2 - spot.face;
   const parts = [
     part(
@@ -298,33 +300,35 @@ function pavilion(island: IslandLayout, dress: IslandDress) {
   return parts;
 }
 
-function benches(island: IslandLayout, dress: IslandDress) {
+function benches(dress: IslandDress) {
   const parts: BufferGeometry[] = [];
-  const count = benchCount(island, dress.lounge);
+  const count = benchCount(dress.beach, dress.lounge);
   for (let n = 0; n < count; n++) {
-    const spot = benchSpot(island, dress.gate, n);
-    const turn = Math.PI / 2 - spot.face;
-    const out = { x: Math.cos(spot.face), z: Math.sin(spot.face) };
+    const table = benchSpot(dress.beach, n);
+    const turn = Math.PI / 2 - table.face;
     parts.push(
-      part(
-        box(1.5, 0.08, 0.32),
-        ISLES_PALETTE.bench,
-        spot.x,
-        ISLES_BEACH + 0.24,
-        spot.z,
-        dress.grey,
-        turn,
-      ),
       part(
         box(1.1, 0.05, 0.4),
         ISLES_PALETTE.table,
-        spot.x + out.x * 0.45,
+        table.x,
         ISLES_BEACH + 0.38,
-        spot.z + out.z * 0.45,
+        table.z,
         dress.grey,
         turn,
       ),
     );
+    for (const bench of tableBenches(table))
+      parts.push(
+        part(
+          box(1.5, 0.08, 0.28),
+          ISLES_PALETTE.bench,
+          bench.x,
+          ISLES_BEACH + 0.24,
+          bench.z,
+          dress.grey,
+          turn,
+        ),
+      );
   }
   return parts;
 }
@@ -361,8 +365,8 @@ export function islandGeometry(
     ...island.plots
       .filter((plot) => dress.rooms || plot.kind === "civic")
       .flatMap((plot) => plotParts(plot, dress)),
-    ...(island.group !== null || island.home ? pavilion(island, dress) : []),
-    ...benches(island, dress),
+    ...(island.group !== null || island.home ? pavilion(dress) : []),
+    ...benches(dress),
   ];
   return merge(parts);
 }
@@ -423,7 +427,9 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     island.key,
     island.radius,
     island.plots,
-    dress.gate,
+    dress.beach.gate,
+    dress.beach.side,
+    dress.beach.benches.slice(0, benchCount(dress.beach, dress.lounge)),
     dress.lounge,
     dress.grey,
     dress.rooms,

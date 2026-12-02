@@ -4,6 +4,7 @@ import {
   createOfficeProjector,
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
+import type { OfficeAgent } from "../officeProjectionTypes";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import { createTownBuildings } from "../spatial/hostGroups";
@@ -18,7 +19,7 @@ import { readPublishedHosts } from "../spatial/publishedHosts";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import { islesSceneConnection } from "../testing/isles-scale/islesScaleFixture";
 import { readWorldObject } from "../worldObject";
-import { type IslesSceneInput, islesScene } from "./islesModel";
+import { type IslesSceneInput, islesScene, islesSceneKey } from "./islesModel";
 
 /*
  * The World view's scene model (world-view design D3, D4): bridges and
@@ -352,5 +353,56 @@ describe("agents on islands", () => {
     expect(cached.actionable).toBe(false);
     const live = scene.agents.find((agent) => agent.island.includes("home"))!;
     expect(live.grey).toBe(false);
+  });
+  test("pinned-only: an agent the presented World leaves out neither stands nor lights its window", () => {
+    const rooms = [["working", "blocked"]];
+    const all = sceneOf([{ name: "home", rooms }]);
+    const kept = all.office.roster[0]!.agent;
+    const { scene } = sceneOf([{ name: "home", rooms }], {
+      shown: (nodeId) => nodeId === kept.nodeId,
+    });
+    expect(scene.agents.map((agent) => agent.key)).toEqual([kept.key]);
+    // The houses stay; only the left-out agent's window goes dark.
+    expect([...scene.plots.keys()]).toEqual([...all.scene.plots.keys()]);
+    const lit = (plots: typeof scene.plots) =>
+      [...plots.values()].flatMap((plot) => plot.windows).filter(Boolean)
+        .length;
+    expect(lit(scene.plots)).toBeLessThan(lit(all.scene.plots));
+  });
+
+  test("a view-only agent carries why, and every fact its peek reads keys the scene", () => {
+    const { scene, office } = sceneOf([
+      { name: "home", rooms: [["working", "idle"]] },
+    ]);
+    const key = islesSceneKey(scene);
+    // The same facts make the same key.
+    expect(
+      islesSceneKey(
+        sceneOf([{ name: "home", rooms: [["working", "idle"]] }]).scene,
+      ),
+    ).toBe(key);
+    const agent = office.roster[0]!.agent as OfficeAgent;
+    Object.assign(agent, {
+      viewOnly: { reason: "foreign", message: "Watch only", watch: true },
+    });
+    const watched = sceneOf([{ name: "home", rooms: [["working", "idle"]] }], {
+      office,
+    }).scene;
+    expect(watched.agents.find((one) => one.key === agent.key)!.viewOnly).toBe(
+      "Watch only",
+    );
+    expect(islesSceneKey(watched)).not.toBe(key);
+    // Status and actionable alone, too: nothing else about the agent moves.
+    const first = scene.agents[0]!;
+    for (const change of [
+      { status: "done" as const },
+      { actionable: !first.actionable },
+    ]) {
+      const changed = {
+        ...scene,
+        agents: [{ ...first, ...change }, ...scene.agents.slice(1)],
+      };
+      expect(islesSceneKey(changed)).not.toBe(key);
+    }
   });
 });

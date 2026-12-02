@@ -53,6 +53,7 @@ import {
 } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TerminalColor } from "../terminalColor";
+import { pageWaitingSince } from "../spatial/agentPlaces";
 import { createTownLookResolver } from "../spatial/look";
 import { townSkyIsClear } from "../spatial/daylight";
 import { createTownSky } from "../spatial/weather";
@@ -169,7 +170,8 @@ export async function createTownRenderer(
 
   await nextTownTask();
   const sprites = buildTownSprites();
-  const actors = new TownActors();
+  // Queues in the page's waiting order, as the World view and the rail do.
+  const actors = new TownActors(pageWaitingSince());
   const motion = worldMotionPreference();
   camera.reducedMotion = motion.matches;
   stats.reducedMotion = motion.matches;

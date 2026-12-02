@@ -1,4 +1,3 @@
-import { keepSince } from "../spatial/agentPlaces";
 import { clock } from "../../clock";
 import { useId, useState } from "react";
 import type { OfficeAgent, OfficeRosterEntry } from "../herdrOfficeProjection";
@@ -147,8 +146,9 @@ export function TownAsk({
 
 /**
  * The call rail's entries, in attention order: blocked agents oldest first,
- * then unseen finishes. `since` remembers when each agent started waiting and
- * forgets agents that no longer wait.
+ * then unseen finishes. `since` is the page's record of when each agent
+ * started waiting (spatial/finished.ts feeds it); an agent not yet in it
+ * started now.
  */
 export function townCalls(
   roster: readonly OfficeRosterEntry[],
@@ -161,7 +161,6 @@ export function townCalls(
   const live = new Set<string>();
   for (const { agent } of roster)
     if (agent.semanticStatus === "blocked" && !agent.stale) live.add(agent.key);
-  keepSince(since, live, now);
   const blocked: TownCall[] = [];
   for (const entry of roster) {
     const { agent } = entry;
@@ -169,7 +168,7 @@ export function townCalls(
     blocked.push({
       agent,
       kind: "blocked",
-      since: since.get(agent.key)!,
+      since: since.get(agent.key) ?? now,
       hostKey: entry.hostKey,
       hostLabel: entry.hostLabel,
       roomKey: entry.roomKey,

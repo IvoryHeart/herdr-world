@@ -1,3 +1,4 @@
+import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import type {
   ArchipelagoLayout,
   IslandBridge,
@@ -123,56 +124,218 @@ export function gateAngle(island: IslandLayout, from: IslandLayout | null) {
   return from ? angleOf(from.x - island.x, from.z - island.z) : Math.PI / 2;
 }
 
-/** The reception pavilion on the beach, beside the gate. */
-export function receptionSpot(island: IslandLayout, gate: number): IslesSpot {
-  return beach(island, gate + 1.7 / island.radius);
-}
+/**
+ * An island's beach as laid out (world-view design D3, D4): the gate faces
+ * the island its bridge comes from; the reception pavilion and its queue
+ * stand on one side of it; the lounge's benches take the rest of the beach.
+ * Every bridge that lands here from an island farther out keeps its stretch
+ * of beach clear, so no deck runs through a bench, a queue or the pavilion.
+ */
+export type IslesBeach = {
+  island: IslandLayout;
+  /** The gate's angle (gateAngle). */
+  gate: number;
+  /** The reception's side of the gate: 1 counter-clockwise, -1 clockwise. */
+  side: 1 | -1;
+  /** The pavilion's angle. */
+  pavilion: number;
+  /** Each queue slot's angle, nearest the pavilion first. */
+  queue: number[];
+  /** Each bench's angle, in the order the lounge fills them. */
+  benches: number[];
+};
 
-/** Queue positions, one per slot, along the beach past the pavilion. */
-export function queueSpot(
-  island: IslandLayout,
-  gate: number,
-  slot: number,
-): IslesSpot {
-  const spot = beach(island, gate + (2.7 + slot * 0.55) / island.radius);
-  // Queuing agents face along the line, toward the pavilion.
-  return { ...spot, face: spot.face - Math.PI / 2 };
-}
-
-/** The lounge: benches of three seats around the rest of the beach. */
+/** Half a bridge's widest deck (three lanes and rails), in metres. */
+const LANDING_HALF = 1.4;
+/** Clear beach between a landing's deck and a figure or the pavilion. */
+const LANDING_CLEAR = 0.5;
+/** The pavilion's half length along the beach. */
+const PAVILION_HALF = 0.85;
+/** Queue slots this far apart, starting this far past the pavilion. */
+const QUEUE_STEP = 0.55;
+const QUEUE_AFTER = 0.35;
+/** A queuing figure's half width. */
+const FIGURE_HALF = 0.25;
+/**
+ * The lounge: tables with a bench of three seats on each side, this far
+ * apart along the beach, this long, the table this far inside the shore
+ * and each bench this far from it.
+ */
 const BENCH_SEATS = 3;
+const TABLE_SEATS = 2 * BENCH_SEATS;
 const BENCH_GAP = 2.2;
-/** Arc kept clear for the gate, pavilion and queue. */
-const RECEPTION_ARC = 9.5;
+const BENCH_HALF = 0.8;
+const TABLE_INSET = 0.6;
+const BENCH_FROM_TABLE = 0.4;
+/** How far along the beach a search moves at a time, in metres. */
+const SEARCH_STEP = 0.1;
 
-/** How many benches fit an island's beach, and how many its spots need. */
-export function benchCount(island: IslandLayout, spots: number) {
-  const arc = 2 * Math.PI * (island.radius - 0.55) - RECEPTION_ARC - BENCH_GAP;
-  return Math.min(
-    Math.ceil(spots / BENCH_SEATS),
-    Math.max(0, Math.floor(arc / BENCH_GAP)),
-  );
+/** How far point (x, z) is from the deck running out along `angle`. */
+function fromDeck(x: number, z: number, angle: number) {
+  const along = x * Math.cos(angle) + z * Math.sin(angle);
+  return along > 0
+    ? Math.abs(x * Math.sin(angle) - z * Math.cos(angle))
+    : Math.hypot(x, z);
 }
 
-/** Bench `n`'s centre: opposite the gate, then alternating either side. */
-export function benchSpot(island: IslandLayout, gate: number, n: number) {
-  const side = n % 2 ? -1 : 1;
-  const step = Math.ceil(n / 2);
-  return beach(
-    island,
-    gate + Math.PI + (side * step * BENCH_GAP) / island.radius,
-  );
-}
-
-/** Lounge spot `k`'s seat: on bench k ÷ 3, facing out to sea. */
-export function loungeSpot(
+/** An island's beach, clear of its gate's deck and the bridges landing at `landings`. */
+function islesBeach(
   island: IslandLayout,
   gate: number,
-  spot: number,
-): IslesSpot {
-  const bench = benchSpot(island, gate, Math.floor(spot / BENCH_SEATS));
-  const along = ((spot % BENCH_SEATS) - 1) * 0.5;
-  const tangent = bench.face + Math.PI / 2;
+  landings: readonly number[],
+): IslesBeach {
+  const r = island.radius;
+  const decks = [gate, ...landings];
+  // A spot `half` metres wide clears every deck by LANDING_CLEAR.
+  const clear = (angle: number, half: number) => {
+    const { x, z } = beach(island, angle);
+    return decks.every(
+      (deck) => fromDeck(x, z, deck) >= LANDING_HALF + LANDING_CLEAR + half,
+    );
+  };
+  const at = (side: number, m: number) => gate + (side * m) / r;
+  const half = Math.PI * r;
+  // The first clear stretch from the gate, on `side`, for a spot `size` wide.
+  const firstClear = (side: number, from: number, size: number) => {
+    let m = from;
+    while (m < half && !clear(at(side, m), size)) m += SEARCH_STEP;
+    return m;
+  };
+  // The pavilion's side: counter-clockwise unless a landing crowds it.
+  const near = (side: number) => firstClear(side, PAVILION_HALF, PAVILION_HALF);
+  const side: 1 | -1 = near(1) <= near(-1) + 1 ? 1 : -1;
+  const pavilion = near(side);
+  const queue: number[] = [];
+  let m = pavilion + PAVILION_HALF + QUEUE_AFTER;
+  for (let slot = 0; slot < RECEPTION_QUEUE_SLOTS && m < half; slot++) {
+    m = firstClear(side, m, FIGURE_HALF);
+    queue.push(at(side, m));
+    m += QUEUE_STEP;
+  }
+  const taken = [
+    { at: beach(island, at(side, pavilion)), half: PAVILION_HALF },
+    ...queue.map((angle) => ({ at: beach(island, angle), half: FIGURE_HALF })),
+  ];
+  const benches: { angle: number; x: number; z: number }[] = [];
+  // Opposite the gate first, then alternating either side: clear of every
+  // deck, the pavilion, the queue and the benches already placed.
+  for (let step = 0; step * BENCH_GAP <= half; step++)
+    for (const way of step ? [1, -1] : [1]) {
+      const angle = gate + Math.PI + (way * step * BENCH_GAP) / r;
+      const { x, z } = beach(island, angle, TABLE_INSET);
+      if (
+        clear(angle, BENCH_HALF) &&
+        taken.every(
+          (spot) =>
+            Math.hypot(spot.at.x - x, spot.at.z - z) >=
+            spot.half + BENCH_HALF + LANDING_CLEAR,
+        ) &&
+        benches.every(
+          (other) => Math.hypot(other.x - x, other.z - z) >= BENCH_GAP,
+        )
+      )
+        benches.push({ angle, x, z });
+    }
+  return {
+    island,
+    gate,
+    side,
+    pavilion: at(side, pavilion),
+    queue,
+    benches: benches.map(({ angle }) => angle),
+  };
+}
+
+/**
+ * Every island's beach: its gate from the unfiltered bridge tree
+ * (spatial/islands.ts islandBridges), so the Hosts filter never turns a
+ * gate or moves a reception, queue or bench (design D3), and every bridge
+ * landing on it from farther out kept clear.
+ */
+export function islesBeaches(
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+): Map<string, IslesBeach> {
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const fromOf = new Map(bridges.map(({ island, from }) => [island, from]));
+  const landings = new Map<string, number[]>();
+  for (const { island, from } of bridges) {
+    const outer = byKey.get(island);
+    const inner = byKey.get(from);
+    if (!outer || !inner) continue;
+    const list = landings.get(from) ?? [];
+    list.push(angleOf(outer.x - inner.x, outer.z - inner.z));
+    landings.set(from, list);
+  }
+  return new Map(
+    layout.islands.map((island) => [
+      island.key,
+      islesBeach(
+        island,
+        gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
+        landings.get(island.key) ?? [],
+      ),
+    ]),
+  );
+}
+
+/** The reception pavilion on the beach, beside the gate. */
+export function receptionSpot(beachOf: IslesBeach): IslesSpot {
+  return beach(beachOf.island, beachOf.pavilion);
+}
+
+/** Queue position `slot` on the beach past the pavilion. */
+export function queueSpot(beachOf: IslesBeach, slot: number): IslesSpot {
+  const angle =
+    beachOf.queue[Math.min(slot, beachOf.queue.length - 1)] ?? beachOf.gate;
+  const spot = beach(beachOf.island, angle);
+  // Queuing agents face along the line, toward the pavilion.
+  return { ...spot, face: spot.face - (beachOf.side * Math.PI) / 2 };
+}
+
+/** How many tables the lounge's spots need, of those the beach holds. */
+export function benchCount(beachOf: IslesBeach, spots: number) {
+  return Math.min(Math.ceil(spots / TABLE_SEATS), beachOf.benches.length);
+}
+
+/** Table `n`'s centre, facing out to sea. */
+export function benchSpot(beachOf: IslesBeach, n: number) {
+  return beach(
+    beachOf.island,
+    beachOf.benches[n % Math.max(1, beachOf.benches.length)] ??
+      beachOf.gate + Math.PI,
+    TABLE_INSET,
+  );
+}
+
+/** Where table `n`'s two benches stand: inland, then seaward. */
+export function tableBenches(table: IslesSpot): [IslesSpot, IslesSpot] {
+  const out = { x: Math.cos(table.face), z: Math.sin(table.face) };
+  return [
+    {
+      ...table,
+      x: table.x - out.x * BENCH_FROM_TABLE,
+      z: table.z - out.z * BENCH_FROM_TABLE,
+    },
+    {
+      ...table,
+      x: table.x + out.x * BENCH_FROM_TABLE,
+      z: table.z + out.z * BENCH_FROM_TABLE,
+      face: table.face + Math.PI,
+    },
+  ];
+}
+
+/**
+ * Lounge spot `k`'s seat: at table k ÷ 6, the inland bench's three seats
+ * (facing out to sea) first, then the seaward bench's (facing inland).
+ */
+export function loungeSpot(beachOf: IslesBeach, spot: number): IslesSpot {
+  const table = benchSpot(beachOf, Math.floor(spot / TABLE_SEATS));
+  const seat = spot % TABLE_SEATS;
+  const bench = tableBenches(table)[seat < BENCH_SEATS ? 0 : 1];
+  const along = ((seat % BENCH_SEATS) - 1) * 0.5;
+  const tangent = table.face + Math.PI / 2;
   return {
     x: bench.x + Math.cos(tangent) * along,
     y: bench.y,
@@ -198,26 +361,6 @@ function bridgeEnds(
     start: { x: from.x + start.x, z: from.z + start.z },
     end: { x: to.x + end.x, z: to.z + end.z },
   };
-}
-
-/**
- * Every island's gate angle, facing the island its bridge comes from in
- * the unfiltered bridge tree (spatial/islands.ts islandBridges). The Hosts
- * filter never turns a gate, so the reception, queue and benches laid out
- * from it never move (world-view design D3).
- */
-export function islandGates(
-  layout: ArchipelagoLayout,
-  bridges: readonly IslandBridge[],
-): Map<string, number> {
-  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
-  const fromOf = new Map(bridges.map(({ island, from }) => [island, from]));
-  return new Map(
-    layout.islands.map((island) => [
-      island.key,
-      gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
-    ]),
-  );
 }
 
 /** A road as drawn: a bridge, its ends, and whether it is a causeway. */

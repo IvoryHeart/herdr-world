@@ -5,7 +5,6 @@ import { useLayoutPreferences } from "../../layoutPreferences";
 import { useAgentDeskReads } from "../agentQuests";
 import {
   createOfficeProjector,
-  type HerdrOfficeProjection,
   TOWN_PRESENTATION_BOUNDS,
 } from "../herdrOfficeProjection";
 import {
@@ -13,7 +12,7 @@ import {
   WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
 } from "../officePreferences";
 import { worldRuntimeStore } from "../runtimeStore";
-import { keepSince, pageWaitingSince } from "../spatial/agentPlaces";
+import { pageWaitingSince } from "../spatial/agentPlaces";
 import { createTownBuildings } from "../spatial/hostGroups";
 import {
   type ArchipelagoLayout,
@@ -30,7 +29,7 @@ import {
   readPublishedHosts,
   usePublishedHostRecords,
 } from "../spatial/publishedHosts";
-import { townQuietAgents } from "../spatial/quietWork";
+import { QUIET_CHECK_MS, townQuietAgents } from "../spatial/quietWork";
 import {
   townReceptionHeld,
   townReceptionTakesFor,
@@ -46,16 +45,13 @@ import { useWorldAsks } from "../worldAsks";
 import type { WorldObject } from "../worldObject";
 import { islesStage } from "./islesStage";
 import type { IslesViewProps } from "./IslesGate";
-import { type IslesScene, islesScene } from "./islesModel";
+import { type IslesScene, islesScene, islesSceneKey } from "./islesModel";
 import "./isles.css";
 
 type Props = IslesViewProps & {
   /** The context was lost and did not come back. */
   onLost(): void;
 };
-
-/** Quiet work is judged again this often (Town checks every 5 s). */
-const QUIET_TICK_MS = 15_000;
 
 /** A clock read that moves on every `ms`, through the injected clock. */
 function useTick(ms: number) {
@@ -94,27 +90,6 @@ const leafOf = (world: WorldObject, nodeId: string) => {
     ? (node as { lastActivityAt?: number })
     : null;
 };
-
-/** What the scene shows, as one string: a new scene only when it changes. */
-function sceneKey(scene: IslesScene) {
-  return JSON.stringify([
-    scene.bridges,
-    [...scene.plots.values()],
-    scene.agents.map((agent) => [
-      agent.key,
-      agent.island,
-      agent.plot,
-      agent.desk,
-      agent.seat,
-      agent.place,
-      agent.mark,
-      agent.grey,
-      agent.look,
-    ]),
-    [...scene.greyIslands],
-    [...scene.loungeSpots],
-  ]);
-}
 
 /**
  * The World view's scene (world-view design D1–D5): the archipelago laid
@@ -179,7 +154,8 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
       ),
     [office, asking, filter],
   );
-  const now = useTick(QUIET_TICK_MS);
+  // Quiet work is judged on the shared cadence (spatial/quietWork.ts).
+  const now = useTick(QUIET_CHECK_MS);
   const minutes = useQuietMinutes();
   const quiet = useMemo(() => {
     const quietSince = townQuietAgents(
@@ -196,7 +172,7 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => createTownLookResolver(), [looks]);
   const scene = useMemo(() => {
-    const since = waitingSince(office);
+    const since = pageWaitingSince();
     return islesScene({
       office,
       layout,
@@ -209,8 +185,15 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
       quiet,
       since,
       look: (agent) => look(agent, agent.key),
+      // The pinned-only watch filter, as Town honours it: only agents the
+      // presented World has stand on the islands.
+      ...(world === source
+        ? {}
+        : { shown: (nodeId: string) => world.nodeById.has(nodeId) }),
     });
   }, [
+    world,
+    source,
     office,
     layout,
     grouping,
@@ -231,25 +214,6 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
       onLost={onLost}
     />
   );
-}
-
-/**
- * The page's waiting record, kept by this view while it is open: agents
- * start waiting when first seen blocked or finished (spatial/agentPlaces.ts).
- */
-function waitingSince(office: HerdrOfficeProjection) {
-  const since = pageWaitingSince();
-  const blocked = new Set<string>();
-  const done = new Set<string>();
-  for (const { agent } of office.roster) {
-    if (agent.stale) continue;
-    if (agent.semanticStatus === "blocked") blocked.add(agent.key);
-    else if (agent.semanticStatus === "done") done.add(agent.key);
-  }
-  const now = clock.now();
-  keepSince(since.blocked, blocked, now);
-  keepSince(since.done, done, now);
-  return since;
 }
 
 /**
@@ -285,7 +249,7 @@ export function IslesStageView({
   // Only a change on screen reaches the stage, not every World revision:
   // the same layout keeps its key, the same scene its content key.
   const key = archipelagoKey(layout, visible);
-  const content = sceneKey(scene);
+  const content = islesSceneKey(scene);
   // The first scene with this content: the same one until it changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stable = useMemo(() => scene, [content]);

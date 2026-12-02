@@ -26,6 +26,8 @@ import {
   receptionRank,
   type ReceptionEntry,
   restsInLounge,
+  type WaitingSince,
+  waitedSince,
   waitsAtReception,
 } from "../spatial/agentPlaces";
 import { townBuildingOf } from "../spatial/hostGroups";
@@ -375,6 +377,9 @@ export function townActorWorld(
 
 /** Owns every actor; `sync` reconciles goals and `step` advances movement. */
 export class TownActors {
+  /** With `waiting` (spatial/finished.ts), the reception queues in the page's order. */
+  constructor(private readonly waiting?: WaitingSince) {}
+
   readonly actors = new Map<string, TownActor>();
   private world: TownActorWorld | null = null;
   private clock = 0;
@@ -492,12 +497,10 @@ export class TownActors {
           actor.goal = { kind: "lounge", spot: actor.spot };
       }
       actor.hostKey = home;
-      if (agent.semanticStatus === "blocked" && actor.blockedSince === 0)
-        actor.blockedSince = this.clock || 1e-6;
-      if (agent.semanticStatus !== "blocked") actor.blockedSince = 0;
-      if (agent.semanticStatus === "done" && actor.doneSince === 0)
-        actor.doneSince = this.clock || 1e-6;
-      if (agent.semanticStatus !== "done") actor.doneSince = 0;
+      const status = agent.semanticStatus;
+      const now = this.clock || 1e-6;
+      actor.blockedSince = status === "blocked" ? actor.blockedSince || now : 0;
+      actor.doneSince = status === "done" ? actor.doneSince || now : 0;
     }
     for (const key of [...this.actors.keys()])
       if (!seen.has(key) && included(this.actors.get(key)!.hostKey)) {
@@ -559,16 +562,16 @@ export class TownActors {
     const queueSlots = new Map<string, number>();
     const crowdSlots = new Map<string, number>();
     for (const [hostKey, list] of queues) {
-      // Reception order (spatial/agentPlaces.ts): blocked oldest first,
-      // then asking, then finished; times from this scene's clock.
-      const entry = (actor: TownActor): ReceptionEntry => ({
-        key: actor.key,
-        rank: receptionRank(
-          model.agents.get(actor.key)!.semanticStatus,
-          this.asking.has(actor.key),
-        ),
-        since: actor.blockedSince > 0 ? actor.blockedSince : actor.doneSince,
-      });
+      // Reception order (spatial/agentPlaces.ts): blocked oldest, asking, finished.
+      const entry = (actor: TownActor): ReceptionEntry => {
+        const status = model.agents.get(actor.key)!.semanticStatus;
+        const own = actor.blockedSince || actor.doneSince;
+        const since = this.waiting
+          ? waitedSince(this.waiting, actor.key, status)
+          : own;
+        const rank = receptionRank(status, this.asking.has(actor.key));
+        return { key: actor.key, rank, since };
+      };
       const entries = new Map(list.map((actor) => [actor, entry(actor)]));
       list.sort((a, b) => compareReception(entries.get(a)!, entries.get(b)!));
       const building = world.buildings.get(hostKey)!;

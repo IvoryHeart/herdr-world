@@ -472,6 +472,7 @@ function fromNestedControl(event: {
 
 export default function BoardView({
   world,
+  aggregate = world,
   toolbarPortal = null,
   selectedId,
   onSelect,
@@ -489,6 +490,8 @@ export default function BoardView({
   onSelectedAnchorChange,
 }: {
   world: WorldObject;
+  /** The unfiltered World the page's finish and waiting records observe. */
+  aggregate?: WorldObject;
   toolbarPortal?: Element | null;
   selectedId: string | null;
   onSelect(id: string): unknown;
@@ -557,7 +560,7 @@ export default function BoardView({
   const asking = useAsksForWorld(asks, world);
   const needsYou = useNeedsYouLeafIds(asking, world);
   // Town's facts (#787): its counts, finishes and reviews, by host and agent.
-  const facts = useBoardFacts(shownWorld);
+  const facts = useBoardFacts(shownWorld, aggregate);
   const hostFacts = useMemo(
     () => new Map(facts.summary.hosts.map((host) => [host.connectionId, host])),
     [facts.summary.hosts],

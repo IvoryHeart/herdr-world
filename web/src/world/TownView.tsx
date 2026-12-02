@@ -19,6 +19,7 @@ import { isMobileLayout } from "../layoutPreferences";
 import { useSystemBack } from "../systemBack";
 import { usePresentedOffice } from "./spatial/presentedOffice";
 import { pageWaitingSince } from "./spatial/agentPlaces";
+import { QUIET_CHECK_MS } from "./spatial/quietWork";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
@@ -237,6 +238,7 @@ export default function TownView({
     observedOffice,
     work.reviewed,
     usageStops,
+    aggregate,
   );
   const selectedKey = officePresentationKey(office, selectedId);
   const unseenCompletions = useMemo(
@@ -319,8 +321,9 @@ export default function TownView({
   };
 
   /* ---------- Town attention, peek, replies and toasts ---------- */
-  const now = useNow(5_000);
-  // The page's one record of who waited longest (spatial/agentPlaces.ts).
+  // Also the cadence quiet work is judged on, in every view.
+  const now = useNow(QUIET_CHECK_MS);
+  // The page's one record of who waited longest (spatial/finished.ts feeds it).
   const blockedSince = useRef(pageWaitingSince().blocked);
   // Built on first use: a dense town's roster is large, and these lookups are
   // only needed by taps, hovers and an open peek.

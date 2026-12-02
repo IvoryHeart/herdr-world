@@ -81,8 +81,9 @@ export function restsInLounge(
 /**
  * When each agent started waiting, for the page: first seen blocked, or
  * first seen finished. Town's attention rail, Board and the World view read
- * the same record, so they agree on who waited longest; whichever is open
- * keeps it. Times are `clock.now()` milliseconds.
+ * the same record, so they agree on who waited longest. One feed over the
+ * aggregate World keeps it (spatial/finished.ts `PageWaitingFeed`); views
+ * only read it. Times are `clock.now()` milliseconds.
  */
 export type WaitingSince = {
   blocked: Map<string, number>;
@@ -109,6 +110,20 @@ export function keepSince(
   for (const key of live) if (!since.has(key)) since.set(key, now);
   for (const key of [...since.keys()]) if (!live.has(key)) since.delete(key);
   return since;
+}
+
+/**
+ * When agent `key` with `status` started waiting, by the page's record: a
+ * blocked or finished agent not yet in it, or an asking one, waits from now.
+ */
+export function waitedSince(since: WaitingSince, key: string, status: string) {
+  const record =
+    status === "blocked"
+      ? since.blocked
+      : status === "done"
+        ? since.done
+        : undefined;
+  return record?.get(key) ?? Infinity;
 }
 
 /** One agent as the island placement reads it. */
@@ -167,14 +182,9 @@ export function placeIslandAgents(
     }
     if (waitsAtReception(agent.status, agent.asking, kept)) {
       const rank = receptionRank(agent.status, agent.asking);
-      const since =
-        agent.status === "blocked"
-          ? options.since.blocked.get(agent.key)
-          : agent.status === "done"
-            ? options.since.done.get(agent.key)
-            : undefined;
+      const since = waitedSince(options.since, agent.key, agent.status);
       const queue = queues.get(agent.island) ?? [];
-      queue.push({ key: agent.key, rank, since: since ?? Infinity });
+      queue.push({ key: agent.key, rank, since });
       queues.set(agent.island, queue);
       continue;
     }

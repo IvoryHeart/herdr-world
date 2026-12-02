@@ -337,8 +337,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       : null;
   };
 
-  // An agent window puts its agent in the bin; World keeps a pinned tab's
-  // last pane.
+  // An agent window puts its agent in the bin; World keeps a pinned tab's pane.
   const inspectorBin = (conversation: WorldInspectorConversation) => {
     const node = presentedWorld.nodeById.get(conversation.nodeId);
     if (node?.kind !== "agent" || node.stale || !node.actionable) return null;
@@ -585,6 +584,7 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                   >
                     <BoardView
                       world={presentedWorld}
+                      aggregate={aggregateWorld}
                       toolbarPortal={viewToolbarPortal}
                       selectedId={selectedId}
                       conversationNodeIds={conversationNodeIds}

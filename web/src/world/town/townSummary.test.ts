@@ -736,7 +736,7 @@ test("blocked rows show supplied reasons and fall back for missing or blank labe
   expect(html.match(/blocked: needs you/g)).toHaveLength(2);
 });
 
-test("the call rail stamps newly waiting agents with the time it is made", () => {
+test("the call rail reads when agents started waiting from the page's record", () => {
   const projection = office({
     alpha: ["blocked", "working"],
     beta: ["blocked"],
@@ -744,13 +744,20 @@ test("the call rail stamps newly waiting agents with the time it is made", () =>
   const since = new Map<string, number>();
   const entryOf = (key: string) =>
     projection.roster.find((entry) => entry.agent.key === key);
+  // Not yet in the record (spatial/finished.ts feeds it): waiting from now.
   const first = townCalls(projection.roster, since, [], entryOf, 1_000);
   const waiting = first.filter((call) => call.kind === "blocked");
-  expect(waiting.length).toBeGreaterThan(0);
+  expect(waiting.length).toBeGreaterThan(1);
   expect(waiting.every((call) => call.since === 1_000)).toBe(true);
-  // Still waiting later: they keep the time they started.
+  // The rail only reads the record.
+  expect(since.size).toBe(0);
+  // Once the record has an agent, the rail shows the time it started.
+  const [noted, ...rest] = waiting;
+  since.set(noted!.agent.key, 500);
   const later = townCalls(projection.roster, since, [], entryOf, 9_000);
-  expect(
-    later.filter((c) => c.kind === "blocked").every((c) => c.since === 1_000),
-  ).toBe(true);
+  const sinceOf = (key: string) =>
+    later.find((call) => call.agent.key === key)!.since;
+  expect(sinceOf(noted!.agent.key)).toBe(500);
+  for (const call of rest) expect(sinceOf(call.agent.key)).toBe(9_000);
+  expect(since.size).toBe(1);
 });

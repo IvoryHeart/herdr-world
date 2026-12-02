@@ -55,7 +55,7 @@ import {
   roofGeometry,
 } from "./islesGeometry";
 import type { IslesScene } from "./islesModel";
-import { deskSpot, islandGates, islesRoads } from "./islesPlaces";
+import { deskSpot, islesBeaches, islesRoads } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
@@ -175,6 +175,13 @@ class IslesStage {
   private roofsShown = true;
   private layout: ArchipelagoLayout | null = null;
   private pose: IslesCameraPose | null = null;
+  /**
+   * The pose framing a layout with no rooms yet (startup, a reconnect),
+   * while the camera has not moved from it: the first layout with rooms
+   * frames again, since machines' islands take their group's slot once
+   * their runtimes are observed.
+   */
+  private emptyFrame: string | null = null;
   private composer: EffectComposer | null = null;
   private profile: IslesQualityProfile = ISLES_QUALITY_PROFILES.high;
   private frames: WorldFrames | null = null;
@@ -322,10 +329,15 @@ class IslesStage {
     this.shownKey = key;
     this.shownScene = scene;
     const first = this.layout === null;
+    const refill =
+      this.emptyFrame !== null &&
+      this.emptyFrame === JSON.stringify(this.pose) &&
+      hasRooms(layout);
     this.layout = layout;
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
-    // Gates come from the unfiltered bridge tree: the filter never turns one.
-    const gates = islandGates(layout, scene.bridges);
+    // Beaches come from the unfiltered bridge tree: the filter never turns a
+    // gate or moves a reception, queue or bench.
+    const beaches = islesBeaches(layout, scene.bridges);
     // The home island always shows, with its civic places; an island's
     // rooms, agents and lights show while the Hosts filter keeps its group.
     const roomsShown = (island: IslandLayout) =>
@@ -337,7 +349,7 @@ class IslesStage {
       keys.add(island.key);
       const dress: IslandDress = {
         looks: scene.plots,
-        gate: gates.get(island.key)!,
+        beach: beaches.get(island.key)!,
         lounge: roomsShown(island)
           ? (scene.loungeSpots.get(island.key) ?? 0)
           : 0,
@@ -421,7 +433,7 @@ class IslesStage {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;
     });
-    this.actors.setFigures(placeFigures(figures, byKey, gates, scene.plots));
+    this.actors.setFigures(placeFigures(figures, byKey, beaches, scene.plots));
     this.judgedPose = null;
     this.stats.figures = figures.length;
     if (moved) {
@@ -436,7 +448,10 @@ class IslesStage {
       this.stats.visibleIslands = layout.islands.filter(
         (island) => this.islands.get(island.key)?.mesh.visible,
       ).length;
-      if (first || !this.pose) this.frameAll();
+      if (first || !this.pose || refill) {
+        this.frameAll();
+        this.emptyFrame = hasRooms(layout) ? null : JSON.stringify(this.pose);
+      }
       this.wake();
     } else this.request("state");
   }
@@ -823,6 +838,12 @@ function calmPreference() {
 }
 
 let stage: IslesStage | null = null;
+
+/** Whether any island has a room (a non-civic plot). */
+const hasRooms = (layout: ArchipelagoLayout) =>
+  layout.islands.some((island) =>
+    island.plots.some((plot) => plot.kind !== "civic"),
+  );
 
 /**
  * The page's stage, made on first use and again after one was disposed; or

@@ -112,6 +112,11 @@ export type IslesAgent = {
   grey: boolean;
   /** A live target the press rules let open (spatial/press.ts). */
   actionable: boolean;
+  /**
+   * Why this agent can be watched but not driven (World's `viewOnly`, as
+   * officeAgent.ts carries it), or null: its peek offers watching only.
+   */
+  viewOnly: string | null;
   look: TownLook;
 };
 
@@ -150,6 +155,13 @@ export type IslesSceneInput = {
   quiet: ReadonlySet<string>;
   since: WaitingSince;
   look(agent: OfficeAgent): TownLook;
+  /**
+   * Whether the presented World has this agent (by node ID), as the
+   * pinned-only watch filter leaves it; absent, every agent shows. Islands,
+   * houses and bridges stay where they are: an agent the filter leaves out
+   * neither stands nor lights its window.
+   */
+  shown?: (nodeId: string) => boolean;
 };
 
 const LANE_LAMPS: Record<PublishedRuntime["state"], IslesLamp | null> = {
@@ -334,9 +346,10 @@ export function islesScene(input: IslesSceneInput): IslesScene {
       }
     loungeSpots.set(island.key, rooms * LOUNGE_SPOTS_PER_ROOM);
   }
+  const shown = input.shown ?? (() => true);
   const deskAgents = new Map<string, OfficeAgent[]>();
   for (const { agent } of office.roster)
-    if (agent.deskKey) {
+    if (agent.deskKey && shown(agent.nodeId)) {
       const list = deskAgents.get(agent.deskKey) ?? [];
       list.push(agent);
       deskAgents.set(agent.deskKey, list);
@@ -368,7 +381,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
   for (const { agent } of office.roster) {
     const room = roomByKey.get(agent.roomKey);
     const island = islandOfPlot.get(agent.roomKey);
-    if (!room || !island || !agent.deskKey) continue;
+    if (!room || !island || !agent.deskKey || !shown(agent.nodeId)) continue;
     const desk = room.desks.findIndex(({ key }) => key === agent.deskKey);
     if (desk < 0) continue;
     const seat = seats.get(agent.deskKey) ?? 0;
@@ -418,6 +431,7 @@ export function islesScene(input: IslesSceneInput): IslesScene {
             : null),
       grey: agent.stale,
       actionable: townTargetActionable(office, agent.key),
+      viewOnly: agent.viewOnly?.message ?? null,
       look: input.look(agent),
     };
   });
@@ -442,4 +456,32 @@ export function islesScene(input: IslesSceneInput): IslesScene {
       greyIslands.add(island.key);
   }
   return { bridges, plots, agents, receptions, greyIslands, loungeSpots };
+}
+
+/**
+ * What the stage draws from a scene, and what its peek and press read, as
+ * one string: the view hands the stage a new scene only when this changes,
+ * so the same facts never redraw it and any changed fact always does.
+ */
+export function islesSceneKey(scene: IslesScene) {
+  return JSON.stringify([
+    scene.bridges,
+    [...scene.plots.values()],
+    scene.agents.map((agent) => [
+      agent.key,
+      agent.island,
+      agent.plot,
+      agent.desk,
+      agent.seat,
+      agent.place,
+      agent.status,
+      agent.mark,
+      agent.grey,
+      agent.actionable,
+      agent.viewOnly,
+      agent.look,
+    ]),
+    [...scene.greyIslands],
+    [...scene.loungeSpots],
+  ]);
 }

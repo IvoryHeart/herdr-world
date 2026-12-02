@@ -34,7 +34,13 @@ import type {
   IslesWindow,
 } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
-import { deskSpot, type IslesSpot, loungeSpot, queueSpot } from "./islesPlaces";
+import {
+  deskSpot,
+  type IslesBeach,
+  type IslesSpot,
+  loungeSpot,
+  queueSpot,
+} from "./islesPlaces";
 
 /**
  * The World view's agents and desk lights (world-view design D3, D8):
@@ -80,23 +86,25 @@ const MARK_COLOURS: Record<Exclude<IslesMark, null>, string> = {
 export function placeFigures(
   agents: readonly IslesAgent[],
   islands: ReadonlyMap<string, IslandLayout>,
-  gates: ReadonlyMap<string, number>,
+  beaches: ReadonlyMap<string, IslesBeach>,
   plots: ReadonlyMap<string, IslesPlotLook>,
 ): PlacedFigure[] {
   const placed: PlacedFigure[] = [];
   for (const agent of agents) {
     const island = islands.get(agent.island);
     if (!island) continue;
-    const gate = gates.get(island.key) ?? Math.PI / 2;
+    const beach = beaches.get(island.key);
     let spot: IslesSpot;
     let seated = true;
     let enclosed = false;
     if (agent.place.kind === "queue") {
-      spot = queueSpot(island, gate, agent.place.slot);
+      if (!beach) continue;
+      spot = queueSpot(beach, agent.place.slot);
       seated = false;
-    } else if (agent.place.kind === "lounge")
-      spot = loungeSpot(island, gate, agent.place.spot);
-    else {
+    } else if (agent.place.kind === "lounge") {
+      if (!beach) continue;
+      spot = loungeSpot(beach, agent.place.spot);
+    } else {
       const plot = island.plots.find(({ key }) => key === agent.plot);
       if (!plot) continue;
       const desks = plots.get(plot.key)?.windows.length ?? 1;

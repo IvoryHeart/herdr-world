@@ -5,27 +5,29 @@
  * the user checks it. Town presents it as done, so it waits at reception with
  * its work on the desk, and a checked one goes for a break.
  *
- * Board shows the same finishes (#787), so there is one observation for the
- * page: whichever of the two views is open feeds it, and switching views
- * keeps what was seen.
+ * Board and the World view show the same finishes (#787), so there is one
+ * observation for the page, made over the aggregate World (every host, before
+ * the Hosts filter): whichever view is open hands it the aggregate, and the
+ * views only read the result. Switching views or filters keeps what was seen.
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { clock } from "../../clock";
 import { withOfficeReadModel } from "../officeReadModel";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
 } from "../herdrOfficeProjection";
+import type { WorldObject } from "../worldObject";
+import { keepSince, pageWaitingSince, type WaitingSince } from "./agentPlaces";
 
 const BUSY = new Set(["working", "blocked"]);
 
 /**
  * One observation, in a single pass over the roster: agents that went from
  * busy to idle have finished; agents that are busy again, or gone, are no
- * longer finished. With `present`, an agent outside this observation that the
- * World still has keeps its last status and finish: Town and Board present
- * different rooms (Town promotes the selected one), and an agent is gone only
- * when the World no longer has it.
+ * longer finished. The observation is every agent the World has, so an agent
+ * missing from it is gone.
  */
 export function nextTownFinished<
   T extends Pick<OfficeAgent, "key" | "semanticStatus">,
@@ -33,7 +35,6 @@ export function nextTownFinished<
   before: ReadonlyMap<string, string>,
   agents: Iterable<T>,
   current: ReadonlySet<string>,
-  present?: () => ReadonlySet<string>,
 ) {
   const statuses = new Map<string, string>();
   const started: string[] = [];
@@ -49,32 +50,28 @@ export function nextTownFinished<
       if (!current.has(agent.key)) change().add(agent.key);
     } else if (busy && current.has(agent.key)) change().delete(agent.key);
   }
-  if (present) {
-    let keys: ReadonlySet<string> | null = null;
-    for (const [key, status] of before)
-      if (!statuses.has(key) && (keys ??= present()).has(key))
-        statuses.set(key, status);
-  }
   for (const key of current) if (!statuses.has(key)) change().delete(key);
   return { statuses, started, finished: next ?? current };
 }
 
-/**
- * The agents Town shows: every agent of a presented room, as Town's model
- * admits them, independent of Office's room, reception and bar caps. Only
- * these are stored, so a dense roster costs one cheap pass.
- */
-export function townTrackedAgents(office: HerdrOfficeProjection) {
-  const rooms = new Set(office.rooms.map((room) => room.key));
-  const agents: OfficeAgent[] = [];
-  for (const { agent } of office.roster)
-    if (rooms.has(agent.roomKey)) agents.push(agent);
+/** An agent as the page's observation reads it. */
+type Observed = Pick<OfficeAgent, "key" | "semanticStatus" | "stale">;
+
+/** The aggregate World's agents, keyed as the office keys them (leaf ID). */
+function observedAgents(aggregate: WorldObject): Observed[] {
+  const agents: Observed[] = [];
+  for (const leaf of aggregate.leaves)
+    if (leaf.kind === "agent")
+      agents.push({
+        key: leaf.id,
+        semanticStatus: leaf.status,
+        stale: leaf.stale,
+      });
   return agents;
 }
 
 /**
- * The page's one finish observation, fed by whichever view is open. Views
- * read it through `useTownFinished`.
+ * The page's one finish observation. Views read it through `useTownFinished`.
  */
 export class TownFinishedTracker {
   private previous: ReadonlyMap<string, string> = new Map();
@@ -90,13 +87,9 @@ export class TownFinishedTracker {
     };
   };
 
-  observe(office: HerdrOfficeProjection) {
-    const step = nextTownFinished(
-      this.previous,
-      townTrackedAgents(office),
-      this.finished,
-      () => new Set(office.roster.map(({ agent }) => agent.key)),
-    );
+  /** One observation of every agent the World has. */
+  observe(agents: Iterable<Pick<OfficeAgent, "key" | "semanticStatus">>) {
+    const step = nextTownFinished(this.previous, agents, this.finished);
     this.previous = step.statuses;
     if (step.finished === this.finished) return;
     this.finished = step.finished;
@@ -107,19 +100,56 @@ export class TownFinishedTracker {
 const sharedTracker = new TownFinishedTracker();
 
 /**
- * Agents that finished while Town or Board was watching and are not yet
- * checked, as one record for both views.
+ * The page's records, fed once per aggregate World: finishes, and when each
+ * agent started waiting (first seen blocked, or first seen finished).
+ * Agents stay in both records while the World has them, whatever the Hosts
+ * filter or the open view shows, and leave when the World no longer has
+ * them. Feeding the same aggregate again changes nothing, so every open
+ * view may hand it over.
+ */
+export class PageWaitingFeed {
+  private last: WorldObject | null = null;
+
+  constructor(
+    readonly tracker: TownFinishedTracker = sharedTracker,
+    readonly since: WaitingSince = pageWaitingSince(),
+  ) {}
+
+  feed(aggregate: WorldObject, now: number = clock.now()) {
+    if (aggregate === this.last) return;
+    this.last = aggregate;
+    const agents = observedAgents(aggregate);
+    this.tracker.observe(agents);
+    const finished = this.tracker.get();
+    const blocked = new Set<string>();
+    const done = new Set<string>();
+    for (const agent of agents) {
+      if (agent.stale) continue;
+      if (agent.semanticStatus === "blocked") blocked.add(agent.key);
+      else if (finished.has(agent.key)) done.add(agent.key);
+    }
+    keepSince(this.since.blocked, blocked, now);
+    keepSince(this.since.done, done, now);
+  }
+}
+
+const sharedFeed = new PageWaitingFeed();
+
+/**
+ * Agents that finished while World was open and are not yet checked, as one
+ * record for every view. `aggregate` is the unfiltered World the page
+ * observes; the hook hands it to the page's feed.
  */
 export function useTownFinished(
-  office: HerdrOfficeProjection,
-  tracker: TownFinishedTracker = sharedTracker,
+  aggregate: WorldObject,
+  feed: PageWaitingFeed = sharedFeed,
 ) {
   const finished = useSyncExternalStore(
-    tracker.subscribe,
-    tracker.get,
-    tracker.get,
+    feed.tracker.subscribe,
+    feed.tracker.get,
+    feed.tracker.get,
   );
-  useEffect(() => tracker.observe(office), [tracker, office]);
+  useEffect(() => feed.feed(aggregate), [feed, aggregate]);
   return { finished };
 }
 

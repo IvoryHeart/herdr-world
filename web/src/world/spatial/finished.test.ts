@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import type { WorldObject } from "../worldObject";
 import {
   nextTownFinished,
+  PageWaitingFeed,
   TownFinishedTracker,
-  townTrackedAgents,
   withTownFinished,
 } from "./finished";
 
@@ -98,83 +99,65 @@ test("a check also applies to a finish Town inferred, wherever it was made", () 
   ]);
 });
 
-test("finishes are tracked for every agent of a presented room", () => {
-  // Office's bar shows at most 16 agents; the 17th still sits in Town.
-  const roster = Array.from({ length: 17 }, (_, index) => ({
-    agent: { key: `a${index}`, roomKey: "room", semanticStatus: "idle" },
-  }));
-  roster.push({
-    agent: { key: "elsewhere", roomKey: "hidden", semanticStatus: "idle" },
-  });
-  const office = {
-    rooms: [{ key: "room" }],
-    roster,
-    barAgents: roster.slice(0, 16).map(({ agent }) => agent),
-  } as unknown as HerdrOfficeProjection;
-  const tracked = townTrackedAgents(office).map((agent) => agent.key);
-  expect(tracked).toContain("a16");
-  expect(tracked).not.toContain("elsewhere");
-  const step = nextTownFinished(
-    new Map([["a16", "working"]]),
-    townTrackedAgents(office),
-    new Set(),
-  );
-  expect([...step.finished]).toEqual(["a16"]);
-});
-
-const officeOf = (
-  rooms: string[],
-  agents: Record<string, [room: string, status: string]>,
-) =>
+/** An aggregate World holding these agents: key → status or [status, stale]. */
+const worldOf = (entries: Record<string, string | [string, boolean]>) =>
   ({
-    rooms: rooms.map((key) => ({ key })),
-    roster: Object.entries(agents).map(([key, [roomKey, semanticStatus]]) => ({
-      agent: { key, roomKey, semanticStatus },
-    })),
-  }) as unknown as HerdrOfficeProjection;
+    leaves: Object.entries(entries).map(([id, value]) => {
+      const [status, stale] = Array.isArray(value) ? value : [value, false];
+      return { kind: "agent", id, status, stale };
+    }),
+  }) as unknown as WorldObject;
+
+const freshFeed = () =>
+  new PageWaitingFeed(new TownFinishedTracker(), {
+    blocked: new Map(),
+    done: new Map(),
+  });
 
 test("Board sees a finish Town observed before the switch (#787)", () => {
   const tracker = new TownFinishedTracker();
   // Town is open while the agent works, then closes; Board opens on it idle.
-  tracker.observe(officeOf(["room"], { a: ["room", "working"] }));
-  tracker.observe(officeOf(["room"], { a: ["room", "idle"] }));
+  tracker.observe(agents({ a: "working" }));
+  tracker.observe(agents({ a: "idle" }));
   expect([...tracker.get()]).toEqual(["a"]);
-  // The same tracker, fed by the other view, keeps it.
-  tracker.observe(officeOf(["room"], { a: ["room", "idle"] }));
-  expect([...tracker.get()]).toEqual(["a"]);
-});
-
-test("a finish seen working by Town and idle by Board is a finish (#787)", () => {
-  const tracker = new TownFinishedTracker();
-  tracker.observe(officeOf(["room"], { a: ["room", "working"] }));
-  // Town unmounts; Board's first observation sees the agent idle.
-  tracker.observe(officeOf(["room"], { a: ["room", "idle"] }));
+  // The same tracker, fed again, keeps it.
+  tracker.observe(agents({ a: "idle" }));
   expect([...tracker.get()]).toEqual(["a"]);
 });
 
-test("an agent outside the presented rooms keeps its finish until it leaves", () => {
-  const tracker = new TownFinishedTracker();
-  // Town presents the selected room; Board, without that selection, does not.
-  tracker.observe(officeOf(["sel"], { a: ["sel", "working"] }));
-  tracker.observe(officeOf(["sel"], { a: ["sel", "idle"] }));
-  tracker.observe(officeOf(["other"], { a: ["sel", "idle"] }));
-  expect([...tracker.get()]).toEqual(["a"]);
-  tracker.observe(officeOf(["other"], {}));
-  expect([...tracker.get()]).toEqual([]);
+test("the page observes every agent the World has, whatever a view shows", () => {
+  const feed = freshFeed();
+  // Town presents one room and the Hosts filter hides another host: the
+  // aggregate still has both agents, so both finishes are seen.
+  feed.feed(worldOf({ a: "working", hidden: "working" }), 100);
+  feed.feed(worldOf({ a: "idle", hidden: "idle" }), 200);
+  expect([...feed.tracker.get()].sort()).toEqual(["a", "hidden"]);
+  // A finish stays until the World no longer has the agent.
+  feed.feed(worldOf({ a: "idle" }), 300);
+  expect([...feed.tracker.get()]).toEqual(["a"]);
 });
 
-test("a status kept for an unpresented agent counts when it is presented again", () => {
-  const step = nextTownFinished(
-    new Map([["a", "working"]]),
-    [],
-    new Set<string>(),
-    () => new Set(["a"]),
-  );
-  expect(step.statuses.get("a")).toBe("working");
-  const next = nextTownFinished(
-    step.statuses,
-    agents({ a: "idle" }),
-    step.finished,
-  );
-  expect([...next.finished]).toEqual(["a"]);
+test("waiting starts when an agent is first seen blocked or finished", () => {
+  const feed = freshFeed();
+  feed.feed(worldOf({ a: "blocked", b: "working", c: ["blocked", true] }), 100);
+  expect([...feed.since.blocked]).toEqual([["a", 100]]);
+  // Still blocked later: the time it started is kept.
+  feed.feed(worldOf({ a: "blocked", b: "idle", c: ["blocked", true] }), 200);
+  expect([...feed.since.blocked]).toEqual([["a", 100]]);
+  expect([...feed.since.done]).toEqual([["b", 200]]);
+  // No longer blocked, or gone: forgotten.
+  feed.feed(worldOf({ a: "working" }), 300);
+  expect(feed.since.blocked.size).toBe(0);
+  expect(feed.since.done.size).toBe(0);
+});
+
+test("every view may hand over the same World: it is observed once", () => {
+  const feed = freshFeed();
+  const world = worldOf({ a: "blocked" });
+  feed.feed(world, 100);
+  feed.since.blocked.clear();
+  feed.feed(world, 200);
+  expect(feed.since.blocked.size).toBe(0);
+  feed.feed(worldOf({ a: "blocked" }), 300);
+  expect([...feed.since.blocked]).toEqual([["a", 300]]);
 });

@@ -73,7 +73,11 @@ export function boardFacts(
 }
 
 /** Town's facts over `world`, kept as Town keeps them while Board is shown. */
-export function useBoardFacts(world: WorldObject): BoardFacts {
+export function useBoardFacts(
+  world: WorldObject,
+  /** The unfiltered World the page's finish record observes. */
+  aggregate: WorldObject = world,
+): BoardFacts {
   // The runtime prepares Town's rooms in slices for every update, as it does
   // for Town, so the projection below reuses them instead of building them.
   useEffect(() => worldRuntimeStore.retainView("town"), []);
@@ -85,7 +89,7 @@ export function useBoardFacts(world: WorldObject): BoardFacts {
     () => project(world, Date.now(), null),
     [project, world],
   );
-  const { finished } = useTownFinished(office);
+  const { finished } = useTownFinished(aggregate);
   const work = useReviewedWork(undefined, false);
   const latest = useRef(world);
   latest.current = world;
@@ -104,7 +108,7 @@ export function useBoardFacts(world: WorldObject): BoardFacts {
   );
   const asks = useWorldAsks();
   const needsYou = useWorldNeedsYou();
-  // The page's one record of who waited longest (spatial/agentPlaces.ts).
+  // The page's one record of who waited longest (spatial/finished.ts feeds it).
   const blockedSince = useRef(pageWaitingSince().blocked);
   return useMemo(
     () =>

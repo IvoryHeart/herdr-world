@@ -136,6 +136,27 @@ test("the reception queue is ordered by when agents became blocked", () => {
   expect(actors.actors.get("a")!.queueSlot).toBe(1);
 });
 
+test("with the page's record, the queue follows when the page saw agents wait", () => {
+  // The World view and the call rail saw `b` blocked first, before Town was
+  // open; Town's own clock sees both at once and would order them by key.
+  const waiting = {
+    blocked: new Map([
+      ["b", 100],
+      ["a", 200],
+    ]),
+    done: new Map<string, number>(),
+  };
+  const actors = new TownActors(waiting);
+  actors.sync(world({ a: "blocked", b: "blocked" }).actorWorld, false);
+  expect(actors.actors.get("b")!.queueSlot).toBe(0);
+  expect(actors.actors.get("a")!.queueSlot).toBe(1);
+  // Not yet in the record: it started waiting now, so it queues last.
+  waiting.blocked.delete("b");
+  actors.sync(world({ a: "blocked", b: "blocked" }).actorWorld, false);
+  expect(actors.actors.get("a")!.queueSlot).toBe(0);
+  expect(actors.actors.get("b")!.queueSlot).toBe(1);
+});
+
 /** `count` agents with `status`, blocked one second apart in index order. */
 function overflowing(
   count: number,

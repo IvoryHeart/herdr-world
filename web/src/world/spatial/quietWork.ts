@@ -11,6 +11,9 @@
 
 const MINUTE = 60_000;
 
+/** How often every view judges quiet work again, so they agree within it. */
+export const QUIET_CHECK_MS = 5_000;
+
 /** The thresholds the Quiet working agents setting offers, in minutes; 0 is off. */
 export const TOWN_QUIET_MINUTES = [0, 5, 10, 20, 30, 60] as const;
 /** Ten minutes: long enough for most test runs and builds to print. */
