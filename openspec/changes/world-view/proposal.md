@@ -81,13 +81,18 @@ where an agent was binned (design D9).
 
 ### New Capabilities
 
-- `world-surfaces/world-view`: the World view's grammar, layout, bridges,
-  places, art, motion, accessibility, failure behaviour and settings.
+None. The World view's requirements join the spatial-view capability
+`world-surfaces/town`, each named "World view …", so no new capability
+folder is created before the view exists.
 
 ### Modified Capabilities
 
-- `world-surfaces`: places share one model across views (contents, facts,
-  actions, cards), and a place change updates every view that shows it.
+- `world-surfaces/town`:
+  - the World view's grammar, layout, bridges, places, art, motion,
+    accessibility, failure behaviour and settings;
+  - places that open in place share one model across views (contents,
+    facts, actions, cards), and a place change updates every view that
+    shows it.
 - `world-surfaces/shell-navigation`: the World view joins the views, placed
   before Town. On the desktop layout with a capable GPU it becomes the
   default view. This is rebased on `world-code-view`'s text.

@@ -75,7 +75,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.
 - [ ] 8.2 Desktop default: root, unknown and invalid paths open the World view on the desktop layout when the probe passes, Town on phones; routing tests with an injected probe; PWA `start_url` follows the root rule; re-check the `shell-navigation` delta against main.
 - [ ] 8.3 Startup budget (`STARTUP_SOURCES`) and the web asset budget reviewed with the owner.
-- [ ] 8.4 Docs: `world-surfaces/world-view` notes (code paths, controls, shortcuts, edge cases), `shell-navigation` notes, `docs/TUTORIAL.md` step 4, README first run and Help.
+- [ ] 8.4 Docs: `world-surfaces/town` notes, World view section (code paths, controls, shortcuts, edge cases), `shell-navigation` notes, `docs/TUTORIAL.md` step 4, README first run and Help.
 - [ ] 8.5 Browser tests: switching views, each adopted place at both levels and stepping out, keyboard journeys; the scale lane green at both fixtures; published names, appearance and grouping checked with `web/src/world/testing/` helpers.
 - [ ] 8.6 Final review and squash merge of `feature/world-3d` to `main` with a `feat:` title and the owner's word.
 - [ ] 8.7 File the D17 follow-ups (drag gestures, Idle time, Quests and Harness lenses, phone entry) as issues on main.
