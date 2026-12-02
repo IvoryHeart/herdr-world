@@ -17,6 +17,7 @@
     "server/src/agent/process-transcript.test.ts",
     "server/src/herdr-core/headless-chat.test.ts",
     "server/src/herdr-core/history.test.ts",
+    "server/src/agent/process-session.test.ts",
     "server/src/herdr-core/agent-sessions.test.ts",
     "server/src/agent/claude-ssh.test.ts",
     "server/src/agent/conversation-matrix.test.ts",

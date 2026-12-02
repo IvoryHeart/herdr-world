@@ -1,12 +1,15 @@
 /**
- * The conversation a Herdr TUI agent's own process names
- * (world-agent-identity 2.2–2.3). World reads the pane's foreground process
- * (`pane.process_info`) and that process's own records: Claude's
- * `sessions/<pid>.json` and the writable files it holds, Codex's main thread
- * lock and rollout (process-transcript.ts), each fenced by the process start
- * time on the agent's host. The process's own record comes before Herdr's
- * harness report, which stands when the process names nothing. herdr-core
- * reads the same records for its terminals (herdr-core/agent-sessions.ts).
+ * The conversation an agent's own process names (world-agent-identity
+ * 2.2–2.3). Conversations belong to the harness, not the runtime: a runtime
+ * says only which processes run in front of a terminal (`Front`; a Herdr TUI
+ * pane through `pane.process_info`, a herdr-core terminal through its own
+ * listing's foreground leader, both wired in service/world-agents.ts). One
+ * reader, the same for every runtime, then reads that process's own records
+ * on the agent's host, locally or over SSH (agent/process-session.ts):
+ * Claude's `sessions/<pid>.json` and the writable files it holds, Codex's
+ * main thread lock and rollout (process-transcript.ts), each fenced by the
+ * process start time. The process's own record comes before Herdr's harness
+ * report, which stands when the process names nothing.
  *
  * A read happens when a listing shows the terminal changed (agent, status or
  * report) and otherwise at most every 5 s per terminal, on World's clock. A
@@ -15,9 +18,9 @@
  */
 import { reportedSessionId } from "../agent/harness-session-id";
 import { normalizeAgentName } from "../agent/chat-harnesses";
+import { processSession, type FrontProcess } from "../agent/process-session";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
-import { processSession } from "../herdr-core/history";
-import { harnessName } from "../herdr-core/harness";
+import { harnessName, harnessOfArgv } from "../herdr-core/harness";
 import type {
   WorldAgentEntry,
   WorldConnectionSnapshot,
@@ -34,6 +37,17 @@ export type ProcessClaim =
     }
   | { state: "unknown"; reason: string };
 
+/**
+ * What a runtime says runs in front of one terminal: the only part of a
+ * conversation read that differs by runtime. `unchanged`, when the runtime
+ * can tell, says whether the same program is still in front once the host
+ * read lands; a read the terminal outlived names nothing. `unknown` is why
+ * the runtime's answer cannot be read here.
+ */
+export type Front =
+  | { processes: readonly FrontProcess[]; unchanged?: () => boolean }
+  | { unknown: string };
+
 /** Re-read a terminal's process at most this often unless it changed. */
 const PROCESS_READ_INTERVAL_MS = 5000;
 /** Harnesses whose process records World reads. */
@@ -43,14 +57,14 @@ const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
 
 /**
- * Read one TUI pane's foreground process and its records. Never writes:
- * `pane.process_info` is a read, and the host reads are bounded and
- * fenced (session-file-access.ts).
+ * Read the harness process in front of one terminal and its records, on any
+ * runtime. Never writes: `front` is a read of the runtime's listing, and
+ * the host reads are bounded and fenced (session-file-access.ts). A harness
+ * inside a wrapper (`bash run.sh`) is not in front: World tells why.
  */
-export async function readTuiProcessClaim(
-  call: (method: string, params: Row) => Promise<unknown>,
+export async function readProcessClaim(
+  front: () => Promise<Front>,
   files: AgentSessionFileAccess | undefined,
-  paneId: string,
   harness: string,
 ): Promise<ProcessClaim> {
   if (!READ.has(harness))
@@ -59,21 +73,19 @@ export async function readTuiProcessClaim(
       reason: `${harness} keeps no process record World reads`,
     };
   if (!files) return { state: "unknown", reason: "the host cannot be read" };
-  let info: unknown;
+  let seen: Front;
   try {
-    info = await call("pane.process_info", { pane_id: paneId });
+    seen = await front();
   } catch {
     return { state: "unknown", reason: "the runtime did not list the process" };
   }
-  const listed = (info as { process_info?: { foreground_processes?: unknown } })
-    ?.process_info?.foreground_processes;
-  const foreground = (Array.isArray(listed) ? listed : []).filter(
-    (item): item is { pid: number; name: string } =>
-      !!item &&
-      typeof item === "object" &&
-      Number.isSafeInteger((item as Row).pid) &&
-      Number((item as Row).pid) > 1 &&
-      harnessName((item as Row).name) === harness,
+  if ("unknown" in seen) return { state: "unknown", reason: seen.unknown };
+  const foreground = seen.processes.filter(
+    (item) =>
+      typeof item?.pid === "number" &&
+      Number.isSafeInteger(item.pid) &&
+      item.pid > 1 &&
+      (harnessOfArgv(item.argv) ?? harnessName(item.name)) === harness,
   );
   if (!foreground.length)
     return { state: "unknown", reason: `no ${harness} process in front` };
@@ -85,6 +97,19 @@ export async function readTuiProcessClaim(
   const session = await processSession(harness, foreground[0], files).catch(
     () => undefined,
   );
+  if (seen.unchanged && !seen.unchanged())
+    return {
+      state: "unknown",
+      reason: "the terminal changed while World read it",
+    };
+  return claimOf(harness, session);
+}
+
+/** A process read's answer as a claim. */
+function claimOf(
+  harness: string,
+  session: Awaited<ReturnType<typeof processSession>>,
+): ProcessClaim {
   if (!session)
     return {
       state: "unknown",
@@ -118,7 +143,7 @@ type Entry = {
  */
 export function createProcessConversations(deps: {
   now(): number;
-  /** The TUI connection's read, if the connection is a current TUI one. */
+  /** The connection's read, if the connection is a current one. */
   reader(
     connectionId: string,
     generation: number,
@@ -160,6 +185,9 @@ export function createProcessConversations(deps: {
         harness,
         pane.agent_status ?? null,
         pane.agent_session ?? null,
+        // A core terminal's program (its foreground included): a new one
+        // reads again at once.
+        pane.core_recipient ?? null,
       ]);
       const entry: Entry = previous?.get(key(terminal)) ?? {
         at: Number.NEGATIVE_INFINITY,

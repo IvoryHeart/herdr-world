@@ -7,14 +7,21 @@ import { createAgentRecords } from "../world/agent-records";
 import {
   createProcessConversations,
   publishedConversation,
-  readTuiProcessClaim,
+  readProcessClaim,
   withProcessSessions,
 } from "../world/process-conversations";
+import {
+  coreFront,
+  tuiFront,
+  type CoreFrontView,
+} from "../world/runtime-fronts";
 import { createAgentCopies } from "../world/agent-copies";
 import type { BoardDocument } from "../world/board-types";
 import { createPlaceRecords } from "../world/place-records";
 
 type Lease = { generation: number; isCurrent(): boolean };
+/** A herdr-core connection's lease: its listing names each foreground. */
+type CoreLease = Lease & { runtime: { core: CoreFrontView } };
 type RuntimeRename = Parameters<
   NonNullable<Parameters<typeof createAgentRecords>[0]["renamed"]>
 >[0];
@@ -25,8 +32,12 @@ type RuntimeRename = Parameters<
  * runtime changed on its own becomes a history entry (world-one-object 5.2).
  * The same listing copies the Board's host, room and tab values onto World's
  * place records (world-agent-identity 7.2), and each agent's own tab and
- * terminal values onto its record (7.3). A Herdr TUI agent Herdr reports no
- * conversation for gets the one its own process names (2.2–2.3).
+ * terminal values onto its record (7.3). An agent its runtime reports no
+ * conversation for gets the one its own process names (2.2–2.3), read on
+ * its own connection and generation through one runtime-neutral reader
+ * (`readProcessClaim`). Each runtime only says which process is in front:
+ * `pane.process_info` for a Herdr TUI pane, the listing's foreground leader
+ * for a herdr-core terminal.
  */
 export function composeAgentRecords(deps: {
   storage: {
@@ -51,6 +62,19 @@ export function composeAgentRecords(deps: {
       };
     } | null;
   };
+  /** herdr-core connections: their process reads run on the core's host. */
+  core?: () =>
+    | {
+        manager: {
+          has(id: string): boolean;
+          readyRuntimeLease(id: string): CoreLease | null;
+        };
+        hostRuntime(lease: CoreLease): {
+          agentSessionFiles?: AgentSessionFileAccess;
+        };
+      }
+    | null
+    | undefined;
   observedConnections: {
     has(id: string): boolean;
     readyRuntimeLease(id: string): Lease | null;
@@ -98,7 +122,7 @@ export function composeAgentRecords(deps: {
     log: deps.log,
   });
   type Args = Parameters<typeof records.observeComplete>;
-  /** Each TUI connection's newest listing, re-observed when a read lands. */
+  /** Each connection's newest listing, re-observed when a read lands. */
   const listings = new Map<string, Args>();
   const observe = (...[id, generation, panes, tabs, readAt]: Args) =>
     records.observeComplete(
@@ -108,22 +132,41 @@ export function composeAgentRecords(deps: {
       tabs,
       readAt,
     );
+  /** A current herdr-core connection's read: its host's files, its listing. */
+  const coreReader = (id: string, generation: number) => {
+    const core = deps.core?.();
+    const lease = core?.manager.has(id)
+      ? core.manager.readyRuntimeLease(id)
+      : null;
+    if (
+      !core ||
+      !lease ||
+      lease.generation !== generation ||
+      !lease.isCurrent()
+    )
+      return null;
+    let files: AgentSessionFileAccess | undefined;
+    try {
+      files = core.hostRuntime(lease).agentSessionFiles;
+    } catch {
+      return null; // retired between the check and the read
+    }
+    const view = lease.runtime.core;
+    return (address: string, harness: string) =>
+      readProcessClaim(coreFront(view, address), files, harness);
+  };
   const processes = createProcessConversations({
     now: () => deps.clock.now(),
     reader(id, generation) {
-      const lease = deps.connectionManager.has(id)
-        ? deps.connectionManager.readyRuntimeLease(id)
-        : null;
+      if (!deps.connectionManager.has(id)) return coreReader(id, generation);
+      const lease = deps.connectionManager.readyRuntimeLease(id);
       if (!lease || lease.generation !== generation || !lease.isCurrent())
         return null;
       const { herdr, agentSessionFiles } = lease.runtime;
+      const call = (method: string, params: Record<string, unknown>) =>
+        herdr.call(method, params, 5000);
       return (paneId, harness) =>
-        readTuiProcessClaim(
-          (method, params) => herdr.call(method, params, 5000),
-          agentSessionFiles,
-          paneId,
-          harness,
-        );
+        readProcessClaim(tuiFront(call, paneId), agentSessionFiles, harness);
     },
     isCurrent,
     changed(id, generation) {
@@ -137,8 +180,7 @@ export function composeAgentRecords(deps: {
     observeComplete(...args: Args) {
       void places.observeComplete(args[0], args[1], args[2], args[3]);
       void copies.observeComplete(args[0], args[1], args[2], args[3]);
-      if (deps.connectionManager.has(args[0])) listings.set(args[0], args);
-      else listings.delete(args[0]);
+      listings.set(args[0], args);
       return observe(...args);
     },
     publish(...args: Parameters<typeof records.publish>) {

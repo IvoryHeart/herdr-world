@@ -33,7 +33,17 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   own TUI connection and generation, takes the one foreground process of the
   agent's harness, and reuses `processSession` (Claude `sessions/<pid>.json`,
   then the writable files) as herdr-core already does; every read is fenced by
-  the process start time on the agent's host, local or over SSH.
+  the process start time on the agent's host, local or over SSH. A herdr-core
+  agent, which core reports no conversation for, gets the same claim (#1596)
+  through the same reader (`readProcessClaim`): a runtime only says which
+  process is in front (`runtime-fronts.ts`; for core, the foreground leader
+  its listing names on the agent's own connection and generation), and the
+  conversation is read from that harness process on its host
+  (`agent/process-session.ts`). The read names nothing when the terminal's
+  foreground or occupant changed during it. Core needs to send nothing more.
+  Chat's resolver still wraps the reader per runtime (herdr-core's launch
+  argument fallback and read cache, Herdr's session report for a TUI pane);
+  moving Chat onto World's published conversation is a later step.
 - [x] 2.3 Conversation claim with state, source and reason, under per-field claims.
   Re-read on runtime change, and otherwise at most every 5 s per process.
   Delivered: the process's own record comes before Herdr's report, which
@@ -48,7 +58,9 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   terminal reports none to the agent store (no binding, offer or confirmation)
   and the agent publishes `conflict` with both `sources` until they agree. The
   cross-view test reads one TUI agent's process, shows another's reason, writes
-  nothing and checks the cadence.
+  nothing and checks the cadence; it also reads a herdr-core Claude and Codex
+  agent's process, and a core agent whose process holds no record stays
+  unknown.
 - [x] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
