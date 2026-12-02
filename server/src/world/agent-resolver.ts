@@ -44,18 +44,6 @@ export type AgentRecord = {
    * `since` shows its harness there, the seat waits instead of leaving.
    */
   resume?: AgentResume | null;
-  /**
-   * An away agent's current conversation entry: the connection it ran on
-   * and when World first and last saw it there (task 7.5), so Apartments
-   * lists it and Resume agents brings it back on its host.
-   */
-  away_from?: AgentAwayFrom;
-};
-
-type AgentAwayFrom = {
-  connection_id: string;
-  first_seen: number;
-  last_seen: number | null;
 };
 
 /** World's own resume result, pending until its harness is witnessed. */

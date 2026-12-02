@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CODEX_NO_THREAD,
+  CODEX_SEVERAL_THREADS,
   PROCESS_TRANSCRIPT_LIMIT,
   processTranscriptCommand,
   processTranscriptSession,
@@ -33,16 +35,23 @@ test("only unique writable native sessions name the foreground conversation", ()
       ),
     ),
   ).toEqual({ kind: "path", value: rollout() });
-  for (const fds of [
-    descriptor(rollout(), "r"),
-    descriptor(rollout(), "w", "DIR"),
-    descriptor(rollout()) + descriptor(rollout(OTHER)),
-    descriptor(rollout()) +
-      descriptor(rollout().replace("09-00-00", "10-00-00")),
-    descriptor(`${rollout()} (deleted)`),
-    descriptor("/work/demo/notes.jsonl"),
+  // A complete read that names no single thread is unknown, with its reason.
+  for (const [fds, reason] of [
+    [descriptor(rollout(), "r"), CODEX_NO_THREAD],
+    [descriptor(rollout(), "w", "DIR"), CODEX_NO_THREAD],
+    [descriptor(rollout()) + descriptor(rollout(OTHER)), CODEX_SEVERAL_THREADS],
+    [
+      descriptor(rollout()) +
+        descriptor(rollout().replace("09-00-00", "10-00-00")),
+      CODEX_SEVERAL_THREADS,
+    ],
+    [descriptor(`${rollout()} (deleted)`), CODEX_NO_THREAD],
+    [descriptor("/work/demo/notes.jsonl"), CODEX_NO_THREAD],
   ]) {
-    expect(processTranscriptSession("codex", evidence(fds))).toBeNull();
+    expect(processTranscriptSession("codex", evidence(fds!))).toEqual({
+      kind: "unknown",
+      reason: reason!,
+    });
   }
   const transcript = `/config/projects/-work-demo/${ID}.jsonl`;
   const debug = `/config/debug/${ID}.txt`;
@@ -119,21 +128,36 @@ test("Codex: the one main thread names the conversation; sub-agent threads do no
       ),
     ),
   ).toEqual({ kind: "id", value: ID, home });
-  for (const fds of [
+  for (const [fds, reason] of [
     // Two main threads: unknown.
-    descriptor(lock(ID), "u") + descriptor(lock(THIRD), "u"),
-    descriptor(rollout(ID)) +
-      header("user") +
-      descriptor(rollout(THIRD)) +
-      header("user"),
+    [
+      descriptor(lock(ID), "u") + descriptor(lock(THIRD), "u"),
+      CODEX_SEVERAL_THREADS,
+    ],
+    [
+      descriptor(rollout(ID)) +
+        header("user") +
+        descriptor(rollout(THIRD)) +
+        header("user"),
+      CODEX_SEVERAL_THREADS,
+    ],
     // Without headers (macOS lsof) a sub-agent cannot be told apart.
-    descriptor(rollout(ID)) + descriptor(rollout(OTHER)),
-    // Only sub-agents, or a read-only lock.
-    descriptor(rollout(OTHER)) + header("subagent"),
-    descriptor(lock(ID), "r"),
-    descriptor("/home/example/.codex/thread-writer-locks/notes.lock", "u"),
+    [
+      descriptor(rollout(ID)) + descriptor(rollout(OTHER)),
+      CODEX_SEVERAL_THREADS,
+    ],
+    // Only sub-agents, or a read-only lock: no thread of its own.
+    [descriptor(rollout(OTHER)) + header("subagent"), CODEX_NO_THREAD],
+    [descriptor(lock(ID), "r"), CODEX_NO_THREAD],
+    [
+      descriptor("/home/example/.codex/thread-writer-locks/notes.lock", "u"),
+      CODEX_NO_THREAD,
+    ],
   ])
-    expect(processTranscriptSession("codex", evidence(fds))).toBeNull();
+    expect(processTranscriptSession("codex", evidence(fds!))).toEqual({
+      kind: "unknown",
+      reason: reason!,
+    });
   // A rollout header means nothing to Claude evidence.
   const transcript = `/config/projects/-work-demo/${ID}.jsonl`;
   expect(
@@ -144,6 +168,53 @@ test("Codex: the one main thread names the conversation; sub-agent threads do no
   ).toEqual({ kind: "path", value: transcript });
 });
 
+test("Codex keeps every thread it took: several held threads stay unknown, even the one written last", () => {
+  const home = "/home/example/.codex";
+  const threadA =
+    descriptor(lock(ID), "u") + descriptor(rollout(ID), "u") + header("user");
+  // `/new`: B's lock joins A's (codex-cli 0.171–0.172 keep both held).
+  const afterNew = threadA + descriptor(lock(THIRD), "u");
+  // A turn in B writes B's rollout last. `/resume A` afterwards, before a
+  // turn there, changes no lock, rollout or time: the same descriptors (and
+  // the same times) as staying in B. So neither is shown as current.
+  const afterTurnInB =
+    afterNew + descriptor(rollout(THIRD), "u") + header("user");
+  // A sub-agent of B is not a main thread; it does not make B current.
+  const withSubagent =
+    afterTurnInB +
+    descriptor(lock(OTHER), "u") +
+    descriptor(rollout(OTHER), "u") +
+    header("subagent");
+  for (const fds of [afterNew, afterTurnInB, withSubagent])
+    expect(processTranscriptSession("codex", evidence(fds))).toEqual({
+      kind: "unknown",
+      reason: CODEX_SEVERAL_THREADS,
+    });
+  // Quit, then `codex resume A`: one lock, A.
+  expect(
+    processTranscriptSession("codex", evidence(descriptor(lock(ID), "u"))),
+  ).toEqual({ kind: "id", value: ID, home });
+  expect(processTranscriptSession("codex", evidence(threadA))).toEqual({
+    kind: "path",
+    value: rollout(ID),
+    home,
+  });
+});
+
+test("a Codex TUI attached to a shared app-server holds no thread: unknown, never the daemon's", () => {
+  // macOS 15.6, codex-cli 0.171: `lsof` on the TUI lists no lock or rollout;
+  // the app-server daemon holds every attached TUI's threads.
+  expect(
+    processTranscriptSession(
+      "codex",
+      evidence(
+        "p4242\0\nf7\0au\0tREG\0n/Users/example/.codex/log/codex-tui.log\0\n",
+        "Fri Nov 20 09:00:00 2026",
+      ),
+    ),
+  ).toEqual({ kind: "unknown", reason: CODEX_NO_THREAD });
+});
+
 test("macOS lsof field records preserve spaces and newlines in paths", () => {
   const path = rollout().replace("/demo/", "/demo space\n/preview/../");
   expect(
@@ -151,7 +222,7 @@ test("macOS lsof field records preserve spaces and newlines in paths", () => {
       "codex",
       evidence(`p4242\0\n${descriptor(path)}\n`),
     ),
-  ).toBeNull();
+  ).toEqual({ kind: "unknown", reason: CODEX_NO_THREAD });
   const valid = rollout().replace("/demo/", "/demo space\n/");
   expect(
     processTranscriptSession(
@@ -281,6 +352,51 @@ test.skipIf(process.platform !== "linux")(
       kind: "path",
       value: main,
       home,
+    });
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "a native Codex process holding two threads is unknown, whichever was written last",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "world-process-codex-new-"));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const home = join(root, "codex-home");
+    await mkdir(join(home, "thread-writer-locks"), { recursive: true });
+    const [first, second] = [ID, THIRD].map((id) => ({
+      lock: join(home, "thread-writer-locks", `${id}.lock`),
+      rollout: join(root, rollout(id).split("/").at(-1)!),
+    }));
+    for (const thread of [first!, second!]) {
+      await writeFile(thread.lock, "");
+      await writeFile(thread.rollout, `${meta("user")}\n`);
+    }
+    const child = Bun.spawn(
+      [
+        "sh",
+        "-c",
+        `exec 3<>${quote(first!.lock)} 4>>${quote(first!.rollout)} 5<>${quote(second!.lock)} 6>>${quote(second!.rollout)}; printf ready; read line`,
+      ],
+      { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+    );
+    cleanups.push(async () => {
+      child.kill();
+      await child.exited;
+    });
+    const reader = child.stdout.getReader();
+    await reader.read();
+    reader.releaseLock();
+    const command = Bun.spawn(
+      ["sh", "-c", processTranscriptCommand(child.pid)],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const output = Buffer.from(
+      await new Response(command.stdout).arrayBuffer(),
+    );
+    expect(await command.exited).toBe(0);
+    expect(processTranscriptSession("codex", output)).toEqual({
+      kind: "unknown",
+      reason: CODEX_SEVERAL_THREADS,
     });
   },
 );

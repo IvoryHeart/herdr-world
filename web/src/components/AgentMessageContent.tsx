@@ -16,6 +16,7 @@ export type AgentMessage = {
   is_error?: boolean;
   text: string;
   sent_at: string;
+  cwd?: string;
   text_bytes?: number;
 };
 
@@ -117,6 +118,7 @@ export function AgentMessageContent({
       ) : !isTool && viewMode === "rendered" ? (
         <div className="agent-message-modal-content is-rendered">
           <MarkdownPreview
+            sourceCwd={message.cwd}
             text={message.text}
             className="agent-message-markdown"
             breaks

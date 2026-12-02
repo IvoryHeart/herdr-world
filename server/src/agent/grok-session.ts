@@ -88,6 +88,7 @@ async function describeSessionDirectory(
       mtimeMs: summary.updatedAtMs ?? transcriptInfo.mtimeMs,
       size: transcriptInfo.size,
       sessionId: summary.sessionId,
+      cwd: summary.cwd || undefined,
       createdAtMs: summary.createdAtMs,
       modelName: summary.modelName,
       agentVersion: summary.agentVersion,

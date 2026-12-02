@@ -16,12 +16,6 @@ import type { ResidentShownLook } from "./worldAppearance";
  * person picks, with the harness's own resume command.
  */
 
-/**
- * How many residents World keeps: the whole history, up to this many; the
- * oldest move out first. There is no age limit.
- */
-export const APARTMENT_CAPACITY = 5000;
-
 export const APARTMENT_LIMITS = {
   name: 100,
   harness: 40,
@@ -177,16 +171,18 @@ export function apartmentUsageAgentIds(value: unknown): string[] {
 export type ApartmentState = {
   revision: number;
   residents: ApartmentResident[];
-  capacity: number;
 };
 
 export const EMPTY_APARTMENTS: ApartmentState = {
   revision: 0,
   residents: [],
-  capacity: APARTMENT_CAPACITY,
 };
 
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+/** A well-formed harness session ID: the only kind World resumes or lists. */
+export const isApartmentSession = (id: unknown): id is string =>
+  typeof id === "string" && SESSION.test(id);
 
 /**
  * One agent's identity across Apartments: its harness and session. Two

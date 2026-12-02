@@ -26,6 +26,16 @@ const SourceLinksFixture = React.lazy(
   () => import("./testing/SourceLinksFixture"),
 );
 const paneChatFixture = previewUrl.searchParams.has("paneChatFixture");
+const messageFoldersFixture = previewUrl.searchParams.has(
+  "messageFoldersFixture",
+);
+if (messageFoldersFixture) {
+  previewUrl.searchParams.delete("messageFoldersFixture");
+  history.replaceState(history.state, "", previewUrl);
+}
+const MessageFoldersFixture = React.lazy(
+  () => import("./testing/MessageFoldersFixture"),
+);
 if (paneChatFixture) {
   previewUrl.searchParams.delete("paneChatFixture");
   history.replaceState(history.state, "", previewUrl);
@@ -119,6 +129,7 @@ const stopInstanceNameSync =
   siblingQuestionsFixture ||
   titleSpinnerFixture ||
   paneChatFixture ||
+  messageFoldersFixture ||
   sourceLinksFixture ||
   claudeTapLockFixture ||
   boardTextConflictFixture ||
@@ -131,7 +142,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <React.Suspense fallback={null}>
-        {sourceLinksFixture ? (
+        {messageFoldersFixture ? (
+          <MessageFoldersFixture />
+        ) : sourceLinksFixture ? (
           <SourceLinksFixture />
         ) : paneChatFixture ? (
           <PaneChatFixture />

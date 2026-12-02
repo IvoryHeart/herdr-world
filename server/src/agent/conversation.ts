@@ -21,6 +21,8 @@ export type ConversationMessage = {
   kind: "message" | "error" | "activity" | "notice";
   text: string;
   sent_at: string;
+  /** Native working folder when this message was written, if recorded. */
+  cwd?: string;
   tools?: { name: string; calls: number }[];
   failed?: number;
 };
@@ -386,6 +388,7 @@ export function conversationMessages(
         entry.kind === "error" ? "error" : entry.notice ? "notice" : "message",
       text: entry.text,
       sent_at: entry.sent_at,
+      ...(entry.cwd ? { cwd: entry.cwd } : {}),
     });
   }
   close();

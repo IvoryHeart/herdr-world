@@ -90,9 +90,13 @@ export async function readTuiProcessClaim(
       state: "unknown",
       reason:
         harness === "codex"
-          ? "the process holds no single main thread"
+          ? "the process could not be read"
           : "the process names no conversation",
     };
+  // Codex holds every thread it took; several, or none in the TUI itself (a
+  // shared app-server), stay unknown.
+  if (session.kind === "unknown")
+    return { state: "unknown", reason: session.reason };
   return {
     state: harness === "codex" && session.kind === "id" ? "empty" : "known",
     session,
@@ -313,6 +317,12 @@ export function publishedConversation(
       return with_({ state: claim.state, source: "process" });
     if (reportedSessionId(agent.harness, report) === id)
       return with_({ source: text(report!.source) ?? "runtime" });
+    // The process was read and names no single current conversation (a
+    // Codex process keeps every thread it took): the recorded one is the
+    // last known, not the current one, so it is not shown as live while the
+    // record catches up with the read (the next observation clears it).
+    if (claim?.state === "unknown")
+      return with_({ state: "unknown", item: null, reason: claim.reason });
     return agent;
   }
   return with_({

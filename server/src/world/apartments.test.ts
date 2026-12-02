@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { BinEntry } from "../../../shared/bin";
-import { memoryApartmentsPort } from "../storage/apartments";
+import { readApartments } from "../storage/apartments";
+import {
+  memoryApartmentsPort,
+  recordAgent,
+} from "../storage/testing/apartments";
 import { coreOccupantFingerprint } from "../herdr-core/occupant";
 import { analyticsAgentId, UsageActivity } from "../usage/activity";
 import { WorldApartments } from "./apartments";
@@ -601,53 +605,166 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
     expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
   });
 
-  test("an away agent no resident holds moves in from its record once; an eviction keeps it out (task 7.5)", async () => {
-    const id = "0f0e0d0c-0000-4000-8000-0000000000a7";
-    const away = {
+  test("every recorded conversation nothing runs now is listed from the agent records: earlier, away and ended agents'; an eviction keeps it out (task 7.5)", async () => {
+    const id = (n: string) => `0f0e0d0c-0000-4000-8000-0000000000${n}`;
+    const seat = { binding_id: "b", connection_id: "local", terminal_id: "t" };
+    const records = [
+      // Away: its current conversation.
+      {
+        id: "a-7",
+        ended_at: null,
+        seat: null,
+        conversation: `codex/${id("a7")}`,
+      },
+      // Seated: its current conversation runs now, an earlier one does not.
+      { id: "a-8", ended_at: null, seat, conversation: `claude/${id("b1")}` },
+      // Ended: its conversation stays in its record.
+      { id: "a-9", ended_at: NOW - 10_000, seat: null, conversation: null },
+    ];
+    const { apartments, port, published } = tracker({
+      agents: () => records,
+    });
+    let writes = 0;
+    const found = port.found.bind(port);
+    port.found = (residents) => {
+      writes += 1;
+      return found(residents);
+    };
+    const held = (item: string, first: number, last: number | null) => ({
+      item,
+      connection_id: "local",
+      first_seen: first,
+      last_seen: last,
+    });
+    recordAgent(port, {
       id: "a-7",
-      ended_at: null,
-      seat: null,
-      conversation: `codex/${id}`,
       harness: "codex",
       folder: "/srv/example/project-beta",
-      name: { name: "grace", mirror: null },
-      away_from: {
-        connection_id: "local",
-        first_seen: NOW - 90_000,
-        last_seen: NOW - 30_000,
-      },
-    };
-    const { apartments, port } = tracker({ agents: () => [away] });
-    apartments.agentsChanged();
-    // Asked again before the write lands: still one move-in.
+      name: "grace",
+      current: `codex/${id("a7")}`,
+      conversations: [held(`codex/${id("a7")}`, NOW - 90_000, NOW - 30_000)],
+    });
+    recordAgent(port, {
+      id: "a-8",
+      harness: "claude",
+      current: `claude/${id("b1")}`,
+      conversations: [
+        held(`claude/${id("b1")}`, NOW - 90_000, null),
+        held(`claude/${id("b0")}`, NOW - 200_000, NOW - 100_000),
+      ],
+    });
+    recordAgent(port, {
+      id: "a-9",
+      ended_at: NOW - 10_000,
+      harness: "claude",
+      conversations: [held(`claude/${id("c1")}`, NOW - 90_000, NOW - 10_000)],
+    });
+    // The store's listing changed: World publishes it.
+    expect(published.length).toBe(3);
     apartments.agentsChanged();
     await apartments.settled();
-    expect(apartments.list().residents).toMatchObject([
-      {
-        name: "grace",
-        harness: "codex",
-        cwd: "/srv/example/project-beta",
-        connection_id: "local",
-        connection_label: "host local",
-        terminal_id: `session:${id}`,
-        session_id: id,
-        first_seen_at: NOW - 90_000,
-        moved_out_at: NOW - 30_000,
-        move_out: "found",
-        away_agent_id: "a-7",
-      },
-    ]);
+    // Listing reads the records: nothing is copied.
+    expect(writes).toBe(0);
+    const residents = apartments.list().residents;
+    expect(residents.map((each) => each.session_id).sort()).toEqual(
+      [id("a7"), id("b0"), id("c1")].sort(),
+    );
+    expect(
+      residents.find((each) => each.session_id === id("a7")),
+    ).toMatchObject({
+      id: `a-7/codex/${id("a7")}`,
+      name: "grace",
+      harness: "codex",
+      cwd: "/srv/example/project-beta",
+      connection_id: "local",
+      connection_label: "host local",
+      terminal_id: `session:${id("a7")}`,
+      first_seen_at: NOW - 90_000,
+      moved_out_at: NOW - 30_000,
+      move_out: "found",
+      away_agent_id: "a-7",
+    });
+    // Only an away agent's current conversation names the agent to resume.
+    expect(
+      residents
+        .filter((each) => each.away_agent_id)
+        .map((each) => each.session_id),
+    ).toEqual([id("a7")]);
+    expect(
+      residents.find((each) => each.session_id === id("b0")),
+    ).toMatchObject({
+      harness: "claude",
+      first_seen_at: NOW - 200_000,
+      moved_out_at: NOW - 100_000,
+      move_out: "found",
+    });
+    expect(
+      residents.find((each) => each.session_id === id("c1")),
+    ).toMatchObject({ move_out: "ended", moved_out_at: NOW - 10_000 });
     // Evicted: it stays out, though the agent is still away.
-    await port.evict([apartments.list().residents[0]!.id]);
+    await port.evict([
+      residents.find((each) => each.session_id === id("a7"))!.id,
+    ]);
     apartments.agentsChanged();
     await apartments.settled();
-    expect(apartments.list().residents).toEqual([]);
+    expect(
+      apartments
+        .list()
+        .residents.map((each) => each.session_id)
+        .sort(),
+    ).toEqual([id("b0"), id("c1")].sort());
   });
 
-  test("an agent a runtime restart took away moves in with the room it sat in", async () => {
+  test("every recorded conversation is listed, with no bound and no copy written", async () => {
+    const port = memoryApartmentsPort([], () => NOW);
+    let writes = 0;
+    const found = port.found.bind(port);
+    port.found = (residents) => {
+      writes += 1;
+      return found(residents);
+    };
+    const apartments = new WorldApartments({
+      port,
+      now: () => NOW,
+      host: (id) => ({ label: `host ${id}`, runtime: "herdr" }),
+      publish: () => {},
+      agents: () => [],
+    });
+    ["01", "02"].forEach((n, index) =>
+      recordAgent(port, {
+        id: `a-${n}`,
+        ended_at: NOW,
+        harness: "claude",
+        conversations: [
+          {
+            item: `claude/0f0e0d0c-0000-4000-8000-0000000000${n}`,
+            connection_id: "local",
+            first_seen: NOW - 50_000,
+            last_seen: NOW - 10_000 * (index + 1),
+          },
+        ],
+      }),
+    );
+    port.replace(readApartments(port.db));
+    apartments.agentsChanged();
+    await apartments.settled();
+    expect(apartments.list().residents.map((each) => each.session_id)).toEqual([
+      "0f0e0d0c-0000-4000-8000-000000000002",
+      "0f0e0d0c-0000-4000-8000-000000000001",
+    ]);
+    expect(writes).toBe(0);
+    expect(readApartments(port.db).map((each) => each.session_id)).toEqual([
+      "0f0e0d0c-0000-4000-8000-000000000002",
+      "0f0e0d0c-0000-4000-8000-000000000001",
+    ]);
+  });
+
+  test("an agent a runtime restart took away is listed with the room it sat in", async () => {
     const id = "0f0e0d0c-0000-4000-8000-000000000001";
     let records: Record<string, unknown>[] = [];
-    const { apartments } = tracker({ agents: () => records as never });
+    const { apartments, port } = tracker({
+      agents: () => records as never,
+    });
     // Rooms alpha and beta; the agent sat in beta.
     apartments.fresh(
       "local",
@@ -668,25 +785,26 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
     await apartments.settled();
     expect(apartments.list().residents).toEqual([]);
     records = [
-      {
-        id: "a-1",
-        ended_at: null,
-        seat: null,
-        conversation: `claude/${id}`,
-        harness: "claude",
-        folder: null,
-        name: null,
-        away_from: {
+      { id: "a-1", ended_at: null, seat: null, conversation: `claude/${id}` },
+    ];
+    recordAgent(port, {
+      id: "a-1",
+      harness: "claude",
+      current: `claude/${id}`,
+      conversations: [
+        {
+          item: `claude/${id}`,
           connection_id: "local",
           first_seen: NOW - 60_000,
           last_seen: NOW,
         },
-      },
-    ];
+      ],
+    });
     apartments.agentsChanged();
     await apartments.settled();
     expect(apartments.list().residents).toMatchObject([
       {
+        id: `a-1/claude/${id}`,
         name: "ada",
         room: "beta",
         tab: "builder",
@@ -697,38 +815,41 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
     ]);
   });
 
-  test("a seated agent, an ended one, or one with no known host moves nothing in", async () => {
-    const conversation = "claude/0f0e0d0c-0000-4000-8000-0000000000a8";
-    const from = { connection_id: "local", first_seen: NOW, last_seen: null };
-    const { apartments } = tracker({
+  test("a conversation that runs now, at a seat or a desk, or with no valid session is not listed", async () => {
+    const running = "claude/0f0e0d0c-0000-4000-8000-0000000000a8";
+    const atDesk = "claude/0f0e0d0c-0000-4000-8000-000000000001";
+    const { apartments, port } = tracker({
       agents: () => [
         {
           id: "a-seated",
           ended_at: null,
           seat: { binding_id: "b", connection_id: "local", terminal_id: "t" },
-          conversation,
-          harness: "claude",
-          away_from: from,
-        },
-        {
-          id: "a-ended",
-          ended_at: NOW,
-          seat: null,
-          conversation: "claude/0f0e0d0c-0000-4000-8000-0000000000a9",
-          harness: "claude",
-          away_from: from,
-        },
-        {
-          id: "a-nowhere",
-          ended_at: null,
-          seat: null,
-          conversation: "claude/0f0e0d0c-0000-4000-8000-0000000000aa",
-          harness: "claude",
+          conversation: running,
         },
       ],
     });
+    let writes = 0;
+    const found = port.found.bind(port);
+    port.found = (residents) => {
+      writes += 1;
+      return found(residents);
+    };
+    recordAgent(port, {
+      id: "a-seated",
+      harness: "claude",
+      current: running,
+      conversations: [running, atDesk, "claude/not a session"].map((item) => ({
+        item,
+        connection_id: "local",
+        first_seen: NOW,
+        last_seen: null,
+      })),
+    });
+    // The desk's tenant runs `atDesk` now (its pane names that session).
+    apartments.fresh("local", 1, [pane("t1")], NOW - 1000, agents, topology);
     apartments.agentsChanged();
     await apartments.settled();
     expect(apartments.list().residents).toEqual([]);
+    expect(writes).toBe(0);
   });
 });

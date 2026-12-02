@@ -12,6 +12,8 @@ import {
 } from "./antigravity-session";
 import { resolveAgentSession } from "./session-resolver";
 import { projectAgentTrajectory } from "./session-trajectory";
+import { localAgentSessionFiles } from "./session-file-access";
+import { readSessionProjection } from "./session-projection-cache";
 
 const tempRoots: string[] = [];
 const originalHome = process.env.ANTIGRAVITY_HOME;
@@ -244,6 +246,40 @@ describe("Antigravity sessions", () => {
     expect(desc?.session.agentVersion).toBe("antigravity-cli");
     expect(desc?.session.createdAtMs).toBe(1726272000 * 1000);
     expect(desc?.session.updatedAtMs).toBe((1726272000 + 10) * 1000);
+  });
+
+  test("projects the native workspace URI onto relative-link messages", async () => {
+    const root = await mkdtemp(join(tmpdir(), "herdr-world-agy-test-"));
+    tempRoots.push(root);
+    const dbPath = await createSyntheticDb(
+      root,
+      "source-links",
+      "/workspace/repo",
+    );
+    const db = new Database(dbPath);
+    try {
+      db.run("UPDATE steps SET step_payload = ? WHERE idx = 2", [
+        encodeField(20, 2, encodeField(1, 2, "[file](src/main.ts:3)")),
+      ]);
+    } finally {
+      db.close();
+    }
+    const descriptor = await describeAntigravitySessionPath(dbPath);
+    expect(descriptor).not.toBeNull();
+    const projection = await readSessionProjection(
+      "agy",
+      descriptor!.file,
+      localAgentSessionFiles,
+    );
+    expect(
+      projection.entries
+        .filter((entry) => entry.kind === "message")
+        .map((entry) => entry.cwd),
+    ).toEqual(["/workspace/repo", "/workspace/repo"]);
+    expect(projection.messages.map((message) => message.cwd)).toEqual([
+      "/workspace/repo",
+      "/workspace/repo",
+    ]);
   });
 
   test("reads and normalizes session records from database", async () => {
