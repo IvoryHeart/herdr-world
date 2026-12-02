@@ -841,6 +841,10 @@ export default function WorldFoundationApp() {
                           tabId: conversation.tabId,
                           paneId: conversation.paneId,
                           terminalId: conversation.terminalId,
+                          autoFocus:
+                            activeInspectorWindowId ===
+                              worldInspectorWindowId(conversation) &&
+                            !conversation.focusPending,
                           portal:
                             inspectorTerminalPortals[
                               worldInspectorWindowId(conversation)

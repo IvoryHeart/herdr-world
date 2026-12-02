@@ -11,13 +11,15 @@ import {
   PR_DETAILS_UNAVAILABLE,
   qualifyPullRequestDetail,
 } from "../../../shared/pullRequestFreshness";
-import type {
-  WorkItem,
-  WorkLink,
-  WorldSourceId,
-  WorldSourceState,
-  WorldSourceStatus,
-  WorldSourcesSnapshot,
+import {
+  pullRequestBaysChangeAt,
+  withPullRequestBays,
+  type WorkItem,
+  type WorkLink,
+  type WorldSourceId,
+  type WorldSourceState,
+  type WorldSourceStatus,
+  type WorldSourcesSnapshot,
 } from "../../../shared/worldSources";
 import {
   DEFAULT_MERGED_DAYS,
@@ -43,6 +45,7 @@ import {
 import type { SourceSecrets } from "./secrets";
 import { runPullRequestVerb, type PullRequestVerbRequest } from "./actions";
 import type { CachedDetail } from "./pullRequestDetail";
+import type { Scheduler } from "../service/ports";
 
 /**
  * World's work sources. GitHub/Jira are on by default and can be switched off;
@@ -108,6 +111,13 @@ export type SourcesServiceOptions = {
   linkMs?: number;
   /** How long a request waits for a refresh before answering. */
   waitMs?: number;
+  /**
+   * The service's scheduler and its notice that a published fact changed by
+   * time alone: when a fresh detail read expires, World recomputes its bay
+   * and says so, so no view keeps it in Ready.
+   */
+  scheduler?: Scheduler;
+  changed?(): void;
 };
 
 /** Settings the user can correct; the message names the field. */
@@ -161,6 +171,9 @@ export class SourcesService {
   #actions: PullRequestAction[] = [];
   /** Pull requests with a verb running. */
   #acting = new Set<string>();
+  /** The next bay change by time alone, armed on the service scheduler. */
+  #expiry: { at: number; cancel(): void } | null = null;
+  #closed = false;
 
   constructor(options: SourcesServiceOptions) {
     this.#options = options;
@@ -271,18 +284,64 @@ export class SourcesService {
   current(): WorldSourcesSnapshot {
     const owners = this.#options.runtimeOwners?.();
     if (owners) this.#linkClaims.reconcileRuntimes(owners);
-    const items = this.#items();
+    const now = this.#now();
+    const items = this.#items(now);
     const keys = new Set(items.map((item) => item.key));
     return {
       weather: this.weather.current(),
-      observedAt: this.#now(),
+      observedAt: now,
       refreshing: this.#cycling !== null || this.weather.refreshing(),
       sources: this.statuses(),
       items,
       links: this.#links.filter((link) => keys.has(link.itemKey)),
       linkClaims: this.#linkClaims.values(),
       actions: [...this.#actions],
+      baysChangeAt: this.#armExpiry(pullRequestBaysChangeAt(items, now)),
     };
+  }
+
+  /** Stops the expiry timer and weather; the service is shutting down. */
+  close() {
+    this.#closed = true;
+    this.weather.close();
+    this.#expiry?.cancel();
+    this.#expiry = null;
+  }
+
+  /**
+   * Arms the scheduler for `at`, the next time a published bay changes by
+   * time alone. On waking (capped at a minute, re-armed until the service
+   * clock reaches `at`) World recomputes the bays at its own clock, arms the
+   * next expiry and says the sources changed, so every view reads again.
+   */
+  #armExpiry(at: number | null): number | null {
+    const { scheduler, changed } = this.#options;
+    if (!scheduler || !changed || this.#expiry?.at === at) return at;
+    // An overdue wake still owes every view its change notice: a read or a
+    // refresh between the expiry and the wake keeps it, and the wake re-arms.
+    if (this.#expiry && this.#expiry.at <= this.#now()) return at;
+    this.#expiry?.cancel();
+    this.#expiry = null;
+    if (at === null || this.#closed) return at;
+    let timer: ReturnType<Scheduler["schedule"]>;
+    const arm = () => {
+      timer = scheduler.schedule(
+        wake,
+        Math.min(60_000, Math.max(0, at - this.#now())),
+      );
+      timer.unref?.();
+    };
+    const wake = () => {
+      if (this.#expiry?.at !== at) return;
+      const now = this.#now();
+      if (now < at) return arm();
+      this.#expiry = null;
+      this.#armExpiry(pullRequestBaysChangeAt(this.#items(now), now));
+      changed();
+    };
+    arm();
+    this.#expiry = { at, cancel: () => timer.cancel() };
+    return at;
   }
 
   /**
@@ -349,18 +408,24 @@ export class SourcesService {
     return { action, snapshot: await this.snapshot(true) };
   }
 
-  #items() {
-    return (["github", "jira"] as const).flatMap((id) =>
-      this.enabled(id)
-        ? this.#sources[id].items.map((item) =>
-            qualifyPullRequestDetail(
-              item,
-              this.#now(),
-              this.#sources[id].state === "connected",
-            ),
-          )
-        : [],
-    );
+  /**
+   * The items as World publishes them at `now` (the service clock): detail
+   * health requalified and each open pull request's bay computed afresh, so
+   * a bay never outlives the detail read it rests on. The service's scheduler
+   * wakes at the next expiry (baysChangeAt) and says the sources changed.
+   */
+  #items(now = this.#now()) {
+    return (["github", "jira"] as const).flatMap((id) => {
+      if (!this.enabled(id)) return [];
+      const source = this.#sources[id];
+      const connected = source.state === "connected";
+      const items = source.items.map((item) =>
+        qualifyPullRequestDetail(item, now, connected),
+      );
+      return id === "github"
+        ? withPullRequestBays(items, now, source.state === "error")
+        : items;
+    });
   }
 
   /** One refresh cycle at a time: the sources, then their links. */
@@ -373,9 +438,15 @@ export class SourcesService {
         this.#refresh("jira", force),
       ]);
       await this.#link(epoch, force);
-    })().catch(() => {
-      // Each source records its own failure; links keep their last value.
-    });
+    })()
+      .catch(() => {
+        // Each source records its own failure; links keep their last value.
+      })
+      .then(() => {
+        // New detail reads expire at new times.
+        const now = this.#now();
+        this.#armExpiry(pullRequestBaysChangeAt(this.#items(now), now));
+      });
     this.#cycling = task;
     void task.finally(() => {
       if (this.#cycling === task) this.#cycling = null;

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   WindowBackButton,
   WindowControls,
@@ -17,12 +18,14 @@ export function InspectorLoadingShell({
   floating,
   windowControls,
   onClose,
+  notice,
 }: {
   title: string;
   dock: string;
   floating: boolean;
   windowControls?: ManagedWindowControls;
   onClose: () => void;
+  notice?: ReactNode;
 }) {
   // The Inspector's own frame and bar classes, so World's managed-window,
   // Town and phone styles apply to the shell exactly as to the Inspector.
@@ -61,6 +64,7 @@ export function InspectorLoadingShell({
           </div>
         )}
       </header>
+      {notice}
       <div className="terminal-loading" role="status">
         <span className="terminal-loading-dot" />
         Loading Inspector

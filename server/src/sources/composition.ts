@@ -25,13 +25,19 @@ export async function runSourceProcess(argv: string[], timeoutMs: number) {
 }
 
 export async function composeSources(
-  options: Pick<SourcesServiceOptions, "topology" | "runtimeOwners" | "now"> & {
+  options: Pick<
+    SourcesServiceOptions,
+    "topology" | "runtimeOwners" | "now" | "scheduler"
+  > & {
+    /** Sends a control line to every browser. */
+    notify(line: string): void;
     settings: GuiSettingsStore;
     paths: DataPaths;
     storageOpen(): boolean;
     hostOf(connectionId: string): CheckoutHost | null;
   },
 ) {
+  let revision = 0;
   return new SourcesService({
     settings: await options.settings
       .read()
@@ -54,5 +60,13 @@ export async function composeSources(
     runtimeOwners: options.runtimeOwners,
     resolver: new CheckoutResolver(runSourceProcess, options.hostOf),
     now: options.now,
+    scheduler: options.scheduler,
+    // A bay's detail expired on World's clock: every browser reads again.
+    changed: () =>
+      options.notify(
+        JSON.stringify({
+          control: { type: "world_sources_changed", revision: ++revision },
+        }),
+      ),
   });
 }

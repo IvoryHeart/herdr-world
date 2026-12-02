@@ -9,22 +9,21 @@
 - Phone Chat uses the same draft and captured prompt flows without a second terminal key bar.
 - TUI/core require a readable supported conversation; guessed Codex history is read-only.
 
+Chat keeps the conversation and one composer mounted. **Timeline** and **Session** sit beside **Refresh** on desktop and phone. Timeline expands loaded entries, search/type filters and full tool arguments/output. Session expands the shared statistics (tokens, session file, records); **Open transcript** retains raw/trajectory inspection and **Export raw session** captures the exact session and runtime. Expanded panels scroll above the conversation and keep the message box visible. Close a panel with its button. The separate Details conversation is removed.
+
+The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded.
+
 **Code:**
 
-- `web/src/components/TerminalComposer.css` (shared editor styles, including desktop answer recovery)
+- `web/src/components/TerminalComposer.tsx`, `web/src/components/TerminalComposer.css` (shared editor and styles, including desktop answer recovery)
 - `web/src/world/terminalComposerRequest.ts`, `web/src/world/CoreTerminalComposer.tsx`
-
-- `server/src/adapters/agent-input.ts`
-- `server/src/adapters/herdr-runtime.ts`
-- `server/src/adapters/agent-input.test.ts`
-- `server/src/service/rpc-dispatch.ts`
-- `server/src/service/terminal-input.test.ts`
-- `web/src/terminalComposer.ts`
-- `web/src/terminalPaste.ts`
-
+- `server/src/adapters/agent-input.ts`, `server/src/adapters/herdr-runtime.ts`, `server/src/adapters/agent-input.test.ts`
+- `server/src/service/rpc-dispatch.ts`, `server/src/service/terminal-input.test.ts`
+- `web/src/terminalComposer.ts`, `web/src/terminalPaste.ts`
 - `web/src/attachmentUploads.ts`
+- `web/src/components/AgentChat.tsx`, `web/src/components/AgentChat.css`, `web/src/components/ChatSessionTools.tsx`
+- `web/src/components/ConversationMinimap.tsx`
 - `web/src/components/InspectorChat.tsx`
-- `web/src/components/TerminalComposer.tsx`
 - `server/src/agent/trajectory-common.ts`, `server/src/agent/session-trajectory.ts`, `server/src/agent/claude-trajectory.ts` (native message folders)
 - `server/src/agent/grok-session.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/session-types.ts` (native session folder descriptors)
 - `server/src/agent/session-projection-cache.ts` (folder evidence refresh and transcript projection cache; an unchanged settled local transcript costs one stat, not a full read, so desk reads never delay Chat: #1603)
@@ -32,12 +31,12 @@
 - `web/src/sourceFileLinks.ts` (`sourceFileFromMessage` resolves native cwd), `web/src/components/InspectorSourceFiles.tsx` (qualified navigation and failure-specific chooser)
 - `web/src/components/HistoryChatBubbles.tsx`, `web/src/components/AgentMessageContent.tsx`, `web/src/world/AgentHoverCard.tsx` (shared consumers)
 - `web/src/testing/MessageFoldersFixture.tsx` (synthetic preview)
-- `server/src/agent/conversation.ts`
-- `server/src/agent/pending-prompt.ts`
+- `server/src/agent/conversation.ts`, `server/src/agent/pending-prompt.ts`
 - `server/src/herdr-core/recipient.ts`
 
 **Tests:**
 
+- `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, Refresh-row controls, visible panels/composer, tool hydration, statistics and qualified export.
 - `server/src/agent/session-message-folders.test.ts`
 - `server/src/agent/grok-session.test.ts`, `server/src/agent/antigravity-session.test.ts`, `server/src/agent/session-projection-cache.test.ts`
 - `web/src/sourceFileNavigation.test.ts`, `web/src/sourceFileLinks.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`

@@ -42,7 +42,7 @@ import { ThemeScope } from "../themeScope";
 import { AgentIdentityChoices } from "./AgentIdentityChoices";
 import { AgentProfileLink } from "./AgentProfileLink";
 import { AgentMemoryLink } from "./memory/AgentMemoryLink";
-import { InspectorPaneMap } from "../components/InspectorPaneMap";
+import { InspectorPaneSelector } from "./InspectorPaneSelector";
 import {
   OperationalContext,
   connectionSnapshot,
@@ -84,17 +84,11 @@ import { townInspectorPortrait } from "./town/townAppearance";
 import { useAgentContextFill } from "./agentContextFill";
 import {
   loadedWorkspaceInspector,
+  loadWorkspaceInspector,
   registerWorkspaceInspectorLoader,
-  workspaceInspectorLoaded,
 } from "./inspectorPreload";
 
-const loadWorkspaceInspector = () =>
-  import("../components/WorkspaceInspectorHost").then((module) => {
-    workspaceInspectorLoaded(module.WorkspaceInspectorHost);
-    return module;
-  });
 registerWorkspaceInspectorLoader(loadWorkspaceInspector);
-
 const WorkspaceInspectorHost = lazyWithReload("workspace-inspector", () =>
   loadWorkspaceInspector().then((module) => ({
     default: module.WorkspaceInspectorHost,
@@ -179,7 +173,10 @@ function InspectorResources({
   floating: boolean;
   terminalActive: boolean;
   embedded?: boolean;
-  onChange(change: Partial<WorldInspectorConversation>): void;
+  onChange(
+    change: Partial<WorldInspectorConversation>,
+    options?: { preserveFocus: boolean },
+  ): void;
   onClose(): void;
   onDockOut?(): void;
   onDockIn?(): void;
@@ -354,7 +351,10 @@ function InspectorResources({
             reply.session_fingerprint === conversation.agentSessionFingerprint)
         ) {
           current = false;
-          updateChatOpening({ view: "history", awaitChatSession: undefined });
+          updateChatOpening(
+            { view: "history", awaitChatSession: undefined },
+            { preserveFocus: true },
+          );
         }
       } catch {
         /* Stay on Terminal; manual Chat owns its error presentation. */
@@ -664,11 +664,21 @@ function InspectorResources({
     onBind();
   }, [connectionStatus, onBind, scope, target]);
 
+  const focusNotice = conversation.focusError ? (
+    <p className="agent-chat-error" role="alert">
+      Could not focus this agent. {conversation.focusError}
+    </p>
+  ) : undefined;
   if (!scope)
     return createPortal(
-      <p className="world-inspector-loading" role="status">
-        Loading {conversation.label}…
-      </p>,
+      <InspectorLoadingShell
+        title={conversation.label}
+        dock={conversation.dock}
+        floating={floating}
+        windowControls={windowControls}
+        onClose={onClose}
+        notice={focusNotice}
+      />,
       portalOwner,
       worldInspectorWindowId(conversation),
     );
@@ -746,6 +756,7 @@ function InspectorResources({
       dock={conversation.dock}
       floating={floating}
       windowControls={windowControls}
+      notice={focusNotice}
       onClose={onClose}
     />
   );
@@ -780,7 +791,8 @@ function InspectorResources({
                 terminal={terminal}
                 historySessionFingerprint={conversation.agentSessionFingerprint}
                 notice={
-                  awaitingChat && awaitSince ? (
+                  focusNotice ??
+                  (awaitingChat && awaitSince ? (
                     <WorldLoader
                       className="world-inspector-chat-wait"
                       since={awaitSince}
@@ -796,7 +808,7 @@ function InspectorResources({
                         </button>
                       }
                     />
-                  ) : undefined
+                  ) : undefined)
                 }
                 chatFocusIntent={conversation.chatFocusIntent}
                 fileSelection={fileSelection}
@@ -916,22 +928,13 @@ function InspectorResources({
                   ) : undefined
                 }
                 paneMap={
-                  conversation.tabId && onSelectPane ? (
-                    <InspectorPaneMap
-                      connectionId={conversation.connectionId}
-                      workspaceId={conversation.workspaceId}
-                      tabId={conversation.tabId}
-                      tabLabel={tabLabel}
-                      tabPanes={panes.filter(
-                        (pane) =>
-                          pane.workspace_id === conversation.workspaceId &&
-                          pane.tab_id === conversation.tabId,
-                      )}
-                      workspace={workspace}
-                      selectedPaneId={conversation.paneId}
-                      onSelect={onSelectPane}
-                    />
-                  ) : undefined
+                  <InspectorPaneSelector
+                    conversation={conversation}
+                    tabs={tabs}
+                    panes={panes}
+                    workspace={workspace}
+                    onSelect={onSelectPane}
+                  />
                 }
                 onWindowMaximize={onWindowMaximize}
                 windowMaximized={windowMaximized}
@@ -986,9 +989,8 @@ function InspectorResources({
   );
 
   return createPortal(
-    // Town's window is always the dark panel, so its code viewers are too.
-    // The provider stays in the tree in every view, so switching views does
-    // not remount the Inspector.
+    // Town's dark theme also covers code viewers. Keep the provider mounted
+    // across resource changes to preserve the Inspector.
     <ThemeScope.Provider value={townSkin ? "dark" : null}>
       {content}
     </ThemeScope.Provider>,
