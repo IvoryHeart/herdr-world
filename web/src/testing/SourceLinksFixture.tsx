@@ -64,8 +64,16 @@ export function mountSourceLinksFixture(
     id: "m1",
     role: "assistant",
     kind: "message",
-    text: `[Open source](${data.main}/src/main.ts:12) and [guide](https://example.test/guide). Also \`${data.main}/src/main.ts:7\`. [Worktree](${data.paths.linked}:12) [Ignored](${data.paths.ignored}:12) [Sibling](${data.paths.sibling}:12) [Missing](${data.paths.missing}:12)`,
+    cwd: `${data.main}/src`,
+    text: `[Open source](main.ts:12) and [guide](https://example.test/guide). Also \`${data.main}/src/main.ts:7\`. [Worktree](${data.paths.linked}:12) [Ignored](${data.paths.ignored}:12) [Sibling](${data.paths.sibling}:12) [Missing](${data.paths.missing}:12)`,
     sent_at: "2026-01-01T00:00:00Z",
+  };
+  const olderMessage = {
+    ...message,
+    id: "older",
+    cwd: data.paths.sibling.slice(0, data.paths.sibling.lastIndexOf("/")),
+    text: "Older chat — recorded folder: [Older recorded file](main.ts:12)",
+    sent_at: "2025-12-01T00:00:00Z",
   };
   const reads: Record<string, unknown>[] = [];
   const client: ConnectionClient = {
@@ -109,7 +117,7 @@ export function mountSourceLinksFixture(
           tab_id: data.pane.tab_id,
           updated_at: message.sent_at,
           path: "",
-          entries: [message],
+          entries: [olderMessage, message],
         };
       if (method === "git.diff_summary")
         return {

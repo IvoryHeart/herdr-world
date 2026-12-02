@@ -100,20 +100,53 @@ printf 's%s\\0' "$(start)"
 }
 
 /**
+ * A complete read of a Codex process that names no single current thread:
+ * World keeps the agent's conversation unknown for this reason and never
+ * falls back to an older claim (world-agent-identity 2.4).
+ */
+export type ProcessUnknown = { kind: "unknown"; reason: string };
+
+/**
+ * The agent-record field that carries a ProcessUnknown's reason to Chat, so
+ * Chat keeps the conversation unknown instead of inferring one.
+ */
+export const PROCESS_UNKNOWN_FIELD = "agent_session_unknown";
+
+/**
+ * Several main threads are held. Codex keeps every thread it took, and a
+ * `/resume` of a held thread changes no file, so nothing the process holds
+ * says which one is current (evidence.md, task 2.4).
+ * @internal exported for the tests.
+ */
+export const CODEX_SEVERAL_THREADS =
+  "the process holds several Codex threads and nothing shows which one is current";
+/**
+ * No thread is held by the TUI itself, as when a shared app-server holds them.
+ * @internal exported for the tests.
+ */
+export const CODEX_NO_THREAD =
+  "the process holds no Codex thread: a shared Codex app-server may hold it, and World cannot tell which thread is this agent's";
+
+/**
  * Only one native session may own the writable files. Multiple descriptors
  * for the same transcript are fine; multiple sessions, truncated output,
  * deleted files, read-only history and a disappearing/reused pid are not.
  * A canonical Claude debug file can name an ID even between transcript writes.
  *
  * Codex holds one `thread-writer-locks/<id>.lock` and one rollout per thread,
- * its sub-agents' too. A rollout whose header names a sub-agent is not the
- * conversation; the one remaining main thread is, by its rollout or, before
- * the rollout is written, by its lock (world-agent-identity 2.1).
+ * its sub-agents' too, and keeps every thread it took: `/new` and `/resume`
+ * leave the earlier locks held (codex-cli 0.171–0.172, evidence.md). A
+ * rollout whose header names a sub-agent is not the conversation. With one
+ * main thread, it is that thread, by its rollout or, before the rollout is
+ * written, by its lock. Several main threads are unknown: a `/resume` of a
+ * held thread changes no lock or rollout, so not even the newest write says
+ * which is current. No main thread is unknown too (world-agent-identity 2.1,
+ * 2.4).
  */
 export function processTranscriptSession(
   agent: "claude" | "codex",
   output: Buffer,
-): ProcessAgentSession | null {
+): ProcessAgentSession | ProcessUnknown | null {
   if (output.length > PROCESS_TRANSCRIPT_LIMIT) return null;
   const fields = output.toString("utf8").split("\0");
   if (fields.pop() !== "") return null;
@@ -189,20 +222,27 @@ export function processTranscriptSession(
     else if (!/^p\d+$/.test(field) && field !== "\n") return null;
   }
   save();
-  if (agent === "codex") return codexMainThread(sessions, locks, subagents);
+  if (agent === "codex") return codexCurrentThread(sessions, locks, subagents);
   return sessions.size === 1 ? sessions.values().next().value! : null;
 }
 
-/** The one main Codex thread among held locks and open rollouts, if one. */
-function codexMainThread(
+/**
+ * The current Codex thread among held locks and open rollouts: the one main
+ * thread, else unknown with the reason.
+ */
+function codexCurrentThread(
   sessions: Map<string, ProcessAgentSession>,
   locks: Map<string, string>,
   subagents: Set<string>,
-): ProcessAgentSession | null {
+): ProcessAgentSession | ProcessUnknown {
+  const several: ProcessUnknown = {
+    kind: "unknown",
+    reason: CODEX_SEVERAL_THREADS,
+  };
   const main = new Map<string, ProcessAgentSession>();
   for (const [key, session] of sessions) {
     const id = (codexRolloutId(session.value) ?? key).toLowerCase();
-    if (main.has(id)) return null;
+    if (main.has(id)) return several;
     main.set(id, session);
   }
   for (const [id, home] of locks) {
@@ -213,5 +253,6 @@ function codexMainThread(
       rollout ? { ...rollout, home } : { kind: "id", value: id, home },
     );
   }
-  return main.size === 1 ? main.values().next().value! : null;
+  if (main.size === 0) return { kind: "unknown", reason: CODEX_NO_THREAD };
+  return main.size === 1 ? main.values().next().value! : several;
 }

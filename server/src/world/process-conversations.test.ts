@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import {
+  CODEX_NO_THREAD,
+  CODEX_SEVERAL_THREADS,
+} from "../agent/process-transcript";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import {
   createProcessConversations,
@@ -12,9 +16,14 @@ import type { WorldAgentEntry } from "./snapshot-types";
 const ID = "019a0000-0000-7000-8000-000000000001";
 const rollout = `/home/example/.codex/sessions/2026/11/30/rollout-2026-11-30T09-00-00-${ID}.jsonl`;
 
+type Read =
+  | { kind: "id" | "path"; value: string }
+  | { kind: "unknown"; reason: string }
+  | null;
+
 const host = (
   foreground: unknown[],
-  session: { kind: "id" | "path"; value: string } | null,
+  session: Read,
   claude: string | null = null,
 ) => {
   const calls: string[] = [];
@@ -68,7 +77,7 @@ test("a TUI pane's foreground harness process names its conversation, or World s
   const unknown = async (
     harness: string,
     foreground: unknown[],
-    session: { kind: "id" | "path"; value: string } | null = null,
+    session: Read = null,
     files = true,
   ) => {
     const fake = host(foreground, session);
@@ -93,11 +102,21 @@ test("a TUI pane's foreground harness process names its conversation, or World s
       { pid: 4244, name: "codex" },
     ]),
   ).toEqual({ state: "unknown", reason: "several codex processes in front" });
-  // Several main threads, sub-agents only, or a reused pid: no single thread.
+  // A gone or reused pid: nothing read.
   expect(await unknown("codex", [{ pid: 4242, name: "codex" }])).toEqual({
     state: "unknown",
-    reason: "the process holds no single main thread",
+    reason: "the process could not be read",
   });
+  // Codex keeps every thread it took (evidence.md, 2.4): several with none
+  // written last, or none held by the TUI itself (a shared app-server), are
+  // the reader's own reason.
+  for (const reason of [CODEX_SEVERAL_THREADS, CODEX_NO_THREAD])
+    expect(
+      await unknown("codex", [{ pid: 4242, name: "codex" }], {
+        kind: "unknown",
+        reason,
+      }),
+    ).toEqual({ state: "unknown", reason });
   expect(await unknown("claude", [{ pid: 4242, name: "claude" }])).toEqual({
     state: "unknown",
     reason: "the process names no conversation",
@@ -291,6 +310,14 @@ test("each agent's published conversation carries its source or the reason World
       ],
     },
   });
+  // After Codex `/new` the process holds both threads and none was written
+  // last: the recorded conversation is not shown as the current one.
+  expect(
+    publishedConversation(agent("live", `codex/${ID}`), connections(), () => ({
+      state: "unknown",
+      reason: CODEX_SEVERAL_THREADS,
+    })).conversation,
+  ).toEqual({ state: "unknown", item: null, reason: CODEX_SEVERAL_THREADS });
   // An away agent keeps its last conversation; a conflict stays as it is.
   for (const entry of [
     agent("away", `codex/${ID}`),

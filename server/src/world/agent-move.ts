@@ -10,7 +10,8 @@ import {
   spawnClaimsToRecord,
 } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
-import type { TerminalRow } from "../adapters/runtime-ports";
+import { boundedOptionalText, paneName } from "../../../shared/worldNames";
+import type { RuntimeRow, TerminalRow } from "../adapters/runtime-ports";
 import type { RpcServices } from "../rpc/context";
 import { planBoardPatch } from "./board-plan";
 import type { BoardOp } from "./board-types";
@@ -29,6 +30,9 @@ export type MoveSide = {
     panes: TerminalRow[];
     /** Agent names by pane. */
     names: Map<string, string>;
+    /** The runtime's tab and agent rows, for the names World shows. */
+    tabs?: RuntimeRow[];
+    agents?: RuntimeRow[];
   }>;
   /**
    * Admit closing `pane`: why it would end more than the agent, or the exact
@@ -39,6 +43,12 @@ export type MoveSide = {
   ): Promise<{ refusal: string } | { admitted: unknown }>;
   /** The harness session the agent at `pane` runs, if known. */
   session(pane: TerminalRow): Promise<string | null>;
+  /**
+   * False when this machine keeps no saved conversation for `session`, so
+   * `harness` can't resume it (a fresh Codex holds its thread before it
+   * writes the rollout); true when saved or it can't tell.
+   */
+  saved?(harness: string, session: string): Promise<boolean>;
   /** True while a plain terminal runs a program other than its shell. */
   shellBusy(pane: TerminalRow): Promise<boolean>;
   pinned(pane: TerminalRow, colorKey: string): boolean;
@@ -133,20 +143,45 @@ const reason = (error: unknown) =>
 const where = (a: { connection_id: string; generation: number }) =>
   `${a.connection_id}#${a.generation}`;
 
+/**
+ * The name a moving desk carries to its new place, as World shows it
+ * (shared/worldNames.ts): an agent's desk label a person gave, else its own
+ * name, else its harness; a plain
+ * terminal's desk label unless it is a default title (blank, a bare number,
+ * `Tab <n>` or one World derived), else none.
+ */
+function carriedName(
+  rows: Awaited<ReturnType<MoveSide["rows"]>>,
+  pane: TerminalRow,
+) {
+  const desk = rows.tabs?.find((tab) => text(tab.tab_id) === text(pane.tab_id));
+  if (pane.agent)
+    return paneName(
+      pane,
+      rows.agents ??
+        [...rows.names].map(([pane_id, name]) => ({ pane_id, name })),
+      desk,
+    ).slice(0, 64);
+  const label = boundedOptionalText(desk?.label, 64);
+  return label && !desk?.label_derived_from && !/^(?:tab\s+)?\d+$/iu.test(label)
+    ? label
+    : "";
+}
+
 /** Why `pane` may not move now, with its agent's `name`. */
 async function sourceRefusal(
   side: MoveSide,
   rows: Awaited<ReturnType<MoveSide["rows"]>>,
   from: AgentAddress,
-): Promise<{ pane: TerminalRow; name: string } | Refused> {
+): Promise<{ pane: TerminalRow; name: string; label: string } | Refused> {
   const pane = rows.panes.find(
     (row) =>
       row.terminal_id === from.terminal_id && row.pane_id === from.pane_id,
   );
   if (!pane || pane.tab_id !== from.tab_id)
     return new Refused("That agent has gone.", "gone");
-  const name =
-    rows.names.get(from.pane_id) || (pane.agent ? "agent" : "This terminal");
+  const label = carriedName(rows, pane);
+  const name = label || "This terminal";
   if (rows.panes.some((row) => row !== pane && row.tab_id === from.tab_id))
     return new Refused(
       "Only a desk with one terminal moves between runtimes.",
@@ -159,16 +194,16 @@ async function sourceRefusal(
           `${name} is running a program. Let it finish, then move it.`,
           "busy",
         )
-      : { pane, name };
+      : { pane, name, label };
   const status = text(pane.agent_status);
   if (status !== "idle" && status !== "done")
     return new Refused(
       status === "blocked"
-        ? `${name} is waiting for an answer. Answer it, then move it.`
+        ? `${name} is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.`
         : `${name} is working. Let it finish, then move it.`,
       "busy",
     );
-  return { pane, name };
+  return { pane, name, label };
 }
 
 /** Close a destination copy that must not stay; say so if it may still run. */
@@ -295,7 +330,7 @@ async function handoff(
   const rows = await source!.rows();
   const admitted = await sourceRefusal(source!, rows, from);
   if (admitted instanceof Refused) throw admitted;
-  const { pane, name } = admitted;
+  const { pane, name, label } = admitted;
   if (
     tabCardKey(from.connection_id, from.tab_id, new Set(rows.workspaces)) !==
     from.color_key
@@ -304,16 +339,23 @@ async function handoff(
   const kind = text(pane.agent) || null;
   const closing = await source!.admit(pane);
   if ("refusal" in closing) refuse(closing.refusal, "children");
-  const session = kind ? await source!.session(pane) : null;
+  const found = kind ? await source!.session(pane) : null;
+  // Resuming a conversation the harness never saved fails on both runtimes,
+  // and a close-first move would then lose the agent (#1620).
+  const unsaved =
+    Boolean(found) && (await source!.saved?.(kind!, found!)) === false;
+  const session = unsaved ? null : found;
   const resume = session
     ? apartmentResumeArgs({ harness: kind!, session_id: session })
     : null;
   if (!resume && !request.fresh)
     return {
       status: "confirm",
-      message: kind
-        ? `World can't find ${name}'s conversation, so it starts fresh there in the same folder. Its conversation won't continue. Move it anyway?`
-        : `${name} starts again as a new shell there in the same folder. What it ran and showed so far stays behind. Move it anyway?`,
+      message: !kind
+        ? `${name} starts again as a new shell there in the same folder. What it ran and showed so far stays behind. Move it anyway?`
+        : unsaved
+          ? `${name} has no saved conversation yet, so it starts fresh there in the same folder. Move it anyway?`
+          : `World can't find ${name}'s conversation, so it starts fresh there in the same folder. Its conversation won't continue. Move it anyway?`,
     };
   const pinned = source!.pinned(pane, from.color_key);
   const closeFirst = Boolean(resume) && CLOSE_FIRST_HARNESSES.has(kind!);
@@ -321,6 +363,7 @@ async function handoff(
     outcome: "admitted",
     harness: kind ?? "shell",
     session: session ?? "",
+    ...(unsaved ? { unsaved: found! } : {}),
     pinned,
     order: closeFirst ? "close-first" : "start-first",
   });
@@ -352,7 +395,7 @@ async function handoff(
   const cwd = text(pane.cwd) || text(pane.foreground_cwd);
   const startRequest = {
     kind,
-    label: name.slice(0, 64),
+    label,
     args: resume ?? [],
     ...(to.cwd || cwd ? { cwd: to.cwd || cwd } : {}),
   };

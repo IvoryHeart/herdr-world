@@ -1,9 +1,31 @@
 import { CORE_LOCAL_ADDRESS_PATTERN } from "../../../shared/coreAddress";
+import { RUNTIME_GROUPING_SETTING_KEY } from "../../../shared/hostGrouping";
 import { Type } from "typebox";
+import {
+  AGENT_ORDER_LIMITS,
+  AGENT_ORDER_SETTING_KEY,
+} from "../../../shared/worldAgentOrder";
 import { WORLD_ACTIONS } from "../../../shared/worldActions";
 import { declare, object, policies, text } from "./declaration";
 import { rpcInput, rpcOutput } from "./rpc-contracts";
+import { WORLD_COMMAND_LIMITS } from "../world/commands";
 import type { Recovery } from "./types";
+
+/** An encoded order is World's longest command text. */
+const WORLD_COMMAND_TEXT = WORLD_COMMAND_LIMITS.order;
+/** A runtime entity a World command names, on its connection and generation. */
+const worldEntity = (kind: string, id: string) =>
+  object({
+    kind: Type.Literal(kind),
+    connection_id: text,
+    generation: Type.Integer({ minimum: 0 }),
+    [id]: text,
+  });
+/** Spaces' agent order: connection/pane entries (shared/worldAgentOrder.ts). */
+const agentOrder = Type.Array(
+  Type.String({ minLength: 1, maxLength: AGENT_ORDER_LIMITS.ref }),
+  { maxItems: AGENT_ORDER_LIMITS.entries },
+);
 
 const browser = policies({ browser: "allow" });
 const rpc = (
@@ -640,7 +662,10 @@ export const rpcVerbs = [
   rpc("world.profiles.delete", "reconcilable", "world"),
   rpc("world.profiles.get", "read", "world"),
   rpc("world.profiles.save", "reconcilable", "world"),
-  // A change through World: entity, field, expected and new value.
+  // A change through World: entity, field, expected and new value. The
+  // shapes are every entity World commands name (world/commands.ts and
+  // world/setting-commands.ts parse each field); a value may be empty, as a
+  // cleared colour is.
   rpc(
     "world.command",
     "reconcilable",
@@ -648,22 +673,30 @@ export const rpcVerbs = [
     Type.Union([
       object({
         id: text,
-        entity: object({
-          kind: Type.Literal("room"),
-          connection_id: text,
-          generation: Type.Integer({ minimum: 0 }),
-          room_id: text,
-        }),
+        entity: Type.Union([
+          worldEntity("host", "connection_id"),
+          worldEntity("room", "room_id"),
+          worldEntity("tab", "tab_id"),
+          worldEntity("agent", "agent_id"),
+          worldEntity("pane", "pane_id"),
+        ]),
         field: text,
-        expected: Type.String({ maxLength: 4096 }),
-        value: text,
+        expected: Type.String({ maxLength: WORLD_COMMAND_TEXT }),
+        value: Type.String({ maxLength: WORLD_COMMAND_TEXT }),
+        options: Type.Optional(
+          object({
+            allow_close_room: Type.Optional(Type.Boolean()),
+            inherited_color: Type.Optional(Type.Boolean()),
+            spots_follow: Type.Optional(Type.Boolean()),
+          }),
+        ),
       }),
       // A World setting: "Group runtimes" (world-one-object step 2).
       object({
         id: text,
         entity: object({
           kind: Type.Literal("setting"),
-          key: Type.Literal("runtimeGrouping"),
+          key: Type.Literal(RUNTIME_GROUPING_SETTING_KEY),
         }),
         field: Type.Literal("value"),
         expected: Type.Union([
@@ -672,6 +705,17 @@ export const rpcVerbs = [
           Type.Null(),
         ]),
         value: Type.Union([Type.Literal("machine"), Type.Literal("runtime")]),
+      }),
+      // A World setting: Spaces' manual agent order (world-one-object 9.2).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("setting"),
+          key: Type.Literal(AGENT_ORDER_SETTING_KEY),
+        }),
+        field: Type.Literal("value"),
+        expected: Type.Union([agentOrder, Type.Null()]),
+        value: agentOrder,
       }),
     ]),
   ),

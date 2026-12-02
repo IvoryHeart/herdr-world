@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { moveCore } from "../herdr-core/town-move";
 import { boardRefusingRehome } from "../rpc/agent-move";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import {
@@ -129,13 +130,70 @@ test("an idle agent resumes on the other runtime before its original closes", as
   expect(ops.at(-1)).toMatchObject({ op: "agent.rehome", from: source });
 });
 
+test('a moved desk carries the name World shows, not a bare "agent"', async () => {
+  const labelOf = async (
+    names: [string, string][],
+    label: string | null,
+    agent?: string,
+  ) => {
+    const { deps, sides, pane } = setup();
+    if (agent === undefined) delete pane.agent;
+    else pane.agent = agent;
+    sides.tui!.rows = async () => ({
+      workspaces: ["w1", "c1"],
+      panes: [pane],
+      names: new Map(names),
+      tabs: label === null ? [] : [{ tab_id: "w1:t1", label }],
+    });
+    const started: string[] = [];
+    const start = sides.core!.start;
+    sides.core!.start = async (request) => {
+      started.push(request.label);
+      return start(request);
+    };
+    expect(
+      await moveAgentAcross(deps, { source, destination, fresh: true }),
+    ).toMatchObject({ status: "moved" });
+    return started;
+  };
+  // The desk's given label, else the agent's own name, else its harness;
+  // a default title (a bare number, the harness) is not a name, and an
+  // unnamed shell carries none.
+  expect(await labelOf([["p1", "Ada"]], "reviewer", "claude")).toEqual([
+    "reviewer",
+  ]);
+  expect(await labelOf([["p1", "Ada"]], "claude", "claude")).toEqual(["Ada"]);
+  expect(await labelOf([["p1", ""]], "Tab 2", "claude")).toEqual(["claude"]);
+  expect(await labelOf([], "2", "claude")).toEqual(["claude"]);
+  expect(await labelOf([], "build")).toEqual(["build"]);
+  expect(await labelOf([], "3")).toEqual([""]);
+  expect(await labelOf([], null)).toEqual([""]);
+});
+
+test("an agent asking its startup question is refused in plain words", async () => {
+  const { deps, sides, pane, log } = setup("blocked");
+  sides.tui!.rows = async () => ({
+    workspaces: ["w1", "c1"],
+    panes: [pane],
+    names: new Map(),
+    tabs: [{ tab_id: "w1:t1", label: "reviewer" }],
+  });
+  expect(await moveAgentAcross(deps, { source, destination })).toEqual({
+    status: "refused",
+    reason: "busy",
+    message:
+      "reviewer is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.",
+  });
+  expect(log).toEqual([]);
+});
+
 test("busy, many-pane and same-runtime moves are refused and nothing starts", async () => {
   const cases = [
     [setup("working"), "busy", "Ada is working. Let it finish, then move it."],
     [
       setup("blocked"),
       "busy",
-      "Ada is waiting for an answer. Answer it, then move it.",
+      "Ada is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.",
     ],
     [
       setup("idle", [{ pane_id: "p2", terminal_id: "t2", tab_id: "w1:t1" }]),
@@ -626,9 +684,332 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
     expect(log[0]).toStartWith("start tui claude --resume session-1");
     await w.synchronize();
     expect(w.fake.terminal("t1")!.state).not.toBe("live");
+    // Its desk went with it (#1620): core keeps the ended terminal, so World
+    // removes it from Herdr's shared layout, and its now empty tab too.
+    const { tabs = [] } = await w.lease().runtime.operations.listTabs();
+    expect(tabs.map((tab) => tab.tab_id)).not.toContain(pane.tab_id);
+    expect(JSON.stringify(w.fake.document("herdr-app").value)).not.toContain(
+      '"t1"',
+    );
   } finally {
     await w.dispose();
   }
+});
+
+test("a core desk that was split goes with its last agent: no empty row stays behind", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    for (const label of ["Ada", "Bo", "Cy"])
+      await launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: "claude", label, text: "" },
+        {
+          topology: w.topology,
+          resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+        },
+      );
+    await w.synchronize();
+    const operations = () => w.lease().runtime.operations;
+    const tabOf = async (terminal: string) =>
+      String(
+        ((await operations().listTerminals()).panes ?? []).find(
+          (row) => row.terminal_id === terminal,
+        )!.tab_id,
+      );
+    const desk = await tabOf("t1");
+    const other = await tabOf("t3");
+    // Bo joins Ada's desk, then moves on to Cy's: Ada's desk was split.
+    for (const tab_id of [desk, other]) {
+      expect(
+        await moveCore(w.lease(), {
+          kind: "pane",
+          pane_id: "t2",
+          tab_id,
+          workspace_id: room.workspace_id,
+        }),
+      ).toMatchObject({ status: "moved" });
+      await w.synchronize();
+    }
+    w.fake.status("t1", "idle");
+    await w.synchronize();
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({
+          sshHost: () => null,
+          agentSessions: () => ({
+            knownSession: async () => ({ id: "session-1", holder: "" }),
+          }),
+        }),
+        host: () => null,
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    const { workspaces } = await core.rows();
+    const { deps } = setup();
+    deps.side = (id) =>
+      id === "box" ? core : id === "tui" ? side("tui", [], []) : null;
+    expect(
+      await moveAgentAcross(deps, {
+        source: {
+          connection_id: "box",
+          generation: w.lease().generation,
+          workspace_id: room.workspace_id,
+          tab_id: desk,
+          pane_id: "t1",
+          terminal_id: "t1",
+          color_key: tabCardKey("box", desk, new Set(workspaces)),
+        },
+        destination: {
+          connection_id: "tui",
+          generation: 1,
+          workspace_id: "w1",
+        },
+      }),
+    ).toMatchObject({ status: "moved" });
+    await w.synchronize();
+    const { tabs = [] } = await operations().listTabs();
+    expect(tabs.map((tab) => tab.tab_id)).not.toContain(desk);
+    // Cy's desk keeps both its agents.
+    expect(tabs.find((tab) => tab.tab_id === other)).toMatchObject({
+      pane_count: 2,
+    });
+    expect(JSON.stringify(w.fake.document("herdr-app").value)).not.toContain(
+      '"t1"',
+    );
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("an ended core agent takes only its own pane: a desk that still holds another pane stays, and a copy that exits at once leaves no desk", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const launch = (label: string) =>
+      launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: "claude", label, text: "" },
+        {
+          topology: w.topology,
+          resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+        },
+      );
+    await launch("Ada");
+    await launch("Bo");
+    await w.synchronize();
+    const operations = () => w.lease().runtime.operations;
+    const tabs = async () => (await operations().listTabs()).tabs ?? [];
+    const tabOf = async (terminal: string) =>
+      String(
+        ((await operations().listTerminals()).panes ?? []).find(
+          (row) => row.terminal_id === terminal,
+        )!.tab_id,
+      );
+    // Bo joins Ada's desk: one desk with two agents.
+    const desk = await tabOf("t1");
+    expect(
+      await moveCore(w.lease(), {
+        kind: "pane",
+        pane_id: "t2",
+        tab_id: desk,
+        workspace_id: room.workspace_id,
+      }),
+    ).toMatchObject({ status: "moved" });
+    await w.synchronize();
+    expect(await tabOf("t2")).toBe(desk);
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({ sshHost: () => null }),
+        // The harness is found where core runs (resolveCoreExecutable).
+        host: () => ({
+          run: async () => ({ code: 0, stdout: "/opt/example/bin/claude\n" }),
+        }),
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    const rows = await core.rows();
+    // A move between runtimes refuses a desk with two agents: both stay.
+    const { deps } = setup();
+    deps.side = (id) => (id === "box" ? core : side("tui", [], []));
+    expect(
+      await moveAgentAcross(deps, {
+        source: {
+          connection_id: "box",
+          generation: w.lease().generation,
+          workspace_id: room.workspace_id,
+          tab_id: desk,
+          pane_id: "t2",
+          terminal_id: "t2",
+          color_key: tabCardKey("box", desk, new Set(rows.workspaces)),
+        },
+        destination: {
+          connection_id: "tui",
+          generation: 1,
+          workspace_id: "w1",
+        },
+      }),
+    ).toMatchObject({ status: "refused", reason: "split" });
+    // Bo ends there (the close a move uses): the desk stays with Ada.
+    const admitted = await core.admit({ terminal_id: "t2" } as TerminalRow);
+    expect(
+      await core.close(
+        { pane_id: "t2", terminal_id: "t2" },
+        (admitted as { admitted: unknown }).admitted,
+      ),
+    ).toEqual({});
+    await w.synchronize();
+    expect(w.fake.terminal("t2")!.state).not.toBe("live");
+    expect((await tabs()).find((tab) => tab.tab_id === desk)).toMatchObject({
+      pane_count: 1,
+    });
+    expect(await tabOf("t1")).toBe(desk);
+    const document = JSON.stringify(w.fake.document("herdr-app").value);
+    expect(document).toContain('"t1"');
+    expect(document).not.toContain('"t2"');
+    // A copy that exits as it starts (a failed move or resume) leaves no
+    // empty desk behind either: it ends while World waits for it.
+    const starting = moveSide(
+      services,
+      "box",
+      w.lease().generation,
+      async () => {
+        w.fake.finish("t3");
+        await w.synchronize();
+      },
+    )!;
+    const before = (await tabs()).length;
+    expect(
+      await starting.start({
+        workspaceId: room.workspace_id,
+        kind: "claude",
+        label: "Cy",
+        args: [],
+      }),
+    ).toMatchObject({ message: "It exited at once.", pane_id: "t3" });
+    expect((await tabs()).length).toBe(before);
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("a desk with no agent, moved into a core room, stays a desk there: named, placed and kept", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    await w.synchronize();
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({ sshHost: () => null }),
+        host: () => null,
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    // A Herdr TUI desk "build" whose only terminal is an idle shell.
+    const log: string[] = [];
+    const { deps, pane } = setup();
+    delete pane.agent;
+    pane.agent_status = "unknown";
+    const tui = side("tui", [pane], log);
+    tui.rows = async () => ({
+      workspaces: ["w1"],
+      panes: [pane],
+      names: new Map(),
+      tabs: [{ tab_id: "w1:t1", label: "build" }],
+    });
+    deps.side = (id) => (id === "box" ? core : id === "tui" ? tui : null);
+    const outcome = await moveAgentAcross(deps, {
+      source,
+      destination: {
+        connection_id: "box",
+        generation: w.lease().generation,
+        workspace_id: room.workspace_id,
+      },
+      fresh: true,
+    });
+    expect(outcome).toMatchObject({ status: "moved" });
+    expect(log).toContain("close tui p1 tui-root-only");
+    await w.synchronize();
+    const terminal = (
+      (await w.lease().runtime.operations.listTerminals()).panes ?? []
+    ).find((row) => !row.agent);
+    expect(terminal).toMatchObject({ workspace_id: room.workspace_id });
+    const { tabs = [] } = await w.lease().runtime.operations.listTabs();
+    expect(tabs.find((tab) => tab.tab_id === terminal!.tab_id)).toMatchObject({
+      workspace_id: room.workspace_id,
+      label: "build",
+      pane_count: 1,
+    });
+    expect(w.fake.terminal(String(terminal!.terminal_id))!.keep).toBe(true);
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("a Herdr TUI original closes as a whole pane, so Herdr closes its tab with its last pane", async () => {
+  const calls: Array<[string, unknown]> = [];
+  let panes: TerminalRow[] = [
+    { pane_id: "p1", terminal_id: "term-1", tab_id: "w1:t1" },
+  ];
+  const lease = {
+    generation: 1,
+    isCurrent: () => true,
+    runtime: {
+      sshHost: () => null,
+      operations: {
+        listWorkspaces: async () => ({ workspaces: [{ workspace_id: "w1" }] }),
+        listTabs: async () => ({ tabs: [] }),
+        listTerminals: async () => ({ panes }),
+        listAgents: async () => ({ agents: [] }),
+      },
+      tui: {
+        async call(method: string, params: unknown) {
+          calls.push([method, params]);
+          // Herdr 0.9.5 (isolated session, 2026-12-02): closing a tab's
+          // last pane closes the tab, and a room's last tab the room.
+          if (method === "pane.close") panes = [];
+          return {};
+        },
+      },
+    },
+  };
+  const services = {
+    connectionManager: { has: () => true, readyRuntimeLease: () => lease },
+    board: () => ({ get: emptyBoardDocument }),
+  } as unknown as Parameters<typeof moveSide>[0];
+  const tui = moveSide(services, "tui", 1, async () => {})!;
+  expect(await tui.close({ pane_id: "p1", terminal_id: "term-1" })).toEqual({});
+  expect(calls).toEqual([["pane.close", { pane_id: "p1" }]]);
 });
 
 test("a herdr-core desk moved to another core room is refused with why; it keeps running and its Board colour and pin stay", async () => {
@@ -759,6 +1140,7 @@ test("a TUI shell that exits at once is not taken as ready", async () => {
       sshHost: () => null,
       operations: {
         listWorkspaces: async () => ({ workspaces: [{ workspace_id: "w1" }] }),
+        listTabs: async () => ({ tabs: [] }),
         listTerminals: async () => ({ panes }),
         listAgents: async () => ({ agents: [] }),
       },
@@ -1036,6 +1418,211 @@ describe("harness semantics (probe 2026-11-23: Claude re-attaches, Codex locks)"
       message: "The host reconnected. It still runs where it was.",
     });
     expect(log).toEqual([]);
+  });
+});
+
+describe("a moved agent resumes its conversation on the new runtime (#1620)", () => {
+  const RESUME: Record<string, string> = {
+    claude: "--resume session-1",
+    codex: "resume session-1",
+  };
+  const worlds: Awaited<ReturnType<typeof coreWorld>>[] = [];
+  afterEach(async () => {
+    for (const w of worlds.splice(0)) await w.dispose();
+  });
+
+  /**
+   * A synthetic herdr-core host running `harness` in room A (as t1 when
+   * `seated`), whose Codex home keeps the rollouts in `saved`. A copy it
+   * starts comes up idle, as its harness does.
+   */
+  async function coreHost(
+    harness: string,
+    { seated, saved }: { seated: boolean; saved: Set<string> },
+  ) {
+    const w = await coreWorld();
+    worlds.push(w);
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const executable = `/opt/example/bin/${harness}`;
+    if (seated) {
+      await launchCore(
+        w.lease(),
+        {
+          workspaceId: room.workspace_id,
+          kind: harness,
+          label: "Ada",
+          text: "",
+        },
+        { topology: w.topology, resolveExecutable: async () => executable },
+      );
+      w.fake.status("t1", "idle");
+    }
+    await w.synchronize();
+    const lookups: string[] = [];
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({
+          sshHost: () => null,
+          agentSessions: () => ({
+            knownSession: async () => ({ id: "session-1", holder: "" }),
+          }),
+          agentSessionFiles: {
+            async findCodexSessionById(id: string) {
+              lookups.push(id);
+              return saved.has(id)
+                ? { path: `/synthetic/codex/rollout-${id}.jsonl` }
+                : null;
+            },
+          },
+        }),
+        host: () => ({
+          run: async () => ({ code: 0, stdout: `${executable}\n` }),
+        }),
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const operations = () => w.lease().runtime.operations;
+    const core = moveSide(services, "box", w.lease().generation, async () => {
+      for (const pane of (await operations().listTerminals()).panes ?? [])
+        if (w.fake.terminal(String(pane.terminal_id))!.status === null)
+          w.fake.status(String(pane.terminal_id), "idle");
+      await w.synchronize();
+    })!;
+    const address = async (): Promise<AgentAddress> => {
+      const { workspaces, panes } = await core.rows();
+      const tab = String(panes.find((row) => row.terminal_id === "t1")!.tab_id);
+      return {
+        connection_id: "box",
+        generation: w.lease().generation,
+        workspace_id: room.workspace_id,
+        tab_id: tab,
+        pane_id: "t1",
+        terminal_id: "t1",
+        color_key: tabCardKey("box", tab, new Set(workspaces)),
+      };
+    };
+    const at = {
+      connection_id: "box",
+      generation: w.lease().generation,
+      workspace_id: room.workspace_id,
+    };
+    return { w, core, address, at, lookups, operations };
+  }
+
+  for (const harness of ["claude", "codex"])
+    test(`${harness}: from a Herdr TUI desk to herdr-core and back, each copy resumes the same conversation`, async () => {
+      const host = await coreHost(harness, {
+        seated: false,
+        saved: new Set(["session-1"]),
+      });
+      const { deps, log, pane, sides } = setup();
+      pane.agent = harness;
+      deps.side = (id) =>
+        id === "box" ? host.core : id === "tui" ? sides.tui! : null;
+      // Herdr TUI → herdr-core.
+      expect(
+        await moveAgentAcross(deps, { source, destination: host.at }),
+      ).toMatchObject({ status: "moved", target: { connection_id: "box" } });
+      expect(log).toContain("close tui p1 tui-root-only");
+      const moved = (
+        (await host.operations().listTerminals()).panes ?? []
+      ).find((row) => row.agent === harness);
+      expect(moved).toMatchObject({ terminal_id: "t1", agent: harness });
+      const copy = host.w.fake.terminal("t1")!;
+      expect(copy.state).toBe("live");
+      // Core starts the harness through the login shell; its own argv ends it.
+      const resume = RESUME[harness]!.split(" ");
+      expect(copy.argv.slice(-1 - resume.length)).toEqual([
+        `/opt/example/bin/${harness}`,
+        ...resume,
+      ]);
+      // herdr-core → Herdr TUI: the copy there resumes it too.
+      log.length = 0;
+      sides.tui!.rows = async () => ({
+        workspaces: ["w1"],
+        panes: [],
+        names: new Map(),
+      });
+      expect(
+        await moveAgentAcross(deps, {
+          source: await host.address(),
+          destination: {
+            connection_id: "tui",
+            generation: 1,
+            workspace_id: "w1",
+          },
+        }),
+      ).toMatchObject({ status: "moved", target: { connection_id: "tui" } });
+      expect(log[0]).toStartWith(`start tui ${harness} ${RESUME[harness]}`);
+      await host.w.synchronize();
+      expect(host.w.fake.terminal("t1")!.state).not.toBe("live");
+    });
+
+  test("a fresh Codex agent that saved no conversation yet is never lost: World asks first, and only a confirmed move starts it fresh", async () => {
+    const host = await coreHost("codex", { seated: true, saved: new Set() });
+    const log: string[] = [];
+    const { deps } = setup();
+    deps.side = (id) =>
+      id === "box" ? host.core : id === "tui" ? side("tui", [], log) : null;
+    const request = {
+      source: await host.address(),
+      destination: { connection_id: "tui", generation: 1, workspace_id: "w1" },
+    };
+    // It holds thread session-1, but Codex has written no rollout for it, so
+    // `codex resume session-1` would fail on both runtimes.
+    expect(await moveAgentAcross(deps, request)).toEqual({
+      status: "confirm",
+      message:
+        "Ada has no saved conversation yet, so it starts fresh there in the same folder. Move it anyway?",
+    });
+    expect(host.lookups).toEqual(["session-1"]);
+    expect(log).toEqual([]);
+    expect(host.w.fake.terminal("t1")!.state).toBe("live");
+    expect(
+      await moveAgentAcross(deps, { ...request, fresh: true }),
+    ).toMatchObject({ status: "moved" });
+    expect(log[0]).toBe("start tui codex in /srv/example/a");
+    await host.w.synchronize();
+    expect(host.w.fake.terminal("t1")!.state).not.toBe("live");
+  });
+
+  test("a Herdr TUI side asks its host's files whether a Codex conversation is saved", async () => {
+    const asked: string[] = [];
+    const lease = {
+      generation: 1,
+      isCurrent: () => true,
+      runtime: {
+        sshHost: () => null,
+        operations: {},
+        tui: { call: async () => ({}) },
+        agentSessionFiles: {
+          async findCodexSessionById(id: string) {
+            asked.push(id);
+            return id === "kept" ? { path: "/synthetic/rollout.jsonl" } : null;
+          },
+        },
+      },
+    };
+    const services = {
+      connectionManager: { has: () => true, readyRuntimeLease: () => lease },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const tui = moveSide(services, "tui", 1, async () => {})!;
+    expect(await tui.saved!("codex", "kept")).toBe(true);
+    expect(await tui.saved!("codex", "fresh")).toBe(false);
+    // Claude's own files can't tell here; its move starts first, so a failed
+    // resume leaves it where it was.
+    expect(await tui.saved!("claude", "fresh")).toBe(true);
+    expect(asked).toEqual(["kept", "fresh"]);
   });
 });
 

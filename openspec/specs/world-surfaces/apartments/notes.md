@@ -6,7 +6,7 @@
 
 - Town's building, its green sign and the town center ring (**Buildings**) open Apartments in place: a lobby and one block per harness (town-apartments-blocks). Board's hub (**Past sessions**), and the ring in a town too small for the building, open the Apartments dialog. Both show the same resident card (`ResidentCard.tsx`).
 - Search opens resident detail, Read history, Resume in room and confirmed Evict on desktop/phone.
-- ?apartments-preview=avatars supplies one-load synthetic appearance cases and removes itself; `=blocks` fills Town's blocks (four harnesses, 28 today, older days, two away) on the first ready host; `=empty` has no one.
+- ?apartments-preview=avatars supplies one-load synthetic appearance cases and removes itself; `=blocks` fills Town's blocks (four harnesses, 28 today, older days, two away) on the first ready host; `=reading` shows the same blocks with counts published as still reading; `=empty` has no one.
 - TUI resume opens the new terminal; core reports it back. Claude/Codex resume on the original host.
 - **Resume agents** (list view, when agents are away) resumes every away agent as the same agent.
 
@@ -20,10 +20,11 @@
 - Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (layers, controls, cards, slot, walk-out), `web/src/world/town/TownApartmentsCards.tsx` (card bodies, loaded on first open), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
 - `server/src/world/apartments.ts`
-- `server/src/world/apartment-census.ts`
+- `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
-- `server/src/storage/apartments.ts`
+- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
+- `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
 - `web/src/world/apartments/ApartmentsDialog.tsx`
 - `web/src/world/apartments/ResumeAgents.tsx`
 - `web/src/features/apartments/mount.tsx`
@@ -31,6 +32,8 @@
 **Tests:**
 
 - `server/src/world/apartments.test.ts`
+- `server/src/storage/apartments.test.ts` (agent-record residents, listing bound, upgrade from the residents table)
+- `server/src/world/world-cross-view.test.ts` (a census session is an ended agent record listed from the one store)
 - `server/src/world/apartment-census.test.ts`
 - `server/src/world/apartment-history.test.ts`
 - `web/src/world/apartments/ApartmentsDialog.dom.test.ts`
@@ -41,12 +44,15 @@
 
 **Pitfalls:**
 
-- Disconnect/restart is not an observed ending; census is a separate admission route. An away agent's conversation moves in from its agent record (`moveInAway`) as a found resident, with the room, table and folder of the tenant World last saw run it before the restart (kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room).
+- Disconnect/restart is not an observed ending; census is a separate admission route. Apartments lists every conversation an agent record holds that nothing runs now straight from the store, with nothing copied: an agent's earlier conversations, an away agent's current one and an ended agent's; each agent write publishes the new listing. An away agent's current one gains the room, table and folder of the tenant World last saw run it before the restart (`keepAwayPlaces`, kept in memory, bounded; after a World restart the room is unknown and Resume agents uses the host's first room). Capacity bounds only the listing: records are never trimmed.
 - One session is one resident; a running session hides its asleep record.
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
+- A first census on a long history takes a pass a minute (400 transcripts each; about 12 minutes for 5,000). Meanwhile the counts say `reading` and views show "Still reading" instead of a climbing number. Its residents are agent records, so a restart lists them at once and reads none of them again; only transcripts that are not conversations are looked at again, once per World run.
+- Links too long for one fact continue in `<item>#1`, `<item>#2`… of `apartment.links`; the listing joins them in order. Fact values are limited in characters (SQLite `length`), not bytes.
+- The listing keeps one resident per conversation, so records repeating one conversation list it once. No count or age bound hides a resident: when the residents table retired, every row it listed stayed listed, and residents beyond its old 5,000 rows (trimmed on earlier releases) list again once the census finds their transcripts.
 - Fallback looks disclose their basis instead of inventing captured appearance.
 - No Apartments CLI is specified; resume uses the shared launcher.
-- The browser never counts residents by harness or day, nor picks a floor's residents: counts come from `world.snapshot` (`apartments`), floors from `world.apartments.list` with a `query`. Days are the service's local days. No index or new store: the query runs over the listed residents (at most 5,000 kept), and the published counts are counted again only when the list or the day changes. Inside layers repaint only when their facts change.
+- The browser never counts residents by harness or day, nor picks a floor's residents: counts come from `world.snapshot` (`apartments`), floors from `world.apartments.list` with a `query`. Days are the service's local days. No index or new store: the query runs over the listed residents, and the published counts are counted again only when the list or the day changes. Inside layers repaint only when their facts change.
 - Away residents come with every query, so the away line holds whatever floors show.
 
 ## Usage reference
@@ -177,6 +183,10 @@ resident: an ending World sees replaces the found record of that session.
   residents, one per avatar case and one OpenCode resident, for that load
   only (the page removes it at once; nothing is saved). Add `&usageFixture`
   for synthetic usage lines.
+- While World's first census still reads a long history, Town's Apartments
+  sign says **Still reading…**, the lobby's Residents board and the
+  Apartments window say "Still reading past agents", and Board's hub shows no
+  count. `?apartments-preview=reading` shows this for one load.
 - A resident whose session runs again at a desk is hidden while it runs, and
   returns when it stops, also when its terminal stays open with a shell. Its
   newer end is recorded when that terminal closes. A transcript written in the last 10 minutes is left
@@ -198,7 +208,8 @@ resident: an ending World sees replaces the found record of that session.
   Codex; the resident stays either way.
 - **Resume agents**: after a runtime restart (or a disconnect) its agents
   are away. Each away agent's current conversation moves in as a found
-  resident at once, from World's agent record, and the list shows "N agents
+  resident at once, from World's agent record (as every recorded
+  conversation nothing runs now does), and the list shows "N agents
   are away" with **Resume agents**. It resumes each away agent's newest
   resident as above, in its old room when it is still there, else the host's
   first room, and World binds the new terminal to the same agent: Town,
@@ -209,9 +220,9 @@ resident: an ending World sees replaces the found record of that session.
   and Codex agents can be resumed; others stay listed.
 - **Evict…**, then **Evict**, forgets a resident. Its transcript stays on the
   host, and a later pass does not bring it back; it returns only if it runs
-  again and World sees it end. World keeps at most 5000 residents, whatever
-  their age; the longest asleep go first. Running, recent, empty and evicted
-  transcripts take none of those places.
+  again and World sees it end. World keeps every resident, whatever their
+  age or number; the census reads every transcript, oldest included.
+  Running, recent, empty and evicted transcripts are not residents.
 - Limits: Kimi, Grok, Muse and Antigravity keep histories World does not look
   through, so their agents are recorded only when World sees them end. An
   agent whose host disconnects, restarts or changes runtime generation is not

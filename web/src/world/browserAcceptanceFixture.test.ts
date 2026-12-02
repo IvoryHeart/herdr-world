@@ -2,6 +2,20 @@ import { expect, test } from "bun:test";
 import { createDenseSnapshotFixture } from "./browserAcceptanceFixture";
 import { SnapshotClock } from "./testing/snapshotClock";
 
+test("one dense host retains the full topology and coverage for shared storage fixtures", async () => {
+  const fixture = createDenseSnapshotFixture({ hostCount: 1 });
+  const snapshot = await fixture.service.snapshot();
+  expect(fixture.hostCount).toBe(1);
+  expect(snapshot.connections).toHaveLength(1);
+  const native = snapshot.connections[0]!.snapshot!;
+  expect(native.workspaces).toHaveLength(512);
+  expect(native.tabs).toHaveLength(512);
+  expect(native.panes).toHaveLength(4096);
+  expect(native.coverage.workspaces).toBe(2014);
+  expect(native.coverage.tabs).toBe(2014);
+  expect(native.coverage.panes).toBe(2014 * 17);
+});
+
 test("a stalled refresh keeps its full deadline on a driven clock", async () => {
   const clock = new SnapshotClock();
   const fixture = createDenseSnapshotFixture({

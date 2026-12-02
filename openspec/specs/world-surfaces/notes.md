@@ -36,7 +36,7 @@
 
 - `web/src/world/WorldFoundationApp.test.ts`
 - `web/src/world/worldObject.test.ts`
-- `web/src/world/WorldTerminalHandoff.test.ts`
+- `web/src/world/WorldTerminalHandoff.*.test.ts`
 
 **Pitfalls:**
 

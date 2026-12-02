@@ -171,14 +171,55 @@ export function checkPrBodyText(
   ];
 }
 
-/** CI checks the immutable PR head, even when its checkout is a merge commit. */
-export function checkPrBodyEvent(file: string, cwd = process.cwd()): string[] {
+/** Prefer the current named base when it descends from the recorded commit.
+ * Stale event metadata must not count changes merged from a newer base as
+ * PR-owned. A rewritten stacked parent, missing ref or stale local ref keeps
+ * the recorded immutable base instead. The diff still uses its merge base. */
+export function currentPullBase(
+  cwd: string,
+  baseRefOid: string,
+  baseRefName: string | undefined,
+): string {
+  if (!baseRefName) return baseRefOid;
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  try {
+    const tip = git(
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `refs/remotes/origin/${baseRefName}^{commit}`,
+    );
+    if (!/^[0-9a-f]{40}$/.test(tip) || tip === baseRefOid) return baseRefOid;
+    git("merge-base", "--is-ancestor", baseRefOid, tip);
+    return tip;
+  } catch {
+    return baseRefOid;
+  }
+}
+
+/** CI supplies its immutable merge checkout's first parent: event metadata can
+ * retain a former stacked base after retargeting. Keep the PR head from the
+ * event, never checkout HEAD, which includes the integration's base changes. */
+export function checkPrBodyEvent(
+  file: string,
+  cwd = process.cwd(),
+  baseRef?: string,
+): string[] {
   const event = JSON.parse(readFileSync(file, "utf8")) as PullRequestEvent;
   const pull = event.pull_request;
+  const base = pull?.base?.sha;
+  const head = pull?.head?.sha;
   const dependabot = isDependabotPullRequest(event);
   if (
-    !/^[0-9a-f]{40}$/.test(pull?.base?.sha ?? "") ||
-    !/^[0-9a-f]{40}$/.test(pull?.head?.sha ?? "")
+    !base ||
+    !head ||
+    !/^[0-9a-f]{40}$/.test(base) ||
+    !/^[0-9a-f]{40}$/.test(head)
   )
     throw new Error("Missing or invalid pull-request base or head");
   return [
@@ -188,8 +229,8 @@ export function checkPrBodyEvent(file: string, cwd = process.cwd()): string[] {
     ...checkPrBodyText(
       pull?.body ?? "",
       cwd,
-      pull?.base?.sha,
-      pull?.head?.sha,
+      baseRef ?? currentPullBase(cwd, base, pull?.base?.ref),
+      head,
       dependabot,
     ),
   ];
@@ -200,11 +241,11 @@ if (import.meta.main) {
     const file = process.argv[2];
     if (!file)
       throw new Error(
-        "Usage: bun run check:pr-body <file> [base-ref] | --event <event.json>",
+        "Usage: bun run check:pr-body <file> [base-ref] | --event <event.json> [base-ref]",
       );
     const problems =
       file === "--event"
-        ? checkPrBodyEvent(process.argv[3])
+        ? checkPrBodyEvent(process.argv[3], process.cwd(), process.argv[4])
         : checkPrBody(file, process.cwd(), process.argv[3]);
     for (const problem of problems) console.error(problem);
     process.exitCode = problems.length ? 1 : 0;

@@ -78,6 +78,10 @@ export type TownInPlaceControl = {
   box: TownBox;
   /** A visible tag, if the object has one. */
   text?: ReactNode;
+  /** What the control shows over its object, filling its box (a list row). */
+  content?: ReactNode;
+  /** A place's own look for it (`data-look`), for its stylesheet. */
+  look?: string;
   /** Pressing it opens this card beside its object (a sheet on a phone). */
   card?: { title: string; body: ReactNode };
   /** Pressing it goes up to the second level, opened on `target`. */
@@ -94,10 +98,29 @@ export type TownInPlaceControl = {
    */
   tab?: false;
   /**
+   * A second way to the same thing for the pointer (a crate whose list row
+   * is the control): out of the tab order and hidden from assistive tech.
+   */
+  pointerOnly?: boolean;
+  /**
    * No button of its own: only its card, pinned to `box`, opened by the
    * place (showCard), such as a found item with no object on screen.
    */
   pinned?: true;
+};
+
+/**
+ * Text or a board over the open level's art, not a control: a bay's name and
+ * count, a filter board. Its content keeps its own focusable parts, which
+ * come before the level's controls in tab order.
+ */
+export type TownInPlaceLabel = {
+  id: string;
+  /** Where it lies, in world pixels. */
+  box: TownBox;
+  content: ReactNode;
+  /** A place's own look for it (`data-look`), for its stylesheet. */
+  look?: string;
 };
 
 /** What a place that opens in place supplies; everything else is shared. */
@@ -112,6 +135,11 @@ export type TownInPlacePlace = {
     level: TownInPlaceLevel,
     target: string | null,
   ): readonly TownInPlaceControl[];
+  /** The open level's text and boards over its art. */
+  labels?(
+    level: TownInPlaceLevel,
+    target: string | null,
+  ): readonly TownInPlaceLabel[];
   /** The location path after the place's name. */
   steps(
     level: TownInPlaceLevel,
@@ -425,6 +453,7 @@ export function TownInPlaceStage({
     [shape.box, upper, shape.keep],
   );
   const controls = open ? shown.controls(open.level, open.target) : [];
+  const labels = open ? (shown.labels?.(open.level, open.target) ?? []) : [];
   const card = open?.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
@@ -502,18 +531,34 @@ export function TownInPlaceStage({
         ) : null}
         {open ? (
           <div className="town-in-place-controls" data-level={open.level}>
+            {labels.map((label) => (
+              <div
+                key={label.id}
+                className="town-in-place-label"
+                data-label={label.id}
+                data-look={label.look}
+                style={box(label.box)}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                {label.content}
+              </div>
+            ))}
             {buttons.map((control) => (
               <button
                 key={control.id}
                 type="button"
                 className="town-in-place-control"
                 data-control={control.id}
+                data-look={control.look}
                 aria-label={control.label}
                 aria-expanded={
                   control.card ? open.card === control.id : undefined
                 }
                 aria-pressed={control.pressed}
-                tabIndex={control.tab === false ? -1 : undefined}
+                tabIndex={
+                  control.tab === false || control.pointerOnly ? -1 : undefined
+                }
+                aria-hidden={control.pointerOnly ? true : undefined}
                 style={box(control.box)}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => {
@@ -529,6 +574,7 @@ export function TownInPlaceStage({
                 {control.text ? (
                   <span className="town-in-place-tag">{control.text}</span>
                 ) : null}
+                {control.content}
               </button>
             ))}
           </div>

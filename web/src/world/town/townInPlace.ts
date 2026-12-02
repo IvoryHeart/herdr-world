@@ -75,6 +75,11 @@ export type TownInPlaceShape = {
   artPixel: number;
   /** Where an agent leaving the place steps out to walk to its desk. */
   door: TownPoint;
+  /**
+   * Room the camera keeps above and right of the building for the place's
+   * boards and docked card, in Town pixels; framed, never part of the place.
+   */
+  room?: { top?: number; right?: number };
 };
 
 /**
@@ -111,14 +116,13 @@ export function townInPlaceFrame(
   level: TownInPlaceLevel,
 ): TownBox {
   const upper = level === 2 ? townInPlaceUpper(shape) : null;
-  return upper
-    ? {
-        x0: Math.min(shape.box.x0, upper.x0),
-        y0: upper.y0,
-        x1: Math.max(shape.box.x1, upper.x1),
-        y1: shape.box.y1,
-      }
-    : shape.box;
+  const { box, room } = shape;
+  return {
+    x0: upper ? Math.min(box.x0, upper.x0) : box.x0,
+    y0: (upper?.y0 ?? box.y0) - (room?.top ?? 0),
+    x1: (upper ? Math.max(box.x1, upper.x1) : box.x1) + (room?.right ?? 0),
+    y1: box.y1,
+  };
 }
 
 /**

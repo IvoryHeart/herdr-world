@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { memoryApartmentsPort } from "../../storage/apartments";
+import type { ApartmentsPort } from "../../storage/apartments";
+import { memoryApartmentsPort } from "../../storage/testing/apartments";
 import { testFeatureKernel } from "../../testing/features";
 import { composeFeatures } from "../compose";
 import type { FeatureKernel, FeatureRpcHandler } from "../contract";
@@ -9,7 +10,7 @@ test("discovered Apartments handlers retain list, history, eviction and error re
   const features = composeFeatures(
     testFeatureKernel({
       storage: {
-        apartments: memoryApartmentsPort([], () => 0),
+        apartments: memoryApartmentsPort([], () => 0) as ApartmentsPort,
       } as FeatureKernel["storage"],
     }),
   );

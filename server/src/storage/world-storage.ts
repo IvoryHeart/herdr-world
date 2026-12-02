@@ -126,6 +126,7 @@ export async function openWorldLedger(
             new StorageWriteRejected("World storage is closing"),
           )
         : client.request<T>(request),
+    (residents) => apartments.replace(residents),
   );
   const coreTopology = createCoreTopologyPort(
     client.snapshot.coreTopology ?? [],
