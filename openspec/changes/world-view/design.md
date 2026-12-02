@@ -11,14 +11,23 @@ in place:
 Two further changes set the art: *Town close-up agents*
 (`town-closeup-agents`) and the style guide's "Town art at every zoom".
 
-The Archipelago draws the same object as a small 3D world, made of islands,
+The World view draws the same object as a small 3D world, made of islands,
 bridges, roads and harbours, that the user can turn, zoom and open. It is a
 view, so everything it shows already exists in the published object. It adds
 no read, command, store or setting.
 
 A synthetic-data prototype was built to test the grammar, camera, art and the
-seven places at desktop and phone sizes. The screens in `screens/` come from
-it.
+seven places at desktop and phone sizes. It is kept as the reference example
+at [`docs/design/world-view/prototype.html`](../../../docs/design/world-view/prototype.html),
+and its [README](../../../docs/design/world-view/README.md) explains how to
+open and drive it. The screens in `screens/` come from it.
+
+The prototype differs from this design in places:
+- It simulates activity, and it sketches the later-phase elements of D12.
+- It puts some civic places on other islands.
+- It names the view Archipelago.
+
+Where they differ, this design and the requirements win.
 
 ## Goals / Non-Goals
 
@@ -50,16 +59,22 @@ it.
 
 ### D1. A separate view, loaded with the view
 
-Archipelago is a view feature like Desk: `web/src/features/archipelago/mount.tsx`
+The World view is a view feature like Desk: `web/src/features/world/mount.tsx`
 declares `slot: "view"`, its label, icon and order, and lazily imports the
-scene from `web/src/world/archipelago/`. The 3D library and the scene code
+scene from `web/src/world/worldview/`. The 3D library and the scene code
 load only when the view is first shown, so Town, Board and Desk pay nothing.
 
 - **Placement.** The view switcher today lists Town, then Board, then the
   feature views. It gains a way for a view feature to sit before Town (for
-  example `order < 0`), and Archipelago uses it.
-- **Defaults stay.** Town remains the root view and the default. The route is
-  `/archipelago`.
+  example `order < 0`), and the World view uses it.
+- **Name, icon and route.** The view is called **World**. Its icon is a
+  globe (lucide `Earth`) and its route is `/world`. The 3D world it draws is
+  an archipelago, which is the name of the metaphor, not of the view.
+- **Default.** On large screens (at least 1024 px wide, with WebGL2), the
+  World root and unknown paths open World. On phones, and where WebGL2 is
+  missing, Town stays the default.
+  Explicit `/town` and `/world` always open what they name. The default is
+  a shell rule, not a stored setting.
 - **Shell parts are reused:**
   - Needs you
   - search, through the shell's view-control slot
@@ -92,6 +107,15 @@ one component. The views share facts, not code paths.
 - **Bloom** (warm lamps and windows at dusk and night) runs on larger screens
   only. Phones and reduced-quality settings skip it. Additive glow sprites
   carry the effect alone.
+- **Visual quality** is a setting in the common settings menu, next to
+  calm motion:
+  - **High:** bloom, soft shadows at 2048 px, device pixel ratio up to 2.
+  - **Low:** no bloom, 1024 px shadows, pixel ratio up to 1.25, fewer
+    ambient effects.
+  - **Auto** (default): High on large screens, Low on phones. It drops to
+    Low for the session when frame time stays over budget for a few seconds,
+    and it never raises itself mid-session.
+  - It is per-browser presentation (D10).
 - **Shadows.** One directional sun with a shadow frustum that follows the
   camera target. Soft shadows on desktop, a smaller map on phones.
 - **Tone and colour.** ACES tone mapping, sRGB output, and a sky dome
@@ -108,7 +132,7 @@ one component. The views share facts, not code paths.
 
 ### D3. The grammar
 
-| World fact (owner) | In the Archipelago |
+| World fact (owner) | In the World view |
 | --- | --- |
 | Host (runtime registry) | An island. Its size follows its rooms. The local host is the home island. |
 | Host health: connected / degraded / unreachable | The gatehouse lamp at the island end: steady green, slow amber pulse, red blink. An unreachable host's island turns grey, its drawbridge rises, and its agents stand grey and still. Cached, readable, not actionable. |
@@ -145,8 +169,19 @@ revisions.
 - **Home island** is the centre.
 - **Remote islands** sit on a ring around it in host order. Gaps are sized so
   that bridges stay short.
-- **Civic islands** hold the places that are not per host. In the prototype
-  these were the Shipyard, plus a later Roadmap island and a joint dock.
+- **The home island** holds the local host's offices (rooms) and every civic
+  place, so the user's own work and the shared places sit together. Its main
+  street runs past the offices. The civic places line the streets around
+  the town square and the shore: Town hall, Library, Apartments, Warehouse,
+  Observatory, University, Post office and the bus depot. The Shipyard is
+  the home island's harbour, with one pier per repository along the shore.
+  Places that read per host (the Library's memory, the Observatory's
+  readings) offer a host picker instead of living on each island.
+- **Remote islands** hold only their host's rooms, a bus stop, a fuel tank
+  for each limit reading on that host, and the gatehouse where the bridge
+  lands.
+- **Later phases** (D12) add islands of their own, such as a Roadmap island
+  and a joint dock, out at sea.
 - **Growth.** A new host or room grows the world at its edge and never
   reshuffles existing islands.
 - **No user arrangement in this change.** If one is added later, it becomes a
@@ -194,7 +229,7 @@ per-browser presentation (D10).
   right-drag or two-finger twist turns. Q and E turn by 45°, and + and −
   zoom. Pans keep a little inertia, held still under calm.
 - **Distances:**
-  - **Archipelago.** Island labels show host name, runtimes, busy and
+  - **Overview (the whole archipelago).** Island labels show host name, runtimes, busy and
     needs-you counts. Agents needing you show as compact pins, decluttered
     so the less urgent step aside.
   - **Island.** Pressing an island label (or 1–9 for the islands in order)
@@ -211,7 +246,7 @@ per-browser presentation (D10).
 ### D7. Places that open in place, in 3D
 
 The seven places keep the contracts of their Town changes: facts, levels,
-actions, wording, refusals and phone behaviour. The Archipelago draws them in
+actions, wording, refusals and phone behaviour. The World view draws them in
 3D with one mechanism:
 
 1. **Level 1.** Pressing the building, its sign or its search result settles
@@ -274,6 +309,10 @@ How each place sits in the world:
 - **Small text.** No text below 11 px, and phone targets are 44 px.
 
 ### D10. Presentation state
+
+The visual quality choice persists per browser and is listed in the storage
+catalogue with its owner and limit.
+
 
 Camera, zoom, the open place and level, the open card, the minimap toggle
 and a time-of-day override are per-browser presentation. They are never
@@ -344,45 +383,20 @@ published fact before it can be drawn:
 
 Town is untouched, and removing the view feature removes it completely.
 
+## Decisions from owner review
+
+1. **Name.** The view is called **World**: route `/world`, globe icon
+   (D1).
+2. **Default.** World is the default view on large screens. Town stays the
+   default on phones and without WebGL2 (D1).
+3. **Placement.** Every civic place sits on the home island, with the local
+   host's offices. The Shipyard is its harbour (D4).
+4. **Later phases.** No decision is needed now. D12 lists what waits for new
+   facts. Each later phase is its own change, starting with the source that
+   publishes its fact.
+5. **Quality setting.** Visual quality is Auto, High or Low, in the common
+   settings menu (D2).
+
 ## Open Questions
 
-1. **Name and icon.** The working name is "Archipelago", with an
-   island-style icon. A shorter label may fit the phone bar better, for
-   example "Isles" or "World".
-2. **Default view.** Should Archipelago ever become the default on large
-   screens, or stay a second view?
-3. **Civic placement.** Should the Library, Observatory and the other civic
-   places sit on the home island (as in the prototype), or on one civic
-   island shared by all hosts? Islands per host are fixed; per-host memory
-   and usage are reached through each place's host picker.
-4. **Later-phase order** (D12). Which fact should World publish first: Jira
-   epics, team federation, or deploy environments?
-5. **Quality setting.** Should "Visual quality: Auto / High / Low" (bloom,
-   shadows, pixel ratio) live in the common settings menu?
-
-## Screens
-
-Taken from the prototype with synthetic hosts, rooms and repositories.
-Later-phase elements (D12), such as the Roadmap and joint dock islands, appear
-in the wide shots as sketches.
-
-1. `1-archipelago-dusk.webp`: the archipelago at dusk, with island labels,
-   needs-you pins, piers per repository and the minimap.
-2. `2-island-roofs-off.webp`: an island framed, roofs off, a tower block and
-   pins on the porch.
-3. `3-home-island.webp`: the home island with the town hall, Warehouse,
-   Apartments, Observatory and Post office.
-4. `4-desk-closeups.webp`: desk level, with close-up characters typing and
-   one asking at the door.
-5. `5-library-night.webp`: Library reading room at night with room lights,
-   bookcases, readers and name tags.
-6. `6-apartments.webp`: Apartments level 1, with harness blocks, sleeping
-   residents and the resident board.
-7. `7-warehouse.webp`: Warehouse loading floor, with bays, crates, list
-   cards, the filter board and the docked card.
-8. `8-walked-pier.webp`: a walked pier, with lighthouse, signal mast,
-   slipway hull, ships and the Worlds board.
-9. `9-sky-chart.webp`: Observatory level 2, with stars, fixer lines and the
-   runs-at-once skyline.
-10. `10-phone-post-office.webp`: the Post office counter on a phone, with a
-    search result and the queue.
+None blocking. Owner review settled the five questions above.

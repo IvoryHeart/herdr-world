@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: Archipelago displays World without deriving it
+### Requirement: The World view displays World without deriving it
 
-The Archipelago SHALL draw only facts published in the World object, under
+The World view SHALL draw only facts published in the World object, under
 the revision the browser replica holds. It SHALL NOT keep its own copy of
 World state, derive a fact another view shows (a name, colour, room, state,
 grouping or bay), write to a runtime or store around World, or add a read,
@@ -12,23 +12,23 @@ World commands and controls as Town.
 #### Scenario: A fact changes at its source
 
 - **WHEN** an agent's state changes from working to waiting in the published object
-- **THEN** the Archipelago shows the change under the same revision as Town and Board, and its pin and card use the published wording
+- **THEN** the World view shows the change under the same revision as Town and Board, and its pin and card use the published wording
 
 #### Scenario: An action from the view
 
-- **WHEN** the user answers an ask from an agent's card in the Archipelago
+- **WHEN** the user answers an ask from an agent's card in the World view
 - **THEN** the answer goes through the same command as in Town and the item leaves Needs you in every view
 
-### Requirement: Archipelago layout is deterministic
+### Requirement: World view layout is deterministic
 
 The arrangement of islands, house plots, roads, bridges and stops SHALL be a
 pure function of published structure (hosts and rooms in their published
 order and each room's tab count), so every browser on one revision draws the
 same world.
 
-#### Scenario: Archipelago layout is deterministic acceptance rules
+#### Scenario: World view layout is deterministic acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Adding a host or room SHALL grow the world at its edge without moving
@@ -38,7 +38,7 @@ same world.
 
 #### Scenario: Two browsers
 
-- **WHEN** two browsers show the Archipelago at the same revision
+- **WHEN** two browsers show the World view at the same revision
 - **THEN** each host's island, each room's house and each bridge are in the same place in both
 
 #### Scenario: A new room
@@ -52,7 +52,7 @@ Each host SHALL be an island, with the local host as the home island.
 
 #### Scenario: Hosts are islands and connections are bridges acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Each remote host SHALL be reached by a bridge from the home island. Each
@@ -75,6 +75,19 @@ Each host SHALL be an island, with the local host as the home island.
 - **WHEN** a host becomes unreachable
 - **THEN** its drawbridge rises, its island and agents turn grey, its agents' controls are not offered, and the gatehouse card offers Reconnect through the existing connection command
 
+### Requirement: The home island holds the offices and every civic place
+
+The home island SHALL hold the local host's rooms and every civic place:
+Town hall, Library, Apartments, Warehouse, Observatory, University, Post
+office, bus depot and the Shipyard harbour. Remote islands SHALL hold only
+their host's rooms, bus stop, fuel tanks and gatehouse. A place that reads
+per host SHALL offer a host picker instead of being repeated on each island.
+
+#### Scenario: A remote host's memory
+
+- **WHEN** the user opens the Library and picks a remote host in its path
+- **THEN** the Library shows that host's shelves in place on the home island, and an unreachable host shows memory unavailable instead of another host's shelves
+
 ### Requirement: Rooms are houses and agents stand where their state is
 
 Each room SHALL be a house whose roof and rug use the room's colour and whose
@@ -83,7 +96,7 @@ with three desks a floor.
 
 #### Scenario: Rooms are houses and agents stand where their state is acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Windows SHALL glow in the room's most urgent state and chimneys SHALL
@@ -122,7 +135,7 @@ placed by its published state:
 
 #### Scenario: Delivery is traffic acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Each repository SHALL have a pier at the Shipyard. Its pier-head
@@ -155,16 +168,16 @@ until then.
 - **WHEN** the user puts back an agent waiting at a stop before the bus arrives
 - **THEN** the agent walks back to its desk and nothing closes
 
-### Requirement: Places open in place in the Archipelago
+### Requirement: Places open in place in the World view
 
 The Library, Apartments, Warehouse, Shipyard, Observatory, University and
-Post office SHALL open in place in the Archipelago with the facts, levels,
+Post office SHALL open in place in the World view with the facts, levels,
 actions, wording, refusals and phone behaviour that their Town changes
 define.
 
-#### Scenario: Places open in place in the Archipelago acceptance rules
+#### Scenario: Places open in place in the World view acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Pressing a place, its sign or its search result SHALL:
@@ -203,7 +216,7 @@ define.
 - **WHEN** a supported harness has agents at work but no limits reading and the user opens the Observatory
 - **THEN** its gauge is covered and says why, and it never shows 0 %
 
-### Requirement: Archipelago close-up agents
+### Requirement: World view close-up agents
 
 Inside places and when the camera reaches desk level, agents SHALL be drawn as
 close-up characters, as *Town close-up agents* defines, from the same resolved
@@ -217,9 +230,9 @@ only sign of a state.
 - **WHEN** the user zooms toward a working agent's desk
 - **THEN** past the close-up distance the agent becomes a close-up character typing at its desk, and zooming back out past a slightly larger distance returns it to the Town figure
 
-### Requirement: Archipelago navigation and instruments
+### Requirement: World view navigation and instruments
 
-The Archipelago SHALL offer:
+The World view SHALL offer:
 - pan, zoom to pointer, pinch, and turn by gesture and with Q and E;
 - island framing from island labels and from number keys in island order;
 - Next (N) in Needs-you order;
@@ -227,9 +240,9 @@ The Archipelago SHALL offer:
 - on larger screens, a minimap showing islands, bridges, a mark per item
   that needs the user, and the camera's footprint.
 
-#### Scenario: Archipelago navigation and instruments acceptance rules
+#### Scenario: World view navigation and instruments acceptance rules
 
-- **WHEN** the Archipelago is shown
+- **WHEN** the World view is shown
 - **THEN** the following rules SHALL hold.
 
   Island labels SHALL show the host name, its runtimes, busy and needs-you
@@ -242,7 +255,7 @@ The Archipelago SHALL offer:
 - **WHEN** the user presses N with three items needing them
 - **THEN** the camera flies to the oldest ask and its card opens, and pressing N again moves to the next
 
-### Requirement: Archipelago motion
+### Requirement: World view motion
 
 Motion SHALL show a published change. Figures, trucks, the bus and ships
 SHALL move only because a fact changed, re-routing from where they are if it
@@ -258,7 +271,7 @@ changes again. Under calm or reduced motion:
 - **WHEN** calm motion is on and an agent finishes
 - **THEN** the agent appears at its front door with a steady green lantern and nothing in the world animates
 
-### Requirement: Archipelago on a phone
+### Requirement: World view on a phone
 
 On a phone the world SHALL fill the stage above the shell's navigation.
 Cards SHALL open as bottom sheets with the world or place above them.
@@ -271,7 +284,7 @@ panning. Bloom SHALL be off on phones.
 - **WHEN** the user opens the Apartments on a phone
 - **THEN** the lobby and one block fill the width, and a block chooser names every block with its count
 
-### Requirement: Archipelago fails safe
+### Requirement: World view fails safe
 
 Without WebGL2, or after the rendering context is lost and cannot be
 restored, the view SHALL show what happened and offer to open Town instead
@@ -282,10 +295,29 @@ in the performance lane.
 
 #### Scenario: No WebGL2
 
-- **WHEN** the browser cannot create a WebGL2 context and the user opens the Archipelago
+- **WHEN** the browser cannot create a WebGL2 context and the user opens the World view
 - **THEN** the view says it needs hardware acceleration and offers a button that opens Town
 
 #### Scenario: Tab hidden
 
 - **WHEN** the browser tab is hidden
 - **THEN** the view renders no frames until it is visible again
+
+### Requirement: World view visual quality
+
+The common settings menu SHALL offer Visual quality: Auto, High or Low.
+High SHALL enable bloom and soft shadows. Low SHALL turn bloom off, reduce
+shadow and pixel-ratio cost, and remove ambient effects. Auto SHALL choose
+High on large screens and Low on phones, and SHALL drop to Low for the rest
+of the session when frame time stays over budget. The choice SHALL be
+per-browser presentation and SHALL NOT change any fact shown.
+
+#### Scenario: A slow laptop on Auto
+
+- **WHEN** frame time stays over budget for several seconds with Visual quality on Auto
+- **THEN** the view switches to Low for the rest of the session, everything it shows stays the same, and the settings menu shows that Auto chose Low
+
+#### Scenario: Low quality
+
+- **WHEN** the user picks Low
+- **THEN** bloom is off and ambient effects stop, while every label, pin, place and action remains
