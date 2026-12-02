@@ -91,6 +91,26 @@ test("zooming about a point keeps that world point under the pointer", () => {
   expect(after.y).toBeCloseTo(before.y, 5);
 });
 
+test("only a zoom out asked below the minimum the zoom is already at counts as refused", () => {
+  const { layout } = layoutTown(input, "wide");
+  const camera = new TownCamera();
+  camera.configure(layout, desktop);
+  const min = camera.limits!.min;
+  camera.jumpTo(800, 600, min * 2);
+  // Reaching the minimum is not refused, nor is zooming in from it.
+  camera.zoomAt(0.01, 300, 400, false);
+  expect(camera.z).toBe(min);
+  camera.setZoom(min, 300, 400);
+  expect(camera.refusedOut).toBe(0);
+  // Wheel and pinch past it are.
+  camera.zoomAt(0.5, 300, 400, false);
+  camera.setZoom(min / 2, 300, 400);
+  expect(camera.refusedOut).toBe(2);
+  expect(camera.z).toBe(min);
+  camera.zoomAt(2, 300, 400, false);
+  expect(camera.refusedOut).toBe(2);
+});
+
 test("camera bounds and fit zoom refresh when a room shrinks", () => {
   const hosts = [{ key: "a", displayOrder: 0 }];
   const room = (count: number) => ({

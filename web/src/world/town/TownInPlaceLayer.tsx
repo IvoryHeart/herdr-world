@@ -155,6 +155,8 @@ export class TownInPlaceController {
    * the place folded: zooming out past TOWN_IN_PLACE_FOLD of it steps out.
    */
   private settledZ: number | null = null;
+  /** The camera's refused zoom-outs (TownCamera.refusedOut) when it settled. */
+  private refused = 0;
   private frame: (() => void) | null = null;
   private crisp = false;
 
@@ -235,6 +237,7 @@ export class TownInPlaceController {
     if (follow) {
       this.aimed = this.aim();
       this.settledZ = open ? follow.z : null;
+      this.refused = follow.refusedOut;
       if (!open) follow.settleBack();
       this.renderer.current?.invalidate("place");
     } else this.settle();
@@ -257,6 +260,7 @@ export class TownInPlaceController {
     this.aimed = aim;
     const { camera } = renderer;
     const open = this.state.open;
+    this.refused = camera.refusedOut;
     if (open) {
       const { shape } = open.place;
       this.settledZ = camera.settleOn(
@@ -310,14 +314,17 @@ export class TownInPlaceController {
   /**
    * Zooming out steps out one level at a time (design D1): past
    * TOWN_IN_PLACE_FOLD of the open level's zoom, the second level folds to
-   * the first, and the first returns to Town. The camera stays where the
-   * user's zoom put it; its own flights never step out.
+   * the first, and the first returns to Town. A zoom-out the minimum zoom
+   * refuses steps out too, so a level folded at the minimum still steps out.
+   * The camera stays where the user's zoom put it; its own flights never
+   * step out.
    */
   private foldOnZoom(camera: TownCamera) {
     const open = this.state.open;
     const settled = this.settledZ;
     if (!open || settled === null || camera.flying) return;
-    if (camera.z >= settled * TOWN_IN_PLACE_FOLD) return;
+    const refused = camera.refusedOut !== this.refused;
+    if (!refused && camera.z >= settled * TOWN_IN_PLACE_FOLD) return;
     this.state.stepTo(open.level === 2 ? 1 : 0);
     this.moved(camera);
   }
