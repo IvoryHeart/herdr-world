@@ -25,6 +25,8 @@ export interface WorkspaceInspectorContext {
   statusTone?: string;
   /** An image of the agent, drawn by the host view in place of its icon. */
   portrait?: string;
+  /** The portrait is detailed art, shown smoothed; else pixel art, pixelated. */
+  portraitSmooth?: boolean;
   /** How full the agent's context is, as a bar under its icon. */
   contextFill?: AgentContextFill | null;
 }
