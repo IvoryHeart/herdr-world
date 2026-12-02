@@ -18,6 +18,15 @@ import {
 import { createAgentCopies } from "../world/agent-copies";
 import type { BoardDocument } from "../world/board-types";
 import { createPlaceRecords } from "../world/place-records";
+import { reportedSessionId } from "../agent/harness-session-id";
+import type {
+  PublishedConversation,
+  PublishedConversations,
+} from "../agent/published-conversation";
+import type {
+  WorldAgentEntry,
+  WorldConnectionSnapshot,
+} from "../world/snapshot-types";
 
 type Lease = { generation: number; isCurrent(): boolean };
 /** A herdr-core connection's lease: its listing names each foreground. */
@@ -87,6 +96,11 @@ export function composeAgentRecords(deps: {
   clock: Pick<Clock, "now">;
   /** Agent records changed (Apartments names away agents). */
   agentsChanged?(): void;
+  /**
+   * Where each publication's conversations go for Chat to read; the
+   * runtimes' Chat handlers hold its port before the records exist.
+   */
+  conversations?: ReturnType<typeof createPublishedConversations>;
 }) {
   const adapter = (id: string) =>
     deps.connectionManager.has(id) ? "herdr" : "herdr-core";
@@ -175,6 +189,7 @@ export function composeAgentRecords(deps: {
       deps.publication().publishWorld();
     },
   });
+  const conversations = deps.conversations ?? createPublishedConversations();
   return {
     ...records,
     observeComplete(...args: Args) {
@@ -185,17 +200,135 @@ export function composeAgentRecords(deps: {
     },
     publish(...args: Parameters<typeof records.publish>) {
       const published = records.publish(...args);
-      return {
-        ...published,
-        agents: published.agents.map((agent) =>
-          publishedConversation(agent, published.connections, (seat) =>
-            processes.claim(seat.connection_id, seat.terminal_id),
-          ),
+      const agents = published.agents.map((agent) =>
+        publishedConversation(agent, published.connections, (seat) =>
+          processes.claim(seat.connection_id, seat.terminal_id),
         ),
-      };
+      );
+      conversations.published(agents, published.connections, (seat) => {
+        const claim = processes.claim(seat.connection_id, seat.terminal_id);
+        return claim && claim.state !== "unknown" ? claim.session : undefined;
+      });
+      return { ...published, agents };
     },
+    /** What Chat reads: the conversations World published last. */
+    conversations: conversations.port,
     placeClosed: places.closed,
     /** The process reads started so far have landed (tests). */
     processesRead: processes.settled,
+  };
+}
+
+/**
+ * The conversations of World's newest publication, by seat: Chat, History
+ * and Details on every runtime read these (agent/published-conversation.ts),
+ * so they name what `world.snapshot` and `herdr-world ls` name. A seat is
+ * qualified by its connection and generation: a connection published under
+ * another generation, or stale, has none.
+ */
+export function createPublishedConversations() {
+  let bySeat = new Map<string, PublishedConversation>();
+  let byPane = new Map<string, PublishedConversation>();
+  const listeners = new Set<() => void>();
+  const key = (connectionId: string, generation: number, id: string) =>
+    JSON.stringify([connectionId, generation, id]);
+  const port: PublishedConversations = {
+    at: ({ connectionId, generation, terminalId, paneId }) =>
+      (terminalId
+        ? bySeat.get(key(connectionId, generation, terminalId))
+        : undefined) ??
+      (paneId
+        ? byPane.get(key(connectionId, generation, paneId))
+        : undefined) ??
+      null,
+    watch(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    port,
+    /**
+     * `agents` as World publishes them; `found` names where World's own
+     * read found a seat's conversation (its process or launch arguments).
+     */
+    published(
+      agents: readonly WorldAgentEntry[],
+      connections: readonly WorldConnectionSnapshot[],
+      found?: (
+        seat: NonNullable<WorldAgentEntry["seat"]>,
+      ) => { kind: string; value: string } | undefined,
+    ) {
+      const panes = new Map<string, Record<string, unknown>>();
+      for (const connection of connections)
+        for (const row of connection.snapshot?.panes ?? [])
+          if (typeof row.terminal_id === "string")
+            panes.set(
+              JSON.stringify([connection.connection_id, row.terminal_id]),
+              row as Record<string, unknown>,
+            );
+      /** The runtime's report, else World's read, naming the same ID. */
+      const locator = (
+        agent: WorldAgentEntry,
+        seat: NonNullable<WorldAgentEntry["seat"]>,
+        id: string,
+      ) => {
+        const report = panes.get(
+          JSON.stringify([seat.connection_id, seat.terminal_id]),
+        )?.agent_session as { kind?: unknown; value?: unknown } | undefined;
+        for (const session of [report, found?.(seat)])
+          if (
+            session &&
+            typeof session.kind === "string" &&
+            typeof session.value === "string" &&
+            reportedSessionId(agent.harness, session) === id
+          )
+            return { kind: session.kind, value: session.value };
+      };
+      const current = new Map<string, number>();
+      for (const connection of connections)
+        if (
+          connection.state === "ready" &&
+          !connection.stale &&
+          connection.generation === connection.snapshot_generation
+        )
+          current.set(connection.connection_id, connection.generation);
+      const next = new Map<string, PublishedConversation>();
+      const byPaneNext = new Map<string, PublishedConversation>();
+      for (const agent of agents) {
+        const seat = agent.state === "live" ? agent.seat : null;
+        if (!seat) continue;
+        const generation = current.get(seat.connection_id);
+        if (generation === undefined) continue;
+        const { state, item, source, reason } = agent.conversation;
+        const id = item?.startsWith(`${agent.harness}/`)
+          ? item.slice(agent.harness.length + 1)
+          : null;
+        const session = id ? locator(agent, seat, id) : undefined;
+        const value: PublishedConversation = {
+          harness: agent.harness,
+          state,
+          item: item ?? null,
+          ...(source ? { source } : {}),
+          ...(reason ? { reason } : {}),
+          ...(session ? { session } : {}),
+        };
+        next.set(key(seat.connection_id, generation, seat.terminal_id), value);
+        if (seat.pane_id)
+          byPaneNext.set(
+            key(seat.connection_id, generation, seat.pane_id),
+            value,
+          );
+      }
+      const changed =
+        next.size !== bySeat.size ||
+        [...next].some(
+          ([seat, value]) =>
+            JSON.stringify(bySeat.get(seat)) !== JSON.stringify(value),
+        );
+      bySeat = next;
+      byPane = byPaneNext;
+      if (changed) for (const listener of listeners) listener();
+    },
   };
 }

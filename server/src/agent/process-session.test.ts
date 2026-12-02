@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { processSession } from "./process-session";
+import { launchSession, processSession } from "./process-session";
 import { localAgentSessionFiles } from "./session-file-access";
 
 /**
@@ -124,4 +124,39 @@ test("an explicitly named Claude debug file cannot claim its filename as the ses
       files,
     ),
   ).toEqual({ kind: "id", value: SESSION });
+});
+
+test("launch arguments name a session only through each harness's verified flags", () => {
+  const cases: [string, unknown[], unknown][] = [
+    ["claude", ["claude", "--resume", SESSION], { kind: "id", value: SESSION }],
+    [
+      "claude",
+      ["claude", `--session-id=${SESSION}`],
+      { kind: "id", value: SESSION },
+    ],
+    [
+      "claude",
+      ["claude", "--resume", "/work/example/chat.jsonl"],
+      { kind: "path", value: "/work/example/chat.jsonl" },
+    ],
+    [
+      "pi",
+      ["pi", "--session", "/work/example/pi.jsonl"],
+      { kind: "path", value: "/work/example/pi.jsonl" },
+    ],
+    ["pi", ["pi", "--session-id", SESSION], { kind: "id", value: SESSION }],
+    ["kimi", ["kimi", "--session", SESSION], { kind: "id", value: SESSION }],
+    ["omp", ["omp", "--resume", SESSION], { kind: "id", value: SESSION }],
+    ["codex", ["codex", "resume", SESSION], { kind: "id", value: SESSION }],
+    // Another harness's flag, a flag with no value, or a following flag is no evidence.
+    ["kimi", ["kimi", "--resume", SESSION], undefined],
+    ["claude", ["claude", "--resume"], undefined],
+    ["claude", ["claude", "--resume", "--verbose"], undefined],
+    ["gemini", ["gemini", "--resume", SESSION], undefined],
+    // The program name itself is never a flag.
+    ["claude", ["--resume", SESSION], undefined],
+  ];
+  for (const [agent, argv, expected] of cases)
+    expect(launchSession(agent, argv)).toEqual(expected as never);
+  expect(launchSession("claude", undefined)).toBeUndefined();
 });

@@ -29,8 +29,6 @@ import {
   CODEX_SEVERAL_THREADS,
   PROCESS_UNKNOWN_FIELD,
 } from "./process-transcript";
-import { readProcessClaim } from "../world/process-conversations";
-import { tuiFront } from "../world/runtime-fronts";
 import {
   type AgentSessionFileAccess,
   codexHome,
@@ -549,27 +547,15 @@ export const CODEX_PROCESS_UNKNOWN =
   "World cannot tell which Codex conversation this agent is in";
 
 /**
- * Why a complete read of the pane's own Codex process names no current
- * thread, or null when it names one or could not be read. herdr-core's agent
- * record carries its read (PROCESS_UNKNOWN_FIELD); a Herdr TUI pane's
- * process is read here, as World reads it (readProcessClaim).
+ * Why World's read of the agent's own Codex process names no current
+ * thread, or null when it names one or World says nothing about it. The
+ * agent row carries the reason World published (PROCESS_UNKNOWN_FIELD,
+ * agent/published-conversation.ts) on every runtime.
  */
-async function codexProcessUnknown(
-  paneId: string,
-  info: Record<string, unknown>,
-  files: AgentSessionFileAccess,
-  herdrCall: HerdrCall,
-): Promise<string | null> {
-  const recorded = stringValue(info[PROCESS_UNKNOWN_FIELD]);
-  if (recorded) return recorded;
-  const claim = await readProcessClaim(
-    tuiFront((method, params) => herdrCall(method, params), paneId),
-    files,
-    "codex",
-  ).catch(() => null);
-  return claim?.state === "unknown" &&
-    (claim.reason === CODEX_NO_THREAD || claim.reason === CODEX_SEVERAL_THREADS)
-    ? claim.reason
+function codexProcessUnknown(info: Record<string, unknown>): string | null {
+  const reason = stringValue(info[PROCESS_UNKNOWN_FIELD]);
+  return reason === CODEX_NO_THREAD || reason === CODEX_SEVERAL_THREADS
+    ? reason
     : null;
 }
 
@@ -715,12 +701,7 @@ export async function resolveAgentSessionInfo(
       // The agent's own process was read and names no single current thread
       // (several held, or a shared app-server holds them): the conversation
       // stays unknown, as World publishes it, and no daemon thread is guessed.
-      const unknown = await codexProcessUnknown(
-        params.pane_id,
-        agentInfo,
-        files,
-        options.herdrCall,
-      );
+      const unknown = codexProcessUnknown(agentInfo);
       if (unknown)
         return {
           ...base,

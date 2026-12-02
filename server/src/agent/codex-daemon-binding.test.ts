@@ -4,8 +4,7 @@ import { createHerdrConversationSource } from "./herdr-conversation";
 import {
   CODEX_NO_THREAD,
   CODEX_SEVERAL_THREADS,
-  type ProcessAgentSession,
-  type ProcessUnknown,
+  PROCESS_UNKNOWN_FIELD,
 } from "./process-transcript";
 import type { AgentSessionFileAccess } from "./session-file-access";
 import { createSessionProjectionCache } from "./session-projection-cache";
@@ -46,9 +45,6 @@ function fixture(remote = false) {
     daemonCalls: 0,
     sends: [] as string[],
     onThreads: () => {},
-    /** The pane's foreground processes and what a read of them names. */
-    foreground: [] as { pid: number; name: string }[],
-    process: null as ProcessAgentSession | ProcessUnknown | null,
   };
   const file = {
     path: `/fixture/rollout-${ID}.jsonl`,
@@ -93,7 +89,7 @@ function fixture(remote = false) {
       };
     },
     async findAgentSessionForProcess() {
-      return state.process;
+      throw new Error("Chat reads World's conversation, not the process");
     },
     async listCodexThreads(cwd) {
       if (cwd !== undefined) expect(cwd).toBe("/work/demo");
@@ -125,9 +121,6 @@ function fixture(remote = false) {
       state.listCalls++;
       return { agents: state.panes };
     }
-    // A read of the pane's own process (World reads it the same way).
-    if (method === "pane.process_info")
-      return { process_info: { foreground_processes: state.foreground } };
     state.sends.push(method);
     throw new Error(`Unexpected mutation or screen read: ${method}`);
   };
@@ -154,10 +147,11 @@ describe("Codex shared-daemon inference", () => {
     // A TUI attached to a shared app-server holds no thread itself; the
     // daemon's one loaded thread in this folder may be another client's
     // (world-agent-identity 2.4). Several held threads are unknown too.
+    // World publishes the reason; Chat's row carries it
+    // (published-conversation.ts).
     for (const reason of [CODEX_NO_THREAD, CODEX_SEVERAL_THREADS]) {
       const { state, resolve, source } = fixture();
-      state.foreground = [{ pid: 4242, name: "codex" }];
-      state.process = { kind: "unknown", reason };
+      state.pane[PROCESS_UNKNOWN_FIELD] = reason;
       expect(await resolve()).toMatchObject({
         status: "missing_session",
         reason: "codex_unlinked",
@@ -178,9 +172,10 @@ describe("Codex shared-daemon inference", () => {
       expect(state.lookups).toEqual([]);
       expect(state.sends).toEqual([]);
     }
-    // Control: a process that could not be read leaves the daemon binding.
+    // Control: another reason (the process could not be read) leaves the
+    // daemon binding.
     const { state, resolve } = fixture();
-    state.foreground = [{ pid: 4242, name: "codex" }];
+    state.pane[PROCESS_UNKNOWN_FIELD] = "the host cannot be read";
     expect((await resolve()).session).toMatchObject({
       source: "codex-daemon",
       value: ID,

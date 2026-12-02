@@ -28,7 +28,9 @@ import { defaultGuiSettings } from "../config/gui-settings";
 import { callCoreHost } from "../rpc/core-host";
 import { CORE_CODEX_UNLINKED, CORE_NO_SESSION } from "./agent-sessions";
 import { createCoreHostRuntime } from "./host-runtime";
+import { createPublishedConversations } from "../service/world-agents";
 import { coreWorld, until } from "./testing/core-world";
+import { publishWorld } from "./testing/published-world";
 
 /**
  * A core agent's Chat, History and Details answer through the same
@@ -79,19 +81,30 @@ async function setup(
     foreground: { pid, name: kind, argv, cwd: root },
   });
   await w.synchronize();
+  const world = createPublishedConversations();
   const host = createCoreHostRuntime({
     lease: w.lease(),
     host: null,
     readSettings: async () => defaultGuiSettings(),
     agentSessionFiles: access,
+    conversations: world.port,
   });
   cleanups.push(async () => host.retire());
   const { panes } = await w.rows();
   const recipient = panes.find((p) => p.pane_id === t)?.core_recipient;
   if (typeof recipient !== "string") throw new Error("no recipient");
-  const call = (method: string, params: Record<string, unknown> = {}) =>
-    callCoreHost(host, method, { pane_id: t, ...params });
-  return { w, t, host, recipient, transcript, call };
+  // World publishes before each read, as a browser's replica is current
+  // before its Chat asks.
+  const publish = () => publishWorld(w, access, world);
+  const call = async (method: string, params: Record<string, unknown> = {}) => {
+    await publish();
+    return callCoreHost(host, method, { pane_id: t, ...params });
+  };
+  const known = async (address: string, harness: string) => {
+    await publish();
+    return host.agentSessions().knownSession(address, harness);
+  };
+  return { w, t, host, recipient, transcript, call, known, publish };
 }
 
 const sends = (w: Awaited<ReturnType<typeof setup>>["w"]) =>
@@ -425,7 +438,7 @@ describe("one Chat for both runtimes", () => {
       .find((item) => item.agent === "claude")!
       .write(project);
     await rename(written, join(project, `${id}.jsonl`));
-    const { call, host, t } = await setup("claude", "idle", false, {
+    const { call, known, t } = await setup("claude", "idle", false, {
       ...files,
       findClaudeSessionForProcess: async () => id,
     });
@@ -435,7 +448,7 @@ describe("one Chat for both runtimes", () => {
     };
     expect(shown.status).toBe("ok");
     // Apartments keeps the same session for the agent once it finishes.
-    expect(await host.agentSessions().knownSession(t, "claude")).toMatchObject({
+    expect(await known(t, "claude")).toMatchObject({
       id,
     });
     expect(shown.messages.map((m) => m.text)).toEqual(
@@ -448,12 +461,12 @@ describe("one Chat for both runtimes", () => {
     // started by typing `codex` into the terminal's shell.
     const id = "019a0000-0000-7000-8000-0000000000b2";
     const rollout = `/home/example/.codex/sessions/2026/11/22/rollout-2026-11-22T14-41-23-${id}.jsonl`;
-    const { host, t } = await setup("codex", "idle", false, {
+    const { known, t } = await setup("codex", "idle", false, {
       ...files,
       findAgentSessionForProcess: async (agent) =>
         agent === "codex" ? { kind: "path", value: rollout } : null,
     });
-    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+    expect(await known(t, "codex")).toMatchObject({
       id,
     });
   });
@@ -468,7 +481,7 @@ describe("one Chat for both runtimes", () => {
       >
     > = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
     let daemonReads = 0;
-    const { w, t, host, call } = await setup("codex", "idle", false, {
+    const { w, t, known, call } = await setup("codex", "idle", false, {
       ...files,
       findAgentSessionForProcess: async () => read,
       // A shared app-server's one loaded thread in this folder, which may
@@ -493,7 +506,7 @@ describe("one Chat for both runtimes", () => {
       argv: ["codex", "resume", launched],
     });
     await w.synchronize();
-    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+    expect(await known(t, "codex")).toMatchObject({
       id: null,
     });
     // Chat names no session either: the person can link one.
@@ -512,7 +525,7 @@ describe("one Chat for both runtimes", () => {
       argv: ["codex", "resume", launched],
     });
     await w.synchronize();
-    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+    expect(await known(t, "codex")).toMatchObject({
       id: null,
     });
     expect(await call("agent_conversation.get")).toMatchObject({
@@ -532,7 +545,7 @@ describe("one Chat for both runtimes", () => {
       argv: ["codex", "resume", launched],
     });
     await w.synchronize();
-    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+    expect(await known(t, "codex")).toMatchObject({
       id: launched,
     });
   });
@@ -552,7 +565,7 @@ describe("one Chat for both runtimes", () => {
         payload: { id, cwd: "/work/demo" },
       })}\n${await readFile(written, "utf8")}`,
     );
-    const { w, t, call, recipient, host } = await setup(
+    const { w, t, call, recipient, known } = await setup(
       "codex",
       "idle",
       false,
@@ -594,16 +607,16 @@ describe("one Chat for both runtimes", () => {
     };
     expect(shown.status).toBe("ok");
     expect(shown.messages.length).toBeGreaterThan(0);
-    const known = await host.agentSessions().knownSession(t, "codex");
-    expect(known).toMatchObject({ id });
+    const linked = await known(t, "codex");
+    expect(linked).toMatchObject({ id });
     // Linking reads; it types nothing.
     expect(sends(w)).toEqual([]);
     // Another program in the terminal does not inherit the link.
     w.fake.replaceWithShell(t);
     await w.synchronize();
-    const after = await host.agentSessions().knownSession(t, "codex");
+    const after = await known(t, "codex");
     expect(after?.id).toBeNull();
-    expect(after?.holder).not.toBe(known?.holder);
+    expect(after?.holder).not.toBe(linked?.holder);
     await expect(call("agent_conversation.get")).resolves.not.toMatchObject({
       status: "ok",
     });
@@ -788,7 +801,14 @@ describe("finding a core agent's conversation", () => {
       const fixture = fixtures.find((f) => f.agent === agent)!;
       const root = await mkdtemp(join(tmpdir(), "hcw-chat-native-"));
       cleanups.push(() => rm(root, { recursive: true, force: true }));
-      const path = await fixture.write(root);
+      // Each transcript in its harness's own layout, which names its ID
+      // (kimi: `<id>/agents/main/wire.jsonl`).
+      const folder =
+        agent === "kimi"
+          ? join(root, "kimi-session-1", "agents", "main")
+          : root;
+      await mkdir(folder, { recursive: true });
+      const path = await fixture.write(folder);
       const { w, t, call } = await setup(agent, "idle", false);
       w.fake.foreground(t, {
         pid: PID,

@@ -22,6 +22,12 @@ import { savedBoardRows } from "../service/world-appearance";
 import { parseObservationBase } from "./observation-v1";
 import { WorldSnapshotService } from "./snapshot";
 import { AgentActivityCache } from "./agent-activity-cache";
+import {
+  readingPublishedConversations,
+  type PublishedConversations,
+} from "../agent/published-conversation";
+import { reportedSessionId } from "../agent/harness-session-id";
+import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
 import { createWorldCli } from "./world-cli";
@@ -954,6 +960,8 @@ function service(
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
+    /** What Chat reads on either runtime: World's published conversations. */
+    conversations: records.conversations,
     /** The History panel's methods (world-cli-service.ts world.history.*). */
     page: {
       history: () => historyPage(ledger.get().changes),
@@ -3927,6 +3935,14 @@ test("conversations: World reads a TUI or herdr-core agent's own process, and ev
       ]),
     ),
   ).toEqual(seen);
+  // Chat on either runtime reads the conversation `ls` names, or its reason.
+  const reply = await world.reply();
+  for (const id of ["tui", "box", "core"]) {
+    const shown = seen[id] as { item: string | null; reason?: string };
+    expect(await chatReads(world, reply, id)).toEqual(
+      shown.item ? { item: shown.item } : { item: null, reason: shown.reason },
+    );
+  }
   expect([...world.processReads].sort()).toEqual(["box w1:p1", "tui w1:p1"]);
   // Unchanged within 5 s: no second read.
   await world.reply();
@@ -4018,6 +4034,57 @@ test("conversations: a herdr-core Codex agent shows the thread its process holds
   bare.close();
 });
 
+/**
+ * What Chat, History and Details read for the agent on `connectionId` (its
+ * runtime reports no conversation): the agent row Chat's handlers see on
+ * that connection and generation (agent/published-conversation.ts), as the
+ * conversation it names or the reason it gives.
+ */
+async function chatReads(
+  world: { conversations: PublishedConversations },
+  reply: unknown,
+  connectionId: string,
+) {
+  const result = reply as {
+    agents?: {
+      harness: string;
+      seat: {
+        connection_id: string;
+        terminal_id: string;
+        pane_id?: string;
+      } | null;
+    }[];
+    connections: { connection_id: string; generation: number }[];
+  };
+  const agent = result.agents?.find(
+    (each) => each.seat?.connection_id === connectionId,
+  );
+  const generation = result.connections.find(
+    (each) => each.connection_id === connectionId,
+  )!.generation;
+  const row = {
+    pane_id: agent!.seat!.pane_id ?? "w1:p1",
+    terminal_id: agent!.seat!.terminal_id,
+    agent: agent!.harness,
+  };
+  const call = readingPublishedConversations(
+    async () => ({ agent: row }),
+    { connectionId, generation },
+    world.conversations,
+  );
+  const read = (
+    (await call("agent.get", { target: row.pane_id })) as {
+      agent: Record<string, unknown>;
+    }
+  ).agent;
+  const session = read.agent_session as
+    | { kind: string; value: string }
+    | undefined;
+  return session
+    ? { item: `${row.agent}/${reportedSessionId(row.agent, session)}` }
+    : { item: null, reason: read[PROCESS_UNKNOWN_FIELD] };
+}
+
 // Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
 // the process holds the old thread and the new one, and nothing it holds
 // says which is current (a `/resume` changes no file). While it holds both,
@@ -4053,6 +4120,14 @@ test("conversations: a Codex agent holding two threads shows neither as current 
     const tui = listed.connections.find(
       (connection) => connection.connection_id === "tui",
     )!;
+    const shown = tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation as {
+      item: string | null;
+      reason?: string;
+    };
+    // Chat reads the same conversation `ls` names, or its reason.
+    expect(await chatReads(world, replies[1], "tui")).toEqual(
+      shown.item ? { item: shown.item } : { item: null, reason: shown.reason },
+    );
     return [
       ...replies.map(
         (reply) =>
@@ -4060,7 +4135,7 @@ test("conversations: a Codex agent holding two threads shows neither as current 
             (agent) => agent.seat?.connection_id === "tui",
           )!.conversation,
       ),
-      tui.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+      shown,
     ];
   };
   // The turn changes the agent's status, and the listing reads it again.
