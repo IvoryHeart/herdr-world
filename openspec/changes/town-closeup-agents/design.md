@@ -57,11 +57,15 @@ poses it uses).
 | File | Shows |
 | --- | --- |
 | [1-closeup-agent-poses.webp](screens/1-closeup-agent-poses.webp) | Left: today's character enlarged four times. Middle: the same look as a close-up. Right: standing, walking, sitting, reading, holding a letter and sleeping. |
-| [2-desk-level.webp](screens/2-desk-level.webp) | One room's desks at the desk level, today and with close-up agents. |
+| [2-desk-level.webp](screens/2-desk-level.webp) | The close-up agent art at the desk level, today and with close-up agents. It shows the agent art only: its desks and tables are arranged differently from Town, and its layout is not a requirement. |
 
 The screens come from a browser prototype with synthetic looks. The
 prototype's agents use two hair styles World does not have (curly, bob); the
 build uses only World's five.
+
+Only the agents change. Town keeps its current desk and table layout at every
+level; screen 2's desk and table arrangement is the prototype's, not a target,
+and no layout code changes for it.
 
 ## Decisions
 
@@ -113,9 +117,26 @@ place's inside may draw it larger for its own scene.
 | Where | Art |
 | --- | --- |
 | Town, overview and room levels | today's character |
-| Desk level, once the camera zoom is 2 or more (one Town pixel covers 2 or more screen pixels) | close-up; back to today's below 1.75 (no flicker while pinching) |
+| Desk level, once one Town pixel covers 2 or more canvas pixels (zoom × the renderer's resolution ≥ 2) | close-up; back to today's below 1.75 (no flicker while pinching) |
 | Inside a place that opens in place | close-up |
-| Peek, reception entry, Inspector header (Town skin), profile editor, Apartments resident card | close-up portrait, facing front |
+| Peek, reception entry, Inspector header (Town skin), profile editor, Apartments resident card | close-up portrait, facing front, where it is shown large enough; else today's character |
+
+The switch counts canvas pixels, not CSS zoom: the renderer draws at
+`min(2, devicePixelRatio)` canvas pixels per CSS pixel, so on a 1x screen it
+comes at zoom 2 and on a 2x screen (a phone, a high-density laptop) at zoom
+1. A phone's desk level (zoom about 1.26) shows close-ups; at resolution 2
+every desk-level zoom does, and the switch lies at room level. The frame
+cache holds there: at most 181 close-up frames on a 2x laptop's screen
+(1512 × 982), within its 256, so desk level needs no separate switch on
+narrow Towns.
+
+A portrait follows the same rule for its own size: it shows the close-up
+once one of today's character pixels covers 2.8 device pixels or more
+(`2 × TOWN_AGENT_SCALE`, as Town's switch), and today's character, drawn
+pixelated, below that. A 24 × 34 marquee face or a 28 × 40 reception entry on
+a 1x screen keeps today's character: shrinking the 56 × 80 close-up to it
+would drop every other art pixel, eyes included. On a 2x screen they show the
+close-up.
 
 Every place Town draws an agent follows the table: seated agents, standing
 and walking agents, agents being dragged and bus riders. Marks, status text
@@ -128,11 +149,16 @@ resolution in canvas pixels. A close-up view settles at the nearest zoom where
 one art pixel covers a whole number of canvas pixels, when such a zoom lies
 within the view's allowed range and within 15% of where the camera rests;
 the art is then drawn without smoothing. With today's scale that is a zoom of
-20/7 (about 2.86) at resolution 1 and 2, within the range of wide and narrow
-Towns. Crisp zooms lie 2.86 apart at resolution 1, so without the 15% reach a
-zoom out from 2.86 to 2.2 would settle straight back. While the camera moves, or when no
-such zoom fits, the art is drawn smoothed as it shrinks, so it never drops
-rows of pixels. Far zooms keep today's nearest-neighbour Town art.
+20/7 (about 2.86) at resolution 1, and 10/7 (about 1.43) or 20/7 at
+resolution 2, within the range of wide and narrow Towns. Crisp zooms lie 2.86 apart at resolution 1, so without the 15% reach a
+zoom out from 2.86 to 2.2 would settle straight back. While the camera moves
+the art is drawn smoothed. At rest where no such zoom fits, it is drawn
+smoothed only as it shrinks below 2 canvas pixels per art pixel, so it never
+drops rows of pixels and nearest does not draw them uneven; from 2 canvas
+pixels per art pixel it is drawn sharp, as smoothing would blur the outline
+(the wide desk step rests at zoom 3.6, 2.52 canvas pixels per art pixel at
+resolution 2, with no crisp zoom close by). Far zooms keep today's
+nearest-neighbour Town art.
 
 ### D5. Generating and caching frames
 
@@ -140,10 +166,11 @@ Frames are painted into canvases in the browser, as Town's art is today, and
 uploaded as textures. A standing frame is 56 × 80 art pixels (about 18 KB of
 texture). Frames are generated only for agents on screen at a close-up zoom,
 cached by look, pose, direction, frame and blink, and evicted when no longer
-shown; the cache is bounded (proposed: 256 frames, about 4.5 MB). No binary
+shown; the cache is bounded (256 frames, about 4.5 MB). No binary
 assets ship, so the web asset budget grows only by the painter's code. The
-frame budget (`web/src/world/town/TownFrameBudget.browser.test.ts`, in the
-performance lane) covers zooming across the switch.
+frame budget's close-up cases (`web/src/world/town/TownFrameBudget.browser.test.ts`,
+in the performance lane) cover zooming across the switch on a 1x laptop
+screen and on a 2x phone.
 
 ### D6. Motion
 
@@ -157,7 +184,8 @@ animation of its own.
 
 - **Texture memory at a busy desk level.** Bounded cache and on-screen-only
   generation; measured in the frame budget.
-- **A visible switch at the threshold.** Hysteresis (2 up, 1.75 down) and the
+- **A visible switch at the threshold.** Hysteresis (2 canvas pixels per Town
+  pixel up, 1.75 down) and the
   same anchor and footprint make the switch a gain in detail, not a jump.
 - **A settle the user did not ask for.** Settling moves the zoom after a
   pinch; it eases to the nearest crisp zoom and is skipped when none fits

@@ -319,6 +319,7 @@ export async function browserSession(
         focusEmulation?: boolean;
         exclusive?: boolean;
         viewport?: { width: number; height: number };
+        deviceScaleFactor?: number;
         tls?: boolean;
         proxyServer?: string;
         proxyBypassList?: string;
@@ -436,7 +437,7 @@ export async function browserSession(
         if (data.viewport)
           await page.command("Emulation.setDeviceMetricsOverride", {
             ...data.viewport,
-            deviceScaleFactor: 1,
+            deviceScaleFactor: data.deviceScaleFactor ?? 1,
             mobile: false,
           });
         page.on("Runtime.exceptionThrown", (event) => {
@@ -703,6 +704,8 @@ export async function launchTestBrowser(
     focusEmulation?: boolean;
     /** Exact CSS viewport, applied at DPR 1 before the first fixture script. */
     viewport?: { width: number; height: number };
+    /** The viewport's device pixel ratio instead of 1 (a 2x laptop). */
+    deviceScaleFactor?: number;
     /** Browser-wide tracing must not observe another case's tabs. */
     exclusive?: boolean;
     proxyServer?: string;

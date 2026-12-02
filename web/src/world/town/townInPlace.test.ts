@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { TownCamera } from "./townCamera";
-import { townIsCrisp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   TOWN_IN_PLACE_FADE_MS,
@@ -236,8 +235,9 @@ test("the camera settles crisp on the place, above the town if it must, and come
       camera.z * (frame.x1 - frame.x0) <= 1440 &&
       camera.z * (frame.y1 - frame.y0) <= 900;
     expect(fits).toBe(true);
-    if (camera.z * (1 / D) * resolution >= 1)
-      expect(townIsCrisp(1 / D, resolution, camera.z)).toBe(true);
+    const pixels = (camera.z * resolution) / D;
+    if (pixels >= 1)
+      expect(Math.abs(pixels - Math.round(pixels))).toBeLessThan(1e-3);
     // The whole frame is on screen, the second level above the town too.
     const a = camera.toScreen(frame.x0, frame.y0);
     const b = camera.toScreen(frame.x1, frame.y1);

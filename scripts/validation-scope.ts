@@ -13,9 +13,9 @@ import { isCoveragePath } from "./coverage";
 import {
   worldBrowserSuites,
   worldBrowserShards,
-  worldPerformanceSuites,
   worldRuntimeSuites,
   webBrowserSuites,
+  worldPerformanceSuites,
 } from "./world-browser-suites";
 
 /** One conservative allowlist shared by CI and the local delivery gate. */
@@ -192,7 +192,7 @@ export function selectValidation(
     paths.includes("scripts/balance-shards.ts");
   const world = new Set(worldBrowserSuites);
   const web = new Set(webBrowserSuites);
-  const performance = new Set(worldPerformanceSuites);
+  const performanceLane = new Set(worldPerformanceSuites);
   const sourcePaths = paths.filter((path) => {
     const owner = checkAssetOwner(path, graph.files);
     return !owner || graph.gone.has(owner);
@@ -236,13 +236,13 @@ export function selectValidation(
       : tooling
         ? "agent tooling"
         : "affected contracts and consumers",
-    // Native frame budgets run only in the performance lane, which the unit
-    // runner always ignores; listing them here would demand unit timing.
+    // Performance suites run only in the separate performance lane; the unit
+    // runner always ignores them, so they never produce unit JUnit.
     unit: [
       ...new Set(
         chosen.filter(
           (path) =>
-            !world.has(path) && !web.has(path) && !performance.has(path),
+            !world.has(path) && !web.has(path) && !performanceLane.has(path),
         ),
       ),
     ].sort(),

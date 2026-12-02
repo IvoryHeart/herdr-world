@@ -37,6 +37,7 @@ export function isolatedTestEnv(
   directory: string,
   inherited: NodeJS.ProcessEnv,
   live = false,
+  systemDirs?: readonly string[],
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(inherited)) {
@@ -80,7 +81,7 @@ export function isolatedTestEnv(
   env.GIT_CONFIG_GLOBAL = join(directory, "gitconfig");
   env.GIT_TERMINAL_PROMPT = "0";
   env.BUN_INSTALL_CACHE_DIR = join(directory, "bun-cache");
-  env.PATH = isolatedPath(directory, inherited, live);
+  env.PATH = isolatedPath(directory, inherited, live, systemDirs);
   if (live) {
     env[LIVE] = "1";
     // The user systemd bus lives here; live resource controls must reach the
@@ -108,11 +109,13 @@ function isolatedPath(
   directory: string,
   inherited: NodeJS.ProcessEnv,
   live: boolean,
+  systemDirs?: readonly string[],
 ): string {
   const bin = join(directory, "bin");
   mkdirSync(bin);
   const system =
-    process.platform === "win32"
+    systemDirs ??
+    (process.platform === "win32"
       ? [
           join(inherited.SystemRoot || "C:\\Windows", "System32"),
           join(
@@ -121,12 +124,21 @@ function isolatedPath(
           ),
           dirname(Bun.which("git") || "C:\\Program Files\\Git\\cmd\\git.exe"),
         ]
-      : ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
-  if (process.platform !== "win32") {
-    // Preserve command basenames: uutils dispatches on argv[0]. Never add
-    // /usr/local/bin, a Homebrew prefix or a user's ~/.local/bin wholesale.
-    for (const dir of system) {
-      if (!existsSync(dir)) continue;
+      : ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]);
+  // Never add /usr/local/bin, a Homebrew prefix or a user's ~/.local/bin
+  // wholesale. The system directories themselves normally hold no runtime
+  // binary; then they follow bin, whose tools and tripwire wrappers shadow
+  // them. Every nested runner builds this PATH, so do not link each of their
+  // thousands of entries unless one must be hidden (#1579).
+  const present = system.filter((dir) => existsSync(dir));
+  const hide =
+    process.platform !== "win32" &&
+    present.some((dir) =>
+      readdirSync(dir).some((name) => forbiddenBinaries.test(name)),
+    );
+  if (hide) {
+    // Preserve command basenames: uutils dispatches on argv[0].
+    for (const dir of present) {
       for (const name of readdirSync(dir)) {
         if (
           forbiddenBinaries.test(name) ||
@@ -180,7 +192,10 @@ function isolatedPath(
       );
     }
   }
-  return [bin, ...(process.platform === "win32" ? system : [])].join(delimiter);
+  return [
+    bin,
+    ...(process.platform === "win32" ? system : hide ? [] : present),
+  ].join(delimiter);
 }
 
 export function recordTripwire(call: string): never {

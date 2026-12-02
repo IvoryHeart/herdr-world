@@ -439,7 +439,7 @@
 }
 
 .town-reception-entry img {
-  image-rendering: auto;
+  image-rendering: pixelated;
 }
 
 .town-reception-entry span {
@@ -841,7 +841,7 @@
 .town-peek-head img {
   width: 32px;
   height: 44px;
-  image-rendering: auto;
+  image-rendering: pixelated;
   background: #1b2230;
   border-radius: 6px;
   object-fit: contain;
