@@ -33,7 +33,15 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   own TUI connection and generation, takes the one foreground process of the
   agent's harness, and reuses `processSession` (Claude `sessions/<pid>.json`,
   then the writable files) as herdr-core already does; every read is fenced by
-  the process start time on the agent's host, local or over SSH.
+  the process start time on the agent's host, local or over SSH. A herdr-core
+  agent, which core reports no conversation for, gets the same claim (#1596)
+  through the same reader (`readProcessClaim`): a runtime only says which
+  process is in front (`runtime-fronts.ts`; for core, the foreground leader
+  its listing names on the agent's own connection and generation), and the
+  conversation is read from that harness process on its host
+  (`agent/process-session.ts`). The read names nothing when the terminal's
+  foreground or occupant changed during it. Core needs to send nothing more.
+  Chat reads the conversation World publishes (2.5).
 - [x] 2.3 Conversation claim with state, source and reason, under per-field claims.
   Re-read on runtime change, and otherwise at most every 5 s per process.
   Delivered: the process's own record comes before Herdr's report, which
@@ -48,7 +56,9 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   terminal reports none to the agent store (no binding, offer or confirmation)
   and the agent publishes `conflict` with both `sources` until they agree. The
   cross-view test reads one TUI agent's process, shows another's reason, writes
-  nothing and checks the cadence.
+  nothing and checks the cadence; it also reads a herdr-core Claude and Codex
+  agent's process, and a core agent whose process holds no record stays
+  unknown.
 - [x] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
@@ -61,14 +71,38 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   main thread, and several are `unknown` with that reason, whichever was
   written last. A Codex TUI attached to a shared `codex app-server` holds no
   thread; World has no reliable signal to attribute daemon threads, so it is
-  `unknown` with that reason and herdr-core does not fall back to the launch
-  arguments. Chat keeps either reason on both runtimes (the core agent
-  record's `agent_session_unknown`, the TUI process read in
-  `session-resolver.ts`) and makes no daemon-thread guess for it. A live
+  `unknown` with that reason and World does not fall back to the launch
+  arguments. Chat shows World's published reason on both runtimes (2.5) and
+  makes no daemon-thread guess for it. A live
   agent's recorded conversation that no source confirms while its process is
   `unknown` publishes `unknown`, never the older thread. Claude's record
   follows `/clear` and `--resume`, as the reader assumed. The cross-view test
   shows a Codex agent holding two threads as `unknown` in every view.
+- [x] 2.5 Chat, History and Details read the conversation World publishes, on
+  every runtime (#1639).
+  Delivered: the service keeps each live agent's published conversation by
+  connection, generation and terminal (`createPublishedConversations` in
+  `server/src/service/world-agents.ts`, only for a ready, current, not stale
+  connection). Chat's agent rows on both runtimes carry that conversation
+  in place of the runtime's own report
+  (`server/src/agent/published-conversation.ts`): the runtime's report of the
+  same conversation keeps its locator, otherwise World's own locator or the ID;
+  when World names none, Chat shows World's reason; before World's first
+  publication of a new agent, Chat says so and reads again when it arrives.
+  The published conversation is final through Chat's resolution
+  (`server/src/agent/session-resolver.ts`): a Codex pane title, a
+  contradicting pane or a shared daemon's thread never replaces it or fills
+  in for any unavailable state (several threads, no thread, an unreadable
+  host, not yet published).
+  herdr-core's own session reader (its cache, fence and launch-argument
+  fallback) is gone. Launch arguments are one runtime-neutral World claim
+  source (`launchSession`, `source: "launch"`, Claude, Codex, pi, kimi and
+  omp): taken only when neither the process's record nor the runtime's report
+  names a conversation, and never a disagreement. A Codex session a person
+  links for reading on herdr-core stays a reading choice. A pane's own report
+  (`pane.get`) stays the task-summary and Desk witness. The cross-view test
+  checks that Chat and `ls` name the same conversation on both runtimes, and
+  after Codex `/new` and resume.
 
 ## 3. Agent store
 

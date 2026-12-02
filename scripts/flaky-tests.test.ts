@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeFlakeArchive,
   downloadReports,
   readFlakeReports,
   reportDailyFlakes,
@@ -268,6 +269,15 @@ test("one issue survives lost creation replies and preserves owner prose and clo
 
 test("all subsets of four artifact failures report other runs and a manual retry converges without duplication", async () => {
   const archive = await zip({ "flaky.json": report });
+  // The archive is decoded natively once; its own test covers decoding. The
+  // sixteen subsets replay that result for the same bytes instead of starting
+  // a decoder for every artifact read.
+  const decoded = await decodeFlakeArchive(archive, 1);
+  expect(decoded).toEqual([report]);
+  const decode = async (bytes: Uint8Array) => {
+    expect(Buffer.compare(bytes, archive)).toBe(0);
+    return structuredClone(decoded);
+  };
   for (let failures = 0; failures < 16; failures++) {
     const fake = fakeAPI(archive);
     fake.setPages([[1, 2, 3, 4].map((run) => source(run))]);
@@ -275,9 +285,9 @@ test("all subsets of four artifact failures report other runs and a manual retry
       if (failures & (1 << (run - 1))) fake.failures.add(run);
     if (failures)
       await expect(
-        reportDailyFlakes(fake.api, "example/repo", now),
+        reportDailyFlakes(fake.api, "example/repo", now, decode),
       ).rejects.toThrow("incomplete evidence");
-    else await reportDailyFlakes(fake.api, "example/repo", now);
+    else await reportDailyFlakes(fake.api, "example/repo", now, decode);
     expect(fake.issues).toHaveLength(1);
     expect(fake.issues[0]!.body.includes("Incomplete evidence")).toBe(
       failures !== 0,
@@ -285,7 +295,7 @@ test("all subsets of four artifact failures report other runs and a manual retry
     const successes = 4 - fake.failures.size;
     if (successes) expect(fake.issues[0]!.body).toContain(`| ${successes} |`);
     fake.failures.clear();
-    const body = await reportDailyFlakes(fake.api, "example/repo", now);
+    const body = await reportDailyFlakes(fake.api, "example/repo", now, decode);
     expect(body).toContain("| 4 | [4 (attempt 1)]");
     expect(body).not.toContain("Incomplete evidence");
     expect(fake.issues).toHaveLength(1);
