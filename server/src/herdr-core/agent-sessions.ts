@@ -60,7 +60,7 @@ export const CORE_NO_SESSION =
   "World has not found where this agent saves its conversation yet. It looks in the agent's own session record, its open conversation files and its launch command. You can still send it a message, and the Terminal tab shows it live.";
 
 /** CORE_NO_SESSION for Codex, whose session ID Chat can link for reading. */
-export const CORE_CODEX_UNLINKED = `${CORE_NO_SESSION} If you know its Codex session ID, link it to read the conversation here.`;
+const CORE_CODEX_UNLINKED = `${CORE_NO_SESSION} If you know its Codex session ID, link it to read the conversation here.`;
 
 /** A Herdr-integration "no session" answer, in core's words. */
 function inCoreWords<T extends { status: string; unavailable: unknown }>(

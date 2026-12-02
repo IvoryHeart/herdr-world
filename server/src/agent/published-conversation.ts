@@ -55,6 +55,14 @@ export type PublishedConversations = {
 export const WORLD_NOT_PUBLISHED =
   "World has not published this agent's conversation yet";
 
+/**
+ * The agent-row field that says the row carries World's publication: its
+ * `agent_session` is World's conversation, or, when absent, World names none
+ * (its reason in PROCESS_UNKNOWN_FIELD). Chat resolves such a row to that
+ * conversation or that reason and derives nothing else (session-resolver.ts).
+ */
+export const PUBLISHED_FIELD = "agent_session_published";
+
 /** Source of a Codex session the person linked for reading (herdr-core). */
 export const LINKED_SOURCE = "world-link";
 
@@ -80,10 +88,11 @@ export function withPublishedSession(
   const terminalId = text(row.terminal_id);
   const paneId = text(row.pane_id);
   const harness = normalizeAgentName(String(row.agent ?? ""));
-  const rest = { ...row };
+  const rest: Row = { ...row, [PUBLISHED_FIELD]: true };
   delete rest.agent_session;
   delete rest[PROCESS_UNKNOWN_FIELD];
-  if ((!terminalId && !paneId) || !harness) return rest;
+  if ((!terminalId && !paneId) || !harness)
+    return { ...rest, [PROCESS_UNKNOWN_FIELD]: WORLD_NOT_PUBLISHED };
   const published = conversations.at({
     connectionId,
     generation,

@@ -89,6 +89,11 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   same conversation keeps its locator, otherwise World's own locator or the ID;
   when World names none, Chat shows World's reason; before World's first
   publication of a new agent, Chat says so and reads again when it arrives.
+  The published conversation is final through Chat's resolution
+  (`server/src/agent/session-resolver.ts`): a Codex pane title, a
+  contradicting pane or a shared daemon's thread never replaces it or fills
+  in for any unavailable state (several threads, no thread, an unreadable
+  host, not yet published).
   herdr-core's own session reader (its cache, fence and launch-argument
   fallback) is gone. Launch arguments are one runtime-neutral World claim
   source (`launchSession`, `source: "launch"`, Claude, Codex, pi, kimi and

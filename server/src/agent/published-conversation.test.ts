@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   LINKED_SOURCE,
+  PUBLISHED_FIELD,
   WORLD_NOT_PUBLISHED,
   readingPublishedConversations,
   withPublishedSession,
@@ -57,6 +58,7 @@ test("a row carries World's conversation, not the runtime's report", () => {
   expect(withPublishedSession(row, "conn-a", 3, world)).toEqual({
     terminal_id: "t1",
     agent: "claude",
+    [PUBLISHED_FIELD]: true,
     agent_session: {
       kind: "id",
       value: ID,
@@ -128,6 +130,7 @@ test("no conversation comes from another generation, connection or harness, and 
     expect(withPublishedSession(row, connection, generation, world)).toEqual({
       terminal_id: "t1",
       agent: "claude",
+      [PUBLISHED_FIELD]: true,
       [PROCESS_UNKNOWN_FIELD]: WORLD_NOT_PUBLISHED,
     });
   expect(
@@ -145,6 +148,7 @@ test("no conversation comes from another generation, connection or harness, and 
   ).toEqual({
     terminal_id: "t2",
     agent: "codex",
+    [PUBLISHED_FIELD]: true,
     [PROCESS_UNKNOWN_FIELD]: "codex runs several threads",
   });
   const conflict = withPublishedSession(

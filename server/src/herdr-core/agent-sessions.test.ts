@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
+import { CODEX_PROCESS_UNKNOWN } from "../agent/session-resolver";
 import {
   CODEX_NO_THREAD,
   CODEX_SEVERAL_THREADS,
@@ -26,7 +27,7 @@ import {
 } from "../agent/testing/conversation-fixtures";
 import { defaultGuiSettings } from "../config/gui-settings";
 import { callCoreHost } from "../rpc/core-host";
-import { CORE_CODEX_UNLINKED, CORE_NO_SESSION } from "./agent-sessions";
+import { CORE_NO_SESSION } from "./agent-sessions";
 import { createCoreHostRuntime } from "./host-runtime";
 import { createPublishedConversations } from "../service/world-agents";
 import { coreWorld, until } from "./testing/core-world";
@@ -581,9 +582,11 @@ describe("one Chat for both runtimes", () => {
       status: string;
       unavailable: { reason: string; detail: string };
     };
+    // World read the terminal and names no conversation: Chat says why and
+    // offers the link.
     expect(before.unavailable).toMatchObject({
       reason: "codex_unlinked",
-      detail: CORE_CODEX_UNLINKED,
+      detail: `${CODEX_PROCESS_UNKNOWN}: the process could not be read. If you know its Codex session ID, link it to read the conversation here.`,
     });
     // Without the recipient the person saw, nothing is linked.
     const preview = (await call("agent_session.link_preview", {

@@ -27,6 +27,11 @@ import {
   type PublishedConversations,
 } from "../agent/published-conversation";
 import { reportedSessionId } from "../agent/harness-session-id";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import {
+  createAgentSessionResolverContext,
+  resolveAgentSession,
+} from "../agent/session-resolver";
 import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
@@ -4036,9 +4041,12 @@ test("conversations: a herdr-core Codex agent shows the thread its process holds
 
 /**
  * What Chat, History and Details read for the agent on `connectionId` (its
- * runtime reports no conversation): the agent row Chat's handlers see on
- * that connection and generation (agent/published-conversation.ts), as the
- * conversation it names or the reason it gives.
+ * runtime reports no conversation): Chat's own resolution
+ * (agent/session-resolver.ts) of the agent row its handlers see on that
+ * connection and generation (agent/published-conversation.ts), as the
+ * conversation it names or World's reason. The pane offers Chat two other
+ * conversations, neither World's: its title names another readable Codex
+ * thread, and the shared Codex daemon in its folder runs one active thread.
  */
 async function chatReads(
   world: { conversations: PublishedConversations },
@@ -4062,27 +4070,67 @@ async function chatReads(
   const generation = result.connections.find(
     (each) => each.connection_id === connectionId,
   )!.generation;
+  const decoy = "019a0000-0000-7000-8000-0000000000ee";
   const row = {
     pane_id: agent!.seat!.pane_id ?? "w1:p1",
     terminal_id: agent!.seat!.terminal_id,
     agent: agent!.harness,
+    agent_status: "working",
+    cwd: "/work/decoy",
+    terminal_title: `Codex ${decoy}`,
   };
   const call = readingPublishedConversations(
-    async () => ({ agent: row }),
+    async (method) =>
+      method === "agent.list" ? { agents: [row] } : { agent: row },
     { connectionId, generation },
     world.conversations,
   );
+  const decoyFile = {
+    path: `/decoy/rollout-${decoy}.jsonl`,
+    mtimeMs: 1,
+    size: 1,
+  };
+  const files: AgentSessionFileAccess = {
+    // Nothing is read from this machine's own harness folders.
+    remote: true,
+    statFile: async () => null,
+    readText: async () => "",
+    readPrefix: async () => new Uint8Array(),
+    readDownloadBody: async () => "",
+    findPiSessionById: async () => null,
+    findCodexSessionById: async (id) => (id === decoy ? decoyFile : null),
+    findCodexSessionByPrefix: async (prefix) =>
+      decoy.startsWith(prefix) ? decoyFile : null,
+    listCodexThreads: async (cwd) => [
+      {
+        id: decoy,
+        cwd,
+        createdAt: Date.now() - 60_000,
+        updatedAt: Date.now(),
+        status: "active",
+        waiting: false,
+      },
+    ],
+  };
+  const resolved = await resolveAgentSession(
+    { pane_id: row.pane_id },
+    call,
+    files,
+    createAgentSessionResolverContext(),
+  );
+  if (resolved.session)
+    return {
+      item: `${row.agent}/${reportedSessionId(row.agent, resolved.session)}`,
+    };
   const read = (
     (await call("agent.get", { target: row.pane_id })) as {
       agent: Record<string, unknown>;
     }
   ).agent;
-  const session = read.agent_session as
-    | { kind: string; value: string }
-    | undefined;
-  return session
-    ? { item: `${row.agent}/${reportedSessionId(row.agent, session)}` }
-    : { item: null, reason: read[PROCESS_UNKNOWN_FIELD] };
+  const reason = read[PROCESS_UNKNOWN_FIELD];
+  expect(resolved.status).toBe("missing_session");
+  if (row.agent === "codex") expect(resolved.detail).toContain(String(reason));
+  return { item: null, reason };
 }
 
 // Codex keeps every thread it took (world-agent-identity 2.4): after `/new`
