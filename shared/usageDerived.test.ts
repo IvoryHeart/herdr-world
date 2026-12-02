@@ -268,6 +268,14 @@ test("runs: items, fixer rounds, near-full context and heavy calls carry their n
     fixer_rounds: 3,
     live: true,
   });
+  // The window's runs and their tokens, summed once on the service.
+  expect(data.runs!.count).toBe(runs.length);
+  const counted = runs.filter((r) => r.total_tokens.value !== null);
+  expect(data.runs!.total_tokens.value).toBe(
+    counted.length
+      ? counted.reduce((sum, r) => sum + r.total_tokens.value!, 0)
+      : null,
+  );
   expect(
     data.runs!.by_role.map((r) => [r.role, r.runs, r.calls_per_run]),
   ).toEqual([

@@ -4647,6 +4647,10 @@ test("one usage read: the observatory's gauges, stars and skyline and the CLI's 
   expect(printed).toContain(
     `Busiest hour this window, every harness: ${data.runs!.at_once.week_peak_all!.count} at once`,
   );
+  // The observatory's plaque and the CLI print the same runs and tokens.
+  expect(printed).toContain(
+    `Runs this window: ${data.runs!.count}, tokens ${data.runs!.total_tokens.value ?? "unknown"}`,
+  );
   // Each constellation's totals are the service's group facts, PRs too.
   for (const c of sky.constellations) {
     const group = data.runs!.groups.agent.find(

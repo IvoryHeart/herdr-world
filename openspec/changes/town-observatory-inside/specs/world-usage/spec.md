@@ -30,3 +30,8 @@ same words.
 
 - **WHEN** a read of runs is grouped by agent and an agent opened a pull request its session is linked to
 - **THEN** the agent's group lists that agent's runs and counts the pull request opened, though no run carries it, and a group the service has no facts for is unknown, never zero
+
+#### Scenario: The week's runs summed
+
+- **WHEN** a read of runs has runs whose tokens were read and runs whose tokens were not
+- **THEN** the read itself gives the number of runs and their read tokens summed as partly read, and tokens unknown when no run's tokens were read, never zero

@@ -788,6 +788,8 @@ export function usageDerive(
   if (read.group_by === "run") {
     const list = usageRunList(rows);
     runs = {
+      count: list.length,
+      total_tokens: sumMetric(list.map((row) => row.total_tokens)),
       at_once: usageRunsAtOnce(
         list.map((row) => row.run),
         read.observed_at,

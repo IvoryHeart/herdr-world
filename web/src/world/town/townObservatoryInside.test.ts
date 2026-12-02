@@ -5,7 +5,7 @@ import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import { usageFixture } from "../usage/usageFixture";
 import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
 import type { UsageReadState } from "../usage/usageStore";
-import { townInPlaceUpper } from "./townInPlace";
+import { townInPlaceFrame, townInPlaceUpper } from "./townInPlace";
 import { layoutTown } from "./townLayout";
 import {
   TOWN_DOME_AGENTS,
@@ -18,7 +18,11 @@ import {
   townSkyline,
 } from "./townObservatoryInsideModel";
 import { townObservatoryWorking } from "./townObservatoryModel";
-import { townObservatoryPlace } from "./TownObservatoryInside";
+import {
+  TOWN_CHART_PHONE_WIDTH,
+  townObservatoryPlace,
+  townSkyChartRows,
+} from "./TownObservatoryInside";
 import { townPlaceBoxes } from "./townPlaces";
 import { TOWN_SHAPES } from "./townShape";
 import type { TownLook } from "./townSprites";
@@ -299,4 +303,60 @@ test("the place: gauges and agents at level 1, groupings, stars and their cards 
   expect(byAgent.find((control) => control.id === "by:agent")?.pressed).toBe(
     true,
   );
+});
+
+test("on a phone the sky chart's chip rows wrap and centre under the disc, so every chip stays on the screen", () => {
+  const { layout } = layoutTown(
+    {
+      hosts: [{ key: "a", displayOrder: 0 }],
+      rooms: [{ key: "a/0", hostKey: "a", order: 0, deskKeys: ["a/0/0"] }],
+    },
+    TOWN_SHAPES.wide,
+  );
+  const house = townPlaceBoxes(layout).find(
+    ([key]) => key === "observatory",
+  )![1];
+  const shape = townObservatoryInsideShape(house);
+  // The settled camera centres the sky chart's frame: its centre is the
+  // disc's, where a phone's rows hang.
+  const frame = townInPlaceFrame(shape, 2);
+  const { disc } = townSkyAreas(townInPlaceUpper(shape)!);
+  expect((frame.x0 + frame.x1) / 2).toBeCloseTo(disc.cx, 6);
+
+  const cards = ["Table", "By role", "What World can read"];
+  // Every supported harness at once, the widest switch.
+  const harnesses = [
+    null,
+    "claude",
+    "codex",
+    "kimi",
+    "grok",
+    "pi",
+    "omp",
+    "muse",
+    "antigravity",
+  ];
+  const phone = townSkyChartRows({ phone: true, cards, harnesses });
+  const half = TOWN_CHART_PHONE_WIDTH / 2;
+  for (const row of [phone.bar, phone.runs, phone.back])
+    for (const chip of row) {
+      expect(chip.x).toBeGreaterThanOrEqual(-half);
+      expect(chip.x + chip.w).toBeLessThanOrEqual(half);
+    }
+  // Every switch is there, the toolbar's cards on their own line and Back
+  // under the switch.
+  expect(phone.runs.filter((chip) => !chip.label)).toHaveLength(
+    harnesses.length,
+  );
+  const table = phone.bar.find((chip) => chip.text === "Table")!;
+  expect(table.y).toBeGreaterThan(phone.bar[0]!.y);
+  expect(phone.back[0]!.y).toBeGreaterThan(phone.runs.at(-1)!.y);
+
+  // A desktop keeps one line each: the switch ends at its point, left of
+  // the building, and Back starts at its point, right of it.
+  const desk = townSkyChartRows({ phone: false, cards, harnesses });
+  for (const row of [desk.bar, desk.runs, desk.back])
+    expect(row.every((chip) => chip.y === 0)).toBe(true);
+  expect(desk.runs.at(-1)!.x + desk.runs.at(-1)!.w).toBeLessThanOrEqual(0);
+  expect(desk.back[0]!.x).toBeGreaterThanOrEqual(0);
 });

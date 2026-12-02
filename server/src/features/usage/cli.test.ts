@@ -79,6 +79,7 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
     );
     expect(cli.output[0]).toContain("claude unknown role, item No branch");
     expect(cli.output[0]).toContain(", live");
+    expect(cli.output[0]).toMatch(/Runs this window: \d+, tokens /);
     expect(cli.output[0]).toContain("Runs at once, last 24 hours");
     expect(cli.output[0]).toContain("2026-11-19T11:00Z: claude 0/0/1");
     expect(cli.output[0]).toContain("Role Unknown role: 1 runs");

@@ -253,6 +253,12 @@ export type UsageRunGroup = UsageAnalyticsMetrics & {
 
 /** The read's runs summed up, on `group_by: "run"` reads. */
 export type UsageRunsSummary = {
+  /**
+   * How many runs the window has and their tokens added up: unknown when no
+   * run's tokens were read, partial when only some were (never zero).
+   */
+  count: number;
+  total_tokens: UsageMetric;
   at_once: UsageRunsAtOnce;
   by_role: UsageRoleTotal[];
   /** Items heaviest first, at most 64. */

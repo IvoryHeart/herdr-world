@@ -158,6 +158,7 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
 
 - **WHEN** the observatory is open on a phone
 - **THEN** the dome fills the width, gauge tags show the harness and its 5-hour percent, and cards open as sheets with the dome above
+- **AND** on the sky chart every grouping, card and harness switch and Back to the dome stay on the screen, their rows wrapping under the disc
 
 ## REMOVED Requirements
 

@@ -18,7 +18,9 @@
   `analytics.ts`, before rows are clipped): each limit window's pace
   (`paces`: even use now and a verdict; a stale reading or one without a
   reset is `unknown`), each run's item, fixer round, flags, liveness and
-  context fill, and `runs` (by role and runs at once per harness and for
+  context fill, and `runs` (the run count with `total_tokens` summed — unknown
+  when none was read, partial when some was, never zero — which the
+  observatory's plaque and `usage` in the CLI print; by role and runs at once per harness and for
   every harness together, as one overlap, per UTC hour over the last 24
   hours, with the window's busiest hour); plus the wording helpers
   (`usagePaceText`, `usageFlagText`, `usageRoleLabel`, `usageRunList`,

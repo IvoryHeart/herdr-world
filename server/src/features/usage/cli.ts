@@ -85,6 +85,7 @@ function usageHuman(result: unknown) {
     ),
     ...(runs
       ? [
+          `Runs this window: ${runs.count}, tokens ${number(runs.total_tokens.value)}${runs.total_tokens.coverage === "partial" ? " (partly read)" : ""}`,
           `Runs at once, last 24 hours (UTC hour: harness building/checking/other):`,
           ...runs.at_once.hours.flatMap((hour) => {
             const cells = Object.entries(hour.harnesses).map(

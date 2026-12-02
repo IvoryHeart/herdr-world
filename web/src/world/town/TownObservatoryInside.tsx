@@ -15,13 +15,16 @@ import {
   usageTime,
   type UsageRunRow,
 } from "../../../../shared/usageDerived";
+import type { UsageRunsSummary } from "../../../../shared/usageAnalytics";
 import { clock } from "../../clock";
+import { useMediaQuery } from "../deskMediaQuery";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import type { UsageReadState } from "../usage/usageStore";
 import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
 import { townCloseupFrame } from "./townCloseup";
 import {
   TownInPlaceContext,
+  TOWN_PHONE,
   useTownInPlace,
   type TownInPlaceControl,
   type TownInPlaceLayer,
@@ -92,6 +95,8 @@ type TownObservatoryInsideInput = {
   skyline: string | null;
   setSkyline(harness: string | null): void;
   lookOf(agent: OfficeAgent): TownLook;
+  /** A phone's screen: the sky chart's chip rows wrap and centre. */
+  phone?: boolean;
 };
 
 /** Town's names for what a run belongs to: World's agents and rooms. */
@@ -146,18 +151,18 @@ function gaugeSpoken(gauge: TownDomeGauge, now: number) {
 
 /** @internal The observatory as a place that opens in place. */
 /**
- * The plaque's second line: the week's tokens over its runs, the tokens
- * World could not read left out by name, never counted as zero.
+ * The plaque's second line: the window's runs and their tokens as the service
+ * summed them, the tokens World could not read left out by name, never
+ * counted as zero.
  */
-function weekLine(runs: readonly UsageRunRow[]) {
-  if (!runs.length) return null;
-  const known = runs.filter((row) => row.total_tokens.value !== null);
-  const tokens = known.reduce((sum, row) => sum + row.total_tokens.value!, 0);
-  const count = `${runs.length} run${runs.length === 1 ? "" : "s"}`;
-  if (!known.length) return `${count} this week, tokens unknown`;
-  return known.length === runs.length
-    ? `${skyCount(tokens)} tokens over ${count} this week`
-    : `${skyCount(tokens)} tokens read over ${count} this week`;
+function weekLine(summary: UsageRunsSummary | null) {
+  if (!summary?.count) return null;
+  const { count: n, total_tokens: tokens } = summary;
+  const count = `${n} run${n === 1 ? "" : "s"}`;
+  if (tokens.value === null) return `${count} this week, tokens unknown`;
+  return tokens.coverage === "observed"
+    ? `${skyCount(tokens.value)} tokens over ${count} this week`
+    : `${skyCount(tokens.value)} tokens read over ${count} this week`;
 }
 
 /** @internal The observatory as a place that opens in place. */
@@ -264,7 +269,7 @@ export function townObservatoryPlace(
       tab: false,
     });
   });
-  const week = weekLine(runs);
+  const week = weekLine(data?.runs ?? null);
   level1.push({
     id: "sky",
     label: week ? `Open the sky chart: ${week}` : "Open the sky chart",
@@ -418,7 +423,6 @@ export function townObservatoryPlace(
       x1: x + 1,
       y1: y + 1,
     });
-    const groups = TOWN_SKY_GROUPS.map((g) => TOWN_SKY_GROUP_LABEL[g]);
     const cards: [string, string, ReactNode][] = data
       ? [
           ["table", "Table", <TableCard key="t" sky={sky!} data={data} />],
@@ -426,15 +430,16 @@ export function townObservatoryPlace(
           ["read", "What World can read", <ReadCard key="w" data={data} />],
         ]
       : [];
-    const bar = chipRow(
-      [
-        { text: "Stars by", label: true },
-        ...groups.map((text) => ({ text })),
-        { text: "", gap: true },
-        ...cards.map(([, title]) => ({ text: title })),
-      ],
-      "centre",
-    );
+    const switches = [null, ...skylineHarnesses];
+    const { bar, runs, back } = townSkyChartRows({
+      phone: !!input.phone,
+      cards: cards.map(([, title]) => title),
+      harnesses: switches,
+    });
+    // On a phone every row hangs centred under the disc (which the settled
+    // camera centres), so no chip leaves the screen.
+    const runsAt = input.phone ? disc.cx : shape.box.x0 - 4;
+    const backAt = input.phone ? disc.cx : shape.box.x1 + 4;
     const chips = bar.slice(1).filter((chip) => !chip.gap);
     const controls: TownInPlaceControl[] = TOWN_SKY_GROUPS.map((g, i) => ({
       id: `by:${g}`,
@@ -454,23 +459,15 @@ export function townObservatoryPlace(
         id,
         label: title,
         box: point(toolbar.x, toolbar.y),
-        text: <Chip at={chips[groups.length + i]!} />,
+        text: <Chip at={chips[TOWN_SKY_GROUPS.length + i]!} />,
         card: { title, body },
       }),
-    );
-    const switches = [null, ...skylineHarnesses];
-    const runs = chipRow(
-      [
-        { text: "Runs at once · last 24 h", label: true },
-        ...switches.map((h) => ({ text: h ? usageHarnessName(h) : "All" })),
-      ],
-      "end",
     );
     switches.forEach((harness, i) =>
       controls.push({
         id: `skyline:${harness ?? "all"}`,
         label: `Runs at once: ${harness ? usageHarnessName(harness) : "every harness"}`,
-        box: point(shape.box.x0 - 4, below.y),
+        box: point(runsAt, below.y),
         text: (
           <>
             {i === 0 ? <ChipBar row={runs} /> : null}
@@ -484,10 +481,8 @@ export function townObservatoryPlace(
     controls.push({
       id: "dome",
       label: "Back to the dome",
-      box: point(shape.box.x1 + 4, below.y),
-      text: (
-        <Chip at={chipRow([{ text: "▼ Back to the dome" }], "start")[0]!} />
-      ),
+      box: point(backAt, below.y),
+      text: <Chip at={back[0]!} />,
       down: true,
     });
     if (!sky) return controls;
@@ -602,6 +597,7 @@ export function useTownObservatoryInside({
   enabled: boolean;
 }) {
   const [skyline, setSkyline] = useState<string | null>(null);
+  const phone = useMediaQuery(TOWN_PHONE);
   const target = useOpenSkyTarget();
   const looks = usePublishedLooks();
   const resolveLook = useMemo(() => createTownLookResolver(), []);
@@ -618,6 +614,7 @@ export function useTownObservatoryInside({
             skyline,
             setSkyline,
             lookOf: (agent) => resolveLook(agent, agent.key),
+            phone,
           })
         : null,
     // A new publication's looks draw the agents again.
@@ -632,6 +629,7 @@ export function useTownObservatoryInside({
       skyline,
       resolveLook,
       looks,
+      phone,
     ],
   );
   return useTownInPlace(place);
@@ -826,57 +824,153 @@ function useOpenSkyTarget() {
 }
 const noSubscribe = () => () => {};
 
+/**
+ * @internal The sky chart's rows of chips, in screen pixels from their
+ * points: the "Stars by" toolbar with the cards, the runs-at-once harness
+ * switch and Back to the dome. On a phone each wraps at
+ * TOWN_CHART_PHONE_WIDTH and centres, and Back stands under the switch.
+ */
+export function townSkyChartRows({
+  phone,
+  cards,
+  harnesses,
+}: {
+  phone: boolean;
+  cards: readonly string[];
+  harnesses: readonly (string | null)[];
+}) {
+  const max = phone ? TOWN_CHART_PHONE_WIDTH : Infinity;
+  const bar = chipRow(
+    [
+      { text: "Stars by", label: true },
+      ...TOWN_SKY_GROUPS.map((g) => ({ text: TOWN_SKY_GROUP_LABEL[g] })),
+      { text: "", gap: true },
+      ...cards.map((text) => ({ text })),
+    ],
+    "centre",
+    max,
+  );
+  const runs = chipRow(
+    [
+      {
+        text: phone ? "At once · 24 h" : "Runs at once · last 24 h",
+        label: true,
+      },
+      ...harnesses.map((h) => ({ text: h ? usageHarnessName(h) : "All" })),
+    ],
+    phone ? "centre" : "end",
+    max,
+  );
+  const below = phone ? runs[runs.length - 1]!.y + CHIP_LINE : 0;
+  const back = chipRow(
+    [{ text: "▼ Back to the dome" }],
+    phone ? "centre" : "start",
+    max,
+  ).map((chip) => ({ ...chip, y: chip.y + below }));
+  return { bar, runs, back };
+}
+
 type TownChartChip = {
   text: string;
   /** Screen pixels from the row's point. */
   x: number;
+  /** Screen pixels below the row's point: its line times a line's height. */
+  y: number;
   w: number;
   label?: boolean;
   gap?: boolean;
 };
 
+/** A line of chips, its panel included, in screen pixels. */
+const CHIP_LINE = 38;
+/**
+ * The widest line of chips on a phone: a 390-pixel screen less a margin each
+ * side, so every chip of the settled sky chart stays on the screen.
+ */
+/** @internal */
+export const TOWN_CHART_PHONE_WIDTH = 360;
+
 /**
  * A row of chips laid out in screen pixels from its point: centred on it,
  * starting at it or ending at it. Widths follow the text's length in the
- * chart's pixel font.
+ * chart's pixel font. Given `max` (a phone), a gap starts a new line, and so
+ * does a chip that would make its line wider than `max`; each line is
+ * aligned on its own.
  */
 function chipRow(
   items: readonly { text: string; label?: boolean; gap?: boolean }[],
   align: "centre" | "start" | "end",
+  max = Infinity,
 ): TownChartChip[] {
+  const wrap = max < Infinity;
+  const lines: TownChartChip[][] = [[]];
   let x = 8;
-  const row = items.map((item) => {
+  for (const item of items) {
     const w = item.gap
-      ? 6
+      ? wrap
+        ? 0
+        : 6
       : Math.round(item.text.length * (item.label ? 5.2 : 6.4) + 14);
-    const chip = { ...item, x, w };
-    x += w + 2;
-    return chip;
+    const line = lines[lines.length - 1]!;
+    if (line.length && (item.gap ? wrap : x + w + 6 > max)) {
+      lines.push([]);
+      x = 8;
+    }
+    lines[lines.length - 1]!.push({
+      ...item,
+      x,
+      y: (lines.length - 1) * CHIP_LINE,
+      w,
+    });
+    if (w) x += w + 2;
+  }
+  return lines.flatMap((line) => {
+    const last = line[line.length - 1]!;
+    const total = last.x + last.w + 8;
+    const shift =
+      align === "centre" ? -total / 2 : align === "end" ? -total : 0;
+    return line.map((chip) => ({ ...chip, x: chip.x + shift }));
   });
-  const total = x + 6;
-  const shift = align === "centre" ? -total / 2 : align === "end" ? -total : 0;
-  return row.map((chip) => ({ ...chip, x: chip.x + shift }));
 }
 
-/** The panel behind a row of chips, with the row's label. */
+/** The panel behind each line of a row of chips, with the row's label. */
 function ChipBar({ row }: { row: readonly TownChartChip[] }) {
-  const last = row[row.length - 1]!;
-  const first = row[0]!;
+  const lines = new Map<number, TownChartChip[]>();
+  for (const chip of row) {
+    if (chip.gap && !chip.w) continue;
+    lines.set(chip.y, [...(lines.get(chip.y) ?? []), chip]);
+  }
   return (
-    <i
-      className="town-chart-bar"
-      style={{ left: first.x - 8, width: last.x + last.w - first.x + 16 }}
-    >
-      {first.label ? (
-        <span style={{ left: 8, width: first.w }}>{first.text}</span>
-      ) : null}
-    </i>
+    <>
+      {[...lines.values()].map((line) => {
+        const first = line[0]!;
+        const last = line[line.length - 1]!;
+        return (
+          <i
+            key={first.y}
+            className="town-chart-bar"
+            style={{
+              left: first.x - 8,
+              top: first.y - 4,
+              width: last.x + last.w - first.x + 16,
+            }}
+          >
+            {first.label ? (
+              <span style={{ left: 8, width: first.w }}>{first.text}</span>
+            ) : null}
+          </i>
+        );
+      })}
+    </>
   );
 }
 
 function Chip({ at }: { at: TownChartChip }) {
   return (
-    <span className="town-chart-chip" style={{ left: at.x, width: at.w }}>
+    <span
+      className="town-chart-chip"
+      style={{ left: at.x, top: at.y, width: at.w }}
+    >
       {at.text}
     </span>
   );
