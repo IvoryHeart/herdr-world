@@ -420,6 +420,107 @@ export const TOWN_KIND_LOGOS: Record<string, string> = {
   gemini: "#7aa5ff",
 };
 
+/** Every status bubble, over the head or (`side`) beside it. */
+function townBubbles(side: boolean) {
+  const bubble = (draw: (R: Rect) => void, width?: number) =>
+    townBubble(draw, width, side);
+  return {
+    // An exclamation mark is urgent lifecycle blocking.
+    blocked: bubble((R) => {
+      R(5, 1, 2, 5, "#e8820c");
+      R(5, 8, 2, 1, "#e8820c");
+    }),
+    // A quieter question mark belongs to an open ledger ask.
+    ask: bubble((R) => {
+      const c = "#4f7cc9";
+      R(4, 1, 3, 1, c);
+      R(3, 2, 1, 2, c);
+      R(7, 2, 1, 2, c);
+      R(6, 4, 1, 1, c);
+      R(5, 5, 1, 2, c);
+      R(5, 8, 1, 1, c);
+    }),
+    // A distinct, purple pair of question marks: the state is unknown.
+    confused: bubble((R) => {
+      const c = "#8e5cc2";
+      R(2, 1, 3, 1, c);
+      R(1, 2, 1, 2, c);
+      R(5, 2, 1, 2, c);
+      R(4, 4, 1, 1, c);
+      R(3, 5, 1, 2, c);
+      R(3, 8, 1, 1, c);
+      R(7, 3, 2, 1, c);
+      R(9, 4, 1, 1, c);
+      R(8, 5, 1, 1, c);
+      R(8, 6, 1, 1, c);
+      R(8, 8, 1, 1, c);
+    }),
+    // Cursing in the reception overflow crowd: #@! in a wider bubble.
+    curse: bubble((R) => {
+      const c = "#c43d3d";
+      R(1, 2, 1, 5, c);
+      R(3, 2, 1, 5, c);
+      R(0, 3, 5, 1, c);
+      R(0, 5, 5, 1, c);
+      R(7, 2, 3, 1, c);
+      R(6, 3, 1, 3, c);
+      R(10, 3, 1, 2, c);
+      R(8, 4, 3, 1, c);
+      R(7, 6, 4, 1, c);
+      R(12, 2, 2, 3, c);
+      R(12, 6, 2, 1, c);
+    }, 15),
+    // Asleep at the desk or on the lobby floor.
+    sleep: bubble((R) => {
+      const c = "#6b7a8f";
+      R(3, 2, 4, 1, c);
+      R(5, 3, 1, 1, c);
+      R(4, 4, 1, 1, c);
+      R(3, 5, 4, 1, c);
+      R(7, 6, 2, 1, c);
+      R(8, 7, 1, 1, c);
+      R(7, 8, 2, 1, c);
+    }),
+    // Typing dots, one frame per lit dot.
+    typing0: bubble((R) => {
+      R(2, 5, 1, 1, "#4f7cc9");
+      R(5, 5, 1, 1, "#b9c3d1");
+      R(8, 5, 1, 1, "#b9c3d1");
+    }),
+    typing1: bubble((R) => {
+      R(2, 5, 1, 1, "#b9c3d1");
+      R(5, 5, 1, 1, "#4f7cc9");
+      R(8, 5, 1, 1, "#b9c3d1");
+    }),
+    typing2: bubble((R) => {
+      R(2, 5, 1, 1, "#b9c3d1");
+      R(5, 5, 1, 1, "#b9c3d1");
+      R(8, 5, 1, 1, "#4f7cc9");
+    }),
+    done: bubble((R) => {
+      for (const [x, y] of [
+        [2, 5],
+        [3, 6],
+        [4, 7],
+        [5, 6],
+        [6, 5],
+        [7, 4],
+        [8, 3],
+      ] as const)
+        R(x, y, 1, 2, "#2f9e55");
+    }),
+    fuel: bubble(townFuelPaint, TOWN_FUEL_BUBBLE_WIDTH),
+    quiet: bubble(townQuietPaint),
+    idle: bubble((R) => {
+      R(3, 4, 5, 4, "#8a5a3c");
+      R(8, 5, 1, 2, "#8a5a3c");
+      R(4, 4, 3, 1, "#c9925f");
+      R(4, 2, 1, 1, "#b9b9b9");
+      R(6, 1, 1, 1, "#b9b9b9");
+    }),
+  };
+}
+
 export type TownStaticSprites = ReturnType<typeof buildTownSprites>;
 
 /** Build every non-character sprite once. */
@@ -453,15 +554,23 @@ export function townTrees() {
   return trees;
 }
 
-/** A status bubble over an agent's head, its tail pointing down. */
-export const townBubble = (draw: (R: Rect) => void, width = 11) =>
-  townSprite(width, 12, (R) => {
+/**
+ * A status bubble over an agent's head, its tail pointing down; or, `side`,
+ * beside the head on its left, its tail pointing right (townSeatBubble.ts).
+ */
+export const townBubble = (draw: (R: Rect) => void, width = 11, side = false) =>
+  townSprite(side ? width + 2 : width, side ? 10 : 12, (R) => {
     const w = "#fffaf0";
     const tail = (width - 1) / 2;
     R(1, 0, width - 2, 10, w);
     R(0, 1, width, 8, w);
-    R(tail - 1, 10, 3, 1, w);
-    R(tail, 11, 1, 1, w);
+    if (side) {
+      R(width, 3, 1, 3, w);
+      R(width + 1, 4, 1, 1, w);
+    } else {
+      R(tail - 1, 10, 3, 1, w);
+      R(tail, 11, 1, 1, w);
+    }
     R(1, 9, width - 2, 1, "#e3dac8");
     draw(R);
   });
@@ -583,7 +692,6 @@ export function buildTownSprites() {
       R(6, 2, 2, 2, logo);
       R(1, 5, 12, 2, "#3a404b");
     });
-  const bubble = townBubble;
   return {
     table,
     tableSmall,
@@ -726,101 +834,9 @@ export function buildTownSprites() {
       R(4, 11, 9, 4, "#ffd0d0");
       R(16, 12, 10, 3, "#fffaf0");
     }),
-    bubble: {
-      // An exclamation mark is urgent lifecycle blocking.
-      blocked: bubble((R) => {
-        R(5, 1, 2, 5, "#e8820c");
-        R(5, 8, 2, 1, "#e8820c");
-      }),
-      // A quieter question mark belongs to an open ledger ask.
-      ask: bubble((R) => {
-        const c = "#4f7cc9";
-        R(4, 1, 3, 1, c);
-        R(3, 2, 1, 2, c);
-        R(7, 2, 1, 2, c);
-        R(6, 4, 1, 1, c);
-        R(5, 5, 1, 2, c);
-        R(5, 8, 1, 1, c);
-      }),
-      // A distinct, purple pair of question marks: the state is unknown.
-      confused: bubble((R) => {
-        const c = "#8e5cc2";
-        R(2, 1, 3, 1, c);
-        R(1, 2, 1, 2, c);
-        R(5, 2, 1, 2, c);
-        R(4, 4, 1, 1, c);
-        R(3, 5, 1, 2, c);
-        R(3, 8, 1, 1, c);
-        R(7, 3, 2, 1, c);
-        R(9, 4, 1, 1, c);
-        R(8, 5, 1, 1, c);
-        R(8, 6, 1, 1, c);
-        R(8, 8, 1, 1, c);
-      }),
-      // Cursing in the reception overflow crowd: #@! in a wider bubble.
-      curse: bubble((R) => {
-        const c = "#c43d3d";
-        R(1, 2, 1, 5, c);
-        R(3, 2, 1, 5, c);
-        R(0, 3, 5, 1, c);
-        R(0, 5, 5, 1, c);
-        R(7, 2, 3, 1, c);
-        R(6, 3, 1, 3, c);
-        R(10, 3, 1, 2, c);
-        R(8, 4, 3, 1, c);
-        R(7, 6, 4, 1, c);
-        R(12, 2, 2, 3, c);
-        R(12, 6, 2, 1, c);
-      }, 15),
-      // Asleep at the desk or on the lobby floor.
-      sleep: bubble((R) => {
-        const c = "#6b7a8f";
-        R(3, 2, 4, 1, c);
-        R(5, 3, 1, 1, c);
-        R(4, 4, 1, 1, c);
-        R(3, 5, 4, 1, c);
-        R(7, 6, 2, 1, c);
-        R(8, 7, 1, 1, c);
-        R(7, 8, 2, 1, c);
-      }),
-      // Typing dots, one frame per lit dot.
-      typing0: bubble((R) => {
-        R(2, 5, 1, 1, "#4f7cc9");
-        R(5, 5, 1, 1, "#b9c3d1");
-        R(8, 5, 1, 1, "#b9c3d1");
-      }),
-      typing1: bubble((R) => {
-        R(2, 5, 1, 1, "#b9c3d1");
-        R(5, 5, 1, 1, "#4f7cc9");
-        R(8, 5, 1, 1, "#b9c3d1");
-      }),
-      typing2: bubble((R) => {
-        R(2, 5, 1, 1, "#b9c3d1");
-        R(5, 5, 1, 1, "#b9c3d1");
-        R(8, 5, 1, 1, "#4f7cc9");
-      }),
-      done: bubble((R) => {
-        for (const [x, y] of [
-          [2, 5],
-          [3, 6],
-          [4, 7],
-          [5, 6],
-          [6, 5],
-          [7, 4],
-          [8, 3],
-        ] as const)
-          R(x, y, 1, 2, "#2f9e55");
-      }),
-      fuel: bubble(townFuelPaint, TOWN_FUEL_BUBBLE_WIDTH),
-      quiet: bubble(townQuietPaint),
-      idle: bubble((R) => {
-        R(3, 4, 5, 4, "#8a5a3c");
-        R(8, 5, 1, 2, "#8a5a3c");
-        R(4, 4, 3, 1, "#c9925f");
-        R(4, 2, 1, 1, "#b9b9b9");
-        R(6, 1, 1, 1, "#b9b9b9");
-      }),
-    },
+    bubble: townBubbles(false),
+    /** Beside a top seat's head at the desk level (townSeatBubble.ts). */
+    bubbleSide: townBubbles(true),
   };
 }
 
