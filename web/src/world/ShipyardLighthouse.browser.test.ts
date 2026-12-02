@@ -31,14 +31,12 @@ const VIEWPORTS = [
 ] as const;
 // A full harbour with its +N lane, and the usual few projects; each in the
 // usual two-host town and in a large one (eight hosts, six rooms each)
-// whose widest zoom is much smaller. The ready large town runs with
-// reduced motion: its lamps hold still and its walked pier's new release
-// stays marked instead of launching.
+// whose widest zoom is much smaller.
 const MODES = ["many", "ready"] as const;
 const TOWNS = ["usual", "large"] as const;
 
 test.skipIf(!chrome)(
-  "every Shipyard lighthouse lamp shows above ships at every zoom and on a walked pier, on a phone and a desktop (#1148, #1594)",
+  "every Shipyard lighthouse lamp shows above ships at every zoom, on a phone and a desktop (#1148)",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "shipyard-lighthouse-"));
     const { assets } = await buildWorldBrowserBundle("ShipyardLighthouse", dir);
@@ -92,21 +90,9 @@ test.skipIf(!chrome)(
       for (const viewport of VIEWPORTS)
         for (const mode of MODES)
           for (const town of TOWNS)
-            for (const variant of mode === "many" && town === "usual"
-              ? ["", "partial"]
-              : mode === "ready" && town === "large"
-                ? ["reduce"]
-                : [""]) {
-              const partial = variant === "partial";
-              const reduce = variant === "reduce";
-              await connection.command("Emulation.setEmulatedMedia", {
-                features: [
-                  {
-                    name: "prefers-reduced-motion",
-                    value: reduce ? "reduce" : "no-preference",
-                  },
-                ],
-              });
+            for (const partial of mode === "many" && town === "usual"
+              ? [false, true]
+              : [false]) {
               await connection.command("Emulation.setDeviceMetricsOverride", {
                 width: viewport.width,
                 height: viewport.height,
@@ -116,9 +102,9 @@ test.skipIf(!chrome)(
               result = Promise.withResolvers<string[]>();
               requested = Promise.withResolvers<void>();
               await connection.command("Page.navigate", {
-                url: `${server.url.href}?mode=${mode}${viewport.name === "phone" ? "&phone" : ""}${town === "large" ? "&large" : ""}${partial ? "&partial" : ""}${reduce ? "&reduce" : ""}`,
+                url: `${server.url.href}?mode=${mode}${viewport.name === "phone" ? "&phone" : ""}${town === "large" ? "&large" : ""}${partial ? "&partial" : ""}`,
               });
-              const scene = `${mode}-${town}-${viewport.name}${variant ? `-${variant}` : ""}`;
+              const scene = `${mode}-${town}-${viewport.name}${partial ? "-partial" : ""}`;
               expect({
                 scene,
                 failures: await waitForBrowserFixture(

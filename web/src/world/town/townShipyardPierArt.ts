@@ -213,7 +213,7 @@ export function townPierLabels(upper: TownBox) {
  * Where each station takes presses on a phone, in world pixels: cells that
  * tile the walked pier without overlapping, each at least PHONE_CELL Town
  * pixels a side, so each stays a 44 px target at the zoom the pier fills a
- * phone's width with (44 px at 0.88, a 360 px wide phone). The board takes
+ * phone's width with, down to TOWN_PIER_PHONE_WIDTH. The board takes
  * the top of the root; the slipway and crates the root's deck; each ship a
  * column of its berth's row (the back row up to the top); the head's three
  * stations stack: the lighthouse above, the signal mast, then the Worlds
@@ -243,10 +243,22 @@ export function townPierHits(upper: TownBox) {
   };
 }
 
-/** A phone cell's least side, in Town pixels (townPierHits). @internal */
-export const PHONE_CELL = 50;
 /** The walked pier's width, in Town pixels. */
 const PIER = 352;
+/**
+ * The narrowest phone, in CSS pixels, whose walked pier keeps 44 px targets.
+ * The pier fills its width less Town's 12 px phone insets (townViewport) and
+ * the camera's 24 px settle margin (TownCamera.settleOn) on each side: at
+ * 360 px a zoom of 288 / 352, about 0.82. @internal
+ */
+export const TOWN_PIER_PHONE_WIDTH = 360;
+/**
+ * A phone cell's least side, in Town pixels (townPierHits): 44 px at that
+ * narrowest phone's zoom, 54 Town pixels. @internal
+ */
+export const PHONE_CELL = Math.ceil(
+  44 / ((TOWN_PIER_PHONE_WIDTH - 2 * (12 + 24)) / PIER),
+);
 /** The root (board, slipway, crates) ends where the berths start. */
 const ROOT = 128;
 /** Each berth's column, in Town pixels. */

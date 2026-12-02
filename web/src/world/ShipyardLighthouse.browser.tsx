@@ -23,6 +23,7 @@ import { townHarbourLot, townLanesShown } from "./town/townHarbour";
 import { layoutTown, townShapeFor } from "./town/townLayout";
 import { townPhoneShape } from "./town/townLots";
 import { TownWorldTransform } from "./town/townWorldTransform";
+import { townViewport } from "./town/scene/townSceneCamera";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "./town/town.css";
@@ -30,12 +31,12 @@ import "./town/town.css";
 // Town's harbour in real Chrome with its real CSS (#1148): every lane's
 // lighthouse lamp is the topmost thing where it shines, at the camera's
 // widest, home and closest zoom, on a phone and a desktop, even with a ship
-// pushed over it (a release sailing in passes the pier head). Then the
-// first lane's pier is walked (#1594): at the pier zoom the camera settles
-// on, its close-up lamp is above its ships, the art settles crisp, and a
-// release shipped by a second read launches from the slipway, or with
-// `reduce` (reduced motion) is only marked. Synthetic projects from the
-// Shipyard fixture only.
+// pushed over it (a release sailing in passes the pier head). With `walk`
+// (#1594) the harbour opens instead and the first lane's pier is walked: at
+// the pier zoom the camera settles on, its close-up lamp is above its ships,
+// the art settles crisp, and a release shipped by a second read launches
+// from the slipway, or with `reduce` (reduced motion) is only marked.
+// Synthetic projects from the Shipyard fixture only.
 
 const failures: string[] = [];
 const check = (condition: unknown, message: string) => {
@@ -44,6 +45,7 @@ const check = (condition: unknown, message: string) => {
 const query = new URLSearchParams(location.search);
 const mode = (query.get("mode") ?? "many") as ShipyardFixtureMode;
 const reduce = query.has("reduce");
+const walk = query.has("walk");
 
 const frame = () =>
   new Promise((resolve) =>
@@ -147,11 +149,14 @@ async function run() {
   document.head.append(style);
   const camera = new TownCamera();
   camera.reducedMotion = true;
-  camera.configure(layout, {
-    width,
-    height,
-    inset: { top: 0, right: 0, bottom: 0, left: 0 },
-  });
+  // A walked pier is framed with Town's own insets (townViewport), which
+  // set the zoom its phone targets are measured at.
+  camera.configure(
+    layout,
+    walk
+      ? townViewport(width, height, { left: 0, right: 0 })
+      : { width, height, inset: { top: 0, right: 0, bottom: 0, left: 0 } },
+  );
   const transform = new TownWorldTransform(world, townBrowserClock);
   const place = () =>
     transform.place(
@@ -204,6 +209,11 @@ async function run() {
     "a project with no release has a lane",
   );
 
+  if (walk) {
+    await openHarbour();
+    await walkPier();
+    return;
+  }
   const limits = camera.limits!;
   const zooms = { widest: limits.min, home: limits.home, closest: limits.max };
   for (const [name, z] of Object.entries(zooms))
@@ -244,8 +254,6 @@ async function run() {
       );
       Object.assign(ship.style, kept);
     }
-  await openHarbour();
-  await walkPier();
 
   /**
    * The open level's controls on screen: every full board reads whole (no

@@ -162,7 +162,8 @@ over its lane and wraps, so it reads whole. A walked pier fills the screen's
 width; station labels shorten to their first line, cards open as a sheet
 from the bottom with the pier above, and every board, station and ship takes
 presses over its own cell of at least 44 px a side (`townPierHits`), its art
-inside. On a wider screen a board stands past its pier's head and grows to its
+inside, down to a 360 px wide phone, whose pier fills its width less Town's
+insets and the camera's settle margin. On a wider screen a board stands past its pier's head and grows to its
 words. Tab
 order on a pier: board, lighthouse, signal mast, slipway, crates, ships
 newest first, Worlds board. Every station has an accessible name with its

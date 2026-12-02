@@ -12,8 +12,11 @@ import {
 } from "./townInPlace";
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TOWN_LANE_PITCH, TOWN_LANE_TOP } from "./townHarbourLot";
+import { TownCamera } from "./townCamera";
+import { townViewport } from "./scene/townSceneCamera";
 import {
   PHONE_CELL,
+  TOWN_PIER_PHONE_WIDTH,
   TOWN_PIER_GROWTH,
   TOWN_PIER_SHIPS,
   townPierBerth,
@@ -206,6 +209,75 @@ describe("the harbour on a phone", () => {
         });
     }
   });
+});
+
+describe("a phone's targets through Town's own camera", () => {
+  const repos = ["example-org/a", "example-org/b", "example-org/c"];
+  const layout = town("phone");
+  const lot = townHarbourPlaced(townHarbourLot(layout), repos.length);
+  const harbour = townShipyardHarbour(
+    lot,
+    repos.map((repo) => [repo]),
+    true,
+  );
+  const least = (box: TownBox, z: number) =>
+    Math.min(box.x1 - box.x0, box.y1 - box.y0) * z;
+
+  // From the narrowest supported phone up, with Town's phone insets and the
+  // settle margin, at the zoom the camera settles on for each screen
+  // density (the crisp-zoom step can lower it).
+  for (const width of [TOWN_PIER_PHONE_WIDTH, 375, 390, 430])
+    for (const density of [1, 2, 3])
+      test(`every pier and harbour control is a 44 px target on a ${width} px phone at ${density}x`, () => {
+        const camera = new TownCamera();
+        camera.reducedMotion = true;
+        camera.configure(
+          layout,
+          townViewport(width, 844, { left: 0, right: 0 }),
+        );
+        const { shape } = harbour;
+        const pier = camera.settleOn(
+          townInPlaceFrame(shape, 2, repos[0]),
+          shape.artPixel,
+          density,
+        );
+        const hits = townPierHits(townInPlaceUpper(shape, repos[0])!);
+        const cells = {
+          board: hits.board,
+          slipway: hits.slipway,
+          crates: hits.crates,
+          lighthouse: hits.lighthouse,
+          mast: hits.mast,
+          worlds: hits.worlds,
+          ...Object.fromEntries(
+            Array.from({ length: TOWN_PIER_SHIPS }, (_, index) => [
+              `ship ${index}`,
+              hits.ship(index),
+            ]),
+          ),
+        };
+        for (const [name, cell] of Object.entries(cells))
+          expect({ name, target: least(cell, pier) >= 44 }).toEqual({
+            name,
+            target: true,
+          });
+        const top = camera.settleOn(
+          townInPlaceFrame(shape, 1),
+          shape.artPixel,
+          density,
+        );
+        for (const [name, cell] of Object.entries({
+          hut: harbour.hutHit,
+          another: harbour.another,
+          ...Object.fromEntries(
+            harbour.boards.map((board, index) => [`board ${index}`, board]),
+          ),
+        }))
+          expect({ name, target: least(cell, top) >= 44 }).toEqual({
+            name,
+            target: true,
+          });
+      });
 });
 
 /** Whether `cell` holds the middle of `art`. */

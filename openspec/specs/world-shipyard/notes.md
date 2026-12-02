@@ -20,6 +20,9 @@
 - `web/src/world/town/townHarbour.test.ts`
 - `web/src/world/town/townShipyardPierArt.test.ts`
 - `web/src/world/ShipyardLighthouse.browser.test.ts`
+- `web/src/world/ShipyardPier.phone.browser.test.ts`,
+  `web/src/world/ShipyardPier.desktop.browser.test.ts`
+  (`web/src/world/testing/shipyardPierCases.ts`)
 - `web/src/world/town/TownWarehouse.dom.test.ts`
 - `server/src/shipyard/service.ts`
 - `server/src/shipyard/projects.ts`
@@ -130,7 +133,8 @@
   bottom sheet and the labels keep their first line; the harbour opens at
   its width from its sign (drag down for more lanes), each full board lying
   over its lane, and every board, station and ship takes presses over its
-  own cell of at least 44 px (`townPierHits`, the control's `hit`). On a
+  own cell of at least 44 px (`townPierHits`, the control's `hit`), down
+  to a 360 px wide phone (`TOWN_PIER_PHONE_WIDTH`). On a
   wider screen a board past its pier's head grows to its words. Lanes
   arriving while a pier is walked move it; the camera follows it. The harbour draws no
   agents.
