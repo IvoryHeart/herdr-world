@@ -195,7 +195,7 @@ jobs:
                   EVENT: ${{ github.event_name }}
               run: |
                   if [ "$EVENT" = push ]; then
-                    echo "::error::No passing immutable PR evidence for this main tree; main starts no heavy checks. Inspect its merged PR and nightly signal."
+                    echo "::error::No passing immutable PR evidence for this main tree; main starts no heavy checks. Inspect its merged PR; dispatch CI on main (Actions → CI → Run workflow → main), then re-run this report's failed jobs after that full run passes."
                     exit 1
                   fi
                   echo "::error::Run $HELD_RUN is this head's latest result and it is red. A title, description or label change retests nothing: re-run that run's failed jobs, then this run's failed jobs, or push a commit."

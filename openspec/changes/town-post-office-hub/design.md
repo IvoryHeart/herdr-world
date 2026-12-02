@@ -191,10 +191,10 @@ entry in `server/src/storage/catalog.ts`:
 - `openspec/specs/world-surfaces/needs-you/spec.md`: Durable user asks, Needs
   you tab
 - `openspec/specs/world-surfaces/town/notes.md`: Town's post office
-- `openspec/changes/town-place-windows/`
+- `openspec/changes/archive/2026-12-01-town-place-windows/`
 - `server/src/integrations/vault.ts`, `shared/integrations.ts`,
   `server/src/notifications/web-push.ts`
 - `docs/design/style-guide.md`: "Town art at every zoom"
 - `openspec/changes/agent-university/`: Places that open in place
 - `openspec/changes/town-closeup-agents/`: close-up characters
-- `openspec/changes/town-phone-civic-buildings/`
+- `openspec/changes/archive/2026-12-01-town-phone-civic-buildings/`

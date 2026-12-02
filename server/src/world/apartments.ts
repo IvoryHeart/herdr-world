@@ -258,14 +258,23 @@ export class WorldApartments {
     },
   ) {
     // Apartments reads World's agent records (task 7.5): an agent write that
-    // changed the list publishes it.
-    this.unsubscribe = deps.port?.onChange(() => this.changed());
+    // changed the list publishes it, with the sessions it hides now, so the
+    // next desk read announces no change it already published.
+    this.unsubscribe = deps.port?.onChange(() => {
+      this.hidden = this.hiddenKeys();
+      this.changed();
+    });
   }
 
   private readonly unsubscribe: (() => void) | undefined;
 
   get available() {
     return !!this.deps.port;
+  }
+
+  /** The list's revision: it moves whenever `list()` may differ. */
+  get listed() {
+    return this.revision;
   }
 
   /**
@@ -704,17 +713,20 @@ export class WorldApartments {
    * every view shows changed, though no record did.
    */
   private liveChanged() {
-    const port = this.deps.port;
-    if (!port) return;
-    const live = this.liveSessions();
-    const keys = port.sessionKeys();
-    const hidden = [...live]
-      .filter((key) => keys.has(key))
-      .sort()
-      .join("\n");
+    if (!this.deps.port) return;
+    const hidden = this.hiddenKeys();
     if (hidden === this.hidden) return;
     this.hidden = hidden;
     this.changed();
+  }
+
+  /** The listed sessions running at a desk now, as one comparable key. */
+  private hiddenKeys() {
+    const keys = this.deps.port?.sessionKeys() ?? new Set<string>();
+    return [...this.liveSessions()]
+      .filter((key) => keys.has(key))
+      .sort()
+      .join("\n");
   }
 
   /**

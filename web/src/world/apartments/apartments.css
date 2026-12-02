@@ -71,6 +71,9 @@ button.apartments-row {
 .apartments-avatar .profile-sprite {
   image-rendering: pixelated;
 }
+.apartments-avatar .profile-sprite[data-closeup] {
+  image-rendering: auto;
+}
 /* Its harness's icon on the tile's corner, as small as a status badge. */
 .apartments-avatar-harness {
   position: absolute;

@@ -53,6 +53,11 @@ function createEvidenceFixture() {
       '{"schemaVersion":1}',
     );
     writeFileSync(join(directory, "README.md"), "base\n");
+    mkdirSync(join(directory, ".github/workflows"), { recursive: true });
+    writeFileSync(
+      join(directory, ".github/workflows/ci.yml"),
+      "jobs:\n  verification:\n    uses: ./.github/workflows/behavioral-verification.yml\n",
+    );
     git("add", ".");
     git("commit", "-m", "base");
     const base = git("rev-parse", "HEAD");
@@ -123,7 +128,12 @@ globalThis.fetch = async input => {
     const select = (
       event: string,
       sha: string,
-      context: { base?: string; head?: string; action?: string } = {},
+      context: {
+        base?: string;
+        head?: string;
+        action?: string;
+        runId?: number;
+      } = {},
     ) => {
       writeFileSync(data, JSON.stringify(api));
       writeFileSync(outputs, "");
@@ -145,7 +155,7 @@ globalThis.fetch = async input => {
                 : "refs/heads/main",
             GITHUB_REPOSITORY: "example/world",
             GITHUB_TOKEN: "synthetic",
-            GITHUB_RUN_ID: "99",
+            GITHUB_RUN_ID: String(context.runId ?? 99),
             GITHUB_OUTPUT: outputs,
             GITHUB_EVENT_PATH: eventFile,
             REQUIRED_JOB_NAME: "Delivery checks",
@@ -282,6 +292,152 @@ const branch =
   "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&branch=candidate&per_page=30";
 const history =
   "/repos/example/world/actions/workflows/ci.yml/runs?per_page=100&page=";
+
+test("#1595: squash main accepts full PR proof behind a reuse alias, a skipped run and unrelated cancellations", () => {
+  const {
+    api,
+    run,
+    merge,
+    baseUpdate,
+    squash,
+    select,
+    produce,
+    installRun,
+    cleanup,
+  } = createEvidenceFixture();
+  try {
+    const fullId = 46788219851;
+    const aliasId = 46788221030;
+    const cancelledId = 46790190148;
+    const mainId = 46790839386;
+    const skippedId = 46790840594;
+    const full = select("workflow_dispatch", merge);
+    installRun(fullId, merge, produce(full, "pull_request"), "full");
+    installRun(
+      aliasId,
+      merge,
+      produce(
+        {
+          ...full,
+          mode: "reuse",
+          origin: JSON.stringify({ runId: fullId, attempt: 1 }),
+        },
+        "pull_request",
+      ),
+      "reuse",
+    );
+    const ids = [
+      fullId,
+      aliasId,
+      46788245429,
+      46788382053,
+      46788427711,
+      46788428072,
+      46788507576,
+      46788507887,
+      46788660330,
+      46788660402,
+      46789575447,
+      46789580282,
+      cancelledId,
+      46790191893,
+      46790600639,
+      mainId,
+      skippedId,
+    ];
+    const rows = ids.map((id, index) => ({
+      ...run(id),
+      run_number: 5364 + index,
+      conclusion:
+        id === skippedId
+          ? "skipped"
+          : id === cancelledId
+            ? "cancelled"
+            : "success",
+    }));
+    for (const id of ids.slice(2)) {
+      if ([mainId, skippedId, cancelledId].includes(id)) {
+        api[`/repos/example/world/actions/runs/${id}/jobs?per_page=100`] = {
+          jobs: [],
+        };
+      } else installRun(id, baseUpdate, "", "full");
+    }
+    const cancelled = rows.find(({ id }) => id === cancelledId)!;
+    const references = [
+      {
+        path: `example/world/.github/workflows/behavioral-verification.yml@${baseUpdate}`,
+        sha: baseUpdate,
+      },
+    ];
+    Object.assign(cancelled, { referenced_workflows: references });
+    api[branch] = { workflow_runs: [rows.at(-1), rows[0], rows[1]] };
+    api[`/repos/example/world/commits/${squash}/pulls`] = [
+      {
+        merged_at: "2026-12-02",
+        merge_commit_sha: squash,
+        base: { ref: "main" },
+        head: { ref: "candidate" },
+      },
+    ];
+    api[
+      "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=candidate&per_page=30"
+    ] = { workflow_runs: [] };
+    api[
+      "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=30"
+    ] = { workflow_runs: [] };
+    // GitHub can reverse rows created in the same second (#1595's 5364/5365).
+    const ordered = [...rows].reverse();
+    const shuffled = [...ordered.slice(0, -2), rows[0], rows[1]];
+    for (const workflow_runs of [ordered, shuffled]) {
+      api[history + "1"] = { workflow_runs };
+      const main = select("push", squash, { runId: mainId });
+      expect(main.mode).toBe("reuse");
+      expect(JSON.parse(main.origin)).toEqual({ runId: fullId, attempt: 1 });
+    }
+    // Unavailable checkout logs are unknown identity, never success. The sealed
+    // local workflow resolutions can still exclude this different-tree run.
+    installRun(cancelledId, baseUpdate, "", "full");
+    delete api[`/repos/example/world/actions/jobs/${cancelledId * 10}/logs`];
+    delete api[
+      `/repos/example/world/actions/jobs/${cancelledId * 10 + 1}/logs`
+    ];
+    expect(select("push", squash, { runId: mainId }).mode).toBe("reuse");
+    // An observed same-tree checkout remains authoritative over references.
+    installRun(cancelledId, merge, "", "full");
+    expect(select("push", squash, { runId: mainId }).mode).toBe("hold");
+    api[`/repos/example/world/actions/runs/${cancelledId}/jobs?per_page=100`] =
+      { jobs: [] };
+    // Missing identity, a same-tree cancellation, or missing history still holds.
+    for (const sha of [undefined, merge]) {
+      Object.assign(cancelled, {
+        referenced_workflows: sha
+          ? [
+              {
+                ...references[0],
+                path: `example/world/.github/workflows/behavioral-verification.yml@${sha}`,
+                sha,
+              },
+            ]
+          : [],
+      });
+      expect(select("push", squash, { runId: mainId }).mode).toBe("hold");
+    }
+    Object.assign(cancelled, { referenced_workflows: references });
+    api[history + "1"] = {
+      workflow_runs: shuffled.filter(({ id }) => id !== cancelledId),
+    };
+    expect(select("push", squash, { runId: mainId }).mode).toBe("hold");
+    // #1615: cancelled PR runs supply no passing evidence.
+    for (const id of [fullId, aliasId])
+      Object.assign(rows.find((row) => row.id === id)!, {
+        conclusion: "cancelled",
+      });
+    api[history + "1"] = { workflow_runs: shuffled };
+    expect(select("push", squash, { runId: mainId }).mode).toBe("hold");
+  } finally {
+    cleanup();
+  }
+});
 
 test("real proof producer and selector carry full PR -> base update -> squash main and unfiltered recovery", () => {
   const {

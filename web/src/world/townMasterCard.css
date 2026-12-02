@@ -28,6 +28,11 @@
   image-rendering: pixelated;
   flex: none;
 }
+/* Its close-up (ProfileSprite, where the screen shows it) is drawn for its size, smoothed. */
+.town-master-figure canvas[data-closeup],
+.town-master-greeting canvas[data-closeup] {
+  image-rendering: auto;
+}
 
 .town-master-greeting {
   position: fixed;

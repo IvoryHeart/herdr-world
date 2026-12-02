@@ -80,6 +80,10 @@ test("Town partitions retain the original cases plus reception, core desk and bu
     // Pressing each place's building opens one window frame (#1170).
     [1440, 900, "places", 0],
     [390, 844, "places", 0],
+    // A place opens in place, at both widths and under reduced motion (#1589).
+    [1440, 900, "in-place", 0],
+    [390, 844, "in-place", 0],
+    [1440, 900, "in-place-reduced", 0],
     // The reception filter's visibility check (#501), at phone and desktop width.
     [390, 844, "reception", 0],
     [1440, 900, "reception", 0],

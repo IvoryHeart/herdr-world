@@ -34,6 +34,17 @@ test("discovered Apartments handlers retain list, history, eviction and error re
     { id: "list", result: service.apartments.list() },
     "world-apartments",
   ]);
+  // A query asks for floors (town-apartments-blocks D8): World picks them.
+  await call("list", { query: { harness: "codex", flats: 9 } });
+  expect(replies.at(-1)).toEqual([
+    { id: "list", result: service.blocks({ harness: "codex", flats: 3 }) },
+    "world-apartments",
+  ]);
+  await call("list", { query: "floors" });
+  expect(replies.at(-1)).toEqual([
+    { id: "list", result: service.apartments.list() },
+    "world-apartments",
+  ]);
   const history = {
     status: "unavailable" as const,
     detail: "Connect the original host",

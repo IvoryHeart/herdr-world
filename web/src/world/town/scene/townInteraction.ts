@@ -702,8 +702,9 @@ export class TownInteraction {
       case "pinch": {
         const pinch = this.pinch;
         if (!pinch) return;
-        const z = camera.clampZoom(pinch.z * effect.scale);
-        camera.setZoom(z, effect.mid.x, effect.mid.y);
+        // The camera clamps it, and counts a pinch out past the minimum.
+        camera.setZoom(pinch.z * effect.scale, effect.mid.x, effect.mid.y);
+        const z = camera.z;
         camera.x =
           pinch.world.x - (effect.mid.x - camera.viewport.width / 2) / z;
         camera.y =
@@ -786,6 +787,9 @@ export class TownInteraction {
     this.gesture = result.state;
     this.ports.trace?.(before, this.gesture.mode.name, event, result.effects);
     if (this.gesture.mode.name !== "pinching") this.pinch = null;
+    // A held finger or button keeps the camera from settling (townRendererCloseup.ts).
+    const stage = this.ports.stage();
+    if (stage) stage.camera.held = this.gesture.pointers.size > 0;
     for (const effect of result.effects) this.apply(effect);
   }
 }

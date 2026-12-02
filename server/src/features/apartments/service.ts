@@ -1,3 +1,10 @@
+import {
+  type ApartmentBlocksQuery,
+  apartmentBlocks,
+  apartmentCounts,
+  apartmentDays,
+  type WorldApartmentCounts,
+} from "../../../../shared/apartmentBlocks";
 import type {
   ApartmentAppearance,
   ApartmentLink,
@@ -237,9 +244,38 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
       })
     : null;
 
+  /** The counts as last published, by list revision and today's day. */
+  let counted: { key: string; counts: WorldApartmentCounts } | null = null;
+
   return {
     apartments,
     census,
+    /**
+     * Resident counts by harness for `world.snapshot` (town-apartments-blocks
+     * D8); null without World storage. Counted again only when the list or
+     * the service's day changed.
+     */
+    counts(): WorldApartmentCounts | null {
+      if (!apartments.available) return null;
+      const now = deps.now();
+      const key = `${apartments.listed} ${apartmentDays(now).today}`;
+      if (counted?.key !== key)
+        counted = {
+          key,
+          counts: apartmentCounts(apartments.list().residents, now),
+        };
+      return counted.counts;
+    },
+    /** A floors, directory or day query on the listed residents (D8). */
+    blocks(query: ApartmentBlocksQuery) {
+      const listed = apartments.list();
+      return apartmentBlocks(
+        listed.residents,
+        query,
+        deps.now(),
+        listed.revision,
+      );
+    },
     /** A snapshot's fresh observer that also tells Apartments who is at a desk. */
     fresh(observer: Fresh): Fresh {
       return (...args) => {
@@ -279,3 +315,18 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
   };
 }
 export type ApartmentsService = ReturnType<typeof createApartmentsService>;
+
+/**
+ * The Apartments service, republishing World after each change: its counts
+ * are in `world.snapshot` (town-apartments-blocks D8).
+ */
+export const republishingApartmentsService =
+  (republish: () => void): typeof createApartmentsService =>
+  (deps) =>
+    createApartmentsService({
+      ...deps,
+      publish(revision) {
+        deps.publish(revision);
+        republish();
+      },
+    });

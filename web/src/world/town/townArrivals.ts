@@ -1,7 +1,8 @@
 /**
  * A new agent's arrival in Town. When World confirms a start this page asked
- * for (agentStarts.ts), the agent steps out at the town center, or at the bus
- * stop nearest its room when it was launched anywhere else, walks the streets
+ * for (agentStarts.ts), the agent steps out at the town center, at the door
+ * of the place it was started in (a place open in Town, townInPlace.ts), or
+ * at the bus stop nearest its room when it was launched anywhere else, walks the streets
  * and side roads to its building's front door, goes in and sits at its desk
  * whatever its status (as a summoned agent does, townActors.ts) and a short
  * welcome plays over it there; afterwards its status moves it as usual. Nothing plays for agents Town already had, for a failed or
@@ -42,13 +43,15 @@ const STREET = 5;
 
 const playedStarts = new Set<number>();
 
-export type TownArrivalFrom = "center" | "stop";
+export type TownArrivalFrom = "center" | "stop" | "door";
 
 export type TownArrival = {
   /** The start it plays (AgentStart.id). */
   id: number;
   agentKey: string;
   from: TownArrivalFrom;
+  /** Where it steps out, when `from` is a place's door (world pixels). */
+  door?: TownPoint;
   /** When it steps out (ms, clock.monotonic()); before then it waits. */
   begin: number;
   /** When it reaches the front door; `begin` when it does not walk. */
@@ -96,7 +99,11 @@ export class TownArrivals {
   update(
     starts: readonly AgentStart[],
     agentOf: (start: AgentStart) => string | undefined,
-    walkMs: (agentKey: string, from: TownArrivalFrom) => number | null,
+    walkMs: (
+      agentKey: string,
+      from: TownArrivalFrom,
+      door?: TownPoint,
+    ) => number | null,
     now: number,
     still: boolean,
   ): boolean {
@@ -116,13 +123,18 @@ export class TownArrivals {
       if (!agentKey) continue;
       this.played.add(start.id);
       if (kept.some((arrival) => arrival.agentKey === agentKey)) continue;
-      const from: TownArrivalFrom = start.from === "center" ? "center" : "stop";
+      const from: TownArrivalFrom = start.door
+        ? "door"
+        : start.from === "center"
+          ? "center"
+          : "stop";
       const begin = Math.max(now, last + TOWN_ARRIVAL_STAGGER_MS);
-      const walk = still ? 0 : (walkMs(agentKey, from) ?? 0);
+      const walk = still ? 0 : (walkMs(agentKey, from, start.door) ?? 0);
       kept.push({
         id: start.id,
         agentKey,
         from,
+        ...(start.door ? { door: start.door } : {}),
         begin,
         end: begin + walk,
         still,
@@ -175,21 +187,23 @@ const at = (tx: number, ty: number): TownPoint => ({
 /**
  * The way from where an agent steps out to its building's front door, in
  * straight stretches along pavements: from the center's steps down its square
- * to its street, then by the side roads street by street to the street its
- * front door opens onto, along it and up the path to the door. From a stop it
- * walks along the pavement and up to the door. Null when Town has no such
- * building, street or road.
+ * to its street, or from a place's door (`door`) to the nearest pavement,
+ * then by the side roads street by street to the street its front door opens
+ * onto, along it and up the path to the door. From a stop it walks along the
+ * pavement and up to the door. Null when Town has no such building, street
+ * or road.
  */
 export function townArrivalPath(
   layout: TownLayout,
   route: TownBusRoute,
   agent: { hostKey: string; buildingKey?: string; roomKey: string },
   from: TownArrivalFrom,
+  door?: TownPoint,
 ): TownPoint[] | null {
-  const home = townBuildingOf(agent);
-  const building = layout.buildings.find((b) => b.hostKey === home);
+  const hostKey = townBuildingOf(agent);
+  const building = layout.buildings.find((b) => b.hostKey === hostKey);
   if (!building) return null;
-  const door = at(building.entryX, building.y + 1);
+  const home = at(building.entryX, building.y + 1);
   const roads = [...new Set(layout.roads)].sort((a, b) => a - b);
   // The street its front door opens onto: the last one above it.
   const front = roads.reduce(
@@ -201,14 +215,37 @@ export function townArrivalPath(
   if (from === "stop") {
     const stop = townNearestStop(route, layout, building, agent.roomKey);
     if (!stop) return null;
-    points.push(stop.wait, { x: door.x, y: stop.wait.y });
+    points.push(stop.wait, { x: home.x, y: stop.wait.y });
   } else {
-    const center = layout.center;
-    const mid = center.x + Math.floor(center.w / 2);
-    let street = roads.indexOf(center.street);
-    if (street < 0) return null;
-    let x = mid;
-    points.push(at(mid, center.y + center.h - 1), at(mid, roads[street]!));
+    let street: number;
+    let x: number;
+    if (from === "door") {
+      if (!door || !roads.length) return null;
+      // Out of the door to the nearest pavement: a street's top or bottom row.
+      const row = Math.floor(door.y / T);
+      const pavement = (road: number) =>
+        Math.abs(road - row) <= Math.abs(road + STREET - 1 - row)
+          ? road
+          : road + STREET - 1;
+      street = roads.reduce(
+        (best, road, index) =>
+          Math.abs(pavement(road) - row) <
+          Math.abs(pavement(roads[best]!) - row)
+            ? index
+            : best,
+        0,
+      );
+      x = Math.floor(door.x / T);
+      const onto = pavement(roads[street]!);
+      points.push(door, { x: door.x, y: at(x, onto).y }, at(x, onto));
+    } else {
+      const center = layout.center;
+      const mid = center.x + Math.floor(center.w / 2);
+      street = roads.indexOf(center.street);
+      if (street < 0) return null;
+      x = mid;
+      points.push(at(mid, center.y + center.h - 1), at(mid, roads[street]!));
+    }
     const nearest = (roadsBetween: TownLayout["verticalRoads"]) =>
       roadsBetween.reduce<TownLayout["verticalRoads"][number] | null>(
         (best, road) =>
@@ -242,9 +279,9 @@ export function townArrivalPath(
       street += down ? 1 : -1;
     }
     const pavement = roads[front]! + STREET - 1;
-    points.push(at(x, pavement), { x: door.x, y: at(0, pavement).y });
+    points.push(at(x, pavement), { x: home.x, y: at(0, pavement).y });
   }
-  points.push(door);
+  points.push(home);
   return points.filter(
     (point, index) =>
       index === 0 ||

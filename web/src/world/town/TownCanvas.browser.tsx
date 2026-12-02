@@ -45,6 +45,7 @@ import {
 } from "./townRoomPlates.browser";
 import { checkApartmentsTry, checkTownCenter } from "./townCenter.browser";
 import { checkTownPlaces } from "./townPlaces.browser";
+import { checkTownInPlace } from "./townInPlace.browser";
 import { FeatureHosts } from "../../features/FeatureHosts";
 import { NeedsYouHost } from "../NeedsYouTab";
 import { setApartmentsClient } from "../apartments/useApartments";
@@ -105,6 +106,12 @@ const params = new URL(location.href).searchParams;
 const mode = params.get("mode") ?? "test";
 const scaleToken = params.get("scale") ?? "typical";
 const { scale, phase } = townCanvasPhase(scaleToken);
+if (scale.startsWith("in-place")) {
+  // The synthetic test place (TownInPlaceFixture.tsx) stands in Town.
+  const url = new URL(location.href);
+  url.searchParams.set("townInPlaceFixture", "");
+  history.replaceState(history.state, "", url);
+}
 if (scale === "places") {
   // Synthetic residents and memory, so Apartments and the Library open.
   setApartmentsClient(fixtureApartmentsClient(Date.now()));
@@ -1007,6 +1014,17 @@ async function groupTwoDesks(
       deskColor("task 2") === deskColor("task 3"),
     `the spawned desk does not inherit its parent's colour (${deskColor("task 2")} vs ${deskColor("task 3")})`,
   );
+  // Start from the town at rest: near desk level the camera settles on a
+  // crisp zoom a moment after it stops, and desk places are read on screen.
+  await withTestClock(
+    clock,
+    window.__HERDR_WORLD_CAPTURE__!.wait({
+      view: "town",
+      width: innerWidth,
+      height: innerHeight,
+      timeoutMs: 20_000,
+    }),
+  );
   // Keep the pointer clear of the canvas viewport's auto-pan edges, including
   // its reserved gutters. Window coordinates miss the canvas's top offset and
   // can pan the town underneath a same-room drag.
@@ -1812,6 +1830,18 @@ async function run() {
     (phase === "all" || phase === "summary")
   ) {
     await checkTownCenter(host, check, waitFor);
+  }
+  if (scale.startsWith("in-place") && mode === "test") {
+    await checkTownInPlace(
+      host,
+      check,
+      waitFor,
+      phone,
+      scale.endsWith("-reduced"),
+    );
+    root.unmount();
+    await advance();
+    return;
   }
   if (scale === "places" && mode === "test") {
     await checkTownPlaces(host, check, waitFor, phone, async () =>

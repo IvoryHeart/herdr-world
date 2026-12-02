@@ -279,3 +279,136 @@ test("World lists each resident with the look it shows", async () => {
     old: { look: reviewer.look, source: "harness", profile: reviewer.name },
   });
 });
+
+/**
+ * Apartments' blocks (town-apartments-blocks D8): `world.snapshot` carries
+ * counts by harness, counted again only when the list or the service's day
+ * changes; a query returns the floors World picked.
+ */
+test("World counts residents by harness and answers a block query", async () => {
+  const { apartmentDay } = await import("../../../shared/apartments");
+  let now = new Date(2026, 10, 27, 12).getTime();
+  const at = (back: number, hour = 10) =>
+    new Date(2026, 10, 27 - back, hour).getTime();
+  const resident = (
+    id: string,
+    harness: string | null,
+    movedOut: number,
+  ): import("../../../shared/apartments").ApartmentResident => ({
+    id,
+    name: id,
+    harness,
+    cwd: null,
+    room: null,
+    tab: null,
+    connection_id: "local",
+    connection_label: "This computer",
+    runtime: "herdr",
+    terminal_id: `t-${id}`,
+    first_seen_at: movedOut - 1000,
+    moved_out_at: movedOut,
+    move_out: "ended",
+    summary: null,
+    last_report: null,
+    links: [],
+    session_id: null,
+    appearance: null,
+  });
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
+  const service = createApartmentsService({
+    port: memoryApartmentsPort(
+      [
+        resident("c1", "claude", at(0, 9)),
+        resident("c2", "claude", at(0, 11)),
+        resident("c3", "claude", at(1)),
+        resident("x1", "codex", at(1)),
+        resident("p1", "pi", at(9)),
+        resident("o1", null, at(0)),
+      ],
+      () => now,
+    ),
+    now: () => now,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  // The store issues its own resident IDs: look them up by name.
+  const idOf = (name: string) =>
+    service.apartments.list().residents.find((item) => item.name === name)!.id;
+  const counts = service.counts();
+  expect(counts).toEqual({
+    total: 6,
+    today: 3,
+    yesterday: 2,
+    away: 0,
+    harnesses: [
+      { harness: "claude", total: 3, today: 2, yesterday: 1 },
+      { harness: "codex", total: 1, today: 0, yesterday: 1 },
+      { harness: "pi", total: 1, today: 0, yesterday: 0 },
+      { harness: null, total: 1, today: 1, yesterday: 0 },
+    ],
+  });
+  // Unchanged list, same day: the same counts, not counted again.
+  expect(service.counts()).toBe(counts);
+  // A new day moves today's residents to yesterday.
+  now = new Date(2026, 10, 28, 8).getTime();
+  expect(service.counts()).toMatchObject({ today: 0, yesterday: 3 });
+  // A changed list is counted again.
+  await service.apartments.evict([idOf("c1")]);
+  expect(service.counts()).toMatchObject({ total: 5, yesterday: 2 });
+
+  const lobby = service.blocks({ flats: 1 });
+  expect(lobby.revision).toBe(service.apartments.list().revision);
+  expect(lobby.today).toBe("2026-11-28");
+  expect(
+    lobby.blocks.map((block) => [
+      block.harness,
+      block.floors.map((floor) => floor.residents.map((item) => item.name)),
+    ]),
+  ).toEqual([
+    ["claude", [[], ["c2"]]],
+    ["codex", [[], []]],
+    ["pi", [[], []]],
+    [null, [[], ["o1"]]],
+  ]);
+  const claude = service.blocks({
+    harness: "claude",
+    resident: idOf("c3"),
+    flats: 3,
+  });
+  expect(claude.day).toEqual({
+    day: apartmentDay(at(1)),
+    count: 1,
+    residents: [expect.objectContaining({ name: "c3" })],
+  });
+  expect(claude.directory?.pages).toEqual([
+    {
+      from: apartmentDay(at(1)),
+      to: apartmentDay(at(0)),
+      days: 2,
+      residents: 2,
+    },
+  ]);
+});
+
+test("without World storage there are no counts to publish", () => {
+  const none = {
+    has: () => false,
+    list: () => [],
+    readyRuntimeLease: () => null,
+  };
+  const service = createApartmentsService({
+    port: undefined,
+    now: () => NOW,
+    tui: () => none,
+    core: () => null,
+    publish: () => {},
+    log: () => {},
+  });
+  expect(service.counts()).toBeNull();
+});
