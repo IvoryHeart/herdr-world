@@ -1007,6 +1007,17 @@ async function groupTwoDesks(
       deskColor("task 2") === deskColor("task 3"),
     `the spawned desk does not inherit its parent's colour (${deskColor("task 2")} vs ${deskColor("task 3")})`,
   );
+  // Start from the town at rest: near desk level the camera settles on a
+  // crisp zoom a moment after it stops, and desk places are read on screen.
+  await withTestClock(
+    clock,
+    window.__HERDR_WORLD_CAPTURE__!.wait({
+      view: "town",
+      width: innerWidth,
+      height: innerHeight,
+      timeoutMs: 20_000,
+    }),
+  );
   // Keep the pointer clear of the canvas viewport's auto-pan edges, including
   // its reserved gutters. Window coordinates miss the canvas's top offset and
   // can pan the town underneath a same-room drag.

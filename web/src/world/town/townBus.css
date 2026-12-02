@@ -142,6 +142,11 @@
   height: calc(20px * 1.4);
   image-rendering: pixelated;
 }
+/* Up close the art is drawn for the zoom, then smoothed (townCloseup.ts). */
+.town-bin-rider canvas[data-closeup],
+.town-bus-passenger[data-closeup] {
+  image-rendering: auto;
+}
 /* Its shadow, as indoors. */
 .town-bin-rider::after {
   content: "";

@@ -46,6 +46,7 @@ import {
 import { townApartmentsArrive } from "./townApartmentsArrivals";
 import { TOWN_WALK_SPEED } from "./townActors";
 import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
+import { TOWN_CLOSEUP_ART, townCloseupFrame } from "./townCloseup";
 import {
   TOWN_AGENT_SCALE,
   type TownLayout,
@@ -213,25 +214,44 @@ export function useTownBin(model: TownModel, layout: TownLayout) {
 
 /**
  * Paint an agent's character frame onto a rider's, passenger's or arriving
- * agent's canvas (TownArrivalLayer).
+ * agent's canvas (TownArrivalLayer): its close-up when the renderer draws
+ * agents up close (townRendererCloseup.ts), in the same CSS box.
  */
 export function paintTownRider(
   canvas: HTMLCanvasElement,
   look: TownLook,
   dir: TownDirection,
   frame: number,
+  closeup = false,
 ) {
-  const key = `${townLookKey(look)}|${dir}|${frame}`;
+  const key = `${townLookKey(look)}|${dir}|${frame}|${closeup ? "near" : "far"}`;
   if (canvas.dataset.frame === key) return;
   canvas.dataset.frame = key;
+  const scale = closeup ? TOWN_CLOSEUP_ART : 1;
+  // A canvas of the frame's size: resizing clears it.
+  if (canvas.width !== SPRITE.width * scale) {
+    canvas.width = SPRITE.width * scale;
+    canvas.height = SPRITE.height * scale;
+  }
+  canvas.toggleAttribute("data-closeup", closeup);
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(townCharacter(look, dir, frame, "stand", false), 0, 0);
+  context.drawImage(
+    closeup
+      ? townCloseupFrame(look, dir, frame, "stand", false)
+      : townCharacter(look, dir, frame, "stand", false),
+    0,
+    0,
+  );
 }
 
 /** A character frame's size in pixels (townCharacter). */
 const SPRITE = { width: 14, height: 20 };
+/** How far off screen, in Town pixels, a walking rider still turns up close. */
+const RIDER_REACH = 32;
+/** The same for the bus's passengers: the bus is 62 by 46. */
+const BUS_REACH = 64;
 /** Seats shown in the bus's windows: upstairs, then downstairs. */
 const SEATS = [4, 3] as const;
 /**
@@ -423,6 +443,10 @@ export const TownBusLayer = memo(function TownBusLayer({
       const element = bus.current;
       // Riders face the way it drives: towards us coming down a side road.
       let endDir: TownDirection = "down";
+      // Where the bus is in Town and whether it shows side on (its side
+      // windows) or end on (its end windows), for its passengers' close-ups.
+      let busAt: { x: number; y: number } | null = null;
+      let sideOn = true;
       if (element) {
         const pose = !terminus
           ? null
@@ -430,6 +454,8 @@ export const TownBusLayer = memo(function TownBusLayer({
             ? townBusParked(terminus.halt)
             : townBusPose(timeline, terminus.halt, elapsed);
         element.hidden = !pose;
+        busAt = pose;
+        sideOn = pose?.facing === "left" || pose?.facing === "right";
         if (pose) {
           element.style.transform = `translate(${pose.x}px, ${pose.y}px)`;
           element.style.setProperty("--tilt", `${pose.tilt.toFixed(2)}deg`);
@@ -461,6 +487,11 @@ export const TownBusLayer = memo(function TownBusLayer({
       }
       const handle = renderer.current;
       handle?.setWaitingStops(waitingStops);
+      // Riders switch to close-ups with the agents indoors, only while seen
+      // on screen (townRendererCloseup.ts); this runs on every drawn frame
+      // (framed), so one coming into view turns at once.
+      const closeupAt = (at: { x: number; y: number } | null, reach: number) =>
+        !!at && !!handle?.closeupAt(at.x, at.y, reach);
       const gone = new Set<string>();
       for (const rider of riders) {
         const id = rider.entry.id;
@@ -571,20 +602,29 @@ export const TownBusLayer = memo(function TownBusLayer({
         const bob = pose.walking && pose.frame % 2 ? -1 : 0;
         node.style.translate = `${pose.x - rider.at.x}px ${pose.y - rider.at.y + bob}px`;
         const look = lookOf(rider.agentKey);
-        paintTownRider(canvas, look, pose.dir, pose.frame);
+        // Hidden while out of sight, aboard, home or counted in the "+N".
+        const walking =
+          shown && !counted && ride !== "aboard" && ride !== "home";
+        paintTownRider(
+          canvas,
+          look,
+          pose.dir,
+          pose.frame,
+          walking && closeupAt(pose, RIDER_REACH),
+        );
+        const aboard = ride === "aboard";
+        const seated = aboard && closeupAt(busAt, BUS_REACH);
         const passenger = passengerRefs.current.get(id);
         if (passenger) {
-          paintTownRider(passenger, look, "right", 0);
-          const seen = ride === "aboard";
-          if (passenger.hasAttribute("data-boarded") !== seen)
-            passenger.toggleAttribute("data-boarded", seen);
+          if (passenger.hasAttribute("data-boarded") !== aboard)
+            passenger.toggleAttribute("data-boarded", aboard);
+          paintTownRider(passenger, look, "right", 0, seated && sideOn);
         }
         const ahead = endRefs.current.get(id);
         if (ahead) {
-          paintTownRider(ahead, look, endDir, 0);
-          const seen = ride === "aboard";
-          if (ahead.hasAttribute("data-boarded") !== seen)
-            ahead.toggleAttribute("data-boarded", seen);
+          if (ahead.hasAttribute("data-boarded") !== aboard)
+            ahead.toggleAttribute("data-boarded", aboard);
+          paintTownRider(ahead, look, endDir, 0, seated && !sideOn);
         }
       }
       // A "+N" board counts only those still in the queue, and comes down
@@ -611,7 +651,13 @@ export const TownBusLayer = memo(function TownBusLayer({
           node.toggleAttribute("data-out", pose.walking);
         const bob = pose.walking && pose.frame % 2 ? -1 : 0;
         node.style.translate = `${pose.x - rider.at.x}px ${pose.y - rider.at.y + bob}px`;
-        paintTownRider(canvas, lookOf(rider.agentKey), pose.dir, pose.frame);
+        paintTownRider(
+          canvas,
+          lookOf(rider.agentKey),
+          pose.dir,
+          pose.frame,
+          pose.walking && closeupAt(pose, RIDER_REACH),
+        );
       }
       if (busy) frame = requestAnimationFrame(tick);
     };

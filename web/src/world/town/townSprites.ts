@@ -934,20 +934,3 @@ export function townScreen(state: string, frame: number) {
     null,
   );
 }
-
-const portraits = new Map<string, string>();
-/** A standing, front-facing portrait of an agent as an image URL. */
-export function townPortrait(key: string) {
-  let url = portraits.get(key);
-  if (!url) {
-    url = townCharacter(
-      townLookFor(key),
-      "down",
-      0,
-      "stand",
-      false,
-    ).toDataURL();
-    portraits.set(key, url);
-  }
-  return url;
-}

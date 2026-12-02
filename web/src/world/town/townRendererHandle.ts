@@ -6,6 +6,12 @@ import type { TownSceneFrame } from "./scene/townSceneDiff";
 export type TownRendererHandle = {
   camera: TownCamera;
   readonly level: TownLevel;
+  /**
+   * Whether DOM-drawn agents (riders, arrivals) at Town point x, y wear
+   * close-ups: the agents indoors do, and the point is within `reach` Town
+   * pixels of the screen (townRendererCloseup.ts).
+   */
+  closeupAt(x: number, y: number, reach: number): boolean;
   /** The town now and what changed since the last frame applied (scene/townSceneDiff.ts). */
   apply(frame: TownSceneFrame): void;
   setViewport(viewport: TownViewport): void;

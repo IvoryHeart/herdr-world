@@ -26,6 +26,7 @@ import {
 import { registerTownFrames } from "./townFrameLifecycle";
 import { createTownDragEffects } from "./townRendererDrag";
 import { createTownActorViews, townTypes } from "./townRendererActors";
+import { createTownCloseups, townOnScreen } from "./townRendererCloseup";
 import { textureOf } from "./townRendererScene";
 import { createTownTopology } from "./townRendererTopology";
 import type { TownSceneState } from "./scene/townSceneDiff";
@@ -70,7 +71,7 @@ import {
   townHostTheme,
   type TownHostTheme,
 } from "./townPaint";
-import { buildTownSprites, townCharacter, townHash } from "./townSprites";
+import { buildTownSprites, townHash } from "./townSprites";
 import { townPlaceBoxes } from "./townPlaces";
 import { townStateColorNumber } from "./townStateColors";
 
@@ -366,6 +367,8 @@ export async function createTownRenderer(
   };
 
   const resolveLook = createTownLookResolver();
+  // Agents seen up close (townRendererCloseup.ts).
+  const closeups = createTownCloseups(() => app.renderer.resolution);
   const lookOf = (key: string) => resolveLook(model?.agents.get(key), key);
 
   const resting = (agent: { semanticStatus: string }) =>
@@ -434,18 +437,17 @@ export async function createTownRenderer(
               (!animate || Math.floor(clock * CONFUSED_RATE + phase) % 2 === 0);
             if (confused && animate && visible(person))
               ambient.every(CONFUSED_RATE, phase);
-            person.texture = textureOf(
-              townCharacter(
-                lookOf(info.agent.key),
-                top ? "down" : "up",
-                typing,
-                // Out of fuel: slumped at the desk until the limit resets.
-                info.agent.usageStop ? "slump" : scratching ? "scratch" : "sit",
-                // Idle agents doze with their eyes closed.
-                top &&
-                  (resting(info.agent) ||
-                    blink(info.agent.key, visible(person))),
-              ),
+            const shown = visible(person);
+            closeups.dress(
+              person,
+              lookOf(info.agent.key),
+              top ? "down" : "up",
+              typing,
+              // Out of fuel: slumped at the desk until the limit resets.
+              info.agent.usageStop ? "slump" : scratching ? "scratch" : "sit",
+              // Idle agents doze with their eyes closed.
+              top && (resting(info.agent) || blink(info.agent.key, shown)),
+              shown,
             );
             person.alpha = peopleBlend;
             if (types && visible(person))
@@ -493,6 +495,7 @@ export async function createTownRenderer(
     layoutCells: () => layoutCells,
     buildingOf: (hostKey) => buildingByHost.get(hostKey),
     lookOf,
+    closeups,
     blink,
     visible,
   });
@@ -596,6 +599,8 @@ export async function createTownRenderer(
     clock += elapsed;
     ambient = new TownAmbient(clock);
     stats.frames += 1;
+    // At rest near desk level, ease onto the nearest crisp zoom.
+    closeups.settle(camera, clock, ambient);
     const cameraMoved = camera.update(dt);
     const actorsMoved = actors.step(camera.reducedMotion ? 10 : dt, elapsed);
     if (actorsMoved) relight();
@@ -603,6 +608,7 @@ export async function createTownRenderer(
     level = townLevel(camera.z, limits);
     const deskBlend = townBlend(limits.desk * 0.82, limits.desk, camera.z);
     const lite = camera.z < 0.55;
+    closeups.frame(camera);
     world.scale.set(camera.z);
     world.position.set(
       Math.round(camera.viewport.width / 2 - camera.x * camera.z),
@@ -681,10 +687,12 @@ export async function createTownRenderer(
     forced = false;
     const render = !onlyFilling || now - lastRender >= TOWN_FILL_RENDER_MS;
     // Resize flights still commit the HUD after materialization. Fence those
-    // commits too; ambient actors/weather never hold capture readiness.
+    // commits too, and a crisp settle still to come; ambient actors/weather
+    // never hold capture readiness.
     const capturePending =
       materializing ||
       cameraMoved ||
+      closeups.settling ||
       camera.flying ||
       camera.gliding ||
       transitioning ||
@@ -707,6 +715,8 @@ export async function createTownRenderer(
     stats.actors = actors.actors.size;
     const all = [...actors.actors.values()];
     stats.walking = all.filter((a) => a.mode === "walk").length;
+    stats.closeup = closeups.active;
+    stats.closeupFrames = closeups.frames;
     stats.seated = [...townPresence(all).seated];
     stats.roomLights = lighting.roomLights();
     stats.animation = {
@@ -835,6 +845,7 @@ export async function createTownRenderer(
     roofAlpha: (hostKey) => buildingByHost.get(hostKey)?.roofAlpha ?? 0,
     deskColor,
     lookOf,
+    closeups,
     clock: () => clock,
     request,
   });
@@ -900,6 +911,8 @@ export async function createTownRenderer(
         request("scene");
       } else request("scene-state");
     },
+    closeupAt: (x, y, reach) =>
+      closeups.active && townOnScreen(camera, x, y, reach),
     setViewport(viewport) {
       app.renderer.resize(
         Math.max(1, viewport.width),
@@ -940,6 +953,7 @@ export async function createTownRenderer(
       lighting.destroy();
       atmosphere.destroy();
       agentViews.dispose();
+      closeups.dispose();
       app.destroy(true, { children: true, texture: false });
       stats.destroys += 1;
       stats.activeApplications = Math.max(0, stats.activeApplications - 1);

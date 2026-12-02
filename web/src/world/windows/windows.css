@@ -601,6 +601,10 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
+/* Town's close-up portrait (town/townCloseup.ts), smoothed. */
+.workspace-inspector-portrait[data-smooth] {
+  image-rendering: auto;
+}
 /* Chat's Town skin is in components/AgentChat.town.css. */
 /* A phone-width window gives the name room: tighter gaps and narrower view
    icons, while every button stays a 40px target. */
