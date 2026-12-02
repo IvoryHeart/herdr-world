@@ -12,7 +12,7 @@ import type {
   OfficeRoom,
 } from "../herdrOfficeProjection";
 import type { DeskPins } from "../deskPins";
-import { townDeskPinKey } from "./placeKeys";
+import { deskPinKey, placeWorkspaceIdsOf, townDeskPinKey } from "./placeKeys";
 
 /** A pinned desk: its desk key and the key its pin is saved under. */
 export type TownPinnedSeat = { deskKey: string; pinKey: string };
@@ -73,4 +73,28 @@ export function townPinnedOrder(
   return deskKeys
     .filter((key) => pinned.has(key))
     .sort((a, b) => rank(a) - rank(b));
+}
+
+/** A pinned desk: its pin key and its rank among its room's pins. */
+export type TownDeskPin = { key: string; rank: number | null };
+
+/**
+ * Each pinned desk, by desk key, as every spatial view reads them: Town
+ * seats them first (kept apart from its layout input; layoutTown takes the
+ * keys), and both views keep a pinned desk's idle agent seated.
+ */
+export function townDeskPins(
+  projection: HerdrOfficeProjection,
+  pins: DeskPins,
+): ReadonlyMap<string, TownDeskPin> {
+  const deskPins = new Map<string, TownDeskPin>();
+  if (!Object.keys(pins).length) return deskPins;
+  const ids = placeWorkspaceIdsOf(projection);
+  for (const room of projection.rooms)
+    for (const desk of room.desks) {
+      const key = deskPinKey(room, desk, ids);
+      const pin = pins[key];
+      if (pin) deskPins.set(desk.key, { key, rank: pin.rank ?? null });
+    }
+  return deskPins;
 }

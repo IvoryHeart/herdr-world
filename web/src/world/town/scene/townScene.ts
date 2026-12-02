@@ -38,16 +38,15 @@ import {
   keepPlaceColors,
   NO_PLACE_COLORS,
   townDeskColors,
-  townDeskPins,
   townModelFromProjection,
   townRoomSpots,
   type RoomPins,
   townPlaceColors,
-  type TownDeskPin,
   type TownModel,
   type TownPlaceColors,
 } from "../townModel";
 import { townTargets, type TownTarget } from "../townTargets";
+import { type TownDeskPin, townDeskPins } from "../../spatial/pinOrder";
 import { townTeams, type TownTeams } from "../townTeams";
 import type { TownClock } from "./ports";
 

@@ -2,6 +2,7 @@ import type { HostGrouping } from "../../../../shared/hostGrouping";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import { TOWN_PRESENTATION_BOUNDS } from "../herdrOfficeProjection";
 import { townBuildingOf } from "./hostGroups";
+import type { PublishedHost } from "./publishedHosts";
 
 /**
  * The World view's archipelago (world-view design D5): a pure function of
@@ -263,6 +264,7 @@ export function layoutIslands(
 export function islandInputs(
   office: HerdrOfficeProjection,
   grouping: HostGrouping | undefined,
+  hosts: readonly PublishedHost[] = [],
 ): IslandInput[] {
   const rank = new Map<string, number>();
   const localOf = new Map<string, boolean>();
@@ -304,10 +306,36 @@ export function islandInputs(
         | IslandRoomInput[]
         | undefined
     )?.push({ key: room.key, desks: room.observedDeskCount });
-  return [...islands.values()]
+  const groups = [...islands.values()]
     .sort((a, b) => a.rank - b.rank || a.seen - b.seen)
     .map(({ input }) => input);
+  // A machine World publishes but observes no runtime of (one with none
+  // installed, or never reached) is an island with no rooms, after the
+  // groups in catalogue order, so its gate can say why (D3, D4).
+  const observed = new Set(
+    office.hosts.flatMap((host) => [
+      host.connectionId,
+      host.placeConnectionId ?? host.connectionId,
+    ]),
+  );
+  for (const host of hosts) {
+    const connections = [
+      ...host.connection_ids,
+      ...host.runtimes.map((runtime) => runtime.connection_id),
+    ];
+    if (connections.some((id) => observed.has(id))) continue;
+    groups.push({
+      key: publishedHostIslandKey(host.host_id),
+      label: host.label,
+      local: host.type === "local",
+      rooms: [],
+    });
+  }
+  return groups;
 }
+
+/** The island of a published machine with no observed runtime. */
+export const publishedHostIslandKey = (hostId: string) => `host:${hostId}`;
 
 /**
  * The islands the Hosts filter keeps: those with a runtime among the shown
@@ -317,12 +345,60 @@ export function islandInputs(
 export function islandsShown(
   office: HerdrOfficeProjection,
   shownConnections: ReadonlySet<string>,
+  hosts: readonly PublishedHost[] = [],
 ): Set<string> {
   const shown = new Set<string>();
   for (const host of office.hosts)
     if (shownConnections.has(host.connectionId))
       shown.add(host.buildingKey ?? host.key);
+  // A machine with no observed runtime shows unless the filter leaves out
+  // every connection it has.
+  for (const host of hosts)
+    if (
+      !host.connection_ids.length ||
+      host.connection_ids.some((id) => shownConnections.has(id))
+    )
+      shown.add(publishedHostIslandKey(host.host_id));
   return shown;
+}
+
+/** A bridge: from an island nearer home out to `island`. */
+export type IslandBridge = { island: string; from: string };
+
+/**
+ * The bridges between the shown islands (world-view design D4): each shown
+ * island other than home connects to the nearest shown island that is
+ * nearer the home island than it is, so every island's road leads home and
+ * no bridge crosses an island nearer home. Deterministic for a layout and
+ * the shown set.
+ */
+export function islandBridges(
+  layout: ArchipelagoLayout,
+  visible: ReadonlySet<string>,
+): IslandBridge[] {
+  const shown = layout.islands.filter(
+    (island) => island.home || visible.has(island.key),
+  );
+  const out = (island: IslandLayout) => Math.hypot(island.x, island.z);
+  const bridges: IslandBridge[] = [];
+  for (const island of shown) {
+    if (island.home) continue;
+    let best: IslandLayout | null = null;
+    let gap = Infinity;
+    for (const other of shown) {
+      if (other === island || out(other) >= out(island) - 1e-9) continue;
+      const between =
+        Math.hypot(island.x - other.x, island.z - other.z) -
+        island.radius -
+        other.radius;
+      if (between < gap - 1e-9) {
+        gap = between;
+        best = other;
+      }
+    }
+    if (best) bridges.push({ island: island.key, from: best.key });
+  }
+  return bridges;
 }
 
 /**

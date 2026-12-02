@@ -86,6 +86,25 @@ export function townReceptionTakes(
   return new Set(own ?? filter.default);
 }
 
+/**
+ * The marks each building's reception takes under a filter, by host key:
+ * its host's own setting, else World's default. Town and the World view
+ * read receptions through this one rule.
+ */
+export function townReceptionTakesFor(
+  hosts: readonly { key: string; connectionId: string }[],
+  filter: TownReceptionFilter,
+): TownReceptionTakes {
+  const byHost = new Map(
+    hosts.map((host) => [
+      host.key,
+      townReceptionTakes(filter, host.connectionId),
+    ]),
+  );
+  const all = townReceptionTakes(filter, undefined);
+  return (hostKey) => byHost.get(hostKey) ?? all;
+}
+
 /** Whether a building has its own setting rather than the World default. */
 export function townReceptionOverridden(
   filter: TownReceptionFilter,

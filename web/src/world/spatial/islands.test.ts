@@ -6,10 +6,14 @@ import {
   ISLES_SLOT_RADIUS,
   type IslandInput,
   type IslandLayout,
+  islandBridges,
   islandInputs,
+  islandsShown,
   layoutIslands,
+  publishedHostIslandKey,
   spiralCell,
 } from "./islands";
+import { readPublishedHosts } from "./publishedHosts";
 
 /** `count` groups, the first local, with 1–8 rooms of 2–9 tabs each. */
 function groups(count: number, local = true): IslandInput[] {
@@ -356,5 +360,123 @@ describe("what the view draws", () => {
     const hidden = all(base);
     hidden.delete(base.islands[4]!.key);
     expect(archipelagoKey(base, hidden)).not.toBe(key);
+  });
+});
+
+/** How far point (px, pz) is from the segment a–b. */
+function segmentDistance(
+  px: number,
+  pz: number,
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz)),
+  );
+  return Math.hypot(px - (a.x + t * dx), pz - (a.z + t * dz));
+}
+
+describe("bridges", () => {
+  for (const count of [1, 9, 30, 31])
+    test(`${count} groups: one bridge per island, every road leads home, none crosses an island`, () => {
+      const layout = layoutIslands(groups(count));
+      const all = new Set(layout.islands.map((island) => island.key));
+      const bridges = islandBridges(layout, all);
+      expect(bridges).toHaveLength(count - 1);
+      expect(islandBridges(layout, all)).toEqual(bridges);
+      const islands = byKey(layout.islands);
+      const fromOf = new Map(bridges.map(({ island, from }) => [island, from]));
+      for (const island of layout.islands) {
+        let at = island.key;
+        for (
+          let steps = 0;
+          steps <= count && at !== layout.islands[0]!.key;
+          steps++
+        )
+          at = fromOf.get(at)!;
+        expect(at).toBe(layout.islands[0]!.key);
+      }
+      for (const { island, from } of bridges) {
+        const a = islands.get(from)!;
+        const b = islands.get(island)!;
+        for (const other of layout.islands) {
+          if (other === a || other === b) continue;
+          expect(segmentDistance(other.x, other.z, a, b)).toBeGreaterThan(
+            other.radius,
+          );
+        }
+      }
+    });
+
+  test("a hidden island has no bridge, and an island beyond it bridges to the next nearer shown one", () => {
+    const layout = layoutIslands(groups(31));
+    const shown = new Set(layout.islands.map((island) => island.key));
+    const all = islandBridges(layout, shown);
+    const hidden = all[0]!.island;
+    shown.delete(hidden);
+    const bridges = islandBridges(layout, shown);
+    expect(bridges.some(({ island }) => island === hidden)).toBe(false);
+    expect(bridges.some(({ from }) => from === hidden)).toBe(false);
+    expect(bridges).toHaveLength(29);
+  });
+});
+
+describe("published machines with no runtime observed", () => {
+  const office = {
+    hosts: [{ key: "h", connectionId: "c-1" }],
+    rooms: [],
+  } as unknown as Parameters<typeof islandInputs>[0];
+  const hosts = readPublishedHosts([
+    {
+      host_id: "local",
+      type: "local",
+      label: "here",
+      state: "ready",
+      connection_ids: ["c-1"],
+      runtimes: [],
+    },
+    {
+      host_id: "ssh:bare",
+      type: "ssh",
+      label: "bare",
+      state: "empty",
+      connection_ids: [],
+      runtimes: [],
+    },
+    {
+      host_id: "ssh:far",
+      type: "ssh",
+      label: "far",
+      state: "unavailable",
+      connection_ids: ["c-9"],
+      runtimes: [],
+    },
+  ]);
+
+  test("each is an island with no rooms after the groups, in catalogue order", () => {
+    expect(
+      islandInputs(office, undefined, hosts).map(({ key, rooms }) => [
+        key,
+        rooms.length,
+      ]),
+    ).toEqual([
+      ["h", 0],
+      [publishedHostIslandKey("ssh:bare"), 0],
+      [publishedHostIslandKey("ssh:far"), 0],
+    ]);
+  });
+
+  test("the Hosts filter hides one only when it leaves out all its connections", () => {
+    const shown = islandsShown(office, new Set(["c-1"]), hosts);
+    expect(shown.has(publishedHostIslandKey("ssh:bare"))).toBe(true);
+    expect(shown.has(publishedHostIslandKey("ssh:far"))).toBe(false);
+    expect(
+      islandsShown(office, new Set(["c-9"]), hosts).has(
+        publishedHostIslandKey("ssh:far"),
+      ),
+    ).toBe(true);
   });
 });

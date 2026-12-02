@@ -1,3 +1,4 @@
+import { type TownDeskPin, townDeskPins } from "../spatial/pinOrder";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
@@ -17,9 +18,7 @@ import type { TownInput } from "./townLayout";
 import { NO_ROOM_SPOTS, type TownRoomSpots } from "./townRoomPlace";
 import { townBuildingOf } from "../spatial/hostGroups";
 import {
-  deskPinKey,
   deskTarget,
-  placeWorkspaceIdsOf,
   townHostColorKey,
   townRoomColorKey,
   workspaceIdsOf,
@@ -54,7 +53,6 @@ export type TownModel = {
  * A pinned desk: the key its pin is saved under, and its saved place among
  * its room's pinned seats (null: none, it follows the saved ones in tab order).
  */
-export type TownDeskPin = { key: string; rank: number | null };
 
 export type TownPlaceColors = {
   rooms: ReadonlyMap<string, TerminalColor>;
@@ -155,26 +153,6 @@ export function townDeskColors(
         terminalColor(colors, deskTarget(room, desk, ids)),
       );
   return deskColors;
-}
-
-/**
- * Each pinned desk, by desk key. Like colours, kept apart from the model's
- * layout input; layoutTown takes the keys.
- */
-export function townDeskPins(
-  projection: HerdrOfficeProjection,
-  pins: DeskPins,
-): ReadonlyMap<string, TownDeskPin> {
-  const deskPins = new Map<string, TownDeskPin>();
-  if (!Object.keys(pins).length) return deskPins;
-  const ids = placeWorkspaceIdsOf(projection);
-  for (const room of projection.rooms)
-    for (const desk of room.desks) {
-      const key = deskPinKey(room, desk, ids);
-      const pin = pins[key];
-      if (pin) deskPins.set(desk.key, { key, rank: pin.rank ?? null });
-    }
-  return deskPins;
 }
 
 export function townModelFromProjection(

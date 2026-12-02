@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { townQuestion, townChoices, townScreenLines } from "./townChat";
-import { TownScaleRuntime } from "./townScaleRuntime";
+import { TownScaleRuntime } from "../scale/sceneRuntime";
 
 const order = <T extends { number: number }, K>(items: T[], id: (t: T) => K) =>
   [...items].sort((a, b) => a.number - b.number).map(id);

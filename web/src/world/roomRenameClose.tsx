@@ -7,7 +7,7 @@
 
 import { ConfirmDialog, TextInputDialog } from "../components/ModalDialogs";
 import { store } from "../store";
-import { townScaleRuntime } from "./town/townScaleRuntime";
+import { townScaleRuntime } from "./scale/sceneRuntime";
 import {
   closeCoreRoom,
   coreKillConfirmation,

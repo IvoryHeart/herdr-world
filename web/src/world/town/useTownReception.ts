@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
 import {
   townReceptionHeld,
-  townReceptionTakes,
+  townReceptionTakesFor,
   type TownReceptionTakes,
 } from "../spatial/receptionFilter";
 import { useTownReceptionFilter } from "../spatial/receptionSetting";
@@ -20,16 +20,10 @@ export function useTownReception(
   show: (key: string, anchor: Anchor) => void,
 ) {
   const filter = useTownReceptionFilter();
-  const takes = useMemo((): TownReceptionTakes => {
-    const byHost = new Map(
-      office.hosts.map((host) => [
-        host.key,
-        townReceptionTakes(filter, host.connectionId),
-      ]),
-    );
-    const all = townReceptionTakes(filter, undefined);
-    return (hostKey) => byHost.get(hostKey) ?? all;
-  }, [office.hosts, filter]);
+  const takes = useMemo(
+    (): TownReceptionTakes => townReceptionTakesFor(office.hosts, filter),
+    [office.hosts, filter],
+  );
   // The same set while its members are unchanged, so the scene re-places
   // agents only when the filter actually moves someone.
   const lastHeld = useRef<ReadonlySet<string>>(new Set());

@@ -74,7 +74,7 @@ import {
 import { buildTownSprites } from "./townSprites";
 import { townHash } from "../spatial/look";
 import { townPlaceBoxes } from "./townPlaces";
-import { townStateColorNumber } from "./townStateColors";
+import { townStateColorNumber } from "../spatial/stateColors";
 
 export type { TownRendererDiagnostics } from "./townDiagnostics";
 
