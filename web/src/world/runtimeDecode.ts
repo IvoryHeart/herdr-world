@@ -1,4 +1,5 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
+import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
   WORLD_ACTIONS,
   WORLD_OBJECT_KINDS,
@@ -334,6 +335,7 @@ export function parseWorldSnapshotResult(
   const interest = parseWorldInterest(item.interest);
   const groups = parseWorldGroups(item.groups);
   const pullRequests = parseWorldPullRequests(item.pull_requests);
+  const apartments = parseWorldApartmentCounts(item.apartments);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -359,6 +361,7 @@ export function parseWorldSnapshotResult(
     ...(interest ? { interest } : {}),
     ...(groups ? { groups } : {}),
     ...(pullRequests ? { pullRequests } : {}),
+    ...(apartments ? { apartments } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -384,7 +387,8 @@ export function keepPublished(
       | "interest"
       | "groups"
       | "profiles"
-      | "pullRequests",
+      | "pullRequests"
+      | "apartments",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -397,6 +401,7 @@ export function keepPublished(
     groups: keep("groups"),
     profiles: keep("profiles"),
     pullRequests: keep("pullRequests"),
+    apartments: keep("apartments"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -411,4 +416,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.interest === before.interest &&
   next.groups === before.groups &&
   next.profiles === before.profiles &&
-  next.pullRequests === before.pullRequests;
+  next.pullRequests === before.pullRequests &&
+  next.apartments === before.apartments;

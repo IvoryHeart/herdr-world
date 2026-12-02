@@ -2,6 +2,11 @@ import {
   type AgentProfile,
   STARTER_PROFILES,
 } from "../../../../shared/agentProfile";
+import {
+  apartmentBlocks,
+  apartmentCounts,
+  parseApartmentBlocksQuery,
+} from "../../../../shared/apartmentBlocks";
 import type {
   ApartmentAppearance,
   ApartmentMoveOut,
@@ -187,30 +192,188 @@ export function fixtureLoglessResident(now: number): ApartmentResident {
   };
 }
 
+const BLOCK_NAMES = [
+  "ada",
+  "basil",
+  "cleo",
+  "dara",
+  "emil",
+  "faye",
+  "gus",
+  "hana",
+  "ivo",
+  "juno",
+  "kai",
+  "lena",
+  "milo",
+  "nora",
+  "otto",
+  "pia",
+  "quin",
+  "rhea",
+  "sami",
+  "tove",
+  "uma",
+  "vito",
+  "wren",
+  "xena",
+  "yara",
+  "zeno",
+] as const;
+const COLOURS = ["orange", "purple", "teal", "blue", null] as const;
+
+/**
+ * Synthetic residents for Apartments' blocks in Town
+ * (`?apartments-preview=blocks`): four harnesses; 28 Claude Code residents
+ * today (a floor of three flats says "+25 more"); Claude Code's older days
+ * fill three directory pages; a Pi resident World cannot resume; and two
+ * away Claude Code agents, one from an older day. Days are `now`'s local
+ * days. example.com and example paths only.
+ */
+export function fixtureBlockResidents(now: number): ApartmentResident[] {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const todayStart = midnight.getTime();
+  /** A moment on the day `back` days ago: today's lie before `now`. */
+  const on = (back: number, index: number, of: number) => {
+    // Whole milliseconds, as the service records them.
+    if (back === 0)
+      return Math.floor(
+        todayStart + ((now - todayStart) * (index + 1)) / (of + 1),
+      );
+    const day = new Date(todayStart);
+    day.setDate(day.getDate() - back);
+    return Math.floor(
+      day.getTime() + 8 * HOUR + ((12 * HOUR) / (of + 1)) * (index + 1),
+    );
+  };
+  const plan: [harness: string, back: number, count: number][] = [
+    ["claude", 0, 28],
+    ["claude", 1, 3],
+    ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 19, 23].map(
+      (back) => ["claude", back, (back % 3) + 1] as [string, number, number],
+    ),
+    ["codex", 0, 2],
+    ["codex", 1, 1],
+    ["codex", 3, 1],
+    ["codex", 5, 2],
+    ["pi", 0, 1],
+    ["pi", 4, 1],
+    ["omp", 1, 2],
+  ];
+  const residents: ApartmentResident[] = [];
+  for (const [harness, back, count] of plan)
+    for (let index = 0; index < count; index += 1) {
+      const n = residents.length;
+      const at = on(back, index, count);
+      const name = `${BLOCK_NAMES[n % BLOCK_NAMES.length]}-${Math.floor(n / BLOCK_NAMES.length) + 1}`;
+      const colour = COLOURS[n % COLOURS.length]!;
+      residents.push({
+        id: `r-block${n + 1}`,
+        name,
+        harness,
+        cwd: `/srv/example/project-${(n % 3) + 1}`,
+        room: `project-${(n % 3) + 1}`,
+        tab: null,
+        connection_id: "fixture",
+        connection_label: "Fixture host",
+        runtime: "herdr",
+        terminal_id: `t-block${n + 1}`,
+        first_seen_at: at - 40 * 60 * 1000,
+        moved_out_at: at,
+        move_out: "ended",
+        summary: `Worked on synthetic task ${n + 1}`,
+        last_report: null,
+        links: [],
+        session_id:
+          harness === "pi"
+            ? null
+            : `0f0e0d0c-0000-4000-8000-${String(n + 1).padStart(12, "0")}`,
+        appearance: colour
+          ? { profile_id: null, look: null, color: colour }
+          : null,
+        usage_agent_ids: [],
+      });
+    }
+  // Two Claude Code agents away after a runtime restart: yesterday's and
+  // one from an older day (world-agent-identity).
+  for (const [index, back] of [
+    [0, 1],
+    [1, 9],
+  ] as const) {
+    const at = on(back, 3 + index, 6);
+    residents.push({
+      id: `r-away${index + 1}`,
+      name: `away-${index + 1}`,
+      harness: "claude",
+      cwd: "/srv/example/project-1",
+      room: "project-1",
+      tab: null,
+      connection_id: "fixture",
+      connection_label: "Fixture host",
+      runtime: "herdr",
+      terminal_id: `t-away${index + 1}`,
+      first_seen_at: at - HOUR,
+      moved_out_at: at,
+      move_out: "found",
+      summary: "Was working when its runtime restarted",
+      last_report: null,
+      links: [],
+      session_id: `0f0e0d0c-0000-4000-8000-a0a${index + 1}00000000`,
+      appearance: null,
+      usage_agent_ids: [],
+      away_agent_id: `agent-fixture-away-${index + 1}`,
+    });
+  }
+  return residents;
+}
+
+/** The host a synthetic resident shows on, asked at each list. */
+export type FixtureApartmentsHost = () => Pick<
+  ApartmentResident,
+  "connection_id" | "connection_label" | "runtime"
+> | null;
+
 /** A client answering Apartments' calls from synthetic residents in memory. */
 export function fixtureApartmentsClient(
   now: number,
   extra: readonly ApartmentResident[] = [],
   /** The profiles World resolves looks with; none by default. */
   profiles: readonly AgentProfile[] = [],
+  {
+    residents = fixtureResidents(now),
+    host,
+  }: {
+    /** In place of fixtureResidents. */
+    residents?: readonly ApartmentResident[];
+    /** Shows every resident on this host (a preview's own), when there is one. */
+    host?: FixtureApartmentsHost;
+  } = {},
 ): ApartmentsClient {
   let state: ApartmentState = {
     ...EMPTY_APARTMENTS,
     revision: 1,
-    residents: [...fixtureResidents(now), ...extra],
+    residents: [...residents, ...extra],
+  };
+  // As World lists them: each with the look it resolved from these
+  // profiles (residentShownLook, shared/worldAppearance.ts).
+  const listed = () => {
+    const on = host?.() ?? null;
+    return state.residents.map((resident) => ({
+      ...resident,
+      ...(on ?? {}),
+      shown_look: residentShownLook(resident, profiles),
+    }));
   };
   return {
+    counts: () => apartmentCounts(state.residents, now),
     async call(method, params = {}) {
-      // As World lists them: each with the look it resolved from these
-      // profiles (residentShownLook, shared/worldAppearance.ts).
-      if (method === "world.apartments.list")
-        return {
-          ...state,
-          residents: state.residents.map((resident) => ({
-            ...resident,
-            shown_look: residentShownLook(resident, profiles),
-          })),
-        };
+      if (method === "world.apartments.list") {
+        const query = parseApartmentBlocksQuery(params.query);
+        return query
+          ? apartmentBlocks(listed(), query, now, state.revision)
+          : { ...state, residents: listed() };
+      }
       if (method === "world.apartments.evict") {
         const ids = new Set(params.ids as string[]);
         state = {

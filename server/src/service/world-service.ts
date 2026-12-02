@@ -63,7 +63,7 @@ import { herdrEventName } from "../utils/herdr-events";
 import { serverLogger } from "../utils/logger";
 import { afterHerdrClose } from "../world/board-closing";
 import { apartmentsKey } from "../features/apartments/register";
-import { createApartmentsService } from "../features/apartments/service";
+import { republishingApartmentsService } from "../features/apartments/service";
 import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
 import { inFlightWork } from "./in-flight";
@@ -510,6 +510,7 @@ async function compose(
     boardRelations: boardRows.relations,
     agentProfiles: () => storage.profiles().get(),
     terminalProfiles: () => appearance().terminalSettings().get(),
+    apartments: () => features?.get(apartmentsKey).counts() ?? null,
   });
   late.world = publication;
 
@@ -800,7 +801,7 @@ async function compose(
       () => worldSources,
       { observedConnections, worldSnapshots, officeObservability },
       composeWorldUsage,
-      createApartmentsService,
+      republishingApartmentsService(() => republishWorld()),
       desk,
       republishingProfileServices(() => republishWorld()),
       createArtefactShelf,

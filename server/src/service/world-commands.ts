@@ -1,3 +1,4 @@
+import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { PullRequestWatch } from "../world/pull-request-watch";
 import { createWorldAgentCommands } from "./world-agent-commands";
 import { createUiSettingsRpcHandler } from "../bridge/settings-rpc";
@@ -127,6 +128,11 @@ export function composeWorldPublication(
     terminalProfiles?(): ProfileInputs;
     /** Each room's pull request, as World last looked it up (10.2). */
     pullRequests?: Pick<PullRequestWatch, "published">;
+    /**
+     * Apartments' resident counts by harness (town-apartments-blocks D8);
+     * null without World storage.
+     */
+    apartments?(): WorldApartmentCounts | null;
   },
 ) {
   const uiSettings = createUiSettingsRpcHandler({
@@ -166,10 +172,16 @@ export function composeWorldPublication(
   const boardRelations =
     deps.boardRelations ?? (() => boardRelationsOf(deps.board().get()));
   deps.snapshots.publishWith({
-    values: async () => ({
-      ui_settings: await uiSettings("bridge.ui_settings.get", {}),
-      commands: worldCommands.published(),
-    }),
+    values: async () => {
+      const apartments = deps.apartments?.() ?? null;
+      return {
+        ui_settings: await uiSettings("bridge.ui_settings.get", {}),
+        commands: worldCommands.published(),
+        // Apartments' counts by harness, so the sign, Board's hub and the
+        // blocks show one count (shared/apartmentBlocks.ts).
+        ...(apartments ? { apartments } : {}),
+      };
+    },
     derive: (published, connections) => {
       const grouping = profiles
         ? publishedHostGrouping(
