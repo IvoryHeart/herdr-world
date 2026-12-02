@@ -266,6 +266,10 @@ export function WorkspaceInspectorHost({
   // The window width the bar needs with its views inline and a readable
   // name; below it a managed window's views join ⋯.
   const [barNeeds, setBarNeeds] = useState(360);
+  // Whether the bar has room for an inner view's ‹ Back to chat (#1636),
+  // and the width it takes with its gap.
+  const [backRoom, setBackRoom] = useState(true);
+  const [backSpace, setBackSpace] = useState(48);
   const headRef = useRef<HTMLElement | null>(null);
   const { mobile } = useLayoutPreferences();
   const interestChoice = useAgentInterestChoice(
@@ -374,11 +378,15 @@ export function WorkspaceInspectorHost({
   const historyAvailable =
     availableViews.includes("history") && paneHasAgentHistory(historyPane);
   const terminalAvailable = availableViews.includes("terminal");
-  const { barBack, barControls } = useInspectorWindowBack(windowControls, {
-    shown: visible && state.open,
-    innerPanel: historyAvailable && state.view !== "history",
-    onView: onViewChange,
-  });
+  const { barBack, barControls, backInBar } = useInspectorWindowBack(
+    windowControls,
+    {
+      shown: visible && state.open,
+      innerPanel: historyAvailable && state.view !== "history",
+      barRoom: backRoom,
+      onView: onViewChange,
+    },
+  );
   const agent = usePaneAgentContext(historyPane, workspace, connectionClient);
   const agentContext = context ?? agent;
   const detailAvailable =
@@ -482,9 +490,18 @@ export function WorkspaceInspectorHost({
   // When the tabs do not fit, the views move into the one view menu (#1361):
   // a window whose bar is crowded or compact, or a docked Inspector below
   // 360px, where the tabs' labels and icons would no longer fit.
-  const viewsInMenu = windowControls
+  const crowded = windowControls
     ? windowControls.compact || (hostWidth > 0 && hostWidth < barNeeds)
     : hostWidth > 0 && hostWidth < 360;
+  // An inner view's ‹ Back to chat comes before the tabs: the views join the
+  // view menu to make room for it, while maximize and the window's other
+  // controls stay where the bar without it puts them (#1636).
+  const viewsInMenu =
+    crowded ||
+    (!!windowControls &&
+      backInBar &&
+      hostWidth > 0 &&
+      hostWidth < barNeeds + backSpace);
   // A phone window shows its views from the header menu at every width.
   const viewMenu = viewsInMenu || (mobile && !!windowControls);
   // A phone window keeps the four primary views; elsewhere the menu offers
@@ -509,9 +526,13 @@ export function WorkspaceInspectorHost({
     // the name. View labels show only at 640px and wider, so they are left
     // out; otherwise a window that narrows keeps a wide need.
     const style = getComputedStyle(head);
+    // Back to chat takes only room the bar has left (measured below), so it
+    // never moves the views into the menu.
     const shown = [...head.children].filter(
       (child): child is HTMLElement =>
-        child instanceof HTMLElement && child.offsetWidth > 0,
+        child instanceof HTMLElement &&
+        child.offsetWidth > 0 &&
+        !child.classList.contains("workspace-inspector-back-to-chat"),
     );
     const labels = [
       ...head.querySelectorAll<HTMLElement>(".workspace-inspector-tab-label"),
@@ -541,6 +562,62 @@ export function WorkspaceInspectorHost({
     );
     if (Math.abs(needs - barNeeds) > 1) setBarNeeds(needs);
   }, [windowControls, viewsInMenu, hostWidth, barNeeds, state.view]);
+
+  // An inner view's ‹ Back to chat shows when the bar, as laid out without
+  // it, still leaves the name its least 72px (WorkspaceInspectorFrame.css)
+  // beside it; the views move into the view menu first if they must (above).
+  // Only without that room is it the first ⋯ item, as in the narrowest
+  // Columns; Close, minimize, maximize and ⋯ never move for it.
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!windowControls || !head || hostWidth <= 0) return;
+    const identity = head.querySelector<HTMLElement>(
+      ".workspace-inspector-agent-identity, .workspace-inspector-identity",
+    );
+    if (!identity) return;
+    const style = getComputedStyle(head);
+    const gap = parseFloat(style.columnGap) || 0;
+    const back = head.querySelector<HTMLElement>(
+      ".workspace-inspector-back-to-chat",
+    );
+    const others = [...head.children].filter(
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement &&
+        child !== identity &&
+        child !== back &&
+        child.offsetWidth > 0,
+    );
+    // The ‹ has the size of the bar's other icon buttons.
+    const backWidth =
+      back?.offsetWidth ||
+      head.querySelector<HTMLElement>(".world-window-controls > button")
+        ?.offsetWidth ||
+      40;
+    const name = 72;
+    const room =
+      head.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight) -
+      others.reduce(
+        // A shrunken child (the tabs) counts at its full content width.
+        (width, child) =>
+          width + Math.max(child.offsetWidth, child.scrollWidth) + gap,
+        0,
+      ) -
+      name;
+    const fits = room >= backWidth + gap;
+    if (fits !== backRoom) setBackRoom(fits);
+    if (Math.abs(backWidth + gap - backSpace) > 1)
+      setBackSpace(backWidth + gap);
+  }, [
+    windowControls,
+    viewMenu,
+    hostWidth,
+    barNeeds,
+    backRoom,
+    backSpace,
+    state.view,
+  ]);
 
   // The line under the name says where this is; it opens the repository's
   // branch and PR status, so the bar needs no separate button or card.
@@ -758,7 +835,7 @@ export function WorkspaceInspectorHost({
               viewsInMenu || mobile
                 ? {
                     ...barControls,
-                    narrow: !barControls.compact,
+                    narrow: !barControls.compact && (crowded || mobile),
                     attention: interestChoice,
                   }
                 : barControls

@@ -14,6 +14,18 @@ Back before Back closes the window.
   **Back to chat**, the browser's Back on a desktop or the phone's Back SHALL
   show Chat in that window without closing it or leaving the view
 
+#### Scenario: Back to chat in a narrow bar
+
+- **WHEN** an agent window on an inner view is too narrow for its views beside
+  **Back to chat**
+- **THEN** **Back to chat** SHALL be an icon-only ‹ with the accessible name and
+  tooltip "Back to chat" at every width, the views SHALL move into the bar's
+  view menu to make room for it, and the window's Close, minimize, maximize
+  and ⋯ SHALL stay where the bar without it puts them
+- **WHEN** even with its views in the view menu the bar has no room for ‹
+- **THEN** **Back to chat** SHALL be the first item of the window's ⋯ menu and
+  the window SHALL keep its Close
+
 #### Scenario: Back from Chat closes the window
 
 - **WHEN** an agent window shows Chat and the user presses the browser's Back on

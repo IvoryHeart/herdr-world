@@ -38,7 +38,10 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { WindowControls } = await import("./WindowControls");
 
-  const renderMenu = async (compact: boolean) => {
+  const renderMenu = async (
+    compact: boolean,
+    extra: Partial<Parameters<typeof WindowControls>[0]["controls"]> = {},
+  ) => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -57,6 +60,7 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
             onFloat() {},
             onSnap,
             onFit,
+            ...extra,
           },
         }),
       ),
@@ -71,6 +75,7 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
         ),
       );
     return {
+      host,
       items,
       labels: () => items().map((item) => item.textContent?.trim()),
       onFit,
@@ -125,6 +130,25 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
       expect(menu.labels()).not.toContain("Fit left");
     } finally {
       await menu.unmount();
+    }
+  });
+
+  test("a Back the bar has no room for is the first ⋯ item, and Close stays (#1636)", async () => {
+    for (const compact of [false, true]) {
+      const onBack = mock(() => {});
+      const menu = await renderMenu(compact, {
+        backItem: { label: "Back to chat", onBack },
+      });
+      try {
+        expect(menu.labels()[0]).toBe("Back to chat");
+        expect(
+          menu.host.querySelector('[aria-label="Close Agent window"]'),
+        ).not.toBeNull();
+        await act(async () => menu.items()[0]!.click());
+        expect(onBack).toHaveBeenCalledTimes(1);
+      } finally {
+        await menu.unmount();
+      }
     }
   });
 }

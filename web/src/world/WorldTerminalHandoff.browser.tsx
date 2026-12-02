@@ -2809,6 +2809,17 @@ async function run() {
       );
     if (!arrangedMaximize)
       throw new Error("arranged Inspector maximize control missing");
+    // On Terminal the window's bar also leads with ‹ Back to chat; its views
+    // join the view menu for it, never its maximize or Close (#1636).
+    check(
+      !!builderArrangedWindow.querySelector(
+        '.workspace-inspector-head [aria-label="Back to chat"]',
+      ) &&
+        !!builderArrangedWindow.querySelector(
+          '[aria-label="Close Inspector window"]',
+        ),
+      "the arranged Inspector's bar lost Back to chat or its Close",
+    );
     arrangedMaximize.click();
     await until(() => {
       const bounds = builderArrangedWindow.getBoundingClientRect();
@@ -6030,6 +6041,47 @@ async function run() {
       clippedVisualControls().length === 0,
       `narrow Columns clipped Inspector controls: ${JSON.stringify(clippedVisualControls())}`,
     );
+    // An inner view whose bar has no room for its ‹ offers Back to chat
+    // first in ⋯, and keeps its Close (#1636).
+    const innerWithoutBack = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="dialog"][aria-label$=" Inspector"]',
+      ),
+    ].filter(
+      (window) =>
+        window
+          .querySelector(".workspace-inspector")
+          ?.getAttribute("data-view") !== "history" &&
+        !window.querySelector(".workspace-inspector-head .world-window-back"),
+    );
+    check(
+      innerWithoutBack.length > 0,
+      "narrow Columns kept every inner view's Back to chat in the bar",
+    );
+    for (const window of innerWithoutBack) {
+      check(
+        !!window.querySelector('[aria-label="Close Inspector window"]'),
+        "a narrow inner view lost its Close",
+      );
+      const more = window.querySelector<HTMLButtonElement>(
+        '[aria-label="More actions for Inspector window"]',
+      )!;
+      more.click();
+      await until(
+        () =>
+          document
+            .querySelector<HTMLElement>(
+              '[aria-label="Window actions"] [role^="menuitem"]',
+            )
+            ?.textContent?.trim() === "Back to chat",
+        "a narrow inner view offers Back to chat first in ⋯",
+      );
+      more.click();
+      await until(
+        () => !document.querySelector('[aria-label="Window actions"]'),
+        "the ⋯ menu closed",
+      );
+    }
     narrowedVisualStage.style.width = "520px";
     await arrangeWindows("Columns");
     const scrollingLayer = document.querySelector<HTMLElement>(
