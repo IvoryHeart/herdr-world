@@ -44,6 +44,11 @@ import {
   WORLD_MEMORY_EVENT,
 } from "../../world/memory/memoryEvents";
 import { requestLibrary } from "../../world/memory/libraryRequest";
+import { shipyardStore } from "../../world/shipyard/shipyardStore";
+import {
+  shipyardFixtureCatalog,
+  shipyardFixtureSnapshot,
+} from "../../world/shipyard/shipyardFixture";
 import { WorldViewPicker } from "../../world/WorldViewPicker";
 import type { WorldView } from "../../world/worldViewRouting";
 import { findHelpTarget } from "../helpTry";
@@ -141,6 +146,19 @@ if (scene === "town") {
     requestLibrary({ ...(event as CustomEvent<MemoryLibraryRequest>).detail }),
   );
 }
+// Its harbour reads the synthetic release pipeline in memory.
+if (scene === "town")
+  shipyardStore.useFetch((input) => {
+    const repo = new URL(String(input), location.href).searchParams.get("repo");
+    const now = Date.parse(AT);
+    return Promise.resolve(
+      Response.json(
+        repo
+          ? shipyardFixtureSnapshot("ready", now, repo)
+          : shipyardFixtureCatalog("ready", now),
+      ),
+    );
+  });
 
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 const frames = async (count: number) => {

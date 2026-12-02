@@ -19,6 +19,7 @@ import { townArtSharp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimRects,
+  townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceUpper,
@@ -70,6 +71,13 @@ export type TownInPlaceControl = {
   label: string;
   /** Its object, in world pixels. */
   box: TownBox;
+  /**
+   * Where it takes presses, in world pixels, when that is more than its
+   * object: a phone's 44 px cell around an object drawn smaller. A place
+   * gives neighbouring controls cells that do not overlap. Its tag and
+   * content stay over `box`.
+   */
+  hit?: TownBox;
   /** A visible tag, if the object has one. */
   text?: string;
   /** What the control shows over its object, filling its box (a list row). */
@@ -268,6 +276,8 @@ export class TownInPlaceController {
     this.places.set(place.key, place);
     if (before !== place && this.state.shown?.key === place.key)
       this.state.refresh();
+    // An open place that moved is framed again where it now stands.
+    if (this.state.open?.place.key === place.key) this.settle();
     this.take();
   }
 
@@ -332,17 +342,22 @@ export class TownInPlaceController {
 
   /**
    * What the camera frames now: the open place's latest description (its
-   * floors may arrive after it opened) at the open level and target.
+   * floors may arrive after it opened, and its geometry may move while open,
+   * as the harbour's lanes arrive one read at a time) at the open level and
+   * target, on the part its second level grew from.
    */
   private area() {
     const open = this.state.open;
     if (!open) return null;
     const place = this.places.get(open.place.key) ?? open.place;
+    const { shape } = place;
+    const part = open.level === 2 && shape.part ? this.state.grown : null;
     return {
       place,
+      part,
       box:
         place.frame?.(open.level, open.target) ??
-        townInPlaceFrame(place.shape, open.level),
+        townInPlaceFrame(shape, open.level, part),
       right: place.cardWidth ?? 0,
     };
   }
@@ -352,7 +367,7 @@ export class TownInPlaceController {
     const area = this.area();
     if (!open || !area) return "";
     const { x0, y0, x1, y1 } = area.box;
-    return `${open.place.key}:${open.level}:${x0},${y0},${x1},${y1}:${area.right}:${this.below}:${this.above}`;
+    return `${open.place.key}:${open.level}:${area.part ?? ""}:${x0},${y0},${x1},${y1}:${area.place.shape.artPixel}:${area.right}:${this.below}:${this.above}`;
   }
 
   /**
@@ -485,7 +500,9 @@ export function useTownInPlace(place: TownInPlacePlace | null) {
   );
 }
 
-const PHONE = "(max-width: 640px)";
+/** A phone's screen: cards open as a bottom sheet. */
+export const TOWN_IN_PLACE_PHONE = "(max-width: 640px)";
+const PHONE = TOWN_IN_PLACE_PHONE;
 const box = (b: TownBox) => ({
   left: b.x0,
   top: b.y0,
@@ -517,7 +534,8 @@ export function TownInPlaceStage({
   if (!shown) return null;
   const open = state.open?.place.key === shown.key ? state.open : null;
   const { shape } = shown;
-  const upper = townInPlaceUpper(shape);
+  // The second level stands where it last grew, also while it folds.
+  const upper = townInPlaceUpper(shape, state.grown);
   const town = { w: layout.width * T, h: layout.height * T };
   const margin = Math.max(town.w, town.h);
   const dim = townDimRects(
@@ -550,7 +568,7 @@ export function TownInPlaceStage({
         {dim.map((rect, index) => (
           <div key={index} style={box(rect)} />
         ))}
-        {upper ? (
+        {townInPlaceDimsUpper(upper, shape.keep) ? (
           <div className="town-in-place-dim-upper" style={box(upper)} />
         ) : null}
       </div>
@@ -589,36 +607,58 @@ export function TownInPlaceStage({
               {label.content}
             </div>
           ))}
-          {buttons.map((control) => (
-            <button
-              key={control.id}
-              type="button"
-              className="town-in-place-control"
-              data-control={control.id}
-              data-look={control.look}
-              aria-label={control.label}
-              tabIndex={control.pointerOnly ? -1 : undefined}
-              aria-hidden={control.pointerOnly ? true : undefined}
-              aria-expanded={
-                control.card ? open.card === control.id : undefined
-              }
-              style={box(control.box)}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => {
-                if (control.card)
-                  controller.showCard(
-                    open.card === control.id ? null : control.id,
-                  );
-                else if (control.up) controller.stepTo(2, control.up.target);
-                else control.run?.();
-              }}
-            >
-              {control.text ? (
-                <span className="town-in-place-tag">{control.text}</span>
-              ) : null}
-              {control.content}
-            </button>
-          ))}
+          {buttons.map((control) => {
+            const hit = control.hit ?? control.box;
+            const object = control.hit
+              ? (children: ReactNode) => (
+                  <span
+                    className="town-in-place-object"
+                    style={box({
+                      x0: control.box.x0 - hit.x0,
+                      y0: control.box.y0 - hit.y0,
+                      x1: control.box.x1 - hit.x0,
+                      y1: control.box.y1 - hit.y0,
+                    })}
+                  >
+                    {children}
+                  </span>
+                )
+              : (children: ReactNode) => children;
+            return (
+              <button
+                key={control.id}
+                type="button"
+                className="town-in-place-control"
+                data-control={control.id}
+                data-look={control.look}
+                aria-label={control.label}
+                tabIndex={control.pointerOnly ? -1 : undefined}
+                aria-hidden={control.pointerOnly ? true : undefined}
+                aria-expanded={
+                  control.card ? open.card === control.id : undefined
+                }
+                style={box(hit)}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  if (control.card)
+                    controller.showCard(
+                      open.card === control.id ? null : control.id,
+                    );
+                  else if (control.up) controller.stepTo(2, control.up.target);
+                  else control.run?.();
+                }}
+              >
+                {object(
+                  <>
+                    {control.text ? (
+                      <span className="town-in-place-tag">{control.text}</span>
+                    ) : null}
+                    {control.content}
+                  </>,
+                )}
+              </button>
+            );
+          })}
         </div>
       ) : null}
       {open && shown.overlay ? (
