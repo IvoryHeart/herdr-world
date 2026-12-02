@@ -428,6 +428,8 @@ test("the host collector takes the newest of the status line tap and a refusal, 
     expect(read.sources).toContainEqual({
       harness: "claude",
       state: "partial",
+      // No transcript in the window: nothing read, nothing left unread.
+      logs: { read: 0, skipped: 0, since: null, listed: true },
     });
   }
   // A symlinked reading is not followed.
@@ -443,11 +445,11 @@ test("the host collector takes the newest of the status line tap and a refusal, 
   expect(linked.sources).toContainEqual({
     harness: "claude",
     state: "partial",
+    logs: { read: 0, skipped: 0, since: null, listed: true },
   });
   // No reading at all is not a failure.
   await fs.rm(join(home, ".cache", "herdr-world", "claude-status-line.json"));
-  expect((await collect()).sources).not.toContainEqual({
-    harness: "claude",
-    state: "partial",
-  });
+  expect(
+    (await collect()).sources.find((s) => s.harness === "claude")?.state,
+  ).not.toBe("partial");
 });

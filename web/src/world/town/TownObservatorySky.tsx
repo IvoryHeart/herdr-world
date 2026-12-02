@@ -29,12 +29,15 @@ export function SkySvg({
   sky,
   skyline,
   waiting,
+  unread,
 }: {
   upper: TownBox;
   areas: ReturnType<typeof townSkyAreas>;
   sky: TownSky | null;
   skyline: ReturnType<typeof townSkyline>;
   waiting: string | null;
+  /** By day: the part of the week whose logs were not all read (0–x1). */
+  unread: { x1: number; label: string } | null;
 }) {
   const w = upper.x1 - upper.x0;
   const h = upper.y1 - upper.y0;
@@ -72,6 +75,22 @@ export function SkySvg({
           {waiting}
         </text>
       ) : null}
+      {/* Before the reader's reach, the week is marked unread. */}
+      {unread && sky?.group === "day" ? (
+        <g className="town-chart-unread">
+          <rect
+            x={s.x0}
+            y={s.y0}
+            width={Math.max(0, unread.x1 * sw)}
+            height={sh}
+          />
+          {unread.x1 > 0.12 ? (
+            <text x={s.x0 + (unread.x1 * sw) / 2} y={s.y0 + sh * 0.45}>
+              {unread.label}
+            </text>
+          ) : null}
+        </g>
+      ) : null}
       {/* The token scale and the day columns belong to the week by day. */}
       {sky?.group !== "day"
         ? null
@@ -88,17 +107,31 @@ export function SkySvg({
               </text>
             </g>
           ))}
+      {/* All seven days stand, a day without runs named here (a day with
+          runs is named by its button). */}
       {sky?.group !== "day"
         ? null
-        : sky.constellations.map((c) => (
-            <line
-              key={c.key}
-              className="town-chart-slot"
-              x1={s.x0 + c.x0 * sw}
-              x2={s.x0 + c.x0 * sw}
-              y1={s.y0}
-              y2={s.y1}
-            />
+        : sky.days.map((day) => (
+            <g key={day.key}>
+              <line
+                className="town-chart-slot"
+                x1={s.x0 + day.x0 * sw}
+                x2={s.x0 + day.x0 * sw}
+                y1={s.y0}
+                y2={s.y1}
+              />
+              {sky.constellations.some((c) => c.key === day.key) ? null : (
+                <text
+                  className="town-chart-day"
+                  x={s.x0 + ((day.x0 + day.x1) / 2) * sw}
+                  y={areas.days - upper.y0 - 1}
+                >
+                  {/* A phone's narrow days keep the weekday alone. */}
+                  <tspan className="town-chart-date">{day.label}</tspan>
+                  <tspan className="town-chart-weekday">{day.weekday}</tspan>
+                </text>
+              )}
+            </g>
           ))}
       {sky && !sky.stars.length ? (
         <text x={w / 2} y={s.y0 + sh / 2} className="town-chart-note">

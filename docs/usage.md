@@ -331,6 +331,11 @@ Response capacity sets `details_truncated` and can omit non-host rollups, while
 preserving city/host totals, host unattributed subtotals and both UTC windows.
 Collection bounds still set `truncated` and disclose incomplete source coverage.
 Fixed counts and deadlines bound work and do not promise full host history.
+Each harness's source says how far back its logs were read: logs read, the
+window's logs left unread (newest first, so the unread ones are the oldest),
+the time before which logs were left unread, and whether the walk listed
+every log. Town's sky chart shades that part of the week and
+`herdr-world usage` prints it as "Logs read:".
 The private cache admits at most 448 files and 32 MiB of encoded state, evicting
 oldest session groups when either bound is reached. Runtime replacement, close
 or service restart drops it; bindings and observations are rebuilt.

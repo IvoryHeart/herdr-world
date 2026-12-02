@@ -251,8 +251,24 @@ export type UsageRunGroup = UsageAnalyticsMetrics & {
   runs: string[];
 };
 
+/**
+ * How far back the read reached in one harness's logs, over every host:
+ * logs read and left unread in the window, the latest time after which every
+ * log was read on every host (null when none was left unread), and whether
+ * every host listed all of its logs.
+ */
+export type UsageReach = {
+  harness: string;
+  read: number;
+  skipped: number;
+  since: number | null;
+  listed: boolean;
+};
+
 /** The read's runs summed up, on `group_by: "run"` reads. */
 export type UsageRunsSummary = {
+  /** How far back each harness's logs were read; harnesses in name order. */
+  reach: UsageReach[];
   /**
    * How many runs the window has and their tokens added up: unknown when no
    * run's tokens were read, partial when only some were (never zero).

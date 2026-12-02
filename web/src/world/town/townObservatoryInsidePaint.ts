@@ -108,7 +108,7 @@ function pillar(
 
 /**
  * The building's cutaway over its own outline (TOWN_DOME_CUTAWAY): the tower
- * chamber under the dome (brick, a framed constellation, the brass telescope
+ * chamber under the dome (brick, the brass telescope
  * on its pier, a stool) with a brass beam under the dome, and the hall across
  * both wings (stone pillars, a starry back wall under a beamed ceiling with
  * lamps, a wainscot and a plank floor). Everything else is left to the
@@ -119,7 +119,6 @@ export function paintDomeRoom(
   house: { x0: number; y0: number },
   fixtures: {
     tube: { from: { x: number; y: number }; to: { x: number; y: number } };
-    picture: TownBox;
   },
 ) {
   const { tower, hall } = TOWN_DOME_CUTAWAY;
@@ -143,49 +142,6 @@ export function paintDomeRoom(
   R(BRASS_DARK, tx - 12, ty - 2, tw + 24, 12);
   R(BRASS, tx - 12, ty - 2, tw + 24, 8);
   R(BRASS_LIGHT, tx - 12, ty - 2, tw + 24, 2);
-  // The framed constellation (its name is text over it).
-  const p = fixtures.picture;
-  const px = (p.x0 - house.x0) * D;
-  const py = (p.y0 - house.y0) * D;
-  const pw = (p.x1 - p.x0) * D;
-  const ph = (p.y1 - p.y0) * D;
-  R(PILLAR_SHADE, px, py, pw, ph);
-  R(PILLAR, px + 2, py + 2, pw - 4, ph - 4);
-  R(FACE, px + 6, py + 6, pw - 12, ph - 12);
-  const lyra = [
-    [0.25, 0.18],
-    [0.55, 0.3],
-    [0.48, 0.48],
-    [0.62, 0.66],
-    [0.78, 0.8],
-    [0.3, 0.76],
-  ] as const;
-  const at = (i: number) => ({
-    x: px + 6 + lyra[i]![0] * (pw - 12),
-    y: py + 6 + lyra[i]![1] * (ph - 12),
-  });
-  for (const [a, b] of [
-    [0, 1],
-    [1, 2],
-    [2, 3],
-    [3, 4],
-    [2, 5],
-  ] as const) {
-    const s0 = at(a);
-    const s1 = at(b);
-    for (let t = 0; t <= 1; t += 0.04)
-      R(
-        "#6f7aa6",
-        Math.round(s0.x + (s1.x - s0.x) * t),
-        Math.round(s0.y + (s1.y - s0.y) * t),
-        1,
-        1,
-      );
-  }
-  lyra.forEach((_, i) => {
-    const s0 = at(i);
-    R(STAR, Math.round(s0.x) - 1, Math.round(s0.y) - 1, 3, 3);
-  });
   // The telescope: a wooden pier, a cradle and the brass tube.
   const from = {
     x: (fixtures.tube.from.x - house.x0) * D,

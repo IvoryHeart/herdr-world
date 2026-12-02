@@ -4,6 +4,7 @@ import {
   type UsageLimit,
   type UsageLimitWindow,
   type UsageRunRole,
+  type UsageSource,
 } from "./usage";
 import type {
   UsageAnalyticsMetrics,
@@ -16,6 +17,7 @@ import type {
   UsageMetric,
   UsagePace,
   UsageRoleTotal,
+  UsageReach,
   UsageRunFlag,
   UsageRunsAtOnce,
   UsageRunsSummary,
@@ -49,7 +51,7 @@ export const USAGE_WORK: readonly UsageWork[] = [
 export const USAGE_WORK_LABEL: Record<UsageWork, string> = {
   building: "Building",
   checking: "Reviewing and checking",
-  other: "Other or unknown role",
+  other: "Other or no crew role",
 };
 function usageWork(role: UsageRunRole | null): UsageWork {
   if (role === "worker" || role === "fixer") return "building";
@@ -72,8 +74,9 @@ const ROLE_LABEL: Record<UsageRunRole, string> = {
   checker: "Checker",
   scout: "Scout",
 };
+/** A run whose first prompt names no crew role has "No crew role". */
 export const usageRoleLabel = (role: UsageRunRole | null) =>
-  role ? (ROLE_LABEL[role] ?? role) : "Unknown role";
+  role ? (ROLE_LABEL[role] ?? role) : "No crew role";
 
 const HARNESS_NAMES: Record<string, string> = {
   claude: "Claude",
@@ -771,6 +774,55 @@ export function usageLiveByHarness(runs: readonly UsageRunRow[]) {
   return live;
 }
 
+// ── How far back the logs were read ─────────────────────────────────────
+
+/**
+ * Each harness's reach over every host's last read: logs read and unread
+ * add up, `since` is the latest (every log after it was read everywhere),
+ * and the walk counts as listed only when every host listed all its logs.
+ * @internal Exported for its test; `usageDerive` publishes it.
+ */
+export function usageReach(sources: readonly UsageSource[]): UsageReach[] {
+  const reach = new Map<string, UsageReach>();
+  for (const source of sources) {
+    if (!source.logs) continue;
+    const total = reach.get(source.harness) ?? {
+      harness: source.harness,
+      read: 0,
+      skipped: 0,
+      since: null,
+      listed: true,
+    };
+    total.read += source.logs.read;
+    total.skipped += source.logs.skipped;
+    if (source.logs.since !== null)
+      total.since = Math.max(total.since ?? 0, source.logs.since);
+    total.listed &&= source.logs.listed;
+    reach.set(source.harness, total);
+  }
+  return [...reach.values()].sort((a, b) => a.harness.localeCompare(b.harness));
+}
+
+/**
+ * One harness's reach in words, the same for every view and the CLI:
+ * "Claude: newest 64 logs read, back to <time>; 600 older ones this week
+ * not read". `time` formats an instant for the reader.
+ */
+export function usageReachText(
+  reach: UsageReach,
+  time: (at: number) => string,
+) {
+  const name = usageHarnessName(reach.harness);
+  const logs = (n: number) => `${n} ${n === 1 ? "log" : "logs"}`;
+  const unlisted = reach.listed ? "" : "; more were not even listed";
+  if (!reach.skipped && !reach.read)
+    return `${name}: no logs this week${unlisted}`;
+  if (!reach.skipped)
+    return `${name}: all ${logs(reach.read)} this week read${unlisted}`;
+  const back = reach.since === null ? "" : `, back to ${time(reach.since)}`;
+  return `${name}: newest ${logs(reach.read)} read${back}; ${reach.skipped} older this week not read${unlisted}`;
+}
+
 // ── The read ────────────────────────────────────────────────────────────
 
 /**
@@ -788,6 +840,7 @@ export function usageDerive(
   if (read.group_by === "run") {
     const list = usageRunList(rows);
     runs = {
+      reach: usageReach(read.sources),
       count: list.length,
       total_tokens: sumMetric(list.map((row) => row.total_tokens)),
       at_once: usageRunsAtOnce(

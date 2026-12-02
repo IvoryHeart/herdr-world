@@ -268,7 +268,7 @@ export function townDomeSpots(
 
 /**
  * The tower chamber's fixtures, in world pixels: the telescope from its pier
- * up to the shutter, the framed constellation, and the plaque beside the
+ * up to the shutter, and the plaque beside the
  * dome that opens the sky chart (its tag stands beside the dome's top).
  * `top` is the building's whole upper part, the dome with its telescope, the
  * gallery and the tower chamber with its chart: pressing anywhere on it
@@ -284,7 +284,6 @@ export function townDomeFixtures(shape: TownInPlaceShape) {
     top: { x0: x + 34, y0: y + 12, x1: x + 126, y1: y + tower.y1 },
     /** The tube from the pier's cradle up to the shutter. */
     tube: { from: { x: x + 82, y: y + 118 }, to: { x: x + 102, y: y + 66 } },
-    picture: { x0: x + 48, y0: y + 74, x1: x + 70, y1: y + 102 },
   };
 }
 
@@ -381,12 +380,27 @@ export type TownSky = {
   lines: { item: string; keys: string[] }[];
   /** Grid lines across the sky: a token count and its height, 0–1. */
   ticks: { label: string; y: number }[];
+  /**
+   * By day: the window's seven days, each a slot across the sky, 0–1, with
+   * its weekday alone for a narrow sky.
+   */
+  days: {
+    key: string;
+    label: string;
+    weekday: string;
+    x0: number;
+    x1: number;
+  }[];
 };
 
 const DAY_MS = 86_400_000;
 const dayLabel = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
   day: "numeric",
+  timeZone: "UTC",
+});
+const weekdayLabel = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
   timeZone: "UTC",
 });
 
@@ -552,6 +566,16 @@ export function townSky(
     stars,
     constellations,
     ticks,
+    days:
+      group === "day"
+        ? Array.from({ length: 7 }, (_, slot) => ({
+            key: `day:${slot}`,
+            label: dayLabel.format(from + slot * DAY_MS),
+            weekday: weekdayLabel.format(from + slot * DAY_MS),
+            x0: slot / 7,
+            x1: (slot + 1) / 7,
+          }))
+        : [],
     lines: [...lines.values()]
       .filter((list) => list.length > 1)
       .map((list) => ({
@@ -560,6 +584,38 @@ export function townSky(
           .sort((a, b) => (a.run.round ?? 0) - (b.run.round ?? 0))
           .map((r) => r.key),
       })),
+  };
+}
+
+/** Where an instant falls across the sky by day, 0–1, as a star would. */
+function townSkyDayX(sky: Pick<TownSky, "from">, at: number) {
+  const days = Math.min(7, Math.max(0, (at - sky.from) / DAY_MS));
+  const slot = Math.min(6, Math.floor(days));
+  return (slot + 0.08 + 0.84 * Math.min(1, days - slot)) / 7;
+}
+
+/** The chart's key in one line: what a star is and what its place says. */
+export function townSkyKey(group: TownSkyGroup) {
+  return group === "day"
+    ? "Each star is one run (one harness session) · across: the day it began · up: its tokens, log scale · colour: its crew role"
+    : `Each star is one run (one harness session), grouped by ${TOWN_SKY_GROUP_LABEL[group].toLowerCase()} · higher: more tokens · colour: its crew role`;
+}
+
+/**
+ * How far back the logs were read (the service's `runs.reach`), for the
+ * chart: by day, the part of the week before the latest time after which
+ * every log was read is marked unread, with the harnesses it concerns.
+ */
+export function townSkyUnread(data: WorldUsageAnalytics, sky: TownSky) {
+  const partial = (data.runs?.reach ?? []).filter(
+    (reach) => reach.skipped > 0 && reach.since !== null,
+  );
+  if (sky.group !== "day" || !partial.length) return null;
+  const since = Math.max(...partial.map((reach) => reach.since!));
+  return {
+    since,
+    x1: townSkyDayX(sky, since),
+    harnesses: partial.map((reach) => usageHarnessName(reach.harness)),
   };
 }
 
@@ -581,7 +637,7 @@ export function townStarTitle(star: TownStar) {
   const item = run.item.key === "none" ? null : run.item.label;
   return [
     usageHarnessName(run.harness),
-    run.role ? run.role : "unknown role",
+    run.role ? run.role : "no crew role",
     item,
   ]
     .filter(Boolean)

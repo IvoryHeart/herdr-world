@@ -95,7 +95,7 @@ controls are the Town requirement *Places that open in place* (change
 - **Horizon.** A skyline along the base shows, per hour of the last 24
   hours, the most runs going at the same moment, stacked into building
   (worker, fixer), reviewing and checking (reviewer, checker) and other or
-  unknown role, with a harness switch and −24 h, −12 h and now marks.
+  no crew role, with a harness switch and −24 h, −12 h and now marks.
 - **Cards.** **Table** gives the current grouping as rows (the text
   alternative to the stars, and the screen-reader path), plus the top
   items by tokens. **By role** gives runs, tokens, typical run and typical
@@ -134,7 +134,13 @@ them agree:
   least 20); context at least 80% full.
 - **Runs at once** per harness per hour over the last 24 hours: the most
   runs going at the same moment in that hour, split into building,
-  reviewing and checking, and other or unknown role.
+  reviewing and checking, and other or no crew role.
+- **How far back the logs were read**, per harness: logs read, the
+  window's logs left unread, the time before which they were left unread
+  (every log after it was read) and whether the walk listed every log. The
+  reader's bounds stay as they are (`docs/usage.md`); the chart, its key
+  and the CLI say plainly where the read stops instead of showing a
+  quiet week.
 
 ### D6. Per harness
 

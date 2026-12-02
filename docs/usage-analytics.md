@@ -26,7 +26,10 @@ When running the checkout's CLI against a dispatcher-owned preview, set
 `HERDR_WORLD_URL` to its loopback URL and use that instance's normal CLI token
 discovery (or `HERDR_WORLD_DATA_DIR`). The token must belong to the same instance.
 No special agent pane is needed for this read. Non-JSON terminal output prints
-`unknown` for missing numbers; piped output defaults to JSON.
+`unknown` for missing numbers; piped output defaults to JSON. A run read also
+prints one "Logs read:" line per harness: how many of the window's logs the
+bounded reader read and, when it stopped early, back to when and how many older
+ones it left unread (`runs.reach` in JSON).
 
 ## Calls for consumers
 
@@ -251,7 +254,7 @@ Town's observatory and the Usage screens read `group_by:"run"` and
 refreshed at most every 30 seconds; agent cards share the same read (see
 [FEATURES.md](../openspec/specs/world-surfaces/notes.md#visual-control-plane)). For testing rare states without real
 logs, open World with `?usageFixture` (busy), `?usageFixture=reached` (Claude's
-5-hour limit reached) or `?usageFixture=empty` (nothing observed). The page
+5-hour limit reached, Codex reporting its week alone) or `?usageFixture=empty` (nothing observed). The page
 removes the parameter at once and the switch lasts until the next page load.
 Only `world.usage.analytics` answers change, with synthetic runs on
 `example-org/web-app`; every other read is real.

@@ -8,6 +8,7 @@
 
 - [x] 2.1 Pace, run items, fixer rounds, run flags and hourly runs at once in the usage analytics read (`server/src/usage/`, `shared/usageAnalytics.ts`); move the derivations out of `web/src/world/usage/usageModel.ts` and `UsageLens.tsx`.
 - [x] 2.2 Print them in the CLI `usage` read; cover them in unit tests and the cross-view test.
+- [x] 2.3 Say per harness how far back the bounded reader read the window's logs (`logs` on each source, `runs.reach`), and print it in the CLI.
 
 ## 3. Town
 
@@ -18,6 +19,7 @@
 - [x] 3.5 Table, By role and What World can read cards.
 - [x] 3.6 Agent peek and resident usage lines open the sky chart; retire the Usage lens.
 - [x] 3.7 Phone layout, still stars under reduced motion, keyboard order, frame budget and web asset budget.
+- [x] 3.8 Labels legible at the zoom the place opens at; the chart's one-line key, all seven days and the unread part of the week; a week-only reading leads its dial with the week; the framed constellation removed.
 
 ## 4. Docs
 

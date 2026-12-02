@@ -22,9 +22,18 @@
   when none was read, partial when some was, never zero — which the
   observatory's plaque and `usage` in the CLI print; by role and runs at once per harness and for
   every harness together, as one overlap, per UTC hour over the last 24
-  hours, with the window's busiest hour); plus the wording helpers
-  (`usagePaceText`, `usageFlagText`, `usageRoleLabel`, `usageRunList`,
-  `usageRunForPane`) every view and `cli.ts` print with.
+  hours, with the window's busiest hour, and `reach`: per harness, how far
+  back the bounded log reader read, summed over hosts by `usageReach` from
+  each source's `logs`); plus the wording helpers
+  (`usagePaceText`, `usageFlagText`, `usageRoleLabel`, `usageReachText`,
+  `usageRunList`, `usageRunForPane`) every view and `cli.ts` print with.
+- How far back the logs were read: `server/src/usage/collector.ts` records
+  per harness the window's logs it read and left unread (a log it could not
+  parse is unread), `since` (the newest log left unread: every log after it
+  was read) and `listed` (false when the walk's visit, depth or deadline cut
+  it); `validation.ts` checks the source's `logs`, `service.ts` keeps it.
+  Test: "each harness says how far back its logs were read" in
+  `collector.test.ts`. The reader's bounds stay those in `docs/usage.md`.
 - `shared/usageRunGroups.ts`: a run read's `runs.groups` (day, agent,
   project, room): the service's group rows for each grouping (`groups` on
   the read, from the same grouping as `group_by` reads, pull requests

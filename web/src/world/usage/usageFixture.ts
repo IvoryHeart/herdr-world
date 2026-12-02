@@ -400,8 +400,17 @@ function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
       state: "available",
       source: "codex-session-log",
       reached: null,
+      // With a limit reached, Codex reports its week alone (as it can).
       windows: [
-        { window_minutes: 300, used_percent: 36, resets_at: now + 3 * HOUR },
+        ...(mode === "reached"
+          ? []
+          : [
+              {
+                window_minutes: 300,
+                used_percent: 36,
+                resets_at: now + 3 * HOUR,
+              },
+            ]),
         { window_minutes: 10080, used_percent: 62, resets_at: now + 2 * DAY },
       ],
     },
@@ -604,7 +613,38 @@ export function usageFixture(
         label: "web-app",
       },
     ],
-    sources: [],
+    // How far back the logs were read: Claude's newest logs only, as a
+    // busy week overruns the reader's bounds; every Codex log.
+    sources:
+      mode === "empty"
+        ? []
+        : [
+            {
+              connection_id: CONNECTION,
+              connection_generation: 1,
+              harness: "claude",
+              state: "partial",
+              checked_at: now,
+              last_success_at: now,
+              refreshing: false,
+              logs: {
+                read: 64,
+                skipped: 412,
+                since: now - 30 * 3_600_000,
+                listed: false,
+              },
+            },
+            {
+              connection_id: CONNECTION,
+              connection_generation: 1,
+              harness: "codex",
+              state: "available",
+              checked_at: now,
+              last_success_at: now,
+              refreshing: false,
+              logs: { read: 18, skipped: 0, since: null, listed: true },
+            },
+          ],
     limits: limits(now, mode),
     coverage: {
       truncated: false,

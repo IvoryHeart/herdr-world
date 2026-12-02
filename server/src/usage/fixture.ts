@@ -80,6 +80,7 @@ export async function usageAnalyticsFixture(
         checked_at: now,
         last_success_at: now,
         refreshing: false,
+        logs: { read: 1, skipped: 0, since: null, listed: true },
       },
     ],
     limits: [

@@ -14,6 +14,7 @@ import {
   usageHarnessName,
   usageMetricText,
   usagePaceText,
+  usageReachText,
   usageRoleLabel,
   usageRunList,
   usageTime,
@@ -65,7 +66,8 @@ export const WORK_COLOUR = {
 /** A ring's used cell in words. */
 export function cellText(ring: TownDomeRing) {
   const { cell } = ring;
-  if (cell.kind === "none") return "no reading";
+  // A reading without this window (Codex can report its week alone).
+  if (cell.kind === "none") return "not reported";
   const reset =
     cell.resetsAt === null ? "" : ` · resets ${townResetTime(cell.resetsAt)}`;
   return cell.kind === "reached"
@@ -473,6 +475,11 @@ export function ReadCard({ data }: { data: WorldUsageAnalytics }) {
           {usageReader(harness).limits
             ? "Limits from its own records."
             : "No limits reader: its gauge stays covered."}
+        </li>
+      ))}
+      {(data.runs?.reach ?? []).map((reach) => (
+        <li key={`reach:${reach.harness}`}>
+          {usageReachText(reach, usageTime)}
         </li>
       ))}
       {harnesses.length ? null : <li>No harness at work this week.</li>}

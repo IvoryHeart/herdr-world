@@ -15,7 +15,9 @@ import {
   townObservatoryInsideShape,
   townSky,
   townSkyAreas,
+  townSkyKey,
   townSkyline,
+  townSkyUnread,
 } from "./townObservatoryInsideModel";
 import { townObservatoryWorking } from "./townObservatoryModel";
 import {
@@ -28,7 +30,7 @@ import { TOWN_SHAPES } from "./townShape";
 import type { TownLook } from "./townSprites";
 
 const NOW = Date.UTC(2026, 10, 18, 12);
-const read = (mode: "busy" | "stale" | "empty") =>
+const read = (mode: "busy" | "stale" | "reached" | "empty") =>
   usageFixture(NOW, mode, { group_by: "run", window: "7d" });
 
 /** A synthetic agent at work in a fixture run's pane. */
@@ -172,13 +174,16 @@ test("the dome's room holds every gauge, plate and agent spot, the upper part th
   // The building's whole upper part opens the sky chart: the dome and its
   // telescope, the gallery and the tower chamber with its chart.
   expect(inside(fixtures.top)).toBe(true);
-  for (const part of [fixtures.picture, fixtures.plaque])
-    expect(
-      part.x0 >= fixtures.top.x0 &&
-        part.x1 <= fixtures.top.x1 &&
-        part.y0 >= fixtures.top.y0 &&
-        part.y1 <= fixtures.top.y1,
-    ).toBe(true);
+  const part = fixtures.plaque;
+  expect(
+    part.x0 >= fixtures.top.x0 &&
+      part.x1 <= fixtures.top.x1 &&
+      part.y0 >= fixtures.top.y0 &&
+      part.y1 <= fixtures.top.y1,
+  ).toBe(true);
+  // The tower chamber hangs no picture: a constellation that meant nothing
+  // was taken down.
+  expect("picture" in fixtures).toBe(false);
   expect(fixtures.top.y1).toBeLessThanOrEqual(
     Math.min(...townDomeSpots(shape, 4).map((spot) => spot.plate.y0)),
   );
@@ -226,6 +231,41 @@ test("the sky has one star per run, grouped by agent, with fixer lines, rings an
   // By day: seven slots, a constellation per day with runs.
   const days = townSky(data, "day", NO_NAMES);
   expect(days.constellations.every((c) => c.key.startsWith("day:"))).toBe(true);
+});
+
+test("by day the chart stands all seven days, shades the part of the week whose logs were not read and says in one line how to read it", () => {
+  const data = read("busy");
+  const sky = townSky(data, "day", NO_NAMES);
+  expect(sky.days).toHaveLength(7);
+  for (const [i, day] of sky.days.entries()) {
+    expect(day.x1).toBeGreaterThan(day.x0);
+    if (i) expect(day.x0).toBeCloseTo(sky.days[i - 1]!.x1);
+  }
+  // The fixture's Claude read stopped at its newest logs: everything before
+  // the oldest log it read is marked, and only Claude is named.
+  const unread = townSkyUnread(data, sky)!;
+  expect(unread.harnesses).toEqual(["Claude"]);
+  expect(unread.x1).toBeGreaterThan(0);
+  expect(unread.x1).toBeLessThanOrEqual(1);
+  // Other groupings have no time axis to shade; a read of every log has
+  // nothing to shade.
+  expect(townSkyUnread(data, townSky(data, "agent", NO_NAMES))).toBeNull();
+  expect(
+    townSkyUnread(read("empty"), townSky(read("empty"), "day", NO_NAMES)),
+  ).toBeNull();
+  expect(townSky(data, "agent", NO_NAMES).days).toEqual([]);
+  const key = townSkyKey("day");
+  for (const words of ["one run", "the day it began", "tokens", "crew role"])
+    expect(key).toContain(words);
+  expect(townSkyKey("agent")).not.toBe(key);
+});
+
+test("a harness that reports only its week keeps a live gauge: the 5-hour ring is not reported, the week ring reads", () => {
+  const gauges = townDomeGauges(read("reached"), new Map(), NOW);
+  const codex = gauges.find((gauge) => gauge.harness === "codex")!;
+  expect(codex.covered).toBe(false);
+  expect(codex.rings[0].cell.kind).toBe("none");
+  expect(codex.rings[1].cell.kind).not.toBe("none");
 });
 
 test("the horizon's skyline counts runs at once per hour, for one harness or all", () => {

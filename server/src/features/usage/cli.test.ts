@@ -77,12 +77,16 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
       },
       true,
     );
-    expect(cli.output[0]).toContain("claude unknown role, item No branch");
+    expect(cli.output[0]).toContain("claude no crew role, item No branch");
     expect(cli.output[0]).toContain(", live");
     expect(cli.output[0]).toMatch(/Runs this window: \d+, tokens /);
     expect(cli.output[0]).toContain("Runs at once, last 24 hours");
     expect(cli.output[0]).toContain("2026-11-19T11:00Z: claude 0/0/1");
-    expect(cli.output[0]).toContain("Role Unknown role: 1 runs");
+    expect(cli.output[0]).toContain("Role No crew role: 1 runs");
+    // How far back the logs were read is said, never left to guess.
+    expect(cli.output[0]).toContain(
+      "Logs read: Claude: all 1 log this week read",
+    );
   } finally {
     cli.cleanup();
   }

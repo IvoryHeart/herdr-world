@@ -23,7 +23,6 @@
 .town-dome-dial,
 .town-dome-more,
 .town-dome-bell,
-.town-dome-picture,
 .town-dome-reset,
 .town-dome-waiting {
   position: absolute;
@@ -34,7 +33,7 @@
 }
 
 .town-dome-plate {
-  font-size: max(3.6px, calc(7px * var(--iz, 1)));
+  font-size: max(3.6px, calc(10px * var(--iz, 1)));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -53,14 +52,14 @@
   gap: 0.6px;
   padding-bottom: 6%;
   color: #dfe2ef;
-  font-size: max(calc(var(--size) * 0.075px), calc(7px * var(--iz, 1)));
+  font-size: max(calc(var(--size) * 0.075px), calc(11px * var(--iz, 1)));
   font-weight: 700;
 }
 
 .town-dome-dial strong {
   color: #fff;
   /* Relative to the dial, which reads the zoom (it is not inherited). */
-  font-size: 2.3em;
+  font-size: 2em;
   line-height: 1;
   text-shadow: 0 0.5px 0 #10162e;
 }
@@ -74,7 +73,7 @@
 .town-dome-reset {
   padding: 0.3px 1.4px;
   color: #f3ecd8;
-  font-size: max(calc(var(--size) * 0.07px), calc(7px * var(--iz, 1)));
+  font-size: max(calc(var(--size) * 0.07px), calc(11px * var(--iz, 1)));
   border: 0.4px solid #8a6420;
   background: #10162e;
   border-radius: 1.5px;
@@ -83,7 +82,7 @@
 
 /* "no reading", engraved on a covered gauge's bell. */
 .town-dome-bell {
-  font-size: max(2.6px, calc(6px * var(--iz, 1)));
+  font-size: max(2.6px, calc(10px * var(--iz, 1)));
   display: flex;
   justify-content: center;
   color: #3e3d39;
@@ -92,25 +91,16 @@
   text-transform: uppercase;
 }
 
-.town-dome-picture {
-  display: flex;
-  justify-content: center;
-  color: #c9cde0;
-  font-size: 2.4px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
 .town-dome-more {
   color: #f3ecd8;
-  font-size: max(4px, calc(8px * var(--iz, 1)));
+  font-size: max(4px, calc(12px * var(--iz, 1)));
 }
 
 .town-dome-waiting {
   left: 0;
   right: 0;
   color: #f3ecd8;
-  font-size: 5px;
+  font-size: max(5px, calc(13px * var(--iz, 1)));
 }
 
 /*
@@ -140,7 +130,7 @@
   border: 2px solid #b8862f;
   border-radius: 4px;
   box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.25;
   text-align: left;
 }
@@ -159,7 +149,7 @@
 }
 
 .town-dome-tag-head b {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .town-dome-tag-head b::before {
@@ -233,7 +223,7 @@
   border: 2px solid #d6a640;
   border-radius: 4px;
   box-shadow: 0 3px 0 rgb(0 0 0 / 0.4);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.2;
   text-align: left;
 }
@@ -251,7 +241,7 @@
 
 .town-dome-plaque small {
   color: #d9c9a0;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 /* A phone's plaque stands above the dome. */
@@ -318,7 +308,7 @@
   position: absolute;
   top: 9px;
   color: #8f95b2;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -329,7 +319,7 @@
   justify-content: center;
   color: #e8e2cf;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .town-world .town-in-place-control:hover > .town-in-place-tag .town-chart-chip {
@@ -359,9 +349,61 @@
 .town-world
   .town-in-place-control[data-control^="group:day:"]
   > .town-in-place-tag {
-  color: #8f95b2;
+  color: #c9cde0;
   background: none;
   border: 0;
+  font-size: 13px;
+}
+
+/*
+ * The chart's key, hanging under the toolbar in screen pixels: one line on
+ * what a star is, then how far back each harness's logs were read.
+ */
+.town-world .town-in-place-control:has(.town-sky-key) {
+  pointer-events: none;
+}
+
+.town-world .town-in-place-control:has(.town-sky-key) > .town-in-place-tag {
+  left: 0;
+  top: 0;
+  bottom: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  transform: scale(var(--iz));
+  transform-origin: 0 0;
+}
+
+.town-sky-key {
+  position: absolute;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 4px 10px;
+  color: #e8e2cf;
+  background: rgb(22 29 56 / 0.85);
+  border: 1px solid #8a6420;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.town-sky-key small {
+  color: #c9cde0;
+  font-size: 12px;
+}
+
+.town-world .town-in-place-control:hover .town-sky-key,
+.town-world .town-in-place-control:focus-visible .town-sky-key {
+  border-color: #ffd166;
 }
 
 .town-world .town-in-place-control[data-control^="group:day:"] small {
@@ -369,18 +411,55 @@
 }
 
 /* The sky chart's marks, drawn crisp at screen resolution. */
+/*
+ * Its text is in world pixels, so it reads the zoom (`--iz` on the svg,
+ * passed down as `--t`) and keeps a legible size on screen.
+ */
 .town-chart {
+  --t: var(--iz, 1);
   font-family: "Pixelify Sans", ui-monospace, monospace;
 }
 
 .town-chart text {
   fill: #c9cde0;
-  font-size: 4px;
+  font-size: max(4px, calc(12px * var(--t)));
 }
 
 .town-chart .town-chart-note {
-  font-size: 7px;
+  font-size: max(7px, calc(15px * var(--t)));
   text-anchor: middle;
+}
+
+.town-chart .town-chart-day {
+  font-size: max(4px, calc(13px * var(--t)));
+  text-anchor: middle;
+  opacity: 0.7;
+}
+
+.town-chart .town-chart-weekday {
+  display: none;
+}
+
+.town-chart-unread rect {
+  fill: rgb(6 9 22 / 0.55);
+}
+
+.town-chart .town-chart-unread text {
+  fill: #9aa0bd;
+  text-anchor: middle;
+}
+
+/* On a phone the disc is narrow: the days keep their weekday, and the
+   unread span its shade (the key under the chart says what it is). */
+@media (max-width: 640px) {
+  .town-chart .town-chart-date,
+  .town-chart .town-chart-unread text {
+    display: none;
+  }
+
+  .town-chart .town-chart-weekday {
+    display: inline;
+  }
 }
 
 .town-chart-grid line,
@@ -397,7 +476,7 @@
 
 .town-chartline text {
   text-anchor: middle;
-  font-size: 3.5px;
+  font-size: max(3.5px, calc(12px * var(--t)));
 }
 
 .town-chart-round {
@@ -449,7 +528,7 @@
 .town-dome-card h4,
 .town-chart-card h4 {
   margin: 8px 0 2px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .town-dome-card p,
@@ -527,7 +606,7 @@ dl.town-chart-card,
 .town-chart-card table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .town-chart-card th,
@@ -589,7 +668,7 @@ dl.town-chart-card,
 }
 
 .town-in-place-control[data-control^="group:"] small {
-  font-size: 10px;
+  font-size: 12px;
   opacity: 0.8;
 }
 
@@ -610,7 +689,7 @@ dl.town-chart-card,
     0 4px 0 rgb(0 0 0 / 0.35),
     0 10px 24px rgb(0 0 0 / 0.4);
   font-family: "Pixelify Sans", ui-monospace, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .town-world
@@ -678,4 +757,9 @@ dl.town-chart-card,
   color: #8f95b2;
   font-weight: 500;
   letter-spacing: 0.04em;
+}
+
+/* The chart's star and group labels read at the observatory's zoom. */
+.town-world .town-in-place[data-place="observatory"] .town-in-place-tag {
+  font-size: 13px;
 }

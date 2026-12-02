@@ -21,6 +21,9 @@ import {
   usagePaceText,
   usagePaces,
   usagePeakAtOnce,
+  usageReach,
+  usageReachText,
+  usageRoleLabel,
   usageRunFacts,
   usageRunForPane,
   usageRunList,
@@ -535,4 +538,65 @@ test("one agent's week in words, and why a resident has none", () => {
     value: null,
     coverage: "unknown",
   });
+});
+
+test("how far back the logs were read: summed over hosts, the latest start, said the same everywhere", () => {
+  const source = (
+    connection_id: string,
+    harness: string,
+    logs?: {
+      read: number;
+      skipped: number;
+      since: number | null;
+      listed: boolean;
+    },
+  ) => ({
+    connection_id,
+    connection_generation: 1,
+    harness,
+    state: "available" as const,
+    checked_at: now,
+    last_success_at: now,
+    refreshing: false,
+    ...(logs ? { logs } : {}),
+  });
+  const reach = usageReach([
+    source("a", "codex", { read: 18, skipped: 0, since: null, listed: true }),
+    source("a", "claude", {
+      read: 64,
+      skipped: 600,
+      since: now - 30 * HOUR,
+      listed: true,
+    }),
+    source("b", "claude", {
+      read: 10,
+      skipped: 2,
+      since: now - 2 * HOUR,
+      listed: false,
+    }),
+    // An older host says nothing: it adds nothing, and is not "all read".
+    source("c", "pi"),
+  ]);
+  expect(reach).toEqual([
+    {
+      harness: "claude",
+      read: 74,
+      skipped: 602,
+      since: now - 2 * HOUR,
+      listed: false,
+    },
+    { harness: "codex", read: 18, skipped: 0, since: null, listed: true },
+  ]);
+  expect(reach.map((r) => usageReachText(r, time))).toEqual([
+    "Claude: newest 74 logs read, back to 13:20; 602 older this week not read; more were not even listed",
+    "Codex: all 18 logs this week read",
+  ]);
+  expect(
+    usageReachText(
+      { harness: "pi", read: 0, skipped: 0, since: null, listed: true },
+      time,
+    ),
+  ).toBe("Pi: no logs this week");
+  // A run whose first prompt names no role is said plainly.
+  expect(usageRoleLabel(null)).toBe("No crew role");
 });

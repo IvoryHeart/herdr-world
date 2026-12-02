@@ -105,7 +105,8 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
   The dome SHALL show a gauge for each harness with agents at work or a
   limits reading: the 5-hour window on the inner ring, the week on the outer
   ring, a mark where even use would be now, the percent used, the next
-  reset and the pace in words. A harness at work without a reading SHALL show
+  reset and the pace in words. A reading of the week alone SHALL lead with
+  the week and say the 5-hour window is not reported. A harness at work without a reading SHALL show
   a covered gauge saying why, never 0%; a reading too old SHALL stay dimmed
   as out of date with its pace unknown. Agents at work SHALL stand by their
   harness's gauge as close-up characters and open their current run.
@@ -115,7 +116,12 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
   coloured by role, ring runs with a calls or context flag, join fixer
   rounds on one item, regroup by Day, Agent, Project or Room with a card per
   group, and show, per harness, the most runs at once in each hour of the
-  last 24 hours or, under All, every harness's runs at once together. Each
+  last 24 hours or, under All, every harness's runs at once together. By
+  Day it SHALL stand all seven days, say in one line how to read it, and
+  shade the part of the week whose logs the reader did not read, naming the
+  harnesses and the time; its key card SHALL say how far back each
+  harness's logs were read. Every label at the zoom the place opens at
+  SHALL be readable without zooming in. Each
   gauge's level, reset, pace and even-use mark SHALL be one host's reading.
   Table, By role and What World can read SHALL open as cards; Table SHALL
   list every run shown as stars, and each run SHALL open its card from there
@@ -128,6 +134,16 @@ shows SHALL come from the shared usage read; it SHALL write nothing.
 
 - **WHEN** Claude has used 62% of its 5-hour window with even use at 48% and the user opens the observatory
 - **THEN** Claude's gauge fills its inner ring to 62% in orange with a mark at 48%, and its tag's pace starts "Runs out around 16:40"
+
+#### Scenario: A reading of the week alone
+
+- **WHEN** Codex's reading reports its week at 3% and no 5-hour window
+- **THEN** Codex's dial leads with "week 3%" and says "no 5 h", and its tag says the 5-hour window is not reported, never "no reading"
+
+#### Scenario: How far back the sky chart sees
+
+- **WHEN** the week had more Claude logs than the reader admits and it read back to Tuesday 13:20
+- **THEN** the sky chart by Day shades the week before Tuesday 13:20 with "Claude logs before 13:20 not read", the line under the chart says how many logs were read and how many were not, and the days without runs still stand with their names
 
 #### Scenario: A harness without a limits reading
 
