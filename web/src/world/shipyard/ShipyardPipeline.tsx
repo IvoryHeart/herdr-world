@@ -5,8 +5,10 @@ import { openIntegrations } from "../../integrations";
 import {
   instanceWords,
   runningCount,
-  shipyardAge,
+  SHIPYARD_WORDS as W,
+  shipyardCommitsWords,
   shipyardDate,
+  shipyardReadWords,
   shipyardView,
   shortSha,
   workflowWords,
@@ -20,7 +22,8 @@ import "./shipyard.css";
  * The release pipeline (#1028), left to right as work ships: main's
  * checks, the changes merged and waiting for the next release, the
  * releases shipped, and the Worlds running here. Board shows it as the Work
- * lens's Releases tab; Town's harbour opens the same tab. Links open
+ * lens's Releases tab; Town's harbour shows the same per pier, in the same
+ * words (shipyardModel.ts), and no longer opens this tab. Links open
  * GitHub or a running World in a new tab; World never releases, tags or
  * deploys from here.
  */
@@ -71,6 +74,7 @@ function useMinute() {
   return now;
 }
 
+/** Why there is no pipeline to show: GitHub off, signed out or unreachable. */
 function closedWords(view: ShipyardView) {
   switch (view.status) {
     case "unreachable":
@@ -105,47 +109,14 @@ function ShipyardHead({
     (project) => !project.repo,
   );
   const [typing, setTyping] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const refreshing = view.status === "open" && view.refreshing;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    try {
-      void shipyardStore.choose(draft.trim(), true);
-      setTyping(false);
-      setDraft("");
-      setError(null);
-    } catch {
-      setError("Use owner/repository, as on github.com.");
-    }
-  };
   return (
     <header className="shipyard-head">
       {typing || (!options.length && state.catalog) ? (
-        <form className="shipyard-repo-form" onSubmit={submit}>
-          <input
-            aria-label="GitHub repository"
-            placeholder="owner/repository"
-            value={draft}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button type="submit" disabled={!draft.trim()}>
-            Show
-          </button>
-          {options.length ? (
-            <button type="button" onClick={() => setTyping(false)}>
-              Cancel
-            </button>
-          ) : null}
-          {error ? (
-            <span className="shipyard-error" role="alert">
-              {error}
-            </span>
-          ) : null}
-        </form>
+        <ShipyardRepoForm
+          onDone={() => setTyping(false)}
+          onCancel={options.length ? () => setTyping(false) : null}
+        />
       ) : options.length ? (
         <label className="shipyard-repo">
           <span>Repository</span>
@@ -169,27 +140,19 @@ function ShipyardHead({
                 {`${project.name} (no GitHub remote)`}
               </option>
             ))}
-            <option value={"\u0000other"}>Another repository…</option>
+            <option value={"\u0000other"}>{W.anotherRepository}</option>
           </select>
         </label>
       ) : null}
       <span className="shipyard-age" role="status">
-        {view.status === "open"
-          ? refreshing
-            ? "Reading GitHub…"
-            : view.stale
-              ? `Out of date · last read ${shipyardAge(view.lastSuccessAt, now)}`
-              : `Read ${shipyardAge(view.lastSuccessAt, now)}`
-          : view.status === "loading"
-            ? "Opening…"
-            : ""}
+        {shipyardReadWords(view, now)}
       </span>
       {state.repo ? (
         <button
           type="button"
           className="shipyard-refresh"
-          aria-label="Read GitHub again"
-          title="Read GitHub again"
+          aria-label={W.readAgain}
+          title={W.readAgain}
           disabled={refreshing}
           onClick={() => void shipyardStore.read(true)}
         >
@@ -201,6 +164,59 @@ function ShipyardHead({
       ) : null}
       <ProjectsNote state={state} />
     </header>
+  );
+}
+
+/**
+ * Type another GitHub repository to show (`owner/repository`); the Releases
+ * tab's header and the harbour master's hut share it.
+ */
+export function ShipyardRepoForm({
+  onDone,
+  onCancel,
+}: {
+  onDone(repo: string): void;
+  onCancel: (() => void) | null;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const repo = draft.trim();
+    try {
+      void shipyardStore.choose(repo, true);
+      setDraft("");
+      setError(null);
+      onDone(repo);
+    } catch {
+      setError(W.repositoryInvalid);
+    }
+  };
+  return (
+    <form className="shipyard-repo-form" onSubmit={submit}>
+      <input
+        aria-label={W.repositoryField}
+        placeholder={W.repositoryHint}
+        value={draft}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button type="submit" disabled={!draft.trim()}>
+        {W.show}
+      </button>
+      {onCancel ? (
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      ) : null}
+      {error ? (
+        <span className="shipyard-error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </form>
   );
 }
 
@@ -230,7 +246,8 @@ function ProjectsNote({ state }: { state: ReturnType<typeof useShipyard> }) {
   ) : null;
 }
 
-function Link({ href, children }: { href: string; children: string }) {
+/** A link that opens in a new tab. */
+export function Link({ href, children }: { href: string; children: string }) {
   return (
     <a
       className="shipyard-link"
@@ -246,7 +263,8 @@ function Link({ href, children }: { href: string; children: string }) {
 
 type Open = Extract<ShipyardView, { status: "open" }>;
 
-function MainStage({ view }: { view: Open }) {
+/** Main's checks: its head and each workflow run (also the pier's lighthouse card). */
+export function MainStage({ view }: { view: Open }) {
   const { main } = view;
   return (
     <section
@@ -283,25 +301,26 @@ function MainStage({ view }: { view: Open }) {
           })}
         </ul>
       ) : (
-        <p className="shipyard-note">No workflow runs on this commit.</p>
+        <p className="shipyard-note">{W.noRuns}</p>
       )}
       {main.note ? <p className="shipyard-note">{main.note}</p> : null}
-      <Link href={main.url}>Workflow runs</Link>
+      <Link href={main.url}>{W.workflowRuns}</Link>
     </section>
   );
 }
 
-function CargoStage({ view }: { view: Open }) {
+/** What waits for the next release (also the pier's slipway card). */
+export function CargoStage({ view }: { view: Open }) {
   const { cargo } = view;
   return (
     <section
       className="shipyard-stage"
       data-stage="waiting"
-      aria-label="Waiting to ship"
+      aria-label={W.waitingToShip}
     >
       <h3>
         <span className="shipyard-crate" />
-        Waiting to ship
+        {W.waitingToShip}
       </h3>
       <p className="shipyard-lead">
         {cargo.count}
@@ -323,13 +342,15 @@ function CargoStage({ view }: { view: Open }) {
       ) : null}
       {cargo.commits ? (
         <p className="shipyard-meta">
-          {cargo.commits} commit{cargo.commits === 1 ? "" : "s"} on main in all
+          {shipyardCommitsWords(cargo.commits)} in all
         </p>
       ) : null}
       {cargo.note ? <p className="shipyard-note">{cargo.note}</p> : null}
       <div className="shipyard-links">
-        <Link href={cargo.pullRequestsUrl}>Merged pull requests</Link>
-        {cargo.compareUrl ? <Link href={cargo.compareUrl}>Compare</Link> : null}
+        <Link href={cargo.pullRequestsUrl}>{W.mergedPullRequests}</Link>
+        {cargo.compareUrl ? (
+          <Link href={cargo.compareUrl}>{W.compare}</Link>
+        ) : null}
       </div>
     </section>
   );
@@ -353,7 +374,7 @@ function ShipsStage({ view, now }: { view: Open; now: number }) {
           ))}
         </ul>
       ) : (
-        <p className="shipyard-note">No published releases yet.</p>
+        <p className="shipyard-note">{W.noReleases}</p>
       )}
       {view.shipsNote ? (
         <p className="shipyard-note">{view.shipsNote}</p>
@@ -395,7 +416,8 @@ export function ShipRow({ ship, now }: { ship: ShipyardShip; now: number }) {
   );
 }
 
-function RunningStage({
+/** The Worlds running on this computer (also the pier's Worlds board card). */
+export function RunningStage({
   running,
   note,
 }: {
@@ -447,15 +469,11 @@ function RunningStage({
           })}
         </ul>
       ) : (
-        <p className="shipyard-note">
-          Worlds on this computer show here while they run.
-        </p>
+        <p className="shipyard-note">{W.noWorlds}</p>
       )}
       {note ? <p className="shipyard-note">{note}</p> : null}
       {running.some((instance) => instance.openUrl) ? (
-        <p className="shipyard-note">
-          Open works on the computer running World.
-        </p>
+        <p className="shipyard-note">{W.openWorks}</p>
       ) : null}
     </section>
   );

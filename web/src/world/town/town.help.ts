@@ -157,4 +157,22 @@ export const TOWN_HELP: readonly HelpEntry[] = [
       press: ['.town-room-card[aria-label*="(herdr-core"]'],
     },
   },
+  {
+    id: "town.shipyard",
+    title: "Shipyard: your projects' releases",
+    summary:
+      "The harbour shows a pier for each project on GitHub. Its lighthouse is main's checks, its signal mast the changes waiting to ship, and its ships the releases.",
+    steps: [
+      "Press the Shipyard sign by the sea; press ALL if it is out of view.",
+      "Press a project's board, Walk the pier, to step onto its pier.",
+      "Press the lighthouse, the mast, a ship or the Worlds board to read its card.",
+      "Press the crates to open your pull requests in the Warehouse.",
+      "Press Escape to step off the pier, and again to leave the harbour.",
+    ],
+    place: "town",
+    where: "Town, the harbour on the east coast",
+    control: "town.shipyard",
+    since: "0.3.8",
+    picture: { scene: "town", press: [".town-zoom-all"] },
+  },
 ];

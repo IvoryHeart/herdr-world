@@ -11,10 +11,14 @@
 - `web/src/world/shipyard/shipyardModel.ts`
 - `web/src/world/shipyard/ShipyardPipeline.tsx`
 - `web/src/world/town/TownShipyard.tsx`
+- `web/src/world/town/TownShipyardPier.tsx`
+- `web/src/world/town/townShipyardPierArt.ts`
+- `web/src/world/town/townShipyardPier.css`
 - `web/src/world/town/TownWarehouse.tsx`
 - `web/src/world/shipyard/shipyardModel.test.ts`
 - `web/src/world/town/TownShipyard.dom.test.ts`
 - `web/src/world/town/townHarbour.test.ts`
+- `web/src/world/town/townShipyardPierArt.test.ts`
 - `web/src/world/ShipyardLighthouse.browser.test.ts`
 - `web/src/world/town/TownWarehouse.dom.test.ts`
 - `server/src/shipyard/service.ts`
@@ -75,12 +79,13 @@
   however far out the view is zoomed. The sign and the lanes sit together,
   vertically centred on the harbour's side of Town.
   The Shipyard sign counts projects and those with main failing or out of date.
-  A board or hull opens that project in **Work → Releases**; a ship opens its
-  release card with **All releases**. A new release sails in once, only in its
-  own lane, and is announced; the first read and a repository change stay
-  still. More projects than the sea holds (about thirteen on a one-building
-  town) end in a **+N more** lane listing the rest by name and state; each opens
-  in **Work → Releases**. Stale data fades a lane, greys its lamp and says
+  Town never opens **Work → Releases** (Board keeps it): the sign opens the
+  harbour in place, a board walks that project's pier, the hull walks it
+  with the waiting card open and a ship with its release card open. A new
+  release sails in once, only in its own lane, and is announced; the first
+  read and a repository change stay still. More projects than the sea holds
+  (about thirteen on a one-building town) end in a **+N more** lane listing
+  the rest by name and state; each walks its pier (the **+N** lane's). Stale data fades a lane, greys its lamp and says
   **Out of date**; so does a failed read of that one project, keeping its
   last ships, and a failed read of World itself, and then every
   running World reads as stopped reporting without **Open**. GitHub off, no
@@ -91,7 +96,40 @@
   a whole pier fit across the screen. Calm Town
   and reduced motion stop the bobbing and
   sailing. Open pull requests are the warehouse's, not the harbour's.
-- **Work → Releases** (Board's Work lens and Town's harbour): main's checks,
+- **Harbour in place** (change town-shipyard-pier, #1594): the Shipyard sign
+  opens the harbour as a place that opens in place (world-surfaces `town`
+  notes), path `Town › Shipyard`. It has no building: no wall fades and the
+  sea stays undimmed. Every drawn pier shows its full board (lane colour,
+  main's tone, repository, the sign line and **Walk the pier**); the harbour
+  master's hut on the promenade offers **Read GitHub again** for the chosen
+  repository (with GitHub off or signed out it opens Integrations in Town's
+  window instead); **Another repository…** under the last lane is the
+  Releases tab's own form and validation. Walking a pier (`Town › Shipyard ›
+  <repository>`) grows it upward from its lowest row over the sea, by at most
+  the first lane's rows (`TOWN_LANE_TOP`), never over Town's lots; Town's
+  harbour steps aside (inert) while it stands, and Escape folds it back, a
+  second Escape returns to Town. At the pier zoom the close-up art
+  (`townShipyardPierArt.ts`, four art pixels per Town pixel) replaces the
+  harbour art; the camera settles on the pier and its boards. Stations in
+  tab order: the board (sign line, last read, **Read GitHub again** for that
+  repository; it becomes the chosen one), the lighthouse and the signal mast
+  (one lamp per workflow run on main, up to four, then `+N`) both opening
+  **Main's checks**, the slipway (**Waiting to ship**: the hull's planks are
+  the proven merged pull requests; a shortened or unknown comparison never
+  shows a complete count), the crates (the Warehouse's open pull requests in
+  that repository, from `townWarehouse(...).parcels`; pressing them opens the
+  Warehouse as its building does), up to six ships (**Release** card with its
+  notes and Compare links and the Worlds running it) and the Worlds board
+  (**Running Worlds**). Every word comes from `shipyardModel.ts`
+  (`SHIPYARD_WORDS` and its label helpers) and cards reuse the Releases tab's
+  stages (`ShipyardPipeline.tsx`); links open in a new tab and nothing
+  creates releases, tags or previews. A release published while the pier is
+  open launches from the slipway to the first berth and the others move one
+  berth along; reduced motion and calm Town only mark it. A stale lane greys
+  the lamp and its cards say **Out of date**. On a phone the cards are a
+  bottom sheet and the labels keep their first line. The harbour draws no
+  agents.
+- **Work → Releases** (Board's Work lens): main's checks,
   waiting changes, shipped releases and running Worlds, with links to GitHub
   and **Open** only for fresh loopback Worlds (usable on the service machine).
   Waiting changes list the merged pull requests the commit graph proves and
@@ -101,9 +139,12 @@
   github.com remote, or unreadable) are named, and open folders past
   World's bound (64) are counted. A repository typed in **Another repository…**
   is one extra lane while it is chosen; the choice is remembered per browser. **Read GitHub again** forces one bounded refresh.
-- Testing only: `?shipyardFixture` (or `=failing|stale|limited|off|empty|offline`)
+- Testing only: `?shipyardFixture` (or `=failing|stale|limited|off|empty|offline|ship`)
   shows synthetic data without GitHub, three projects with releases and one
   (`example-org/notes`) with none, so no lane, plus `scratch-notes` without a
   GitHub remote; `=many` shows sixteen with releases, more lanes than a town's
   sea holds, and three open folders not read. The page drops the parameter at once.
   `offline` answers once, then fails every read as if World stopped answering.
+  `ship` is `ready` until **Read GitHub again** on `example-org/widgets`, whose
+  next read publishes a new release: press it on the walked pier to watch the
+  release ship.

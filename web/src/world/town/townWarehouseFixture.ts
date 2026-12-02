@@ -55,7 +55,11 @@ export function resetTownWarehouseFixture() {
   fixtureStart = null;
 }
 
-const REPO = "example-org/web-app";
+/**
+ * The Shipyard fixture's first project (shipyardFixture.ts FIXTURE_REPO), so
+ * with both switches on its pier's crates count the Warehouse's parcels.
+ */
+const REPO = "example-org/widgets";
 /** The synthetic signed-in user, and someone else. */
 const YOU = "synthetic-you";
 const OTHER = "synthetic-colleague";

@@ -37,6 +37,8 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     FocusEvent: browser.FocusEvent,
     ResizeObserver: browser.ResizeObserver,
     localStorage: browser.localStorage,
+    // Integrations' lazy rows keep their reload guard in session storage.
+    sessionStorage: browser.sessionStorage,
     getComputedStyle: browser.getComputedStyle.bind(browser),
     requestAnimationFrame: browser.requestAnimationFrame.bind(browser),
     cancelAnimationFrame: browser.cancelAnimationFrame.bind(browser),
@@ -51,6 +53,14 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
   const { worldSourcesStore } = await import("../worldSources");
   const { layoutTown, TOWN_SHAPES } = await import("./townLayout");
   const { TownShipyard } = await import("./TownShipyard");
+  const {
+    TownInPlaceChrome,
+    TownInPlaceContext,
+    TownInPlaceController,
+    TownInPlaceStage,
+  } = await import("./TownInPlaceLayer");
+  const { TownPlaces } = await import("./townPlaces");
+  const { TownPlacesContext } = await import("./useTownPlace");
   const { TownOpenWorkContext, TownWorkLens } = await import("./TownWorkLens");
   const { fixtureWorld } = await import("../board/boardFixture");
   const { SHIPYARD_REPO_KEY, shipyardStore } = await import(
@@ -126,7 +136,10 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       narrow ? TOWN_SHAPES.phone : TOWN_SHAPES.wide,
     ).layout;
 
-  /** Mounts the harbour; `opened` records the Work lens tabs it opens. */
+  /**
+   * Mounts the harbour in a Town whose places open in place; `opened`
+   * records the Work lens tabs it opens (none: Board keeps Releases).
+   */
   async function mount(
     narrow = false,
     renderer: { current: TownRendererHandle | null } = { current: null },
@@ -137,12 +150,25 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     document.body.append(host);
     const root = createRoot(host);
     const layout = town(narrow);
+    const places = new TownPlaces();
+    const controller = new TownInPlaceController({ current: null });
+    const detach = controller.attach();
     await act(async () =>
       root.render(
         createElement(
           TownOpenWorkContext.Provider,
           { value: (tab?: string) => void opened.push(tab) },
-          createElement(TownShipyard, { layout, renderer }),
+          createElement(
+            TownPlacesContext.Provider,
+            { value: places },
+            createElement(
+              TownInPlaceContext.Provider,
+              { value: controller },
+              createElement(TownShipyard, { layout, renderer }),
+              createElement(TownInPlaceStage, { controller, layout }),
+              createElement(TownInPlaceChrome, { controller }),
+            ),
+          ),
         ),
       ),
     );
@@ -156,12 +182,40 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       host.querySelector<HTMLElement>(
         `.town-harbour-lane[aria-label="Shipping lane ${repo}"]`,
       )!;
+    const all = (selector: string) => [
+      ...host.querySelectorAll<HTMLElement>(selector),
+    ];
     return {
       host,
       layout,
       opened,
+      places,
+      controller,
       lanes,
       lane,
+      level: () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ?? "0",
+      control: (id: string) =>
+        host.querySelector<HTMLButtonElement>(`[data-control="${id}"]`),
+      controls: () =>
+        all(".town-in-place-control").map((c) => c.dataset.control!),
+      label: (id: string) =>
+        host.querySelector<HTMLElement>(`[data-label="${id}"]`)?.textContent ??
+        null,
+      card: () =>
+        host.querySelector<HTMLElement>('.town-in-place-card[role="dialog"]') ??
+        host.querySelector<HTMLElement>('.town-in-place-sheet[role="dialog"]'),
+      path: () => all(".town-in-place-path li").map((step) => step.textContent),
+      async press(element: HTMLElement | null) {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => element.click());
+      },
+      escape: () =>
+        act(async () => {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+        }),
       sign: () => host.querySelector<HTMLButtonElement>(".town-harbour-sign"),
       ships: (repo = FIXTURE_REPO) => [
         ...lane(repo).querySelectorAll<HTMLButtonElement>(".town-harbour-ship"),
@@ -174,6 +228,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
         lane(repo).querySelector<HTMLElement>(".town-harbour-lamp")!,
       async close() {
         await act(async () => root.unmount());
+        detach();
         host.remove();
       },
     };
@@ -184,7 +239,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     const harbour = await mount();
     const repos = released("ready");
     expect(harbour.sign()!.getAttribute("aria-label")).toBe(
-      `Shipyard: ${repos.length} projects. Open releases`,
+      `Shipyard: ${repos.length} projects`,
     );
     // Every project with releases has its lane, in the catalog's order,
     // each its colour; the suggested project with none has no lane.
@@ -210,7 +265,7 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     expect(new Set(colours).size).toBe(repos.length);
     expect(colours[0]).toBe(TOWN_PROJECT_COLORS[0]);
     expect(harbour.board().getAttribute("aria-label")).toBe(
-      `${FIXTURE_REPO}: v1.5.0-rc.1 · 4 waiting · main passing. Open releases`,
+      `${FIXTURE_REPO}: v1.5.0-rc.1 · 4 waiting · main passing. Walk the pier`,
     );
     expect(harbour.board().textContent).toBe("widgets");
     expect(harbour.lamp().dataset.tone).toBe("pass");
@@ -245,37 +300,222 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       ).toBe(false);
     }
 
-    // The sign opens the Releases tab; a lane's board opens its project.
-    await act(async () => harbour.sign()!.click());
-    expect(harbour.opened).toEqual(["releases"]);
-    await act(async () => harbour.board(repos[1]).click());
-    await flushTasks();
-    expect(harbour.opened).toEqual(["releases", "releases"]);
-    expect(shipyardStore.state().repo).toBe(repos[1]!);
-    await act(async () => harbour.hull()!.click());
-    await flushTasks();
-    expect(harbour.opened).toEqual(["releases", "releases", "releases"]);
-    expect(shipyardStore.state().repo).toBe(FIXTURE_REPO);
+    // Town no longer opens the Releases tab: everything opens in place.
+    expect(harbour.opened).toEqual([]);
+    await harbour.close();
+  });
 
-    // A ship opens its release; "All releases" opens the whole pipeline.
-    await act(async () => harbour.ships()[1]!.click());
-    const card = document.querySelector<HTMLElement>(
-      '[role="dialog"][aria-label="Release v1.4.0"]',
+  test("the sign opens the harbour in place: full boards, the harbour master and another repository", async () => {
+    serve("ready");
+    const harbour = await mount();
+    const repos = released("ready");
+    await harbour.press(harbour.sign());
+    expect(harbour.level()).toBe("1");
+    expect(harbour.path()).toEqual(["Town", "Shipyard"]);
+    expect(harbour.opened).toEqual([]);
+    expect(document.querySelector(".modal.place-window")).toBeNull();
+    // Every pier's full board, then the hut and Another repository….
+    expect(harbour.controls()).toEqual([
+      ...repos.map((repo) => `board:${repo}`),
+      "hut",
+      "another",
+    ]);
+    const board = harbour.control(`board:${FIXTURE_REPO}`)!;
+    expect(board.getAttribute("aria-label")).toBe(
+      `${FIXTURE_REPO}: v1.5.0-rc.1 · 4 waiting · main passing. Walk the pier`,
+    );
+    expect(board.textContent).toContain("Walk the pier");
+    expect(board.textContent).toContain("v1.5.0-rc.1 · 4 waiting");
+    // The harbour master reads the chosen repository again.
+    await harbour.press(harbour.control("hut"));
+    const hut = harbour.card()!;
+    expect(hut.getAttribute("aria-label")).toBe("Harbour master");
+    calls.length = 0;
+    await harbour.press(
+      [...hut.querySelectorAll<HTMLButtonElement>("button")].find(
+        (button) => button.textContent === "Read GitHub again",
+      )!,
+    );
+    await flushTasks();
+    expect(calls.filter((call) => call.method === "POST")).toEqual([
+      {
+        path: "/api/world/shipyard/refresh?repo=example-org%2Fwidgets",
+        method: "POST",
+      },
+    ]);
+    // Another repository… keeps the Releases tab's validation.
+    await harbour.press(harbour.control("another"));
+    const form = harbour.card()!;
+    const input = form.querySelector<HTMLInputElement>("input")!;
+    expect(input.getAttribute("aria-label")).toBe("GitHub repository");
+    expect(input.placeholder).toBe("owner/repository");
+    // The second Escape leaves nothing open.
+    await harbour.escape();
+    expect(harbour.card()).toBeNull();
+    expect(harbour.level()).toBe("1");
+    await harbour.escape();
+    expect(harbour.controller.state.open).toBeNull();
+    await harbour.close();
+  });
+
+  test("walking a pier: stations in tab order, cards in the model's words, Escape twice", async () => {
+    serve("ready");
+    const harbour = await mount();
+    const repos = released("ready");
+    // Town's own board walks its pier.
+    await harbour.press(harbour.board(repos[1]));
+    expect(harbour.level()).toBe("2");
+    expect(harbour.path()).toEqual(["Town", "Shipyard", repos[1]]);
+    expect(harbour.opened).toEqual([]);
+    // Walking doesn't change the chosen repository.
+    expect(shipyardStore.state().repo).toBe(FIXTURE_REPO);
+    await harbour.escape();
+    expect(harbour.level()).toBe("1");
+    // The walked pier's stations, in tab order.
+    await harbour.press(harbour.control(`board:${FIXTURE_REPO}`));
+    expect(harbour.level()).toBe("2");
+    expect(harbour.path()).toEqual(["Town", "Shipyard", FIXTURE_REPO]);
+    const ships = shipyardFixtureSnapshot("ready", Date.now(), FIXTURE_REPO)
+      .data!.releases.items.slice(0, 6)
+      .map((release) => `ship:${release.id}`);
+    expect(harbour.controls()).toEqual([
+      "board",
+      "lighthouse",
+      "mast",
+      "slipway",
+      "crates",
+      ...ships,
+      "worlds",
+    ]);
+    // Town's harbour steps aside while a pier is walked.
+    expect(
+      harbour.host.querySelector<HTMLElement>(".town-harbour")!.inert,
+    ).toBe(true);
+    // Labels in the Shipyard model's words.
+    expect(harbour.label("head")).toContain("main passing");
+    expect(harbour.label("slipway")).toContain("4 waiting");
+    expect(
+      harbour.control("lighthouse")!.getAttribute("aria-label"),
+    ).toStartWith("Lighthouse: main passing");
+    // The lighthouse's card is main's checks; links open in a new tab.
+    await harbour.press(harbour.control("lighthouse"));
+    let card = harbour.card()!;
+    expect(card.getAttribute("aria-label")).toBe("Main's checks");
+    expect(card.querySelector('[aria-label="Main branch"]')).not.toBeNull();
+    for (const link of card.querySelectorAll<HTMLAnchorElement>("a")) {
+      expect(link.target).toBe("_blank");
+      expect(link.rel).toContain("noopener");
+    }
+    // The mast opens the same card.
+    await harbour.press(harbour.control("mast"));
+    card = harbour.card()!;
+    expect(card.getAttribute("aria-label")).toBe("Main's checks");
+    // The slipway: what waits to ship.
+    await harbour.press(harbour.control("slipway"));
+    card = harbour.card()!;
+    expect(card.getAttribute("aria-label")).toBe("Waiting to ship");
+    expect(card.textContent).toContain("4 waiting since v1.4.0");
+    // A ship: its release, with its notes.
+    await harbour.press(harbour.control(ships[1]!));
+    card = harbour.card()!;
+    expect(card.getAttribute("aria-label")).toBe("Release v1.4.0");
+    const notes = [...card.querySelectorAll<HTMLAnchorElement>("a")].find(
+      (link) => link.textContent === "Release notes",
     )!;
-    const link = card.querySelector<HTMLAnchorElement>("a")!;
-    expect(link.href).toBe(
+    expect(notes.href).toBe(
       "https://example.com/example-org/widgets/releases/tag/v1.4.0",
     );
-    expect(link.target).toBe("_blank");
-    expect(link.rel).toContain("noopener");
-    expect(card.textContent).toContain("1 running on this computer.");
-    await act(async () =>
-      [...card.querySelectorAll<HTMLButtonElement>("button")]
-        .find((button) => button.textContent === "All releases")!
-        .click(),
+    expect(notes.target).toBe("_blank");
+    expect(card.textContent).toContain("v1.4.0 on port 19190");
+    // Worlds.
+    await harbour.press(harbour.control("worlds"));
+    expect(harbour.card()!.getAttribute("aria-label")).toBe("Running Worlds");
+    // Escape twice: the card, then the pier folds back to the harbour.
+    await harbour.escape();
+    expect(harbour.card()).toBeNull();
+    expect(harbour.level()).toBe("2");
+    await harbour.escape();
+    expect(harbour.level()).toBe("1");
+    expect(
+      harbour.host.querySelector<HTMLElement>(".town-harbour")!.inert,
+    ).toBe(false);
+    await harbour.escape();
+    expect(harbour.controller.state.open).toBeNull();
+    // Nothing posted but nothing asked: walking reads nothing.
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+    await harbour.close();
+  });
+
+  test("the hull and a ship walk the pier with their card open", async () => {
+    serve("ready");
+    const harbour = await mount();
+    await harbour.press(harbour.hull());
+    expect(harbour.level()).toBe("2");
+    expect(harbour.card()!.getAttribute("aria-label")).toBe("Waiting to ship");
+    await harbour.escape();
+    await harbour.escape();
+    await harbour.escape();
+    expect(harbour.controller.state.open).toBeNull();
+    const ship = harbour.ships()[1]!;
+    expect(ship.getAttribute("aria-label")).toStartWith("Release v1.4.0");
+    await harbour.press(ship);
+    expect(harbour.level()).toBe("2");
+    expect(harbour.card()!.getAttribute("aria-label")).toBe("Release v1.4.0");
+    expect(harbour.opened).toEqual([]);
+    await harbour.close();
+  });
+
+  test("the crates count the Warehouse's open pull requests and open the Warehouse", async () => {
+    serve("ready");
+    const harbour = await mount();
+    const opened: string[] = [];
+    harbour.places.register("warehouse", () => void opened.push("warehouse"));
+    await harbour.press(harbour.board());
+    expect(harbour.control("crates")!.getAttribute("aria-label")).toMatch(
+      /in the Warehouse\. Open the Warehouse$/,
     );
-    expect(harbour.opened.length).toBe(4);
-    expect(document.querySelector('[aria-label="Release v1.4.0"]')).toBeNull();
+    await harbour.press(harbour.control("crates"));
+    expect(opened).toEqual(["warehouse"]);
+    await harbour.close();
+  });
+
+  test("an incomplete comparison: the waiting card never claims a complete count", async () => {
+    serve("limited");
+    const harbour = await mount();
+    await harbour.press(harbour.hull());
+    const label = harbour.label("slipway")!;
+    expect(label).toMatch(/\d+\+/);
+    expect(harbour.card()!.textContent).not.toMatch(/\b\d+ waiting since/);
+    await harbour.close();
+  });
+
+  test("a stale lane: its pier's lighthouse is unknown and its cards say out of date", async () => {
+    serve("stale");
+    const harbour = await mount();
+    await harbour.press(harbour.board());
+    expect(
+      harbour.host.querySelector<HTMLElement>(".town-pier-lamp")!.dataset.tone,
+    ).toBe("unknown");
+    expect(harbour.label("head")).toContain("old");
+    await harbour.press(harbour.control("lighthouse"));
+    expect(harbour.card()!.textContent).toContain("Out of date");
+    await harbour.close();
+  });
+
+  test("GitHub off: the harbour opens with its hut, which opens Integrations", async () => {
+    serve("off");
+    const harbour = await mount();
+    await harbour.press(harbour.sign());
+    expect(harbour.level()).toBe("1");
+    expect(harbour.controls()).toEqual(["hut", "another"]);
+    await harbour.press(harbour.control("hut"));
+    expect(
+      document
+        .querySelector<HTMLElement>(
+          '.modal.place-window[data-place-window="integrations"]',
+        )
+        ?.getAttribute("aria-label"),
+    ).toBe("Integrations");
     await harbour.close();
   });
 
@@ -305,8 +545,10 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
       );
       await act(async () => rows[0]!.click());
       await flushTasks();
-      expect(harbour.opened).toEqual(["releases"]);
-      expect(shipyardStore.state().repo).toBe(repos[shown]!);
+      // The listed project's pier is walked; nothing else opens.
+      expect(harbour.opened).toEqual([]);
+      expect(harbour.level()).toBe("2");
+      expect(harbour.path()).toEqual(["Town", "Shipyard", repos[shown]]);
     }
     // A main failing somewhere is on the harbour's sign.
     expect(harbour.sign()!.textContent).toContain(`${repos.length} projects`);
@@ -527,12 +769,30 @@ if (process.env.TOWN_SHIPYARD_DOM !== "1") {
     await harbour.close();
   });
 
-  test("a town drawn alone: the harbour's sign opens the releases on a phone too", async () => {
+  test("a phone's town: the sign opens the harbour in place, a pier's card is a bottom sheet", async () => {
     serve("ready");
-    const harbour = await mount(true);
-    await act(async () => harbour.sign()!.click());
-    expect(harbour.opened).toEqual(["releases"]);
-    await harbour.close();
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...real.call(window, query),
+      matches: query.includes("max-width: 640px"),
+      addEventListener() {},
+      removeEventListener() {},
+    })) as typeof window.matchMedia;
+    try {
+      const harbour = await mount(true);
+      await harbour.press(harbour.sign());
+      expect(harbour.level()).toBe("1");
+      expect(harbour.opened).toEqual([]);
+      await harbour.press(harbour.control(`board:${FIXTURE_REPO}`));
+      expect(harbour.level()).toBe("2");
+      await harbour.press(harbour.control("lighthouse"));
+      expect(
+        harbour.host.querySelector('.town-in-place-sheet[role="dialog"]'),
+      ).not.toBeNull();
+      await harbour.close();
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   test("the Work lens's Releases tab: main, waiting, shipped and running", async () => {

@@ -19,6 +19,7 @@ import { townArtSharp } from "./townCloseup";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimRects,
+  townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceUpper,
@@ -261,9 +262,19 @@ export class TownInPlaceController {
     this.step();
   }
 
+  /** The open place's latest description, and the part its level grew on. */
+  private shape() {
+    const open = this.state.open;
+    if (!open) return null;
+    const { shape } = this.place(open.place.key) ?? open.place;
+    const part = open.level === 2 && shape.part ? this.state.grown : null;
+    return { shape, part };
+  }
+
   private aim() {
     const open = this.state.open;
-    return open ? `${open.place.key}:${open.level}:${this.below}` : "";
+    const part = this.shape()?.part ?? "";
+    return open ? `${open.place.key}:${open.level}:${part}:${this.below}` : "";
   }
 
   /**
@@ -278,10 +289,11 @@ export class TownInPlaceController {
     const { camera } = renderer;
     const open = this.state.open;
     this.refused = camera.refusedOut;
-    if (open) {
-      const { shape } = open.place;
+    const aimed = this.shape();
+    if (open && aimed) {
+      const { shape } = aimed;
       this.settledZ = camera.settleOn(
-        townInPlaceFrame(shape, open.level),
+        townInPlaceFrame(shape, open.level, aimed.part),
         shape.artPixel,
         devicePixelRatio || 1,
         this.below,
@@ -426,7 +438,8 @@ export function TownInPlaceStage({
   if (!shown) return null;
   const open = state.open?.place.key === shown.key ? state.open : null;
   const { shape } = shown;
-  const upper = townInPlaceUpper(shape);
+  // The second level stands where it last grew, also while it folds.
+  const upper = townInPlaceUpper(shape, state.grown);
   const town = { w: layout.width * T, h: layout.height * T };
   const margin = Math.max(town.w, town.h);
   const dim = townDimRects(
@@ -459,7 +472,7 @@ export function TownInPlaceStage({
         {dim.map((rect, index) => (
           <div key={index} style={box(rect)} />
         ))}
-        {upper ? (
+        {townInPlaceDimsUpper(upper, shape.keep) ? (
           <div className="town-in-place-dim-upper" style={box(upper)} />
         ) : null}
       </div>

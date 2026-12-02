@@ -379,7 +379,7 @@ export function shipyardDate(at: number, now: number) {
   });
 }
 
-/** "just now", "4 min ago", "2 h ago": how old a read is. */
+/** "just now", "4 min ago", "2 h ago": how old a read is. @internal */
 export function shipyardAge(at: number | null, now: number) {
   if (at === null) return "never";
   const minutes = Math.floor((now - at) / 60_000);
@@ -388,4 +388,149 @@ export function shipyardAge(at: number | null, now: number) {
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours} h ago`;
   return `${Math.floor(hours / 24)} days ago`;
+}
+
+/**
+ * Fixed words both views show (#1594): the Releases tab and Town's pier say
+ * them the same way, so they come from here and are never retyped.
+ */
+export const SHIPYARD_WORDS = {
+  noRuns: "No workflow runs on this commit.",
+  workflowRuns: "Workflow runs",
+  mergedPullRequests: "Merged pull requests",
+  compare: "Compare",
+  releaseNotes: "Release notes",
+  readAgain: "Read GitHub again",
+  reading: "Reading GitHub…",
+  anotherRepository: "Another repository…",
+  repositoryField: "GitHub repository",
+  repositoryHint: "owner/repository",
+  repositoryInvalid: "Use owner/repository, as on github.com.",
+  show: "Show",
+  noReleases: "No published releases yet.",
+  noWorlds: "Worlds on this computer show here while they run.",
+  openWorks: "Open works on the computer running World.",
+  walkThePier: "Walk the pier",
+  harbourMaster: "Harbour master",
+  inTheWarehouse: "in the Warehouse",
+  openWarehouse: "Open the Warehouse",
+  mainChecks: "Main's checks",
+  lighthouse: "Lighthouse",
+  signalMast: "Signal mast",
+  waitingToShip: "Waiting to ship",
+  release: "Release",
+  runningWorlds: "Running Worlds",
+} as const;
+
+/** "Read 4 min ago", "Out of date · last read 2 h ago", "Reading GitHub…". */
+export function shipyardReadWords(view: ShipyardView, now: number) {
+  if (view.status === "loading") return "Opening…";
+  if (view.status !== "open") return "";
+  if (view.refreshing) return SHIPYARD_WORDS.reading;
+  return view.stale
+    ? `Out of date · last read ${shipyardAge(view.lastSuccessAt, now)}`
+    : `Read ${shipyardAge(view.lastSuccessAt, now)}`;
+}
+
+/** "23 commits on main": the comparison's commit count. */
+export const shipyardCommitsWords = (commits: number) =>
+  `${commits} commit${commits === 1 ? "" : "s"} on main`;
+
+type ShipyardOpen = Extract<ShipyardView, { status: "open" }>;
+
+/**
+ * The lighthouse's label: `main passing · head 3f9c2ab · 3 workflow runs`;
+ * old checks say so first.
+ */
+export function shipyardMainLabel(view: ShipyardOpen) {
+  const { main } = view;
+  const runs = main.workflows.length;
+  return [
+    main.words,
+    `head ${shortSha(main.sha)}`,
+    runs ? `${runs} workflow run${runs === 1 ? "" : "s"}` : "no workflow runs",
+  ].join(" · ");
+}
+
+/** The signal mast in words: each run on main's head and its state. */
+export function shipyardMastWords(view: ShipyardOpen) {
+  const runs = view.main.workflows;
+  if (!runs.length) return SHIPYARD_WORDS.noRuns;
+  const words = runs
+    .map((run) => `${run.name} ${workflowWords(run).words}`)
+    .join(", ");
+  return view.stale ? `last seen: ${words}` : words;
+}
+
+/**
+ * The slipway's label: `4 waiting since v0.3.7 · 23 commits on main` when
+ * the evidence is complete; otherwise the model's count (`200+ waiting`,
+ * `no release yet`, `unknown`) and, as `note`, why it is not complete.
+ */
+export function shipyardWaitingLabel(view: ShipyardOpen) {
+  const { cargo } = view;
+  const waiting = /waiting$/u.test(cargo.count);
+  const line = [
+    waiting && cargo.since ? `${cargo.count} ${cargo.since}` : cargo.count,
+    ...(cargo.commits ? [shipyardCommitsWords(cargo.commits)] : []),
+  ].join(" · ");
+  return { line, note: cargo.note };
+}
+
+/** "v0.3.7 · latest", "v0.3.6-rc.1 · pre": a ship's tag on the pier. */
+export function shipyardShipTag(ship: ShipyardShip) {
+  const parts: string[] = [ship.release.tag];
+  if (ship.baseline) parts.push("latest");
+  if (ship.release.channel !== "stable") parts.push("pre");
+  return parts.join(" · ");
+}
+
+/** A ship in words, for its button: tag, channel, date, latest, ports. */
+export function shipyardShipWords(ship: ShipyardShip, now: number) {
+  const { release } = ship;
+  const parts = [
+    release.tag,
+    release.channel === "stable" ? "stable" : "prerelease",
+    shipyardDate(release.publishedAt, now),
+  ];
+  if (ship.baseline) parts.push("latest");
+  if (ship.running.length)
+    parts.push(
+      `running on port${ship.running.length === 1 ? "" : "s"} ${ship.running
+        .map((instance) => instance.port)
+        .join(", ")}`,
+    );
+  return parts.join(", ");
+}
+
+/**
+ * The Worlds board: the count (`2 running`, `none reported`) and each
+ * World's port.
+ */
+export function shipyardWorldsLabel(running: readonly ShipyardInstance[]) {
+  return {
+    line: running.length ? runningCount(running) : "none reported",
+    ports: running.map((instance) => `port ${instance.port}`).join(" · "),
+  };
+}
+
+/** "3 open pull requests": the Warehouse's parcels for one repository. */
+export const shipyardCratesWords = (count: number) =>
+  `${count || "no"} open pull request${count === 1 ? "" : "s"}`;
+
+/**
+ * The signal mast's label: its runs by state (`2 failed · 1 passed`), and
+ * `+N` for runs past the `lamps` it holds; old checks say so first.
+ */
+export function shipyardMastLabel(view: ShipyardOpen, lamps: number) {
+  const runs = view.main.workflows;
+  if (!runs.length) return "no workflow runs";
+  const counts = new Map<string, number>();
+  for (const run of runs) {
+    const { words } = workflowWords(run);
+    counts.set(words, (counts.get(words) ?? 0) + 1);
+  }
+  const parts = [...counts].map(([words, n]) => `${n} ${words}`);
+  if (runs.length > lamps) parts.push(`+${runs.length - lamps}`);
+  return (view.stale ? ["last seen", ...parts] : parts).join(" · ");
 }
