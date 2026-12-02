@@ -82,15 +82,21 @@ test("frames within 1.5 refresh intervals keep High", () => {
   expect(islesQuality(false)).toBe("high");
 });
 
-test("a 120 Hz display is held to its own refresh interval", () => {
-  const watch = new IslesFrameWatch();
-  // Its fastest frames are 8.3 ms, so 14 ms frames (over 12.5 ms) are slow.
-  let at = 0;
-  for (let n = 0; n < 900; n++) {
-    const ms = n % 10 === 0 ? 1000 / 120 : 14;
-    at += ms;
-    watch.sample(at, ms);
-  }
+test("a faster display is held to the same 25 ms bar as a 60 Hz one", () => {
+  // 120 Hz: its fastest frames are 8.3 ms. 20 ms frames miss its own
+  // refresh but meet the 60 fps budget's bar, so Auto keeps High.
+  const feed120 = (watch: IslesFrameWatch, slow: number) => {
+    let at = 0;
+    for (let n = 0; n < 900; n++) {
+      const ms = n % 10 === 0 ? 1000 / 120 : slow;
+      at += ms;
+      watch.sample(at, ms);
+    }
+  };
+  feed120(new IslesFrameWatch(), 20);
+  expect(islesQuality(false)).toBe("high");
+  // Over 25 ms it drops, as on a 60 Hz display.
+  feed120(new IslesFrameWatch(), 26);
   expect(islesQuality(false)).toBe("low");
 });
 

@@ -336,8 +336,8 @@ SHALL sleep after a quiet period.
 
 Settings SHALL offer Visual quality (Auto, High, Low) as a registry entry.
 Auto SHALL choose High on the desktop layout and Low on phones, and SHALL drop
-to Low for the session when the p95 frame time over five seconds exceeds 1.5
-times the display's refresh interval, showing "Auto (Low)". The choice SHALL
+to Low for the session when the p95 frame time over five seconds exceeds 25 ms
+(1.5 times a 60 Hz frame) on every display, showing "Auto (Low)". The choice SHALL
 be per-browser presentation and SHALL NOT change what is shown.
 
 #### Scenario: A slow laptop

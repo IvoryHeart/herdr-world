@@ -145,8 +145,9 @@ DOM labels and cards.
   - **Low:** no bloom, 1024 px shadows, pixel ratio up to 1.25, no ambient
     effects.
   - **Auto:** High on the desktop layout, Low on phones. It drops to Low for
-    the session when the p95 frame time over 5 s exceeds 1.5× the display's
-    refresh interval (25 ms at 60 Hz). Settings then shows "Auto (Low)", and
+    the session when the p95 frame time over 5 s exceeds 25 ms (1.5× a 60 Hz
+    frame) on every display, so a 120 or 144 Hz display that meets the 60 fps
+    budget keeps High. Settings then shows "Auto (Low)", and
     Auto never raises itself mid-session.
   - High on a phone turns bloom on.
 

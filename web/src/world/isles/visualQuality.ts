@@ -114,22 +114,24 @@ export function resetIslesQualityForTest() {
 
 /** How long the frame window is, ms. */
 const WINDOW_MS = 5000;
-/** Slow: the window's p95 frame time above this many refresh intervals. */
-const SLOW_FACTOR = 1.5;
-/** A 60 Hz display's refresh interval: the longest one we assume. */
+/** A 60 Hz display's refresh interval. */
 const REFRESH_60HZ = 1000 / 60;
+/**
+ * Slow: the window's p95 frame time above 1.5 times a 60 Hz frame (25 ms),
+ * on every display, so a faster display that meets the 60 fps budget keeps
+ * High.
+ */
+const SLOW_MS = 1.5 * REFRESH_60HZ;
 
 const percentile = (sorted: readonly number[], p: number) =>
   sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
 
 /**
  * Auto's downgrade rule (D2): over a 5 s window of frames drawn back to back,
- * a p95 frame time above 1.5 times the display's refresh interval (25 ms at
- * 60 Hz) drops Auto to Low for the session. A frame's time is the interval
- * since the frame before it, which includes the GPU's work the browser
- * waited on; only frames the view asked for straight after the previous one
- * count. The refresh interval is the window's fastest frames (its 5th
- * percentile), never above a 60 Hz display's.
+ * a p95 frame time above 25 ms (1.5 times a 60 Hz frame, on every display)
+ * drops Auto to Low for the session. A frame's time is the interval since
+ * the frame before it, which includes the GPU's work the browser waited on;
+ * only frames the view asked for straight after the previous one count.
  */
 /** A pause longer than this before a draw is a still scene, not a frame. */
 const PAUSE_MS = 500;
@@ -176,7 +178,6 @@ export class IslesFrameWatch {
     const sorted = this.samples
       .map((sample) => sample.ms)
       .sort((a, b) => a - b);
-    const refresh = Math.min(REFRESH_60HZ, percentile(sorted, 0.05));
-    return percentile(sorted, 0.95) > SLOW_FACTOR * refresh;
+    return percentile(sorted, 0.95) > SLOW_MS;
   }
 }
