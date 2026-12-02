@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { clock } from "../../clock";
+import { useMediaQuery } from "../deskMediaQuery";
 import {
   CargoStage,
   Link,
@@ -35,13 +36,14 @@ import {
   type ShipyardView,
 } from "../shipyard/shipyardModel";
 import { shipyardStore } from "../shipyard/shipyardStore";
-import { townLanePierAt, type TownHarbourLot } from "./townHarbour";
+import type { TownHarbourLot } from "./townHarbour";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceUpper,
   type TownInPlaceLevel,
 } from "./townInPlace";
 import {
+  TOWN_IN_PLACE_PHONE,
   TownInPlaceContext,
   useTownInPlace,
   type TownInPlaceControl,
@@ -50,7 +52,6 @@ import {
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
 import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
-import { TOWN_TILE as T } from "./townLayout";
 import type { TownShipyardLane } from "./TownShipyard";
 import {
   paintTownHarbourHut,
@@ -62,6 +63,7 @@ import {
   TOWN_PIER_SHIPS,
   townPierArt,
   townPierBerth,
+  townPierHits,
   townPierLabels,
   townPierStations,
   townShipyardHarbour,
@@ -322,9 +324,15 @@ export function useTownShipyardPier({
     ...drawn.map((lane) => [lane.repo]),
     ...(rest.length ? [rest.map((lane) => lane.repo)] : []),
   ];
-  const geometryKey = JSON.stringify([lot, walk]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by value
-  const harbour = useMemo(() => townShipyardHarbour(lot, walk), [geometryKey]);
+  // A phone frames the harbour without its boards' room and gives every
+  // control a 44 px cell (townShipyardHarbour, townPierHits).
+  const phone = useMediaQuery(TOWN_IN_PLACE_PHONE);
+  const geometryKey = JSON.stringify([lot, walk, phone]);
+  const harbour = useMemo(
+    () => townShipyardHarbour(lot, walk, phone),
+    // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by value
+    [geometryKey],
+  );
   const lane = grown ? all.find((entry) => entry.repo === grown) : undefined;
   const view = lane?.view.status === "open" ? lane.view : null;
   const { arriving, latest } = useShipArrivals(
@@ -398,19 +406,13 @@ export function useTownShipyardPier({
 
   const level1 = (): TownInPlaceControl[] => {
     const controls: TownInPlaceControl[] = drawn.map((entry, index) => {
-      const pier = townLanePierAt(lot, index);
       const words = shipyardSignText(entry.view);
       const beacon =
         entry.view.status === "open" ? entry.view.main.beacon : "unknown";
       return {
         id: `board:${entry.repo}`,
         label: `${entry.repo}: ${words}. ${W.walkThePier}`,
-        box: {
-          x0: pier.x + pier.w + 4,
-          y0: pier.y - 3 * T,
-          x1: pier.x + pier.w + 10 * T - 4,
-          y1: pier.y + 2 * T,
-        },
+        box: harbour.boards[index]!,
         look: "board",
         content: (
           <span
@@ -433,17 +435,12 @@ export function useTownShipyardPier({
         up: { target: entry.repo },
       };
     });
-    if (rest.length) {
-      const pier = townLanePierAt(lot, drawn.length);
+    const moreBoard = harbour.boards[drawn.length];
+    if (rest.length && moreBoard) {
       controls.push({
         id: "more",
         label: `${rest.length} more projects. List them`,
-        box: {
-          x0: pier.x + pier.w + 4,
-          y0: pier.y - 3 * T,
-          x1: pier.x + pier.w + 10 * T - 4,
-          y1: pier.y + 2 * T,
-        },
+        box: moreBoard,
         look: "board",
         content: (
           <span className="town-pier-board">
@@ -494,6 +491,7 @@ export function useTownShipyardPier({
             id: "hut",
             label: `${W.harbourMaster}: ${hutWords}`,
             box: hut,
+            hit: harbour.hutHit,
             look: "hut",
             content: hutPlate,
             run: () => setConnecting(true),
@@ -502,6 +500,7 @@ export function useTownShipyardPier({
             id: "hut",
             label: `${W.harbourMaster}: ${hutWords}`,
             box: hut,
+            hit: harbour.hutHit,
             look: "hut",
             content: hutPlate,
             card: {
@@ -544,7 +543,9 @@ export function useTownShipyardPier({
 
   const level2 = (): TownInPlaceControl[] => {
     if (!view || !lane || !upper) return [];
-    const at = townPierStations(upper);
+    const at = townPierStations(upper, phone);
+    // A phone's cells: 44 px targets that tile the pier (townPierHits).
+    const hits = phone ? townPierHits(upper) : null;
     const waiting = shipyardWaitingLabel(view);
     const worlds = shipyardWorldsLabel(view.running);
     const count = crates(view.repo);
@@ -564,6 +565,7 @@ export function useTownShipyardPier({
         id: "board",
         label: `${view.repo}: ${signText}. ${readWords}`,
         box: at.board,
+        hit: hits?.board,
         look: "board",
         content: (
           <span
@@ -595,6 +597,7 @@ export function useTownShipyardPier({
         id: "lighthouse",
         label: `${W.lighthouse}: ${shipyardMainLabel(view)}`,
         box: at.lighthouse,
+        hit: hits?.lighthouse,
         look: "station",
         card: main,
       },
@@ -602,6 +605,7 @@ export function useTownShipyardPier({
         id: "mast",
         label: `${W.signalMast}: ${shipyardMastWords(view)}`,
         box: { ...at.mast, x0: at.mast.x0 - 4, y1: at.worlds.y0 },
+        hit: hits?.mast,
         look: "station",
         card: main,
       },
@@ -611,6 +615,7 @@ export function useTownShipyardPier({
           waiting.note ? `. ${waiting.note}` : ""
         }`,
         box: at.slipway,
+        hit: hits?.slipway,
         look: "station",
         card: {
           title: W.waitingToShip,
@@ -625,6 +630,7 @@ export function useTownShipyardPier({
         id: "crates",
         label: `${shipyardCratesWords(count)} ${W.inTheWarehouse}. ${W.openWarehouse}`,
         box: at.crates,
+        hit: hits?.crates,
         look: "station",
         run: () => places?.open("warehouse"),
       },
@@ -635,6 +641,7 @@ export function useTownShipyardPier({
           id: `ship:${id}`,
           label: `${W.release} ${shipyardShipWords(ship, now)}`,
           box: berth,
+          hit: hits?.ship(index),
           look: "ship",
           content: (
             <PierShip
@@ -675,6 +682,7 @@ export function useTownShipyardPier({
           worlds.ports ? ` · ${worlds.ports}` : ""
         }`,
         box: at.worlds,
+        hit: hits?.worlds,
         look: "station",
         card: {
           title: W.runningWorlds,
@@ -693,7 +701,7 @@ export function useTownShipyardPier({
 
   const level2Labels = (): TownInPlaceLabel[] => {
     if (!view || !upper) return [];
-    const at = townPierStations(upper);
+    const at = townPierStations(upper, phone);
     const points = townPierLabels(upper);
     const waiting = shipyardWaitingLabel(view);
     const worlds = shipyardWorldsLabel(view.running);

@@ -188,17 +188,50 @@ test("a place with parts settles on the part its second level grows on, from its
   controller.stepTo(2, "b");
   expect(settled.at(-1)).toEqual(townInPlaceFrame(harbour.shape, 2, "b"));
   expect(settled).toHaveLength(3);
-  // A new description (the lanes moved) settles on where the part now is.
+  // A new description (the lanes moved) settles on where the part now is,
+  // at once, while the pier stays walked.
   const moved: Record<string, TownBox> = {
     ...piers,
     b: { ...piers.b!, y0: 352, y1: 352 },
   };
-  controller.define({
+  const again: TownInPlacePlace = {
     ...harbour,
     shape: { ...harbour.shape, part: (target) => moved[target ?? ""] ?? box },
-  });
-  controller.stepTo(1);
-  controller.stepTo(2, "b");
+  };
+  controller.define(again);
+  expect(controller.state.open).toMatchObject({ level: 2, target: "b" });
+  expect(settled).toHaveLength(4);
+  expect(settled.at(-1)).toEqual(townInPlaceFrame(again.shape, 2, "b"));
   expect(settled.at(-1)?.y1).toBe(352);
+  // The same geometry described again does not settle again.
+  controller.define({ ...again });
+  expect(settled).toHaveLength(4);
+  detach();
+});
+
+test("an open place whose part moves is framed again on the next frame, also from the renderer's frames", () => {
+  const { handle, camera, settled } = renderer();
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  let pier: TownBox = { x0: 400, y0: 560, x1: 752, y1: 560 };
+  const harbour: TownInPlacePlace = {
+    ...place,
+    shape: {
+      ...place.shape,
+      wall: null,
+      rise: 13 * T,
+      part: () => pier,
+    },
+  };
+  controller.define(harbour);
+  controller.enter("observatory", { from: "building", level: 2, target: "a" });
+  expect(settled).toHaveLength(1);
+  // Lanes arrive: the same description now places the pier elsewhere.
+  pier = { x0: 400, y0: 208, x1: 752, y1: 208 };
+  controller.drew(camera);
+  expect(settled).toHaveLength(2);
+  expect(settled.at(-1)?.y1).toBe(208);
+  controller.drew(camera);
+  expect(settled).toHaveLength(2);
   detach();
 });

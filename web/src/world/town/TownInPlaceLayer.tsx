@@ -71,6 +71,13 @@ export type TownInPlaceControl = {
   label: string;
   /** Its object, in world pixels. */
   box: TownBox;
+  /**
+   * Where it takes presses, in world pixels, when that is more than its
+   * object: a phone's 44 px cell around an object drawn smaller. A place
+   * gives neighbouring controls cells that do not overlap. Its tag and
+   * content stay over `box`.
+   */
+  hit?: TownBox;
   /** A visible tag, if the object has one. */
   text?: string;
   /** What the control shows over its object, filling its box (a list row). */
@@ -204,6 +211,8 @@ export class TownInPlaceController {
     this.places.set(place.key, place);
     if (before !== place && this.state.shown?.key === place.key)
       this.state.refresh();
+    // An open place that moved is framed again where it now stands.
+    if (this.state.open?.place.key === place.key) this.settle();
     this.take();
   }
 
@@ -271,10 +280,21 @@ export class TownInPlaceController {
     return { shape, part };
   }
 
+  /**
+   * What the camera is aimed at: the open level and the box it frames. A
+   * place whose geometry moves while open (the harbour's lanes arriving one
+   * read at a time) frames its open level again where it now stands.
+   */
   private aim() {
     const open = this.state.open;
-    const part = this.shape()?.part ?? "";
-    return open ? `${open.place.key}:${open.level}:${part}:${this.below}` : "";
+    const aimed = this.shape();
+    if (!open || !aimed) return "";
+    const { x0, y0, x1, y1 } = townInPlaceFrame(
+      aimed.shape,
+      open.level,
+      aimed.part,
+    );
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
   }
 
   /**
@@ -406,7 +426,9 @@ export function useTownInPlace(place: TownInPlacePlace | null) {
   );
 }
 
-const PHONE = "(max-width: 640px)";
+/** A phone's screen: cards open as a bottom sheet. */
+export const TOWN_IN_PLACE_PHONE = "(max-width: 640px)";
+const PHONE = TOWN_IN_PLACE_PHONE;
 const box = (b: TownBox) => ({
   left: b.x0,
   top: b.y0,
@@ -506,36 +528,58 @@ export function TownInPlaceStage({
               {label.content}
             </div>
           ))}
-          {controls.map((control) => (
-            <button
-              key={control.id}
-              type="button"
-              className="town-in-place-control"
-              data-control={control.id}
-              data-look={control.look}
-              aria-label={control.label}
-              tabIndex={control.pointerOnly ? -1 : undefined}
-              aria-hidden={control.pointerOnly ? true : undefined}
-              aria-expanded={
-                control.card ? open.card === control.id : undefined
-              }
-              style={box(control.box)}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => {
-                if (control.card)
-                  controller.showCard(
-                    open.card === control.id ? null : control.id,
-                  );
-                else if (control.up) controller.stepTo(2, control.up.target);
-                else control.run?.();
-              }}
-            >
-              {control.text ? (
-                <span className="town-in-place-tag">{control.text}</span>
-              ) : null}
-              {control.content}
-            </button>
-          ))}
+          {controls.map((control) => {
+            const hit = control.hit ?? control.box;
+            const object = control.hit
+              ? (children: ReactNode) => (
+                  <span
+                    className="town-in-place-object"
+                    style={box({
+                      x0: control.box.x0 - hit.x0,
+                      y0: control.box.y0 - hit.y0,
+                      x1: control.box.x1 - hit.x0,
+                      y1: control.box.y1 - hit.y0,
+                    })}
+                  >
+                    {children}
+                  </span>
+                )
+              : (children: ReactNode) => children;
+            return (
+              <button
+                key={control.id}
+                type="button"
+                className="town-in-place-control"
+                data-control={control.id}
+                data-look={control.look}
+                aria-label={control.label}
+                tabIndex={control.pointerOnly ? -1 : undefined}
+                aria-hidden={control.pointerOnly ? true : undefined}
+                aria-expanded={
+                  control.card ? open.card === control.id : undefined
+                }
+                style={box(hit)}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  if (control.card)
+                    controller.showCard(
+                      open.card === control.id ? null : control.id,
+                    );
+                  else if (control.up) controller.stepTo(2, control.up.target);
+                  else control.run?.();
+                }}
+              >
+                {object(
+                  <>
+                    {control.text ? (
+                      <span className="town-in-place-tag">{control.text}</span>
+                    ) : null}
+                    {control.content}
+                  </>,
+                )}
+              </button>
+            );
+          })}
         </div>
       ) : null}
       {card?.card && !phone ? (

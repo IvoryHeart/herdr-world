@@ -127,7 +127,12 @@
   open launches from the slipway to the first berth and the others move one
   berth along; reduced motion and calm Town only mark it. A stale lane greys
   the lamp and its cards say **Out of date**. On a phone the cards are a
-  bottom sheet and the labels keep their first line. The harbour draws no
+  bottom sheet and the labels keep their first line; the harbour opens at
+  its width from its sign (drag down for more lanes), each full board lying
+  over its lane, and every board, station and ship takes presses over its
+  own cell of at least 44 px (`townPierHits`, the control's `hit`). On a
+  wider screen a board past its pier's head grows to its words. Lanes
+  arriving while a pier is walked move it; the camera follows it. The harbour draws no
   agents.
 - **Work → Releases** (Board's Work lens): main's checks,
   waiting changes, shipped releases and running Worlds, with links to GitHub

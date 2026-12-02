@@ -14,6 +14,16 @@ The harbour (world-shipyard) SHALL open in place, as *Places that open in place*
 - **WHEN** the user presses the Shipyard sign
 - **THEN** Town's camera settles on the harbour, every pier shows its full board with **Walk the pier**, the harbour master hut offers **Read GitHub again**, and no place window opens
 
+#### Scenario: Open the harbour on a phone
+
+- **WHEN** the user presses the Shipyard sign on a phone and the harbour holds more lanes than fit the screen's height
+- **THEN** the camera settles on the harbour's top at its full width, each full board lies over its own lane and reads whole without clipping, the user pans to the lanes below, and every board, the hut and **Another repository…** take presses over at least 44 × 44 px apart from each other
+
+#### Scenario: A pier moves while it is walked
+
+- **WHEN** a pier is walked and lanes arriving later move it
+- **THEN** the camera settles on where the pier now stands, so it stays in view
+
 #### Scenario: Step out of a pier
 
 - **WHEN** a pier is walked and the user presses Escape twice

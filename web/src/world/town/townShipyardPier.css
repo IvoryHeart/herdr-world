@@ -79,10 +79,31 @@
   color: #ffd166;
 }
 
-/* A phone keeps the first line; the card has the rest. */
+/* On a wide screen a board grows to its words, at least its box, never
+   clipped: past the pier heads the sea has room. It takes presses where it
+   grew, too (its control is its parent). */
+@media (min-width: 641px) {
+  .town-world .town-pier-in[data-at="fill"] {
+    bottom: auto;
+    width: max-content;
+    height: auto;
+    min-width: calc(100% / var(--iz));
+    min-height: calc(100% / var(--iz));
+    overflow: visible;
+    pointer-events: auto;
+  }
+}
+
+/* A phone keeps the first line; the card has the rest. Its boards lie over
+   their lanes (townShipyardHarbour) and wrap, so they read whole. */
 @media (max-width: 640px) {
   .town-world .town-pier-in:not([data-at="fill"]) small {
     display: none;
+  }
+
+  .town-world .town-pier-in[data-at="fill"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

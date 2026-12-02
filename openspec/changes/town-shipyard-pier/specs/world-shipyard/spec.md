@@ -93,4 +93,4 @@ Town SHALL open a lane's pier in place as the harbour's second level (world-surf
 #### Scenario: A pier on a phone
 
 - **WHEN** the user walks a pier on a phone
-- **THEN** the pier fills the screen's width, station labels show their first line, and cards open as a sheet with the pier above
+- **THEN** the pier fills the screen's width, station labels show their first line, every station and ship takes presses over at least 44 × 44 px apart from its neighbours, and cards open as a sheet with the pier above

@@ -65,6 +65,12 @@ export type TownInPlaceShape = {
    */
   room?: { top?: number; right?: number };
   /**
+   * What the first level frames, if not the whole building: a phone's
+   * harbour, too tall for its boards to read whole, frames its top at its
+   * full width and the rest is panned to.
+   */
+  first?: TownBox;
+  /**
    * Where the second level stands when it opens on `target`, if not on the
    * whole building: it grows upward from this box's top edge, as wide as
    * the box (a harbour's walked pier, from its lane's lowest berth row).
@@ -108,7 +114,10 @@ export function townInPlaceFrame(
 ): TownBox {
   const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
   const { room } = shape;
-  const box = (upper && shape.part?.(target)) || shape.box;
+  const box =
+    (upper && shape.part?.(target)) ||
+    (level === 1 && shape.first) ||
+    shape.box;
   return {
     ...box,
     y0: (upper?.y0 ?? box.y0) - (room?.top ?? 0),

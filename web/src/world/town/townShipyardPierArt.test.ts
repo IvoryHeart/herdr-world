@@ -13,9 +13,11 @@ import {
 import { layoutTown, TOWN_SHAPES, TOWN_TILE as T } from "./townLayout";
 import { TOWN_LANE_PITCH, TOWN_LANE_TOP } from "./townHarbourLot";
 import {
+  PHONE_CELL,
   TOWN_PIER_GROWTH,
   TOWN_PIER_SHIPS,
   townPierBerth,
+  townPierHits,
   townPierStations,
   townShipyardHarbour,
 } from "./townShipyardPierArt";
@@ -122,3 +124,93 @@ for (const shape of ["wide", "phone"] as const)
       expect(inside(harbour.another, place.box)).toBe(true);
     });
   });
+
+describe("the harbour on a phone", () => {
+  const repos = ["example-org/a", "example-org/b", "example-org/c"];
+  const lot = townHarbourPlaced(townHarbourLot(town("phone")), repos.length);
+  const walk = repos.map((repo) => [repo]);
+  const harbour = townShipyardHarbour(lot, walk, true);
+
+  test("the walked pier keeps no room beside it, so it fills the screen's width", () => {
+    expect(harbour.shape.room).toBeUndefined();
+    const frame = townInPlaceFrame(harbour.shape, 2, repos[0]);
+    const upper = townInPlaceUpper(harbour.shape, repos[0])!;
+    expect(frame.x0).toBe(upper.x0);
+    expect(frame.x1).toBe(upper.x1);
+  });
+
+  test("the first level frames the harbour's top at its whole width, the rest panned to", () => {
+    const many = townShipyardHarbour(
+      townHarbourPlaced(townHarbourLot(town("phone")), 17),
+      Array.from({ length: 17 }, (_, index) => [`example-org/${index}`]),
+      true,
+    );
+    const { box } = many.shape;
+    const frame = townInPlaceFrame(many.shape, 1);
+    expect(frame).toEqual({ ...box, y1: box.y0 + 2 * (box.x1 - box.x0) });
+    expect(frame.y1).toBeLessThan(box.y1);
+    // A short harbour is framed whole.
+    expect(townInPlaceFrame(harbour.shape, 1)).toEqual(harbour.shape.box);
+  });
+
+  test("each full board lies over its own lane, apart from the others and the hut", () => {
+    for (const [index, board] of harbour.boards.entries()) {
+      expect(inside(board, harbour.lanes[index]!)).toBe(true);
+      expect(overlap(board, harbour.hutHit)).toBe(false);
+      for (const other of harbour.boards.slice(index + 1))
+        expect(overlap(board, other)).toBe(false);
+    }
+    expect(inside(harbour.hut, harbour.hutHit)).toBe(true);
+    expect(overlap(harbour.another, harbour.hutHit)).toBe(false);
+    expect(harbour.another.y1 - harbour.another.y0).toBeGreaterThanOrEqual(
+      PHONE_CELL,
+    );
+  });
+
+  test("every station and ship takes presses over its own cell of at least PHONE_CELL, centred on its art (the lighthouse on its lamp)", () => {
+    const upper = townInPlaceUpper(harbour.shape, repos[0])!;
+    const stations = townPierStations(upper, true);
+    const hits = townPierHits(upper);
+    const cells: [string, TownBox, TownBox][] = [
+      ["board", hits.board, stations.board],
+      ["slipway", hits.slipway, stations.slipway],
+      ["crates", hits.crates, stations.crates],
+      ["lighthouse", hits.lighthouse, stations.lamp],
+      ["mast", hits.mast, stations.mast],
+      ["worlds", hits.worlds, stations.worlds],
+      ...Array.from(
+        { length: TOWN_PIER_SHIPS },
+        (_, index) =>
+          [`ship ${index}`, hits.ship(index), townPierBerth(upper, index)] as [
+            string,
+            TownBox,
+            TownBox,
+          ],
+      ),
+    ];
+    for (const [index, [name, cell, art]] of cells.entries()) {
+      expect({
+        name,
+        wide: cell.x1 - cell.x0 >= PHONE_CELL,
+        tall: cell.y1 - cell.y0 >= PHONE_CELL,
+        within: inside(cell, upper),
+        holds: holds(cell, art),
+      }).toEqual({ name, wide: true, tall: true, within: true, holds: true });
+      for (const [other, box] of cells
+        .slice(index + 1)
+        .map((c) => [c[0], c[1]] as const))
+        expect({ name, other, overlap: overlap(cell, box) }).toEqual({
+          name,
+          other,
+          overlap: false,
+        });
+    }
+  });
+});
+
+/** Whether `cell` holds the middle of `art`. */
+function holds(cell: TownBox, art: TownBox) {
+  const x = (art.x0 + art.x1) / 2;
+  const y = (art.y0 + art.y1) / 2;
+  return x >= cell.x0 && x <= cell.x1 && y >= cell.y0 && y <= cell.y1;
+}

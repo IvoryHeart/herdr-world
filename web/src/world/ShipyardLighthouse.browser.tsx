@@ -244,7 +244,91 @@ async function run() {
       );
       Object.assign(ship.style, kept);
     }
+  await openHarbour();
   await walkPier();
+
+  /**
+   * The open level's controls on screen: every full board reads whole (no
+   * clipped name or sign line), and on a phone every control is a 44 px
+   * target overlapping no other (style guide: hit areas).
+   */
+  function checkControls(where: string) {
+    const first = world.querySelector<HTMLElement>(
+      ".town-in-place-control[data-look='board']",
+    )?.dataset.control;
+    const controls = [
+      ...world.querySelectorAll<HTMLElement>(".town-in-place-control"),
+    ].map((control) => ({
+      id: control.dataset.control,
+      box: control.getBoundingClientRect(),
+    }));
+    check(controls.length > 0, `${where}: no controls`);
+    if (phone)
+      for (const [index, { id, box }] of controls.entries()) {
+        check(
+          box.width >= 44 - 0.5 && box.height >= 44 - 0.5,
+          `${where}: ${id} takes presses over ${box.width.toFixed(1)}×${box.height.toFixed(1)} px`,
+        );
+        for (const other of controls.slice(index + 1)) {
+          const across =
+            Math.min(box.right, other.box.right) -
+            Math.max(box.left, other.box.left);
+          const down =
+            Math.min(box.bottom, other.box.bottom) -
+            Math.max(box.top, other.box.top);
+          check(
+            across <= 0.5 || down <= 0.5,
+            `${where}: ${id} overlaps ${other.id} by ${across.toFixed(1)}×${down.toFixed(1)} px`,
+          );
+        }
+      }
+    for (const plate of world.querySelectorAll<HTMLElement>(
+      ".town-in-place-control .town-pier-in[data-at='fill']",
+    )) {
+      const id = plate.closest<HTMLElement>(".town-in-place-control")!.dataset
+        .control;
+      check(
+        plate.scrollWidth <= plate.clientWidth + 1 &&
+          plate.scrollHeight <= plate.clientHeight + 1,
+        `${where}: ${id} clips its text (${plate.scrollWidth}×${plate.scrollHeight} in ${plate.clientWidth}×${plate.clientHeight})`,
+      );
+      // Whole on screen; on a phone, which frames the harbour's top at its
+      // width and pans to the rest, whole across.
+      const box = plate.getBoundingClientRect();
+      const across = box.left >= -0.5 && box.right <= width + 0.5;
+      const down = box.top >= -0.5 && box.bottom <= height + 0.5;
+      check(
+        across && (down || (phone && id !== first)),
+        `${where}: ${id} is off screen (${box.left.toFixed(1)}, ${box.top.toFixed(1)})–(${box.right.toFixed(1)}, ${box.bottom.toFixed(1)})`,
+      );
+    }
+  }
+
+  /** The harbour opened by its sign: its full boards, the hut, Another. */
+  async function openHarbour() {
+    const where = `${phone ? "phone" : "desktop"} harbour`;
+    const stage = () => world.querySelector<HTMLElement>(".town-in-place");
+    controller.enter("shipyard", { from: "sign" });
+    await until(
+      () => stage()?.dataset.level === "1" && !controller.motion.moving,
+      `${where}: the harbour opens`,
+    );
+    place();
+    await frame();
+    check(
+      world.querySelectorAll(
+        ".town-in-place-control[data-look='board'] .town-pier-in",
+      ).length ===
+        shown + more,
+      `${where}: not every lane has its full board`,
+    );
+    checkControls(where);
+    controller.stepTo(0);
+    await until(
+      () => stage() === null && !controller.motion.moving,
+      `${where}: the harbour closes`,
+    );
+  }
 
   /** The first lane's pier, walked, at the zoom the camera settles on. */
   async function walkPier() {
@@ -283,13 +367,26 @@ async function run() {
         .find(
           (element) =>
             !element.matches(
-              ".town-in-place-control[data-look='station'], .town-in-place-label",
+              ".town-in-place-control[data-look='station'], .town-in-place-control[data-look='station'] *, .town-in-place-label",
             ),
         );
       return at < 0 ? "nothing" : hidden ? describe(hidden) : null;
     };
     const over = above();
     check(over === null, `${where}: ${over} covers the lamp`);
+    checkControls(where);
+    if (phone) {
+      // The walked pier fills the screen's width (design D8).
+      const pier = world
+        .querySelector<HTMLElement>("[data-layer='pier']")!
+        .getBoundingClientRect();
+      check(
+        pier.left >= -0.5 &&
+          pier.right <= width + 0.5 &&
+          pier.width >= width * 0.8,
+        `${where}: the pier spans ${pier.left.toFixed(1)}–${pier.right.toFixed(1)} px of ${width}`,
+      );
+    }
     const ship = world.querySelector<HTMLElement>(
       ".town-in-place-control[data-look='ship']",
     )!;

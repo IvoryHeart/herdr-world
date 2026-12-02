@@ -51,8 +51,12 @@ export type TownShipyardHarbour = {
   shape: TownInPlaceShape;
   /** Each drawn lane's pier and ships, the "+N" lane included. */
   lanes: TownBox[];
+  /** Each drawn lane's full board, the "+N" lane's included. */
+  boards: TownBox[];
   /** The harbour master's hut on the promenade. */
   hut: TownBox;
+  /** Where the hut takes presses: on a phone, a cell of at least 44 px. */
+  hutHit: TownBox;
   /** "Another repository…", after the last lane. */
   another: TownBox;
 };
@@ -61,10 +65,17 @@ export type TownShipyardHarbour = {
  * The harbour as a place: the promenade and the drawn lanes at the first
  * level; `walk` lists, in lane order, the repository each drawn lane walks
  * (the "+N" lane's repositories all walk that lane's pier).
+ *
+ * `phone`: the screen is a phone's, where a card opens as a sheet. There
+ * the camera frames the harbour without the boards' room past the piers'
+ * heads, so a walked pier fills the screen's width (design D8), and each
+ * full board lies over its own lane instead, wide and tall enough to read
+ * whole; the hut and "Another repository…" keep 44 px targets.
  */
 export function townShipyardHarbour(
   lot: TownHarbourLot,
   walk: readonly (readonly string[])[],
+  phone = false,
 ): TownShipyardHarbour {
   const drawn = Math.min(walk.length, lot.lanes);
   const lanes = Array.from({ length: drawn }, (_, index) => {
@@ -76,6 +87,17 @@ export function townShipyardHarbour(
       y1: pier.y + BELOW_DECK,
     };
   });
+  const boards = lanes.map((lane, index) => {
+    const pier = townLanePierAt(lot, index);
+    return phone
+      ? { x0: lane.x0 + 2 * T, y0: lane.y0 + 2, x1: lane.x1, y1: lane.y1 - 2 }
+      : {
+          x0: pier.x + pier.w + 4,
+          y0: pier.y - 3 * T,
+          x1: pier.x + pier.w + 10 * T - 4,
+          y1: pier.y + 2 * T,
+        };
+  });
   const first = (TOWN_LANE_TOP + lot.shift) * T;
   const end = lanes.at(-1)?.y1 ?? first;
   const promenade = lot.streetEnd * T;
@@ -85,11 +107,21 @@ export function townShipyardHarbour(
     x1: lot.coast * T,
     y1: first + 3 * T,
   };
+  // On a phone the hut's cell reaches a tile into the shore and up to the
+  // boards, which start two tiles out on the sea.
+  const hutHit = phone
+    ? {
+        x0: hut.x0 - T,
+        y0: hut.y0 - T,
+        x1: lot.coast * T + 2 * T,
+        y1: hut.y1 + 2 * T,
+      }
+    : hut;
   const another = {
     x0: lot.coast * T + 2 * T,
     y0: end + 4,
-    x1: lot.coast * T + 10 * T,
-    y1: end + 4 + T,
+    x1: lot.coast * T + (phone ? 18 : 10) * T,
+    y1: end + 4 + (phone ? 4 : 1) * T,
   };
   const box = {
     x0: promenade,
@@ -109,15 +141,21 @@ export function townShipyardHarbour(
     rise: RISE,
     artPixel: 1 / D,
     door: { x: (hut.x0 + hut.x1) / 2, y: hut.y1 },
-    // The full boards stand past each pier's head.
-    room: { right: 10 * T },
+    // The full boards stand past each pier's head; a phone's lie over the
+    // lanes, and its cards open as a sheet.
+    room: phone ? undefined : { right: 10 * T },
+    // A phone frames the harbour at its width, from its sign down to at most
+    // twice that: its boards read whole, and the user pans to the rest.
+    first: phone
+      ? { ...box, y1: Math.min(box.y1, box.y0 + 2 * (box.x1 - box.x0)) }
+      : undefined,
     part: (target) => {
       const pier = townLanePierAt(lot, laneOf(target));
       const foot = laneFoot(lot, laneOf(target));
       return { x0: pier.x, y0: foot, x1: pier.x + pier.w, y1: foot };
     },
   };
-  return { shape, lanes, hut, another };
+  return { shape, lanes, boards, hut, hutHit, another };
 }
 
 /** A box `x`, `y` (Town pixels within the walked pier) from `upper`. */
@@ -140,10 +178,10 @@ const at = (
  * with the quay's crates, two rows of berths, the Worlds board, the signal
  * mast and the lighthouse.
  */
-export function townPierStations(upper: TownBox) {
+export function townPierStations(upper: TownBox, phone = false) {
   return {
-    /** The pier's full board, above its root. */
-    board: at(upper, 2, 4, 128, 48),
+    /** The pier's full board, above its root; on a phone, its whole cell. */
+    board: phone ? at(upper, 2, 4, 126, 96) : at(upper, 2, 4, 128, 48),
     flag: at(upper, 2, DECK - 48, 30, DECK),
     slipway: at(upper, 32, DECK - 36, 96, DECK),
     crates: at(upper, 98, DECK - 26, 126, DECK),
@@ -170,6 +208,55 @@ export function townPierLabels(upper: TownBox) {
     worlds: point(314, DECK + 18),
   };
 }
+
+/**
+ * Where each station takes presses on a phone, in world pixels: cells that
+ * tile the walked pier without overlapping, each at least PHONE_CELL Town
+ * pixels a side, so each stays a 44 px target at the zoom the pier fills a
+ * phone's width with (44 px at 0.88, a 360 px wide phone). The board takes
+ * the top of the root; the slipway and crates the root's deck; each ship a
+ * column of its berth's row (the back row up to the top); the head's three
+ * stations stack: the lighthouse above, the signal mast, then the Worlds
+ * board on the deck.
+ */
+export function townPierHits(upper: TownBox) {
+  return {
+    board: at(upper, 0, 0, ROOT, SPLIT),
+    slipway: at(upper, 0, SPLIT, ROOT - PHONE_CELL, RISE),
+    crates: at(upper, ROOT - PHONE_CELL, SPLIT, ROOT, RISE),
+    lighthouse: at(upper, HEAD, 0, PIER, SPLIT),
+    mast: at(upper, HEAD, SPLIT, PIER, SPLIT + PHONE_CELL),
+    worlds: at(upper, HEAD, SPLIT + PHONE_CELL, PIER, RISE),
+    /** Ship `index`'s cell, over its berth. */
+    ship(index: number) {
+      const column = index % 3;
+      const row = Math.floor(index / 3);
+      const x0 = ROOT + column * BERTH_PITCH;
+      return at(
+        upper,
+        x0,
+        row ? 0 : BACK_ROW,
+        x0 + BERTH_PITCH,
+        row ? BACK_ROW : RISE,
+      );
+    },
+  };
+}
+
+/** A phone cell's least side, in Town pixels (townPierHits). @internal */
+export const PHONE_CELL = 50;
+/** The walked pier's width, in Town pixels. */
+const PIER = 352;
+/** The root (board, slipway, crates) ends where the berths start. */
+const ROOT = 128;
+/** Each berth's column, in Town pixels. */
+const BERTH_PITCH = 56;
+/** The head (Worlds board, mast, lighthouse) starts past the last berth. */
+const HEAD = ROOT + 3 * BERTH_PITCH;
+/** Where the root's and head's top cells end. */
+const SPLIT = 100;
+/** Where the back row of berths' cells end and the front row's begin. */
+const BACK_ROW = 128;
 
 /** Ship `index`'s berth (0: newest, front row by the slipway). */
 export function townPierBerth(upper: TownBox, index: number) {
