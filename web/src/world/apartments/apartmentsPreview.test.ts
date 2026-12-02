@@ -80,3 +80,14 @@ test("the blocks preview fills Town's blocks; the empty preview has no one", asy
   const empty = apartmentsPreviewClient(real);
   expect(empty.counts?.()).toMatchObject({ total: 0, harnesses: [] });
 });
+
+test("the reading preview publishes the blocks' counts as still reading", () => {
+  page("https://world.example.com/?apartments-preview=reading");
+  const reading = apartmentsPreviewClient(real);
+  expect(reading).not.toBe(real);
+  expect(reading.counts?.()).toMatchObject({ reading: true, total: 75 });
+  page("https://world.example.com/?apartments-preview=blocks");
+  expect(apartmentsPreviewClient(real).counts?.()).not.toHaveProperty(
+    "reading",
+  );
+});

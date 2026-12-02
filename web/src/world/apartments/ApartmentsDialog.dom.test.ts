@@ -143,9 +143,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
       "lovelace",
       "turing",
     ]);
-    expect(view.dialog().textContent).toContain(
-      "6 residents · up to 5000, newest kept",
-    );
+    expect(view.dialog().textContent).toContain("6 residents");
     await view.search("#42");
     expect(view.names()).toEqual(["ada"]);
     await view.search("project-beta");
@@ -317,7 +315,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
     const view = await mount();
     expect(view.names()).toHaveLength(200);
     expect(view.dialog().textContent).toContain(
-      "256 residents · up to 5000, newest kept · newest 200 shown; search to find older",
+      "256 residents · newest 200 shown; search to find older",
     );
     await view.search("Asleep task 249");
     expect(view.names()).toEqual(["claude"]);
@@ -327,6 +325,20 @@ if (process.env.APARTMENTS_DOM !== "1") {
     expect(text).toContain(
       "claude --resume 0f0e0d0c-0000-4000-8000-100000000249",
     );
+    await view.unmount();
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
+  });
+
+  test("while World's first census still reads, the count says so instead of climbing", async () => {
+    setApartmentsClient(
+      fixtureApartmentsClient(Date.now(), [], [], { reading: true }),
+    );
+    const view = await mount();
+    const text = view.dialog().textContent ?? "";
+    expect(text).toContain("Still reading past agents…");
+    expect(text).not.toContain("newest kept");
+    // Residents read so far are listed and searchable all the same.
+    expect(view.names()).toHaveLength(6);
     await view.unmount();
     setApartmentsClient(fixtureApartmentsClient(Date.now()));
   });

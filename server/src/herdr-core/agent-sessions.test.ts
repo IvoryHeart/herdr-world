@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSessionHandlers } from "../agent/agent-sessions";
 import {
+  CODEX_NO_THREAD,
+  CODEX_SEVERAL_THREADS,
+} from "../agent/process-transcript";
+import {
   type AgentSessionFileAccess,
   localAgentSessionFiles,
 } from "../agent/session-file-access";
@@ -451,6 +455,85 @@ describe("one Chat for both runtimes", () => {
     });
     expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
       id,
+    });
+  });
+
+  test("a Codex process naming no current thread is not read as its launch thread or a daemon guess", async () => {
+    // `codex resume A`, then `/new`: the process keeps A's lock and B's, and
+    // the launch arguments still name A (world-agent-identity 2.4).
+    const launched = "019a0000-0000-7000-8000-0000000000b3";
+    let read: Awaited<
+      ReturnType<
+        NonNullable<AgentSessionFileAccess["findAgentSessionForProcess"]>
+      >
+    > = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
+    let daemonReads = 0;
+    const { w, t, host, call } = await setup("codex", "idle", false, {
+      ...files,
+      findAgentSessionForProcess: async () => read,
+      // A shared app-server's one loaded thread in this folder, which may
+      // be another client's: never attributed to this agent.
+      listCodexThreads: async (cwd) => {
+        daemonReads++;
+        return [
+          {
+            id: "019a0000-0000-7000-8000-0000000000c4",
+            cwd: cwd ?? "",
+            createdAt: Date.now() - 60_000,
+            updatedAt: Date.now(),
+            status: "active",
+            waiting: false,
+          },
+        ];
+      },
+    });
+    w.fake.foreground(t, {
+      pid: 81_000,
+      name: "codex",
+      argv: ["codex", "resume", launched],
+    });
+    await w.synchronize();
+    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+      id: null,
+    });
+    // Chat names no session either: the person can link one.
+    expect(await call("agent_conversation.get")).toMatchObject({
+      status: "unavailable",
+      unavailable: {
+        reason: "codex_unlinked",
+        detail: expect.stringContaining(CODEX_SEVERAL_THREADS),
+      },
+    });
+    // A TUI attached to a shared app-server holds no thread: no guess either.
+    read = { kind: "unknown", reason: CODEX_NO_THREAD };
+    w.fake.foreground(t, {
+      pid: 81_002,
+      name: "codex",
+      argv: ["codex", "resume", launched],
+    });
+    await w.synchronize();
+    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+      id: null,
+    });
+    expect(await call("agent_conversation.get")).toMatchObject({
+      status: "unavailable",
+      messages: [],
+      unavailable: {
+        reason: "codex_unlinked",
+        detail: expect.stringContaining(CODEX_NO_THREAD),
+      },
+    });
+    expect(daemonReads).toBe(0);
+    // Control: a process that could not be read leaves the launch claim.
+    read = null;
+    w.fake.foreground(t, {
+      pid: 81_001,
+      name: "codex",
+      argv: ["codex", "resume", launched],
+    });
+    await w.synchronize();
+    expect(await host.agentSessions().knownSession(t, "codex")).toMatchObject({
+      id: launched,
     });
   });
 

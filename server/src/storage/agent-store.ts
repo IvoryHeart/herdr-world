@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import type { ApartmentResident } from "../../../shared/apartments";
+import { readApartments } from "./apartments";
 import { declareData } from "./catalog";
 import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
 import type { createBindingWriter } from "./world-bindings";
@@ -10,7 +12,6 @@ import {
   type AgentAppearanceOperation,
   type AgentCopyOperation,
 } from "./agent-copy-store";
-import { writeRetirement, type RetirementOperation } from "./table-retirement";
 import {
   observedNames,
   resolveAgentObservation,
@@ -190,14 +191,16 @@ export type AgentStoreOperation =
   /** Host, room and tab places (place-store.ts). */
   | PlaceOperation
   /** The Board values of the agents they name (agent-copy-store.ts). */
-  | AgentCopyOperation
-  | RetirementOperation;
+  | AgentCopyOperation;
 
 export type AgentWriteResult = {
   /** Every record this write changed, ended ones included. */
   changed: AgentRecord[];
-  /** A retirement's check (table-retirement.ts). */
-  retirement?: ReturnType<typeof writeRetirement>;
+  /**
+   * Apartments as the write left it: it reads the agent records, so an
+   * agent observed, ended, resumed or renamed may change it (task 7.5).
+   */
+  residents?: ApartmentResident[];
 };
 
 type Stores = {
@@ -244,32 +247,12 @@ function readAgent(db: Database, id: string): AgentRecord | null {
   const conversation =
     (facts.get("conversation.current") as string | null | undefined) ?? null;
   const seat = row.ended_at === null ? seatOf(db, id) : null;
-  // An away agent: where its conversation ran (task 7.5).
-  const entry =
-    row.ended_at === null && !seat && conversation
-      ? rows.find(
-          (fact) => fact.field === "conversation" && fact.item === conversation,
-        )
-      : undefined;
-  const away = entry
-    ? (JSON.parse(entry.value) as Record<string, unknown>)
-    : null;
   return {
     ...row,
     harness: String(facts.get("harness") ?? ""),
     folder: (facts.get("folder") as string | null | undefined) ?? null,
     conversation,
     seat,
-    ...(away
-      ? {
-          away_from: {
-            connection_id: String(away.connection_id),
-            first_seen: Number(away.first_seen),
-            last_seen:
-              typeof away.last_seen === "number" ? away.last_seen : null,
-          },
-        }
-      : {}),
     name: (facts.get("name") as AgentName | undefined) ?? null,
     ...(facts.get("resume")
       ? { resume: facts.get("resume") as AgentResume }
@@ -819,8 +802,6 @@ export function writeAgents(
       }),
     };
   }
-  if (operation.type === "retire" || operation.type === "restore-retired")
-    return { changed: [], retirement: writeRetirement(db, operation) };
   const touched =
     operation.type === "observe"
       ? observe(db, stores, operation, at)
@@ -832,9 +813,12 @@ export function writeAgents(
           : operation.type === "resume"
             ? resumeAgent(db, stores, operation, at)
             : (endAgent(db, stores, operation.agent, at), [operation.agent]);
-  return {
-    changed: [...new Set(touched)].flatMap((id) => readAgent(db, id) ?? []),
-  };
+  const changed = [...new Set(touched)].flatMap(
+    (id) => readAgent(db, id) ?? [],
+  );
+  return changed.length
+    ? { changed, residents: readApartments(db) }
+    : { changed };
 }
 
 export type AgentsPort = {
@@ -871,6 +855,8 @@ export type AgentsPort = {
 export function createAgentsPort(
   initial: readonly AgentRecord[],
   request: <T>(operation: StorageRequest) => Promise<T>,
+  /** Apartments' port takes the list an agent write returned. */
+  onResidents?: (residents: ApartmentResident[]) => void,
 ): AgentsPort {
   const agents = new Map(initial.map((agent) => [agent.id, agent]));
   let closed = false;
@@ -878,13 +864,15 @@ export function createAgentsPort(
   const write = (operation: AgentStoreOperation) => {
     const run = async () => {
       if (closed) throw new StorageWriteRejected("World storage is closed");
-      const { changed } = await request<AgentWriteResult>({
+      const result = await request<AgentWriteResult>({
         type: "agents",
         operation,
       });
+      const { changed } = result;
       for (const agent of changed)
         if (agent.ended_at === null) agents.set(agent.id, agent);
         else agents.delete(agent.id);
+      if (result.residents) onResidents?.(result.residents);
       return changed;
     };
     const task = queue.then(run, run);
