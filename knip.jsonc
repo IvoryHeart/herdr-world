@@ -51,8 +51,7 @@
         "src/world/town/townAppearance.ts",
         "src/world/town/townInPlace.ts",
         "src/world/town/townLimits.ts",
-        "src/world/town/townObservatoryModel.ts",
-        "src/world/town/townWarehouseModel.ts"
+        "src/world/town/townObservatoryModel.ts"
       ],
       // Vite alias replacement modules expose interfaces to dependency code.
       "ignoreIssues": {

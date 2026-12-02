@@ -145,6 +145,11 @@ export class TownInPlaceState<P extends { key: string }> {
   open: TownInPlaceOpen<P> | null = null;
   /** The place on screen: the open one, or the one still closing. */
   shown: P | null = null;
+  /**
+   * What the second level last opened on: kept while it folds, so it folds
+   * back where it grew.
+   */
+  grown: string | null = null;
   private version = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -224,6 +229,7 @@ export class TownInPlaceState<P extends { key: string }> {
       card: kept ? was.card : null,
       from: "view",
     };
+    this.grown = level === 2 ? this.open.target : null;
     this.shown = place;
     this.changed();
     return true;
@@ -242,6 +248,7 @@ export class TownInPlaceState<P extends { key: string }> {
       card: entry.card ?? null,
       from: entry.from,
     };
+    this.grown = level === 2 ? target : null;
     this.shown = place;
     this.changed();
   }
@@ -267,6 +274,7 @@ export class TownInPlaceState<P extends { key: string }> {
         first: level === 1 ? next : open.first,
         card: null,
       };
+      if (level === 2) this.grown = next;
     }
     this.changed();
   }

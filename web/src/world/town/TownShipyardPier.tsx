@@ -39,12 +39,12 @@ import {
 } from "../shipyard/shipyardModel";
 import { shipyardStore } from "../shipyard/shipyardStore";
 import type { TownHarbourLot } from "./townHarbour";
+import type { TownInPlaceLevel } from "../spatial/inPlace";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   townInPlaceUpper,
   type TownBox,
-  type TownInPlaceLevel,
-} from "./townInPlace";
+} from "./townInPlaceBox";
 import {
   TOWN_IN_PLACE_PHONE,
   TownInPlaceContext,
@@ -83,7 +83,7 @@ import "./townShipyardPier.css";
  * Worlds board), each a button opening its card.
  *
  * Every fact is the Shipyard projection's (shipyardStore.ts) or the
- * Warehouse's (townWarehouseModel.ts), and every word the Shipyard model's
+ * Warehouse's (places/warehouse/model.ts), and every word the Shipyard model's
  * (shipyardModel.ts), shared with Board's Releases tab: this file only lays
  * them out. The open level, the walked pier and the open card are this
  * browser's presentation (TownInPlaceLayer.tsx), never stored.

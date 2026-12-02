@@ -46,7 +46,7 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
 import { useShipArrivals, useTownShipyardPier } from "./TownShipyardPier";
 import { useTownWarehouseSources } from "./townWarehouseFixture";
-import { townWarehouse } from "./townWarehouseModel";
+import { townWarehouse } from "../places/warehouse/model";
 import "./townHarbour.css";
 
 type Reveal = (event: FocusEvent<HTMLElement>) => void;

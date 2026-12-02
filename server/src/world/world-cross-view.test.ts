@@ -107,7 +107,7 @@ import {
   TOWN_WAREHOUSE_NO_FILTER,
   townWarehouse,
   townWarehouseFloor,
-} from "../../../web/src/world/town/townWarehouseModel";
+} from "../../../web/src/world/places/warehouse/model";
 import { EMPTY_OFFICE_OBSERVABILITY } from "../../../web/src/world/officeObservability";
 import { asksForWorld } from "../../../web/src/world/worldAskTargets";
 import type { WorldAsk } from "../../../web/src/world/worldAsks";
