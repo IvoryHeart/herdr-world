@@ -81,7 +81,6 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     | "harness"
     | "folder"
     | "name"
-    | "away_from"
   >[];
   publish(revision: number): void;
   log(message: string): void;
@@ -230,6 +229,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     publish: deps.publish,
     log: deps.log,
   });
+  // Agents away since before this start keep the room and tab they left.
+  apartments.agentsChanged();
   // Every agent not running now, from the histories each host keeps.
   const census = deps.port
     ? new ApartmentCensus({
@@ -239,6 +240,8 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
         live: () => apartments.liveSessions(),
         found: (residents) => apartments.found(residents),
         now: deps.now,
+        // The counts in `world.snapshot` say whether it is still reading.
+        readingChanged: () => deps.publish(apartments.listed),
         log: deps.log,
       })
     : null;
@@ -257,11 +260,16 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
     counts(): WorldApartmentCounts | null {
       if (!apartments.available) return null;
       const now = deps.now();
-      const key = `${apartments.listed} ${apartmentDays(now).today}`;
+      const reading = census?.reading() ?? false;
+      const key = `${apartments.listed} ${apartmentDays(now).today} ${reading}`;
       if (counted?.key !== key)
         counted = {
           key,
-          counts: apartmentCounts(apartments.list().residents, now),
+          counts: {
+            ...apartmentCounts(apartments.list().residents, now),
+            // A first census still reading a long history (D8).
+            ...(reading ? { reading: true as const } : {}),
+          },
         };
       return counted.counts;
     },

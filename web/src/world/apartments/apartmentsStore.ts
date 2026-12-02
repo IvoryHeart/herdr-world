@@ -200,7 +200,6 @@ export function parseApartmentState(value: unknown): ApartmentState | null {
   return {
     revision: value.revision as number,
     residents: residents(value.residents),
-    capacity: time(value.capacity) ?? EMPTY_APARTMENTS.capacity,
   };
 }
 

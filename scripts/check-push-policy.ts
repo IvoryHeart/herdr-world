@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { checkPrBodyText } from "./check-pr-body";
+import { checkPrBodyText, currentPullBase } from "./check-pr-body";
 
 /** A first push has no remote PR description. Non-documentation changes
  * require the intended impact assessment body before pushing.
@@ -14,38 +14,6 @@ export function pushPolicyBody(
     return existing();
   } catch {
     return "";
-  }
-}
-
-/** GitHub records a PR's baseRefOid at its last push, while CI judges each
- * push against the base branch's current tip. When the recorded base is an
- * ancestor of origin/<baseRefName>, the branch only moved forward, so judge
- * against that newer commit; otherwise (a rewritten stacked parent, an
- * unknown or stale local ref) keep the recorded immutable base. */
-export function currentPullBase(
-  cwd: string,
-  baseRefOid: string,
-  baseRefName: string | undefined,
-): string {
-  if (!baseRefName) return baseRefOid;
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  try {
-    const tip = git(
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `refs/remotes/origin/${baseRefName}^{commit}`,
-    );
-    if (!/^[0-9a-f]{40}$/.test(tip) || tip === baseRefOid) return baseRefOid;
-    git("merge-base", "--is-ancestor", baseRefOid, tip);
-    return tip;
-  } catch {
-    return baseRefOid;
   }
 }
 

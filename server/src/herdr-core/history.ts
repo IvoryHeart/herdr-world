@@ -4,6 +4,7 @@
  * then its launch arguments. Core has no session-report API.
  */
 import { isAbsolute } from "node:path";
+import type { ProcessUnknown } from "../agent/process-transcript";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { harnessName, harnessOfArgv } from "./harness";
 
@@ -48,13 +49,15 @@ export function argvSession(
  * read on the agent's host. Only the harness process itself counts:
  * core's foreground pid is its process group's
  * leader, so a wrapper leading the group is no evidence. A failed read is
- * no evidence either.
+ * no evidence either. A Codex read that names no single current thread is
+ * `unknown`: the caller keeps the conversation unknown rather than fall back
+ * to an older claim such as the launch arguments.
  */
 export async function processSession(
   agent: string,
   foreground: { pid?: unknown; name?: unknown; argv?: unknown } | undefined,
   files: AgentSessionFileAccess,
-): Promise<CoreHistorySession | undefined> {
+): Promise<CoreHistorySession | ProcessUnknown | undefined> {
   if (
     (agent !== "claude" && agent !== "codex") ||
     typeof foreground?.pid !== "number" ||

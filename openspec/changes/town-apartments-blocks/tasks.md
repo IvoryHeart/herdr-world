@@ -5,8 +5,8 @@
 
 ## 2. Service
 
-- [x] 2.1 Counts by harness (summed over hosts: total, today, yesterday, in the service's local days) from `apartment_residents`, published in `world.snapshot`; move the sign's and hub's counts to them; add them to the cross-view test.
-- [x] 2.2 A query by harness, day and page on `world.apartments.list` returning each day's count and newest residents; verify the bounds (5,000 kept, newest 200 listed) are unchanged.
+- [x] 2.1 Counts by harness (summed over hosts: total, today, yesterday, in the service's local days) from the agent store's residents (`readApartments`), published in `world.snapshot`; move the sign's and hub's counts to them; add them to the cross-view test.
+- [x] 2.2 A query by harness, day and page on `world.apartments.list` returning each day's count and newest residents; verify the bounds (every resident listed, every record kept, newest 200 shown) are unchanged.
 - [x] 2.3 The same query returns every resident that names an away agent (`away_agent_id`, `world-agent-identity` tasks 7.5 and 9.2), whatever floors are asked for; add the away line's count to the cross-view test.
 
 ## 3. Town

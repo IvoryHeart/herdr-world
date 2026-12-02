@@ -16,6 +16,7 @@ import {
 } from "./token-usage";
 import {
   createTrajectory,
+  projectRecordsWithCwd,
   toolOutputText,
   toolArguments,
 } from "./trajectory-common";
@@ -87,7 +88,7 @@ function projectCodexTrajectory(
       record.payload.type === "message" &&
       record.payload.role === "assistant",
   );
-  records.forEach((record, index) => {
+  projectRecordsWithCwd("codex", records, steps, (record, index) => {
     const timestamp = messageTime(record, file.mtimeMs, index);
     if (record.type === "event_msg" && isRecord(record.payload)) {
       const payload = record.payload;
@@ -226,7 +227,7 @@ function projectKimiTrajectory(
     const raw = Number(record.created_at);
     if (Number.isFinite(raw) && raw > 0) createdAt = raw;
   });
-  records.forEach((record, index) => {
+  projectRecordsWithCwd("kimi", records, steps, (record, index) => {
     const timestamp = new Date(
       timestampMs(record, createdAt, index),
     ).toISOString();
@@ -336,7 +337,7 @@ function projectPiTrajectory(
   const steps: Omit<AtifStep, "step_id">[] = [];
   let modelName = file.modelName || "";
 
-  records.forEach((record, index) => {
+  projectRecordsWithCwd(agent, records, steps, (record, index) => {
     const type = stringValue(record.type);
     if (type === "model_change") {
       modelName = stringValue(record.modelId) || modelName;
@@ -583,7 +584,7 @@ function projectGrokTrajectory(
 ) {
   const steps: Omit<AtifStep, "step_id">[] = [];
   const createdAt = file.createdAtMs ?? file.mtimeMs;
-  records.forEach((record, index) => {
+  const visit = (record: Record<string, unknown>, index: number) => {
     const timestamp = messageTime(record, createdAt, index);
     const type = stringValue(record.type);
     if (type === "user") {
@@ -667,7 +668,8 @@ function projectGrokTrajectory(
         extra: { record_type: type },
       });
     }
-  });
+  };
+  projectRecordsWithCwd("grok", records, steps, visit, file.cwd);
   return createTrajectory("grok", file, records, steps);
 }
 
@@ -709,7 +711,7 @@ function projectMuseTrajectory(
       );
     }
   }
-  records.forEach((record, index) => {
+  projectRecordsWithCwd("muse", records, steps, (record, index) => {
     const usage = readUsage(record).usage;
     if (!isRecord(record.payload)) return;
     const payload = record.payload;
@@ -854,7 +856,7 @@ function projectAntigravityTrajectory(
 ) {
   const steps: Omit<AtifStep, "step_id">[] = [];
   const createdAt = file.createdAtMs ?? file.mtimeMs;
-  records.forEach((record, index) => {
+  const visit = (record: Record<string, unknown>, index: number) => {
     try {
       const timestamp = messageTime(record, createdAt, index);
       const type = stringValue(record.type);
@@ -958,7 +960,8 @@ function projectAntigravityTrajectory(
     } catch {
       // Fail soft on malformed record
     }
-  });
+  };
+  projectRecordsWithCwd("agy", records, steps, visit, file.cwd);
   return createTrajectory("agy", file, records, steps);
 }
 

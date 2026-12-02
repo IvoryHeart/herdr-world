@@ -11,6 +11,7 @@ import { tokenUsageForRecord, tokenUsageToMetrics } from "./token-usage";
 import {
   modelNameFromRecord,
   createTrajectory,
+  projectRecordsWithCwd,
   toolOutputText,
   toolArguments,
 } from "./trajectory-common";
@@ -121,7 +122,7 @@ export function projectClaudeTrajectory(
   // oldest: the turn's user record that follows does (dequeueQueued).
   const queue: { content: string; timestamp: string; shown: boolean }[] = [];
   let dequeued = 0;
-  records.forEach((record, index) => {
+  projectRecordsWithCwd("claude", records, steps, (record, index) => {
     const timestamp = messageTime(record, file.mtimeMs, index);
     const type = stringValue(record.type);
     // Queue operations and human attachments obey the same visible-branch

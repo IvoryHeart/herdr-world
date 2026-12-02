@@ -72,7 +72,8 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
       NOW,
       1,
     );
-  const counts = apartmentCounts(residents, NOW);
+  let counts: import("../../../../shared/apartmentBlocks").WorldApartmentCounts =
+    apartmentCounts(residents, NOW);
   // A lot four 40-pixel blocks wide: one flat a floor below, three above.
   const box = { x0: 0, y0: 200, x1: 160, y1: 300 };
   const door = { x: 80, y: 296 };
@@ -84,25 +85,27 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     return null;
   }
   const root = createRoot(document.createElement("div"));
+  const render = () =>
+    act(async () =>
+      root.render(
+        createElement(
+          TownInPlaceContext.Provider,
+          { value: controller },
+          createElement(
+            TownWorldObjectContext.Provider,
+            { value: world },
+            createElement(Apartments),
+          ),
+        ),
+      ),
+    );
   const settle = async () => {
     for (let turn = 0; turn < 20; turn += 1)
       await act(async () => {
         await Promise.resolve();
       });
   };
-  await act(async () =>
-    root.render(
-      createElement(
-        TownInPlaceContext.Provider,
-        { value: controller },
-        createElement(
-          TownWorldObjectContext.Provider,
-          { value: world },
-          createElement(Apartments),
-        ),
-      ),
-    ),
-  );
+  await render();
   const place = () => controller.place("apartments")!;
   const controls = (): TownInPlaceControl[] => {
     const open = controller.state.open!;
@@ -200,6 +203,51 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     expect(walkers.map((walker) => walker.key)).toEqual(
       away.map((_, index) => `t-back${index}`),
     );
+  });
+
+  test("while World's first census reads, the board says so and an empty lobby is not called empty", async () => {
+    /** A card's body as the page shows it. */
+    const shown = async (control: TownInPlaceControl | undefined) => {
+      const host = document.createElement("div");
+      const body = createRoot(host);
+      await act(async () => body.render(control!.card!.body as Element));
+      const text = host.textContent ?? "";
+      await act(async () => body.unmount());
+      return text;
+    };
+    const board = () => controls().find((control) => control.id === "board");
+    await act(async () => controller.stepTo(1));
+    await settle();
+    expect(await shown(board())).not.toContain("Still reading");
+    expect(await shown(board())).toMatch(/today \d+ · yesterday \d+/);
+    counts = { ...counts, reading: true };
+    await render();
+    await settle();
+    expect(await shown(board())).toContain("Still reading past agents");
+    // Each block is still a way in, but shows no number that keeps climbing.
+    expect(await shown(board())).not.toMatch(/\d/);
+    // Nothing read yet: it says it is reading, not that no one lives here.
+    counts = {
+      total: 0,
+      today: 0,
+      yesterday: 0,
+      away: 0,
+      harnesses: [],
+      reading: true,
+    };
+    setApartmentsClient(
+      fixtureApartmentsClient(NOW, [], [], { residents: [] }),
+    );
+    await render();
+    await settle();
+    const ids = controls().map((control) => control.id);
+    expect(ids).not.toContain("empty");
+    expect(ids).toContain("reading");
+    // The census finished with no one found: now it is empty.
+    counts = { total: 0, today: 0, yesterday: 0, away: 0, harnesses: [] };
+    await render();
+    await settle();
+    expect(controls().map((control) => control.id)).toContain("empty");
   });
 
   test("teardown", async () => {
