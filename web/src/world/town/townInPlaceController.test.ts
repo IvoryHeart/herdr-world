@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { injectClock } from "../../clock";
+import { openPlace } from "../spatial/openPlace";
 import { TownCamera } from "./townCamera";
 import {
   requestTownPlace,
@@ -26,6 +27,9 @@ beforeAll(() => {
   });
   globals.devicePixelRatio = 1;
 });
+// The open place is shared page-wide (spatial/openPlace.ts): each case
+// starts with none, so a place one case left open never resumes in the next.
+afterEach(() => openPlace.set(null));
 afterAll(() => {
   restore();
   globals.devicePixelRatio = ratio;
