@@ -362,11 +362,17 @@ test("the testing fixture fills every bay, merges one and lets one expire", () =
     ready: 3,
     your_review: 1,
     failing: 2,
-    waiting: 4,
+    waiting: 5,
     changes: 1,
     draft: 1,
   });
   expect(townWarehouseMerged(fixture).length).toBeGreaterThan(1);
+  // Someone else's, in a repository World follows, waits for its review.
+  expect(office.parcels.find((parcel) => parcel.number === 113)).toMatchObject({
+    bay: "waiting",
+    why: "waiting for review",
+    author: "synthetic-crew",
+  });
   expect(
     fixture.items.every((item) => item.url.startsWith("https://example.com/")),
   ).toBe(true);
