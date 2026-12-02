@@ -127,7 +127,7 @@ test("a gauge's level, reset, pace and even-use mark are one host's reading", ()
   ]);
 });
 
-test("the dome's room holds every gauge, plate and agent spot, the telescope and the sky plaque", () => {
+test("the dome's room holds every gauge, plate and agent spot, the upper part that opens the sky chart and the sky plaque", () => {
   const { layout } = layoutTown(
     {
       hosts: [{ key: "a", displayOrder: 0 }],
@@ -165,7 +165,19 @@ test("the dome's room holds every gauge, plate and agent spot, the telescope and
         ).toBe(true);
   }
   const fixtures = townDomeFixtures(shape);
-  expect(inside(fixtures.telescope)).toBe(true);
+  // The building's whole upper part opens the sky chart: the dome and its
+  // telescope, the gallery and the tower chamber with its chart.
+  expect(inside(fixtures.top)).toBe(true);
+  for (const part of [fixtures.picture, fixtures.plaque])
+    expect(
+      part.x0 >= fixtures.top.x0 &&
+        part.x1 <= fixtures.top.x1 &&
+        part.y0 >= fixtures.top.y0 &&
+        part.y1 <= fixtures.top.y1,
+    ).toBe(true);
+  expect(fixtures.top.y1).toBeLessThanOrEqual(
+    Math.min(...townDomeSpots(shape, 4).map((spot) => spot.plate.y0)),
+  );
   expect(inside(fixtures.plaque)).toBe(true);
   // The sky chart is wider than the building, its stars above the skyline.
   const upper = townInPlaceUpper(shape)!;
@@ -259,7 +271,9 @@ test("the place: gauges and agents at level 1, groupings, stars and their cards 
   const first = place(null);
   expect(first.key).toBe("observatory");
   const ids = first.controls(1, null).map((control) => control.id);
-  expect(ids).toContain("telescope");
+  expect(ids).toContain("top");
+  const top = first.controls(1, null).find((c) => c.id === "top")!;
+  expect(top.up).toEqual({ target: null });
   expect(ids).toContain("sky");
   expect(ids).toContain("gauge:claude");
   expect(ids).toContain("gauge:pi");

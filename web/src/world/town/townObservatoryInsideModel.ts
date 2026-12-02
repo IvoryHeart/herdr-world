@@ -229,9 +229,11 @@ export function townDomeSpots(
   const x0 = house.x + hall.x0 + 6;
   const x1 = house.x + hall.x1 - 6;
   const step = (x1 - x0) / count;
-  // A gauge ends above the heads of the agents standing in front of it.
-  const size = Math.min(28, Math.floor(step * 0.8));
-  const top = house.y + hall.y0 + 9;
+  // As large as its share of the hall allows, up to 36: its rings and the
+  // reset pill end above the heads of the agents standing in front of it,
+  // which cover only the gap at its foot.
+  const size = Math.min(36, Math.floor(step * 0.92));
+  const top = house.y + hall.y0 + 8;
   const under = {
     x0: shape.box.x0 - T,
     x1: shape.box.x1 + T,
@@ -241,7 +243,7 @@ export function townDomeSpots(
   return Array.from({ length: count }, (_, index) => {
     const cx = Math.round(x0 + step * (index + 0.5));
     const gx = cx - Math.floor(size / 2);
-    const plate = Math.min(26, size - 4);
+    const plate = Math.min(30, size - 4);
     return {
       gauge: { x0: gx, y0: top, x1: gx + size, y1: top + size },
       plate: {
@@ -258,7 +260,7 @@ export function townDomeSpots(
       },
       feet: Array.from({ length: TOWN_DOME_AGENTS }, (_, i) => ({
         x: cx + (i - 1) * Math.min(11, step / 3),
-        y: house.y + hall.y1 - 3,
+        y: house.y + hall.y1 - 1,
       })),
     };
   });
@@ -268,14 +270,18 @@ export function townDomeSpots(
  * The tower chamber's fixtures, in world pixels: the telescope from its pier
  * up to the shutter, the framed constellation, and the plaque beside the
  * dome that opens the sky chart (its tag stands beside the dome's top).
+ * `top` is the building's whole upper part, the dome with its telescope, the
+ * gallery and the tower chamber with its chart: pressing anywhere on it
+ * opens the sky chart.
  */
 export function townDomeFixtures(shape: TownInPlaceShape) {
   const wall = shape.wall!;
   const x = wall.x0;
   const y = wall.y0;
+  const { tower } = TOWN_DOME_CUTAWAY;
   return {
     plaque: { x0: x + 36, y0: y + 18, x1: x + 124, y1: y + 19 },
-    telescope: { x0: x + 76, y0: y + 64, x1: x + 106, y1: y + 128 },
+    top: { x0: x + 34, y0: y + 12, x1: x + 126, y1: y + tower.y1 },
     /** The tube from the pier's cradle up to the shutter. */
     tube: { from: { x: x + 82, y: y + 118 }, to: { x: x + 102, y: y + 66 } },
     picture: { x0: x + 48, y0: y + 74, x1: x + 70, y1: y + 102 },

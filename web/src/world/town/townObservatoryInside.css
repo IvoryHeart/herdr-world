@@ -1,7 +1,9 @@
 /*
  * The observatory inside (TownObservatoryInside.tsx). Its text lies over the
- * close-up art in world pixels, so it zooms with the dome; tags and cards
- * use the shared in-place frame (townInPlace.css). Stars twinkle and running
+ * close-up art in world pixels, so it zooms with the dome, but never drops
+ * below a legible size on screen (`--iz`, one over Town's zoom): a phone's
+ * dome keeps its gauges readable. Tags and cards use the shared in-place
+ * frame (townInPlace.css). Stars twinkle and running
  * stars pulse only without reduced motion; a running star keeps a still ring.
  */
 
@@ -32,6 +34,7 @@
 }
 
 .town-dome-plate {
+  font-size: max(3.6px, calc(7px * var(--iz, 1)));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -47,14 +50,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 0.6px;
   padding-bottom: 6%;
-  color: #c9cde0;
+  color: #dfe2ef;
+  font-size: max(calc(var(--size) * 0.075px), calc(7px * var(--iz, 1)));
+  font-weight: 700;
 }
 
 .town-dome-dial strong {
   color: #fff;
+  /* Relative to the dial, which reads the zoom (it is not inherited). */
+  font-size: 2.3em;
   line-height: 1;
+  text-shadow: 0 0.5px 0 #10162e;
 }
 
 .town-dome-dial[data-tone="low"] strong,
@@ -64,8 +72,10 @@
 
 /* The reset time: a pill under the dial's centre, in the gap of its rings. */
 .town-dome-reset {
-  padding: 0.2px 1.2px;
+  padding: 0.3px 1.4px;
   color: #f3ecd8;
+  font-size: max(calc(var(--size) * 0.07px), calc(7px * var(--iz, 1)));
+  border: 0.4px solid #8a6420;
   background: #10162e;
   border-radius: 1.5px;
   transform: translate(-50%, -50%);
@@ -73,6 +83,7 @@
 
 /* "no reading", engraved on a covered gauge's bell. */
 .town-dome-bell {
+  font-size: max(2.6px, calc(6px * var(--iz, 1)));
   display: flex;
   justify-content: center;
   color: #3e3d39;
@@ -92,7 +103,7 @@
 
 .town-dome-more {
   color: #f3ecd8;
-  font-size: 4px;
+  font-size: max(4px, calc(8px * var(--iz, 1)));
 }
 
 .town-dome-waiting {

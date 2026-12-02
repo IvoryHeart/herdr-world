@@ -349,8 +349,11 @@
       old is dimmed "out of date" with no pace. Each gauge's tag opens its
       **budget card** (windows, pace, at work, where and when it was read);
       agents at work stand by their harness's gauge as close-up characters
-      and open their current run's card. The telescope (or **Open the sky
-      chart**) opens the second level.
+      and open their current run's card. A gauge's percent, "5 h", week,
+      reset and name plate keep a legible size on screen at any zoom, a
+      phone's too. A press anywhere on the building's upper part (the dome
+      and its telescope, the gallery, the tower chamber with its star
+      chart) or on **Open the sky chart** opens the second level.
     - **The sky chart** (second level, wider than the building): each run of
       the last seven UTC days is a star placed by time and tokens and
       coloured by role; a run with a calls or context flag is ringed; a

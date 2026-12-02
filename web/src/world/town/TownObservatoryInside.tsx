@@ -205,10 +205,12 @@ export function townObservatoryPlace(
   });
 
   const level1: TownInPlaceControl[] = [
+    // The dome, its telescope, the gallery and the tower with its chart:
+    // a press anywhere on the building's upper part opens the sky chart.
     {
-      id: "telescope",
+      id: "top",
       label: "Open the sky chart",
-      box: fixtures.telescope,
+      box: fixtures.top,
       up: { target: null },
       tab: false,
     },
@@ -744,26 +746,20 @@ function DomeReadouts({
             : null;
         return (
           <div key={gauge.harness} data-stale={gauge.stale || undefined}>
-            <span
-              className="town-dome-plate"
-              style={{ ...at(spot.plate, wall), fontSize: 3.6 }}
-            >
+            <span className="town-dome-plate" style={at(spot.plate, wall)}>
               {gauge.name}
             </span>
             {gauge.covered ? (
               <span
                 className="town-dome-bell"
-                style={{
-                  ...at(
-                    {
-                      ...spot.gauge,
-                      y0: spot.gauge.y0 + size * 0.55,
-                      y1: spot.gauge.y0 + size * 0.55 + 4,
-                    },
-                    wall,
-                  ),
-                  fontSize: 2.6,
-                }}
+                style={at(
+                  {
+                    ...spot.gauge,
+                    y0: spot.gauge.y0 + size * 0.55,
+                    y1: spot.gauge.y0 + size * 0.55 + 4,
+                  },
+                  wall,
+                )}
               >
                 no reading
               </span>
@@ -771,26 +767,29 @@ function DomeReadouts({
               <span
                 className="town-dome-dial"
                 data-tone={five.tone}
-                style={{ ...at(spot.gauge, wall), fontSize: size * 0.062 }}
+                style={
+                  { ...at(spot.gauge, wall), "--size": size } as CSSProperties
+                }
               >
                 <span>5 h</span>
-                <strong style={{ fontSize: size * 0.15 }}>
-                  {percent(five.cell)}
-                </strong>
+                <strong>{percent(five.cell)}</strong>
                 <span>wk {percent(week.cell)}</span>
-                {gauge.stale ? <span>out of date</span> : null}
               </span>
             )}
-            {!gauge.covered && reset ? (
+            {!gauge.covered && (reset || gauge.stale) ? (
               <span
                 className="town-dome-reset"
-                style={{
-                  left: (spot.gauge.x0 + spot.gauge.x1) / 2 - wall.x0,
-                  top: spot.gauge.y1 - wall.y0 - size * 0.1,
-                  fontSize: Math.max(2, size * 0.06),
-                }}
+                style={
+                  {
+                    // In the gap at the dial's foot, above the heads of the
+                    // agents standing in front of it.
+                    left: (spot.gauge.x0 + spot.gauge.x1) / 2 - wall.x0,
+                    top: spot.gauge.y0 - wall.y0 + size * 0.74,
+                    "--size": size,
+                  } as CSSProperties
+                }
               >
-                ↻ {reset}
+                {gauge.stale ? "out of date" : `↻ ${reset}`}
               </span>
             ) : null}
             {more > 0 ? (
