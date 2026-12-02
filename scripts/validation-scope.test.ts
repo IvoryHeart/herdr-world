@@ -670,7 +670,15 @@ test("World CI isolates full scenes while keeping lightweight files parallel, wi
     "town/TownCanvas",
     "BoardView",
     "SharedViewCreation",
-    "WorldTerminalHandoff",
+    ...[
+      "shell",
+      "windows",
+      "admission",
+      "resources",
+      "resume",
+      "authority",
+      "shared-inspector",
+    ].map((scenario) => `WorldTerminalHandoff.${scenario}`),
   ])
     expect(isolated).toContain(`web/src/world/${file}.test.ts`);
   for (let shard = 1; shard <= worldBrowserShards.length; shard++) {
@@ -719,7 +727,7 @@ if (process.argv.includes("--parallel=${failingBatch === "isolated" ? 1 : 2}") &
       const selection = {
         ...selectValidation(graph, ["package.json"]),
         world: [
-          "web/src/world/WorldTerminalHandoff.test.ts",
+          "web/src/world/WorldTerminalHandoff.shell.test.ts",
           "web/src/world/windows/WindowFrame.test.ts",
         ],
       };

@@ -1,6 +1,6 @@
 /* The Now bar: status, the task in the terminal title, time, and Stop. */
 .agent-chat-now {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .agent-chat-now-title {
@@ -59,7 +59,7 @@
 /* The status and task: the Now bar's one live region. */
 .agent-chat-now-live {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 8em;
   align-items: center;
   gap: 6px;
   min-width: 0;

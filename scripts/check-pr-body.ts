@@ -202,8 +202,14 @@ export function currentPullBase(
   }
 }
 
-/** CI uses the current base branch and immutable PR head, not checkout HEAD. */
-export function checkPrBodyEvent(file: string, cwd = process.cwd()): string[] {
+/** CI supplies its immutable merge checkout's first parent: event metadata can
+ * retain a former stacked base after retargeting. Keep the PR head from the
+ * event, never checkout HEAD, which includes the integration's base changes. */
+export function checkPrBodyEvent(
+  file: string,
+  cwd = process.cwd(),
+  baseRef?: string,
+): string[] {
   const event = JSON.parse(readFileSync(file, "utf8")) as PullRequestEvent;
   const pull = event.pull_request;
   const base = pull?.base?.sha;
@@ -223,7 +229,7 @@ export function checkPrBodyEvent(file: string, cwd = process.cwd()): string[] {
     ...checkPrBodyText(
       pull?.body ?? "",
       cwd,
-      currentPullBase(cwd, base, pull?.base?.ref),
+      baseRef ?? currentPullBase(cwd, base, pull?.base?.ref),
       head,
       dependabot,
     ),
@@ -235,11 +241,11 @@ if (import.meta.main) {
     const file = process.argv[2];
     if (!file)
       throw new Error(
-        "Usage: bun run check:pr-body <file> [base-ref] | --event <event.json>",
+        "Usage: bun run check:pr-body <file> [base-ref] | --event <event.json> [base-ref]",
       );
     const problems =
       file === "--event"
-        ? checkPrBodyEvent(process.argv[3])
+        ? checkPrBodyEvent(process.argv[3], process.cwd(), process.argv[4])
         : checkPrBody(file, process.cwd(), process.argv[3]);
     for (const problem of problems) console.error(problem);
     process.exitCode = problems.length ? 1 : 0;
