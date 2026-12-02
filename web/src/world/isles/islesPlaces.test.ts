@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
-import { type IslandInput, layoutIslands } from "../spatial/islands";
+import {
+  type IslandInput,
+  islandBridges,
+  layoutIslands,
+} from "../spatial/islands";
 import {
   benchCount,
   deskSpot,
   gateAngle,
   HOUSE_WIDTH,
+  islandGates,
+  islesRoads,
   loungeSpot,
   queueSpot,
   receptionSpot,
@@ -115,4 +121,74 @@ describe("desks and windows", () => {
     }
     expect(floors.size).toBe(4);
   });
+});
+
+describe("the Hosts filter moves nothing (design D3)", () => {
+  /** `count` groups, the first local, with 1–8 rooms each. */
+  const groups = (count: number): IslandInput[] =>
+    Array.from({ length: count }, (_, g) => ({
+      key: `group-${g}`,
+      label: `host ${g}`,
+      local: g === 0,
+      rooms: Array.from({ length: 1 + ((g * 5) % 8) }, (_, r) => ({
+        key: `group-${g}-room-${r}`,
+        desks: 2 + ((g + r * 3) % 8),
+      })),
+    }));
+  const layout = layoutIslands(groups(31));
+  const bridges = islandBridges(layout);
+  const gates = islandGates(layout, bridges);
+  const filters: [string, (index: number) => boolean][] = [
+    ["nothing hidden", () => true],
+    ["every third island hidden", (index) => index % 3 !== 1],
+    ["only the outer ring shown", (index) => index === 0 || index > 8],
+    ["only home shown", (index) => index === 0],
+  ];
+
+  for (const [name, keep] of filters)
+    test(`${name}: every shown island's road reaches home, landing at its gate`, () => {
+      const shownKeys = new Set(
+        layout.islands.filter((_, index) => keep(index)).map(({ key }) => key),
+      );
+      const shown = (island: { key: string; home: boolean }) =>
+        island.home || shownKeys.has(island.key);
+      const roads = islesRoads(layout, bridges, shown);
+      const roadOf = new Map(roads.map((road) => [road.bridge.island, road]));
+      const byKey = new Map(
+        layout.islands.map((island) => [island.key, island]),
+      );
+      for (const island of layout.islands) {
+        if (!shown(island) || island.home) continue;
+        // Along the same tree, whatever is hidden: causeways only where hidden.
+        let at = island.key;
+        for (
+          let n = 0;
+          n <= layout.islands.length && !byKey.get(at)!.home;
+          n++
+        ) {
+          const road = roadOf.get(at)!;
+          expect(road.causeway).toBe(!shown(byKey.get(at)!));
+          at = road.bridge.from;
+        }
+        expect(byKey.get(at)!.home).toBe(true);
+        // The road lands on the island's beach where its gate faces.
+        const road = roadOf.get(island.key)!;
+        const landing = Math.atan2(
+          road.end.z - island.z,
+          road.end.x - island.x,
+        );
+        expect(Math.cos(landing - gates.get(island.key)!)).toBeCloseTo(1, 6);
+      }
+      // A hidden island's bridge is drawn only on a shown island's road.
+      const onRoads = new Set<string>();
+      for (const island of layout.islands)
+        if (shown(island))
+          for (
+            let road = roadOf.get(island.key);
+            road;
+            road = roadOf.get(road.bridge.from)
+          )
+            onRoads.add(road.bridge.island);
+      expect(new Set(roadOf.keys())).toEqual(onRoads);
+    });
 });

@@ -383,10 +383,9 @@ describe("bridges", () => {
   for (const count of [1, 9, 30, 31])
     test(`${count} groups: one bridge per island, every road leads home, none crosses an island`, () => {
       const layout = layoutIslands(groups(count));
-      const all = new Set(layout.islands.map((island) => island.key));
-      const bridges = islandBridges(layout, all);
+      const bridges = islandBridges(layout);
       expect(bridges).toHaveLength(count - 1);
-      expect(islandBridges(layout, all)).toEqual(bridges);
+      expect(islandBridges(layout)).toEqual(bridges);
       const islands = byKey(layout.islands);
       const fromOf = new Map(bridges.map(({ island, from }) => [island, from]));
       for (const island of layout.islands) {
@@ -410,18 +409,6 @@ describe("bridges", () => {
         }
       }
     });
-
-  test("a hidden island has no bridge, and an island beyond it bridges to the next nearer shown one", () => {
-    const layout = layoutIslands(groups(31));
-    const shown = new Set(layout.islands.map((island) => island.key));
-    const all = islandBridges(layout, shown);
-    const hidden = all[0]!.island;
-    shown.delete(hidden);
-    const bridges = islandBridges(layout, shown);
-    expect(bridges.some(({ island }) => island === hidden)).toBe(false);
-    expect(bridges.some(({ from }) => from === hidden)).toBe(false);
-    expect(bridges).toHaveLength(29);
-  });
 });
 
 describe("published machines with no runtime observed", () => {

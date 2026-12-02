@@ -366,19 +366,16 @@ export function islandsShown(
 export type IslandBridge = { island: string; from: string };
 
 /**
- * The bridges between the shown islands (world-view design D4): each shown
- * island other than home connects to the nearest shown island that is
- * nearer the home island than it is, so every island's road leads home and
- * no bridge crosses an island nearer home. Deterministic for a layout and
- * the shown set.
+ * The bridges between the islands (world-view design D4): each island other
+ * than home connects to the nearest island that is nearer the home island
+ * than it is, so every island's road leads home and no bridge crosses an
+ * island nearer home. A pure function of the published, unfiltered layout:
+ * the Hosts filter never changes it, so gates, receptions, queues and
+ * benches never move under the filter and two browsers at one revision
+ * agree (D3, D5).
  */
-export function islandBridges(
-  layout: ArchipelagoLayout,
-  visible: ReadonlySet<string>,
-): IslandBridge[] {
-  const shown = layout.islands.filter(
-    (island) => island.home || visible.has(island.key),
-  );
+export function islandBridges(layout: ArchipelagoLayout): IslandBridge[] {
+  const shown = layout.islands;
   const out = (island: IslandLayout) => Math.hypot(island.x, island.z);
   const bridges: IslandBridge[] = [];
   for (const island of shown) {

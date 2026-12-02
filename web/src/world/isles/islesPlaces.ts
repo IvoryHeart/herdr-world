@@ -1,4 +1,9 @@
-import type { IslandLayout, IslandPlot } from "../spatial/islands";
+import type {
+  ArchipelagoLayout,
+  IslandBridge,
+  IslandLayout,
+  IslandPlot,
+} from "../spatial/islands";
 
 /**
  * Where things stand on an island, in metres from its centre (world-view
@@ -108,6 +113,8 @@ export function deskSpot(
 }
 
 /**
+ * @internal Exported for the place tests.
+ *
  * The direction an island's gate faces: toward the island its bridge comes
  * from, or toward +z (the camera's first view) for the home island and an
  * island with no bridge.
@@ -174,14 +181,89 @@ export function loungeSpot(
   };
 }
 
-/** A bridge's two ends, on each island's beach facing the other. */
-export function bridgeEnds(from: IslandLayout, to: IslandLayout) {
+/**
+ * A bridge's two ends, on each island's beach facing the other. A hidden
+ * island's end is its centre, so a road through it stays one road.
+ */
+function bridgeEnds(
+  from: IslandLayout,
+  to: IslandLayout,
+  hidden: { from: boolean; to: boolean },
+) {
   const out = angleOf(to.x - from.x, to.z - from.z);
   const back = out + Math.PI;
-  const start = beach(from, out, 0.7);
-  const end = beach(to, back, 0.7);
+  const start = hidden.from ? { x: 0, z: 0 } : beach(from, out, 0.7);
+  const end = hidden.to ? { x: 0, z: 0 } : beach(to, back, 0.7);
   return {
     start: { x: from.x + start.x, z: from.z + start.z },
     end: { x: to.x + end.x, z: to.z + end.z },
   };
+}
+
+/**
+ * Every island's gate angle, facing the island its bridge comes from in
+ * the unfiltered bridge tree (spatial/islands.ts islandBridges). The Hosts
+ * filter never turns a gate, so the reception, queue and benches laid out
+ * from it never move (world-view design D3).
+ */
+export function islandGates(
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+): Map<string, number> {
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const fromOf = new Map(bridges.map(({ island, from }) => [island, from]));
+  return new Map(
+    layout.islands.map((island) => [
+      island.key,
+      gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
+    ]),
+  );
+}
+
+/** A road as drawn: a bridge, its ends, and whether it is a causeway. */
+export type IslesRoad<B extends IslandBridge> = {
+  bridge: B;
+  start: { x: number; z: number };
+  end: { x: number; z: number };
+  /**
+   * The bridge of an island the Hosts filter hides, drawn faint because a
+   * shown island's road home runs through it.
+   */
+  causeway: boolean;
+};
+
+/**
+ * The roads drawn for the islands `shown` (world-view design D3, D4): each
+ * shown island's bridge, and a causeway for each hidden island on a shown
+ * island's road home, so every shown island's road still reaches home
+ * along the same tree. A hidden island's other bridges are not drawn.
+ */
+export function islesRoads<B extends IslandBridge>(
+  layout: ArchipelagoLayout,
+  bridges: readonly B[],
+  shown: (island: IslandLayout) => boolean,
+): IslesRoad<B>[] {
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const bridgeOf = new Map(bridges.map((bridge) => [bridge.island, bridge]));
+  const onRoad = new Set<string>();
+  for (const island of layout.islands) {
+    if (!shown(island)) continue;
+    let at = bridgeOf.get(island.key);
+    for (let n = 0; at && n <= layout.islands.length; n++) {
+      onRoad.add(at.island);
+      at = bridgeOf.get(at.from);
+    }
+  }
+  return bridges.flatMap((bridge) => {
+    const from = byKey.get(bridge.from);
+    const to = byKey.get(bridge.island);
+    if (!from || !to || !onRoad.has(bridge.island)) return [];
+    return [
+      {
+        bridge,
+        ...bridgeEnds(from, to, { from: !shown(from), to: !shown(to) }),
+        causeway: !shown(to),
+      },
+    ];
+  });
 }

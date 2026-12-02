@@ -9,7 +9,6 @@ import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import { createTownBuildings } from "../spatial/hostGroups";
 import {
   islandInputs,
-  islandsShown,
   layoutIslands,
   publishedHostIslandKey,
 } from "../spatial/islands";
@@ -114,7 +113,6 @@ function sceneOf(
   options: Partial<IslesSceneInput> & {
     extraHosts?: Record<string, unknown>[];
     perRuntime?: boolean;
-    shown?: (connectionId: string) => boolean;
   } = {},
 ) {
   const connections = machines.map((machine, index) =>
@@ -133,21 +131,10 @@ function sceneOf(
     published(connections, machines, options.extraHosts),
   );
   const layout = layoutIslands(islandInputs(office, grouping, hosts));
-  const shown = options.shown ?? (() => true);
-  const visible = islandsShown(
-    office,
-    new Set(
-      connections
-        .map(({ connectionId }) => connectionId)
-        .filter((id) => shown(id)),
-    ),
-    hosts,
-  );
   const look = createTownLookResolver(() => ({}));
   const scene = islesScene({
     office,
     layout,
-    visible,
     grouping,
     hosts,
     colors: {},
@@ -246,20 +233,6 @@ describe("bridges and gates", () => {
     const bridge = scene.bridges.find(({ island }) => island === key)!;
     expect(bridge.gate).toBe("empty");
     expect(bridge.installable).toEqual([{ kind: "herdr", label: "Herdr" }]);
-  });
-
-  test("a hidden island has no bridge, and the others keep theirs", () => {
-    const { scene } = sceneOf(
-      [
-        { name: "home", rooms: [["working"]] },
-        { name: "kept", rooms: [["working"]] },
-        { name: "gone", rooms: [["working"]] },
-      ],
-      { shown: (id) => !id.includes("gone") },
-    );
-    expect(scene.bridges.map(({ island }) => island)).toEqual([
-      expect.stringContaining("kept"),
-    ]);
   });
 });
 

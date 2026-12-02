@@ -204,6 +204,18 @@ to show the runtimes it carries, whether each one answers, and whether
 actions can cross. With per-runtime grouping there may be many bridges, so
 they must stay simple.
 
+Built (checkpoint 3): each island other than home bridges to the nearest
+island nearer home, not straight to home, because spokes from home would
+cross ring-1 islands from 9 groups on. Every chain still ends at home. A
+bridge carries only its outer island's runtimes, and its gate stands at the
+outer island's end, so an inner island's closed gate never stands for an
+outer island's state. Hops between neighbours are short, so fewer bridges
+pass the 240 px "close" length than spokes would. The bridge tree comes from
+the published, unfiltered layout: the Hosts filter never turns a gate or
+moves a reception, queue or bench. A hidden island on a shown island's road
+home is drawn as a grey causeway (deck and piers, no lanes, lamps or gate)
+through where it stood; a hidden island's other bridges are not drawn.
+
 **Option A: lanes and one gate (recommended)**
 
 ```

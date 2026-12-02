@@ -5,7 +5,7 @@ import {
   Float32BufferAttribute,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
+import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import type { IslesBridge, IslesGateState, IslesLamp } from "./islesModel";
 import { ISLES_PALETTE } from "./islesPalette";
 
@@ -19,7 +19,8 @@ import { ISLES_PALETTE } from "./islesPalette";
  * runtime's state; a down lane is dark with a mark. The gate at the island
  * end shows its state by its bar (up, half, across, none) and a lamp.
  * Text (runtime names, the gate's state) comes with labels and the gate's
- * card.
+ * card. A causeway (a hidden island's bridge on a shown island's road
+ * home) is a grey deck on its piers, with no lanes, rails, lamps or gate.
  */
 
 /** Lanes a close bridge shows before folding the rest into "+N". */
@@ -31,6 +32,8 @@ export type DrawnBridge = {
   end: { x: number; z: number };
   /** Show the runtime lanes (they disagree, or the bridge is close). */
   split: boolean;
+  /** A hidden island's bridge on a shown island's road home. */
+  causeway: boolean;
 };
 
 const DECK_Y = 0.62;
@@ -44,12 +47,16 @@ const LAMP_COLOURS: Record<IslesLamp, number> = {
   dark: ISLES_PALETTE.lampDark,
 };
 
-const GATE_COLOURS: Record<IslesGateState, string> = {
-  open: TOWN_STATE_COLORS.done,
-  half: TOWN_STATE_COLORS.blocked,
-  closed: AGENT_MARK_COLORS.fuel,
-  empty: TOWN_STATE_COLORS.idle,
-  unknown: TOWN_STATE_COLORS.idle,
+/**
+ * The gate's lamps, in the lane lamps' palette so a gate never reads as an
+ * agent's mark: open lit, half dim, closed dark, empty or unknown grey.
+ */
+const GATE_COLOURS: Record<IslesGateState, number> = {
+  open: ISLES_PALETTE.lampLit,
+  half: ISLES_PALETTE.lampDim,
+  closed: ISLES_PALETTE.lampDark,
+  empty: ISLES_PALETTE.stale,
+  unknown: ISLES_PALETTE.stale,
 };
 
 type Piece = { geometry: BufferGeometry; colour: Color };
@@ -94,10 +101,45 @@ function drawnLanes(bridge: IslesBridge, split: boolean) {
   return shown;
 }
 
-function bridgePieces({ bridge, start, end, split }: DrawnBridge) {
+/** Every piece turned to the road's direction and moved to its start. */
+function placed(
+  pieces: { structure: Piece[]; lamps: Piece[] },
+  start: DrawnBridge["start"],
+  end: DrawnBridge["end"],
+) {
+  // Along +x from the start, turned to the bridge's direction.
+  const turn = -Math.atan2(end.z - start.z, end.x - start.x);
+  for (const each of [...pieces.structure, ...pieces.lamps]) {
+    each.geometry.rotateY(turn);
+    each.geometry.translate(start.x, 0, start.z);
+  }
+  return pieces;
+}
+
+function causewayPieces(length: number) {
+  const structure = [
+    piece(length, 0.12, PLAIN, ISLES_PALETTE.stale, length / 2, DECK_Y, 0),
+  ];
+  for (let at = 2.5; at < length - 1.5; at += 5)
+    structure.push(
+      piece(
+        0.3,
+        1.6,
+        PLAIN + 0.2,
+        ISLES_PALETTE.bridgePier,
+        at,
+        DECK_Y - 0.85,
+        0,
+      ),
+    );
+  return { structure, lamps: [] };
+}
+
+function bridgePieces({ bridge, start, end, split, causeway }: DrawnBridge) {
+  const length = Math.hypot(end.x - start.x, end.z - start.z);
+  if (causeway) return placed(causewayPieces(length), start, end);
   const structure: Piece[] = [];
   const lamps: Piece[] = [];
-  const length = Math.hypot(end.x - start.x, end.z - start.z);
   const lanes = drawnLanes(bridge, split);
   const plain = lanes.length === 1;
   const width = plain
@@ -224,13 +266,7 @@ function bridgePieces({ bridge, start, end, split }: DrawnBridge) {
         -Math.PI / 2,
       ),
     );
-  // Along +x from the start, turned to the bridge's direction.
-  const turn = -Math.atan2(end.z - start.z, end.x - start.x);
-  for (const each of [...structure, ...lamps]) {
-    each.geometry.rotateY(turn);
-    each.geometry.translate(start.x, 0, start.z);
-  }
-  return { structure, lamps };
+  return placed({ structure, lamps }, start, end);
 }
 
 function merged(pieces: Piece[]): BufferGeometry | null {
@@ -270,12 +306,10 @@ export function bridgesGeometry(bridges: readonly DrawnBridge[]) {
 /** What the bridges' geometry depends on. */
 export function bridgesSignature(bridges: readonly DrawnBridge[]) {
   return JSON.stringify(
-    bridges.map(({ bridge, start, end, split }) => [
-      bridge.island,
-      start,
-      end,
-      bridge.gate,
-      drawnLanes(bridge, split),
-    ]),
+    bridges.map(({ bridge, start, end, split, causeway }) =>
+      causeway
+        ? [bridge.island, start, end]
+        : [bridge.island, start, end, bridge.gate, drawnLanes(bridge, split)],
+    ),
   );
 }

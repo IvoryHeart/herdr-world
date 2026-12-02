@@ -4,6 +4,7 @@
  * software GL (testing/isles-scale/islesScaleCase.ts) and for frame time on a
  * real GPU. `?fixture=town|thirty` picks the fixture. `?probe=hardware`
  * keeps the hardware probe, so on software GL the view shows its fallback.
+ * \`?hide=every-third\` hides every third host, to see the filter's causeways.
  * Counts, never milliseconds, are what the lane checks.
  */
 window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
@@ -72,16 +73,21 @@ const office = createTownBuildings()(
 );
 const hosts = readPublishedHosts(islesScaleHosts(connections));
 const layout = layoutIslands(islandInputs(office, grouping, hosts));
+// \`?hide=every-third\` hides every third host, as the Hosts filter would.
+const hidden = search.get("hide") === "every-third";
 const visible = islandsShown(
   office,
-  new Set(connections.map((connection) => connection.connectionId)),
+  new Set(
+    connections
+      .filter((_, index) => !hidden || index % 3 !== 1)
+      .map((connection) => connection.connectionId),
+  ),
   hosts,
 );
 const resolveLook = createTownLookResolver(() => ({}));
 const scene = islesScene({
   office,
   layout,
-  visible,
   grouping,
   hosts,
   colors: {},

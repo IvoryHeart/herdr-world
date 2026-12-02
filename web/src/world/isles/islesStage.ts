@@ -55,7 +55,7 @@ import {
   roofGeometry,
 } from "./islesGeometry";
 import type { IslesScene } from "./islesModel";
-import { bridgeEnds, deskSpot, gateAngle } from "./islesPlaces";
+import { deskSpot, islandGates, islesRoads } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
@@ -324,15 +324,8 @@ class IslesStage {
     const first = this.layout === null;
     this.layout = layout;
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
-    const fromOf = new Map(
-      scene.bridges.map((bridge) => [bridge.island, bridge.from]),
-    );
-    const gates = new Map<string, number>();
-    for (const island of layout.islands)
-      gates.set(
-        island.key,
-        gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
-      );
+    // Gates come from the unfiltered bridge tree: the filter never turns one.
+    const gates = islandGates(layout, scene.bridges);
     // The home island always shows, with its civic places; an island's
     // rooms, agents and lights show while the Hosts filter keeps its group.
     const roomsShown = (island: IslandLayout) =>
@@ -388,18 +381,14 @@ class IslesStage {
         }
         this.islands.delete(key);
       }
-    this.drawnBridges = scene.bridges.flatMap((bridge) => {
-      const from = byKey.get(bridge.from);
-      const to = byKey.get(bridge.island);
-      if (!from || !to) return [];
-      return [
-        {
-          bridge,
-          ...bridgeEnds(from, to),
-          split: bridge.disagree || this.closeBridges.has(bridge.island),
-        },
-      ];
-    });
+    this.drawnBridges = islesRoads(layout, scene.bridges, islandShown).map(
+      (road) => ({
+        ...road,
+        split:
+          !road.causeway &&
+          (road.bridge.disagree || this.closeBridges.has(road.bridge.island)),
+      }),
+    );
     this.buildBridges();
     const lights = [];
     for (const island of layout.islands) {
@@ -428,19 +417,13 @@ class IslesStage {
       }
     }
     this.actors.setLights(lights);
-    this.actors.setFigures(
-      placeFigures(
-        scene.agents.filter((agent) => {
-          const island = byKey.get(agent.island);
-          return island ? roomsShown(island) : false;
-        }),
-        byKey,
-        gates,
-        scene.plots,
-      ),
-    );
+    const figures = scene.agents.filter((agent) => {
+      const island = byKey.get(agent.island);
+      return island ? roomsShown(island) : false;
+    });
+    this.actors.setFigures(placeFigures(figures, byKey, gates, scene.plots));
     this.judgedPose = null;
-    this.stats.figures = scene.agents.length;
+    this.stats.figures = figures.length;
     if (moved) {
       const reach = layout.extent + 20;
       this.sea.resize(Math.max(600, reach * 8));
@@ -529,7 +512,9 @@ class IslesStage {
     ) {
       this.closeBridges = close;
       for (const drawn of this.drawnBridges)
-        drawn.split = drawn.bridge.disagree || close.has(drawn.bridge.island);
+        drawn.split =
+          !drawn.causeway &&
+          (drawn.bridge.disagree || close.has(drawn.bridge.island));
       this.buildBridges();
     }
     this.actors.frame(this.camera, height, this.camera.fov);

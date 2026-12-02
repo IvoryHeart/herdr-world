@@ -200,7 +200,6 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
     return islesScene({
       office,
       layout,
-      visible,
       grouping,
       hosts,
       colors,
@@ -214,7 +213,6 @@ export default function IslesView({ world, aggregate, onLost }: Props) {
   }, [
     office,
     layout,
-    visible,
     grouping,
     hosts,
     colors,

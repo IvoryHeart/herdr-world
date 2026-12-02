@@ -137,7 +137,6 @@ export type IslesSceneInput = {
   /** The presented office of the aggregate (spatial/presentedOffice.ts). */
   office: HerdrOfficeProjection;
   layout: ArchipelagoLayout;
-  visible: ReadonlySet<string>;
   grouping: HostGrouping | undefined;
   hosts: readonly PublishedHost[];
   colors: TerminalColors;
@@ -309,10 +308,10 @@ function windowOf(
 
 /** The scene for the published facts; the same input gives the same scene. */
 export function islesScene(input: IslesSceneInput): IslesScene {
-  const { office, layout, visible, asking } = input;
+  const { office, layout, asking } = input;
   const connections = islandConnections(office);
   const perRuntime = input.grouping?.grouping === "runtime";
-  const bridges = islandBridges(layout, visible).map(({ island, from }) =>
+  const bridges = islandBridges(layout).map(({ island, from }) =>
     bridgeOf(
       island,
       from,
