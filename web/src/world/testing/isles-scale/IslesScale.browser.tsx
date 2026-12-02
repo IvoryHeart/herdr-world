@@ -1,0 +1,218 @@
+/*
+ * The World view at scale (world-view design D2): the production stage with
+ * the scale fixtures (islesScaleFixture.ts), for the scale lane's counts on
+ * software GL (isles/IslesScale.browser.test.ts) and for frame time on a
+ * real GPU. `?fixture=town|thirty` picks the fixture. `?probe=hardware`
+ * keeps the hardware probe, so on software GL the view shows its fallback.
+ * Counts, never milliseconds, are what the lane checks.
+ */
+window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
+
+import { createRoot } from "react-dom/client";
+import { useEffect, useState } from "react";
+import { readWorldObject } from "../../worldObject";
+import {
+  createOfficeProjector,
+  TOWN_PRESENTATION_BOUNDS,
+} from "../../herdrOfficeProjection";
+import { createTownBuildings } from "../../spatial/hostGroups";
+import {
+  islandInputs,
+  islandsShown,
+  layoutIslands,
+} from "../../spatial/islands";
+import { IslesStageView } from "../../isles/IslesView";
+import { IslesGate } from "../../isles/IslesGate";
+import { islesProbeAllowingSoftwareGl, setIslesProbe } from "../../isles/probe";
+import {
+  type IslesScaleFixture,
+  islesScaleConnections,
+  islesScaleGrouping,
+} from "./islesScaleFixture";
+import "../../../styles/tokens.css";
+import "../../../styles/base.css";
+import "../../world.css";
+
+/** Every WebGL context the page makes, to count the live ones. */
+const contexts = new Set<WebGLRenderingContext | WebGL2RenderingContext>();
+const getContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (
+  this: HTMLCanvasElement,
+  type: string,
+  ...rest: unknown[]
+) {
+  const context = Reflect.apply(getContext, this, [type, ...rest]);
+  if (
+    context &&
+    (type === "webgl" || type === "webgl2") &&
+    "isContextLost" in context
+  )
+    contexts.add(context as WebGL2RenderingContext);
+  return context;
+} as typeof getContext;
+const liveContexts = () =>
+  [...contexts].filter((context) => !context.isContextLost()).length;
+
+const search = new URLSearchParams(location.search);
+const fixture: IslesScaleFixture =
+  search.get("fixture") === "thirty" ? "thirty" : "town";
+const fallback = search.get("probe") === "hardware";
+if (!fallback) setIslesProbe(islesProbeAllowingSoftwareGl);
+
+const connections = islesScaleConnections(fixture);
+const grouping = islesScaleGrouping(connections);
+const world = readWorldObject(connections, connections[0]!.connectionId);
+const office = createTownBuildings()(
+  createOfficeProjector(TOWN_PRESENTATION_BOUNDS)(world, Date.now(), null),
+  grouping,
+);
+const layout = layoutIslands(islandInputs(office, grouping));
+const visible = islandsShown(
+  office,
+  new Set(connections.map((connection) => connection.connectionId)),
+);
+
+let toggle: (shown: boolean) => void = () => {};
+
+/** The World view, or another view in front of it, as the shell switches. */
+function Scene() {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    toggle = setShown;
+  }, []);
+  return shown ? (
+    <IslesStageView
+      layout={layout}
+      visible={visible}
+      phone={false}
+      onLost={() => {}}
+    />
+  ) : (
+    <div className="other-view">Another view</div>
+  );
+}
+
+const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
+const stats = () => window.__HERDR_WORLD_ISLES__;
+
+/** Waits for the stage to draw `count` more frames. */
+async function drawn(count = 1, limit = 600) {
+  const from = stats()?.frames ?? 0;
+  for (let n = 0; n < limit; n++) {
+    if ((stats()?.frames ?? 0) >= from + count) return;
+    await frame();
+  }
+  throw new Error(`The stage drew no frame in ${limit} animation frames`);
+}
+
+const heap = () =>
+  (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory
+    ?.usedJSHeapSize ?? null;
+
+const counts = () => {
+  const s = stats()!;
+  return {
+    calls: s.calls,
+    triangles: s.triangles,
+    geometries: s.geometries,
+    textures: s.textures,
+    programs: s.programs,
+    islands: s.islands,
+    visibleIslands: s.visibleIslands,
+    labels: document.querySelectorAll(".isles-label").length,
+    contexts: liveContexts(),
+    heap: heap(),
+  };
+};
+
+const scale = {
+  fixture,
+  ready: (async () => {
+    const root = document.getElementById("root")!;
+    root.style.cssText = "position:fixed;inset:0";
+    createRoot(root).render(
+      fallback ? <IslesGate world={world} onGoToTown={() => {}} /> : <Scene />,
+    );
+    if (fallback) {
+      for (let n = 0; n < 600 && !document.querySelector(".isles-gate"); n++)
+        await frame();
+      return {
+        text: document.querySelector(".isles-gate")?.textContent ?? "",
+        buttons: [...document.querySelectorAll(".isles-gate button")].map(
+          (button) => button.textContent,
+        ),
+        contexts: liveContexts(),
+        stage: !!document.querySelector(".isles-stage"),
+      };
+    }
+    for (let n = 0; n < 1200 && !stats()?.ready; n++) await frame();
+    if (!stats()?.ready) throw new Error("The stage never drew");
+    return { islands: layout.islands.length };
+  })(),
+  /** Counts at rest, after a few frames. */
+  async rest() {
+    await drawn(2);
+    return counts();
+  },
+  /**
+   * Frame time on a real GPU (never checked in CI): the camera zooms in and
+   * out every frame for `seconds`, and the intervals between frames are
+   * summarised. Each zoom asks the stage for a frame straight away.
+   */
+  async measure(seconds = 5) {
+    const canvas = document.querySelector(".isles-canvas")!;
+    const intervals: number[] = [];
+    let last = await frame();
+    const end = last + seconds * 1000;
+    for (let n = 0; last < end; n++) {
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: n % 2 ? 30 : -30,
+          cancelable: true,
+          bubbles: true,
+        }),
+      );
+      const now = await frame();
+      intervals.push(now - last);
+      last = now;
+    }
+    const sorted = [...intervals].sort((a, b) => a - b);
+    const at = (p: number) =>
+      sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]!;
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    return {
+      gpu: info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "",
+      frames: intervals.length,
+      p50: at(0.5),
+      p95: at(0.95),
+      max: sorted.at(-1)!,
+      drawn: stats()!.frames,
+    };
+  },
+  /**
+   * Switches to another view and back `times` times, as the shell does,
+   * returning the counts after the first switch and after the last.
+   */
+  async switches(times: number) {
+    let first: ReturnType<typeof counts> | null = null;
+    for (let n = 0; n < times; n++) {
+      toggle(false);
+      await frame();
+      await frame();
+      if (stats()?.attached) throw new Error("The stage stayed attached");
+      toggle(true);
+      await drawn(1);
+      if (n === 0) first = counts();
+    }
+    await drawn(1);
+    return { first: first!, last: counts() };
+  },
+};
+
+declare global {
+  interface Window {
+    islesScale: typeof scale;
+  }
+}
+window.islesScale = scale;

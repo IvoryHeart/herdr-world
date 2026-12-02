@@ -1,0 +1,204 @@
+import {
+  launchTestBrowser,
+  type TestBrowser,
+} from "../../../../scripts/testing/browser-session";
+import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  BROWSER_STARTUP_TIMEOUT_MS,
+  stopChrome,
+  waitForBrowserFixture,
+  waitForChromePort,
+} from "../../browserChrome";
+import { casePhases } from "../testing/casePhases";
+import { worldBrowserBundle } from "../testing/worldBrowserBundle";
+import { SWIFTSHADER_FLAGS } from "../testing/chromeRendering";
+import { connectCapture } from "../testing/connectCapture";
+
+/*
+ * The World view's scale lane (world-view design D2), GPU-free: Chrome on
+ * software GL (SwiftShader) renders the production stage with the scale
+ * fixtures (testing/isles-scale/IslesScale.browser.tsx) through the
+ * test-only probe override. It checks counts software GL measures honestly
+ * (draw calls at rest, visible labels, live WebGL contexts, and three.js's
+ * geometry and texture counts after 20 view switches) and records the JS
+ * heap; never frame time, which is measured on a real GPU. Without the
+ * override the hardware probe fails on software GL, and the view shows its
+ * fallback with Town and Retry. Each case runs from a fresh fixture.
+ */
+
+const chrome =
+  Bun.env.CHROME_BIN ||
+  Bun.which("google-chrome") ||
+  Bun.which("chromium") ||
+  (process.platform === "darwin" &&
+  existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    : undefined);
+
+/** The design's thresholds (D2), per fixture. */
+const DRAW_CALLS_AT_REST = { town: 350, thirty: 900 } as const;
+const VISIBLE_LABELS = 120;
+const SWITCHES = 20;
+
+type Counts = {
+  calls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  islands: number;
+  visibleIslands: number;
+  labels: number;
+  contexts: number;
+  heap: number | null;
+};
+
+async function scaleCase(
+  query: string,
+  run: (evaluate: (expression: string) => Promise<any>) => Promise<void>,
+) {
+  const phases = casePhases(`IslesScale ${query}`);
+  const dir = await mkdtemp(join(tmpdir(), "isles-scale-"));
+  const { assets } = await worldBrowserBundle("testing/isles-scale/IslesScale");
+  const requested = Promise.withResolvers<void>();
+  const loaded = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/loaded") {
+        loaded.resolve();
+        return new Response("ok");
+      }
+      if (path === "/") {
+        requested.resolve();
+        return new Response(
+          '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/IslesScale.browser.css"></head><body><div id="root"></div><script type="module" src="/IslesScale.browser.js"></script><script type="module">await window.islesScale.ready; fetch("/loaded");</script></body></html>',
+          { headers: { "Content-Type": "text/html" } },
+        );
+      }
+      const asset = assets.get(path);
+      return asset
+        ? new Response(asset)
+        : new Response("Not found", { status: 404 });
+    },
+  });
+  let child: TestBrowser | undefined;
+  let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
+  try {
+    const profile = join(dir, "profile"),
+      log = join(dir, "chrome.log");
+    phases.mark("setup");
+    child = await launchTestBrowser(
+      [
+        chrome!,
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--remote-debugging-port=0",
+        "--enable-webgl",
+        "--enable-precise-memory-info",
+        ...SWIFTSHADER_FLAGS,
+        "--window-size=1280,800",
+        "--force-device-scale-factor=1",
+        "--no-first-run",
+        "--no-default-browser-check",
+        `--user-data-dir=${profile}`,
+        `${server.url.href}?${query}`,
+      ],
+      { stdout: "ignore", stderr: Bun.file(log) },
+      { exclusive: true },
+    );
+    await child.start();
+    await waitForBrowserFixture(
+      requested.promise,
+      loaded.promise,
+      child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
+      }),
+      "World view scale",
+      60000,
+    );
+    connection = await connectCapture(
+      await waitForChromePort(child, profile, log),
+    );
+    phases.mark("load");
+    const { command } = connection;
+    const evaluate = async (expression: string) => {
+      const reply = await command(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true },
+        120000,
+      );
+      if (reply.exceptionDetails)
+        throw new Error(JSON.stringify(reply.exceptionDetails));
+      return reply.result.value;
+    };
+    await run(evaluate);
+    phases.mark("measure");
+  } finally {
+    connection?.close();
+    await stopChrome(child);
+    server.stop(true);
+    await rm(dir, { recursive: true, force: true });
+    phases.done();
+  }
+}
+
+for (const fixture of ["town", "thirty"] as const)
+  test.skipIf(!chrome)(
+    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches`,
+    () =>
+      scaleCase(`fixture=${fixture}`, async (evaluate) => {
+        const ready = await evaluate("window.islesScale.ready");
+        const rest = (await evaluate("window.islesScale.rest()")) as Counts;
+        expect(rest.islands).toBe(ready.islands);
+        expect(rest.islands).toBe(fixture === "town" ? 3 : 30);
+        expect(rest.visibleIslands).toBe(rest.islands);
+        expect(rest.calls).toBeGreaterThan(rest.islands);
+        expect(rest.calls).toBeLessThanOrEqual(DRAW_CALLS_AT_REST[fixture]);
+        expect(rest.labels).toBeLessThanOrEqual(VISIBLE_LABELS);
+        expect(rest.contexts).toBe(1);
+        const { first, last } = (await evaluate(
+          `window.islesScale.switches(${SWITCHES})`,
+        )) as { first: Counts; last: Counts };
+        expect(last.contexts).toBe(1);
+        expect(last.geometries).toBe(first.geometries);
+        expect(last.textures).toBe(first.textures);
+        expect(last.programs).toBe(first.programs);
+        expect(last.calls).toBe(rest.calls);
+        // Recorded for the checkpoint report: the counts and the heap.
+        console.log(
+          `World view scale (${fixture}) ${JSON.stringify({ rest, first, last })}`,
+        );
+      }),
+    180000 + BROWSER_STARTUP_TIMEOUT_MS,
+  );
+
+test.skipIf(!chrome)(
+  "World view fallback: without hardware WebGL2 it offers Town and Retry and makes no context",
+  () =>
+    scaleCase("fixture=town&probe=hardware", async (evaluate) => {
+      const gate = await evaluate("window.islesScale.ready");
+      expect(gate.text).toContain("needs hardware graphics");
+      expect(gate.buttons).toEqual(["Open Town", "Retry"]);
+      expect(gate.stage).toBe(false);
+      expect(gate.contexts).toBe(0);
+      // Retry probes again and, on software GL, stays on the fallback.
+      const retried = await evaluate(
+        `(async () => {
+          document.querySelectorAll(".isles-gate button")[1].click();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return { text: document.querySelector(".isles-gate")?.textContent ?? "", stage: !!document.querySelector(".isles-stage") };
+        })()`,
+      );
+      expect(retried.text).toContain("needs hardware graphics");
+      expect(retried.stage).toBe(false);
+    }),
+  60000 + BROWSER_STARTUP_TIMEOUT_MS,
+);
