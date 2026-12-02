@@ -36,8 +36,10 @@ export const feature = defineFeature({
           (rpc) => handleApartmentsRpc(rpc, apartments),
         ]),
       ),
-      connectionStatus: (status) =>
-        apartments.apartments.connectionStatus(status),
+      connectionStatus: (status) => {
+        apartments.apartments.connectionStatus(status);
+        apartments.census?.connectionStatus(status);
+      },
       stop: { close: () => apartments.stop() },
     };
   },

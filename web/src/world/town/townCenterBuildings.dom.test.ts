@@ -124,4 +124,46 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
     await act(async () => root.unmount());
     host.remove();
   });
+
+  test("Apartments' sign says still reading while World's first census reads, then its count", async () => {
+    const layout = town(TOWN_SHAPES.phone);
+    const sign = async () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () =>
+        root.render(
+          createElement(
+            TownPlacesContext.Provider,
+            { value: new TownPlaces() },
+            createElement(TownApartments, { layout }),
+          ),
+        ),
+      );
+      const button = host.querySelector<HTMLButtonElement>(
+        ".town-apartments-sign",
+      )!;
+      const shown = {
+        text: button.querySelector(".town-apartments-count")!.textContent,
+        label: button.getAttribute("aria-label"),
+        reading: button.hasAttribute("data-reading"),
+      };
+      await act(async () => root.unmount());
+      host.remove();
+      return shown;
+    };
+    setApartmentsClient(
+      fixtureApartmentsClient(Date.now(), [], [], { reading: true }),
+    );
+    expect(await sign()).toEqual({
+      text: "Still reading…",
+      label: "Apartments: still reading past agents. Open Apartments",
+      reading: true,
+    });
+    setApartmentsClient(fixtureApartmentsClient(Date.now()));
+    expect(await sign()).toMatchObject({
+      text: "6 residents",
+      reading: false,
+    });
+  });
 }

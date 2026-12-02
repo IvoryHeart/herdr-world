@@ -295,6 +295,7 @@ export function renderMarkdown(
 
 export function MarkdownPreview({
   text,
+  sourceCwd,
   className = "",
   breaks = false,
   imageUrlResolver,
@@ -305,6 +306,8 @@ export function MarkdownPreview({
   onSelectionChange,
 }: {
   text: string;
+  /** Working folder recorded with this message, for local source links. */
+  sourceCwd?: string;
   className?: string;
   breaks?: boolean;
   imageUrlResolver?: (source: string) => string | null;
@@ -346,7 +349,7 @@ export function MarkdownPreview({
     const source = target.getAttribute("data-source-file");
     if (source !== null && openSourceFile) {
       event.preventDefault();
-      openSourceFile(source);
+      openSourceFile(source, sourceCwd);
       return;
     }
     const path = target.getAttribute("data-document-path");

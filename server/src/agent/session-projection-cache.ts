@@ -152,6 +152,7 @@ function signature(file: SessionFile, text?: string) {
     file.createdAtMs,
     file.modelName,
     file.agentVersion,
+    file.cwd,
     text === undefined
       ? undefined
       : createHash("sha256").update(text).digest("hex"),

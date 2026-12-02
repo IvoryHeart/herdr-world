@@ -9,30 +9,31 @@
 - Phones use the same resources through a compact full-screen window and Back.
 - TUI/core reuse the resource surface; core applicability follows coreInspector and its runtime adapter.
 
+Windows paint from the published observation before the existing qualified runtime focus chain. Errors appear inside the originating window; a closed window or superseded selection cannot receive a delayed result. For testing only, open `?inspectorFocusFailure=1` and then an agent: the parameter is removed immediately and that activation shows a synthetic focus failure. Reopening retries normally.
+
+Superseded or aborted focus clears its own window's pending state even when another window is now selected. Only a focused-list observation started after that activation settles can prove the tab closed. A newer activation of the same window retains its own pending state; sibling switches show any focus failure on the newly selected pane. Repeated activations before the browser commits a frame reuse the admitted tab window. Unchanged observations preserve both pending and settled focus state, so reconciliation converges without reopening or duplicating a window. Automatically showing the requested Chat once it becomes readable preserves that activation's pending native focus. Pending and background windows cannot reclaim keyboard focus through delayed terminal callbacks.
+
+A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI panes and core terminals placed in the same tab. Missing TUI layout keeps a list of the published members available; admitted layout draws the actual split, including vertical splits. Core uses the member list. This is presentation of World's tab membership, never a second topology store.
+
 **Code:**
 
-- `web/src/components/WorktreeLifecycleDialog.tsx`
-- `web/src/components/WorktreeLifecycleDialog.test.ts`
-- `server/src/workspace/files.ts`
-- `server/src/workspace/files.test.ts`
-- `web/src/world/useWorldInspectorWindows.ts`
+- `web/src/components/WorktreeLifecycleDialog.tsx`, `web/src/components/WorktreeLifecycleDialog.test.ts`
+- `server/src/workspace/files.ts`, `server/src/workspace/files.test.ts`
+- `web/src/world/inspectorOpening.ts` — admits native focus only after paint and keeps delayed failures with the presentation intent.
+- `web/src/world/InspectorPaneSelector.tsx` — qualified membership shared by both runtime projections.
+- `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`
+- `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`, `web/src/world/inspectorPreload.ts`
+- `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
 - `web/src/world/WorldInspectorConversation.tsx`
 - `web/src/components/WorkspaceInspectorHost.tsx`
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
-- `web/src/sourceFileLinks.ts`
-- `web/src/components/InspectorSourceFiles.tsx`
-- `web/src/components/RangerSourceFiles.tsx`
+- `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
-- `web/src/components/inspectorCheckout.ts`
-- `web/src/components/AssistantPanel.tsx`
-- `web/src/components/FilePreviewContent.tsx`
-- `web/src/components/filePreviewDetails.tsx`
+- `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`
 - `web/src/world/worldInspectorSelection.ts`
-- `web/src/terminalFileLinks.ts`
-- `web/src/terminalLinkProvider.ts`
-- `web/src/components/TerminalView.tsx`
-- `web/src/components/TerminalFileLinkMenu.tsx`
+- `web/src/terminalFileLinks.ts`, `web/src/terminalLinkProvider.ts`
+- `web/src/components/TerminalView.tsx`, `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
 - `web/src/testing/SourceLinksFixture.tsx`
 - `server/src/agent/worktree.ts`
@@ -40,13 +41,14 @@
 
 **Tests:**
 
-- `web/src/world/WorldInspectorWorktree.test.ts`
-- `web/src/world/WorldInspectorChatWorktree.test.ts`
-- `web/src/chatFocus.test.ts`
-- `web/src/sourceFileNavigation.test.ts`
-- `server/src/herdr-core/source-links.test.ts`
-- `server/src/herdr-core/source-links.browser.test.ts`
-- `server/src/agent/worktree.test.ts`
+- `web/src/world/InspectorInstantOpen.browser.test.ts`, `web/src/world/InspectorInstantOpen.browser.tsx` — synthetic click-to-paint breakdown and desktop/phone ordering/failure acceptance.
+- `web/src/world/coreInspector.test.ts` — native-focus admission fences bounded-list absence, while retired generations still remove windows.
+- `web/src/world/inspectorOpening.test.ts` — deterministic supersession/abort before paint and during native focus, same-window retry ownership and post-settlement retirement.
+- `web/src/world/WorldFoundationApp.test.ts`, `web/src/world/WorldTerminalHandoff.*.test.ts`, `web/src/world/WorldTerminalHandoff.browser.tsx` — stable focus reconciliation, created-window presentation before focus, and lifecycle checks after native focus completes.
+- `web/src/world/testing/inspectorChatAcceptance.tsx` — Chat controls and core/TUI selectors, including missing layout and vertical splits.
+- `web/src/world/WorldInspectorWorktree.test.ts`, `web/src/world/WorldInspectorChatWorktree.test.ts`
+- `web/src/chatFocus.test.ts`, `web/src/sourceFileNavigation.test.ts`
+- `server/src/herdr-core/source-links.test.ts`, `server/src/herdr-core/source-links.browser.test.ts`, `server/src/agent/worktree.test.ts`
 
 **Pitfalls:**
 
@@ -57,6 +59,30 @@
 - No Inspector CLI exists; native operations remain owned by their captured runtime.
 
 ## Usage reference
+
+### Admission boundaries
+
+Immediate presentation applies to agent and terminal windows. Workspace resource
+opens keep their existing qualified focus-before-read admission: a rejected or
+timed-out Inspector admission cannot start Files, and retry opens only its Inspector.
+Created terminals use the published World observation that admitted their exact
+identity, including a workspace that the current rendered view has not seen yet.
+
+`web/src/world/HostsFilter.browser.tsx` covers workspace rejection/timeout and
+qualified navigation. `web/src/world/SharedViewCreation.test.ts` covers new
+workspaces through every view on desktop and phone. The Desk cancellation case
+in `web/src/world/testing/deskRevealCancellationAcceptance.ts` drives the fixture
+clock to the held read: cancellation before admission leaves no window; after
+paint it retains the admitted window without dispatching late native focus or
+recording a successful recent open.
+
+### Handoff browser evidence
+
+The seven `WorldTerminalHandoff.*.test.ts` files each register one independent
+scenario (shell, windows, admission, resources, resume, authority and shared-inspector).
+`web/src/world/testing/terminalHandoff.fixture.ts` shares only runner/build support;
+each scenario retains its fresh server, profile, result and original assertions.
+The 60-second browser file budget remains unchanged; PR CI supplies current timings.
 
 ### Agent worktree in Files and Changes
 

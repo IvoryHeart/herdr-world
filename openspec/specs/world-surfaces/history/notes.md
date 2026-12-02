@@ -4,12 +4,14 @@
 
 **Surfaces:**
 
-- Inspector Agent History and Details Chat/Timeline read the captured pane's transcript.
+- Inspector Chat’s Timeline and Session controls read the captured pane’s transcript; other History consumers retain their drawer.
 - Manual Codex linking uses preview plus confirmation; task-summary CLI reports current work on desks/cards.
 - Phone History shares the qualified terminal Message draft and explicit send confirmation.
 - TUI/core use their session adapters; SSH transcripts stay on the selected host.
 
 **Code:**
+
+- `web/src/components/ChatSessionTools.tsx` — reuses history cards, filters, statistics and transcript/export helpers inside Chat without a second composer.
 
 - `server/src/agent/session-history.ts`
 - `server/src/herdr/task-summary.ts`

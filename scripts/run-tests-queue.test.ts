@@ -32,7 +32,10 @@ test.each([
     roots.push(root);
     const marker = join(root, "ran");
     const path = join(root, "web/src/uiScale.test.ts");
-    const worldPath = join(root, "web/src/world/WorldTerminalHandoff.test.ts");
+    const worldPath = join(
+      root,
+      "web/src/world/WorldTerminalHandoff.shell.test.ts",
+    );
     for (const file of [path, worldPath]) {
       mkdirSync(join(file, ".."), { recursive: true });
       writeFileSync(

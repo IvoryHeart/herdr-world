@@ -1,5 +1,4 @@
 import {
-  APARTMENT_CAPACITY,
   type ApartmentResident,
   apartmentSessionKey,
 } from "../../../shared/apartments";
@@ -201,6 +200,8 @@ type CensusDeps = {
   live(): ReadonlySet<string>;
   found(residents: readonly ApartmentMoveIn[]): Promise<void>;
   now(): number;
+  /** `reading()` changed. */
+  readingChanged?(): void;
   log?(message: string): void;
 };
 
@@ -212,11 +213,20 @@ type CensusDeps = {
  * CENSUS_READS_PER_PASS transcripts read per pass. A transcript is read
  * once: later passes only list files and refresh when a found agent last
  * wrote. Only reads: nothing is asked of Herdr or written on the host.
+ * A host is `reading` from a pass that finds more than one pass's unread
+ * transcripts until the pass that reads the last of them, so a first
+ * census shows as reading, not as a climbing count.
  */
 export class ApartmentCensus {
   private readonly hosts = new Map<
     string,
-    { due: number; done: Map<string, number> }
+    {
+      due: number;
+      done: Map<string, number>;
+      reading: boolean;
+      /** Counts disconnections: a pass begun before one stops reading. */
+      epoch: number;
+    }
   >();
   private readonly queue: string[] = [];
   private running: Promise<void> | null = null;
@@ -231,6 +241,32 @@ export class ApartmentCensus {
     if (host && host.due > this.deps.now()) return;
     this.queue.push(connectionId);
     if (!this.running) this.running = this.drain();
+  }
+
+  /** A host's long history is still being read, a pass at a time. */
+  reading() {
+    for (const host of this.hosts.values()) if (host.reading) return true;
+    return false;
+  }
+
+  /**
+   * A host that is not ready reads nothing until it is again: a pass in
+   * flight stops at its next step and claims no reading, and the host is
+   * looked through again as soon as it is observed ready.
+   */
+  connectionStatus(status: { id: string; state: string }) {
+    const host = this.hosts.get(status.id);
+    if (!host || status.state === "ready") return;
+    host.epoch += 1;
+    host.due = 0;
+    this.setReading(host, false);
+  }
+
+  private setReading(host: { reading: boolean }, reading: boolean) {
+    if (host.reading === reading) return;
+    const before = this.reading();
+    host.reading = reading;
+    if (before !== this.reading()) this.deps.readingChanged?.();
   }
 
   /** Waits for the passes queued so far. */
@@ -254,6 +290,9 @@ export class ApartmentCensus {
         try {
           await this.pass(next);
         } catch (error) {
+          // A failed pass reads nothing more until the next one.
+          const host = this.hosts.get(next);
+          if (host) this.setReading(host, false);
           this.deps.log?.(
             `Apartments could not read past agents on ${this.deps.host(next).label}: ${(error as Error).message}`,
           );
@@ -268,15 +307,22 @@ export class ApartmentCensus {
     const now = this.deps.now();
     let host = this.hosts.get(connectionId);
     if (!host) {
-      host = { due: 0, done: new Map() };
+      host = { due: 0, done: new Map(), reading: false, epoch: 0 };
       this.hosts.set(connectionId, host);
     }
     host.due = now + CENSUS_INTERVAL_MS;
+    const epoch = host.epoch;
+    const current = host;
+    const gone = () => this.stopped || current.epoch !== epoch;
     const files = this.deps.files(connectionId);
-    if (!files?.listCensusFiles || !files.readPrefixes) return;
+    if (!files?.listCensusFiles || !files.readPrefixes) {
+      this.setReading(host, false);
+      return;
+    }
     const listed = (await files.listCensusFiles()).sort(
       (a, b) => b.mtimeMs - a.mtimeMs,
     );
+    if (gone()) return;
     const label = this.deps.host(connectionId);
     const target = {
       connection_id: connectionId,
@@ -292,11 +338,8 @@ export class ApartmentCensus {
     const quiet = now - CENSUS_QUIET_MS;
     const updates: ApartmentMoveIn[] = [];
     const unread: CensusFile[] = [];
-    // Only conversations that are or may become residents take a place, so
-    // running, recent, empty and evicted ones never crowd older ones out.
-    let places = 0;
+    // Every transcript, however old: no count bounds the residents.
     for (const file of listed) {
-      if (places >= APARTMENT_CAPACITY) break;
       if (file.mtimeMs > quiet) continue;
       const named = censusSessionFromName(file);
       const key = named
@@ -318,18 +361,19 @@ export class ApartmentCensus {
           });
         }
         host.done.set(file.path, file.mtimeMs);
-        places += 1;
         continue;
       }
       if (host.done.has(file.path)) continue;
       unread.push(file);
-      places += 1;
     }
     if (updates.length) await this.deps.found(updates);
     const reading = unread.slice(0, CENSUS_READS_PER_PASS);
-    if (unread.length > reading.length) host.due = now + CONTINUE_MS; // The rest of a long history next.
+    const more = unread.length > reading.length;
+    if (gone()) return;
+    if (more) host.due = now + CONTINUE_MS; // The rest of a long history next.
+    if (more) this.setReading(host, true);
     let batch: ApartmentMoveIn[] = [];
-    for (let at = 0; at < reading.length && !this.stopped; at += READ_BATCH) {
+    for (let at = 0; at < reading.length && !gone(); at += READ_BATCH) {
       const group = reading.slice(at, at + READ_BATCH);
       const limit = Math.max(
         ...group.map((file) => CENSUS_PREFIX_BYTES[file.harness]),
@@ -353,5 +397,6 @@ export class ApartmentCensus {
       }
     }
     if (batch.length && !this.stopped) await this.deps.found(batch);
+    if (!more && !gone()) this.setReading(host, false);
   }
 }

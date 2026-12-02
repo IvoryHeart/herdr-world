@@ -151,6 +151,12 @@ pushed ref for privacy. Description, changelog, source coverage, size, dead-code
 unit and behavioral policies run in CI. Before handoff, validate the exact PR body
 with `bun run check:pr-body <file> <base-ref>`. Non-documentation PRs retain the two
 impact lines and independent review; neither policy runs inside pre-push.
+CI runs `bun run check:pr-body --event <event.json> <merge-commit>^1`, comparing
+the immutable PR head with the merge base of the integration commit's actual base
+parent. This excludes changes inherited from main even when a retargeted PR's
+event still records its former stacked base SHA. Without an explicit base, the
+event check resolves the current named base branch; a missing, stale or rewritten
+base ref keeps the recorded base SHA. An unresolvable explicit base fails the check.
 The event-based description check waives only those two lines when GitHub's
 event sender and PR author both have login `dependabot[bot]` and type `Bot`.
 Title/body claims grant no exception. Source coverage, spec-edit policy, privacy,

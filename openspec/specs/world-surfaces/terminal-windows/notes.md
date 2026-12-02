@@ -28,7 +28,7 @@
 - `web/src/world/windows/windowManager.test.ts`
 - `web/src/world/windows/WindowFrame.test.ts`, `WindowFrame.browser.tsx`: shared windows stay on screen when the navigator/top bar appear and reclaim the area when they hide.
 - `web/src/world/terminalWindowArrangement.test.ts`
-- `web/src/world/WorldTerminalHandoff.test.ts`
+- `web/src/world/WorldTerminalHandoff.*.test.ts`
 - `web/src/world/useSpacesTabWindowArrangement.browser.test.ts`
 
 **Pitfalls:**

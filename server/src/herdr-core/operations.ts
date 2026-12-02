@@ -150,6 +150,11 @@ export type CoreLaunchRequest = {
   spawnedBy?: string;
   /** The folder to start in, instead of the room's (an agent move's own). */
   cwd?: string;
+  /**
+   * Give a plain shell its own desk in the room, kept as an agent is: a
+   * desk World moves here from another runtime stays a desk (#1620).
+   */
+  place?: boolean;
 };
 
 export type CoreLaunchOutcome =
@@ -234,7 +239,7 @@ export async function launchCore(
     };
   const label = request.label.trim().slice(0, CORE_TOPOLOGY_LIMITS.label);
   const tabId = newCoreLayoutId("b");
-  const placed = kind !== null;
+  const placed = kind !== null || request.place === true;
   const spawnedBy =
     request.spawnedBy && liveLocal(lease).has(request.spawnedBy)
       ? request.spawnedBy

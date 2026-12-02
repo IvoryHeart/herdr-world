@@ -3,7 +3,7 @@ import { afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDenseSnapshotFixture } from "../../../web/src/world/browserAcceptanceFixture";
+import { denseBoardSnapshot } from "./testing/dense-board-snapshot";
 import { resolveDataPaths } from "../config/data-paths";
 import { openStorage, type WorldStorage } from "../service/storage";
 import { systemClock, systemScheduler } from "../service/ports";
@@ -22,7 +22,17 @@ let dense: WorldSnapshotResult;
 const stores: WorldStorage[] = [],
   roots: string[] = [];
 beforeAll(async () => {
-  dense = await createDenseSnapshotFixture().service.snapshot();
+  dense = await denseBoardSnapshot();
+  expect(dense.connections).toHaveLength(64);
+  expect(
+    new Set(dense.connections.map((host) => host.connection_id)).size,
+  ).toBe(64);
+  // Scenario helpers copy the structures they change; peers reuse the dense base.
+  expect(
+    dense.connections.every(
+      (host) => host.snapshot === dense.connections[0]!.snapshot,
+    ),
+  ).toBe(true);
 });
 afterEach(async () => {
   for (const store of stores.splice(0)) await store.close();

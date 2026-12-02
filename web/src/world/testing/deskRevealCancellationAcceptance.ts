@@ -63,7 +63,17 @@ export async function runDeskRevealCancellationAcceptance({
       .querySelector<HTMLButtonElement>(".desk-host-agents li button")!
       .click();
     try {
-      await held.started;
+      let started = false;
+      void held.started.then(() => {
+        started = true;
+      });
+      await waitFor(() => started, "Reveal did not reach the held pane read");
+      // A held native focus now has an already painted Inspector. Departure
+      // cancels that focus; its admitted window remains usable across views.
+      check(
+        !!inspector() === (skip === 1),
+        "Reveal presentation did not precede native focus",
+      );
       await view("board");
       await view("desk");
     } finally {
@@ -76,8 +86,8 @@ export async function runDeskRevealCancellationAcceptance({
       );
     await frame();
     check(
-      !inspector(),
-      "Cancelled reveal admitted an Inspector after returning to Desk",
+      !!inspector() === (skip === 1),
+      "Cancelled reveal changed Inspector admission after returning to Desk",
     );
     check(
       !calls.slice(beforeCalls).includes("world.desk.open"),

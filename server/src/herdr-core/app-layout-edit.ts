@@ -221,13 +221,22 @@ export class AppDocument {
   }
   /**
    * Drops a removed terminal's own pane (a plain block or float) from every
-   * tab, then a tab that held nothing else. A block that carries attached
-   * floats is left alone: it may hold other content. Spaces are never pruned.
+   * tab, then a known container (row, column, stack) this removal left with
+   * no children and no floats, then a tab that held nothing else (#1620: a
+   * formerly split desk would otherwise stay as an empty row). A block that
+   * carries attached floats is left alone: it may hold other content.
+   * Containers that were already empty, unknown nodes and spaces are never
+   * pruned.
    */
   removeTerminal(address: string): boolean {
     let removed = 0;
     const holds = (node: Raw) =>
       node?.type === "block" && node.content?.terminal === address;
+    const emptied = (node: Raw) =>
+      ["row", "column", "stack"].includes(node?.type) &&
+      Array.isArray(node.children) &&
+      !node.children.length &&
+      !(node.floating?.length ?? 0);
     const prune = (node: Raw): void => {
       for (const list of ["children", "floating"] as const) {
         if (!Array.isArray(node[list])) continue;
@@ -236,9 +245,14 @@ export class AppDocument {
             list === "floating"
               ? child?.content?.terminal === address
               : holds(child) && !child.floating?.length;
-          if (gone) removed++;
-          else if (child && typeof child === "object") prune(child);
-          return !gone;
+          if (gone) {
+            removed++;
+            return false;
+          }
+          if (!child || typeof child !== "object") return true;
+          const at = removed;
+          prune(child);
+          return removed === at || !emptied(child);
         });
       }
     };
@@ -248,7 +262,10 @@ export class AppDocument {
         if (holds(tab.root) && !tab.root.floating?.length) {
           tab.root = null;
           removed++;
-        } else if (tab.root) prune(tab.root);
+        } else if (tab.root) {
+          prune(tab.root);
+          if (removed !== before && emptied(tab.root)) tab.root = null;
+        }
         if (Array.isArray(tab.floating))
           tab.floating = tab.floating.filter((f: Raw) => {
             const gone = holds(f?.pane) && !f.pane.floating?.length;
