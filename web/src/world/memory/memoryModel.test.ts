@@ -14,6 +14,7 @@ import {
   libraryWings,
   memorySummary,
   newEntryName,
+  searchAgents,
   sharingList,
   sharingText,
   shortPath,
@@ -255,4 +256,19 @@ test("OpenCode fixture describes project and user instructions loaded at start",
   const sources = catalog.sources.filter((s) => s.agent_ids.includes("p5"));
   expect(sources.map((s) => s.scope).sort()).toEqual(["project", "user"]);
   expect(sources.every((s) => s.description.includes("OpenCode"))).toBe(true);
+});
+
+test("agent search: literal and case-blind over what the tags show, never on blank words", () => {
+  const agents = [
+    { id: "a1", tag: "web-builder · Claude · web-app" },
+    { id: "a2", tag: "Reviewer · Codex · api" },
+    { id: "a3", tag: "a.b* · Pi · (gone)" },
+  ];
+  const find = (query: string) =>
+    searchAgents(agents, query, (one) => one.tag).map((one) => one.id);
+  expect(find("WEB")).toEqual(["a1"]);
+  expect(find(" codex ")).toEqual(["a2"]);
+  expect(find("a.b*")).toEqual(["a3"]);
+  expect(find(".*")).toEqual([]);
+  expect(find("  ")).toEqual([]);
 });

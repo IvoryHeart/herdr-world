@@ -163,6 +163,59 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Agents reading here (+ N more, Past readers, Agents found): one row each,
+   its name, harness and project, then its three counts. */
+.library-readers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-reader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.library-reader:hover {
+  border-color: var(--border);
+}
+
+.library-reader-name {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-reader-facts {
+  grid-row: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-reader-counts {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  display: inline-flex;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .memory-stale-dot {
   width: 6px;
   height: 6px;

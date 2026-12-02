@@ -147,6 +147,35 @@ test("a level folded at the minimum zoom still steps out on the next zoom out, o
   detach();
 });
 
+test("scrolling a place taller than the view pans to its top and never steps out", () => {
+  const { handle, camera } = renderer();
+  const controller = new TownInPlaceController({ current: handle });
+  const detach = controller.attach();
+  // A second level far taller than the view at the minimum zoom.
+  const tall = { ...place, shape: { ...place.shape, rise: 400 * T } };
+  controller.define(tall);
+  controller.enter("observatory", { from: "sign", level: 2 });
+  controller.drew(camera);
+  const top = townInPlaceFrame(tall.shape, 2).y0;
+  expect(camera.toScreen(0, top).y).toBeLessThan(0);
+  // An ordinary scroll up pans (TownInteraction.wheel), many times over.
+  for (let step = 0; step < 200; step += 1) {
+    camera.panBy(0, 120);
+    controller.drew(camera);
+  }
+  expect(controller.state.open?.level).toBe(2);
+  // The place's top came into view.
+  expect(camera.toScreen(0, top).y).toBeGreaterThanOrEqual(0);
+  // Back down to the building, still open.
+  for (let step = 0; step < 200; step += 1) {
+    camera.panBy(0, -120);
+    controller.drew(camera);
+  }
+  expect(controller.state.open?.level).toBe(2);
+  expect(camera.refusedOut).toBe(0);
+  detach();
+});
+
 test("zoom outs refused before a place opens do not step it out", () => {
   const { handle, camera } = renderer();
   const min = camera.limits!.min;

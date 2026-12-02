@@ -16,9 +16,15 @@ Town close-up agents requires.
   The Reading room SHALL show at once the search field, the shared shelves
   (Yours and one per project, each with file and reader counts), the Made by
   agents board, and the active agents at one table per project (at most 12,
-  then + N more). Each agent's name tag SHALL offer its Instructions, Rules
-  and Memory counts, each opening that list, and its name opening What it
-  reads.
+  fewer when their tables do not fit inside the house, then + N more). Only
+  seated agents SHALL have a name tag, and the tags SHALL stay in the room
+  below the house however many agents read there. + N more SHALL open the
+  full list with the search field ready, and the search SHALL find any agent
+  reading there by its name, harness or project. Each agent's name tag SHALL
+  offer its Instructions, Rules and Memory counts, each opening that list in
+  the Reading room. Pressing an agent (its name, its seat, or its line in a
+  list or in search results) SHALL go up to All shelves with What it reads
+  beside them, and a bookcase's label SHALL go up as its bookcase does.
 
   All shelves SHALL grow the building upward with floors for Yours, each
   project (at most 6, then More projects) and Agents, the named subagent
@@ -29,6 +35,14 @@ Town close-up agents requires.
 #### Scenario: Search with no press
 - **WHEN** the user opens the Library and types "privacy"
 - **THEN** matching books glow, a results card lists privacy.md:1, and pressing that line opens the book
+
+#### Scenario: Many agents
+- **WHEN** thirty-four agents read on the host and the user presses + 23 more
+- **THEN** no agent or tag stands outside the house or its tag room, the full list opens with the search field focused, and typing reader-27 lists that agent; pressing it goes up to All shelves with What it reads
+
+#### Scenario: An agent goes up
+- **WHEN** the user presses an agent at its table, or its name on its tag
+- **THEN** the building grows up to All shelves, with what the agent reads marked on the shelves and What it reads beside them
 
 #### Scenario: An agent's memory in one press
 - **WHEN** the user presses Memory 4 on Builder's name tag

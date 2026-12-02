@@ -5,6 +5,8 @@ import type {
   MemoryEntry,
   MemorySource,
 } from "../../../../shared/memory";
+import { TOWN_TILE } from "./townLayout";
+import { TOWN_LIBRARY_WIDTH } from "./townLibraryLot";
 import {
   LIBRARY_FLOOR_HEIGHT,
   LIBRARY_PROJECT_FLOORS,
@@ -17,6 +19,7 @@ import {
   libraryFloors,
   libraryRoomLayout,
   librarySeated,
+  librarySeating,
   librarySeats,
   libraryShape,
   libraryTables,
@@ -132,6 +135,44 @@ test("at most twelve sit, the last seat says how many more", () => {
     seated: seats.slice(0, LIBRARY_SEATS),
     more: 0,
   });
+});
+
+test("however many agents read here, the seated ones fit inside the house and the rest are + N more", () => {
+  const box = {
+    x0: 0,
+    y0: 0,
+    x1: TOWN_LIBRARY_WIDTH * TOWN_TILE,
+    y1: 160,
+  };
+  const wall = libraryWall(box);
+  const inside = (one: { x0: number; x1: number }) =>
+    one.x0 >= wall.x0 && one.x1 <= wall.x1;
+  for (const [count, projects] of [
+    [3, 1],
+    [12, 1],
+    [40, 1],
+    [40, 40],
+    [200, 7],
+  ] as const) {
+    const agents = Array.from({ length: count }, (_, index) =>
+      agent(`a${index}`, `p${index % projects}`),
+    );
+    const seats = librarySeats(catalog({ agents }), {});
+    const { seated, more, tables } = librarySeating(seats, wall.x1 - wall.x0);
+    expect(seated.length).toBeLessThanOrEqual(LIBRARY_SEATS);
+    expect(seated.length + more).toBe(count);
+    expect(seated).toEqual(seats.slice(0, seated.length));
+    const room = libraryRoomLayout(wall, 0, seated.length, more > 0, tables);
+    for (const one of [...room.seats, ...(room.more ? [room.more] : [])])
+      expect(inside(one)).toBe(true);
+    if (count > LIBRARY_SEATS) expect(room.more).not.toBeNull();
+  }
+  // A few readers all sit, with no "+ N more".
+  const few = librarySeats(
+    catalog({ agents: [agent("a", "p1"), agent("b", "p2")] }),
+    {},
+  );
+  expect(librarySeating(few, wall.x1 - wall.x0).more).toBe(0);
 });
 
 test("floors grow Yours, projects (the seventh onward on More projects), then Agents", () => {

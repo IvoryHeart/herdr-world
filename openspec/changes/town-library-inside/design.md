@@ -79,7 +79,8 @@ Active agents sit at reading tables, one table per project, in the order of
 the project's most recent activity; within a table, the agent most recently
 active first. They are close-up characters in the **read** pose (Town
 requirement *Town close-up agents*), drawn at the size this scene needs. At
-most 12 agents sit; a **+ N more** seat opens the full list. Each agent's name
+most 12 agents sit (see Many agents); a **+ N more** seat opens the full
+list. Each agent's name
 tag shows name, harness and project, and three counts:
 
 | Count | What it counts |
@@ -95,6 +96,21 @@ grouped by source. Pressing an agent highlights its books on the shelves (gold
 at start, pale when needed, others dimmed). The counts come from the existing
 catalog (source kind, the source's agents and each entry's load for the
 agent's harness), derived on the service; no view counts files itself.
+
+**Many agents.** The seats stand in one row along the back wall, so the
+reading room seats at most 12 and fewer when the tables' gaps leave less room:
+no seat stands outside the house however many agents read there. Only seated
+agents have a name tag; the tags keep to the room below the house and scroll
+there. **+ N more** (its seat and its tag) opens the full list and readies the
+search field: the search finds any agent reading there by name, harness or
+project (literal, as search is), listed above the matching books; choosing one
+ends the search and opens What it reads.
+
+**Going up.** Pressing an agent (its seat, its name, or its line in a list or
+in search results) goes up to All shelves: its books are marked on every
+floor and What it reads stands beside them. A count stays in the Reading
+room. A bookcase's label goes up to its floor as the bookcase does; an
+unframed floor's label frames that floor.
 
 Unsupported harnesses never appear with zero counts; they are listed under
 **Not read here** (existing rule).

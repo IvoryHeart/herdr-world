@@ -156,6 +156,18 @@ span.town-library-host {
   border-color: #ffd166;
 }
 
+/* A bookcase's label and an unframed floor's go up when pressed. */
+.town-world .town-library-case-label[data-up],
+.town-world .town-library-floor-label[data-up] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.town-library-case-label[data-up]:hover,
+.town-library-floor-label[data-up]:hover {
+  border-color: #ffd166;
+}
+
 .town-library-marks > div {
   position: absolute;
 }
@@ -204,6 +216,11 @@ span.town-library-host {
   flex-wrap: wrap;
   gap: 4px;
   width: calc(var(--w) * var(--z) * 1px);
+  /* Bounded to the room below the house, but never less than two rows of
+     tags (a phone's zoom leaves less than one); more seated agents scroll. */
+  max-height: max(calc(var(--h) * var(--z) * 1px), 7.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 0;
   list-style: none;

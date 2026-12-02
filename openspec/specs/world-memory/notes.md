@@ -109,7 +109,16 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   The library's sign counts files, stale files and shared files across up to four
   hosts, read at most every five minutes; it never shows contents.
 - The Reading room seats up to twelve agents at tables by project, newest
-  activity first, in the read pose (the twelfth seat says **+ N more**). Each
+  activity first, in the read pose; fewer when the tables would not fit inside
+  the house, and the last seat then says **+ N more** (`librarySeating`). Only
+  seated agents have a name tag; the tags keep to the room below the house and
+  scroll there. **+ N more** (its seat or its tag) opens the full list and
+  readies the search field: typing finds agents reading there by name, harness
+  or project (`searchAgents` in `memoryModel.ts`, `agentMatches` in
+  `useLibrary.ts`), listed as **Agents** above the matching books; choosing one
+  ends the search and opens What it reads. Pressing an agent (its seat, its
+  name, or its line in a list) goes up to **All shelves** with its books marked;
+  a count stays in the Reading room. Each seated
   reader has a name tag below the building with three counts (Instructions,
   Rules, Memory; I, R, M on a phone), lengths of the service's lists: a count
   shows that kind's files for the agent, the name shows **What it reads** —
@@ -118,8 +127,8 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
   agent already loaded. Agents whose harness has no memory adapter are one
   "N not read here" note, never a tag.
 - The back wall holds the shared bookcases (yours and the active projects,
-  then **More projects**) and the **Made by agents** board. A bookcase goes up to
-  its floor. **All shelves** grows floors upward above the house: Yours, up to
+  then **More projects**) and the **Made by agents** board. A bookcase, or its
+  label, goes up to its floor; an unframed floor's label frames it. **All shelves** grows floors upward above the house: Yours, up to
   six projects (active first, then by latest change), **More projects**, then
   Agents (named subagent memory); empty floors are left out. A floor shows its
   shelf cards beside it on a laptop; on a phone a shelf opens a bottom sheet.
@@ -161,5 +170,7 @@ isolated synthetic fixture for sharing, old memory, CRUD, refusals and limits.
 - To try it without real memory, open World with `?memoryFixture`: a synthetic
   host with two projects, four agents, shared, stale, shadowed, empty, missing and
   refused files. The page drops the parameter at once; edits stay in the page.
+  `?memoryFixture=crowd` adds thirty more Claude readers (reader-01 …
+  reader-30) to try many agents.
   Saving text that contains `[uncertain]` acts out a write whose outcome is
   unknown while someone else edits the file.

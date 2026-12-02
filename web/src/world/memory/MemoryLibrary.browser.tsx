@@ -227,11 +227,14 @@ async function run() {
     "Memory 4 never showed web-builder's memory",
   );
   check(!book("CLAUDE.md"), "the Memory chip shows instructions too");
+  check(level() === "1", "a count chip left the reading room");
+  // Pressing an agent goes up to All shelves, with what it reads beside.
   $('.town-library-tag-name[aria-label="web-builder: what it reads"]')!.click();
   await waitFor(
     () => cardId() === "what:p1" && book("CLAUDE.md"),
     "web-builder's name never showed what it reads",
   );
+  check(level() === "2", "pressing an agent's name did not go up");
   const load = card()!.querySelector(".memory-agent-load")?.textContent ?? "";
   check(/5\s*at start/.test(load), `load card says "${load}"`);
   check(/3\s*when needed/.test(load), `load card says "${load}"`);
@@ -414,8 +417,9 @@ async function run() {
   inCard(".memory-search-head button", "Back to shelves")!.click();
   await waitFor(() => cardId() === null, "clearing the search left its card");
 
-  // Another agent: a missing file to create, and a first note.
-  $('.town-library-tag-name[aria-label="docs-writer: what it reads"]')!.click();
+  // Another agent, found by name in the search: a missing file to create,
+  // and a first note.
+  await findAgent("docs-writer");
   await waitFor(
     () => inCard(".memory-create", "Create AGENTS.md"),
     "no Create for a missing file",
@@ -443,9 +447,7 @@ async function run() {
   await waitFor(() => book("first.md"), "the first note is not on its shelf");
 
   // The new documented harness has its own project and user instructions.
-  $(
-    '.town-library-tag-name[aria-label="opencode-builder: what it reads"]',
-  )!.click();
+  await findAgent("opencode");
   await waitFor(
     () =>
       card()
@@ -469,6 +471,8 @@ async function run() {
     "OpenCode shelves lack descriptions",
   );
   await fits("OpenCode reader");
+  byText(".town-library-level", "Reading room")!.click();
+  await waitFor(() => level() === "1", "Reading room never came back down");
 
   // The board is what agents made, by the chosen reader until cleared.
   $('.town-in-place-control[data-control="board"]')!.click();
@@ -532,6 +536,23 @@ async function run() {
     bookcase.getAttribute("aria-label")?.includes(here) ||
       bookcase.textContent?.includes(here),
     `the bookcase went up to "${here}"`,
+  );
+  byText(".town-library-level", "Reading room")!.click();
+  await waitFor(() => level() === "1", "Reading room never came back down");
+  // So do a bookcase's label and an agent at its table.
+  const caseLabel = $(".town-library-case-label[data-up]")!;
+  check(
+    getComputedStyle(caseLabel).pointerEvents === "auto",
+    "a bookcase's label cannot be pressed",
+  );
+  caseLabel.click();
+  await waitFor(() => level() === "2", "a bookcase's label never went up");
+  byText(".town-library-level", "Reading room")!.click();
+  await waitFor(() => level() === "1", "Reading room never came back down");
+  $('.town-in-place-control[data-control="seat-p1"]')!.click();
+  await waitFor(
+    () => level() === "2" && cardId() === "what:p1",
+    "web-builder at its table never went up to what it reads",
   );
   byText(".town-library-level", "Reading room")!.click();
   await waitFor(() => level() === "1", "Reading room never came back down");
@@ -604,6 +625,78 @@ async function run() {
     !host.textContent?.includes("Memory"),
     "unsupported agent has a Memory entry",
   );
+
+  await crowd();
+}
+
+/** Find an agent by name in the search, and open what it reads. */
+async function findAgent(name: string) {
+  type(search(), name);
+  const found = await waitFor(
+    () =>
+      cardId() === "results" &&
+      card()!.querySelector('[aria-label="Agents found"]')
+        ? inCard(".library-reader", name)
+        : undefined,
+    `searching "${name}" never found the agent`,
+  );
+  found.click();
+  await waitFor(
+    () => cardId()?.startsWith("what:") && level() === "2",
+    `choosing ${name} never went up to what it reads`,
+  );
+  // The search found the agent and ends; its card stays.
+  await fixtureTime.advance(500);
+  check(
+    cardId()?.startsWith("what:") && search().value === "",
+    `choosing ${name} left the search "${search().value}" on ${cardId()}`,
+  );
+}
+
+/**
+ * Many agents (the `=crowd` switch): the reading room seats what fits, the
+ * tags stay below the house, and "+ N more" opens the search, where any
+ * agent is found by name and opens what it reads.
+ */
+async function crowd() {
+  flushSync(() => root.render(null));
+  setMemoryFixtureForTests(true, false, false, true);
+  requestLibrary({ connectionId: "memory-fixture" });
+  root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
+  await waitFor(() => level() === "1", "the crowded Library never opened");
+  const more = await waitFor(
+    () => byText(".town-library-tag[data-more] button", /^\+ \d+ more$/),
+    "thirty-four readers have no + N more tag",
+  );
+  const seats = $$('.town-in-place-control[data-control^="seat-"]');
+  const tags = $$(".town-library-tag:not(.is-note)");
+  check(
+    seats.length > 0 && seats.length <= 12 && tags.length === seats.length,
+    `${seats.length} seats and ${tags.length} tags`,
+  );
+  const shownMore = Number(more.textContent!.match(/\d+/)![0]);
+  check(
+    seats.length + shownMore === 34,
+    `${seats.length} seated and ${shownMore} more of 34 readers`,
+  );
+  const list = $(".town-library-tags")!;
+  check(
+    list.getBoundingClientRect().height <=
+      parseFloat(getComputedStyle(list).maxHeight) + 1,
+    "the readers' tags grow past the room below the house",
+  );
+  $('.town-in-place-control[data-control="more"]')!.click();
+  await waitFor(() => cardId() === "more", "+ N more never opened the list");
+  check(
+    document.activeElement === search(),
+    "+ N more did not ready the search",
+  );
+  check(
+    inCard(".memory-hint", "find an agent"),
+    "the full list does not say the search finds agents",
+  );
+  await findAgent("reader-27");
+  check(cardId() === "what:c27", `reader-27 opened ${cardId()}`);
 }
 
 run()

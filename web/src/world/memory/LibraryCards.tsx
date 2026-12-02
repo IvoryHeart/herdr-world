@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type {
+  MemoryAgent,
   MemoryCatalog,
   MemoryEntry,
   MemoryPastReader,
+  MemoryReadingList,
   MemorySource,
 } from "../../../../shared/memory";
 import { clock } from "../../clock";
@@ -213,6 +215,34 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
             <span>Search failed: {lib.searchError}</span>
           </div>
         ) : null}
+        {lib.agentMatches.length && catalog ? (
+          <section className="memory-wing" aria-label="Agents found">
+            <h4>
+              Agents <span>{lib.agentMatches.length} found</span>
+            </h4>
+            <ul className="library-readers">
+              {lib.agentMatches.map((agent) => {
+                const reading = catalog.readers.find(
+                  (one) => one.agent_id === agent.id,
+                );
+                // The search found the agent: it ends, and what the agent
+                // reads opens.
+                return reading ? (
+                  <ReaderRow
+                    key={agent.id}
+                    agent={agent}
+                    counts={reading.counts}
+                    lib={lib}
+                    show={(id) => {
+                      lib.clearSearch();
+                      show(id);
+                    }}
+                  />
+                ) : null;
+              })}
+            </ul>
+          </section>
+        ) : null}
         {lib.madeFound !== null ? (
           <section className="memory-wing" aria-label="Made matches">
             <h4>
@@ -317,6 +347,44 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
   return null;
 }
 
+/** One agent reading here: pressing it opens what it reads. */
+function ReaderRow({
+  agent,
+  counts,
+  lib,
+  show,
+}: {
+  agent: MemoryAgent;
+  counts: MemoryReadingList["counts"];
+  lib: Library;
+  show(id: string): void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="library-reader"
+        onClick={() => show(`what:${agent.id}`)}
+      >
+        <span className="library-reader-name">
+          {agentDisplayName(agent, lib.host?.names ?? {})}
+        </span>
+        <span className="library-reader-facts">
+          {harnessLabel(agent.harness)}
+          {agent.project_id ? ` · ${lib.project(agent.project_id) ?? ""}` : ""}
+        </span>
+        <span className="library-reader-counts">
+          {(["instructions", "rules", "memory"] as const).map((kind) => (
+            <span key={kind}>
+              {KIND_LABELS[kind]} {counts[kind]}
+            </span>
+          ))}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 /** Every agent that reads here (the "+ N more" seat), and who can't. */
 function LibraryReaders({
   catalog,
@@ -333,32 +401,18 @@ function LibraryReaders({
   const seats = librarySeats(catalog, activity);
   return (
     <div className="library-card-list">
+      <p className="memory-hint">
+        Type in the search field to find an agent by name, harness or project.
+      </p>
       <ul className="library-readers">
         {seats.map(({ agent, reading }) => (
-          <li key={agent.id}>
-            <button
-              type="button"
-              className="library-reader"
-              onClick={() => show(`what:${agent.id}`)}
-            >
-              <span className="library-reader-name">
-                {agentDisplayName(agent, names)}
-              </span>
-              <span className="library-reader-facts">
-                {harnessLabel(agent.harness)}
-                {agent.project_id
-                  ? ` · ${lib.project(agent.project_id) ?? ""}`
-                  : ""}
-              </span>
-              <span className="library-reader-counts">
-                {(["instructions", "rules", "memory"] as const).map((kind) => (
-                  <span key={kind}>
-                    {KIND_LABELS[kind]} {reading.counts[kind]}
-                  </span>
-                ))}
-              </span>
-            </button>
-          </li>
+          <ReaderRow
+            key={agent.id}
+            agent={agent}
+            counts={reading.counts}
+            lib={lib}
+            show={show}
+          />
         ))}
       </ul>
       {catalog.unsupported.length ? (

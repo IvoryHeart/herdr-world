@@ -27,6 +27,8 @@ import type { MemoryClient } from "./memoryClient";
  * are synthetic and nothing reaches a host. `?memoryFixture=gone` is the
  * same host after every agent on it stopped (#1342): no memory to read,
  * and everything on its "Made by agents" shelf made by agents now gone.
+ * `?memoryFixture=crowd` is the same host with thirty more Claude agents
+ * reading in web-app and docs-site, more than the reading room seats.
  */
 
 const PARAM = "memoryFixture";
@@ -38,6 +40,7 @@ export const UNCERTAIN_MARK = "[uncertain]";
 let on: boolean | undefined;
 let unsupportedOnly = false;
 let goneOnly = false;
+let crowd = false;
 
 export function memoryFixtureHasMemory() {
   return !unsupportedOnly && !goneOnly;
@@ -58,6 +61,7 @@ export function memoryFixtureOn(): boolean {
   on = true;
   unsupportedOnly = url.searchParams.get(PARAM) === "unsupported";
   goneOnly = url.searchParams.get(PARAM) === "gone";
+  crowd = url.searchParams.get(PARAM) === "crowd";
   url.searchParams.delete(PARAM);
   history.replaceState(history.state, "", url);
   return on;
@@ -68,9 +72,11 @@ export function setMemoryFixtureForTests(
   value: boolean | undefined,
   unsupported = false,
   gone = false,
+  many = false,
 ) {
   unsupportedOnly = unsupported;
   goneOnly = gone;
+  crowd = many;
   on = value;
   library = null;
 }
@@ -81,6 +87,16 @@ export const MEMORY_FIXTURE_TARGET: MemoryTarget & { label: string } = {
   label: "Example host",
 };
 
+/**
+ * The `=crowd` switch's extra agents: Claude in web-app (reading as
+ * web-builder does) and docs-site (as docs-writer does), in turn.
+ */
+const CROWD = Array.from({ length: 30 }, (_, index) => ({
+  id: `c${index + 1}`,
+  name: `reader-${String(index + 1).padStart(2, "0")}`,
+  like: index % 2 ? "p3" : "p1",
+}));
+
 /** Names World would show for the synthetic agents. */
 export const MEMORY_FIXTURE_AGENT_NAMES: Record<string, string> = {
   p1: "web-builder",
@@ -88,6 +104,7 @@ export const MEMORY_FIXTURE_AGENT_NAMES: Record<string, string> = {
   p3: "docs-writer",
   p4: "helper",
   p5: "opencode-builder",
+  ...Object.fromEntries(CROWD.map((one) => [one.id, one.name])),
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -567,6 +584,22 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     readers: [],
     past_readers: [],
   };
+  if (crowd && !unsupportedOnly) {
+    // Each extra agent reads what the agent it stands beside reads.
+    for (const one of CROWD) {
+      const like = result.agents.find((agent) => agent.id === one.like)!;
+      result.agents.push({ ...like, id: one.id });
+    }
+    result.sources = result.sources.map((source) => ({
+      ...source,
+      agent_ids: [
+        ...source.agent_ids,
+        ...CROWD.filter((one) => source.agent_ids.includes(one.like)).map(
+          (one) => one.id,
+        ),
+      ],
+    }));
+  }
   const shown = unsupportedOnly
     ? {
         ...result,

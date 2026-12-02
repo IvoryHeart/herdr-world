@@ -121,6 +121,22 @@ export function agentDisplayName(
   return names[agent.id] ?? agent.id;
 }
 
+/**
+ * The agents reading on a host that a search finds: literal and case-blind,
+ * by what their tags show (`describe`: name, harness and project).
+ */
+export function searchAgents<T extends Pick<MemoryAgent, "id">>(
+  agents: readonly T[],
+  query: string,
+  describe: (agent: T) => string,
+): T[] {
+  const words = query.trim().toLowerCase();
+  if (!words) return [];
+  return agents.filter((agent) =>
+    describe(agent).toLowerCase().includes(words),
+  );
+}
+
 function projectLabel(catalog: MemoryCatalog, id: string) {
   return catalog.projects.find((project) => project.id === id)?.label ?? id;
 }

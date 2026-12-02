@@ -50,7 +50,9 @@ Hiring hall. The building does not grow at this level.
 **Up to the colleges** (a sign above the hall, the lift, or pressing the upper
 building) grows the building upward: one floor per supported harness slides out
 from behind the hall, top floor first, under the rising roof and clock tower.
-Zooming out folds it back to the hall, then to Town. Back, Escape and the
+Zooming out (a pinch, or Ctrl with the wheel) folds it back to the hall,
+then to Town; an ordinary scroll only pans, so a place taller than the view
+is scrolled through, never left. Back, Escape and the
 location path (Town › University › Colleges › College of Claude Code ›
 Laboratory) step out one level at a time. The rest of Town stays visible and
 dimmed.

@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { RefreshCw } from "lucide-react";
 import type { MemoryCatalog, MemorySource } from "../../../../shared/memory";
@@ -47,10 +48,10 @@ import {
   libraryFloorFrame,
   libraryFloors,
   libraryRoomLayout,
-  librarySeated,
+  librarySeating,
   librarySeats,
   libraryShape,
-  libraryTables,
+  libraryWall,
   libraryWallCases,
   type LibrarySeat,
 } from "./townLibraryInside";
@@ -200,7 +201,18 @@ const LibraryInside = memo(function LibraryInside({
     if (agent) lib.setReader({ kind: "agent", id: agent });
     const now = card();
     if ((id === "book" || id === "made") && now !== id) prior.current = now;
+    // Pressing an agent goes up to All shelves, where every shelf it reads
+    // is marked (a Library without floors stays); its counts (kind:) stay
+    // in the Reading room.
+    if (id?.startsWith("what:") && controller.state.open?.level === 1)
+      controller.stepTo(2, null);
     controller.showCard(id);
+  };
+  // "+ N more" opens the search, where any agent can be found by name.
+  const search = useRef<HTMLInputElement | null>(null);
+  const more = () => {
+    show("more");
+    search.current?.focus({ preventScroll: true });
   };
   const back = () => {
     lib.closeBook();
@@ -244,6 +256,8 @@ const LibraryInside = memo(function LibraryInside({
     show,
     back,
     route,
+    more,
+    search,
   );
   useTownInPlace(lib.hosts.length ? place : null);
   return null;
@@ -258,6 +272,8 @@ function useLibraryPlace(
   show: (id: string | null) => void,
   back: () => void,
   route: ReturnType<typeof useLibraryRoute>,
+  more: () => void,
+  search: RefObject<HTMLInputElement | null>,
 ): TownInPlacePlace | null {
   const { catalog, host } = lib;
   const agents = host?.agents;
@@ -265,17 +281,17 @@ function useLibraryPlace(
   const activity = useMemo(() => libraryActivity({ agents }), [agents]);
   const model = useMemo(() => {
     if (!catalog) return null;
-    const seats = librarySeats(catalog, activity);
-    const { seated, more } = librarySeated(seats);
     return {
-      seats,
-      seated,
-      more,
-      tables: libraryTables(seated),
+      seats: librarySeats(catalog, activity),
       floors: libraryFloors(catalog, activity, rooms),
       cases: libraryWallCases(catalog, activity, rooms),
     };
   }, [catalog, activity, rooms]);
+  const width = box ? libraryWall(box).x1 - libraryWall(box).x0 : 0;
+  const seating = useMemo(
+    () => librarySeating(model?.seats ?? [], width),
+    [model, width],
+  );
   if (!box) return null;
   const floors = model?.floors ?? [];
   const shape = libraryShape(box, floors.length);
@@ -284,9 +300,9 @@ function useLibraryPlace(
   const room = libraryRoomLayout(
     wall,
     model?.cases.length ?? 0,
-    model?.seated.length ?? 0,
-    (model?.more ?? 0) > 0,
-    model?.tables ?? [],
+    seating.seated.length,
+    seating.more > 0,
+    seating.tables,
   );
   const floorBoxes = libraryFloorBoxes(box, floors.length);
   const floorCases = floors.map((floor, index) =>
@@ -295,7 +311,7 @@ function useLibraryPlace(
   const made = lib.shelf?.artefacts.length ?? 0;
   const names = host?.names ?? {};
   const nameOf = (seat: LibrarySeat) => agentDisplayName(seat.agent, names);
-  const looks = (model?.seated ?? []).map(({ agent }) => {
+  const looks = seating.seated.map(({ agent }) => {
     const known = host?.agents?.[agent.id];
     return townTerminalLookNow(
       host?.connection_id ?? "",
@@ -318,6 +334,9 @@ function useLibraryPlace(
     })),
   }));
 
+  // A bookcase's floor upstairs (All shelves when it has none of its own).
+  const floorFor = (id: string) =>
+    floors.some((floor) => floor.id === id) ? id : null;
   const floorOf = (target: string | null) =>
     target === null ? -1 : floors.findIndex((floor) => floor.id === target);
   const right = (y0: number): TownBox => ({
@@ -343,24 +362,25 @@ function useLibraryPlace(
           id: `case-${one.id}`,
           label: `${one.label}: ${one.entries.length} files, read by ${one.readers}. Go up to its floor`,
           box: room.cases[index]!,
-          up: {
-            target:
-              one.id === "all"
-                ? null
-                : floors.some((floor) => floor.id === one.id)
-                  ? one.id
-                  : null,
-          },
+          up: { target: floorFor(one.id) },
         }),
       );
-      if (room.more && model)
+      if (room.more)
         list.push({
           id: "more",
-          label: `${model.more} more reading here`,
+          label: `${seating.more} more reading here: find them by name`,
           box: room.more,
-          text: `+ ${model.more} more`,
-          run: () => show("more"),
+          text: `+ ${seating.more} more`,
+          run: more,
         });
+      seating.seated.forEach((seat, index) =>
+        list.push({
+          id: `seat-${seat.agent.id}`,
+          label: `${nameOf(seat)}: what it reads`,
+          box: room.seats[index]!,
+          run: () => show(`what:${seat.agent.id}`),
+        }),
+      );
       return list;
     }
     const framed = floorOf(target);
@@ -507,7 +527,7 @@ function useLibraryPlace(
               />
             ) : null}
             {chosen
-              ? (model?.seated ?? []).map((seat, index) =>
+              ? seating.seated.map((seat, index) =>
                   seat.agent.id === chosen ? (
                     <div
                       key="seat"
@@ -520,10 +540,15 @@ function useLibraryPlace(
             {(model?.cases ?? []).map((one, index) => {
               const at = room.cases[index]!;
               return (
+                // Its bookcase's control is the keyboard's way up; the label
+                // goes up too when pressed.
                 <div
                   key={`label:${one.id}`}
                   className="town-library-case-label"
+                  data-up
                   style={{ left: (at.x0 + at.x1) / 2, top: at.y0 }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => controller.stepTo(2, floorFor(one.id))}
                 >
                   <b>{one.label}</b>
                   <span>
@@ -537,7 +562,9 @@ function useLibraryPlace(
             <LibraryTags
               lib={lib}
               catalog={catalog!}
-              seats={model.seats}
+              seated={seating.seated}
+              more={seating.more}
+              onMore={more}
               chosen={chosen}
               box={box}
               phone={phone}
@@ -559,7 +586,10 @@ function useLibraryPlace(
                 key={`label:${floor.id}`}
                 className="town-library-floor-label"
                 data-framed={index === framed || undefined}
+                data-up={index === framed ? undefined : true}
                 style={{ left: box.x0, top: at.y0 + 4 }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => controller.stepTo(2, floor.id)}
               >
                 {floor.label}
               </div>
@@ -608,6 +638,7 @@ function useLibraryPlace(
         type="search"
         className="town-library-search"
         data-in-place-focus
+        ref={search}
         value={words}
         maxLength={200}
         placeholder={
@@ -812,14 +843,17 @@ const place = (one: TownBox): CSSProperties => ({
 });
 
 /**
- * The readers' tags below the building: each agent's name (what it reads),
- * its harness and project, and its counts by kind, which open that kind's
- * shelves for it. Every reader has a tag, seated or not.
+ * The readers' tags below the building: one for each seated agent, its name
+ * (what it reads), its harness and project, and its counts by kind, which
+ * open that kind's shelves for it; "+ N more" stands for the rest and opens
+ * the search, where any agent can be found by name.
  */
 function LibraryTags({
   lib,
   catalog,
-  seats,
+  seated,
+  more,
+  onMore,
   chosen,
   box,
   phone,
@@ -828,7 +862,9 @@ function LibraryTags({
 }: {
   lib: Library;
   catalog: MemoryCatalog;
-  seats: readonly LibrarySeat[];
+  seated: readonly LibrarySeat[];
+  more: number;
+  onMore(): void;
   chosen: string | null;
   box: TownBox;
   phone: boolean;
@@ -844,11 +880,12 @@ function LibraryTags({
           left: box.x0,
           top: box.y1 + 2,
           "--w": box.x1 - box.x0,
+          "--h": TAG_ROOM - 2,
         } as CSSProperties
       }
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {seats.map((seat) => {
+      {seated.map((seat) => {
         const name = nameOf(seat);
         return (
           <li
@@ -888,6 +925,17 @@ function LibraryTags({
           </li>
         );
       })}
+      {more ? (
+        <li className="town-library-tag is-note" data-more>
+          <button
+            type="button"
+            aria-label={`${more} more reading here: find them by name`}
+            onClick={onMore}
+          >
+            + {more} more
+          </button>
+        </li>
+      ) : null}
       {catalog.unsupported.length ? (
         <li className="town-library-tag is-note">
           <button type="button" onClick={() => show("more")}>

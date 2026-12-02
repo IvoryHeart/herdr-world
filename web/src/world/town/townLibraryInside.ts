@@ -151,14 +151,46 @@ export function librarySeats(
   );
 }
 
-/** The seats shown: at most LIBRARY_SEATS, the last "+ N more" past that. */
-export function librarySeated(seats: readonly LibrarySeat[]) {
-  if (seats.length <= LIBRARY_SEATS) return { seated: seats, more: 0 };
-  const seated = seats.slice(0, LIBRARY_SEATS - 1);
+/**
+ * The seats shown: at most `capacity` (LIBRARY_SEATS by default), the last
+ * "+ N more" past that.
+ * @internal librarySeating's step, exported for its tests.
+ */
+export function librarySeated(
+  seats: readonly LibrarySeat[],
+  capacity = LIBRARY_SEATS,
+) {
+  if (seats.length <= capacity) return { seated: seats, more: 0 };
+  const seated = seats.slice(0, Math.max(0, capacity - 1));
   return { seated, more: seats.length - seated.length };
 }
 
-/** Consecutive seats of one project make its table. */
+/**
+ * The seats that fit the reading room's one row along a wall `width` world
+ * pixels wide: at most LIBRARY_SEATS, fewer when the tables' gaps leave less
+ * room, so however many agents read here none sits outside the house;
+ * "+ N more" (which opens the search) stands for the rest.
+ */
+export function librarySeating(seats: readonly LibrarySeat[], width: number) {
+  const span = width - 8;
+  for (
+    let capacity = Math.min(LIBRARY_SEATS, seats.length);
+    capacity > 0;
+    capacity -= 1
+  ) {
+    const { seated, more } = librarySeated(seats, capacity);
+    const tables = libraryTables(seated);
+    const slots = seated.length + (more ? 1 : 0);
+    const gaps = Math.max(0, tables.length - (more ? 0 : 1)) * TABLE_GAP;
+    if (slots * AGENT.w + gaps <= span) return { seated, more, tables };
+  }
+  return { seated: [], more: seats.length, tables: [] };
+}
+
+/**
+ * Consecutive seats of one project make its table.
+ * @internal librarySeating's step, exported for its tests.
+ */
 export function libraryTables(seated: readonly LibrarySeat[]): LibraryTable[] {
   const tables: LibraryTable[] = [];
   seated.forEach(({ agent }, index) => {
@@ -320,6 +352,8 @@ export type LibraryRoomLayout = {
 
 /** A close-up character's size in world pixels (56 × 80 art pixels). */
 const AGENT = { w: 56 / D, h: 80 / D };
+/** World pixels between two reading tables. */
+const TABLE_GAP = 6;
 
 /** The house's art: its eave and plinth rows, below a tile of roof. */
 const ROOF = 16;
@@ -380,7 +414,7 @@ export function libraryRoomLayout(
   }));
   // One row of seats; a gap between tables; "+ N more" takes the last seat.
   const slots = seats + (more ? 1 : 0);
-  const tableGap = 6;
+  const tableGap = TABLE_GAP;
   const gaps = Math.max(0, tables.length - 1) * tableGap;
   const span = wall.x1 - wall.x0 - 8;
   const pitch = Math.min(

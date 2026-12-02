@@ -28,7 +28,14 @@ import {
 } from "./memoryClient";
 import type { MemoryLibraryRequest } from "./memoryEvents";
 import { memoryFixtureOn } from "./memoryFixture";
-import { ALL_READERS, entryKey, type MemoryReader } from "./memoryModel";
+import {
+  agentDisplayName,
+  ALL_READERS,
+  entryKey,
+  harnessLabel,
+  searchAgents,
+  type MemoryReader,
+} from "./memoryModel";
 
 /**
  * The Library's state on one host (#1027; town-library-inside), shown in
@@ -205,6 +212,25 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     madeFound === null
       ? []
       : searchArtefacts(shelved, madeFound, host?.names, project);
+  // The agents reading here that the settled search names: however many
+  // read here, any one is found by its name, harness or project.
+  const agentMatches =
+    madeFound === null || !catalog
+      ? []
+      : searchAgents(
+          catalog.agents.filter(
+            (agent) =>
+              memoryHarness(agent.harness) &&
+              catalog.readers.some((one) => one.agent_id === agent.id),
+          ),
+          madeFound,
+          (agent) =>
+            [
+              agentDisplayName(agent, host?.names),
+              harnessLabel(agent.harness),
+              project(agent.project_id) ?? "",
+            ].join(" · "),
+        );
 
   // Live search: after LIBRARY_SEARCH_MIN characters and a short pause, on
   // this host for this reader; a new query, host or reader retires the one
@@ -335,6 +361,7 @@ export function useLibrary(request: MemoryLibraryRequest, active = true) {
     searchError,
     madeFound,
     madeMatches,
+    agentMatches,
     clearSearch: () => setQuery(""),
     refresh,
     reading,

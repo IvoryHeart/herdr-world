@@ -487,10 +487,11 @@ export class TownCamera {
     // The focus point less half the card: the area's middle above the card
     // and below what covers the top (a place's pinned bar).
     const wy = (area.y0 + area.y1) / 2 + (below - above) / 2 / z;
-    // The camera's centre there, which may lie above the town's top.
+    // The camera's centre there, which may lie above the town's top; a
+    // place taller than the view scrolls up to its top (TownInteraction.wheel).
     const centre = this.centreFor(wx, wy, z);
     this.leaving = false;
-    this.above = Math.max(this.above, -centre.y, 0);
+    this.above = Math.max(this.above, -centre.y, -area.y0, 0);
     this.place = { artPixel, fit };
     this.flyTo(wx, wy, z, duration, { level: true });
     return this.clampZoom(z);
