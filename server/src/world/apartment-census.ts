@@ -221,7 +221,13 @@ type CensusDeps = {
 export class ApartmentCensus {
   private readonly hosts = new Map<
     string,
-    { due: number; done: Map<string, number>; reading: boolean }
+    {
+      due: number;
+      done: Map<string, number>;
+      reading: boolean;
+      /** Counts disconnections: a pass begun before one stops reading. */
+      epoch: number;
+    }
   >();
   private readonly queue: string[] = [];
   private running: Promise<void> | null = null;
@@ -244,10 +250,17 @@ export class ApartmentCensus {
     return false;
   }
 
-  /** A host that is not ready reads nothing until it is again. */
+  /**
+   * A host that is not ready reads nothing until it is again: a pass in
+   * flight stops at its next step and claims no reading, and the host is
+   * looked through again as soon as it is observed ready.
+   */
   connectionStatus(status: { id: string; state: string }) {
     const host = this.hosts.get(status.id);
-    if (host && status.state !== "ready") this.setReading(host, false);
+    if (!host || status.state === "ready") return;
+    host.epoch += 1;
+    host.due = 0;
+    this.setReading(host, false);
   }
 
   private setReading(host: { reading: boolean }, reading: boolean) {
@@ -295,10 +308,13 @@ export class ApartmentCensus {
     const now = this.deps.now();
     let host = this.hosts.get(connectionId);
     if (!host) {
-      host = { due: 0, done: new Map(), reading: false };
+      host = { due: 0, done: new Map(), reading: false, epoch: 0 };
       this.hosts.set(connectionId, host);
     }
     host.due = now + CENSUS_INTERVAL_MS;
+    const epoch = host.epoch;
+    const current = host;
+    const gone = () => this.stopped || current.epoch !== epoch;
     const files = this.deps.files(connectionId);
     if (!files?.listCensusFiles || !files.readPrefixes) {
       this.setReading(host, false);
@@ -307,6 +323,7 @@ export class ApartmentCensus {
     const listed = (await files.listCensusFiles()).sort(
       (a, b) => b.mtimeMs - a.mtimeMs,
     );
+    if (gone()) return;
     const label = this.deps.host(connectionId);
     const target = {
       connection_id: connectionId,
@@ -358,10 +375,11 @@ export class ApartmentCensus {
     if (updates.length) await this.deps.found(updates);
     const reading = unread.slice(0, CENSUS_READS_PER_PASS);
     const more = unread.length > reading.length;
+    if (gone()) return;
     if (more) host.due = now + CONTINUE_MS; // The rest of a long history next.
     if (more) this.setReading(host, true);
     let batch: ApartmentMoveIn[] = [];
-    for (let at = 0; at < reading.length && !this.stopped; at += READ_BATCH) {
+    for (let at = 0; at < reading.length && !gone(); at += READ_BATCH) {
       const group = reading.slice(at, at + READ_BATCH);
       const limit = Math.max(
         ...group.map((file) => CENSUS_PREFIX_BYTES[file.harness]),
@@ -385,6 +403,6 @@ export class ApartmentCensus {
       }
     }
     if (batch.length && !this.stopped) await this.deps.found(batch);
-    if (!more) this.setReading(host, false);
+    if (!more && !gone()) this.setReading(host, false);
   }
 }

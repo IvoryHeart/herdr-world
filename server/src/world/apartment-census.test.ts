@@ -128,7 +128,11 @@ function host(disk: Disk) {
   return { files, reads };
 }
 
-function world(disk: Disk) {
+function world(
+  disk: Disk,
+  wrap: (files: AgentSessionFileAccess) => AgentSessionFileAccess = (files) =>
+    files,
+) {
   let now = NOW;
   const port = memoryApartmentsPort([], () => now);
   const apartments = new WorldApartments({
@@ -140,7 +144,8 @@ function world(disk: Disk) {
     }),
     publish: () => {},
   });
-  const { files, reads } = host(disk);
+  const { files: plain, reads } = host(disk);
+  const files = wrap(plain);
   const changes: boolean[] = [];
   const census: ApartmentCensus = new ApartmentCensus({
     files: (connection) => (connection === "local" ? files : null),
@@ -472,6 +477,41 @@ describe("Apartments hold every agent not running now", () => {
     census.connectionStatus({ id: "local", state: "offline" });
     expect(census.reading()).toBe(false);
     expect(changes).toEqual([true, false]);
+  });
+
+  test("a host that disconnects while its listing is in flight claims no reading", async () => {
+    const old = NOW - 24 * HOUR;
+    const disk: Disk = new Map();
+    for (let n = 0; n <= CENSUS_READS_PER_PASS; n += 1)
+      disk.set(`/home/example/.claude/projects/long/${id(4000 + n)}.jsonl`, {
+        harness: "claude",
+        text: claude(id(4000 + n), "Long history", old),
+        mtimeMs: old - n,
+      });
+    const gate = Promise.withResolvers<void>();
+    const listing = Promise.withResolvers<void>();
+    const { census, changes, reads, advance } = world(disk, (files) => ({
+      ...files,
+      async listCensusFiles() {
+        listing.resolve();
+        await gate.promise;
+        return files.listCensusFiles!();
+      },
+    }));
+    census.request("local");
+    await listing.promise;
+    census.connectionStatus({ id: "local", state: "offline" });
+    gate.resolve();
+    await census.settled();
+    expect(census.reading()).toBe(false);
+    expect(changes).toEqual([]);
+    expect(reads).toHaveLength(0);
+    // Ready again: looked through at once, not a full interval later.
+    advance(1000);
+    census.request("local");
+    await census.settled();
+    expect(reads).toHaveLength(CENSUS_READS_PER_PASS);
+    expect(census.reading()).toBe(true);
   });
 
   test("a host without history access, or with none, adds nobody", async () => {
