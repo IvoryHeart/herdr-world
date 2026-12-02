@@ -1,4 +1,5 @@
 import { moveCore } from "../herdr-core/town-move";
+import type { PublishedConversations } from "../agent/published-conversation";
 import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import { profileLaunch } from "../agent/profile-launch";
@@ -83,10 +84,12 @@ export function composeCore(
     topology?: CoreTopologyPort;
     /** The service's settings (repository hooks, worktree commands). */
     readSettings?(): Promise<GuiSettings>;
+    /** World's published conversations, which Chat reads. */
+    conversations?: PublishedConversations;
   },
 ) {
   const topology = args.topology ?? memoryCoreTopologyPort();
-  const { readSettings, ...connections } = args;
+  const { readSettings, conversations, ...connections } = args;
   const core = createCoreConnections({
     ...connections,
     topology: () => topology,
@@ -104,6 +107,7 @@ export function composeCore(
     host,
     hostRuntime: coreHostRuntimes({
       host,
+      conversations,
       onUploadCleanupError: (error) =>
         args.logger.warn("core upload cleanup failed", {
           error: (error as Error)?.message ?? String(error),

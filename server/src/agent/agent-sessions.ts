@@ -4,6 +4,10 @@ import { enrichAgentActivity } from "./agent-activity";
 import { createCodexSessionLinker } from "./codex-session-link";
 import { createConversationWatcher } from "./conversation-watch";
 import { createHerdrConversationSource } from "./herdr-conversation";
+import {
+  readingPublishedConversations,
+  type PublishedConversations,
+} from "./published-conversation";
 import type { AgentSessionInfo, HerdrCall, SessionFile } from "./session-types";
 import {
   createAgentSessionResolverContext,
@@ -36,6 +40,11 @@ const MAX_MESSAGES_PER_AGENT = 200;
 
 export function createAgentSessionHandlers(args: {
   herdrCall: HerdrCall;
+  /**
+   * World's published conversations: Chat, History and Details read the
+   * conversation World names for each agent, never the runtime's report.
+   */
+  conversations?: PublishedConversations;
   files: AgentSessionFileAccess;
   remotePlatform?: string;
   runtimeScope?: CodexDiscoveryScope;
@@ -47,6 +56,16 @@ export function createAgentSessionHandlers(args: {
   /** A watched pane's conversation changed; tell these owners. */
   onConversationChanged?: (paneId: string, owners: ReadonlySet<object>) => void;
 }) {
+  // A pane's own report stays the witness of task summaries and Desk
+  // captures (paneSessionFingerprint); everything Chat reads is World's.
+  const herdrCall =
+    args.conversations && args.runtimeScope
+      ? readingPublishedConversations(
+          args.herdrCall,
+          args.runtimeScope,
+          args.conversations,
+        )
+      : args.herdrCall;
   const resolverContext = createAgentSessionResolverContext(args.runtimeScope, {
     claudeConfigDir: args.claudeConfigDir,
   });
@@ -55,10 +74,10 @@ export function createAgentSessionHandlers(args: {
     undefined,
     args.runtimeScope?.connectionId,
   );
-  const linker = createCodexSessionLinker(args.herdrCall, args.files);
+  const linker = createCodexSessionLinker(herdrCall, args.files);
   let watcher: ReturnType<typeof createConversationWatcher> | null = null;
   const conversation = createHerdrConversationSource({
-    herdrCall: args.herdrCall,
+    herdrCall: herdrCall,
     files: args.files,
     context: resolverContext,
     cache,
@@ -73,9 +92,15 @@ export function createAgentSessionHandlers(args: {
     identity: (paneId) => conversation.identity({ pane_id: paneId }),
     notify: (paneId, owners) => args.onConversationChanged?.(paneId, owners),
   });
+  // World published another conversation for an agent: browsers showing it
+  // reread, as they do after /clear or /resume.
+  const unwatchPublished = args.conversations?.watch(() =>
+    watcher?.herdrEvent(),
+  );
   const conversationWatch = {
     ...watcher,
     stop() {
+      unwatchPublished?.();
       watcher!.stop();
       conversation.dispose();
     },
@@ -84,7 +109,7 @@ export function createAgentSessionHandlers(args: {
   const readOlder = async (params: Record<string, unknown>) => {
     const resolved = await resolveAgentSession(
       params,
-      args.herdrCall,
+      herdrCall,
       args.files,
       resolverContext,
     );
@@ -119,7 +144,7 @@ export function createAgentSessionHandlers(args: {
       enrichAgentActivity(result, args.files, resolverContext),
     listWithActivity: async (params: Record<string, unknown>) =>
       enrichAgentActivity(
-        await args.herdrCall("agent.list", params),
+        await herdrCall("agent.list", params),
         args.files,
         resolverContext,
       ),
@@ -127,7 +152,7 @@ export function createAgentSessionHandlers(args: {
       if (params.history_version !== 2) {
         return readAgentMessageHistory(
           params,
-          args.herdrCall,
+          herdrCall,
           args.files,
           resolverContext,
           cache,
@@ -135,7 +160,7 @@ export function createAgentSessionHandlers(args: {
       }
       const resolved = await resolveAgentSession(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
       );
@@ -165,7 +190,7 @@ export function createAgentSessionHandlers(args: {
     readEntry: async (params: Record<string, unknown>) => {
       const resolved = await resolveAgentSession(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
       );
@@ -214,7 +239,7 @@ export function createAgentSessionHandlers(args: {
         session_changed: true,
         agent_session_fingerprint: expected,
       };
-      const agentResult = await args.herdrCall("agent.get", {
+      const agentResult = await herdrCall("agent.get", {
         target: params.pane_id,
       });
       const agentInfo =
@@ -233,7 +258,7 @@ export function createAgentSessionHandlers(args: {
         agentInfo,
         args.files,
         resolverContext,
-        { herdrCall: args.herdrCall },
+        { herdrCall: herdrCall },
       );
       if (!resolved.file) {
         cache.invalidate(resolved);
@@ -267,7 +292,7 @@ export function createAgentSessionHandlers(args: {
         return null;
       const resolved = await resolveAgentSession(
         { pane_id: paneId },
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
       );
@@ -286,7 +311,7 @@ export function createAgentSessionHandlers(args: {
     readCommands: async (params: Record<string, unknown>) => {
       const resolved = await resolveAgentSession(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
       );
@@ -297,7 +322,7 @@ export function createAgentSessionHandlers(args: {
     readArtifacts: async (params: Record<string, unknown>) => {
       const resolved = await resolveAgentSession(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
       );
@@ -308,22 +333,17 @@ export function createAgentSessionHandlers(args: {
     readSummary: (params: Record<string, unknown>) =>
       readAgentSessionSummary(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
         cache,
       ),
     downloadFile: (params: Record<string, unknown>) =>
-      downloadAgentSessionFile(
-        params,
-        args.herdrCall,
-        args.files,
-        resolverContext,
-      ),
+      downloadAgentSessionFile(params, herdrCall, args.files, resolverContext),
     downloadAtif: (params: Record<string, unknown>) =>
       downloadAgentSessionAtif(
         params,
-        args.herdrCall,
+        herdrCall,
         args.files,
         resolverContext,
         cache,

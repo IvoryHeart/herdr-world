@@ -57,11 +57,11 @@
 - `server/src/herdr-core/town-moves.test.ts`
 - `server/src/herdr-core/connections.test.ts`
 - `server/src/agent/process-transcript.ts`
-- `server/src/herdr-core/history.ts`
+- `server/src/agent/published-conversation.ts` (Chat reads the conversation World publishes)
 - `server/src/agent/process-transcript.test.ts`
 - `server/src/herdr-core/headless-chat.test.ts`
 - `server/src/herdr-core/harness.ts`
-- `server/src/herdr-core/history.test.ts`
+- `server/src/agent/published-conversation.test.ts`
 - `server/src/world/agent-move.ts`
 - `server/src/world/agent-move.test.ts`
 - `server/src/world/agent-move-views.test.ts` (two connections of one Herdr

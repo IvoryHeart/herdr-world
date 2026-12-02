@@ -7,7 +7,7 @@
 - Inspector Chat’s Timeline and Session controls read the captured pane’s transcript; other History consumers retain their drawer.
 - Manual Codex linking uses preview plus confirmation; task-summary CLI reports current work on desks/cards.
 - Phone History shares the qualified terminal Message draft and explicit send confirmation.
-- TUI/core use their session adapters; SSH transcripts stay on the selected host.
+- TUI and core read the conversation World publishes for the seat; SSH transcripts stay on the selected host.
 
 **Code:**
 
@@ -15,7 +15,7 @@
 
 - `server/src/agent/session-history.ts`
 - `server/src/herdr/task-summary.ts`
-- `server/src/herdr-core/history.ts`
+- `server/src/agent/published-conversation.ts` — Chat, History and Details read the conversation World publishes for the seat, on both runtimes.
 - `web/src/components/AppTerminalView.tsx` — lazy terminal boundary and existing chat-aware fallback.
 - `web/src/components/AgentHistoryChat.tsx`
 - `web/src/components/HistoryChatBubbles.tsx` — message rendering, images, receipts and memoized bubble comparison shared by History and Chat.
@@ -27,7 +27,7 @@
 
 - `server/src/agent/session-history.test.ts`
 - `server/src/herdr/task-summary.test.ts`
-- `server/src/herdr-core/history.test.ts`
+- `server/src/agent/published-conversation.test.ts`
 - `web/src/components/AgentHistoryComposer.test.tsx`
 - `web/src/components/AgentHistoryDrawer.paneChat.test.tsx`
 - `web/src/components/AgentHistoryDrawer.paneChatFocus.test.tsx` — fixture clock advances focus frames; no elapsed-time sleeps.

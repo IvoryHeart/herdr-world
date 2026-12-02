@@ -75,8 +75,50 @@ export function summarizeRetries(
   return combined;
 }
 
+/**
+ * Read only flaky.json from an artifact archive, never extracting paths. The
+ * reports are returned as written; the caller validates each. @internal
+ */
+export async function decodeFlakeArchive(
+  archive: Uint8Array,
+  run: number,
+): Promise<FlakeReport[]> {
+  const child = Bun.spawn(
+    [
+      "python3",
+      "-c",
+      `
+import io, json, sys, zipfile
+reports = []
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
+    for item in archive.infolist():
+        if item.filename != "flaky.json":
+            continue
+        if item.file_size > 5_000_000:
+            raise ValueError("Oversized flake report")
+        reports.append(json.loads(archive.read(item)))
+        if len(reports) > 1:
+            raise ValueError("Duplicate flaky report")
+json.dump(reports, sys.stdout)
+`,
+    ],
+    { stdin: archive, stdout: "pipe", stderr: "pipe" },
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  assert(code === 0, `Cannot read flaky evidence for run ${run}: ${stderr}`);
+  return JSON.parse(stdout);
+}
+
 /** Decode only the small report as data; never extract or execute artifact paths. @internal */
-export async function downloadReports(api: GitHubAPI, run: number) {
+export async function downloadReports(
+  api: GitHubAPI,
+  run: number,
+  decode = decodeFlakeArchive,
+) {
   const reports: Array<{ attempt: number; report: FlakeReport }> = [];
   for (let page = 1; ; page++) {
     const batch = (await api(
@@ -100,38 +142,9 @@ export async function downloadReports(api: GitHubAPI, run: number) {
         `actions/artifacts/${artifact.id}/zip`,
       )) as Uint8Array;
       assert(archive.byteLength <= 20_000_000, "Oversized flaky archive");
-      const child = Bun.spawn(
-        [
-          "python3",
-          "-c",
-          `
-import io, json, sys, zipfile
-reports = []
-with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
-    for item in archive.infolist():
-        if item.filename != "flaky.json":
-            continue
-        if item.file_size > 5_000_000:
-            raise ValueError("Oversized flake report")
-        reports.append(json.loads(archive.read(item)))
-        if len(reports) > 1:
-            raise ValueError("Duplicate flaky report")
-json.dump(reports, sys.stdout)
-`,
-        ],
-        { stdin: archive, stdout: "pipe", stderr: "pipe" },
-      );
-      const [code, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      assert(
-        code === 0,
-        `Cannot read flaky evidence for run ${run}: ${stderr}`,
-      );
+      const decoded = await decode(archive, run);
       // Old delivery inventory archives have no flaky.json during rollout.
-      for (const value of JSON.parse(stdout))
+      for (const value of decoded)
         reports.push({ attempt, report: validateReport(value) });
     }
     if (batch.artifacts.length < 100) return reports;
@@ -157,6 +170,7 @@ export async function reportDailyFlakes(
   api: GitHubAPI,
   repo: string,
   now = new Date().toISOString(),
+  decode = decodeFlakeArchive,
 ) {
   assert(/^[\w.-]+\/[\w.-]+$/.test(repo), "Missing repository");
   const end = Date.parse(now);
@@ -203,7 +217,7 @@ export async function reportDailyFlakes(
   let artifacts = 0;
   for (const source of runs.values()) {
     try {
-      const reports = await downloadReports(api, source.id);
+      const reports = await downloadReports(api, source.id, decode);
       artifacts += reports.length;
       for (const { attempt, report } of reports) {
         for (const test of report.retried || report.flaky) {
