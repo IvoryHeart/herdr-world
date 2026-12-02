@@ -9,7 +9,7 @@
 - Phone Chat uses the same draft and captured prompt flows without a second terminal key bar.
 - TUI/core require a readable supported conversation; guessed Codex history is read-only.
 
-Chat keeps the conversation and one composer mounted. **Timeline** expands loaded entries, search/type filters and full tool arguments/output. **Session** expands the shared statistics (tokens, session file, records); **Open transcript** retains raw/trajectory inspection and **Export raw session** captures the exact session and runtime. Close an expanded panel with its button. The separate Details conversation is removed.
+Chat keeps the conversation and one composer mounted. **Timeline** and **Session** sit beside **Refresh** on desktop and phone. Timeline expands loaded entries, search/type filters and full tool arguments/output. Session expands the shared statistics (tokens, session file, records); **Open transcript** retains raw/trajectory inspection and **Export raw session** captures the exact session and runtime. Expanded panels scroll above the conversation and keep the message box visible. Close a panel with its button. The separate Details conversation is removed.
 
 The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600 px of conversation width, a horizontal rail below it on phones. Selecting a mark jumps to that message in the bounded loaded window; older history remains explicitly loaded.
 
@@ -38,7 +38,7 @@ The conversation rail uses Ranger's `ConversationMinimap`: a side rail above 600
 
 **Tests:**
 
-- `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, timeline/tool hydration, statistics, qualified export and single composer.
+- `web/src/world/InspectorInstantOpen.browser.test.ts` and `web/src/world/testing/inspectorChatAcceptance.tsx` — desktop/phone rail, Refresh-row controls, visible panels/composer, tool hydration, statistics and qualified export.
 
 - `server/src/agent/pending-prompt-captured.test.ts`
 - `server/src/herdr-core/delivery.test.ts`

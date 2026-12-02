@@ -220,10 +220,49 @@ export async function runInspectorChatAcceptance(
         first.top < list.bottom
       );
     }, "Rail jumps to first message");
+    const visibleAtCenter = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        x >= 0 &&
+        x < innerWidth &&
+        y >= 0 &&
+        y < innerHeight &&
+        element.contains(document.elementFromPoint(x, y))
+      );
+    };
+    for (const label of ["Timeline", "Session stats"]) {
+      const control = button(label);
+      const refresh = button("Refresh conversation").getBoundingClientRect();
+      const rect = control.getBoundingClientRect();
+      check(visibleAtCenter(control), `${label} is hidden or covered`);
+      check(
+        Math.abs(
+          rect.top + rect.height / 2 - refresh.top - refresh.height / 2,
+        ) < 1,
+        `${label} is not on the Refresh row`,
+      );
+    }
     button("Timeline").click();
     await observeCondition(
       () => !!host.querySelector('[aria-label="Conversation timeline"]'),
       "Timeline opens inside Chat",
+    );
+    const timeline = host.querySelector(
+      '[aria-label="Conversation timeline"]',
+    )!;
+    check(visibleAtCenter(timeline), "Timeline panel is hidden or covered");
+    check(
+      visibleAtCenter(timeline.querySelector('input[type="search"]')!) &&
+        visibleAtCenter(timeline.querySelector(".agent-history-card-open")!),
+      `Timeline search/entries are clipped (panel height ${timeline.clientHeight})`,
+    );
+    check(
+      visibleAtCenter(host.querySelector(".agent-chat-composer textarea")!),
+      "Timeline hides the Chat composer",
     );
     check(
       host.querySelector(".agent-chat-composer textarea") === composer,
@@ -265,6 +304,9 @@ export async function runInspectorChatAcceptance(
     button("Session stats").click();
     await observeCondition(
       () =>
+        !!host.querySelector(
+          ".agent-chat-session-panel .agent-history-overview",
+        ) &&
         host
           .querySelector('[aria-label="Session statistics"]')
           ?.textContent?.includes("Session file") === true,
@@ -273,11 +315,63 @@ export async function runInspectorChatAcceptance(
     const stats = host.querySelector('[aria-label="Session statistics"]')!
       .textContent!;
     check(
+      visibleAtCenter(host.querySelector('[aria-label="Session statistics"]')!),
+      "Session statistics panel is hidden or covered",
+    );
+    check(
+      visibleAtCenter(
+        host.querySelector(
+          ".agent-chat-session-panel .agent-history-overview",
+        )!,
+      ),
+      `Session overview is clipped (panel height ${host.querySelector(".agent-chat-session-panel")!.clientHeight})`,
+    );
+    check(
+      visibleAtCenter(host.querySelector(".agent-chat-composer textarea")!),
+      "Session statistics hides the Chat composer",
+    );
+    check(
       ["Tokens", "Records", "31", "/synthetic/session.jsonl"].every((value) =>
         stats.includes(value),
       ),
       "Chat lost session tokens/file/records",
     );
+    // Floating desktop windows can be shorter than the phone viewport.
+    host.style.maxHeight = "480px";
+    check(
+      visibleAtCenter(
+        host.querySelector(
+          ".agent-chat-session-panel .agent-history-overview",
+        )!,
+      ) && visibleAtCenter(composer!),
+      "A short Chat window clips Session or the composer",
+    );
+    button("Timeline").click();
+    await observeCondition(
+      () => !!host.querySelector('[aria-label="Conversation timeline"]'),
+      "Short Chat window opens Timeline",
+    );
+    check(
+      visibleAtCenter(
+        host.querySelector('.agent-chat-session-panel input[type="search"]')!,
+      ) &&
+        visibleAtCenter(
+          host.querySelector(
+            ".agent-chat-session-panel .agent-history-card-open",
+          )!,
+        ) &&
+        visibleAtCenter(composer!),
+      "A short Chat window clips Timeline or the composer",
+    );
+    button("Session stats").click();
+    await observeCondition(
+      () =>
+        !!host.querySelector(
+          ".agent-chat-session-panel .agent-history-overview",
+        ),
+      "Session returns after Timeline",
+    );
+    host.style.maxHeight = "";
     check(
       !button("Export raw session").disabled,
       "Raw export is unavailable for a readable session",

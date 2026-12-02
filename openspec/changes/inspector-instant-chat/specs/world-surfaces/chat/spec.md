@@ -14,6 +14,11 @@ Chat SHALL offer the same conversation minimap component as Ranger at desktop an
 - **WHEN** the user opens Chat’s timeline or session controls
 - **THEN** full tool output, statistics and export remain available without replacing Chat with another conversation or creating another composer
 
+#### Scenario: Open inspection panels from the Refresh row
+
+- **WHEN** Chat is displayed at desktop or phone width
+- **THEN** Timeline and Session controls remain visible beside Refresh, and either expanded panel has a visible, scrollable area while the single Chat composer remains available
+
 #### Scenario: Metadata or export is unavailable
 
 - **WHEN** a qualified session read or raw export fails

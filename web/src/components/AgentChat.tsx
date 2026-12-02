@@ -607,68 +607,81 @@ export function AgentChat({
     (coreInput && conversation !== null);
   return (
     <div className="agent-chat">
-      <div className="agent-chat-toolbar agent-chat-now">
-        {/* Only the status and task are announced; the clocks are not. */}
-        <span className="agent-chat-now-live" aria-live="polite">
-          {fuel ? (
-            <ChatStatusBadge status="fuel" label="Out of fuel" />
-          ) : (
-            <ChatStatusBadge status={liveStatus} />
-          )}
-          <span
-            className="agent-chat-now-title"
-            title={fuel ?? conversation?.terminal_title ?? ""}
-          >
-            {fuel ?? titleTask(conversation?.terminal_title)}
-          </span>
-        </span>
-        {stopNote ? (
-          <span className="agent-chat-now-note" role="status" title={stopNote}>
-            {stopNote}
-          </span>
-        ) : null}
-        {statusSince !== null && ticking ? (
-          <span className="agent-chat-now-time" aria-hidden="true">
-            {elapsed(clock - statusSince)}
-          </span>
-        ) : null}
-        {stopOffered ? (
-          <button
-            type="button"
-            className="agent-chat-stop"
-            disabled={!canStop}
-            title={
-              !canStop
-                ? CORE_STOP_REASON
-                : // A touch screen has no Esc key to point to.
-                  window.matchMedia?.("(pointer: coarse)").matches
-                  ? "Interrupt this turn in the agent's terminal"
-                  : "Press Esc in the agent's terminal to interrupt this turn (or press Esc twice)"
-            }
-            onClick={() => void stop()}
-          >
-            ■ Stop <kbd>Esc</kbd>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            load();
-            refreshHistory();
-          }}
-          disabled={loading}
-          aria-label="Refresh conversation"
-          title="Refresh"
-        >
-          <RefreshCw size={13} />
-        </button>
-      </div>
       <ChatSessionTools
         pane={pane}
         client={connectionClient}
         active={active}
         history={history}
         onOpen={setExpanded}
+        renderToolbar={(tools) => (
+          <div className="agent-chat-toolbar agent-chat-now">
+            {/* Only the status and task are announced; the clocks are not. */}
+            <span className="agent-chat-now-live" aria-live="polite">
+              {fuel ? (
+                <ChatStatusBadge status="fuel" label="Out of fuel" />
+              ) : (
+                <ChatStatusBadge status={liveStatus} />
+              )}
+              <span
+                className="agent-chat-now-title"
+                title={fuel ?? conversation?.terminal_title ?? ""}
+              >
+                {fuel ?? titleTask(conversation?.terminal_title)}
+              </span>
+            </span>
+            {stopNote ? (
+              <span
+                className="agent-chat-now-note"
+                role="status"
+                title={stopNote}
+              >
+                {stopNote}
+              </span>
+            ) : null}
+            {statusSince !== null && ticking ? (
+              <span className="agent-chat-now-time" aria-hidden="true">
+                {elapsed(clock - statusSince)}
+              </span>
+            ) : null}
+            {stopOffered ? (
+              <button
+                type="button"
+                className="agent-chat-stop"
+                disabled={!canStop}
+                title={
+                  !canStop
+                    ? CORE_STOP_REASON
+                    : // A touch screen has no Esc key to point to.
+                      window.matchMedia?.("(pointer: coarse)").matches
+                      ? "Interrupt this turn in the agent's terminal"
+                      : "Press Esc in the agent's terminal to interrupt this turn (or press Esc twice)"
+                }
+                onClick={() => void stop()}
+              >
+                ■ Stop <kbd>Esc</kbd>
+              </button>
+            ) : null}
+            <div
+              className="agent-chat-session-tools"
+              role="group"
+              aria-label="Conversation tools"
+            >
+              {tools}
+              <button
+                type="button"
+                onClick={() => {
+                  load();
+                  refreshHistory();
+                }}
+                disabled={loading}
+                aria-label="Refresh conversation"
+                title="Refresh"
+              >
+                <RefreshCw size={13} />
+              </button>
+            </div>
+          </div>
+        )}
       />
       <ChatMadeSummary artefacts={made} />
       {misdelivered.map((delivery) => (

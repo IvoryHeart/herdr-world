@@ -20,3 +20,8 @@
 
 - [x] 4.1 Reproduce and fix duplicate admission within one render, preserve settled focus reconciliation, and keep automatic Chat readiness from cancelling native focus.
 - [x] 4.2 Verify the failing handoff scenarios and desktop/phone batched activations, remove obsolete native-clock debt, and record scoped regression evidence.
+
+## 5. Owner layout repair
+
+- [x] 5.1 Put Timeline and Session beside Refresh and keep expanded panels and the composer visible at desktop and phone widths.
+- [x] 5.2 Verify panel visibility and control placement, update usage guidance and capture only the changed Chat Help entry.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, Eye, Info, ListTree } from "lucide-react";
 import type { ConnectionClient } from "../api";
 import type { Pane } from "../types";
@@ -24,12 +24,14 @@ export function ChatSessionTools({
   active,
   history,
   onOpen,
+  renderToolbar,
 }: {
   pane: Pane;
   client: ConnectionClient;
   active: boolean;
   history: ReturnType<typeof useAgentHistoryWindow>;
   onOpen(entry: HistoryEntry): void;
+  renderToolbar(tools: ReactNode): ReactNode;
 }) {
   const workspaceLabel = useStoreSelector(
     (state) =>
@@ -105,48 +107,48 @@ export function ChatSessionTools({
   }, [active, preview, client, pane.pane_id, pane.agent]);
   return (
     <>
-      <div
-        className="agent-chat-toolbar agent-chat-session-tools"
-        role="group"
-        aria-label="Conversation tools"
-      >
-        <button
-          type="button"
-          aria-label="Timeline"
-          aria-expanded={panel === "timeline"}
-          onClick={() => setPanel(panel === "timeline" ? null : "timeline")}
-          title="Timeline and full tool output"
-        >
-          <ListTree size={14} /> Timeline
-        </button>
-        <button
-          type="button"
-          aria-label="Session stats"
-          aria-expanded={panel === "stats"}
-          onClick={() => setPanel(panel === "stats" ? null : "stats")}
-          title="Tokens, session file and records"
-        >
-          <Info size={14} /> Session
-        </button>
-        <button
-          type="button"
-          aria-label="Open transcript"
-          title="Open transcript"
-          disabled={session?.status !== "ok"}
-          onClick={() => setPreview(true)}
-        >
-          <Eye size={14} />
-        </button>
-        <button
-          type="button"
-          aria-label="Export raw session"
-          title="Export raw session"
-          disabled={session?.status !== "ok" || !session.session?.value}
-          onClick={() => downloadSession(pane, client, session?.session?.value)}
-        >
-          <Download size={14} />
-        </button>
-      </div>
+      {renderToolbar(
+        <>
+          <button
+            type="button"
+            aria-label="Timeline"
+            aria-expanded={panel === "timeline"}
+            onClick={() => setPanel(panel === "timeline" ? null : "timeline")}
+            title="Timeline and full tool output"
+          >
+            <ListTree size={14} /> Timeline
+          </button>
+          <button
+            type="button"
+            aria-label="Session stats"
+            aria-expanded={panel === "stats"}
+            onClick={() => setPanel(panel === "stats" ? null : "stats")}
+            title="Tokens, session file and records"
+          >
+            <Info size={14} /> Session
+          </button>
+          <button
+            type="button"
+            aria-label="Open transcript"
+            title="Open transcript"
+            disabled={session?.status !== "ok"}
+            onClick={() => setPreview(true)}
+          >
+            <Eye size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Export raw session"
+            title="Export raw session"
+            disabled={session?.status !== "ok" || !session.session?.value}
+            onClick={() =>
+              downloadSession(pane, client, session?.session?.value)
+            }
+          >
+            <Download size={14} />
+          </button>
+        </>,
+      )}
       {panel ? (
         <section
           className="agent-chat-session-panel"
