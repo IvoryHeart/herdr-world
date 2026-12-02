@@ -54,8 +54,11 @@ pins) SHALL run once, on the service.
   or herdr-core's terminal name), else by its harness, else "Agent"; a harness thread
   title is never its name
 - **AND** a tab's default title is not a name a person gave it: blank, a bare number,
-  "Tab" and a number, its room's own name, or its agent's harness; a stored name that
-  is only the agent's harness is read as no name
+  "Tab" and a number, its agent's harness, or a title World derived for it (a
+  herdr-core folder room's desk, titled after its room); a tab a person named like its
+  room still names its agent
+- **AND** a name stored through a World rename always wins, even one equal to the
+  agent's harness
 - **AND** each plain terminal is named by its runtime label, else by its pane ID
 - **AND** each tab (a Town desk) is named by the name of its only agent when a person,
   World or the runtime gave it one, else by its runtime label, else by its number

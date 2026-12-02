@@ -25,7 +25,7 @@ import type { CoreRpcServices } from "../rpc/core";
 import type { ObservedSnapshots } from "../rpc/context";
 import type { AgentsPort } from "../storage/agent-store";
 import { runtimeNames } from "../world/agent-records";
-import { storedAgentName, type AgentRecord } from "../world/agent-resolver";
+import type { AgentRecord } from "../world/agent-resolver";
 import {
   WorldCommandRefused,
   type WorldCommandEntity,
@@ -89,7 +89,7 @@ export function createWorldRenames(deps: {
       const tab = topology.tabs.find((row) => row.tab_id === entity.tab_id);
       if (!tab) return undefined;
       const seat = tabSeat(entity.connection_id, entity.tab_id, topology.panes);
-      return (seat && storedAgentName(seat.agent)) ?? text(tab.name);
+      return seat?.agent.name?.name ?? text(tab.name);
     }
     const agent = deps
       .agents()
@@ -102,7 +102,7 @@ export function createWorldRenames(deps: {
           )
         : undefined;
     if (!agent || !pane) return undefined;
-    return storedAgentName(agent) ?? text(pane.name);
+    return agent.name?.name ?? text(pane.name);
   }
 
   /**

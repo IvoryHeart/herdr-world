@@ -152,36 +152,44 @@ test("a stored name wins over the runtime's until the runtime renames the seat",
   }
 });
 
-test("a stored name that is only the harness is read as no name; a person's name stays", async () => {
+test("a name a person gave in World wins over the desk's, even the harness's own", async () => {
   const w = world();
   try {
-    // An agent at a desk a person named "Designer", whose record holds the
-    // harness ("claude") as its name: World reads it as no name, so the
-    // desk's name shows (shared/worldNames.ts gave the row its name).
-    const designer = { ...herdrPane, name: "Designer" };
+    // An agent the runtime named "designer-2", at a desk a person named
+    // "Designer" (shared/worldNames.ts gave the row the desk's name).
+    const designer = {
+      ...herdrPane,
+      agent_name: "designer-2",
+      name: "Designer",
+    };
     await w.observe([herdrPane], [herdrTab("Designer")]);
     const [agent] = w.port.list();
-    await w.port.rename(agent!.id, { name: "Claude", mirror: "Designer" });
-    w.observeQuietly([herdrPane], [herdrTab("Designer")]);
-    let reply = w.records.publish([
-      connection([designer], [herdrTab("Designer")]),
-    ]);
-    expect(reply.agents[0]!.name).toBe("Designer");
-    expect(reply.agents[0]!.runtime_name).toBeUndefined();
-    expect(reply.connections[0]!.snapshot!.panes[0]!.name).toBe("Designer");
-    expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe("Designer");
-    // Nothing is rewritten on read.
-    expect(w.port.list()[0]!.name).toEqual({
-      name: "Claude",
-      mirror: "Designer",
-    });
 
-    // A name a person gave in World is kept over the desk's.
-    await w.port.rename(agent!.id, { name: "Oracle", mirror: "Designer" });
-    reply = w.records.publish([connection([designer], [herdrTab("Designer")])]);
-    expect(reply.agents[0]!.name).toBe("Oracle");
-    expect(reply.connections[0]!.snapshot!.panes[0]!.name).toBe("Oracle");
-    expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe("Oracle");
+    // Renamed in World to "Claude" and then "claude": each is kept while
+    // the runtime write is pending and after the runtime shows it.
+    let before = "Designer";
+    for (const name of ["Claude", "claude"]) {
+      await w.port.rename(agent!.id, { name, mirror: before });
+      w.observeQuietly([herdrPane], [herdrTab(before)]);
+      let reply = w.records.publish([
+        connection([designer], [herdrTab(before)]),
+      ]);
+      expect(reply.agents[0]!.name).toBe(name);
+      expect(reply.connections[0]!.snapshot!.panes[0]!.name).toBe(name);
+      expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe(name);
+
+      await w.observe([herdrPane], [herdrTab(name)]);
+      expect(w.port.list()[0]!.name).toEqual({ name, mirror: name });
+      reply = w.records.publish([
+        connection([{ ...designer, name: "designer-2" }], [herdrTab(name)]),
+      ]);
+      expect(reply.agents[0]!.name).toBe(name);
+      expect(reply.agents[0]!.runtime_name).toBeUndefined();
+      expect(reply.connections[0]!.snapshot!.panes[0]!.name).toBe(name);
+      expect(reply.connections[0]!.snapshot!.tabs[0]!.name).toBe(name);
+      before = name;
+    }
+    expect(w.renamed).toEqual([]);
   } finally {
     w.close();
   }

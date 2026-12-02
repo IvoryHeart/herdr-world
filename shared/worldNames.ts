@@ -12,9 +12,9 @@ import { agentListRecord } from "./agentMetadata";
  *   or in World); else the name its runtime gave it (`herdr agent start
  *   --name`, Herdr's `agent.list` name or core's terminal name); else its
  *   harness (`display_agent`, else `agent`); else "Agent". A tab's default
- *   title is not a name: blank, a bare number, `Tab <number>`, its room's
- *   own name, or the agent's harness. The harness thread title is not a
- *   name: it changes with each conversation.
+ *   title is not a name: blank, a bare number, `Tab <number>`, the agent's
+ *   harness, or a title World derived (a core folder room's desk). The
+ *   harness thread title is not a name: it changes with each conversation.
  * - A plain terminal: its runtime label, else `Terminal <pane ID prefix>`.
  * - A tab (a Town desk): its one agent's name when a person or runtime gave
  *   one (the first two steps above), else the tab's runtime label, else
@@ -78,28 +78,23 @@ function harnessName(pane: Row, agents: readonly object[]) {
 }
 
 /**
- * The desk an agent names: its tab, when the agent is that tab's only one,
- * with the tab's room (for the room-name default).
- */
-type AgentDesk = { tab: object; room?: object | undefined };
-
-/**
- * The tab label a person gave the agent seated alone at it, if any. A
- * runtime's default title is not a name: blank, a bare number, `Tab <n>`,
- * the room's own name (a core folder room's desk) or the agent's harness.
+ * The tab label a person gave the agent seated alone at `desk`, if any. A
+ * default title is not a name: blank, a bare number, `Tab <n>`, the
+ * agent's harness, or a title World derived for the desk
+ * (`label_derived_from`, a core folder room's desk named as its room).
  */
 function deskGivenName(
   pane: Row,
   agents: readonly object[],
-  desk: AgentDesk | undefined,
+  desk: object | undefined,
 ) {
   if (!desk) return undefined;
-  const tab = desk.tab as Row;
+  const tab = desk as Row;
+  if (tab.label_derived_from) return undefined;
   const label = boundedOptionalText(tab.label, NAME_LIMIT);
   if (!label) return undefined;
   const folded = label.toLocaleLowerCase();
   const defaults = [
-    boundedOptionalText((desk.room as Row | undefined)?.label, NAME_LIMIT),
     harnessName(pane, agents),
     boundedOptionalText(pane.agent, NAME_LIMIT),
   ];
@@ -119,7 +114,7 @@ function deskGivenName(
 export function paneName(
   row: object,
   agents: readonly object[],
-  desk?: AgentDesk,
+  desk?: object,
 ): string {
   const pane = row as Row;
   if (!isAgent(pane))
@@ -143,7 +138,6 @@ export function tabName(
   row: object,
   rows: readonly object[],
   agents: readonly object[],
-  room?: object,
 ): string {
   const tab = row as Row;
   const panes = rows as readonly Row[];
@@ -152,7 +146,7 @@ export function tabName(
   );
   const only =
     seated.length === 1
-      ? (deskGivenName(seated[0]!, agents, { tab, room }) ??
+      ? (deskGivenName(seated[0]!, agents, tab) ??
         givenName(seated[0]!, agents))
       : undefined;
   return (
@@ -168,12 +162,7 @@ export function tabName(
  * runtime's fields are unchanged.
  */
 export function withNames<
-  Snapshot extends {
-    workspaces?: Row[];
-    tabs: Row[];
-    panes: Row[];
-    agents: Row[];
-  },
+  Snapshot extends { tabs: Row[]; panes: Row[]; agents: Row[] },
 >(snapshot: Snapshot): Snapshot {
   const byTab = new Map<unknown, Row[]>();
   const seated = new Map<unknown, number>();
@@ -184,24 +173,14 @@ export function withNames<
     if (isAgent(pane))
       seated.set(pane.tab_id, (seated.get(pane.tab_id) ?? 0) + 1);
   }
-  const rooms = new Map(
-    (snapshot.workspaces ?? []).map((room) => [room.workspace_id, room]),
-  );
-  const desks = new Map<unknown, AgentDesk>();
-  for (const tab of snapshot.tabs)
-    desks.set(tab.tab_id, { tab, room: rooms.get(tab.workspace_id) });
+  const desks = new Map(snapshot.tabs.map((tab) => [tab.tab_id, tab]));
   const deskOf = (pane: Row) =>
     seated.get(pane.tab_id) === 1 ? desks.get(pane.tab_id) : undefined;
   return {
     ...snapshot,
     tabs: snapshot.tabs.map((tab) => ({
       ...tab,
-      name: tabName(
-        tab,
-        byTab.get(tab.tab_id) ?? [],
-        snapshot.agents,
-        rooms.get(tab.workspace_id),
-      ),
+      name: tabName(tab, byTab.get(tab.tab_id) ?? [], snapshot.agents),
     })),
     panes: snapshot.panes.map((pane) => ({
       ...pane,
