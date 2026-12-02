@@ -184,11 +184,17 @@ type Fixture = {
   /**
    * Names each runtime gives: `agentList` is Herdr's `agent.list` (the name
    * `herdr agent start --name` set), `paneAgentName` core's terminal name,
-   * `terminal` a plain terminal pane beside the agent, with its label.
+   * `terminal` a plain terminal pane beside the agent, with its label, and
+   * `tab` the label a person gave its desks (else Herdr's default number).
    */
   names?: Record<
     string,
-    { agentList?: string; paneAgentName?: string; terminal?: string }
+    {
+      agentList?: string;
+      paneAgentName?: string;
+      terminal?: string;
+      tab?: string;
+    }
   >;
   /** The status word each runtime reports for its agent; `idle` if none. */
   statuses?: Record<string, string>;
@@ -548,7 +554,11 @@ function service(
                   .map(({ workspace_id, tab_id }) => ({
                     workspace_id,
                     tab_id,
-                    label: labels.get(`${id}/${tab_id}`) ?? "desk",
+                    label:
+                      labels.get(`${id}/${tab_id}`) ??
+                      names?.[id]?.tab ??
+                      // Herdr's default title: the desk's number.
+                      tab_id.replace(/^.*:t/u, ""),
                   })),
               };
             if (method === "pane.process_info") {
@@ -1568,7 +1578,7 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
   const want = sortedNames({
     "tui/w1:t1": ["scout", ["logs", "scout"]],
     "core/w1:t1": ["otter", ["otter"]],
-    "box/w1:t1": ["desk", ["claude"]],
+    "box/w1:t1": ["1", ["claude"]],
   });
   const seen = await namesInEveryView(world, replica);
   for (const view of Object.keys(seen.views))
@@ -1578,11 +1588,46 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
   for (const line of [
     "    Web\n      scout\n        scout\n",
     "    Lab\n      otter\n        otter\n",
-    "    Api\n      desk\n        claude",
+    "    Api\n      1\n        claude",
   ])
     expect(human).toContain(line);
   // A plain terminal is listed by its desk, not as an agent.
   expect(human).not.toContain("        logs");
+});
+
+// A desk a person named (#1599): its one agent is called by the desk's
+// name, over the runtime's default name and the harness, in every view.
+test("names: a desk a person named names its one agent in every view and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    names: {
+      // Named "Oracle" in Herdr after World started it as "designer-2".
+      tui: { agentList: "designer-2", tab: "Oracle" },
+      // A default desk number: core's terminal name.
+      core: { paneAgentName: "otter" },
+      // No runtime name at all: the desk's name, not "claude".
+      box: { tab: "Designer" },
+    },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const want = sortedNames({
+    "tui/w1:t1": ["Oracle", ["Oracle"]],
+    "core/w1:t1": ["otter", ["otter"]],
+    "box/w1:t1": ["Designer", ["Designer"]],
+  });
+  const seen = await namesInEveryView(world, replica);
+  for (const view of Object.keys(seen.views))
+    expect([view, seen.views[view]]).toEqual([view, want]);
+  expect(seen.townAgents).toEqual(["Designer", "Oracle", "otter"]);
+  const human = await world.cli(["ls"]);
+  for (const line of [
+    "    Web\n      Oracle\n        Oracle\n",
+    "    Lab\n      otter\n        otter\n",
+    "    Api\n      Designer\n        Designer",
+  ])
+    expect(human).toContain(line);
 });
 
 // Fact 14. published facts (world-one-object task 14.1): World publishes
@@ -1823,8 +1868,8 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
   const desks = (tui: [string, string[]]) =>
     sortedNames({
       "tui/w1:t1": tui,
-      "core/w1:t1": ["desk", ["claude"]],
-      "box/w1:t1": ["desk", ["claude"]],
+      "core/w1:t1": ["1", ["claude"]],
+      "box/w1:t1": ["1", ["claude"]],
     });
   const agree = async (want: Names) => {
     await replica.refresh();

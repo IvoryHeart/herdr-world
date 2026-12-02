@@ -7,13 +7,21 @@ import { agentListRecord } from "./agentMetadata";
  * Inspector, Needs you and `herdr-world ls` show that value and never name
  * an entity themselves. Names are derived, never stored.
  *
- * - An agent: the name its runtime gave it (`herdr agent start --name`,
- *   Herdr's `agent.list` name or core's terminal name), else its harness
- *   (`display_agent`, else `agent`), else "Agent". The harness thread title
- *   is not a name: it changes with each conversation.
+ * - An agent: the name a person gave its tab, when it is the tab's only
+ *   agent (the Herdr tab label or core app tab name, renamed in the runtime
+ *   or in World); else the name its runtime gave it (`herdr agent start
+ *   --name`, Herdr's `agent.list` name or core's terminal name); else its
+ *   harness (`display_agent`, else `agent`); else "Agent". A tab's default
+ *   title is not a name: blank, a bare number, `Tab <number>`, the agent's
+ *   harness, or a title World derived (a core folder room's desk). The
+ *   harness thread title is not a name: it changes with each conversation.
  * - A plain terminal: its runtime label, else `Terminal <pane ID prefix>`.
- * - A tab (a Town desk): the given name of its one agent, else the tab's
- *   runtime label, else `Tab <number>`.
+ * - A tab (a Town desk): its one agent's name when a person or runtime gave
+ *   one (the first two steps above), else the tab's runtime label, else
+ *   `Tab <number>`.
+ *
+ * A World-stored agent name (a rename through World) wins over all of
+ * these; server/src/world/agent-records.ts applies it on the live seat.
  */
 type Row = Record<string, unknown>;
 
@@ -60,24 +68,64 @@ function givenName(pane: Row, agents: readonly object[]) {
   );
 }
 
+/** The harness an agent runs, as its row and `agent.list` show it. */
+function harnessName(pane: Row, agents: readonly object[]) {
+  const listed = agentListRecord(agents as Row[], pane as never);
+  return boundedOptionalText(
+    pane.display_agent ?? listed?.display_agent ?? pane.agent,
+    NAME_LIMIT,
+  );
+}
+
 /**
- * A pane's one name (see the order above).
+ * The tab label a person gave the agent seated alone at `desk`, if any. A
+ * default title is not a name: blank, a bare number, `Tab <n>`, the
+ * agent's harness, or a title World derived for the desk
+ * (`label_derived_from`, a core folder room's desk named as its room).
+ */
+function deskGivenName(
+  pane: Row,
+  agents: readonly object[],
+  desk: object | undefined,
+) {
+  if (!desk) return undefined;
+  const tab = desk as Row;
+  if (tab.label_derived_from) return undefined;
+  const label = boundedOptionalText(tab.label, NAME_LIMIT);
+  if (!label) return undefined;
+  const folded = label.toLocaleLowerCase();
+  const defaults = [
+    harnessName(pane, agents),
+    boundedOptionalText(pane.agent, NAME_LIMIT),
+  ];
+  if (
+    /^(?:tab\s+)?\d+$/iu.test(label) ||
+    defaults.some((other) => other?.toLocaleLowerCase() === folded)
+  )
+    return undefined;
+  return label;
+}
+
+/**
+ * A pane's one name (see the order above); `desk` is its tab when it is
+ * that tab's only agent.
  * @internal withNames applies it; exported for its unit test.
  */
-export function paneName(row: object, agents: readonly object[]): string {
+export function paneName(
+  row: object,
+  agents: readonly object[],
+  desk?: object,
+): string {
   const pane = row as Row;
   if (!isAgent(pane))
     return (
       boundedOptionalText(pane.label, NAME_LIMIT) ??
       `Terminal ${String(pane.pane_id ?? "").slice(0, 8)}`.trimEnd()
     );
-  const listed = agentListRecord(agents as Row[], pane as never);
   return (
+    deskGivenName(pane, agents, desk) ??
     givenName(pane, agents) ??
-    boundedOptionalText(
-      pane.display_agent ?? listed?.display_agent ?? pane.agent,
-      NAME_LIMIT,
-    ) ??
+    harnessName(pane, agents) ??
     "Agent"
   );
 }
@@ -96,7 +144,11 @@ export function tabName(
   const seated = panes.filter(
     (pane) => pane.tab_id === tab.tab_id && isAgent(pane),
   );
-  const only = seated.length === 1 ? givenName(seated[0]!, agents) : undefined;
+  const only =
+    seated.length === 1
+      ? (deskGivenName(seated[0]!, agents, tab) ??
+        givenName(seated[0]!, agents))
+      : undefined;
   return (
     only ??
     boundedOptionalText(tab.label, NAME_LIMIT) ??
@@ -113,11 +165,17 @@ export function withNames<
   Snapshot extends { tabs: Row[]; panes: Row[]; agents: Row[] },
 >(snapshot: Snapshot): Snapshot {
   const byTab = new Map<unknown, Row[]>();
+  const seated = new Map<unknown, number>();
   for (const pane of snapshot.panes) {
     const panes = byTab.get(pane.tab_id);
     if (panes) panes.push(pane);
     else byTab.set(pane.tab_id, [pane]);
+    if (isAgent(pane))
+      seated.set(pane.tab_id, (seated.get(pane.tab_id) ?? 0) + 1);
   }
+  const desks = new Map(snapshot.tabs.map((tab) => [tab.tab_id, tab]));
+  const deskOf = (pane: Row) =>
+    seated.get(pane.tab_id) === 1 ? desks.get(pane.tab_id) : undefined;
   return {
     ...snapshot,
     tabs: snapshot.tabs.map((tab) => ({
@@ -126,7 +184,11 @@ export function withNames<
     })),
     panes: snapshot.panes.map((pane) => ({
       ...pane,
-      name: paneName(pane, snapshot.agents),
+      name: paneName(
+        pane,
+        snapshot.agents,
+        isAgent(pane) ? deskOf(pane) : undefined,
+      ),
     })),
   };
 }
