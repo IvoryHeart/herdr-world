@@ -143,3 +143,19 @@
 .inspector-pane-map-cell[data-tone="unknown"] .inspector-pane-map-mark {
   display: none;
 }
+
+/* Membership stays selectable while geometry loads and for core tabs. */
+.inspector-pane-map-list {
+  display: grid;
+  gap: 4px;
+  width: min(280px, 80vw);
+}
+.inspector-pane-map-list > .inspector-pane-map-cell {
+  position: relative;
+  min-height: 44px;
+}
+.inspector-pane-map-glyph > svg {
+  display: block;
+  margin: auto;
+  color: var(--text);
+}

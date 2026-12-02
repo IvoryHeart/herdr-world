@@ -1006,8 +1006,8 @@
     },
     "web/src/components/TerminalView.tsx": {
       "counts": {
-        "setTimeout": 5,
-        "requestAnimationFrame": 2,
+        "setTimeout": 4,
+        "requestAnimationFrame": 1,
         "performance.now": 7,
         "Date.now": 1
       },
@@ -1670,12 +1670,6 @@
     "web/src/world/useReviewedWork.ts": {
       "counts": {
         "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "web/src/world/useWorldInspectorController.ts": {
-      "counts": {
-        "performance.now": 2
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },

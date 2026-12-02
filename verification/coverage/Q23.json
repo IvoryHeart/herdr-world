@@ -12,7 +12,13 @@
     "web/src/world/HostsFilter.test.ts",
     "web/src/browserNavigation.test.ts",
     "web/src/store/refresh.test.ts",
-    "web/src/world/WorldTerminalHandoff.test.ts",
+    "web/src/world/WorldTerminalHandoff.shell.test.ts",
+    "web/src/world/WorldTerminalHandoff.windows.test.ts",
+    "web/src/world/WorldTerminalHandoff.admission.test.ts",
+    "web/src/world/WorldTerminalHandoff.resources.test.ts",
+    "web/src/world/WorldTerminalHandoff.resume.test.ts",
+    "web/src/world/WorldTerminalHandoff.authority.test.ts",
+    "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts",
     "web/src/world/useWorldCreatedTerminal.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/175",
@@ -31,7 +37,13 @@
       "quint/creation-flow.test.ts",
       "web/src/worldCreation.test.ts",
       "web/src/world/SharedViewCreation.test.ts",
-      "web/src/world/WorldTerminalHandoff.test.ts"
+      "web/src/world/WorldTerminalHandoff.shell.test.ts",
+      "web/src/world/WorldTerminalHandoff.windows.test.ts",
+      "web/src/world/WorldTerminalHandoff.admission.test.ts",
+      "web/src/world/WorldTerminalHandoff.resources.test.ts",
+      "web/src/world/WorldTerminalHandoff.resume.test.ts",
+      "web/src/world/WorldTerminalHandoff.authority.test.ts",
+      "web/src/world/WorldTerminalHandoff.shared-inspector.test.ts"
     ],
     "checks": ["bun run verification:check", "bun run verification:typecheck"],
     "review": "Accepted within documented bounds by review 5516249164; existing consumer/platform checks and excluded claims remain mandatory."

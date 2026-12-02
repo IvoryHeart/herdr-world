@@ -40,13 +40,23 @@
   flex: 1 1 auto;
 }
 
+.agent-chat-session-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* The message list is History's (AgentHistoryChat), which scrolls inside;
    this column only gives it the space between the toolbar and the composer,
    so the composer always stays in the window. */
 .agent-chat-list {
   position: relative;
   min-height: 0;
-  flex: 1 1 auto;
+  /* Divide the available height, not the transcript's intrinsic content height:
+     a long conversation must not squeeze an expanded inspection panel. */
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -113,10 +123,6 @@
   margin: 0 auto 6px;
   color: var(--danger-text);
   font-size: 12px;
-}
-
-.agent-chat.is-details {
-  min-height: 0;
 }
 
 .agent-chat-stale,
@@ -310,5 +316,46 @@
 
   .agent-chat-composer .terminal-composer[data-surface="chat"] {
     padding: 0 14px;
+  }
+}
+
+.agent-chat-session-panel {
+  flex: 0 1 45%;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.agent-chat-session-panel > input {
+  width: 100%;
+}
+.agent-chat-session-panel .agent-history-card {
+  margin-block: 6px;
+}
+.agent-chat-list {
+  container-type: inline-size;
+}
+@container (min-width: 601px) {
+  .agent-chat-list > .agent-history-chat {
+    padding-right: 48px;
+  }
+}
+
+.agent-chat-minimap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+@container (max-width: 600px) {
+  /* Reserve the rail's phone row before its orientation observer runs. */
+  .agent-chat-minimap {
+    position: relative;
+    flex: 0 0 33px;
+    height: 33px;
+  }
+  .agent-chat-minimap > .conversation-minimap {
+    position: absolute;
+    inset: 0;
+    width: 100%;
   }
 }
