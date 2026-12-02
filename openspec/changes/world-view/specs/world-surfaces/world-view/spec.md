@@ -64,16 +64,22 @@ bounds. Two browsers at one revision SHALL draw the same world.
 
 ### Requirement: World view bridges show runtimes and the connection gate
 
-Each island other than home SHALL be reached by a bridge whose lanes are the
-runtimes of its group, up to three, with more folded into one lane labelled
-with their count. A lane's lamps SHALL follow that runtime's published
-state. The gate at the island end SHALL show the host's published state in
-text and mark. Pull request checks SHALL NOT be drawn on bridges.
+Each island other than home SHALL be reached by a bridge. While every runtime
+of its group is ready, the bridge SHALL be one plain lane. When its runtimes'
+states differ, or the user zooms in to the bridge or focuses its gate, it SHALL
+show a lane per runtime, up to three, with more folded into a counted lane.
+The gate at the island end SHALL show the host's published state in text and
+mark. Pull request checks SHALL NOT be drawn on bridges.
+
+#### Scenario: Everything ready
+
+- **WHEN** both runtimes of a host are ready
+- **THEN** its bridge is one plain lane with an open gate, and no runtime lanes, colours or labels show at overview distance
 
 #### Scenario: One runtime degrades
 
 - **WHEN** a host has two runtimes and one becomes unavailable
-- **THEN** that runtime's lane goes dark, the other stays lit, and the gate reads degraded and names the runtime
+- **THEN** the bridge splits into its two runtime lanes whose lamps follow each runtime's published state: that runtime's lane goes dark, the other stays lit, and the gate reads degraded and names the runtime
 
 #### Scenario: A host with no runtime
 
@@ -174,6 +180,11 @@ to the published close deadline and go to the Apartments. The World view
 SHALL NOT measure or publish a route, and SHALL NOT offer dropping an agent
 on a stop. Binning from the World view SHALL record the view as `world`. Undo
 SHALL return the agent before dispatch.
+
+#### Scenario: No Town has measured a route
+
+- **WHEN** an agent is binned from the World view and no Town browser has measured a bus route
+- **THEN** the countdown uses World's fixed default trip, and a Town measure that arrives later applies only to the next trip
 
 #### Scenario: Two views, one countdown
 

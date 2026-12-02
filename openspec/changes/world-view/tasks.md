@@ -11,7 +11,7 @@ separate PRs.
 
 - [x] 0.1 Proposal, design, requirement deltas, screens and reference prototype.
 - [x] 0.2 Revision after the three reviews and the owner's decisions on #1624.
-- [ ] 0.3 Owner picks the bridge option (design D4) and the bus deadline fallback (D9).
+- [x] 0.3 Owner picks the bridge option (D4: Option A, simple for beginners) and the bus deadline fallback (D9: fixed default trip).
 - [ ] 0.4 Design approved.
 
 ## 1. Branch start (checkpoint 1)
@@ -33,7 +33,7 @@ separate PRs.
 
 ## 3. Hosts, rooms and agents (checkpoint 3)
 
-- [ ] 3.1 Bridges per the chosen option (D4): runtime lanes from published runtime states and the gate from `WorldHost.state`; stale islands greyed and read-only; empty hosts.
+- [ ] 3.1 Bridges per Option A (D4): one plain lane while all runtimes are ready, runtime lanes when they differ or on zoom or gate focus, the gate from `WorldHost.state`; stale islands greyed and read-only; empty hosts.
 - [ ] 3.2 Houses and tower blocks from published order, pins and presentation bounds; window light by room state.
 - [ ] 3.3 Agents from the Office projection's destination and placement with Town's marks; reception per island with Town's bound, order and overflow count; lounge; reception filter; Groups threads; the Town master at the town centre.
 - [ ] 3.4 Instanced low-detail figures; close-up characters with the 48 / 40 px switch.
@@ -49,7 +49,7 @@ separate PRs.
 
 - [ ] 5.1 Trucks from published bays (repository colour, reason text, unknown mark), moving on bay changes; merge to the pier; closed fade; GitHub off/signed-out/error states.
 - [ ] 5.2 Harbour piers from the Shipyard projection (after the Shipyard pier change ships its model).
-- [ ] 5.3 Stops and the bus timed to the published deadline; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Undo; no drop on stop.
+- [ ] 5.3 Stops and the bus timed to the published deadline; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); the fixed default trip when no route was measured (service, with a unit test); Undo; no drop on stop.
 
 ## 6. Places (checkpoint 6, one review per place)
 

@@ -195,8 +195,9 @@ they must stay simple.
                  a dark lane = that runtime is not ready
 ```
 
-- **One lane per runtime** in the runtime's colour, up to three. More fold
-  into one lane labelled "+N runtimes".
+- **One lane per runtime** in the runtime's colour, up to three, shown when
+  the runtimes differ or the bridge is close (see the decision below). More
+  fold into one lane labelled "+N runtimes".
 - **Lane lamps** follow that runtime's published state: lit when ready, dim
   when degraded, dark when unavailable.
 - **The gate** at the island end is the host's `state`, shown as text and a
@@ -239,8 +240,20 @@ they must stay simple.
   gates needs a fact World does not publish (D16). It also duplicates the
   Failing bay.
 
-**Recommendation: Option A now.** Option C can follow if World publishes
-check groups.
+**Decision: Option A, kept simple for beginners.** Complex setups must not
+make bridges busy, so a bridge discloses detail only when there is something
+to say:
+
+- **All runtimes ready:** the bridge is one plain lane with an open gate. No
+  per-runtime lanes, colours or labels.
+- **Runtimes disagree** (one is degraded or unavailable): the bridge splits
+  into its runtime lanes, and only the lane that is not ready changes. The
+  gate text names it.
+- **Zoomed in to the bridge, or its gate focused:** the lanes and runtime
+  names show, up to three, with "+N runtimes" beyond.
+- **The gate's card** holds the rest: versions, generations and Reconnect.
+
+Option C can follow if World publishes check groups.
 
 ### D5. Layout: computed from published structure, the same everywhere
 
@@ -376,8 +389,11 @@ The *Places that open in place* rules apply, drawn in 3D:
   edit. It records no drop stop.
 - **Dropping on a stop** is not offered in the first version.
 - **Who measures when no Town is open.** If no Town browser has measured a
-  route yet, the bin uses its schedule's default trip (an open question
-  below). The World view only shows what is published.
+  route yet, World uses a **fixed default trip**: the duration of Town's
+  one-stop route at the bus's speed. The deadline it gives is published like
+  any other. A Town measure that arrives later applies to the next trip, never
+  to agents already waiting, so a countdown never jumps. The World view only
+  shows what is published.
 
 ### D10. Motion
 
@@ -543,14 +559,13 @@ with the default switch, after the parity checklist (D13).
 12. **Visual quality.** Allowed; more presentation settings may follow.
 13. **Delivery.** One branch, one builder, review checkpoints.
 
+14. **Bridges.** Option A, kept simple for beginners: one plain lane until
+    the runtimes disagree or the user zooms in (D4).
+15. **Bus deadline without a Town measure.** A fixed default trip (D9).
+
 ## Open Questions
 
-1. **Bridge option.** Is Option A (D4) accepted, with C kept for when check
-   groups exist?
-2. **Bus deadline with no Town measure** (D9). Should the bin use a fixed
-   default trip when no Town browser has measured one, or should the service
-   measure a route from published structure? The World view displays the
-   result either way.
+None. Owner review settled every question.
 
 ## Screens
 
