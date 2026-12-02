@@ -260,6 +260,10 @@ test("the bun is a round knot about 12 art pixels across in every direction and 
   // A captain's cap covers the crown, so the bun stays under it.
   for (const dir of ["down", "up", "right"] as const)
     expect(bunRows({ ...base, outfit: "captain" }, dir, "stand")).toEqual([]);
+  // Asleep the cap is off, so a captain's bun still shows, the same knot.
+  const asleep = bunRows({ ...base, outfit: "captain" }, "down", "sleep");
+  expect(asleep.length).toBeGreaterThanOrEqual(5);
+  expect(asleep).toEqual(bunRows(base, "down", "sleep"));
 });
 
 test("a look derived from its identity keeps a shirt and no accessory up close", () => {

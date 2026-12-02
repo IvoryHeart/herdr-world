@@ -108,10 +108,10 @@ const SEATED = new Set<TownCloseupPose>(["sit", "scratch", "slump", "read"]);
 /**
  * A bun: a round knot of hair 12 art pixels across and 10 tall, its top-left
  * corner at (x, y), lit from the upper left and shaded where it sits on the
- * crown. Under a captain's cap it is hidden, as the cap covers the crown.
+ * crown. Upright poses skip it under a captain's cap, which covers the
+ * crown; asleep the cap is off, so the bun shows.
  */
 function bun(R: Rect, p: Palette, x: number, y: number) {
-  if (p.outfit === "captain") return;
   const rows = [6, 8, 10, 12, 12, 12, 12, 10, 8, 6];
   rows.forEach((w, i) => R(x + (12 - w) / 2, y + i, w, 1, p.hair));
   R(x + 3, y + 1, 3, 1, p.hl);
@@ -389,7 +389,7 @@ function headFront(R: Rect, p: Palette, blink: boolean) {
     R(29, 8, 6, 3, p.hd);
     R(24, 11, 10, 1, p.hd);
     // The bun sits on the crown, seen a little from above.
-    if (p.style === 3) bun(R, p, 18, -3);
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 18, -3);
   }
   if (p.outfit === "captain") {
     R(14, 0, 20, 2, NAVY);
@@ -466,7 +466,7 @@ function headBack(R: Rect, p: Palette) {
       R(10, 24, 28, 12, p.hair);
       R(12, 36, 24, 2, p.hd);
     }
-    if (p.style === 3) bun(R, p, 18, -3);
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 18, -3);
     if (p.style === 2) {
       R(14, 2, 20, 2, p.cap);
       R(12, 4, 24, 8, p.cap);
@@ -599,7 +599,7 @@ function side(
     R(20, 4, 8, 2, p.hl);
     R(14, 16, 4, 6, p.hd);
     // The bun sits on the back of the crown.
-    if (p.style === 3) bun(R, p, 11, -3);
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 11, -3);
   }
   R(20, 16, 4, 6, p.sk2);
   R(21, 18, 2, 2, p.sk3);
