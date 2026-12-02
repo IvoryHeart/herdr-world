@@ -48,15 +48,31 @@ pins) SHALL run once, on the service.
 #### Scenario: Agents, terminals and desks are named once
 - **WHEN** the service reads a runtime's panes and tabs, from either runtime and for
   any harness
-- **THEN** each agent is named by the name its runtime gave it (Herdr's agent list or
-  herdr-core's terminal name), else by its harness, else "Agent"; a harness thread
+- **THEN** each agent is named by the name World stored for it, else, when it is its
+  tab's only agent, by the name a person gave that tab (the Herdr tab label or the
+  herdr-core app tab name), else by the name its runtime gave it (Herdr's agent list
+  or herdr-core's terminal name), else by its harness, else "Agent"; a harness thread
   title is never its name
+- **AND** a tab's default title is not a name a person gave it: blank, a bare number,
+  "Tab" and a number, its agent's harness, or a title World derived for it (a
+  herdr-core folder room's desk, titled after its room); a tab a person named like its
+  room still names its agent
+- **AND** a name stored through a World rename always wins, even one equal to the
+  agent's harness
 - **AND** each plain terminal is named by its runtime label, else by its pane ID
-- **AND** each tab (a Town desk) is named by the given name of its only agent, else by
-  its runtime label, else by its number
+- **AND** each tab (a Town desk) is named by the name of its only agent when a person,
+  World or the runtime gave it one, else by its runtime label, else by its number
 - **AND** `world.snapshot` carries each name under the revision, nothing stores it, and
   Town, Desk, Board, Spaces, the Inspector, Needs you, Code, Memory and
   `herdr-world ls` show it
+
+#### Scenario: A desk a person named names its agent
+- **WHEN** a Claude agent with no name of its own sits alone in a Herdr tab a person
+  named "Designer"
+- **THEN** `world.snapshot` names the agent and its desk "Designer", not "claude", and
+  the agent window heading, Town, Board, Spaces and `herdr-world ls` show "Designer"
+- **AND** an agent alone in a tab titled only "3" or "claude" keeps the name its
+  runtime gave it, else its harness
 
 #### Scenario: Rooms, terminals and hosts are described once
 - **WHEN** the service reads a host's rooms and terminals

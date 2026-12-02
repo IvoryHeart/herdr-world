@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   createTownFrameCache,
   townCloseup,
+  type TownCloseupPose,
   townCloseupFrame,
   townCloseupKey,
   townArtSharp,
@@ -68,6 +69,8 @@ const paintsOf = (draw: () => unknown) => {
     return {
       size: [result.width, result.height],
       fills: created.flatMap((canvas) => canvas.fills),
+      // The frame as painted, before its outline (the first canvas made).
+      body: created[0]?.fills ?? [],
     };
   } finally {
     globalThis.document = previous;
@@ -168,6 +171,99 @@ test("every hair style, outfit and accessory renders at both sizes from one look
     expect(colourSet(drawn.today.fills).has(mark)).toBe(true);
     expect(colourSet(drawn.closeup.fills).has(mark)).toBe(true);
   }
+});
+
+/** Each art pixel a frame's fills cover, and the colour painted last on it. */
+const raster = (fills: string[]) => {
+  const pixels = new Map<string, string>();
+  for (const fill of fills) {
+    const [colour, rect] = fill.split(" ");
+    const [x, y, w, h] = rect!.split(",").map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    for (let row = y; row < y + h; row += 1)
+      for (let col = x; col < x + w; col += 1)
+        pixels.set(`${col},${row}`, colour!);
+  }
+  return pixels;
+};
+
+/** The width of each row a bun adds above the crown of the same look without it. */
+const bunRows = (
+  look: TownLook,
+  dir: "down" | "up" | "left" | "right",
+  pose: TownCloseupPose,
+  frame = 0,
+) => {
+  const paint = (style: TownLook["style"]) =>
+    raster(
+      paintsOf(() => townCloseup({ ...look, style }, dir, frame, pose, false))
+        .body,
+    );
+  const without = paint(0);
+  const withBun = paint(3);
+  const rowOf = (key: string) => Number(key.split(",")[1]);
+  const crown = Math.min(...[...without.keys()].map(rowOf));
+  const widths = new Map<number, number>();
+  for (const key of withBun.keys()) {
+    const row = rowOf(key);
+    if (row < crown) widths.set(row, (widths.get(row) ?? 0) + 1);
+  }
+  return [...widths.keys()]
+    .sort((a, b) => a - b)
+    .map((row) => widths.get(row)!);
+};
+
+test("the bun is a round knot about 12 art pixels across in every direction and pose", () => {
+  for (const dir of ["down", "up", "left", "right"] as const)
+    for (const pose of [
+      "stand",
+      "sit",
+      "scratch",
+      "carry",
+      "slump",
+      "read",
+      "letter",
+      "sleep",
+    ] as const)
+      for (const frame of [0, 1]) {
+        const rows = bunRows(base, dir, pose, frame);
+        // Not a flat band: it rises several rows above the crown, narrow at
+        // the top, widening to 12 and never pinching in on the way down to
+        // its widest row.
+        expect(rows.length).toBeGreaterThanOrEqual(5);
+        expect(Math.max(...rows)).toBe(12);
+        expect(rows[0]!).toBeLessThanOrEqual(6);
+        const widest = rows.indexOf(12);
+        for (let i = 1; i <= widest; i += 1)
+          expect(rows[i]!).toBeGreaterThan(rows[i - 1]!);
+      }
+  // It is shaded where it sits on the crown, apart from the rest of the hair.
+  const front = raster(
+    paintsOf(() =>
+      townCloseup({ ...base, style: 3 }, "down", 0, "stand", false),
+    ).body,
+  );
+  const plain = raster(
+    paintsOf(() =>
+      townCloseup({ ...base, style: 0 }, "down", 0, "stand", false),
+    ).body,
+  );
+  const dark = townShade(base.hair, -0.25);
+  const rim = [...front].filter(
+    ([key, colour]) => colour === dark && plain.get(key) !== dark,
+  );
+  expect(rim.length).toBeGreaterThanOrEqual(8);
+  // A captain's cap covers the crown, so the bun stays under it.
+  for (const dir of ["down", "up", "right"] as const)
+    expect(bunRows({ ...base, outfit: "captain" }, dir, "stand")).toEqual([]);
+  // Asleep the cap is off, so a captain's bun still shows, the same knot.
+  const asleep = bunRows({ ...base, outfit: "captain" }, "down", "sleep");
+  expect(asleep.length).toBeGreaterThanOrEqual(5);
+  expect(asleep).toEqual(bunRows(base, "down", "sleep"));
 });
 
 test("a look derived from its identity keeps a shirt and no accessory up close", () => {
