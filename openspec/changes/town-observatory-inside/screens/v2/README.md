@@ -129,3 +129,70 @@ The place model is two boards: limit boards (harness → windows → bar, reset
 and verdict) and the week board (harness split, day bars, ranked rows). Both
 are flat panels with text, so the World view draws the same panels on its
 observatory's walls and tower. No metaphor needs a 3D version.
+
+## Many harnesses
+
+World supports about 18 harnesses. Today only Claude and Codex publish limits,
+World reads tokens for Claude, Codex, Pi and Gemini, and for every other
+harness World has only its own measures: time at work and runs. The screens
+below show 9 harnesses used this week and 9 not used.
+
+### Limits
+
+![Desktop: Limits with 9 harnesses](4-limits-many.png)
+
+- **Who appears.** A harness appears if it has agents at work, a limits
+  reading, or runs this week. The others are only counted: "9 not used this
+  week ›" opens a card that names them.
+- **Full boards are for harnesses with a limits reading.** They are ordered
+  most urgent first (limit reached, runs out early, out of date, on pace),
+  then by most at work.
+- **The hall has 3 board places on desktop and 2 on a phone.** If any harness
+  in use has no limits reading, the last place is the **Other harnesses**
+  board. So a desktop shows up to 2 full boards plus Other harnesses (3 full
+  boards when there is no other), and a phone shows 1 plus Other harnesses.
+- **Other harnesses** is one board of compact rows:
+  - a harness with a limits reading that did not get a full board comes
+    first, as a row with its verdict and two small bars (5 h and week) with
+    the even-use line and the percent (Codex, on the phone);
+  - then the harnesses with tokens but no limits (Pi, Gemini): "170 M tokens
+    this week · no limits reader". They never get a covered gauge or 0%.
+    Pressing the row opens its card: the agents at work, the week's tokens and
+    runs, and "World has no limits reader for Pi";
+  - then the harnesses with neither (Kimi, Antigravity): "12 h at work ·
+    tokens not read";
+  - rows are ranked by agents at work, then by the week's tokens or time;
+  - the board shows the rows that fit (4 on desktop, 4 on a phone), then
+    "+3 more used this week · 9 not used ›", which opens the full list.
+- **Agents.** Each board, Other harnesses included, has up to 4 figures in
+  front of it (3 on a phone), then a "+N" plate. The figures and the plate
+  always add up to the board's count at work. The figures in front of Other
+  harnesses follow its row order.
+
+### This week
+
+![Desktop: This week with 4 token harnesses](5-week-many.png)
+
+- **A measure switch: Tokens (the default) or Time at work.** Tokens covers
+  the harnesses whose tokens World reads, and a line under the bar names the
+  ones not read. Time at work covers every harness, because it is World's
+  own measure.
+- **Top 4 plus Other.** The 4 harnesses with the most of the measure keep
+  their colour, and the rest join a hatched grey **Other (N)**.
+  - The same 4 and Other are used everywhere on the level: the split bar,
+    the day stacks (rank order, largest at the bottom) and the row bars.
+  - A legend under the split bar gives each one's value and share. Pressing
+    Other lists its harnesses.
+- Harness colours come from World's one harness-colour mapping, never from
+  the view.
+
+![Phone: one full board plus Other harnesses; This week by Time at work, top 4 plus Other (5)](6-phone-many.png)
+
+### Facts
+
+- **Time at work per harness per day**, and each harness's share. These are
+  derived on the service from World's own run spans, so the CLI says the same.
+- **Which supported harnesses were not used this week.** This uses the
+  service's harness list.
+
+No new source is read.
