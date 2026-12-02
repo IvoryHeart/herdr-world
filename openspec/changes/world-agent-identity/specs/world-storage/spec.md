@@ -57,7 +57,7 @@ The upgrade SHALL add agent storage without changing existing rows, after the us
 #### Scenario: Migration evidence and retained rows
 
 - **WHEN** World migrates existing agent facts
-- **THEN** On each connection's first complete, unambiguous observation after the upgrade, World SHALL create an agent for each harness occupant and copy a tab colour, status text, avatar, Town desk pin and rank, Board card placement, interest, group membership, profile assignment or Town Master onto an agent only when its old key resolves to exactly one agent. Room and host colours and room spots SHALL be copied to their place records, and a tab colour whose tab holds no agent or several agents SHALL be copied to the tab's place record. Desk marks and residents SHALL gain an agent reference and keep their own lifetimes. A key that resolves to no agent or to several agents SHALL stay in place, keep working as before, and be copied once it resolves uniquely. Old rows SHALL stay. Each old table SHALL keep its reader while any of its rows is pending, and SHALL be retired by rename only after a check shows every one of its rows copied and none pending. Old rows SHALL never be deleted automatically, including by the cleanup of gone terminals.
+- **THEN** On each connection's first complete, unambiguous observation after the upgrade, World SHALL create an agent for each harness occupant and copy a tab colour, status text, avatar, Town desk pin and rank, Board card placement, interest, group membership, profile assignment or Town Master onto an agent only when its old key resolves to exactly one agent. Room and host colours and room spots SHALL be copied to their place records, and a tab colour whose tab holds no agent or several agents SHALL be copied to the tab's place record. Desk marks SHALL gain an agent reference and keep their own lifetimes; Apartments residents SHALL move into agent records (scenario below). A key that resolves to no agent or to several agents SHALL stay in place, keep working as before, and be copied once it resolves uniquely. Old rows SHALL stay. Each old table SHALL keep its reader while any of its rows is pending, and SHALL be retired by rename only after a check shows every one of its rows copied and none pending. Old rows SHALL never be deleted automatically, including by the cleanup of gone terminals; the one exception is the Apartments residents and evictions tables, removed only once every row has moved into agent records.
 
 #### Scenario: Colours keep their look
 - **WHEN** the upgrade copies tab, room and host colours
@@ -78,6 +78,10 @@ The upgrade SHALL add agent storage without changing existing rows, after the us
 #### Scenario: Pending rows block retirement
 - **WHEN** the retirement check runs while an old table still holds a pending row
 - **THEN** that table and its reader stay in place, and the pending row keeps working and can still be copied later
+
+#### Scenario: Apartments residents move into agent records
+- **WHEN** the upgrade finds rows in `apartment_residents` and `apartment_evictions`
+- **THEN** each resident becomes the move-out of the agent its link names, else of the newest agent holding its conversation, else of a new ended agent record holding it, with its summary, last report, links, look, room and usage kept whole (links too long for one fact continue in further items, never cut); each eviction becomes an evicted mark on every agent holding that conversation, else on a new ended agent record; only when every row has moved are both tables removed, and the pre-upgrade snapshot keeps the original rows
 
 #### Scenario: Rollback
 - **WHEN** the user rolls back to the previous release

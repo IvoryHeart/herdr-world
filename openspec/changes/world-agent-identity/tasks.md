@@ -49,16 +49,26 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   and the agent publishes `conflict` with both `sources` until they agree. The
   cross-view test reads one TUI agent's process, shows another's reason, writes
   nothing and checks the cadence.
-- [ ] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
+- [x] 2.4 Isolated-session check of Codex `/new` and `/resume`, Claude `/clear`,
   and macOS `lsof`/`ps`, using scratch harness homes. Record the checked harness
   versions beside the readers.
-  Pending: needs logged-in harnesses in scratch homes and a Mac. Read-only
-  evidence so far: codex-cli 0.172.0 (rollouts written by 0.170.0) holds one
-  lock and one rollout per thread, sub-agents included, with `thread_source` in
-  the first kilobyte of each rollout; recorded in `process-transcript.ts`.
-  The exact steps for the logged-in and macOS runs, in scratch homes and a
-  named Herdr session, are in [evidence.md](evidence.md#isolated-session-check-task-24);
-  the results go there and beside the readers.
+  Delivered: the results (Linux codex-cli 0.172.0, macOS 15.6 codex-cli
+  0.171.0, Claude Code 2.1.333 on both) are in
+  [evidence.md](evidence.md#results) and beside the readers. Codex keeps every
+  thread lock it took after `/new` and `/resume`, and a `/resume` of a held
+  thread changes no lock or rollout, so no file says which held thread is
+  current: the process reader names a thread only when the process holds one
+  main thread, and several are `unknown` with that reason, whichever was
+  written last. A Codex TUI attached to a shared `codex app-server` holds no
+  thread; World has no reliable signal to attribute daemon threads, so it is
+  `unknown` with that reason and herdr-core does not fall back to the launch
+  arguments. Chat keeps either reason on both runtimes (the core agent
+  record's `agent_session_unknown`, the TUI process read in
+  `session-resolver.ts`) and makes no daemon-thread guess for it. A live
+  agent's recorded conversation that no source confirms while its process is
+  `unknown` publishes `unknown`, never the older thread. Claude's record
+  follows `/clear` and `--resume`, as the reader assumed. The cross-view test
+  shows a Codex agent holding two threads as `unknown` in every view.
 
 ## 3. Agent store
 
@@ -131,31 +141,38 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   mark or watchlist entry to the one live agent seated in its terminal, a
   resident to the one agent (live or ended) whose history holds its session,
   and each copy's usage key to its agent. A row no single agent proves stays
-  pending. `table-retirement.ts` checks a folded table per row and renames it
-  `retired_<name>` only with none pending (restoring renames it back);
-  `apartment_residents` is its first entry, retired by 7.5. An older release
-  refusing a newer schema names the snapshot the upgrade took.
+  pending. An older release refusing a newer schema names the snapshot the
+  upgrade took. The per-table rename check (`table-retirement.ts`) had only
+  `apartment_residents` as its entry; 7.5 moves that table's rows into agent
+  records instead, so the check is removed with it.
 
-- [ ] 7.5 Apartments: once task 2 records every session as a `conversation` item,
+- [x] 7.5 Apartments: once task 2 records every session as a `conversation` item,
   Apartments reads past sessions from agent records and stops writing
-  `apartment_residents`. Residents whose session is in an agent's history count as
-  copied; pre-agent residents stay and keep displaying, so the table retires only
-  if none is pending.
-  Pending: waits for task 2 to record every session. 2.1–2.3 cover a running
-  Claude or Codex process on the Herdr TUI and herdr-core; 2.4's checks are
-  still open, and a resident's summary, last report, links and look have no
-  agent field yet, so Apartments keeps `apartment_residents` until then.
-  Delivered so far: Apartments reads sessions from agent records. An away
-  agent's record carries where its current conversation ran (`away_from`: the
-  conversation item's connection, first and last seen), and an away agent
-  whose conversation no resident holds moves in from it as a found resident
-  (`WorldApartments.moveInAway`), so a runtime restart, which Apartments sees
-  as no ending, still lists it; an eviction keeps it out, and its harness's
-  history later brings it up to date. Each resident names the one away agent
-  that ran its session (`away_agent_id`). Remaining: earlier conversation items
-  of live agents and items of ended agents, and stopping the
-  `apartment_residents` writes, wait for 2.4 and agent fields for summary,
-  report, links and look.
+  `apartment_residents`.
+  Task 2 records every session a running Claude or Codex process names on
+  the Herdr TUI and herdr-core (2.1–2.4; a Codex process holding several
+  threads, or attached to a shared `codex app-server`, is `unknown` while it
+  does).
+  Delivered: every resident is an agent record. A move-out is the agent's
+  `apartment` fact keyed by the conversation item (`<harness>/<ID>`, or `''`
+  with no session), with `apartment.summary`, `apartment.report`,
+  `apartment.links` and `apartment.evicted` beside it, each value fit to
+  4 KiB. An observed ending writes onto the agent seated in that terminal (or
+  holding the conversation); a session the census finds that no World agent
+  ran becomes a new ended agent record holding that conversation.
+  `readApartments` lists every conversation item and move-out agent records
+  hold, live and ended, newest first; one conversation two records hold is
+  listed once, and an evicted one stays out. Every resident is listed (no
+  count bound, so nothing the residents table listed drops out when it
+  retires) and no record is trimmed. A resident's ID is
+  `<agent>/<item>`. Each agent write returns the new listing, which the
+  service publishes, and `WorldApartments` hides what runs now and fills the
+  host label and usage. The upgrade moves each `apartment_residents` row onto
+  the agent its `resident` link names, else the newest agent holding its
+  conversation, else a new ended agent, and each eviction onto every holder;
+  with every row moved it drops both tables and their catalog rows (the
+  pre-upgrade snapshot keeps them). This follows the decision on #1574 that
+  supersedes the per-table retirement rule for this table.
 
 ## 8. One record in every view
 

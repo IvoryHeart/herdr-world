@@ -38,8 +38,8 @@ none pending. A retired table is kept one release and never deleted automaticall
 | Table | Change | When |
 | --- | --- | --- |
 | `terminal_marks` | Desk marks and watchlist gain `agent_id`, keep their lifetimes | task 7.4 |
-| `apartment_residents` | residents gain `agent_id` (task 7.4); then Apartments reads agent `conversation` items and stops writing the table (task 7.5). Pre-agent sessions match no agent and nothing proves which agent ran them, so they stay and keep displaying; the table retires only if the check finds none pending | tasks 7.4, 7.5 |
-| `apartment_evictions` | gains `agent_id`; stays, as the user's list of sessions never to return | task 7.4 |
+| `apartment_residents` | residents gain `agent_id` (task 7.4); then every resident moves into an agent record: its move-out on the agent that ran it, else a new ended agent holding its conversation, so none stays pending. The table is dropped once every row has moved (task 7.5); the pre-upgrade snapshot keeps it | tasks 7.4, 7.5 |
+| `apartment_evictions` | each eviction becomes an `apartment.evicted` fact on every agent holding that conversation, else on a new ended agent; dropped with `apartment_residents` (task 7.5) | tasks 7.4, 7.5 |
 | `usage-activity.json` (data file) | per-agent rows gain `agent_id`; stays, keyed by agent and day | task 7.4 |
 | `world_bindings` | gains the agent `seat` policy | task 4.1 (this change) |
 
@@ -57,8 +57,9 @@ none pending. A retired table is kept one release and never deleted automaticall
 | `board_meta` | the Board revision and family flags; it stays while any `board_*` table above is live |
 | `core_topology` | migration acknowledgement, created-ID provenance and checkout metadata only ([app layout design](../../specs/herdr-core-runtime/app-layout-design.md)); core room membership and names come from the `herdr-app` document. Its rows never become places: a core room place binds to the `herdr-app` space ID plus the core's durable ID (task 7.2), and folder-fallback groups are derived, not places |
 
-Count: 43 tables today and 45 after this change. Steps 3, 6, 8, 9 and 12 retire the
-15 tables in the folded list, leaving 30 live tables (`board_meta` stays with the
+Count: 43 tables today and 43 after this change (it adds `entities` and `facts`
+and drops `apartment_residents` and `apartment_evictions`, task 7.5). Steps 3, 6,
+8, 9 and 12 retire the 15 tables in the folded list, leaving 28 live tables (`board_meta` stays with the
 authored Board tables). Retired tables stay in the file as `retired_*` for one
 release and are not counted.
 

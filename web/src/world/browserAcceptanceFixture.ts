@@ -41,21 +41,26 @@ export class InputDriver {
 export function createDenseSnapshotFixture({
   workingInitially = false,
   maximumScale = false,
+  hostCount,
   clock = systemClock,
   scheduler = systemScheduler,
 }: {
   workingInitially?: boolean;
   maximumScale?: boolean;
+  /** Limit runtime reads without reducing each host's topology. */
+  hostCount?: number;
   clock?: Clock;
   scheduler?: Scheduler;
 } = {}) {
-  const ids = maximumScale
-    ? ["alpha", "beta", "synthetic-0"]
-    : [
-        "alpha",
-        "beta",
-        ...Array.from({ length: 62 }, (_, index) => `synthetic-${index}`),
-      ];
+  const ids = (
+    maximumScale
+      ? ["alpha", "beta", "synthetic-0"]
+      : [
+          "alpha",
+          "beta",
+          ...Array.from({ length: 62 }, (_, index) => `synthetic-${index}`),
+        ]
+  ).slice(0, hostCount);
   const workspaces = Array.from(
     { length: maximumScale ? 8 : 2014 },
     (_, index) => ({

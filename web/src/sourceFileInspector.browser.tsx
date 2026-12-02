@@ -127,6 +127,42 @@ async function run() {
   );
   changeView("history");
   await advance();
+  const older = [...chat()!.querySelectorAll<HTMLAnchorElement>("a")].find(
+    (anchor) => anchor.textContent === "Older recorded file",
+  );
+  check(older, "The older message must render its relative source link");
+  older?.click();
+  await fixtureTime.until(
+    () =>
+      target.querySelector(".cm-activeLine")?.textContent ===
+      "// sibling line 12",
+    "The older message did not open from its recorded folder",
+  );
+  check(
+    reads.some(
+      (read) =>
+        read.path === data.paths.sibling &&
+        JSON.stringify(read.agent_worktree) ===
+          JSON.stringify({
+            subject,
+            revision: observation.revision,
+            candidateId: candidate.candidateId,
+          }),
+    ),
+    "An older message must use its exact recorded host path and retain the current binding",
+  );
+  check(
+    target
+      .querySelector(".file-preview-location")
+      ?.textContent?.includes("reference"),
+    "The older message's preview must label its actual repository",
+  );
+  check(
+    !target.querySelector(".inspector-history-resource [role=alert]"),
+    "A known older folder must not ask the owner to choose a worktree",
+  );
+  changeView("history");
+  await advance();
   for (const [label, kind] of [
     ["Worktree", "linked"],
     ["Ignored", "ignored"],

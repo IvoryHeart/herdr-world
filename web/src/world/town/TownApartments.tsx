@@ -60,21 +60,27 @@ const TownApartmentsBuilding = memo(function TownApartmentsBuilding({
     pending,
     now,
   );
-  const text = count
-    ? `${count} resident${count === 1 ? "" : "s"}`
-    : verified
-      ? "No one yet"
-      : "…";
+  // While World's first census still reads the hosts' histories, the sign
+  // says so rather than show a number that keeps climbing.
+  const reading = counts?.reading === true;
+  const text = reading
+    ? "Still reading…"
+    : count
+      ? `${count} resident${count === 1 ? "" : "s"}`
+      : verified
+        ? "No one yet"
+        : "…";
   return (
     <button
       type="button"
       className="town-apartments-sign"
       data-town-place="apartments"
       data-help="town.apartments"
-      data-empty={count ? undefined : true}
+      data-empty={count || reading ? undefined : true}
       data-count={count}
+      data-reading={reading ? "" : undefined}
       style={{ left: (lot.x + lot.w / 2) * T, top: lot.y * T + 6 }}
-      aria-label={`Apartments: ${count ? text : "no residents yet"}. Open Apartments`}
+      aria-label={`Apartments: ${reading ? "still reading past agents" : count ? text : "no residents yet"}. Open Apartments`}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
@@ -86,7 +92,7 @@ const TownApartmentsBuilding = memo(function TownApartmentsBuilding({
       </span>
       <span
         // A new key each count replays its pop as one more moves in.
-        key={count}
+        key={reading ? "reading" : count}
         className="town-apartments-count"
         data-pop={pending.length ? "" : undefined}
         aria-hidden="true"

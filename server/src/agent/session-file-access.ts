@@ -16,6 +16,7 @@ import {
   processTranscriptCommand,
   processTranscriptSession,
   type ProcessAgentSession,
+  type ProcessUnknown,
 } from "./process-transcript";
 import {
   claudeProcessRecordCommand,
@@ -74,11 +75,15 @@ export type AgentSessionFileAccess = {
    * Null when there is no record or it is not that process's.
    */
   findClaudeSessionForProcess?(pid: number): Promise<string | null>;
-  /** A unique writable native transcript/debug file held by this live process. */
+  /**
+   * A unique writable native transcript/debug file held by this live
+   * process; for Codex, `unknown` when a complete read names no single
+   * current thread. Null when nothing could be read.
+   */
   findAgentSessionForProcess?(
     agent: "claude" | "codex",
     pid: number,
-  ): Promise<ProcessAgentSession | null>;
+  ): Promise<ProcessAgentSession | ProcessUnknown | null>;
   /**
    * The newest Pi session started in a directory: without Herdr's Pi
    * integration, nothing names the pane's session.

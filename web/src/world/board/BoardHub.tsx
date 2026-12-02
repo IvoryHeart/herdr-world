@@ -222,7 +222,9 @@ export function BoardHub({
   useTownMaster(world, holder, mobile, (key) => openChat(key, false));
   // The Town Master's greeting opens at the hub on wide screens.
   const greetingAnchor = useGreetingAnchor();
-  const residents = useApartmentCounts()?.total;
+  // No count while World's first census still reads (it would climb).
+  const counted = useApartmentCounts();
+  const residents = counted?.reading ? undefined : counted?.total;
   // Memory appears as a host's Library becomes available (#1342).
   useMemoryStore();
   const actions = boardHubActions({

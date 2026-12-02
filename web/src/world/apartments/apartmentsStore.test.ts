@@ -49,7 +49,6 @@ function client(replies: unknown[]) {
 const state = (revision: number, count = 1) => ({
   revision,
   residents: fixtureResidents(NOW).slice(0, count),
-  capacity: 500,
 });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
