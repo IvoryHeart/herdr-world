@@ -266,47 +266,53 @@ async function run() {
         message: `${status} fixture`,
       });
       await advance();
-      const confirmed = status === "started" || status === "sent";
+      // World created the agent: it opens and the launcher closes, also when
+      // the agent stopped on a question (uncertain, its terminal named) as a
+      // harness at its update prompt does (#1633). Only a failure stays.
+      const created = status !== "failed";
       check(
         pending().length === 0 && !loaderText(),
         `${status}: the answer ends the starting line`,
       );
       check(
-        !!host.querySelector(".agent-launcher") === !confirmed,
-        `${status}: close only confirmed starts`,
+        !!host.querySelector(".agent-launcher") === !created,
+        `${status}: close once World created the agent, ready or not`,
       );
-      if (!confirmed) {
+      if (status === "uncertain")
         check(
-          visibleStatus() && opened.length === 0,
-          `${status}: show the outcome without opening automatically`,
+          store.get().notice?.message === "uncertain fixture",
+          "A created agent waiting on a question keeps its reason as a notice",
         );
+      if (!created) {
         check(
-          choice.disabled === (status === "uncertain"),
-          `${status}: retry only definite failure`,
+          visibleStatus() &&
+            opened.length === 0 &&
+            host
+              .querySelector(".agent-launcher-status")
+              ?.textContent?.includes("failed fixture") === true,
+          `${status}: a failure stays with its error, without opening automatically`,
         );
-        if (status === "failed") {
-          check(
-            !button(".agent-launcher-login-row button").disabled &&
-              !button(".agent-launcher-section-head button").disabled,
-            "Failure permits login and profile editing",
-          );
-          answer = Promise.withResolvers();
-          choice.click();
-          choice.click();
-          await advance();
-          check(starts === before + 2, "A deliberate retry submits once");
-          answer.resolve({
-            status: "uncertain",
-            terminal_id: "new-terminal",
-            message: "Retry uncertain",
-          });
-          await advance();
-          check(choice.disabled, "An uncertain retry stays locked");
-        } else {
-          choice.click();
-          await advance();
-          check(starts === before + 1, "Uncertainty cannot submit twice");
-        }
+        check(!choice.disabled, `${status}: a definite failure may retry`);
+        check(
+          !button(".agent-launcher-login-row button").disabled &&
+            !button(".agent-launcher-section-head button").disabled,
+          "Failure permits login and profile editing",
+        );
+        answer = Promise.withResolvers();
+        choice.click();
+        choice.click();
+        await advance();
+        check(starts === before + 2, "A deliberate retry submits once");
+        answer.resolve({
+          status,
+          terminal_id: "new-terminal",
+          message: `${status} fixture`,
+        });
+        await advance();
+        check(
+          !!host.querySelector(".agent-launcher") && opened.length === 0,
+          "A failed retry stays with its error",
+        );
         openTab();
         await advance();
         check(
@@ -320,6 +326,34 @@ async function run() {
           opened[0]?.runtimeGeneration === 7 &&
           opened[0]?.terminalId === "new-terminal",
         "Open only the captured runtime/terminal",
+      );
+    }
+    // A creation World could not confirm names no terminal (herdr-core did
+    // not answer): the launcher stays with its reason and cannot submit twice.
+    {
+      answer = Promise.withResolvers();
+      opened.length = 0;
+      const before = starts;
+      await render("unconfirmed");
+      const choice = button(".agent-launcher-kind");
+      choice.click();
+      await advance();
+      answer.resolve({ status: "uncertain", message: "Retry uncertain" });
+      await advance();
+      check(
+        !!host.querySelector(".agent-launcher") &&
+          visibleStatus() &&
+          opened.length === 0 &&
+          host
+            .querySelector(".agent-launcher-status")
+            ?.textContent?.includes("Retry uncertain") === true,
+        "An unconfirmed creation stays open with its reason",
+      );
+      choice.click();
+      await advance();
+      check(
+        choice.disabled && starts === before + 1,
+        "Uncertainty cannot submit twice",
       );
     }
     // Both async creation paths must ignore a dismissed dialog's completion.
@@ -463,7 +497,6 @@ async function run() {
     await advance();
     answer.resolve({
       status: "uncertain",
-      terminal_id: "after-login",
       message: "Agent uncertainty remains",
     });
     await advance();

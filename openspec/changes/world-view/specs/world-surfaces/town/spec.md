@@ -1,0 +1,392 @@
+## ADDED Requirements
+
+### Requirement: Places share one model across views
+
+Each place that opens in place SHALL have one model shared by every view
+that shows it: its contents, the World facts each part shows and how they are
+worded, its actions and refusals, and its cards and panels. Each view SHALL
+draw its own art from that model. The open place, level, selection and card
+SHALL be shared presentation, so switching views lands in the same place. A
+change to a place SHALL update every view that shows it.
+
+#### Scenario: Switch views in a place
+
+- **WHEN** the user has the Library open at All shelves with a book card open in Town and switches to the World view
+- **THEN** the World view opens the Library at All shelves with the same book card open
+
+#### Scenario: A place change
+
+- **WHEN** Town and the World view show the Warehouse's docked card
+- **THEN** both mount the same card component with the same props from the shared place model, so a field added to it appears in both
+
+#### Scenario: A view's own art
+
+- **WHEN** Town draws the Apartments as pixel art and the World view draws them in 3D
+- **THEN** both show the same blocks, floors, residents, counts, tags and actions
+
+### Requirement: World view displays World without deriving it
+
+The World view SHALL draw only facts published in the World object at the
+revision the browser replica holds, with World's names for them. It SHALL NOT
+keep its own copy of World state, derive a fact another view shows, or write
+around World. Its actions SHALL use the same World commands, peeks and
+Inspector as Town.
+
+#### Scenario: A state change
+
+- **WHEN** an agent's published state changes from working to blocked
+- **THEN** the World view shows the change at the same revision as Town and Board, with Town's blocked mark and wording
+
+#### Scenario: An action from the World view
+
+- **WHEN** the user opens an agent in the World view
+- **THEN** the same agent peek as Town opens, with the same actions, and an answer sent from it clears the item in every view
+
+### Requirement: World view islands follow published host groups
+
+The World view SHALL draw one island per published host group, following
+the Group runtimes setting. The group holding the local runtime SHALL be the
+home island. The Hosts filter SHALL hide filtered-out islands without moving
+the others.
+
+#### Scenario: Group runtimes per runtime
+
+- **WHEN** Group runtimes is set to one group per runtime and a machine runs two runtimes
+- **THEN** that machine's runtimes are two islands, each reached by a one-lane bridge
+
+#### Scenario: Hosts filter
+
+- **WHEN** the user filters out one host
+- **THEN** its island hides and every other island stays where it was
+
+### Requirement: World view layout is deterministic and stable
+
+Island, house, reception, stop and pier positions SHALL be a pure function of
+the published, unfiltered structure: groups and rooms in published order,
+room and desk pins with their ranks, and tab counts under Town's presentation
+bounds. Two browsers at one revision SHALL draw the same world.
+
+#### Scenario: Two browsers
+
+- **WHEN** two browsers show the World view at the same revision
+- **THEN** each island, house and bridge is in the same place in both
+
+#### Scenario: A host is added or removed
+
+- **WHEN** a host group is added or removed
+- **THEN** later islands may move to their new slots in published order, and every browser at that revision draws the same arrangement
+
+#### Scenario: A room crosses six tabs
+
+- **WHEN** a room grows from six tabs to seven
+- **THEN** its house becomes a tower block on the same plot and no other house moves
+
+#### Scenario: Thirty-one groups
+
+- **WHEN** World publishes thirty-one host groups
+- **THEN** every island has its own slot on the spiral, islands one to nine have number keys, and the island chooser and One search reach every island
+
+### Requirement: World view bridges show runtimes and the connection gate
+
+Each island other than home SHALL be reached by a bridge. While every runtime
+of its group is ready, the bridge SHALL be one plain lane. When its runtimes'
+states differ, or the user zooms in to the bridge or focuses its gate, it SHALL
+show a lane per installed runtime, up to three, with more folded into a
+counted lane. The gate SHALL show the machine's state on a machine island and
+the runtime's own state on a per-runtime island. Pull request checks SHALL NOT
+be drawn on bridges.
+
+#### Scenario: Everything ready
+
+- **WHEN** both runtimes of a machine are ready and the bridge's on-screen length is under 240 px
+- **THEN** its bridge is one plain lane with an open gate, and no runtime lanes, icons or labels show
+
+#### Scenario: One runtime degrades
+
+- **WHEN** a machine has two runtimes and one's published runtime state becomes error
+- **THEN** the bridge splits into its two runtime lanes whose lamps follow each runtime's published state: that lane goes dark with its error in the gate card, the other stays lit, and the gate reads degraded and names the runtime
+
+#### Scenario: A per-runtime island
+
+- **WHEN** Group runtimes is per runtime and a machine's other runtime fails
+- **THEN** the healthy runtime's island gate stays open, because it shows that runtime's own state, not the machine's
+
+#### Scenario: A runtime that is not installed
+
+- **WHEN** a runtime's published state is absent
+- **THEN** its bridge has no lane for it and the gate card lists it as not installed
+
+#### Scenario: A host with no runtime
+
+- **WHEN** a host's published state is empty
+- **THEN** its island has no rooms and its gate shows No runtime installed with the registered runtime choices, as Town does
+
+### Requirement: World view greys what World marks stale or view-only
+
+Grey and read-only SHALL follow each node's published `stale`, `actionable`
+and `viewOnly`, through the same press rules as Town, not the host's state.
+An island SHALL grey as a whole only when every node on it is stale. The
+camera SHALL still visit grey islands.
+
+#### Scenario: A degraded machine
+
+- **WHEN** one of a machine's two runtimes goes down and its rooms become stale
+- **THEN** that runtime's rooms and agents grey and their peeks open read-only, while the other runtime's rooms on the same island stay live
+
+#### Scenario: A view-only agent
+
+- **WHEN** an agent on a ready host is published as view-only
+- **THEN** its controls show as view-only, as in Town, and its island is not greyed
+
+#### Scenario: Visit a stale island
+
+- **WHEN** every node of a disconnected host is stale and the user frames its island
+- **THEN** the island is grey, its rooms and agents are readable, and the gate's card offers Reconnect through the existing connection command
+
+### Requirement: World view rooms and desks follow published order and pins
+
+Each room SHALL be a house in its room colour with a desk per tab. Pinned
+desks SHALL come first by rank. A room with more than six tabs SHALL be a
+tower block, folding and expanding by Town's presentation bounds. Windows
+SHALL glow in the room's most urgent published state.
+
+#### Scenario: A pinned desk
+
+- **WHEN** a room has a pinned desk
+- **THEN** it takes the room's first seat in both Town and the World view
+
+#### Scenario: Frame an island
+
+- **WHEN** the user frames an island
+- **THEN** its roofs lift and walls drop so desks show, and each room plate shows its name and a state dot per agent
+
+### Requirement: World view agents use World's destinations and marks
+
+Each agent SHALL stand at its published destination with Town's mark:
+working, quiet working, unknown and out-of-fuel agents at their desk; blocked,
+asking and unchecked finished agents in their island's reception queue,
+oldest first within Town's bound; checked finished and idle agents in their
+island's lounge. The reception filter SHALL apply as in Town. A state SHALL
+never be shown by colour, place or pose alone.
+
+#### Scenario: Reception overflow
+
+- **WHEN** more agents are blocked on one island than its reception's queue positions
+- **THEN** the oldest stand in the queue, the rest stay seated with the waiting cue, and the reception shows the exact overflow count
+
+#### Scenario: A checked finish
+
+- **WHEN** the user marks a finished agent reviewed
+- **THEN** it leaves the reception queue for a lounge table on its island, unless its desk is pinned, and stays seated with the idle cue when no lounge spot is free
+
+#### Scenario: Quiet working
+
+- **WHEN** a working agent has had no recent activity
+- **THEN** it stays seated at its desk with Town's static quiet mark
+
+### Requirement: World view pull requests follow their published bays
+
+Each open pull request World publishes SHALL be a truck in its repository's
+colour, standing in its published bay's lane in the Warehouse yard (Ready,
+Your review, Failing, Waiting, Changes or Draft), with the published reason
+as its text. A truck carrying the unknown mark SHALL be grey. A truck SHALL
+move only when its bay changes or when the Shipyard projection lists it as
+merged.
+
+#### Scenario: A draft with a failing check
+
+- **WHEN** a draft pull request has a failing check
+- **THEN** its truck stands in the Draft lane, because World publishes it in Draft
+
+#### Scenario: A merge
+
+- **WHEN** the Shipyard projection's merged-waiting list gains a pull request
+- **THEN** its truck drives to its repository's pier and the pier's waiting count rises by one
+
+#### Scenario: GitHub off
+
+- **WHEN** the GitHub source is off or signed out
+- **THEN** there are no trucks or piers, and the Warehouse stays closed and opens Integrations, looking different from an empty result
+
+### Requirement: World view Shipyard piers
+
+The home island's harbour SHALL have a pier per repository the Shipyard
+projection lists. Its lighthouse SHALL be main's checks, its ships the
+published releases, and the planks on its slipway hull the merged pull
+requests waiting to ship. Each station SHALL open the Shipyard's shared cards.
+
+#### Scenario: Main fails
+
+- **WHEN** main's checks fail in a repository
+- **THEN** that pier's lighthouse lamp flashes red under default motion and stays steady red under calm, and its label names the failing runs
+
+### Requirement: World view bin bus shows the published deadline
+
+An agent in the bin SHALL wait at its island's stop. The bus SHALL be timed
+to the published close deadline, fitting its drive into the published trip
+whatever its own path's length, and go to the Apartments. The World view SHALL
+NOT measure or publish a route, and SHALL NOT offer dropping an agent on a
+stop. Binning from the World view SHALL record the view as `world`. Put back
+SHALL return the agent before dispatch.
+
+#### Scenario: Two views, one countdown
+
+- **WHEN** an agent waits for the bus while Town is open in another browser
+- **THEN** both views show the same countdown to the same deadline
+
+#### Scenario: Put back
+
+- **WHEN** the user presses Put back for a waiting agent before the bus leaves
+- **THEN** the agent walks back to its desk and nothing closes
+
+### Requirement: Places open in place in the World view
+
+A place SHALL open in place in the World view with the shared place model:
+the same contents, facts, actions, cards and wording as Town. The World view
+draws its own art. Pressing a place SHALL settle the camera in front of it,
+fade its shell to show level 1 without growing it, and dim the rest of the
+world.
+
+#### Scenario: Switch views inside a place
+
+- **WHEN** the user has the Warehouse open at level 2 with a pull request card open and switches to Town
+- **THEN** Town opens the Warehouse at level 2 with the same card open, and switching back returns to the same state
+
+#### Scenario: Zoom out from level 2
+
+- **WHEN** the user is on a place's level 2 and zooms out continuously
+- **THEN** level 2 folds away without the camera moving closer, and continuing to zoom out returns to the world with nothing dimmed
+
+#### Scenario: The Shipyard's second level
+
+- **WHEN** the user walks a pier
+- **THEN** the pier grows from its lowest berth row out over the sea, as its Town contract defines, with no building growing
+
+#### Scenario: A place not adopted yet
+
+- **WHEN** a place's Town change has not shipped and the user presses it in the World view
+- **THEN** the World view opens what Town opens for it today
+
+#### Scenario: Look in at night
+
+- **WHEN** the time of day is night and the user opens the Library
+- **THEN** the reading room's lights are on, its text passes the place's contrast check, and the rest of the world stays dimmed
+
+### Requirement: World view close-up agents
+
+The World view SHALL draw agents as close-up characters, from the look *Town
+close-up agents* resolves, inside places and when an agent's figure reaches
+48 px on screen. It SHALL return to the low-detail figure in the same look
+below 40 px. The tab colour SHALL NOT recolour the body.
+
+#### Scenario: Zoom to a desk
+
+- **WHEN** the user zooms toward a working agent until its figure is 48 px tall
+- **THEN** it becomes a close-up character typing at its desk, and it does not switch back until the figure is below 40 px
+
+### Requirement: World view navigation uses the shared instruments
+
+The World view SHALL offer Next in Needs-you order, One search results that
+fly the camera, island framing, and visible controls for every gesture. It
+SHALL offer no search box of its own beyond those its place specs define.
+
+#### Scenario: Next
+
+- **WHEN** the user presses N
+- **THEN** the camera flies to the first item in Needs-you order and opens it, and pressing N again moves to the next
+
+#### Scenario: One search
+
+- **WHEN** the user chooses a room in the command box while in the World view
+- **THEN** the camera frames that room's house without changing the view
+
+### Requirement: World view keyboard and screen-reader access
+
+Every island, gate, reception, house, agent pin, truck and place SHALL be
+reachable by keyboard in a defined order, with an accessible name that
+includes its state. A list tree of islands, rooms and agents SHALL be
+available to screen readers. Single-key shortcuts SHALL work only while the
+stage has focus, never while typing, and SHALL be registered in the shortcut
+editor, where they can be remapped or cleared.
+
+#### Scenario: Close the command box
+
+- **WHEN** the user closes the command box with Escape
+- **THEN** focus returns to the stage and N, Q and E work again
+
+#### Scenario: Enter and leave a place
+
+- **WHEN** the user opens a place from its keyboard-focused label and then presses Escape
+- **THEN** focus moves into the place, and on leaving returns to the place's label
+
+### Requirement: World view motion
+
+Figures, trucks, the bus and ships SHALL move only because a published fact
+changed. Under calm or reduced motion, figures SHALL arrive without walking,
+camera moves SHALL cut, levels SHALL appear without growing, and nothing
+SHALL loop. Ambient motion SHALL run at no more than 30 frames per second and
+SHALL sleep after a quiet period.
+
+#### Scenario: Calm motion
+
+- **WHEN** calm motion is on and an agent finishes
+- **THEN** it appears in its reception queue with its completion marker, and nothing in the world animates
+
+### Requirement: World view visual quality setting
+
+Settings SHALL offer Visual quality (Auto, High, Low) as a registry entry.
+Auto SHALL choose High on the desktop layout and Low on phones, and SHALL drop
+to Low for the session when the p95 frame time over five seconds exceeds 1.5
+times the display's refresh interval, showing "Auto (Low)". The choice SHALL
+be per-browser presentation and SHALL NOT change what is shown.
+
+#### Scenario: A slow laptop
+
+- **WHEN** frame time stays over the Auto threshold for five seconds
+- **THEN** the view switches to Low for the session, every label and action remains, and Settings shows Auto (Low)
+
+### Requirement: World view fails safe
+
+The World view SHALL never show a blank or frozen stage. Without hardware
+WebGL2, after context loss that is not restored, or when its code fails to
+load, it SHALL say what happened and offer to open Town, with Retry where
+retrying can help. It SHALL render no frames while hidden.
+
+#### Scenario: While its code loads
+
+- **WHEN** the user opens the World view for the first time and its code is still loading
+- **THEN** the stage shows a loading line and the shell stays usable
+
+#### Scenario: Software GPU
+
+- **WHEN** the WebGL2 probe fails with a major performance caveat
+- **THEN** the World view says it needs hardware acceleration and offers Town, and it is not the default view
+
+#### Scenario: Context restored
+
+- **WHEN** the WebGL context is lost and then restored
+- **THEN** the view rebuilds without user action and draws the current revision
+
+#### Scenario: Tab hidden
+
+- **WHEN** the browser tab is hidden
+- **THEN** the view renders no frames until it is visible again
+
+### Requirement: World view performance and lifetime
+
+CI SHALL check the World view without a GPU: correctness, the WebGL fallback,
+and the scale lane's recorded counts (draw calls, visible labels, live
+contexts and `renderer.info` memory counts) at its two fixtures. Frame time
+SHALL be measured on the owner's machine with a real GPU at each review
+checkpoint, and SHALL NOT be a CI check. The view SHALL be kept alive across
+view switches without leaking contexts or renderer resources.
+
+#### Scenario: Twenty switches
+
+- **WHEN** the user switches between Town and the World view twenty times
+- **THEN** one WebGL context is live and the `renderer.info.memory` geometry and texture counts are back at their first-switch level
+
+#### Scenario: CI without a GPU
+
+- **WHEN** the scale lane runs under software GL with the test-only probe override
+- **THEN** it checks the scene's counts against their recorded thresholds and checks no frame time; without the override it checks the WebGL fallback
