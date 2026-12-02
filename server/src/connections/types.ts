@@ -1,3 +1,5 @@
+import type { ServerWebSocket } from "bun";
+
 export const STARTUP_DEFAULT_CONNECTION_ID = "startup-default";
 // Kept for settings written by the upstream Roamgate runtime. New World
 // state uses the explicit startup connection identity.
@@ -42,3 +44,17 @@ export const STARTUP_DEFAULT_CONNECTION: StartupConnectionIdentity = {
   label: "Default",
   source: "startup-config",
 };
+
+/** Sends one line to a browser socket; false when it could not. */
+export type SafeSend = (
+  ws: ServerWebSocket<unknown>,
+  payload: string,
+  context?: string,
+) => boolean;
+
+/** Marks a browser's request as failed. */
+export type MarkRpcError = (
+  ws: ServerWebSocket<unknown>,
+  id: string | null | undefined,
+  detail?: string,
+) => void;
