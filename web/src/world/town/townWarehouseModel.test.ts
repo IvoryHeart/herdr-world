@@ -22,7 +22,6 @@ import {
   TOWN_WAREHOUSE_SLOTS,
   TOWN_WAREHOUSE_YARD_ROWS,
   TOWN_WAREHOUSE_YOU,
-  townWarehouseAisles,
   townWarehouseBayCount,
   townWarehouseChoices,
   townWarehouseFloor,
@@ -31,6 +30,7 @@ import {
   townWarehouse,
   townWarehouseSignText,
   townWarehouseSlot,
+  townWarehouseStoreys,
   type TownWarehouseFilter,
 } from "./townWarehouseModel";
 import { townHarbourLot } from "./townHarbour";
@@ -450,15 +450,33 @@ test("the filter selects among published facts; the floor counts n of m", () => 
     repos: ["example-org/service", "example-org/web-app"],
     authors: ["synthetic-colleague"],
   });
-  // Upstairs: an aisle per repository, filtered the same way.
+  // Grouped by project: a storey per repository, the six bays its lanes,
+  // filtered the same way; a storey the filter leaves nothing folds away.
+  const storeys = townWarehouseStoreys(
+    office.parcels,
+    TOWN_WAREHOUSE_NO_FILTER,
+  );
+  expect(storeys.map((storey) => [storey.repo, storey.total])).toEqual([
+    ["example-org/service", 1],
+    ["example-org/web-app", 3],
+  ]);
+  expect(storeys[0]!.lanes.map((lane) => lane.bay)).toEqual(
+    one.bays.map((bay) => bay.bay),
+  );
   expect(
-    townWarehouseAisles(office.parcels, filtered({ checks: "fail" })).map(
-      (aisle) => [aisle.repo, aisle.matching.length, aisle.total],
+    townWarehouseStoreys(office.parcels, filtered({ checks: "fail" })).map(
+      (storey) => [storey.repo, storey.shown, storey.total],
     ),
   ).toEqual([
     ["example-org/service", 1, 1],
     ["example-org/web-app", 1, 3],
   ]);
+  expect(
+    townWarehouseStoreys(
+      office.parcels,
+      filtered({ repo: "example-org/service" }),
+    ).map((storey) => storey.repo),
+  ).toEqual(["example-org/service"]);
 });
 
 test("Merged this week groups merged pull requests by day, newest first", () => {

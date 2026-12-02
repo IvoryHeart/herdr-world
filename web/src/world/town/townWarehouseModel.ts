@@ -294,7 +294,7 @@ export function townWarehouseMatches(
   return search.split(/\s+/u).every((word) => text.includes(word));
 }
 
-/** The chosen order, within each bay or aisle. */
+/** The chosen order, within each storey's lanes. */
 function townWarehouseSorted(
   parcels: readonly TownWarehouseParcel[],
   sort: TownWarehouseSort,
@@ -381,29 +381,41 @@ export const townWarehouseBayCount = (bay: TownWarehouseBayView) =>
     ? `${bay.matching.length} of ${bay.matching.length + bay.others.length}`
     : String(bay.matching.length);
 
-export type TownWarehouseAisle = {
+export type TownWarehouseStorey = {
   repo: string;
-  matching: TownWarehouseParcel[];
+  /** Its swimlanes: the six bays in the floor's order, filtered. */
+  lanes: TownWarehouseBayView[];
+  /** "2 of 6" while the filter leaves some of its pull requests out. */
+  shown: number;
   total: number;
 };
 
-/** The aisles: one per repository with open pull requests, filtered. */
-export function townWarehouseAisles(
+/**
+ * The loading floor grouped by project: a storey per repository with open
+ * pull requests, in the Shipyard's order (alphabetical), each holding the
+ * bays as its swimlanes. While the filter leaves a storey nothing, it folds
+ * away, so the storeys left are the repositories that match.
+ */
+export function townWarehouseStoreys(
   parcels: readonly TownWarehouseParcel[],
   filter: TownWarehouseFilter,
-): TownWarehouseAisle[] {
+): TownWarehouseStorey[] {
   const { repos } = townWarehouseChoices(parcels);
-  return repos.map((repo) => {
-    const here = parcels.filter((entry) => entry.repo === repo);
-    return {
-      repo,
-      total: here.length,
-      matching: townWarehouseSorted(
-        here.filter((entry) => townWarehouseMatches(entry, filter)),
-        filter.sort,
-      ),
-    };
-  });
+  const filtered = townWarehouseFiltered(filter);
+  return repos
+    .map((repo) => {
+      const floor = townWarehouseFloor(
+        parcels.filter((entry) => entry.repo === repo),
+        filter,
+      );
+      return {
+        repo,
+        lanes: floor.bays,
+        shown: floor.shown,
+        total: floor.total,
+      };
+    })
+    .filter((storey) => !filtered || storey.shown > 0);
 }
 
 export type TownWarehouseMergedDay = {

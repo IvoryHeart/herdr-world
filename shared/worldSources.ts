@@ -357,7 +357,7 @@ export function pullRequestBaysChangeAt(
 
 /**
  * Open pull requests per repository, from the published work items: the
- * warehouse's aisles and the Shipyard's crates read this, never a rule of
+ * warehouse's storeys and the Shipyard's crates read this, never a rule of
  * their own.
  */
 export function openPullRequestsByRepo(

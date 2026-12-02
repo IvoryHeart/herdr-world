@@ -19,22 +19,23 @@ your pull requests without extra steps.
   Town requirement *Places that open in place* (change `agent-university`)
   describes. Its first level is the **loading floor**. Its inside uses
   close-up art (style guide, "Town art at every zoom").
-- **Bays by what to do.** Crates stand in six bays: **Ready**, **Your
-  review**, **Failing**, **Waiting**, **Changes** and **Draft**. Under each bay
-  a readable list shows "#412 title", the repository, the author and the age,
-  so the floor can be read without opening anything. No agents stand in the
-  warehouse.
+- **A storey per project, bays as swimlanes.** Each repository has its own
+  storey of the warehouse. Inside it, crates stand in six swimlanes by what to
+  do: **Ready**, **Your review**, **Failing**, **Waiting**, **Changes** and
+  **Draft**. Each crate's label reads "#412 title", the author and the age,
+  and every sign and lane head is readable at the zoom the warehouse opens
+  at, so the floor can be read without opening anything. No agents stand in
+  the warehouse.
 - **A filter board.** Above the building: repository, your role, state,
-  checks, author, search and sort, with "Showing n of m" and Clear. Crates
-  that do not match dim; the lists show only matches.
+  checks, author, search and sort, with "Showing n of m" and Clear. The lanes
+  show only matches.
 - **Detail already open.** A panel docked beside the building (a bottom sheet
   on a phone) already shows the top pull request when you arrive. Pressing any
-  crate or list row swaps it in place. It is today's pull request card, with
+  crate swaps it in place. It is today's pull request card, with
   **Merge…**, **Mark ready…**, **Close…** and **Ask the author to fix**, each
   confirmed inside the card.
-- **The aisles, its second level.** **Up to the aisles** opens an aisle per
-  repository (its open pull requests, with the same filters) and a **Merged
-  this week** floor by day.
+- **Merged this week, its second level.** **Up to Merged this week** opens
+  your merged pull requests by day.
 - **Bays are World's.** The bay, its reason and an unknown mark are computed
   by World next to the existing lane, and recomputed when a pull request's
   detail goes out of date, so every view reads one answer. The filter is the
