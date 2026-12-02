@@ -94,6 +94,23 @@ test("World sorts each open pull request into one bay, the first that matches", 
     why: "waiting for CI",
     unknown: false,
   });
+  // Someone else's in a repository World follows: GitHub's list decides,
+  // never Ready, no unknown mark (no detail is read for it).
+  const others = (fields: Partial<WorkItem>) => bay({ roles: [], ...fields });
+  expect(others({ lane: "ready" })).toEqual({
+    name: "waiting",
+    why: "ready, for its author to merge",
+    unknown: false,
+  });
+  expect(others({ lane: "green", review: "review_required" })).toEqual({
+    name: "waiting",
+    why: "waiting for review",
+    unknown: false,
+  });
+  expect(others({ checks: "pending" }).why).toBe("waiting for CI");
+  expect(others({ checks: "fail" }).name).toBe("failing");
+  expect(others({ review: "changes_requested" }).name).toBe("changes");
+  expect(others({ draft: true }).name).toBe("draft");
   const open = item();
   open.pr!.reviewers[0]!.outcome = "open";
   expect(pullRequestBay(open, NOW)).toEqual({

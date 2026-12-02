@@ -495,8 +495,12 @@ export const townWarehouseRepoColor = (index: number) =>
   townProjectColor(index);
 
 const OUTLINE = "#2a1c12";
-/** The inside wall: one plain colour, so the boards and labels on it read. */
-const WALL = "#4d5563";
+/**
+ * The inside wall: one plain colour, the storey signs' brown, so the boards
+ * and labels on it read and the room is one timber colour on every level.
+ */
+const WALL = "#3b2a1c";
+const WALL_TOP = "#4a3524";
 const CRATE_WOOD = "#c8915a";
 const CRATE_SLAT = "#a8743f";
 const CRATE_LID = "#dcae7a";
@@ -619,8 +623,8 @@ export function paintTownWarehouseFloors(
   const w = (floors.x1 - floors.x0) * D;
   const h = (floors.y1 - floors.y0) * D;
   art(WALL, 0, 0, w, h);
-  art("#3a3f47", 0, 0, w, 4);
-  art("#565c66", 0, 4, w, 2);
+  art(OUTLINE, 0, 0, w, 4);
+  art(WALL_TOP, 0, 4, w, 2);
   // A head board: cream, edged in its bay's colour.
   const headBoard = (bay: PullRequestBay, box: TownBox) => {
     const colour = TOWN_WAREHOUSE_BAY_COLORS[bay];
@@ -642,8 +646,8 @@ export function paintTownWarehouseFloors(
     // Its sign: a dark plank with the repository's colour.
     const plank = at(sign);
     art(OUTLINE, plank.x, plank.y, plank.w, plank.h);
-    art("#3b2a1c", plank.x + 2, plank.y + 2, plank.w - 4, plank.h - 4);
-    art("#4a3524", plank.x + 2, plank.y + 2, plank.w - 4, 2);
+    art(WALL, plank.x + 2, plank.y + 2, plank.w - 4, plank.h - 4);
+    art(WALL_TOP, plank.x + 2, plank.y + 2, plank.w - 4, 2);
     art(storey.stripe, plank.x + 2, plank.y + 2, 8, plank.h - 4);
     art(storey.stripe, plank.x + 10, plank.y + plank.h - 4, plank.w - 12, 2);
     for (const lane of lanes) {
@@ -702,7 +706,7 @@ export function paintTownWarehouseUpper(
   art("#4a3020", w - 8, 0, 8, h);
   const title = at(townWarehouseUpperTitle(inside));
   art(OUTLINE, title.x, title.y, title.w, title.h);
-  art("#3b2a1c", title.x + 2, title.y + 2, title.w - 4, title.h - 4);
+  art(WALL, title.x + 2, title.y + 2, title.w - 4, title.h - 4);
   art("#59a86b", title.x + 2, title.y + 2, 8, title.h - 4);
   days.forEach((count, index) => {
     const day = at(townWarehouseDay(inside, index));

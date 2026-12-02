@@ -17,9 +17,11 @@ import {
 
 /**
  * GitHub through the service user's `gh` sign-in: open pull requests the user
- * authored, was asked to review or is assigned, recently merged ones, and
- * assigned issues. Separate bounded open searches, then action details,
- * then up to eight pages of fifty pull requests merged in the window.
+ * authored, was asked to review or is assigned, then every open pull request
+ * in the repositories those are in, recently merged ones, and assigned
+ * issues. Separate bounded open searches, then action details, then one
+ * request per followed repository, then up to eight pages of fifty pull
+ * requests merged in the window.
  */
 
 export type ProcessResult = { code: number; stdout: string; stderr: string };
@@ -45,6 +47,15 @@ const MERGED_PAGE = 50;
 /** Keep history inside the shared refresh budget. */
 const MERGED_LIMIT = 400;
 const MERGED_PAGES = MERGED_LIMIT / MERGED_PAGE;
+/**
+ * Repositories World follows: those of your open pull requests, review
+ * requests and assigned issues, most recently active first. Each is read
+ * whole, its fifty most recently updated open pull requests in one request
+ * (the same size as a merged page, inside GitHub's ten seconds).
+ * @internal
+ */
+export const MAX_FOLLOWED_REPOS = 6;
+const REPO_PAGE = 50;
 export const DEFAULT_MERGED_DAYS = 7;
 export const MAX_MERGED_DAYS = 90;
 const MAX_TITLE = 300;
@@ -120,6 +131,29 @@ export function githubQuery(alias: keyof typeof OPEN_SEARCHES) {
   return `query {
   ${search(alias, OPEN_SEARCHES[alias], PAGE, OPEN_NODES)}
   ${alias === "assigned" ? search("issues", "is:issue is:open assignee:@me archived:false", PAGE, issue) : ""}
+}`;
+}
+
+/** The repositories World follows, from your open work (newest first). @internal */
+export function followedRepos(items: readonly WorkItem[]) {
+  const repos = [
+    ...new Set(
+      items
+        .filter((item) => item.lane !== "merged")
+        .flatMap((item) => (item.repo ? [item.repo] : [])),
+    ),
+  ];
+  return {
+    repos: repos.slice(0, MAX_FOLLOWED_REPOS),
+    capped: repos.length > MAX_FOLLOWED_REPOS,
+  };
+}
+
+/** A followed repository's open pull requests, most recently updated first. */
+function repositoryQuery(repo: string) {
+  const [owner, name] = repo.split("/");
+  return `query {
+  followed: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { isArchived pullRequests(states: OPEN, first: ${REPO_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}) { ${OPEN_NODES} } }
 }`;
 }
 
@@ -199,7 +233,24 @@ export async function refreshGitHub(
       if (alias === "assigned") data.issues = answer.issues;
     }
     // Actions get their bounded detail budget before display-only history.
-    await readDetails(parseGitHubResponse({ data }), details, query, now);
+    const own = parseGitHubResponse({ data });
+    await readDetails(own, details, query, now);
+    // Then everyone's open pull requests in the repositories you work in.
+    const followed = followedRepos(own);
+    const others: Record<string, unknown>[] = [];
+    let othersComplete = !followed.capped;
+    for (const repo of followed.repos) {
+      const found = record((await query(repositoryQuery(repo))).followed);
+      if (found.isArchived === true) continue;
+      const list = record(found.pullRequests);
+      // A repository gone since the search, or a list GitHub cut short,
+      // cannot prove a pull request's absence.
+      othersComplete &&=
+        Array.isArray(list.nodes) &&
+        record(list.pageInfo).hasNextPage === false;
+      others.push(...nodes(list));
+    }
+    data.followed = { nodes: others };
     // A failed or shortened history never replaces the last successful list.
     const merged: Record<string, unknown>[] = [];
     let mergedRowsKnown = true;
@@ -234,6 +285,7 @@ export async function refreshGitHub(
     });
     attachDetails(items, details, now);
     const complete =
+      othersComplete &&
       mergedRowsKnown &&
       page.hasNextPage === false &&
       ["authored", "reviewing", "assigned"].every(
@@ -330,23 +382,26 @@ const ROLE_OF: Record<string, WorkRole> = {
   merged: "author",
 };
 
+/** Searches whose rows carry your role; `followed` rows carry none. */
+const ALIASES = ["authored", "reviewing", "assigned", "merged", "followed"];
+
 /** Merge the searches into one record per pull request or issue. */
 export function parseGitHubResponse(value: unknown): WorkItem[] {
   const data = record(record(value).data);
   if (!Object.keys(data).length) throw new Error("GitHub response has no data");
   const items = new Map<string, WorkItem>();
-  for (const alias of ["authored", "reviewing", "assigned", "merged"]) {
+  for (const alias of ALIASES) {
     for (const node of nodes(data[alias])) {
       const item = pullRequestItem(node);
       if (!item) continue;
       const known = items.get(item.key);
-      const role = ROLE_OF[alias]!;
+      const role = ROLE_OF[alias];
       if (known) {
-        if (!known.roles.includes(role)) known.roles.push(role);
+        if (role && !known.roles.includes(role)) known.roles.push(role);
         // The merged request can observe a merge after the open-work read.
         if (known.lane !== "merged" && item.lane === "merged")
           items.set(item.key, { ...item, roles: known.roles });
-      } else items.set(item.key, { ...item, roles: [role] });
+      } else items.set(item.key, { ...item, roles: role ? [role] : [] });
     }
   }
   for (const node of nodes(data.issues)) {

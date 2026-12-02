@@ -215,8 +215,8 @@ export function pullRequestLane(pr: {
 }
 
 /**
- * Pull request bays (town-warehouse-inside D2): what to do with each of your
- * open pull requests, in the warehouse floor's order. World computes the
+ * Pull request bays (town-warehouse-inside D2): what to do with each open
+ * pull request in the repositories World follows, in the warehouse floor's order. World computes the
  * bay, its reason and the unknown mark beside the lane and publishes them on
  * the work item, so the warehouse's yard, sign and floor and every other
  * view read one answer.
@@ -296,7 +296,15 @@ export function pullRequestBay(
     return bay("changes", "changes requested");
   if (item.mergeable === "conflicting")
     return bay("changes", "conflicts with its base");
-  if (!item.roles.includes("author")) return bay("waiting", "assigned to you");
+  if (item.roles.includes("assignee") && !item.roles.includes("author"))
+    return bay("waiting", "assigned to you");
+  // Someone else's, in a repository World follows: GitHub's list decides.
+  if (!item.roles.includes("author"))
+    return item.checks === "pending"
+      ? bay("waiting", "waiting for CI")
+      : item.lane === "ready"
+        ? bay("waiting", "ready, for its author to merge")
+        : bay("waiting", "waiting for review");
   if (item.checks === "pending") return bay("waiting", "waiting for CI");
   if (!actionablePullRequest(item) || !freshPullRequestDetail(item, now))
     return bay("waiting", "details out of date", true);

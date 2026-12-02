@@ -4617,6 +4617,14 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     assigned: { nodes: [] },
     merged: { nodes: [] },
     issues: { nodes: [] },
+    // Someone else's, in a repository World follows: no role, its own bay.
+    followed: {
+      isArchived: false,
+      pullRequests: {
+        nodes: [node(4, { author: { login: "synthetic-crew" } })],
+        pageInfo: { hasNextPage: false },
+      },
+    },
   };
   let now = 1_800_000_000_000;
   let fail = false;
@@ -4676,6 +4684,7 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     1: ["failing", "synthetic-you"],
     2: ["draft", "synthetic-you"],
     3: ["your_review", "synthetic-colleague"],
+    4: ["waiting", "synthetic-crew"],
   });
   // The yard, the sign and the floor read the published bay, not their own.
   for (const [number, bay, author] of view!.yard)
@@ -4684,11 +4693,12 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
     failing: [1],
     draft: [2],
     your_review: [3],
+    waiting: [4],
     ready: [],
   });
   expect(view!.sign).toMatchObject({ failing: 1, draft: 1, ready: 0 });
   expect(view!.shipyard).toEqual([
-    ["example-org/widgets", 2],
+    ["example-org/widgets", 3],
     ["example-org/docs", 1],
   ]);
 
@@ -4700,6 +4710,6 @@ test("bays: World publishes each pull request's bay and author once; the yard, s
   expect(new Set(failed[0]!.published.map(([, bay]) => bay))).toEqual(
     new Set(["waiting"]),
   );
-  expect(failed[0]!.floor.waiting).toHaveLength(3);
-  expect(failed[0]!.sign).toMatchObject({ unknown: 3, failing: 0, ready: 0 });
+  expect(failed[0]!.floor.waiting).toHaveLength(4);
+  expect(failed[0]!.sign).toMatchObject({ unknown: 4, failing: 0, ready: 0 });
 });

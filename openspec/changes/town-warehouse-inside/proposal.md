@@ -26,6 +26,9 @@ your pull requests without extra steps.
   and every sign and lane head is readable at the zoom the warehouse opens
   at, so the floor can be read without opening anything. No agents stand in
   the warehouse.
+- **Every open pull request in the repositories you work in.** World's
+  GitHub source reads each repository of your open work whole, so the
+  warehouse shows everyone's open pull requests there, not only yours.
 - **A filter board.** Above the building: repository, your role, state,
   checks, author, search and sort, with "Showing n of m" and Clear. The lanes
   show only matches.

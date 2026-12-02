@@ -20,6 +20,7 @@
 - [x] 3.7 Group by project: a storey per repository with the bays as its swimlanes, crates labelled on shelves, the floor pager; the aisles leave the second level (D3, D6).
 - [x] 3.8 Readable headings at the opening zoom on desktop and phone: storey signs, lane heads, crate labels, Up and the day boards (D3).
 - [x] 3.9 The lane heads once along the floor's top with the storeys read across under them, a plain wall behind the lanes, and the merged window named in plain words with its count (D3, D6, D8).
+- [x] 3.10 Every open pull request in the repositories World follows, read by World's GitHub source (D9), with someone else's bays from GitHub's list (D2); the wall the storey signs' brown on both levels (D3).
 
 ## 4. Docs
 
