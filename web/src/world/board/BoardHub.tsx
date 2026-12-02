@@ -24,7 +24,7 @@ import { useLayer } from "../../layerStack";
 import { store } from "../../store";
 import { requestAgentLaunch } from "../agentProfiles";
 import { useWorldProfiles } from "../useWorldProfiles";
-import { useApartments } from "../apartments/useApartments";
+import { useApartmentCounts } from "../apartments/useApartmentBlocks";
 import type { TownCenterAction } from "../town/TownCenterMenu";
 import {
   apartmentsAction,
@@ -136,7 +136,7 @@ export function boardHubActions({
   onOpenSummary(): void;
   onNewWorkspace(): void;
   toast(kind: "ok" | "error", text: string): void;
-  /** Past sessions' count: Apartments' residents (the same store as Town's). */
+  /** Past sessions' count: Apartments' published total, as Town's sign shows. */
   residents?: number;
 }): TownCenterAction[] {
   const space = boardLaunchSpace(world, selectedId);
@@ -222,7 +222,7 @@ export function BoardHub({
   useTownMaster(world, holder, mobile, (key) => openChat(key, false));
   // The Town Master's greeting opens at the hub on wide screens.
   const greetingAnchor = useGreetingAnchor();
-  const residents = useApartments().residents.length;
+  const residents = useApartmentCounts()?.total;
   // Memory appears as a host's Library becomes available (#1342).
   useMemoryStore();
   const actions = boardHubActions({

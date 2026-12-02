@@ -51,7 +51,11 @@ For local JSONL transcripts (including compressed rollouts), refresh also reads
 the content and compares its SHA-256 digest. Same-size rewrites with identical
 timestamps therefore update Chat, quests and usage stops. Unchanged content reuses
 the parsed projection; changed content is parsed from that same read. Only the
-digest is retained, not another transcript copy. SSH reads continue to use the
+digest is retained, not another transcript copy. Content read once its change
+and modification times are two seconds old vouches for that exact stat: until
+the stat changes, refresh is one stat call, so reading every agent's desk on a
+status change does not reread every transcript. Any later write gives a later
+change time. SSH reads continue to use the
 remote file metadata to validate cached projections.
 A post-read stat triggers up to three retries on change. Errors invalidate data;
 incomplete JSONL records wait for later changes. This is not a filesystem

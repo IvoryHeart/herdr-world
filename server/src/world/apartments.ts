@@ -258,6 +258,11 @@ export class WorldApartments {
     return !!this.deps.port;
   }
 
+  /** The list's revision: it moves whenever `list()` may differ. */
+  get listed() {
+    return this.revision;
+  }
+
   /** Residents not running now: one whose session runs again is hidden. */
   list(): ApartmentState {
     const live = this.liveSessions();

@@ -22,21 +22,24 @@ const arrival = (id: string, at: number, demo = false) => ({
 
 test("the sign counts each rider seen walking in until Apartments lists it", () => {
   const residents = [resident("t-old")];
-  expect(townApartmentsCount(residents, [], 0)).toBe(1);
+  expect(townApartmentsCount(residents.length, residents, [], 0)).toBe(1);
   // In at the door: one more, before the service makes it a resident.
   const pending = [arrival("a", 1_000)];
-  expect(townApartmentsCount(residents, pending, 1_500)).toBe(2);
+  expect(townApartmentsCount(residents.length, residents, pending, 1_500)).toBe(
+    2,
+  );
   // Listed: counted once, not twice.
   expect(
-    townApartmentsCount([...residents, resident("t-a")], pending, 2_000),
+    townApartmentsCount(2, [...residents, resident("t-a")], pending, 2_000),
   ).toBe(2);
   // Never listed (its close failed): it stops counting after a minute.
-  expect(townApartmentsCount(residents, pending, 1_000 + TOWN_ARRIVAL_MS)).toBe(
-    1,
-  );
+  expect(
+    townApartmentsCount(1, residents, pending, 1_000 + TOWN_ARRIVAL_MS),
+  ).toBe(1);
   // A demo rider counts until the page reloads.
   expect(
     townApartmentsCount(
+      1,
       residents,
       [arrival("d", 0, true)],
       10 * TOWN_ARRIVAL_MS,
