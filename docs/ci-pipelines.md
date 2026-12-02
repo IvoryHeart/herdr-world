@@ -155,17 +155,25 @@ full/scoped proof. A later failed same-tree dispatch on any branch refuses reuse
 When an unsuccessful run has no readable Validation scope checkout tree, the
 selector uses that run's Delivery checks checkout tree: both jobs check out
 `github.sha`. A different tree leaves older passing evidence usable; the same
-tree still refuses reuse. If neither checkout identifies a tree, reuse is also
-refused: absent scope or execution jobs cannot prove that no code ran. Only a
-verified description-only rejection or held-result job proves that exception.
-Main stays held; a PR runs fresh applicable validation. Candidates are considered
+tree still refuses reuse. Absent scope or execution jobs cannot prove that no
+code ran. For a
+failed run without readable checkout logs, GitHub's immutable local reusable
+workflow resolutions can prove a different tree: every local call in the target
+CI workflow must resolve consistently to one caller commit. Missing, conflicting
+or remote references establish nothing. These resolutions only exclude unrelated
+failures; passing evidence still requires the successful Delivery checkout and
+proof. Entirely skipped runs, verified description-only rejections and held-result
+jobs retain their no-code exception. Without identity or no-code proof, main stays
+held and a PR runs fresh applicable validation. Candidates are considered
 newest first so an old unrelated recovery does not exhaust the history budget
 before recent valid proof. A recovery newer than the held main run remains
 usable when that old report is rerun.
 Named reuse origins then require the complete unfiltered CI interval between alias
 and origin. The selector reads up to ten 100-run pages and caches those pages
 within its command; event or branch filters cannot hide an intervening failed
-verdict. The immutable per-workflow `run_number` must decrease by exactly one
+verdict. Rows within each page are sorted by immutable run ID because GitHub can
+return runs created in the same second in either order. The immutable per-workflow
+`run_number` must decrease by exactly one
 from alias through origin. A deleted row can shift the next offset page past a
 failed verdict without breaking ID order; the resulting sequence gap refuses
 reuse. Missing/malformed run numbers, missing endpoints, unreadable/incomplete

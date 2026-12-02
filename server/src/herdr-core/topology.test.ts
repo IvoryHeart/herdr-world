@@ -948,8 +948,14 @@ describe("without a document, rooms are working folders", () => {
       folderRoom("/srv/example/worktrees/crew-2"),
       folderRoom("/srv/example/worktrees/crew-1"),
     ]);
-    // One desk tab per folder room, reading as its room.
-    expect(rows.tabs.map((tab) => tab.label)).toEqual(["crew-1", "crew-2"]);
+    // One desk tab per folder room, reading as its room: a title World
+    // derived, which does not name the desk's agent (shared/worldNames.ts).
+    expect(rows.tabs.map((tab) => [tab.label, tab.label_derived_from])).toEqual(
+      [
+        ["crew-1", "room"],
+        ["crew-2", "room"],
+      ],
+    );
   });
 
   test("an absent document places as no document does; folders sharing a name get a number", () => {

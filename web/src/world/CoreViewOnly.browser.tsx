@@ -400,7 +400,11 @@ async function run() {
     () => `the finished agent's report shows: ${done?.textContent}`,
   );
   check(
-    Boolean(done?.querySelector('[aria-label="Mark scout\'s work reviewed"]')),
+    // scout sits alone at the desk named "research", so it takes that name
+    // (shared/worldNames.ts, #1599).
+    Boolean(
+      done?.querySelector('[aria-label="Mark research\'s work reviewed"]'),
+    ),
     "finished core work has the review ✕",
   );
   // Town's terminal button and Board's Open, the one a Herdr agent has,
