@@ -30,6 +30,7 @@ export function conversationMessagesFromTrajectory(
     id: stableMessageId(file.path, step.step_id),
     role: step.source === "user" ? "user" : "assistant",
     text: step.message,
+    ...(typeof step.extra?.cwd === "string" ? { cwd: step.extra.cwd } : {}),
     sent_at:
       step.timestamp ??
       new Date(file.mtimeMs + Math.max(0, step.step_id)).toISOString(),

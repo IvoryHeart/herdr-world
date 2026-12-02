@@ -9,6 +9,8 @@ import {
   grokUserMessageText,
 } from "./grok-session";
 import { resolveAgentSession } from "./session-resolver";
+import { localAgentSessionFiles } from "./session-file-access";
+import { readSessionProjection } from "./session-projection-cache";
 
 const tempRoots: string[] = [];
 const originalGrokHome = process.env.GROK_HOME;
@@ -46,6 +48,30 @@ async function createSession(
 }
 
 describe("Grok Build sessions", () => {
+  test("projects the native summary folder onto relative-link messages", async () => {
+    const root = await mkdtemp(join(tmpdir(), "herdr-grok-"));
+    tempRoots.push(root);
+    const sessionDir = await createSession(
+      root,
+      "/workspace/repo",
+      "source-links",
+      "2026-07-01T00:00:00Z",
+    );
+    await writeFile(
+      join(sessionDir, "chat_history.jsonl"),
+      JSON.stringify({ type: "assistant", content: "[file](src/main.ts:3)" }),
+    );
+    const found = await findGrokSessionById("source-links", "", root);
+    expect(found).not.toBeNull();
+    const projection = await readSessionProjection(
+      "grok",
+      found!.file,
+      localAgentSessionFiles,
+    );
+    expect(projection.entries[0]).toMatchObject({ cwd: "/workspace/repo" });
+    expect(projection.messages[0]).toMatchObject({ cwd: "/workspace/repo" });
+  });
+
   test("finds the newest session for the exact working directory", async () => {
     const root = await mkdtemp(join(tmpdir(), "herdr-grok-"));
     tempRoots.push(root);
