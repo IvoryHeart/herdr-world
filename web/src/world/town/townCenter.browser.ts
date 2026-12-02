@@ -1,6 +1,5 @@
 import { clock } from "../testing/installTestClock";
 import { WORLD_AGENT_LAUNCH_EVENT } from "../agentProfiles";
-import { WORLD_APARTMENTS_EVENT } from "../apartments/apartmentsStore";
 import { spotlightHelpTarget } from "../../help/helpTry";
 import { townCenterMenuPoint } from "./TownCenterMenu";
 import { worldFinder } from "../worldFinder";
@@ -9,8 +8,9 @@ import { worldFinder } from "../worldFinder";
  * The town center in a real renderer: its plaque is in the home view, a tap
  * on the building opens the ring around it, every action fits on screen,
  * Escape and a press outside close it, New agent opens the launcher, and
- * Buildings opens a second ring around itself (#1261) whose Apartments opens
- * as its building's sign does; Escape there returns to the first ring.
+ * Buildings opens a second ring around itself (#1261) that offers Apartments
+ * (townPlaces.browser.ts opens it in place from there); Escape there returns
+ * to the first ring.
  */
 export async function checkTownCenter(
   host: HTMLElement,
@@ -294,13 +294,10 @@ export async function checkTownCenter(
     window.removeEventListener(WORLD_AGENT_LAUNCH_EVENT, launched);
   }
 
-  // Apartments opens from the Buildings ring and from the building's sign.
-  let apartments = 0;
-  const opened = () => {
-    apartments += 1;
-  };
-  window.addEventListener(WORLD_APARTMENTS_EVENT, opened);
-  try {
+  // The Buildings ring offers Apartments. Choosing it opens Apartments in
+  // place, which moves the camera, so the places scene checks that
+  // (townPlaces.browser.ts) and this one leaves the ring with Escape.
+  {
     sign()!.click();
     await waitFor(() => ring() !== null, "the plaque did not reopen the menu");
     actions()
@@ -323,19 +320,21 @@ export async function checkTownCenter(
       () => ring()?.dataset.ring === "buildings",
       "Buildings did not reopen its ring",
     );
-    actions()
-      .find((action) => action.dataset.action === "apartments")!
-      .click();
-    await waitFor(() => ring() === null, "choosing Apartments left it open");
-    check(apartments === 1, "Apartments did not open from the ring");
-    const building = host.querySelector<HTMLButtonElement>(
-      ".town-apartments-sign",
+    check(
+      actions().some((action) => action.dataset.action === "apartments"),
+      "the Buildings ring offers no Apartments",
     );
-    check(building !== null, "Town has no apartment building sign");
-    building?.click();
-    check(apartments === 2, "the apartment sign did not open Apartments");
-  } finally {
-    window.removeEventListener(WORLD_APARTMENTS_EVENT, opened);
+    const escape = () =>
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    escape();
+    await waitFor(
+      () => ring()?.dataset.ring === "town-center",
+      "Escape did not return from Buildings to the first ring",
+    );
+    escape();
+    await waitFor(() => ring() === null, "Escape did not close the ring");
   }
 
   // Lenses turns a lens on, its legend in the Town board's place; ✕ leaves

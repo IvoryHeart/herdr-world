@@ -53,19 +53,30 @@ export function awayAgentResumes(
   });
 }
 
+/** A confirmed resume: the resident and the terminal World bound it to. */
+type ResumeStarted = (
+  resident: ApartmentResident,
+  started: { connectionId: string; generation: number; terminalId: string },
+) => void;
+
 /**
- * "Resume agents": after a runtime restart its agents are away; one click
+ * "Resume agents": after a runtime restart its agents are away; one press
  * resumes each in a new terminal through `world.launch`, and World binds
- * the same agent to it (its own resume result).
+ * the same agent to it (its own resume result). `onStarted`: resumed inside
+ * a place open in Town, which walks each confirmed agent out of its flat to
+ * the door and hands it to Town's arrival walk; otherwise each is noted as
+ * started here.
  */
-export function ResumeAgents({
+function useResumeAgents({
   world,
   residents,
   onDone,
+  onStarted,
 }: {
   world: WorldObject;
   residents: readonly ApartmentResident[];
   onDone(): void;
+  onStarted?: ResumeStarted;
 }) {
   const resumes = useMemo(
     () => awayAgentResumes(world, residents),
@@ -80,7 +91,6 @@ export function ResumeAgents({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!resumes.length && !error) return null;
 
   const resumeAll = async () => {
     if (busy) return;
@@ -108,12 +118,13 @@ export function ResumeAgents({
           );
           continue;
         }
-        noteAgentStarted({
+        const started = {
           connectionId: target.connectionId,
           generation: target.generation,
           terminalId,
-          from: "elsewhere",
-        });
+        };
+        if (onStarted) onStarted(resident, started);
+        else noteAgentStarted({ ...started, from: "elsewhere" });
       } catch (cause) {
         failed.push(
           `${resident.name}: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -131,6 +142,18 @@ export function ResumeAgents({
     if (failed.length) setError(failed.join("\n"));
     else onDone();
   };
+  return { resumes, busy, error, resumeAll };
+}
+
+/** The away line with **Resume agents** (useResumeAgents), and its reasons. */
+export function ResumeAgents(props: {
+  world: WorldObject;
+  residents: readonly ApartmentResident[];
+  onDone(): void;
+  onStarted?: ResumeStarted;
+}) {
+  const { resumes, busy, error, resumeAll } = useResumeAgents(props);
+  if (!resumes.length && !error) return null;
 
   return (
     <section className="apartments-resume-agents" aria-label="Away agents">

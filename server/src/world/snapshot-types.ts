@@ -1,3 +1,4 @@
+import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { ConnectionId, ConnectionStatus } from "../connections/types";
 import type { HostGrouping } from "../../../shared/hostGrouping";
 import type { WorldHost } from "../../../shared/hosts";
@@ -202,6 +203,8 @@ export type WorldSnapshotResult = {
   interest?: WorldInterest;
   /** Each room's pull request under this revision (shared/worldPullRequests.ts). */
   pull_requests?: WorldPullRequest[];
+  /** Apartments' resident counts by harness (shared/apartmentBlocks.ts). */
+  apartments?: WorldApartmentCounts;
 };
 
 export type WorldHostSnapshot = Omit<WorldHost, "runtimes"> & {
