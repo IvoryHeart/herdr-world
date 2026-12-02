@@ -41,11 +41,11 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 3. Hosts, rooms and agents (checkpoint 3)
 
-- [ ] 3.1 Bridges per Option A (D4): one plain lane while all runtimes are ready, runtime lanes (published icons, `HostRuntime.state` mapping, absent = no lane) when they differ, past 240 px or on gate focus; the gate from `WorldHost.state` on machine islands and the runtime's own state on per-runtime islands; empty hosts.
-- [ ] 3.1b Grey and read-only from each node's `stale` / `actionable` / `viewOnly` through the extracted press rules; whole-island grey only when every node is stale.
-- [ ] 3.2 Houses and tower blocks from published order, pins and presentation bounds; windows lit per desk by Town's urgency order.
-- [ ] 3.3 Agents from the Office projection's destination and placement with Town's marks; reception per island with Town's bound, order and overflow count; lounge (pinned desks stay seated); reception filter; Groups threads; the Town master in the view-neutral stage slot.
-- [ ] 3.4 Instanced low-detail figures; close-up characters with the 48 / 40 px switch.
+- [x] 3.1 Bridges per Option A (D4): one plain lane while all runtimes are ready, runtime lanes (published icons, `HostRuntime.state` mapping, absent = no lane) when they differ, past 240 px or on gate focus; the gate from `WorldHost.state` on machine islands and the runtime's own state on per-runtime islands; empty hosts. Each island bridges to the nearest shown island nearer home, so no bridge crosses an island (`islandBridges`). Lane icons and names and the gate's text come with labels (4.1); gate focus with keyboard access (4.2).
+- [x] 3.1b Grey and read-only from each node's `stale` / `actionable` / `viewOnly` through the extracted press rules; whole-island grey only when every node is stale.
+- [x] 3.2 Houses and tower blocks from published order, pins and presentation bounds; windows lit per desk by Town's urgency order.
+- [x] 3.3 Agents from the Office projection's destination and placement with Town's marks; reception per island with Town's bound, order and overflow count; lounge (pinned desks stay seated); reception filter; Groups threads; the Town master in the view-neutral stage slot (hosted by `IslesGate.tsx` since checkpoint 2). Groups threads draw when a member or group is opened, so they come with peek and Inspector (4.3). Agents in a tower are seen only by their lit window until places open (6.1). Town's actor queue keeps its scene clock for its own order; the queue order rule and the page's waiting record are shared.
+- [x] 3.4 Instanced low-detail figures; close-up characters with the 48 / 40 px switch.
 
 ## 4. Labels, access and instruments (checkpoint 4)
 
