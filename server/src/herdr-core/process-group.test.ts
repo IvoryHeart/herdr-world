@@ -93,8 +93,10 @@ describe("a local core's runtime looks inside a wrapper while one leads", () => 
     let group: string[][] = [];
     let reads = 0;
     let changes = 0;
-    // The refresh timers (groupRefreshMs) armed and not yet fired or cleared.
-    const refreshes = new Set<unknown>();
+    // The timers that rebuild the read model, and so read the group: the
+    // refresh (groupRefreshMs) and the publish an event schedules
+    // (publishDelayMs). Armed and not yet fired or cleared.
+    const readTimers = new Set<unknown>();
     const realSetTimeout = globalThis.setTimeout;
     const realClearTimeout = globalThis.clearTimeout;
     globalThis.setTimeout = ((
@@ -102,16 +104,16 @@ describe("a local core's runtime looks inside a wrapper while one leads", () => 
       ms?: number,
       ...rest: unknown[]
     ) => {
-      if (ms !== 5) return realSetTimeout(fn, ms, ...rest);
+      if (ms !== 5 && ms !== 1) return realSetTimeout(fn, ms, ...rest);
       const handle = realSetTimeout(() => {
-        refreshes.delete(handle);
+        readTimers.delete(handle);
         fn();
       }, ms);
-      refreshes.add(handle);
+      readTimers.add(handle);
       return handle;
     }) as typeof setTimeout;
     globalThis.clearTimeout = ((handle: unknown) => {
-      refreshes.delete(handle);
+      readTimers.delete(handle);
       return realClearTimeout(handle as never);
     }) as typeof clearTimeout;
     const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -157,12 +159,13 @@ describe("a local core's runtime looks inside a wrapper while one leads", () => 
       const root = fake.terminal(address)!.pid as number;
       fake.foreground(address, { pid: root, name: "bash", argv: ["bash"] });
       await until(async () => (await desk())[0] === null);
-      // Reading is the runtime's refresh timer: with no wrapper leading,
-      // none is armed, so no further read can happen.
-      await until(() => refreshes.size === 0);
+      // Reading is the runtime's refresh timer, and the publish the
+      // foreground event scheduled: once that has run, with no wrapper
+      // leading neither is armed, so no further read can happen.
+      await until(() => readTimers.size === 0);
       const settled = reads;
       await drain();
-      expect(refreshes.size).toBe(0);
+      expect(readTimers.size).toBe(0);
       expect(reads).toBe(settled);
     } finally {
       globalThis.setTimeout = realSetTimeout;

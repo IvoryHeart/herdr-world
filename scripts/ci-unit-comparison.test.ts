@@ -227,6 +227,27 @@ test("comparison selection uses the immutable event diff and fails closed when t
   }
 });
 
+/**
+ * Stands in for scripts/ci-tests.ts while the real comparison runs its twenty
+ * pairs: it shards the selection with the real selector, records the exact
+ * invocation and writes the first-pass JUnit the real chain would. The real
+ * chain then runs the recorded final pair natively.
+ */
+const ciTestsStandIn = `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { selectedCITests } from "./real-ci-tests.ts";
+const [lane, shard, unitRun] = process.argv.slice(2);
+const selection = process.env.HERDR_CI_SELECTION;
+appendFileSync("calls.jsonl", JSON.stringify({ args: process.argv.slice(2), selection }) + "\\n");
+const files = selectedCITests(JSON.parse(selection), lane, shard || undefined);
+mkdirSync(".agents/delivery", { recursive: true });
+const run = unitRun.slice("--unit-run=".length);
+writeFileSync(
+  \`.agents/delivery/unit-\${shard?.replace("/", "-of-") || "all"}-\${run}.xml\`,
+  \`<testsuites tests="\${files.length}" failures="0">\${files.map((file) => \`<testsuite file="\${file}"><testcase name="kept" file="\${file}"/></testsuite>\`).join("")}</testsuites>\`,
+);
+console.info(\`[stand-in] \${run}: \${files.join(" ")}\`);
+`;
+
 test.each(["boundaries", "exhaustive"])(
   "the real %s comparison completes all twenty pairs and retains separate first-pass and retry evidence",
   async (scope) => {
@@ -234,12 +255,16 @@ test.each(["boundaries", "exhaustive"])(
     try {
       mkdirSync(join(root, "scripts"));
       for (const name of [
-        "ci-tests.ts",
         "run-tests.ts",
         "ci-unit-comparison.ts",
         "ci-unit-timings.json",
       ])
         symlinkSync(join(import.meta.dir, name), join(root, "scripts", name));
+      symlinkSync(
+        join(import.meta.dir, "ci-tests.ts"),
+        join(root, "scripts/real-ci-tests.ts"),
+      );
+      writeFileSync(join(root, "scripts/ci-tests.ts"), ciTestsStandIn);
       writeFileSync(
         join(root, "scripts/pages-film.test.ts"),
         readFileSync(join(import.meta.dir, "pages-film.test.ts")),
@@ -276,35 +301,39 @@ test.each(["boundaries", "exhaustive"])(
               "scripts/verification-process.test.ts",
             ];
       const shard = scope === "boundaries" ? "all" : "1-of-4";
-      const child = Bun.spawn(
+      const environment = {
+        ...process.env,
+        HERDR_CI_SELECTION: JSON.stringify({
+          unit,
+        }),
+        HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+        GITHUB_STEP_SUMMARY: join(root, "summary.md"),
+      };
+      const spawn = async (args: string[], env: Record<string, string>) => {
+        const child = Bun.spawn([process.execPath, ...args], {
+          cwd: root,
+          env,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [code, stdout, stderr] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        return { code, stdout, stderr };
+      };
+      const comparison = await spawn(
         [
-          process.execPath,
           "scripts/ci-unit-comparison.ts",
           "run",
           ...(scope === "boundaries"
             ? ["boundaries"]
             : ["1/4", "--exhaustive"]),
         ],
-        {
-          cwd: root,
-          env: {
-            ...process.env,
-            HERDR_CI_SELECTION: JSON.stringify({
-              unit,
-            }),
-            HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
-            GITHUB_STEP_SUMMARY: join(root, "summary.md"),
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
+        environment,
       );
-      const [code, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect(code, stderr + stdout).toBe(0);
+      expect(comparison.code, comparison.stderr + comparison.stdout).toBe(0);
       const directory = join(root, ".agents/delivery");
       const result = JSON.parse(
         readFileSync(
@@ -321,7 +350,29 @@ test.each(["boundaries", "exhaustive"])(
           (item: { cases: number }) => item.cases === expectedFiles.length,
         ),
       ).toBe(true);
+      expect(readFileSync(join(root, "summary.md"), "utf8")).toContain(
+        "20 paired passes",
+      );
+      // Twenty serial/parallel pairs, alternating which mode goes first.
+      const calls = readFileSync(join(root, "calls.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map(
+          (line) => JSON.parse(line) as { args: string[]; selection: string },
+        );
+      expect(calls.map((call) => call.args.at(-1))).toEqual(
+        Array.from({ length: UNIT_COMPARISON_RUNS }, (_, index) =>
+          (index % 2 ? ["parallel", "serial"] : ["serial", "parallel"]).map(
+            (mode) => `--unit-run=comparison-${index + 1}-${mode}`,
+          ),
+        ).flat(),
+      );
+      // The real chain runs the final pair exactly as the comparison invoked it.
+      const final = new Map<string, string>();
       for (const mode of ["serial", "parallel"]) {
+        const call = calls.find(
+          (call) => call.args.at(-1) === `--unit-run=comparison-20-${mode}`,
+        )!;
         expect(
           readFileSync(
             join(
@@ -330,13 +381,23 @@ test.each(["boundaries", "exhaustive"])(
             ),
             "utf8",
           ),
-        ).toContain(`--parallel=${mode === "serial" ? 1 : 4}`);
-        expect(
+        ).toContain(`[stand-in] comparison-20-${mode}: `);
+        const real = await spawn(["scripts/real-ci-tests.ts", ...call.args], {
+          ...environment,
+          HERDR_CI_SELECTION: call.selection,
+        });
+        expect(real.code, real.stderr + real.stdout).toBe(0);
+        expect(real.stdout + real.stderr).toContain(
+          `--parallel=${mode === "serial" ? 1 : 4}`,
+        );
+        final.set(
+          mode,
           readFileSync(
             join(directory, `unit-${shard}-comparison-20-${mode}.xml`),
             "utf8",
           ),
-        ).toContain('name="kept"');
+        );
+        expect(final.get(mode)).toContain('name="kept"');
         expect(
           JSON.parse(
             readFileSync(
@@ -349,9 +410,9 @@ test.each(["boundaries", "exhaustive"])(
           ),
         ).toEqual({ files: expectedFiles, flaky: [], retried: [] });
       }
-      expect(readFileSync(join(root, "summary.md"), "utf8")).toContain(
-        "20 paired passes",
-      );
+      expect(
+        assertUnitComparison(final.get("serial")!, final.get("parallel")!),
+      ).toBe(expectedFiles.length);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
