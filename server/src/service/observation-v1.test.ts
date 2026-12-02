@@ -8,6 +8,7 @@ import {
   type TestService,
 } from "./testing/services";
 import { AcquisitionHost } from "./testing/shared-acquisition-runtime";
+import { openStorage } from "./storage";
 import { configureServerLogger } from "../utils/logger";
 
 async function fixture(root: string) {
@@ -31,6 +32,10 @@ async function fixture(root: string) {
     }),
     { mode: 0o600 },
   );
+  // World commits each complete listing's agents through the store's writer,
+  // which assigns their agent IDs and flushes after a short delay. Track those
+  // commits so the test can let the ones a read started finish.
+  const agentCommits = new Set<Promise<unknown>>();
   const started = await startTestService(
     root,
     {
@@ -48,10 +53,27 @@ async function fixture(root: string) {
             hosts.get(options.identity!.id)!.runtime(options),
         },
       },
+      storage: async (paths, ports) => {
+        const storage = await openStorage(paths, ports);
+        const agents = storage.agents!;
+        const observe = agents.observe.bind(agents);
+        agents.observe = (adapter, observation) => {
+          const commit = observe(adapter, observation);
+          agentCommits.add(commit);
+          const done = () => agentCommits.delete(commit);
+          void commit.then(done, done);
+          return commit;
+        };
+        return storage;
+      },
     },
   );
   await started.connected;
-  return { ...started, hosts };
+  /** Every agent-record commit a host read started has finished. */
+  const observationsSettled = async () => {
+    while (agentCommits.size) await Promise.allSettled([...agentCommits]);
+  };
+  return { ...started, hosts, observationsSettled };
 }
 function baseOf(reply: any) {
   return {
@@ -78,6 +100,10 @@ test("real hello and RPC: complete compatibility, changed-host replacement, vali
     sockets.push(browser);
     expect(browser.hello.capabilities.world_observation_v1).toBe(true);
     expect(browser.hello.service_incarnation).toBeTruthy();
+    // The hosts' first read starts their agents' record commits; once those
+    // finish, the published hosts stay the same until a host changes.
+    await browser.call("world.snapshot", {});
+    await first.observationsSettled();
     const initial = await browser.call("world.snapshot", {});
     expect(initial.service_incarnation).toBe(browser.hello.service_incarnation);
     expect(initial.connections).toHaveLength(2);
