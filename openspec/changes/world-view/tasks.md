@@ -24,11 +24,11 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 1. Branch start (checkpoint 1)
 
-- [ ] 1.1 Create `feature/world-3d` from `main` and open its draft PR to `main` so every push runs CI.
-- [ ] 1.2 Pin three.js; raise `scripts/web-asset-budget.json` once to the design's upper estimate (about 1.1 MB raw plus the chunk's files) with a history line (owner-approved, re-measured and reviewed at merge); `bun run notices:generate`.
-- [ ] 1.3 Shell seam with no visible change: the `spatial` view capability and its props; capability checks instead of `view === "town"` in `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and `web/src/help/helpEvents.ts`; feature order before Town in `WORLD_VIEWS` and the switcher; a view-neutral stage slot for the setup offer and the Town master.
-- [ ] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town).
-- [ ] 1.5 Shared open-place presentation in the shell (place, level, selection, card) so switching views keeps the open place.
+- [x] 1.1 Create `feature/world-3d` from `main` and open its draft PR to `main` so every push runs CI.
+- [x] 1.2 Pin three.js; raise `scripts/web-asset-budget.json` once to the design's upper estimate (about 1.1 MB raw plus the chunk's files) with a history line (owner-approved, re-measured and reviewed at merge); `bun run notices:generate`.
+- [x] 1.3 Shell seam with no visible change: the `spatial` view capability and its props; capability checks instead of `view === "town"` in `WorldControlPlane.tsx`, `WorldFoundationApp.tsx` and `web/src/help/helpEvents.ts`; feature order before Town in `WORLD_VIEWS` and the switcher; a view-neutral stage slot for the setup offer and the Town master.
+- [x] 1.4 Extraction with no visible change: move the view-neutral rules into `web/src/world/spatial/` (in-place state machine and path, Next order, pin order, look resolution, actionability and press rules, the out-of-fuel rule, the room urgency order, daylight, weather, bus schedule) and the place read models and cards into `web/src/world/places/`; Town behaves identically; add the import-boundary check (no `pixi.js` or Town renderer imports in the World view, no three.js in Town).
+- [x] 1.5 Shared open-place presentation in the shell (place, level, selection, card) so switching views keeps the open place.
 
 ## 2. World skeleton (checkpoint 2)
 
