@@ -51,6 +51,12 @@ export class AcquisitionHost {
   readonly instances: HerdrRuntimeOptions[] = [];
   failNext = new Set<string>();
   pending?: { method: string; arrived(): void; promise: Promise<void> };
+  /** The browser count World last told this host's runtimes. */
+  browserClients: number | undefined;
+  private readonly clientWaiters = new Set<{
+    count: number;
+    resolve(): void;
+  }>();
   constructor(readonly id: string) {
     this.model = hostFixture(id, 1);
     for (const pane of this.model.panes)
@@ -65,6 +71,11 @@ export class AcquisitionHost {
     return this.model.panes.find(
       (pane) => pane.pane_id === `p-${this.id}-${name}`,
     )!;
+  }
+  /** Resolves once World has told this host it has `count` browsers. */
+  browserClientCount(count: number): Promise<void> {
+    if (this.browserClients === count) return Promise.resolve();
+    return new Promise((resolve) => this.clientWaiters.add({ count, resolve }));
   }
   emit(event: string, data: Record<string, unknown>) {
     const options = this.instances[this.instances.length - 1]!;
@@ -147,7 +158,14 @@ export class AcquisitionHost {
       viewedTerminals: () => [],
       cleanupWs() {},
       dispose() {},
-      browserClientCountChanged() {},
+      browserClientCountChanged: (count: number) => {
+        this.browserClients = count;
+        for (const waiter of this.clientWaiters)
+          if (waiter.count === count) {
+            this.clientWaiters.delete(waiter);
+            waiter.resolve();
+          }
+      },
     };
     return {
       ...createHerdrRuntimePorts({
