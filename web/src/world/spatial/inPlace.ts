@@ -10,8 +10,11 @@
  * the location path step out one level at a time.
  *
  * The open level, the camera and the open card are per-browser presentation:
- * nothing here is stored or a World fact.
+ * nothing here is stored or a World fact. The view on screen shares its open
+ * place with the next view to show (openPlace.ts).
  */
+
+import { openPlace } from "./openPlace";
 
 /** 1: the first level (the wall faded); 2: the second (grown upward). */
 export type TownInPlaceLevel = 1 | 2;
@@ -159,7 +162,54 @@ export class TownInPlaceState<P extends { key: string }> {
 
   private changed() {
     this.version += 1;
+    if (this.sharing) {
+      const open = this.open;
+      openPlace.set(
+        open && {
+          key: open.place.key,
+          level: open.level,
+          target: open.target,
+          first: open.first,
+          card: open.card,
+        },
+      );
+    }
     for (const listener of this.listeners) listener();
+  }
+
+  /** Whether this view is on screen and keeps the shared open place. */
+  private sharing = false;
+
+  /**
+   * Share the open place while this view shows. Stop before a closing view
+   * folds its places, so the next view still opens the one left open.
+   */
+  share(on: boolean) {
+    this.sharing = on;
+  }
+
+  /**
+   * Open `place` as the view shown before left it (openPlace.ts), when
+   * nothing is open here yet. A second level on a place without one opens at
+   * the first, on what the first opened on.
+   */
+  resume(place: P) {
+    const was = openPlace.get();
+    if (!this.sharing || this.open || was?.key !== place.key) return false;
+    const level =
+      was.level === 2 && this.hasUpper(place) ? 2 : (1 as TownInPlaceLevel);
+    const kept = level === was.level;
+    this.open = {
+      place,
+      level,
+      target: kept ? was.target : was.first,
+      first: was.first,
+      card: kept ? was.card : null,
+      from: "view",
+    };
+    this.shown = place;
+    this.changed();
+    return true;
   }
 
   enter(place: P, entry: TownInPlaceEntry) {

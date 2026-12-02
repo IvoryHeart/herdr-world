@@ -32,6 +32,7 @@ import {
   type TownInPlaceLevel,
   type TownInPlaceStep,
 } from "../spatial/inPlace";
+import { openPlace } from "../spatial/openPlace";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
 import type { TownRendererHandle } from "./townRendererHandle";
@@ -166,11 +167,16 @@ export class TownInPlaceController {
     private readonly renderer: RefObject<TownRendererHandle | null>,
   ) {}
 
-  /** Take requests from other views while Town shows; returns the undo. */
+  /**
+   * Take requests from other views and share the open place while Town
+   * shows; returns the undo.
+   */
   attach() {
+    this.state.share(true);
     requested.add(this.take);
     this.take();
     return () => {
+      this.state.share(false);
       requested.delete(this.take);
       this.frame?.();
       this.frame = null;
@@ -198,10 +204,15 @@ export class TownInPlaceController {
   }
 
   private readonly take = () => {
-    if (!request || !this.places.has(request.key)) return;
-    const { key, entry } = request;
-    request = null;
-    this.enter(key, entry);
+    if (request && this.places.has(request.key)) {
+      const { key, entry } = request;
+      request = null;
+      this.enter(key, entry);
+      return;
+    }
+    // The place the view shown before left open, once Town has it.
+    const place = this.places.get(openPlace.get()?.key as TownPlaceKey);
+    if (place && this.state.resume(place)) this.moved();
   };
 
   enter(key: TownPlaceKey, entry: TownInPlaceEntry) {
@@ -342,7 +353,10 @@ export function useTownInPlaceController(
   renderer: RefObject<TownRendererHandle | null>,
 ) {
   const [controller] = useState(() => new TownInPlaceController(renderer));
-  useEffect(() => controller.attach(), [controller]);
+  // A layout effect: when Town closes, React runs it before the places' own
+  // cleanups (useTownInPlace's forget), so they fold without clearing the
+  // open place the next view opens.
+  useLayoutEffect(() => controller.attach(), [controller]);
   const { state } = controller;
   useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
   return controller;
