@@ -59,6 +59,7 @@ import {
   worldViewFromPath,
   worldPathNeedsCanonical,
   initialView,
+  isSpatialView,
   parseWorldView,
 } from "./worldViewRouting";
 import {
@@ -346,12 +347,14 @@ export default function WorldFoundationApp() {
   // changes the view. Where the view cannot show it, choosing opens it.
   const terminalColors = useTerminalColors();
   // Only the views that draw World's nodes can show one; Code and Spaces can't.
+  const spatial = isSpatialView(view);
   const showNode =
-    view === "town" || view === "board" || view === "desk"
+    spatial || view === "board" || view === "desk"
       ? visualActionExtension.showNode
       : undefined;
-  // The search Town and Board light as it is typed (worldFinder.ts).
-  const lights = view === "town" || view === "board";
+  // The search the spatial views (Town) and Board light as it is typed
+  // (worldFinder.ts).
+  const lights = spatial || view === "board";
   // A view change ends the search the last view showed.
   useEffect(() => () => worldFinder.end(), [view]);
   const finderSearch = useMemo(
@@ -444,7 +447,7 @@ export default function WorldFoundationApp() {
             }
           : {}),
         ...(view === "spaces" ? {} : { opensNote: "Opens its window here" }),
-        ...(view === "town" ? { extra: townLandmarkResults } : {}),
+        ...(spatial ? { extra: townLandmarkResults } : {}),
         colorOf: (leaf) =>
           terminalColor(terminalColors, worldLeafColorTarget(fullWorld, leaf)),
       },
@@ -560,10 +563,10 @@ export default function WorldFoundationApp() {
               // The topbar's Hosts filter, one tap away in the phone's corner.
               hosts={hostsControl}
               extra={view === "spaces" ? null : <NeedsYouCounter />}
-              // A phone's corner holds Town's search only, clear of the
-              // other views' floating controls.
+              // A phone's corner holds a spatial view's search only, clear
+              // of the other views' floating controls.
               search={
-                view === "spaces" || (mobile && view !== "town") ? null : (
+                view === "spaces" || (mobile && !spatial) ? null : (
                   <div
                     className="world-view-toolbar-host"
                     ref={setZenToolbarHost}

@@ -1,13 +1,37 @@
 import { featuresIn } from "../features/FeatureHosts";
 
+/**
+ * View features in their order: one with a negative order sits before Town
+ * (the World view), the rest after Board. The switcher follows this order.
+ */
+const viewFeatures = featuresIn("view");
+const beforeTown = viewFeatures.filter(({ order }) => order < 0);
+const afterBoard = viewFeatures.filter(({ order }) => order >= 0);
+
 export const WORLD_VIEWS = [
+  ...beforeTown.map(({ id }) => id),
   "town",
   "board",
-  ...featuresIn("view").map(({ id }) => id),
+  ...afterBoard.map(({ id }) => id),
   "code",
   "spaces",
 ] as const;
 export type WorldView = (typeof WORLD_VIEWS)[number];
+
+const SPATIAL_VIEWS: ReadonlySet<string> = new Set([
+  "town",
+  ...viewFeatures.filter(({ spatial }) => spatial).map(({ id }) => id),
+]);
+
+/**
+ * A spatial view draws World as a place to move around in (Town, and a view
+ * feature that declares `spatial: true`). The shell gives it the search
+ * slot, selection, Inspector, terminals, the bin's bus and the stage slot,
+ * and checks this capability instead of a view's name (world-view D1).
+ */
+export function isSpatialView(view: string) {
+  return SPATIAL_VIEWS.has(view);
+}
 
 export const WORLD_VIEW_PATHS = Object.fromEntries(
   WORLD_VIEWS.map((view) => [view, `/${view}`]),

@@ -878,7 +878,7 @@ export default function TownView({
         {toastsView}
         <div className="town-stage">
           <TownWorldObjectContext.Provider value={world}>
-            <FeatureHosts slot="town" world={world} aggregate={aggregate} />
+            <FeatureHosts slot="stage" world={world} aggregate={aggregate} />
             <TownCanvas
               trace={trace}
               projection={office}

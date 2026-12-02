@@ -463,10 +463,16 @@ duplicate id, and fails typecheck when a discovered `Host` does not fit its slot
 The `editors` slot keeps profile editing between sounds and the launcher. The
 `view` slot receives World's existing reading-pane callbacks and mounts only the
 selected feature; its ID, `label` and `Icon` supply routing and navigation. View
-mounts also own their reveal, bin-origin and greeting options. Feature settings
+mounts also own their reveal, bin-origin and greeting options. A negative `order`
+places a view before Town in the switcher and `WORLD_VIEWS`; `phone: false` keeps
+it off the phone's navigation (reached by address); `spatial: true` makes it a
+spatial view like Town: it also receives `SpatialViewProps`
+(`web/src/world/spatial/spatialView.ts`) and hosts the `stage` slot, and the shell
+checks `isSpatialView` rather than a view's name. Feature settings
 register from their mount module through the same generated index.
-The `town` slot receives `world` and `aggregate` at the Town stage between the
-stage start and canvas. It renders hosts by order then id without a DOM wrapper;
+The `stage` slot is view-neutral: every spatial view hosts it. It receives `world`
+and `aggregate`; Town mounts it between the stage start and canvas. It renders
+hosts by order then id without a DOM wrapper;
 keep panels/signs in the feature folder and retain existing visual stacking.
 Runtime setup and Town Master are the first adopters; its shared greeting still opens in Board/Desk.
 A host whose UI is heavy keeps it behind `lazyWithReload`, as the Memory Library does.

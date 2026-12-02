@@ -46,6 +46,7 @@ import { useWorldObservation } from "./useWorldObservation";
 import { useWorldInspectorWindows } from "./useWorldInspectorWindows";
 import { useWorldCreatedTerminal } from "./useWorldCreatedTerminal";
 import { useWorldInspectorIntentLease } from "./useWorldInspectorIntentLease";
+import { isSpatialView } from "./worldViewRouting";
 
 export function useWorldInspectorController(props: WorldControlPlaneProps) {
   const {
@@ -514,7 +515,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     const nodeId = id;
     const opens = node ? defaultOpenView(node) : null;
     if (
-      view === "town" &&
+      isSpatialView(view) &&
       officeInspectorPresentation === "floating" &&
       window.innerWidth > 720 &&
       document.documentElement.dataset.layout !== "mobile" &&
@@ -829,7 +830,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
         // On wide screens the Desk reads agents in the docked Inspector beside
         // its queue; phones keep the full-screen floating Inspector.
         (view === "desk" && deskReadingPane) ||
-        (view === "town" &&
+        (isSpatialView(view) &&
           (officeInspectorPresentation === "docked" ||
             (existing &&
               worldInspectorWindowId(existing) ===
