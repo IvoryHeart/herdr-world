@@ -106,7 +106,7 @@ export class TownSceneCamera {
       camera.x = saved.x;
       camera.y = saved.y;
       camera.setZoom(
-        saved.z,
+        camera.clampZoom(saved.z),
         camera.viewport.width / 2,
         camera.viewport.height / 2,
       );
