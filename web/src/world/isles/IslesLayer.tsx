@@ -131,6 +131,8 @@ export function IslesLayer(props: Props) {
             return mark
               ? {
                   ...target,
+                  // The lens's reading outranks the island's name.
+                  priority: 0.5,
                   name: `${target.name}, ${mark.words}`,
                   text: mark.short
                     ? `${target.text} · ${mark.short}`

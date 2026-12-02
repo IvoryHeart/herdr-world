@@ -5,6 +5,7 @@
  * real GPU. `?fixture=town|thirty` picks the fixture. `?probe=hardware`
  * keeps the hardware probe, so on software GL the view shows its fallback.
  * \`?hide=every-third\` hides every third host, to see the filter's causeways.
+ * \`?lens=spend|pulls\` draws a lens, Spend from synthetic amounts per room.
  * Counts, never milliseconds, are what the lane checks.
  */
 window.__HERDR_WORLD_RENDERER_DEBUG__ = "counters";
@@ -28,6 +29,8 @@ import { IslesOverlay } from "../../isles/IslesOverlay";
 import { islesBeaches } from "../../isles/islesPlaces";
 import type { IslesStageHandle } from "../../isles/islesStage";
 import { islesTargets } from "../../isles/islesTargets";
+import { type IslesLensId, islesLensDrawing } from "../../isles/islesLens";
+import type { TownLensMark } from "../../spatial/lens";
 import { islesScene } from "../../isles/islesModel";
 import { createTownLookResolver } from "../../spatial/look";
 import { readPublishedHosts } from "../../spatial/publishedHosts";
@@ -103,6 +106,44 @@ const scene = islesScene({
   since: { blocked: new Map(), done: new Map() },
   look: (agent) => resolveLook(agent, agent.key),
 });
+// \`?lens=spend|pulls\`: the lens's drawing, Spend from synthetic amounts.
+const lensParam = search.get("lens");
+const lens: IslesLensId =
+  lensParam === "spend" || lensParam === "pulls" ? lensParam : "attention";
+const rooms = layout.islands.flatMap((island) =>
+  island.plots.filter((plot) => plot.kind !== "civic").map((plot) => plot.key),
+);
+const amounts = new Map(rooms.map((key, n) => [key, (n * 37) % 100]));
+const spendMarks = new Map<string, TownLensMark>(
+  rooms.map((key, n) => {
+    const share = (amounts.get(key) ?? 0) / 99;
+    const swatch =
+      n % 9 === 8
+        ? ("no-data" as const)
+        : share <= 0
+          ? 0
+          : share < 0.1
+            ? 1
+            : share < 0.3
+              ? 2
+              : share < 0.6
+                ? 3
+                : 4;
+    return [key, { swatch, words: String(swatch) }];
+  }),
+);
+const lensDrawing = islesLensDrawing(
+  lens,
+  layout,
+  (island) => visible.has(island),
+  spendMarks,
+  amounts,
+);
+const lensColors = {
+  swatches: ["#4a505e", "#6a3d8f", "#b8407a", "#ef6f3c", "#ffe14d"],
+  noData: "#a9b2a4",
+  beacon: "#ffd166",
+};
 const beaches = islesBeaches(layout, scene.bridges);
 const targets = islesTargets({
   layout,
@@ -127,6 +168,7 @@ function Scene() {
   useEffect(() => {
     toggle = setShown;
   }, []);
+  useEffect(() => stage?.setLens(lensDrawing, lensColors), [stage]);
   return shown ? (
     <IslesStageView
       layout={layout}
@@ -145,7 +187,7 @@ function Scene() {
         onActivate={() => {}}
         onNext={() => {}}
         status=""
-        lens="attention"
+        lens={lens}
         onLens={() => {}}
       />
     </IslesStageView>

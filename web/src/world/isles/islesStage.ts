@@ -143,7 +143,7 @@ const TURN_STEP = Math.PI / 8;
 /** A press that moved less than this is a tap, not a drag. */
 const TAP_SLOP = 5;
 /** How dark the land turns while a lens is on. */
-const LENS_DIM = 0.5;
+const LENS_DIM = 0.38;
 
 /** What the World view's DOM drives on the stage. */
 export type IslesStageHandle = Pick<
@@ -580,6 +580,10 @@ class IslesStage {
    */
   onView(listener: () => void) {
     this.viewListeners.add(listener);
+    // A new listener hears the next frame, though nothing moved: it may
+    // have come after the first frame was drawn.
+    this.viewKey = "";
+    this.request("state");
     return () => void this.viewListeners.delete(listener);
   }
 
@@ -591,7 +595,7 @@ class IslesStage {
 
   /**
    * Draws a lens (islesLens.ts): its pillars and beacons, and the land
-   * greyed while it is on, so the lens's marks read.
+   * dimmed while it is on, so the lens's marks read.
    */
   setLens(drawing: IslesLensDrawing, colors: IslesLensColors) {
     if (this.disposed || !this.lens.set(drawing, colors)) return;

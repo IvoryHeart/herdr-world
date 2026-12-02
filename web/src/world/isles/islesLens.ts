@@ -1,8 +1,8 @@
 /**
  * The World view's lenses (world-view design D7): Attention, the default,
  * draws the world as it is. Spend raises a glass pillar from each room's
- * roof to today's spend and greys the land; Pull requests lights the
- * Warehouse (and the harbour, once its piers stand: task 5.2) and greys the
+ * roof to today's spend and dims the land; Pull requests lights the
+ * Warehouse (and the harbour, once its piers stand: task 5.2) and dims the
  * rest. A lens only changes how the world is drawn: it reads the marks
  * Town's and Board's lenses read (spatial/lens.ts) and never moves anything.
  *
@@ -46,7 +46,10 @@ const NO_DATA_PILLAR = 0.8;
 /** A room that spent nothing today: a sliver, so "None" still shows. */
 const NONE_PILLAR = 0.25;
 const PILLAR_RADIUS = 0.7;
-const BEACON_HEIGHT = 18;
+const BEACON_HEIGHT = 7;
+/** The pillars' glass, and the beacon's fainter light. */
+const PILLAR_OPACITY = 0.8;
+const BEACON_OPACITY = 0.28;
 
 type IslesPillar = {
   key: string;
@@ -63,7 +66,7 @@ type IslesBeacon = { key: string; x: number; z: number; radius: number };
 
 export type IslesLensDrawing = {
   lens: IslesLensId;
-  /** The land greys out, so the lens's marks read. */
+  /** The land dims, so the lens's marks read. */
   dim: boolean;
   pillars: readonly IslesPillar[];
   beacons: readonly IslesBeacon[];
@@ -130,7 +133,7 @@ export function islesLensDrawing(
         key: "warehouse",
         x: home.x + warehouse.x,
         z: home.z + warehouse.z,
-        radius: 3.2,
+        radius: 2.6,
       });
   }
   return { lens, dim: true, pillars, beacons };
@@ -163,7 +166,7 @@ export class IslesLensMeshes {
   private readonly material = new MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.78,
+    opacity: PILLAR_OPACITY,
     depthWrite: false,
     toneMapped: false,
   });
@@ -220,8 +223,11 @@ export class IslesLensMeshes {
         : new BufferGeometry();
     for (const part of parts) part.dispose();
     this.mesh.visible = parts.length > 0;
-    // A beacon is seen from inside as well as out.
+    // A beacon is a faint light seen from inside as well as out.
     this.material.side = drawing.beacons.length ? DoubleSide : FrontSide;
+    this.material.opacity = drawing.beacons.length
+      ? BEACON_OPACITY
+      : PILLAR_OPACITY;
     this.material.needsUpdate = true;
     return true;
   }
