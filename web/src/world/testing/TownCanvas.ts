@@ -141,7 +141,13 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
         );
         phases.mark("chrome");
         void pageRequested.promise.then(() => phases.mark("load"));
-        devtools = await openAtExactViewport(port, fixtureUrl, width, height);
+        devtools = await openAtExactViewport(
+          port,
+          fixtureUrl,
+          width,
+          height,
+          scale.endsWith("-reduced"),
+        );
         const failures = await waitForBrowserFixture(
           pageRequested.promise,
           result.promise,
@@ -198,14 +204,16 @@ export function registerTownCanvasCases(group: keyof typeof townCanvasCases) {
 }
 
 /**
- * Pins the page's CSS viewport, then loads the fixture. The override lasts
- * while the returned DevTools socket stays open.
+ * Pins the page's CSS viewport (and, for a `-reduced` case, asks for reduced
+ * motion), then loads the fixture. The overrides last while the returned
+ * DevTools socket stays open.
  */
 async function openAtExactViewport(
   port: string,
   url: string,
   width: number,
   height: number,
+  reducedMotion: boolean,
 ) {
   const socket = await connectCapture(port);
   const { command } = socket;
@@ -218,6 +226,10 @@ async function openAtExactViewport(
   // A page opened over DevTools is not the focused window, so focus events
   // (the room card opens on focus) need focus emulation.
   await command("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (reducedMotion)
+    await command("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
   await command("Page.navigate", { url });
   return socket;
 }

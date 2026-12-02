@@ -222,6 +222,38 @@ test("at rest the camera settles on the nearest crisp zoom, when in range", () =
   expect(desk.z).toBeCloseTo(10 / 7);
 });
 
+test("an open place's art pixel and fit own the settle, not the agents'", () => {
+  // On a 2x display the place's quarter-pixel art is crisp at zoom 4; the
+  // agents' close-ups would settle it elsewhere.
+  const closeups = createTownCloseups(() => 2);
+  const camera = cameraAt(4);
+  camera.reducedMotion = true;
+  camera.place = { artPixel: 1 / 4, fit: 4 };
+  closeups.frame(camera);
+  closeups.settle(camera, 0, new TownAmbient(0));
+  expect(closeups.settle(camera, 1, new TownAmbient(1))).toBe(false);
+  expect(camera.z).toBe(4);
+  // Without the place the agents' crisp zoom takes it off the place's.
+  camera.place = null;
+  closeups.settle(camera, 2, new TownAmbient(2));
+  expect(closeups.settle(camera, 3, new TownAmbient(3))).toBe(true);
+  expect(camera.z).not.toBe(4);
+  // Never past the zoom that fits the place: 3.9 fits, the nearest crisp
+  // zoom (4) does not, so it stays.
+  const fitted = cameraAt(3.9);
+  fitted.place = { artPixel: 1 / 4, fit: 3.9 };
+  closeups.settle(fitted, 10, new TownAmbient(10));
+  expect(closeups.settle(fitted, 11, new TownAmbient(11))).toBe(false);
+  expect(fitted.z).toBe(3.9);
+  // Below the agents' switch it still settles the place's art: 1.9 -> 2.
+  const low = cameraAt(1.9);
+  low.reducedMotion = true;
+  low.place = { artPixel: 1 / 4, fit: 2.1 };
+  closeups.settle(low, 20, new TownAmbient(20));
+  expect(closeups.settle(low, 21, new TownAmbient(21))).toBe(true);
+  expect(low.z).toBeCloseTo(2);
+});
+
 test("a zoom that jumps past the switch at once still settles", () => {
   // Reduced motion: one wheel step from 1.9 lands on 2.6 before the frame
   // that turns close-ups on. Settle runs before that frame's switch.

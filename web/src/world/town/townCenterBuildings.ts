@@ -49,7 +49,7 @@ export function townCenterBuildings(
       label,
       icon,
       detail,
-      run: () => void places.open(key),
+      run: () => void places.open(key, "ring"),
     }),
   );
 }
