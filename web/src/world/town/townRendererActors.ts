@@ -17,9 +17,14 @@ import {
 } from "./townBubbleCalm";
 import { townAgentChatting, townBubbleKind } from "./townBubbleKind";
 import type { TownCamera, TownLevel } from "./townCamera";
-import { TOWN_AGENT_SCALE, townSeat, type TownCell } from "./townLayout";
+import { TOWN_AGENT_SCALE, type TownCell } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownSceneState } from "./townRenderer";
+import {
+  townBubbleScreenScale,
+  townSeatBubble,
+  townSideBubbleScale,
+} from "./townSeatBubble";
 import { textureOf, type BuildingView } from "./townRendererScene";
 import type { TownCloseups } from "./townRendererCloseup";
 import { townActorViewsToDrop } from "./scene/townSceneBake";
@@ -179,10 +184,12 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
     const state = ctx.state();
     const ambient = ctx.ambient();
     const layoutCells = ctx.layoutCells();
-    const scale = Math.min(4, Math.max(2, Math.round(camera.z * 1.5)));
+    const scale = townBubbleScreenScale(camera.z);
     const wanted = new Set<string>();
     const candidates: (TownBubbleCandidate & {
       mood: TownCrowdMood | null;
+      /** Beside the head rather than over it (townSeatBubble.ts). */
+      side: boolean;
     })[] = [];
     if (model && level !== "town")
       for (const actor of actors.actors.values()) {
@@ -218,6 +225,7 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
         );
         let headX = actor.x;
         let headY = actor.y - 20 * TOWN_AGENT_SCALE;
+        let side = false;
         if (actor.rest > 0) {
           headX += napSide(actor.key) * 8 * TOWN_AGENT_SCALE * actor.rest;
           headY += (actor.y - 12 - headY) * actor.rest;
@@ -226,11 +234,10 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
           const seat = model.agentSeats.get(actor.key);
           const cell = seat && layoutCells.get(seat.deskKey);
           if (cell && seat) {
-            const geometry = townSeat(cell, seat.seat);
-            headX = geometry.cx;
-            headY = geometry.top
-              ? geometry.tableY + 24 - 20 * TOWN_AGENT_SCALE
-              : geometry.tableY + 33;
+            const anchor = townSeatBubble(cell, seat.seat, level === "desk");
+            headX = anchor.x;
+            headY = anchor.y;
+            side = anchor.side;
           }
         }
         const point = camera.toScreen(headX, headY);
@@ -262,6 +269,7 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
           x: point.x,
           y: point.y,
           mood,
+          side,
         });
       }
     // Calm at scale (#903): grumblers take turns and far bubbles thin out.
@@ -273,18 +281,21 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
       level === "room" || level === "desk",
       animate ? Math.floor(clock / TOWN_GRUMBLE_TURN) : 0,
     );
-    for (const { key, kind, mood, x, y } of candidates) {
+    for (const { key, kind, mood, side, x, y } of candidates) {
       if (!shown.has(key)) continue;
       const near = level === "room" || level === "desk";
       wanted.add(key);
       let bubble = bubbles.get(key);
       if (!bubble) {
         bubble = new Sprite(Texture.EMPTY);
-        bubble.anchor.set(0.5, 1);
         screenLayer.addChild(bubble);
         bubbles.set(key, bubble);
       }
-      bubble.texture = textureOf(sprites.bubble[kind]);
+      const art = (side ? sprites.bubbleSide : sprites.bubble)[kind];
+      bubble.texture = textureOf(art);
+      // Over the head the tail's tip is the bubble's bottom centre; beside
+      // it, the top right corner stands just off the head.
+      bubble.anchor.set(side ? 1 : 0.5, side ? 0 : 1);
       const bubbleScale =
         (kind === "blocked" ||
           kind === "ask" ||
@@ -294,12 +305,21 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
         !near
           ? 2
           : scale;
-      bubble.scale.set(bubbleScale);
+      bubble.scale.set(
+        side
+          ? townSideBubbleScale(bubbleScale, camera.z, art.width)
+          : bubbleScale,
+      );
       const bounce =
         (kind === "blocked" || kind === "curse") && animate
           ? Math.abs(Math.sin(clock * 4 + (townHash(key) % 7))) * 3
           : 0;
-      bubble.position.set(Math.round(x), Math.round(y - 2 - bounce));
+      // A side bubble bounces down, clear of the tags above and of the
+      // neighbouring head.
+      bubble.position.set(
+        Math.round(side ? x - 1 : x),
+        Math.round(side ? y + bounce : y - 2 - bounce),
+      );
       if ((kind === "blocked" || kind === "curse") && ctx.visible(bubble))
         ambient.continuous();
     }
