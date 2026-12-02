@@ -247,3 +247,14 @@
   cursor: pointer;
   pointer-events: auto;
 }
+
+/* Text and boards over a place's art (TownInPlaceLabel): only their own
+   controls take the pointer. */
+.town-world .town-in-place-label {
+  position: absolute;
+  pointer-events: none;
+}
+
+.town-world .town-in-place-label :is(button, select, input, a, label) {
+  pointer-events: auto;
+}
