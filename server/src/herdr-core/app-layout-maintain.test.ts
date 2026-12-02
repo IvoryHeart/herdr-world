@@ -358,7 +358,7 @@ test("a clashing arrival skipped in a run that writes is never kept", async () =
   expect(writes(w).some((c) => target(c) === clash)).toBe(false);
 });
 
-test("removeTerminal drops only that terminal's panes and the tabs it emptied", () => {
+test("removeTerminal drops only that terminal's panes and the containers and tabs it emptied", () => {
   const raw = {
     spaces: [
       {
@@ -377,8 +377,27 @@ test("removeTerminal drops only that terminal's panes and the tabs it emptied", 
               children: [
                 block("keep"),
                 { id: "inner", type: "row", children: [block("gone")] },
+                { id: "was-empty", type: "stack", children: [] },
+                {
+                  id: "floated",
+                  type: "row",
+                  children: [block("gone")],
+                  floating: [block("keep-3")],
+                },
               ],
               floating: [{ id: "f1", content: { terminal: "gone" } }],
+            },
+          },
+          {
+            // A desk that was split: its other pane moved out earlier.
+            id: "split",
+            name: "Split",
+            root: {
+              id: "split-row",
+              type: "row",
+              children: [
+                { id: "split-col", type: "column", children: [block("gone")] },
+              ],
             },
           },
           {
@@ -409,7 +428,12 @@ test("removeTerminal drops only that terminal's panes and the tabs it emptied", 
   expect(spaces[0].tabs[0].root).toEqual({
     id: "col",
     type: "column",
-    children: [block("keep"), { id: "inner", type: "row", children: [] }],
+    // The emptied row goes; an already empty one and one with floats stay.
+    children: [
+      block("keep"),
+      { id: "was-empty", type: "stack", children: [] },
+      { id: "floated", type: "row", children: [], floating: [block("keep-3")] },
+    ],
     floating: [],
   });
   expect(spaces[1].tabs).toEqual([]);

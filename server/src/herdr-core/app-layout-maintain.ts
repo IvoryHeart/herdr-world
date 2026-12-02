@@ -117,8 +117,9 @@ export function maintainCoreAppLayout(
  * so upkeep, which waits for core's `not_found`, would leave its tab as an
  * empty desk. Callers pass only terminals World killed with a confirmed
  * kill, or that core no longer shows live. A terminal still live in the
- * mirror is kept. `removeTerminal` drops a tab only when it held nothing
- * else, so a desk that holds another pane stays. Spaces stay.
+ * mirror is kept. `removeTerminal` drops the containers it emptied and a
+ * tab only when it held nothing else, so a desk that holds another pane
+ * stays. Spaces stay.
  *
  * Returns true when the document changed.
  */

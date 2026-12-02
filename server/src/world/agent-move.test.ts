@@ -639,6 +639,102 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
   }
 });
 
+test("a core desk that was split goes with its last agent: no empty row stays behind", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    for (const label of ["Ada", "Bo", "Cy"])
+      await launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: "claude", label, text: "" },
+        {
+          topology: w.topology,
+          resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+        },
+      );
+    await w.synchronize();
+    const operations = () => w.lease().runtime.operations;
+    const tabOf = async (terminal: string) =>
+      String(
+        ((await operations().listTerminals()).panes ?? []).find(
+          (row) => row.terminal_id === terminal,
+        )!.tab_id,
+      );
+    const desk = await tabOf("t1");
+    const other = await tabOf("t3");
+    // Bo joins Ada's desk, then moves on to Cy's: Ada's desk was split.
+    for (const tab_id of [desk, other]) {
+      expect(
+        await moveCore(w.lease(), {
+          kind: "pane",
+          pane_id: "t2",
+          tab_id,
+          workspace_id: room.workspace_id,
+        }),
+      ).toMatchObject({ status: "moved" });
+      await w.synchronize();
+    }
+    w.fake.status("t1", "idle");
+    await w.synchronize();
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({
+          sshHost: () => null,
+          agentSessions: () => ({
+            knownSession: async () => ({ id: "session-1", holder: "" }),
+          }),
+        }),
+        host: () => null,
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    const { workspaces } = await core.rows();
+    const { deps } = setup();
+    deps.side = (id) =>
+      id === "box" ? core : id === "tui" ? side("tui", [], []) : null;
+    expect(
+      await moveAgentAcross(deps, {
+        source: {
+          connection_id: "box",
+          generation: w.lease().generation,
+          workspace_id: room.workspace_id,
+          tab_id: desk,
+          pane_id: "t1",
+          terminal_id: "t1",
+          color_key: tabCardKey("box", desk, new Set(workspaces)),
+        },
+        destination: {
+          connection_id: "tui",
+          generation: 1,
+          workspace_id: "w1",
+        },
+      }),
+    ).toMatchObject({ status: "moved" });
+    await w.synchronize();
+    const { tabs = [] } = await operations().listTabs();
+    expect(tabs.map((tab) => tab.tab_id)).not.toContain(desk);
+    // Cy's desk keeps both its agents.
+    expect(tabs.find((tab) => tab.tab_id === other)).toMatchObject({
+      pane_count: 2,
+    });
+    expect(JSON.stringify(w.fake.document("herdr-app").value)).not.toContain(
+      '"t1"',
+    );
+  } finally {
+    await w.dispose();
+  }
+});
+
 test("an ended core agent takes only its own pane: a desk that still holds another pane stays, and a copy that exits at once leaves no desk", async () => {
   const w = await coreWorld();
   try {

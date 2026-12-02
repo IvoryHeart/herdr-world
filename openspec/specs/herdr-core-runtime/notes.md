@@ -355,7 +355,9 @@ real timers and draw/revision checks remain enabled.
   to the new desk, then closes the original. The desk it left goes when
   nothing else is in it: Herdr closes a tab with its last pane, and on
   herdr-core World removes the ended terminal from Herdr's shared layout and
-  drops its tab only if the tab holds no other pane (core keeps an ended
+  drops its tab only if the tab holds no other pane; a row, column or stack
+  the removal empties goes too, so a desk that was once split leaves no empty
+  row (`AppDocument.removeTerminal` in `app-layout-edit.ts`) (core keeps an ended
   terminal's record, so layout upkeep alone would keep the empty desk;
   `forgetEndedCoreTerminals` in `server/src/herdr-core/app-layout-maintain.ts`).
   A copy that exits as it starts leaves no desk either. Moves within one runtime still
