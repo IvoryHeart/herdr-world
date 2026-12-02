@@ -389,10 +389,13 @@
 
 /* A phone shows the heading's line and the runs too: they are the point. */
 @media (max-width: 640px) {
+  /* Its cell is the pier's top strip (about 54 px tall on a 360 px phone):
+     the title and three runs fit in it; the card has any more. */
   .town-world .town-pier-checks .town-pier-in {
-    gap: 1px;
-    padding: 2px 4px;
-    font-size: 11px;
+    gap: 0;
+    padding: 1px 4px;
+    font-size: 10px;
+    line-height: 1.15;
   }
 
   .town-world .town-pier-checks .town-pier-in > small {
