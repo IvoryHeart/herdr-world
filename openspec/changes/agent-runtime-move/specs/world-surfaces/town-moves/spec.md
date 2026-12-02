@@ -17,8 +17,11 @@ move step, and a refusal SHALL tell the user its reason.
   across machines, for a desk with more than one terminal, for an agent that is
   working or waiting for an answer, for a plain terminal running a program
   other than its shell, and for a herdr-core agent whose own agents would end
-  with it. One service SHALL hand over one agent at a time, and an agent that
-  just moved SHALL be refused with "settling" until its move settles.
+  with it. A refusal for an agent waiting for an answer SHALL say plainly that
+  it is asking a question on its screen (such as a fresh agent's update or
+  startup question) and must be answered there first. One service SHALL hand
+  over one agent at a time, and an agent that just moved SHALL be refused with
+  "settling" until its move settles.
 
 #### Scenario: Agent moves between runtimes handoff rules
 
@@ -28,7 +31,11 @@ move step, and a refusal SHALL tell the user its reason.
   resume (a plain terminal, or a harness whose conversation World cannot find),
   World SHALL first say that the conversation won't continue and move only once
   the user confirms; it SHALL then start the same harness fresh, or a new shell,
-  in the same folder. Right before closing, World SHALL check the original
+  in the same folder. The moved desk SHALL carry the name World shows for it:
+  its agent's given name, else the desk's own label (a bare desk number is
+  not a name), else the agent's harness. A desk with no agent (a plain shell)
+  SHALL arrive as a desk of its own in the destination room, also on
+  herdr-core, where it is placed and kept as an agent's desk is. Right before closing, World SHALL check the original
   again: it SHALL still be the same idle agent or idle shell, alone at its desk,
   or World SHALL put the desk back, close the new copy and leave the original
   running. World SHALL carry the desk to the new address before that check and
@@ -80,6 +87,11 @@ move step, and a refusal SHALL tell the user its reason.
 
 - **WHEN** a pinned desk moved from Herdr TUI to herdr-core is moved again, to another herdr-core room or back to a Herdr TUI room
 - **THEN** Town offers that room in the drag and the M list, the agent moves there, and its desk stays pinned
+
+#### Scenario: A desk keeps its name and stays a desk
+
+- **WHEN** the user moves an unnamed agent's desk named "reviewer", or a desk holding only an idle shell, to a room of the other runtime
+- **THEN** the desk arrives in that room with its name, and only the desk it left goes
 
 #### Scenario: Nothing to resume
 

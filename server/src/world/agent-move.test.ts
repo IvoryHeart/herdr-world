@@ -130,13 +130,69 @@ test("an idle agent resumes on the other runtime before its original closes", as
   expect(ops.at(-1)).toMatchObject({ op: "agent.rehome", from: source });
 });
 
+test('a moved desk carries the name World shows, not a bare "agent"', async () => {
+  const labelOf = async (
+    names: [string, string][],
+    labels: [string, string][],
+    agent?: string,
+  ) => {
+    const { deps, sides, pane } = setup();
+    if (agent === undefined) delete pane.agent;
+    else pane.agent = agent;
+    sides.tui!.rows = async () => ({
+      workspaces: ["w1", "c1"],
+      panes: [pane],
+      names: new Map(names),
+      labels: new Map(labels),
+    });
+    const started: string[] = [];
+    const start = sides.core!.start;
+    sides.core!.start = async (request) => {
+      started.push(request.label);
+      return start(request);
+    };
+    expect(
+      await moveAgentAcross(deps, { source, destination, fresh: true }),
+    ).toMatchObject({ status: "moved" });
+    return started;
+  };
+  // Its own name, else its desk's label, else its harness; a desk number
+  // (core's unnamed tab) is not a name, and an unnamed shell carries none.
+  expect(await labelOf([["p1", "Ada"]], [["w1:t1", "desk"]], "claude")).toEqual(
+    ["Ada"],
+  );
+  expect(
+    await labelOf([["p1", ""]], [["w1:t1", "reviewer"]], "claude"),
+  ).toEqual(["reviewer"]);
+  expect(await labelOf([], [["w1:t1", "2"]], "claude")).toEqual(["claude"]);
+  expect(await labelOf([], [["w1:t1", "build"]])).toEqual(["build"]);
+  expect(await labelOf([], [])).toEqual([""]);
+});
+
+test("an agent asking its startup question is refused in plain words", async () => {
+  const { deps, sides, pane, log } = setup("blocked");
+  sides.tui!.rows = async () => ({
+    workspaces: ["w1", "c1"],
+    panes: [pane],
+    names: new Map(),
+    labels: new Map([["w1:t1", "reviewer"]]),
+  });
+  expect(await moveAgentAcross(deps, { source, destination })).toEqual({
+    status: "refused",
+    reason: "busy",
+    message:
+      "reviewer is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.",
+  });
+  expect(log).toEqual([]);
+});
+
 test("busy, many-pane and same-runtime moves are refused and nothing starts", async () => {
   const cases = [
     [setup("working"), "busy", "Ada is working. Let it finish, then move it."],
     [
       setup("blocked"),
       "busy",
-      "Ada is waiting for an answer. Answer it, then move it.",
+      "Ada is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.",
     ],
     [
       setup("idle", [{ pane_id: "p2", terminal_id: "t2", tab_id: "w1:t1" }]),
@@ -856,6 +912,69 @@ test("an ended core agent takes only its own pane: a desk that still holds anoth
   }
 });
 
+test("a desk with no agent, moved into a core room, stays a desk there: named, placed and kept", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    await w.synchronize();
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({ sshHost: () => null }),
+        host: () => null,
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    // A Herdr TUI desk "build" whose only terminal is an idle shell.
+    const log: string[] = [];
+    const { deps, pane } = setup();
+    delete pane.agent;
+    pane.agent_status = "unknown";
+    const tui = side("tui", [pane], log);
+    tui.rows = async () => ({
+      workspaces: ["w1"],
+      panes: [pane],
+      names: new Map(),
+      labels: new Map([["w1:t1", "build"]]),
+    });
+    deps.side = (id) => (id === "box" ? core : id === "tui" ? tui : null);
+    const outcome = await moveAgentAcross(deps, {
+      source,
+      destination: {
+        connection_id: "box",
+        generation: w.lease().generation,
+        workspace_id: room.workspace_id,
+      },
+      fresh: true,
+    });
+    expect(outcome).toMatchObject({ status: "moved" });
+    expect(log).toContain("close tui p1 tui-root-only");
+    await w.synchronize();
+    const terminal = (
+      (await w.lease().runtime.operations.listTerminals()).panes ?? []
+    ).find((row) => !row.agent);
+    expect(terminal).toMatchObject({ workspace_id: room.workspace_id });
+    const { tabs = [] } = await w.lease().runtime.operations.listTabs();
+    expect(tabs.find((tab) => tab.tab_id === terminal!.tab_id)).toMatchObject({
+      workspace_id: room.workspace_id,
+      label: "build",
+      pane_count: 1,
+    });
+    expect(w.fake.terminal(String(terminal!.terminal_id))!.keep).toBe(true);
+  } finally {
+    await w.dispose();
+  }
+});
+
 test("a Herdr TUI original closes as a whole pane, so Herdr closes its tab with its last pane", async () => {
   const calls: Array<[string, unknown]> = [];
   let panes: TerminalRow[] = [
@@ -868,6 +987,7 @@ test("a Herdr TUI original closes as a whole pane, so Herdr closes its tab with 
       sshHost: () => null,
       operations: {
         listWorkspaces: async () => ({ workspaces: [{ workspace_id: "w1" }] }),
+        listTabs: async () => ({ tabs: [] }),
         listTerminals: async () => ({ panes }),
         listAgents: async () => ({ agents: [] }),
       },
@@ -1019,6 +1139,7 @@ test("a TUI shell that exits at once is not taken as ready", async () => {
       sshHost: () => null,
       operations: {
         listWorkspaces: async () => ({ workspaces: [{ workspace_id: "w1" }] }),
+        listTabs: async () => ({ tabs: [] }),
         listTerminals: async () => ({ panes }),
         listAgents: async () => ({ agents: [] }),
       },

@@ -230,7 +230,8 @@ separators while keeping roots absolute; its own OS never resolves these paths.
 
 World creates named spaces, launches agent tabs, moves desks/panes and explicitly
 renames/closes spaces in this document. A plain shell remains unplaced and not
-kept. Folder-derived rooms cannot be renamed; create a named shared space first.
+kept, except one World moves here from another runtime: it keeps a desk of its
+own in the destination room (`place` on `launchCore`). Folder-derived rooms cannot be renamed; create a named shared space first.
 Every `doc.set` uses the version just read. Only definite conflicts are retried,
 with the original targets and programs, at most eight attempts within five seconds.
 Missing or changed targets refuse; an unknown result rereads without replay.
@@ -360,11 +361,16 @@ real timers and draw/revision checks remain enabled.
   row (`AppDocument.removeTerminal` in `app-layout-edit.ts`) (core keeps an ended
   terminal's record, so layout upkeep alone would keep the empty desk;
   `forgetEndedCoreTerminals` in `server/src/herdr-core/app-layout-maintain.ts`).
-  A copy that exits as it starts leaves no desk either. Moves within one runtime still
+  A copy that exits as it starts leaves no desk either. The new desk carries
+  the name World shows (the agent's given name, else the desk's label unless
+  it is a bare number, else the harness; `carriedName` in
+  `server/src/world/agent-move.ts`), and a desk holding only a shell arrives
+  as a desk of its own, on herdr-core placed and kept. Moves within one runtime still
   use that runtime's own move and keep the agent running. A pinned desk moves
   to any room it can go to, on either runtime, and stays pinned there, so a
   desk moved in from Herdr TUI (pinned) moves on again. Refused, with the
-  reason, and nothing started: a working agent or one waiting for an answer,
+  reason, and nothing started: a working agent or one asking a question on
+  its screen (a fresh agent's update or startup question; answer it first),
   a plain terminal running a program, a desk with more than one terminal, a
   core agent whose own
   spawned agents would end with it, a runtime on another machine, or a stale

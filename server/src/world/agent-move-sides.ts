@@ -106,16 +106,22 @@ export function moveSide(
   if (!resolved) return null;
   const operations = resolved.lease.runtime.operations;
   const rows = async () => {
-    const [{ workspaces = [] }, { panes = [] }, { agents = [] }] =
-      await Promise.all([
-        operations.listWorkspaces(),
-        operations.listTerminals(),
-        operations.listAgents(),
-      ]);
+    const [
+      { workspaces = [] },
+      { tabs = [] },
+      { panes = [] },
+      { agents = [] },
+    ] = await Promise.all([
+      operations.listWorkspaces(),
+      operations.listTabs(),
+      operations.listTerminals(),
+      operations.listAgents(),
+    ]);
     return {
       workspaces: workspaces.map((row) => text(row.workspace_id)),
       panes,
       names: new Map(agents.map((row) => [text(row.pane_id), text(row.name)])),
+      labels: new Map(tabs.map((row) => [text(row.tab_id), text(row.label)])),
     };
   };
   const base = { rows };
@@ -198,7 +204,8 @@ export function moveSide(
         if (request.kind === null) {
           const made = (await call("tab.create", {
             workspace_id: request.workspaceId,
-            label: request.label,
+            // An unnamed terminal keeps Herdr's own tab label.
+            ...(request.label ? { label: request.label } : {}),
             ...(request.cwd ? { cwd: request.cwd } : {}),
           })) as {
             tab?: { tab_id?: unknown };
@@ -323,7 +330,8 @@ export function moveSide(
     async start(request) {
       const outcome = await launchCore(
         lease,
-        { ...request, text: "" },
+        // A moved shell keeps its desk, as an agent does.
+        { ...request, text: "", place: true },
         {
           topology: core.topology,
           resolveExecutable: (kind) => {

@@ -10,6 +10,7 @@ import {
   spawnClaimsToRecord,
 } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
+import { boundedOptionalText, paneName } from "../../../shared/worldNames";
 import type { TerminalRow } from "../adapters/runtime-ports";
 import type { RpcServices } from "../rpc/context";
 import { planBoardPatch } from "./board-plan";
@@ -29,6 +30,8 @@ export type MoveSide = {
     panes: TerminalRow[];
     /** Agent names by pane. */
     names: Map<string, string>;
+    /** Desk (tab) labels by tab. */
+    labels?: Map<string, string>;
   }>;
   /**
    * Admit closing `pane`: why it would end more than the agent, or the exact
@@ -133,20 +136,38 @@ const reason = (error: unknown) =>
 const where = (a: { connection_id: string; generation: number }) =>
   `${a.connection_id}#${a.generation}`;
 
+/**
+ * The name a moving desk carries to its new place, as World shows it: its
+ * agent's given name, else the desk's own label, else the agent's harness
+ * (shared/worldNames.ts). A label that is only the desk's number (core's
+ * unnamed tab) is not a name. An unnamed plain terminal carries none.
+ */
+function carriedName(
+  rows: Awaited<ReturnType<MoveSide["rows"]>>,
+  pane: TerminalRow,
+) {
+  const label = boundedOptionalText(rows.labels?.get(text(pane.tab_id)), 64);
+  return (
+    rows.names.get(text(pane.pane_id)) ||
+    (label && !/^\d+$/u.test(label) ? label : "") ||
+    (pane.agent ? paneName(pane, []) : "")
+  ).slice(0, 64);
+}
+
 /** Why `pane` may not move now, with its agent's `name`. */
 async function sourceRefusal(
   side: MoveSide,
   rows: Awaited<ReturnType<MoveSide["rows"]>>,
   from: AgentAddress,
-): Promise<{ pane: TerminalRow; name: string } | Refused> {
+): Promise<{ pane: TerminalRow; name: string; label: string } | Refused> {
   const pane = rows.panes.find(
     (row) =>
       row.terminal_id === from.terminal_id && row.pane_id === from.pane_id,
   );
   if (!pane || pane.tab_id !== from.tab_id)
     return new Refused("That agent has gone.", "gone");
-  const name =
-    rows.names.get(from.pane_id) || (pane.agent ? "agent" : "This terminal");
+  const label = carriedName(rows, pane);
+  const name = label || "This terminal";
   if (rows.panes.some((row) => row !== pane && row.tab_id === from.tab_id))
     return new Refused(
       "Only a desk with one terminal moves between runtimes.",
@@ -159,16 +180,16 @@ async function sourceRefusal(
           `${name} is running a program. Let it finish, then move it.`,
           "busy",
         )
-      : { pane, name };
+      : { pane, name, label };
   const status = text(pane.agent_status);
   if (status !== "idle" && status !== "done")
     return new Refused(
       status === "blocked"
-        ? `${name} is waiting for an answer. Answer it, then move it.`
+        ? `${name} is asking a question on its screen (an update or startup question, for example). Answer it there, then move it.`
         : `${name} is working. Let it finish, then move it.`,
       "busy",
     );
-  return { pane, name };
+  return { pane, name, label };
 }
 
 /** Close a destination copy that must not stay; say so if it may still run. */
@@ -295,7 +316,7 @@ async function handoff(
   const rows = await source!.rows();
   const admitted = await sourceRefusal(source!, rows, from);
   if (admitted instanceof Refused) throw admitted;
-  const { pane, name } = admitted;
+  const { pane, name, label } = admitted;
   if (
     tabCardKey(from.connection_id, from.tab_id, new Set(rows.workspaces)) !==
     from.color_key
@@ -352,7 +373,7 @@ async function handoff(
   const cwd = text(pane.cwd) || text(pane.foreground_cwd);
   const startRequest = {
     kind,
-    label: name.slice(0, 64),
+    label,
     args: resume ?? [],
     ...(to.cwd || cwd ? { cwd: to.cwd || cwd } : {}),
   };

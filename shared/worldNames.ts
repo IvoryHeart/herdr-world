@@ -61,8 +61,8 @@ function givenName(pane: Row, agents: readonly object[]) {
 }
 
 /**
- * A pane's one name (see the order above).
- * @internal withNames applies it; exported for its unit test.
+ * A pane's one name (see the order above). withNames applies it; a desk
+ * moving between runtimes carries it (server/src/world/agent-move.ts).
  */
 export function paneName(row: object, agents: readonly object[]): string {
   const pane = row as Row;
