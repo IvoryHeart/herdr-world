@@ -7,15 +7,7 @@ import {
   useState,
   type FocusEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "../../components/ui/popover";
-import { PullRequestCard } from "../PullRequestCard";
-import { BadgePopover } from "./DeskWorkBadge";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import {
   TOWN_WAREHOUSE_SLOTS,
@@ -34,8 +26,8 @@ import {
 } from "../places/warehouse/model";
 import { useTownWarehouseSources } from "./townWarehouseFixture";
 import type { TownRendererHandle } from "./townRenderer";
-import { useOpenTownWork } from "./TownWorkLens";
 import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
+import { useTownWarehouseInside } from "./TownWarehouseInside";
 import { useTownPlace } from "./useTownPlace";
 import { townCrateUrl, type TownCrateState } from "./townHarbourArt";
 import "./townWarehouse.css";
@@ -112,29 +104,6 @@ function useLeaving(office: Office, snapshot: WorldSourcesSnapshot) {
 const yardSlots = (count: number) =>
   count > TOWN_WAREHOUSE_SLOTS ? TOWN_WAREHOUSE_SLOTS - 1 : count;
 
-/**
- * Re-reads the warehouse when a parcel's detail expires, so a ready
- * parcel never outlives the fresh read that made it ready.
- */
-function useExpiry(snapshot: WorldSourcesSnapshot) {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const now = clock.now();
-    let next = Infinity;
-    for (const item of snapshot.items) {
-      const expires = item.prObservation?.expiresAt;
-      if (typeof expires === "number" && expires > now)
-        next = Math.min(next, expires);
-    }
-    if (!Number.isFinite(next)) return;
-    const timer = clock.setTimeout(
-      () => setTick((value) => value + 1),
-      Math.min(next - now + 20, 2 ** 31 - 1),
-    );
-    return () => clock.clearTimeout(timer);
-  }, [snapshot, tick]);
-}
-
 /** The counts in words, for the sign's name. */
 function spoken(office: Office) {
   if (office.status !== "open" || office.stale)
@@ -147,13 +116,14 @@ function spoken(office: Office) {
 }
 
 /**
- * Town's warehouse (#760, moved to the harbour by #1028): your open pull requests as parcels in its
- * sorting yard beside the town center, ready to merge first, each opening the pull
- * request card the desk badge opens. Its sign counts them without hovering.
+ * Town's warehouse (#760, moved to the harbour by #1028): your open pull
+ * requests as parcels in its sorting yard, coloured by the bay World sorted
+ * each into, ready to merge first. Its sign counts them without hovering.
  * On a narrow (phone) town it stands on the shore too, right of the
- * buildings and the civic row, with the same sign (#1351). Its sign,
- * and "All pull requests" in its lists, open Board's Work lens over Town
- * (#887): every pull request as the same kanban.
+ * buildings and the civic row, with the same sign (#1351). The building, its
+ * sign, a parcel and the "+N" pile open the warehouse in place
+ * (TownWarehouseInside.tsx), a parcel with its pull request already open;
+ * while GitHub is off or signed out they open Integrations instead.
  */
 export const TownWarehouse = memo(function TownWarehouse({
   layout,
@@ -164,28 +134,18 @@ export const TownWarehouse = memo(function TownWarehouse({
   renderer: { readonly current: TownRendererHandle | null };
 }) {
   const snapshot = useTownWarehouseSources();
-  // Read at every render: an expiring detail re-renders it (useExpiry).
-  useExpiry(snapshot);
-  const office = townWarehouse(snapshot, clock.now());
-  const openWork = useOpenTownWork();
+  const office = townWarehouse(snapshot);
   const leaving = useLeaving(office, snapshot);
-  const [cardKey, setCardKey] = useState<string | null>(null);
   // Integrations at the GitHub row, in Town's one window (#1170).
   const [connecting, setConnecting] = useState(false);
   const openConnect = useCallback(() => setConnecting(true), []);
-  const cardAnchor = useRef<HTMLElement | null>(null);
+  const enter = useTownWarehouseInside({
+    layout,
+    snapshot,
+    office,
+    now: clock.now(),
+  });
   const yardRef = useRef<HTMLDivElement | null>(null);
-  const item = cardKey
-    ? snapshot.items.find((entry) => entry.key === cardKey)
-    : undefined;
-  // A pull request GitHub no longer lists closes its card for good.
-  useEffect(() => {
-    if (cardKey && !item) setCardKey(null);
-  }, [cardKey, item]);
-  const openCard = (key: string, anchor: HTMLElement | null) => {
-    cardAnchor.current = anchor;
-    setCardKey(key);
-  };
   /** Keyboard focus on an off-screen parcel or sign pans it into view. */
   const reveal = (event: FocusEvent<HTMLElement>) => {
     const handle = renderer.current;
@@ -206,31 +166,16 @@ export const TownWarehouse = memo(function TownWarehouse({
     handle.camera.flyTo(at.x, at.y, handle.camera.z, 0.4);
     handle.invalidate("focus");
   };
-  const card =
-    cardKey && item
-      ? createPortal(
-          <BadgePopover
-            anchor={cardAnchor}
-            label={`Pull request ${item.ref}`}
-            onClose={() => setCardKey(null)}
-          >
-            <PullRequestCard item={item} compact />
-          </BadgePopover>,
-          document.body,
-        )
-      : null;
   const lot = townWarehouseLot(layout);
   const parcels = office.status === "open" ? office.parcels : [];
   const shown = parcels.slice(0, yardSlots(parcels.length));
   const pile = parcels.slice(shown.length);
   const quiet = office.status !== "open";
   const connect = office.status === "off" || office.status === "closed";
-  // Work opens only once GitHub has answered; loading keeps the old sign.
-  const work = office.status === "open" ? openWork : undefined;
-  // The building opens what its sign does (#1170): Integrations while GitHub
-  // is off, Work once it has answered, both in Town's one window; nothing
-  // while it is loading.
-  useTownPlace("warehouse", connect ? openConnect : (work ?? null));
+  // Open in place, the building wins (useTownPlaceInPlace); while GitHub is
+  // off or signed out it opens Integrations, as the sign does (#1170), and
+  // nothing while it is loading.
+  useTownPlace("warehouse", connect ? openConnect : null);
   return (
     <>
       <button
@@ -239,14 +184,14 @@ export const TownWarehouse = memo(function TownWarehouse({
         data-town-place="warehouse"
         data-quiet={quiet || undefined}
         style={{ left: (lot.x + lot.w) * T - 12, top: lot.y * T + 34 }}
-        aria-label={`Warehouse: ${spoken(office)}${work ? ". Open all pull requests" : ""}`}
+        aria-label={`Warehouse: ${spoken(office)}${enter ? ". Open the warehouse" : ""}`}
         title={quiet && office.status === "closed" ? office.detail : undefined}
         onPointerDown={(event) => event.stopPropagation()}
         onFocus={reveal}
         onClick={(event) => {
           event.stopPropagation();
           if (connect) openConnect();
-          else if (work) work();
+          else if (enter) enter();
           else
             yardRef.current
               ?.querySelector<HTMLElement>(".town-warehouse-parcel")
@@ -288,7 +233,7 @@ export const TownWarehouse = memo(function TownWarehouse({
               onFocus={reveal}
               onClick={(event) => {
                 event.stopPropagation();
-                openCard(parcel.key, event.currentTarget);
+                enter?.(parcel.key);
               }}
             >
               <span className="town-warehouse-label" aria-hidden="true">
@@ -301,13 +246,23 @@ export const TownWarehouse = memo(function TownWarehouse({
           );
         })}
         {pile.length ? (
-          <Pile
-            parcels={pile}
-            at={townWarehouseSlot(shown.length)}
-            onOpen={openCard}
-            onOpenWork={openWork}
+          <button
+            type="button"
+            className="town-warehouse-pile"
+            style={{
+              left: townWarehouseSlot(shown.length).x,
+              top: townWarehouseSlot(shown.length).y,
+            }}
+            aria-label={`${pile.length} more pull requests. Open the warehouse`}
+            onPointerDown={(event) => event.stopPropagation()}
             onFocus={reveal}
-          />
+            onClick={(event) => {
+              event.stopPropagation();
+              enter?.();
+            }}
+          >
+            +{pile.length}
+          </button>
         ) : null}
         {leaving
           .filter((entry) => entry.slot < TOWN_WAREHOUSE_SLOTS)
@@ -337,7 +292,6 @@ export const TownWarehouse = memo(function TownWarehouse({
             .join(" ")}
         </span>
       </div>
-      {card}
       {connecting ? (
         <TownIntegrationsWindow onClose={() => setConnecting(false)} />
       ) : null}
@@ -370,117 +324,5 @@ function SignCounts({ office }: { office: Office }) {
         </span>
       ))}
     </span>
-  );
-}
-
-/** Parcels beyond the yard: "+N", opening them as a list. */
-function Pile({
-  parcels,
-  at,
-  onOpen,
-  onOpenWork,
-  onFocus,
-}: {
-  parcels: readonly TownWarehouseParcel[];
-  at: { x: number; y: number };
-  onOpen(key: string, anchor: HTMLElement | null): void;
-  onOpenWork: (() => void) | null;
-  onFocus(event: FocusEvent<HTMLElement>): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          ref={trigger}
-          type="button"
-          className="town-warehouse-pile"
-          style={{ left: at.x, top: at.y }}
-          aria-label={`${parcels.length} more pull requests`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onFocus={onFocus}
-        >
-          +{parcels.length}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="town-warehouse-popover"
-        collisionPadding={8}
-        aria-label="More pull requests"
-      >
-        <AllPullRequests
-          onOpenWork={onOpenWork}
-          onClose={() => setOpen(false)}
-        />
-        <ParcelList
-          parcels={parcels}
-          onOpen={(key) => {
-            setOpen(false);
-            onOpen(key, trigger.current);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** Opens every pull request in the Work lens, closing the list first. */
-function AllPullRequests({
-  onOpenWork,
-  onClose,
-}: {
-  onOpenWork: (() => void) | null;
-  onClose(): void;
-}) {
-  if (!onOpenWork) return null;
-  return (
-    <button
-      type="button"
-      className="town-warehouse-all"
-      onClick={() => {
-        onClose();
-        onOpenWork();
-      }}
-    >
-      All pull requests
-    </button>
-  );
-}
-
-/** Parcels as rows: the pile's list. */
-function ParcelList({
-  parcels,
-  onOpen,
-}: {
-  parcels: readonly TownWarehouseParcel[];
-  onOpen(key: string): void;
-}) {
-  return (
-    <ul className="town-warehouse-list" aria-label="Pull requests">
-      {parcels.map((parcel) => (
-        <li key={parcel.key}>
-          <button
-            type="button"
-            className="town-warehouse-row"
-            aria-label={`${townWarehouseLabel(parcel)}. Open pull request`}
-            onClick={() => onOpen(parcel.key)}
-          >
-            <span
-              className="town-warehouse-icon"
-              data-state={parcel.state}
-              style={{ backgroundImage: crateArt(parcel.state) }}
-              aria-hidden="true"
-            />
-            <span className="town-warehouse-row-name">
-              {townWarehouseName(parcel)}
-            </span>
-            <span className="town-warehouse-row-why">
-              {parcel.repo} · {parcel.why}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }

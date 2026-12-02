@@ -230,7 +230,8 @@ separators while keeping roots absolute; its own OS never resolves these paths.
 
 World creates named spaces, launches agent tabs, moves desks/panes and explicitly
 renames/closes spaces in this document. A plain shell remains unplaced and not
-kept. Folder-derived rooms cannot be renamed; create a named shared space first.
+kept, except one World moves here from another runtime: it keeps a desk of its
+own in the destination room (`place` on `launchCore`). Folder-derived rooms cannot be renamed; create a named shared space first.
 Every `doc.set` uses the version just read. Only definite conflicts are retried,
 with the original targets and programs, at most eight attempts within five seconds.
 Missing or changed targets refuse; an unknown result rereads without replay.
@@ -352,11 +353,28 @@ real timers and draw/revision checks remain enabled.
   once you confirm, it starts a new shell, or the same harness fresh, in the
   same folder. It waits until the new one is
   ready, carries the desk's colour, pin, Board place, strings and spawn lines
-  to the new desk, then closes the original. Moves within one runtime still
+  to the new desk, then closes the original. The desk it left goes when
+  nothing else is in it: Herdr closes a tab with its last pane, and on
+  herdr-core World removes the ended terminal from Herdr's shared layout and
+  drops its tab only if the tab holds no other pane; a row, column or stack
+  the removal empties goes too, so a desk that was once split leaves no empty
+  row (`AppDocument.removeTerminal` in `app-layout-edit.ts`) (core keeps an ended
+  terminal's record, so layout upkeep alone would keep the empty desk;
+  `forgetEndedCoreTerminals` in `server/src/herdr-core/app-layout-maintain.ts`).
+  A copy that exits as it starts leaves no desk either. The new desk carries
+  the name World shows (a desk label a person gave, else the agent's given
+  name, else the harness; `carriedName` in `server/src/world/agent-move.ts`
+  with `paneName` in `shared/worldNames.ts`), and a desk holding only a shell
+  arrives as a desk of its own, on herdr-core placed and kept. A Codex thread
+  with no saved rollout yet (a fresh agent holds its thread lock first) is
+  not resumed: the move asks to start it fresh instead of closing it for a
+  `codex resume` that would fail (`saved` in
+  `server/src/world/agent-move-sides.ts`). Moves within one runtime still
   use that runtime's own move and keep the agent running. A pinned desk moves
   to any room it can go to, on either runtime, and stays pinned there, so a
   desk moved in from Herdr TUI (pinned) moves on again. Refused, with the
-  reason, and nothing started: a working agent or one waiting for an answer,
+  reason, and nothing started: a working agent or one asking a question on
+  its screen (a fresh agent's update or startup question; answer it first),
   a plain terminal running a program, a desk with more than one terminal, a
   core agent whose own
   spawned agents would end with it, a runtime on another machine, or a stale

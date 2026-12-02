@@ -167,7 +167,8 @@ test("successful truncated GitHub pages retain a branch claim until absence is c
       !query.includes("authored: search") &&
       !query.includes("reviewing: search") &&
       !query.includes("assigned: search") &&
-      !query.includes("merged: search")
+      !query.includes("merged: search") &&
+      !query.includes("followed: repository")
     )
       return { code: 1, stdout: "", stderr: "unavailable detail" };
     const nodes = Array.from({ length: 50 }, (_, index) => {
@@ -195,6 +196,7 @@ test("successful truncated GitHub pages retain a branch claim until absence is c
           assigned: empty,
           merged: empty,
           issues: empty,
+          followed: { pullRequests: empty },
         },
       }),
       stderr: "",

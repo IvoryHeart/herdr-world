@@ -5,6 +5,7 @@ import {
 } from "../../../shared/weather";
 import { takeWeatherUnavailablePreview } from "./weatherPreview";
 import { useSyncExternalStore } from "react";
+import { bridge } from "../api";
 import {
   parsePullRequestDetailObservation,
   qualifyPullRequestDetail,
@@ -17,9 +18,11 @@ import type {
   PullRequestVerb,
 } from "../../../shared/pullRequests";
 import {
+  PULL_REQUEST_BAYS,
   PULL_REQUEST_LANES,
   TICKET_LANES,
   WORLD_SOURCE_IDS,
+  type PullRequestBayFact,
   type WorkItem,
   type WorkLink,
   type WorldSourceId,
@@ -47,6 +50,7 @@ const MAX_ITEMS = 2_000;
 const MAX_LINKS = 2_000;
 const MAX_ACTIONS = 50;
 const LANES = new Set<string>([...PULL_REQUEST_LANES, ...TICKET_LANES]);
+const BAYS = new Set<string>(PULL_REQUEST_BAYS);
 
 export const EMPTY_WORLD_SOURCES: WorldSourcesSnapshot = {
   weather: unavailableWeather("disabled"),
@@ -170,7 +174,23 @@ export function parseWorldSources(value: unknown): WorldSourcesSnapshot {
       .slice(0, MAX_ACTIONS)
       .map(parseAction)
       .filter((entry): entry is PullRequestAction => entry !== null),
+    baysChangeAt:
+      typeof data.baysChangeAt === "number" &&
+      Number.isFinite(data.baysChangeAt)
+        ? data.baysChangeAt
+        : null,
   };
+}
+
+function parseBay(value: unknown): PullRequestBayFact | null {
+  const bay = record(value);
+  return BAYS.has(bay.name as string) && text(bay.why)
+    ? {
+        name: bay.name as PullRequestBayFact["name"],
+        why: text(bay.why)!.slice(0, 120),
+        unknown: bay.unknown === true,
+      }
+    : null;
 }
 
 function parseAction(value: unknown): PullRequestAction | null {
@@ -331,6 +351,7 @@ function parseItem(value: unknown): WorkItem | null {
   )
     return null;
   const detail = parseDetail(item.pr);
+  const bay = parseBay(item.bay);
   const observation = parsePullRequestDetailObservation(item.prObservation);
   const optionalText = (name: string) =>
     text(item[name]) ? { [name]: text(item[name]) } : {};
@@ -354,6 +375,8 @@ function parseItem(value: unknown): WorkItem | null {
     ...optionalText("repo"),
     ...optionalText("branch"),
     ...optionalText("headRepo"),
+    ...(text(item.author) ? { author: text(item.author)!.slice(0, 64) } : {}),
+    ...(bay ? { bay } : {}),
     ...optionalText("base"),
     ...(sha(item.headSha) ? { headSha: sha(item.headSha)! } : {}),
     ...(detail ? { pr: detail } : {}),
@@ -401,6 +424,15 @@ class WorldSourcesStore {
   /** The latest request started, and the newest one published. */
   #requested = 0;
   #published = 0;
+  /**
+   * The service's notice that a published fact changed by time alone (a
+   * bay's detail expired, on World's clock): read again at once.
+   */
+  #changes: (changed: () => void) => () => void = (changed) =>
+    bridge.onControl((control) => {
+      if (control.type === "world_sources_changed") changed();
+    });
+  #stopChanges: (() => void) | null = null;
 
   subscribe = (listener: Listener) => {
     this.#listeners.add(listener);
@@ -421,6 +453,18 @@ class WorldSourcesStore {
 
   refresh(force = false) {
     if (this.#inFlight && !force) return this.#inFlight;
+    return this.#request(force);
+  }
+
+  /**
+   * A new request even while one is on its way: an answer read before the
+   * change publishes first, and this one, newer, after it.
+   */
+  #changed = () => {
+    if (!this.#hidden()) void this.#request(false);
+  };
+
+  #request(force: boolean) {
     const sequence = ++this.#requested;
     const task = fetchWorldSources(this.#fetch, force)
       .then((snapshot) => this.#publish(sequence, snapshot))
@@ -440,6 +484,8 @@ class WorldSourcesStore {
                 }
               : source,
           ),
+          // Each bay stays as World last published it: the bay is World's
+          // fact, and only the service recomputes it.
           items: this.#snapshot.items.map((item) =>
             qualifyPullRequestDetail(item, this.#snapshot.observedAt, false),
           ),
@@ -456,6 +502,13 @@ class WorldSourcesStore {
   /** Tests: use a fake service. */
   useFetch(fetchImpl: FetchLike) {
     this.#fetch = fetchImpl;
+  }
+
+  /** Tests: the service's change notices. */
+  useChanges(changes: (changed: () => void) => () => void) {
+    this.#stopChanges?.();
+    this.#changes = changes;
+    this.#stopChanges = this.#listeners.size ? changes(this.#changed) : null;
   }
 
   fetchImpl(): FetchLike {
@@ -493,6 +546,7 @@ class WorldSourcesStore {
   };
 
   #start() {
+    this.#stopChanges = this.#changes(this.#changed);
     if (typeof document !== "undefined")
       document.addEventListener("visibilitychange", this.#onVisibility);
     if (!this.#hidden()) void this.refresh();
@@ -513,6 +567,8 @@ class WorldSourcesStore {
   }
 
   #stop() {
+    this.#stopChanges?.();
+    this.#stopChanges = null;
     if (typeof document !== "undefined")
       document.removeEventListener("visibilitychange", this.#onVisibility);
     this.#clearTimer();
