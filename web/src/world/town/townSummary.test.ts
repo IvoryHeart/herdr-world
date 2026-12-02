@@ -12,7 +12,7 @@ import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { worldObjectForHosts } from "../worldFilters";
 import { officeReadModel } from "../officeReadModel";
-import { withTownFinished } from "./townFinished";
+import { withTownFinished } from "../spatial/finished";
 import { townFoldedActivity } from "./townFoldedActivity";
 import { townCalls } from "./TownRail";
 import type { TownCall } from "./townSummary";

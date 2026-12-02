@@ -5,7 +5,7 @@ import {
   TownFinishedTracker,
   townTrackedAgents,
   withTownFinished,
-} from "./townFinished";
+} from "./finished";
 
 const statuses = (entries: Record<string, string>) =>
   new Map(Object.entries(entries));

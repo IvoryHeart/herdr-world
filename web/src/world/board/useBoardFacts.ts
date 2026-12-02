@@ -24,7 +24,8 @@ import {
 import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
 import { townLeaf } from "../town/townChat";
-import { useTownFinished, withTownFinished } from "../town/townFinished";
+import { useTownFinished, withTownFinished } from "../spatial/finished";
+import { pageWaitingSince } from "../spatial/agentPlaces";
 import { townSummary, type TownSummary } from "../town/townSummary";
 import { reviewedAgentKeys, useReviewedWork } from "../useReviewedWork";
 import { worldRuntimeStore } from "../runtimeStore";
@@ -103,7 +104,8 @@ export function useBoardFacts(world: WorldObject): BoardFacts {
   );
   const asks = useWorldAsks();
   const needsYou = useWorldNeedsYou();
-  const blockedSince = useRef(new Map<string, number>());
+  // The page's one record of who waited longest (spatial/agentPlaces.ts).
+  const blockedSince = useRef(pageWaitingSince().blocked);
   return useMemo(
     () =>
       boardFacts(

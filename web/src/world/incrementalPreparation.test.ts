@@ -7,7 +7,7 @@ import {
   prepareWorldOffice,
   projectWorldOffice,
 } from "./herdrOfficeProjection";
-import { withTownFinished } from "./town/townFinished";
+import { withTownFinished } from "./spatial/finished";
 import { createTownLookResolver } from "./spatial/look";
 import { terminalKey } from "../../../shared/relations";
 import type { AppearanceDocument } from "../../../shared/appearance";

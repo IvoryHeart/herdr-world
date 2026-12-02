@@ -8,6 +8,7 @@
  * step contains the previous one.
  */
 
+import { RECEPTION_QUEUE_SLOTS } from "../spatial/agentPlaces";
 import {
   townApartmentsLot,
   townApartmentsPathColumn,
@@ -101,7 +102,10 @@ const LOBBY_TOP = 2;
 const BUS_STOP_CLEARANCE = 4;
 
 const PARK_HEIGHT = 12;
-const QUEUE_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5];
+/** Queue positions out from the counter: 0, 1, -1, 2, -2, … (shared bound). */
+const QUEUE_OFFSETS = Array.from({ length: RECEPTION_QUEUE_SLOTS }, (_, i) =>
+  i % 2 ? (i + 1) / 2 : 0 - i / 2,
+);
 
 export type TownFormFactor = "wide" | "narrow";
 

@@ -12,12 +12,13 @@ import {
   townTargetActionable,
 } from "./spatial/press";
 import { questMark, useAgentDeskReads } from "./agentQuests";
-import { useCurrentUsageStops, withTownOutOfFuel } from "./spatial/outOfFuel";
+import { useCurrentUsageStops } from "./spatial/outOfFuel";
 import { useOutOfFuelTrial } from "./town/townOutOfFuelTrial";
 import { useCreationProgress } from "../creationRequests";
 import { isMobileLayout } from "../layoutPreferences";
 import { useSystemBack } from "../systemBack";
-import { useTownFinished, withTownFinished } from "./town/townFinished";
+import { usePresentedOffice } from "./spatial/presentedOffice";
+import { pageWaitingSince } from "./spatial/agentPlaces";
 import { DEVTOOLS, NO_TRACE } from "./devtools/flag";
 import { openTrace, rememberTrace, TRACE_TOGGLE_EVENT } from "./devtools/trace";
 import { TraceOverlay } from "./devtools/TraceOverlay";
@@ -102,11 +103,7 @@ import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
-import {
-  awaitsReviewNow,
-  reviewedAgentKeys,
-  useReviewedWork,
-} from "./useReviewedWork";
+import { awaitsReviewNow, useReviewedWork } from "./useReviewedWork";
 import { useShownReport } from "./shownReport";
 import {
   needsYouItems,
@@ -162,7 +159,6 @@ export default function TownView({
     roomFocus,
     focusRoom,
   } = useTownOffice(world, selectedId);
-  const townFinished = useTownFinished(observedOffice);
   // Terminal frames and unrelated store updates must not reconcile the scene.
   // These are exactly the inputs read by endpointCreationReason below.
   const creationProgress = useCreationProgress();
@@ -228,39 +224,19 @@ export default function TownView({
       );
   }, []);
 
-  // Town's reviewed agents: recomputed only when the roster, Town's finishes
-  // or the reviewed record change, and the same set while its keys are.
   const latestWorld = useRef(world);
   latestWorld.current = world;
-  const checkedKeys = useRef<ReadonlySet<string>>(new Set());
-  const reviewedLeaf = work.reviewed;
-  const completionSeenKeys = useMemo(
-    () =>
-      (checkedKeys.current = reviewedAgentKeys(
-        observedOffice.roster,
-        townFinished.finished,
-        (nodeId) => townLeaf(latestWorld.current, nodeId),
-        reviewedLeaf,
-        checkedKeys.current,
-      )),
-    [observedOffice, townFinished.finished, reviewedLeaf],
-  );
   // Each agent's quest and usage-limit stop, read from its own session.
   const deskReads = useAgentDeskReads(world.leaves);
   const usageStops = useCurrentUsageStops(
     useOutOfFuelTrial(world.leaves, deskReads.stops),
   );
-  const office = useMemo(
-    () =>
-      withTownOutOfFuel(
-        withTownFinished(
-          observedOffice,
-          townFinished.finished,
-          completionSeenKeys,
-        ),
-        usageStops,
-      ),
-    [observedOffice, townFinished.finished, completionSeenKeys, usageStops],
+  // The office as every spatial view presents it (spatial/presentedOffice.ts).
+  const { office, seen: completionSeenKeys } = usePresentedOffice(
+    world,
+    observedOffice,
+    work.reviewed,
+    usageStops,
   );
   const selectedKey = officePresentationKey(office, selectedId);
   const unseenCompletions = useMemo(
@@ -344,7 +320,8 @@ export default function TownView({
 
   /* ---------- Town attention, peek, replies and toasts ---------- */
   const now = useNow(5_000);
-  const blockedSince = useRef(new Map<string, number>());
+  // The page's one record of who waited longest (spatial/agentPlaces.ts).
+  const blockedSince = useRef(pageWaitingSince().blocked);
   // Built on first use: a dense town's roster is large, and these lookups are
   // only needed by taps, hovers and an open peek.
   const agentByKey = useMemo(

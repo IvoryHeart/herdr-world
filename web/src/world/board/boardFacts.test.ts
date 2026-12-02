@@ -9,7 +9,7 @@ import { EMPTY_OFFICE_OBSERVABILITY } from "../officeObservability";
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { townCalls, unseenTownCompletions } from "../town/TownRail";
-import { withTownFinished } from "../town/townFinished";
+import { withTownFinished } from "../spatial/finished";
 import { townHostExpenses, townCityExpenses } from "../town/townExpenses";
 import { townPlaceEconomy } from "../places/usage";
 import { townSummary } from "../town/townSummary";

@@ -1,3 +1,4 @@
+import { keepSince } from "../spatial/agentPlaces";
 import { clock } from "../../clock";
 import { useId, useState } from "react";
 import type { OfficeAgent, OfficeRosterEntry } from "../herdrOfficeProjection";
@@ -158,12 +159,13 @@ export function townCalls(
   now: number = clock.now(),
 ): TownCall[] {
   const live = new Set<string>();
+  for (const { agent } of roster)
+    if (agent.semanticStatus === "blocked" && !agent.stale) live.add(agent.key);
+  keepSince(since, live, now);
   const blocked: TownCall[] = [];
   for (const entry of roster) {
     const { agent } = entry;
-    if (agent.semanticStatus !== "blocked" || agent.stale) continue;
-    live.add(agent.key);
-    if (!since.has(agent.key)) since.set(agent.key, now);
+    if (!live.has(agent.key)) continue;
     blocked.push({
       agent,
       kind: "blocked",
@@ -174,7 +176,6 @@ export function townCalls(
       roomLabel: entry.roomLabel,
     });
   }
-  for (const key of [...since.keys()]) if (!live.has(key)) since.delete(key);
   blocked.sort(
     (a, b) => a.since - b.since || a.agent.key.localeCompare(b.agent.key),
   );

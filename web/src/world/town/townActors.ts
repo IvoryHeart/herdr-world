@@ -21,6 +21,13 @@
  * front door and is drawn outside by the bus layer until it is put back.
  */
 
+import {
+  compareReception,
+  receptionRank,
+  type ReceptionEntry,
+  restsInLounge,
+  waitsAtReception,
+} from "../spatial/agentPlaces";
 import { townBuildingOf } from "../spatial/hostGroups";
 import {
   TOWN_TILE as T,
@@ -539,11 +546,10 @@ export class TownActors {
       if (
         this.away.has(actor.key) ||
         this.arriving.has(actor.key) ||
-        this.held.has(actor.key) ||
-        (agent.semanticStatus !== "blocked" &&
-          agent.semanticStatus !== "done" &&
-          !this.asking.has(actor.key)) ||
-        (this.summoned.has(actor.key) && !this.asking.has(actor.key))
+        !waitsAtReception(agent.semanticStatus, this.asking.has(actor.key), {
+          held: this.held.has(actor.key),
+          summoned: this.summoned.has(actor.key),
+        })
       )
         continue;
       const list = queues.get(actor.hostKey) ?? [];
@@ -553,18 +559,18 @@ export class TownActors {
     const queueSlots = new Map<string, number>();
     const crowdSlots = new Map<string, number>();
     for (const [hostKey, list] of queues) {
-      // Waiting agents first, oldest first; finished agents after them.
-      const waiting = (actor: TownActor) => actor.blockedSince > 0;
-      const rank = (actor: TownActor) =>
-        waiting(actor) ? 0 : this.asking.has(actor.key) ? 1 : 2;
-      list.sort(
-        (a, b) =>
-          rank(a) - rank(b) ||
-          (waiting(a)
-            ? a.blockedSince - b.blockedSince
-            : a.doneSince - b.doneSince) ||
-          a.key.localeCompare(b.key),
-      );
+      // Reception order (spatial/agentPlaces.ts): blocked oldest first,
+      // then asking, then finished; times from this scene's clock.
+      const entry = (actor: TownActor): ReceptionEntry => ({
+        key: actor.key,
+        rank: receptionRank(
+          model.agents.get(actor.key)!.semanticStatus,
+          this.asking.has(actor.key),
+        ),
+        since: actor.blockedSince > 0 ? actor.blockedSince : actor.doneSince,
+      });
+      const entries = new Map(list.map((actor) => [actor, entry(actor)]));
+      list.sort((a, b) => compareReception(entries.get(a)!, entries.get(b)!));
       const building = world.buildings.get(hostKey)!;
       list
         .slice(0, building.queue.length)
@@ -591,12 +597,11 @@ export class TownActors {
       else if (slot !== undefined) goal = { kind: "queue", slot };
       else if (crowd !== undefined) goal = { kind: "crowd", slot: crowd };
       else if (
-        agent.semanticStatus === "idle" &&
-        // Out of fuel: it slumps at its desk until its limit resets.
-        !agent.usageStop &&
-        !this.summoned.has(actor.key) &&
-        !this.asking.has(actor.key) &&
-        !model.deskPins.has(seat.deskKey)
+        restsInLounge(agent.semanticStatus, Boolean(agent.usageStop), {
+          summoned: this.summoned.has(actor.key),
+          asking: this.asking.has(actor.key),
+          pinnedDesk: model.deskPins.has(seat.deskKey),
+        })
       ) {
         if (actor.spot) goal = { kind: "lounge", spot: actor.spot };
         else {
