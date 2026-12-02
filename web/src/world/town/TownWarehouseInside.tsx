@@ -24,36 +24,30 @@ import {
 import type { TownInPlaceLevel } from "./townInPlace";
 import type { TownLayout } from "./townLayout";
 import {
-  paintTownWarehouseFloor,
+  paintTownWarehouseFloors,
   paintTownWarehouseUpper,
-  paintTownWarehouseYard,
-  TOWN_WAREHOUSE_AISLE_ROWS,
-  TOWN_WAREHOUSE_AISLES,
-  TOWN_WAREHOUSE_BAY_COLORS,
-  TOWN_WAREHOUSE_BAY_CRATES,
-  TOWN_WAREHOUSE_DAY_ROWS,
   TOWN_WAREHOUSE_DAYS,
-  TOWN_WAREHOUSE_LIST_ROWS,
-  TOWN_WAREHOUSE_PHONE_ROWS,
-  townWarehouseAisle,
-  townWarehouseBayBoard,
   townWarehouseBoard,
-  townWarehouseCrate,
   townWarehouseDay,
+  townWarehouseDayMore,
   townWarehouseDayRow,
+  townWarehouseDayRows,
   townWarehouseDock,
   townWarehouseDown,
+  townWarehouseFilterButton,
+  townWarehouseFloorNote,
+  townWarehouseFloorPager,
   townWarehouseInside,
-  townWarehouseLists,
   townWarehouseRepoColor,
+  townWarehouseStoreyBoxes,
+  townWarehouseStoreysAtOnce,
   townWarehouseUp,
-  townWarehouseUpperTitles,
-  type TownWarehouseCrateArt,
+  townWarehouseUpperTitle,
+  type TownWarehouseStoreyArt,
 } from "./townWarehouseRoom";
 import {
   TOWN_WAREHOUSE_NO_FILTER,
   TOWN_WAREHOUSE_YOU,
-  townWarehouseAisles,
   townWarehouseBayCount,
   townWarehouseChoices,
   townWarehouseFiltered,
@@ -63,6 +57,7 @@ import {
   townWarehouseMatches,
   townWarehouseMerged,
   townWarehouseName,
+  townWarehouseStoreys,
   type TownWarehouse as Office,
   type TownWarehouseFilter,
   type TownWarehouseParcel,
@@ -71,24 +66,22 @@ import "./townWarehouseInside.css";
 
 /**
  * The warehouse inside (town-warehouse-inside), opened in place
- * (TownInPlaceLayer.tsx): the loading floor with six bays by what to do,
- * their readable lists, the filter board and the docked pull request card;
- * upstairs, Merged this week and an aisle per repository.
+ * (TownInPlaceLayer.tsx): the loading floor grouped by project, a storey per
+ * repository with the six bays as its swimlanes of labelled crates, the
+ * filter board and the docked pull request card; upstairs, Merged this week.
  *
  * Every fact here is World's as published (the bay, its reason, the unknown
- * mark, the author, the checks): this file only lays them out. The filter,
- * the docked pull request, the open day and the list pages are this page's
- * presentation, kept in memory and never stored (design D4).
+ * mark, the author, the checks, the repository): this file only lays them
+ * out. The filter, the docked pull request, the open day and the floor and
+ * lane pages are this page's presentation, kept in memory and never stored
+ * (design D4).
  */
 
 const PHONE = "(max-width: 640px)";
 const DOCK = "dock";
 const FILTER = "filter";
 
-/** "acme/world" → "world": a row's short repository. */
-const shortRepo = (repo: string) => repo.slice(repo.indexOf("/") + 1);
-
-/** "3h", "2d": how long ago, for a list row. */
+/** "3h", "2d": how long ago, for a crate's label. */
 function age(at: number, now: number) {
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
   if (minutes < 60) return `${minutes}m`;
@@ -96,14 +89,23 @@ function age(at: number, now: number) {
   return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
 
-/** A row's second line: repository · author · age. */
+/** A crate label's second line: author · age (its storey names the repository). */
 const rowMeta = (parcel: TownWarehouseParcel, now: number) =>
-  `${shortRepo(parcel.repo)} · ${parcel.author ?? "unknown"} · ${age(parcel.updatedAt, now)}`;
+  `${parcel.author ?? "unknown"} · ${age(parcel.updatedAt, now)}`;
+
+/** "acme/world" → "world". */
+const shortRepo = (repo: string) => repo.slice(repo.indexOf("/") + 1);
 
 const DAY = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
   day: "numeric",
   month: "short",
+});
+
+/** A phone's day board: "Mon 30". */
+const SHORT_DAY = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
 });
 
 const noSubscribe = () => () => {};
@@ -146,6 +148,8 @@ export function useTownWarehouseInside({
   );
   const parcels = office.status === "open" ? office.parcels : [];
   const floor = townWarehouseFloor(parcels, filter);
+  const storeys = townWarehouseStoreys(parcels, filter);
+  const atOnce = townWarehouseStoreysAtOnce(inside);
   const merged = townWarehouseMerged(snapshot);
   const repos = [...openPullRequestsByRepo(snapshot.items).keys()].sort(
     (a, b) => a.localeCompare(b),
@@ -164,14 +168,23 @@ export function useTownWarehouseInside({
     ? snapshot.items.find((item) => item.key === dockedKey)
     : undefined;
 
-  // On arrival the top pull request (or the crate's) is already open.
+  // On arrival the top pull request (or the crate's) is already open, on the
+  // floors that hold its storey.
   const before = useRef(0);
   useEffect(() => {
     const was = before.current;
     before.current = level;
     if (!controller) return;
     if (level === 0 && was !== 0) setChosen(null);
-    if (level === 1 && was === 0 && docked) controller.showCard(DOCK);
+    if (level === 1 && was === 0) {
+      const repo = parcels.find((entry) => entry.key === dockedKey)?.repo;
+      const index = storeys.findIndex((storey) => storey.repo === repo);
+      setPages((all) => ({
+        ...all,
+        floors: index < 0 ? 0 : Math.floor(index / atOnce),
+      }));
+      if (docked) controller.showCard(DOCK);
+    }
   }, [controller, level, docked]);
 
   const page = (key: string) => pages[key] ?? 0;
@@ -188,40 +201,32 @@ export function useTownWarehouseInside({
   const place = useMemo<TownInPlacePlace | null>(() => {
     if (office.status !== "open") return null;
     const filtered = townWarehouseFiltered(filter);
-    const rowSize = phone
-      ? TOWN_WAREHOUSE_PHONE_ROWS
-      : TOWN_WAREHOUSE_LIST_ROWS;
-    const slices = floor.bays.map((bay) => {
-      const start = page(bay.bay) * rowSize;
-      const rows = bay.matching.slice(start, start + rowSize);
-      return { ...bay, rows, rest: bay.matching.length - start - rows.length };
-    });
-    const lists = townWarehouseLists(
+    // The storeys on show: a page of them, the docked one's on arrival.
+    const floorPages = Math.max(1, Math.ceil(storeys.length / atOnce));
+    const floorPage = page("floors") % floorPages;
+    const onShow = storeys.slice(floorPage * atOnce, (floorPage + 1) * atOnce);
+    const boxes = townWarehouseStoreyBoxes(
       inside,
-      slices.map((bay) => bay.rows.length),
-      slices.map((bay) => bay.matching.length > rowSize),
+      onShow.map((storey) => storey.lanes.map((lane) => lane.matching.length)),
     );
-    const crates: (TownWarehouseCrateArt & { parcel: TownWarehouseParcel })[] =
-      [];
-    slices.forEach((bay, index) => {
-      [...bay.matching, ...bay.others]
-        .slice(0, TOWN_WAREHOUSE_BAY_CRATES)
-        .forEach((parcel, slot) =>
-          crates.push({
-            parcel,
-            box: townWarehouseCrate(inside, index, slot),
-            look: parcel.state,
-            stripe: stripe(parcel.repo),
-            dim: filtered && !townWarehouseMatches(parcel, filter),
-          }),
-        );
+    const laneKey = (repo: string, bay: string) => `${repo}|${bay}`;
+    const storeyViews = onShow.map((storey, index) => {
+      const box = boxes[index]!;
+      const lanes = box.lanes.map((lanebox) => {
+        const lane = storey.lanes.find((entry) => entry.bay === lanebox.bay)!;
+        const key = laneKey(storey.repo, lane.bay);
+        const start = page(key) * box.room;
+        const rows = lane.matching.slice(start, start + box.room);
+        return {
+          lane,
+          box: lanebox,
+          key,
+          rows,
+          rest: lane.matching.length - start - rows.length,
+        };
+      });
+      return { storey, box, lanes };
     });
-    // A filter keeps only the aisles it matches before the bound, so a
-    // repository chosen in Repository always has its aisle.
-    const reachable = townWarehouseAisles(parcels, filter).filter(
-      (aisle) => !filtered || aisle.matching.length > 0,
-    );
-    const aisles = reachable.slice(0, TOWN_WAREHOUSE_AISLES);
     // Every day in the source's merged window is reachable: past a week's
     // boards, the last slot pages to older days.
     const perPage =
@@ -233,10 +238,15 @@ export function useTownWarehouseInside({
     const days = merged.slice(firstDay, firstDay + perPage);
     const openIndex = Math.min(day, Math.max(0, merged.length - 1));
     const openDay = merged[openIndex];
+    const dayRows = townWarehouseDayRows(inside);
     const github = snapshot.sources.find((source) => source.id === "github");
     const mergedDays =
       github?.config.kind === "github" ? (github.config.mergedDays ?? 7) : 7;
     const historyNote = github?.state === "error" ? github.detail : null;
+    const windowName =
+      mergedDays === 7
+        ? "Merged this week"
+        : `Merged in the last ${mergedDays} days`;
 
     const dockControl = (level: TownInPlaceLevel): TownInPlaceControl[] => {
       const name = docked
@@ -270,7 +280,7 @@ export function useTownWarehouseInside({
         filter={filter}
         onChange={(next) => {
           setFilter(next);
-          // List pages start over; the merged days are not filtered.
+          // Floor and lane pages start over; the merged days are not filtered.
           setPages(({ days = 0, day = 0 }) => ({ days, day }));
           // The docked pull request stays while it still matches (D5).
           setChosen((key) => {
@@ -289,7 +299,7 @@ export function useTownWarehouseInside({
             label: filtered
               ? `Filter: showing ${floor.shown} of ${floor.total}`
               : "Filter",
-            box: townWarehouseBoard(inside, 1),
+            box: townWarehouseFilterButton(inside),
             look: "filter",
             content: (
               <span className="town-warehouse-in town-warehouse-filter-button">
@@ -301,92 +311,81 @@ export function useTownWarehouseInside({
           },
         ]
       : [];
-    const boardLabel = (level: TownInPlaceLevel): TownInPlaceLabel[] =>
-      phone
-        ? []
-        : [
-            {
-              id: "board",
-              box: townWarehouseBoard(inside, level),
-              look: "board",
-              content: (
-                <div className="town-warehouse-in town-warehouse-board">
-                  {board}
-                </div>
-              ),
-            },
-          ];
-    const rowControl = (
-      parcel: TownWarehouseParcel,
-      box: TownInPlaceControl["box"],
-    ): TownInPlaceControl => ({
-      id: `row:${parcel.key}`,
-      label: `${townWarehouseLabel(parcel)}. Show pull request`,
-      box,
-      look: "row",
-      content: (
-        <span
-          className="town-warehouse-in town-warehouse-in-row"
-          data-state={parcel.state}
-        >
-          <b>{townWarehouseName(parcel)}</b>
-          <span>{rowMeta(parcel, now)}</span>
-        </span>
-      ),
-      run: () => show(parcel.key),
-    });
+    const crateText = (parcel: TownWarehouseParcel) => (
+      <span
+        className="town-warehouse-in town-warehouse-in-row"
+        data-state={parcel.state}
+        title={townWarehouseName(parcel)}
+      >
+        <b>{townWarehouseName(parcel)}</b>
+        <span>{rowMeta(parcel, now)}</span>
+      </span>
+    );
 
     const level1 = (): TownInPlaceControl[] => {
-      const rows = slices.flatMap((bay, index) => {
-        const list = lists[index]!;
-        const controls = bay.rows.map((parcel, row) =>
-          rowControl(parcel, list.rows[row]!),
-        );
-        if (bay.matching.length > rowSize)
-          controls.push({
-            id: `more:${bay.bay}`,
-            label:
-              bay.rest > 0
-                ? `${bay.rest} more in ${bay.label}`
-                : `First ${rowSize} in ${bay.label}`,
-            box: list.more,
-            look: "more",
-            content: (
-              <span className="town-warehouse-in town-warehouse-in-more">
-                {bay.rest > 0 ? `+${bay.rest} more` : "Back to first"}
-              </span>
-            ),
-            run: () => turn(bay.bay, bay.matching.length, rowSize),
-          });
-        return controls;
-      });
-      const crateControls = crates.map(
-        ({ parcel, box }): TownInPlaceControl => ({
-          id: `crate:${parcel.key}`,
-          label: `${townWarehouseLabel(parcel)}. Show pull request`,
-          box,
-          look: "crate",
-          pointerOnly: true,
-          content: (
-            <span className="town-warehouse-in town-warehouse-in-crate">
-              {parcel.number === null ? "" : `#${parcel.number}`}
-            </span>
-          ),
-          run: () => show(parcel.key),
+      const crates = storeyViews.flatMap(({ storey, box, lanes }) =>
+        lanes.flatMap(({ lane, box: lanebox, key, rows, rest }) => {
+          const controls: TownInPlaceControl[] = rows.map((parcel, row) => ({
+            id: `row:${parcel.key}`,
+            label: `${townWarehouseLabel(parcel)}. Show pull request`,
+            box: lanebox.rows[row]!,
+            look: "row",
+            content: crateText(parcel),
+            run: () => show(parcel.key),
+          }));
+          if (lanebox.more)
+            controls.push({
+              id: `more:${storey.repo}:${lane.bay}`,
+              label:
+                rest > 0
+                  ? `${rest} more in ${shortRepo(storey.repo)} ${lane.label}`
+                  : `First in ${shortRepo(storey.repo)} ${lane.label}`,
+              box: lanebox.more,
+              look: "more",
+              content: (
+                <span className="town-warehouse-in town-warehouse-in-more">
+                  {rest > 0 ? `+${rest} more` : "Back to first"}
+                </span>
+              ),
+              run: () => turn(key, lane.matching.length, box.room),
+            });
+          return controls;
         }),
       );
+      const first = floorPage * atOnce + 1;
+      const last = floorPage * atOnce + onShow.length;
+      const pagerText = phone
+        ? `Floor ${first} of ${storeys.length} ›`
+        : `Floors ${first}–${last} of ${storeys.length} ›`;
+      const pager: TownInPlaceControl[] =
+        floorPages > 1
+          ? [
+              {
+                id: "floors",
+                label: `${pagerText.slice(0, -2)}. Next floors`,
+                box: townWarehouseFloorPager(inside),
+                look: "up",
+                content: (
+                  <span className="town-warehouse-in town-warehouse-in-up">
+                    {pagerText}
+                  </span>
+                ),
+                run: () => turn("floors", storeys.length, atOnce),
+              },
+            ]
+          : [];
       return [
         ...filterControl,
-        ...rows,
-        ...crateControls,
+        ...crates,
+        ...pager,
         {
           id: "up",
-          label: "Up to the aisles",
+          label: `Up to ${windowName}`,
           box: townWarehouseUp(inside),
           look: "up",
           content: (
             <span className="town-warehouse-in town-warehouse-in-up">
-              Up to the aisles ↑
+              Up to {windowName} ↑
             </span>
           ),
           up: { target: null },
@@ -396,7 +395,7 @@ export function useTownWarehouseInside({
     };
 
     const level2 = (): TownInPlaceControl[] => {
-      const controls: TownInPlaceControl[] = phone ? [...filterControl] : [];
+      const controls: TownInPlaceControl[] = [];
       days.forEach((entry, index) => {
         controls.push({
           id: `day:${entry.day}`,
@@ -405,7 +404,8 @@ export function useTownWarehouseInside({
           look: firstDay + index === openIndex ? "day-open" : "day",
           content: (
             <span className="town-warehouse-in town-warehouse-in-day">
-              {DAY.format(entry.day)} · {entry.items.length}
+              <b>{(phone ? SHORT_DAY : DAY).format(entry.day)}</b>
+              <span>{entry.items.length} merged</span>
             </span>
           ),
           run: () => {
@@ -430,11 +430,8 @@ export function useTownWarehouseInside({
         });
       }
       if (openDay) {
-        const start = page("day") * TOWN_WAREHOUSE_DAY_ROWS;
-        const rows = openDay.items.slice(
-          start,
-          start + TOWN_WAREHOUSE_DAY_ROWS,
-        );
+        const start = page("day") * dayRows;
+        const rows = openDay.items.slice(start, start + dayRows);
         rows.forEach((item, index) =>
           controls.push({
             id: `merged:${item.key}`,
@@ -457,62 +454,23 @@ export function useTownWarehouseInside({
           }),
         );
         const rest = openDay.items.length - start - rows.length;
-        if (openDay.items.length > TOWN_WAREHOUSE_DAY_ROWS) {
-          const last = townWarehouseDayRow(inside, TOWN_WAREHOUSE_DAY_ROWS);
+        if (openDay.items.length > dayRows)
           controls.push({
             id: "more:day",
             label:
               rest > 0
                 ? `${rest} more merged that day`
                 : "First merged that day",
-            box: { ...last, y1: last.y0 + 5 },
+            box: townWarehouseDayMore(inside),
             look: "more",
             content: (
               <span className="town-warehouse-in town-warehouse-in-more">
                 {rest > 0 ? `+${rest} more` : "Back to first"}
               </span>
             ),
-            run: () =>
-              turn("day", openDay.items.length, TOWN_WAREHOUSE_DAY_ROWS),
+            run: () => turn("day", openDay.items.length, dayRows),
           });
-        }
       }
-      aisles.forEach((aisle, index) => {
-        const box = townWarehouseAisle(inside, index);
-        const start = page(`aisle:${aisle.repo}`) * TOWN_WAREHOUSE_AISLE_ROWS;
-        const rows = aisle.matching.slice(
-          start,
-          start + TOWN_WAREHOUSE_AISLE_ROWS,
-        );
-        rows.forEach((parcel, row) =>
-          controls.push({
-            ...rowControl(parcel, box.rows[row]!),
-            id: `aisle:${parcel.key}`,
-          }),
-        );
-        const rest = aisle.matching.length - start - rows.length;
-        if (aisle.matching.length > TOWN_WAREHOUSE_AISLE_ROWS)
-          controls.push({
-            id: `more:aisle:${aisle.repo}`,
-            label:
-              rest > 0
-                ? `${rest} more in ${aisle.repo}`
-                : `First in ${aisle.repo}`,
-            box: box.more,
-            look: "more",
-            content: (
-              <span className="town-warehouse-in town-warehouse-in-more">
-                {rest > 0 ? `+${rest} more` : "Back to first"}
-              </span>
-            ),
-            run: () =>
-              turn(
-                `aisle:${aisle.repo}`,
-                aisle.matching.length,
-                TOWN_WAREHOUSE_AISLE_ROWS,
-              ),
-          });
-      });
       controls.push({
         id: "down",
         label: "Down to the loading floor",
@@ -528,174 +486,143 @@ export function useTownWarehouseInside({
       return [...controls, ...dockControl(2)];
     };
 
-    const level1Labels = (): TownInPlaceLabel[] => [
-      ...boardLabel(1),
-      ...slices.flatMap((bay, index): TownInPlaceLabel[] => {
-        const list = lists[index]!;
-        const count = townWarehouseBayCount(bay);
-        const extra =
-          bay.others.length + bay.matching.length - TOWN_WAREHOUSE_BAY_CRATES;
-        return [
-          {
-            id: `bay:${bay.bay}`,
-            box: townWarehouseBayBoard(inside, index),
-            look: "bay",
-            content: (
-              <span className="town-warehouse-in town-warehouse-in-bay">
-                {bay.label} <b>{count}</b>
-              </span>
-            ),
-          },
-          {
-            id: `head:${bay.bay}`,
-            box: list.head,
+    // The storeys' signs and lane heads, at both levels: the loading floor
+    // stays in view under the second.
+    const floorLabels = (): TownInPlaceLabel[] =>
+      storeyViews.flatMap(({ storey, box, lanes }): TownInPlaceLabel[] => [
+        {
+          id: `storey:${storey.repo}`,
+          box: box.sign,
+          look: "sign",
+          content: (
+            <span
+              className="town-warehouse-in town-warehouse-in-sign"
+              title={storey.repo}
+            >
+              {storey.repo} ·{" "}
+              {storey.shown === storey.total
+                ? storey.total
+                : `${storey.shown} of ${storey.total}`}
+            </span>
+          ),
+        },
+        ...lanes.map(
+          ({ lane, box: lanebox }): TownInPlaceLabel => ({
+            id: `lane:${storey.repo}:${lane.bay}`,
+            box: lanebox.head,
             look: "head",
             content: (
-              <span
-                className="town-warehouse-in town-warehouse-in-head"
-                style={{ borderColor: TOWN_WAREHOUSE_BAY_COLORS[bay.bay] }}
-              >
-                {bay.label} · {count}
-                {!bay.matching.length ? (
-                  <i>{bay.others.length ? " · none match" : " · none"}</i>
+              <span className="town-warehouse-in town-warehouse-in-head">
+                {lane.label} · {townWarehouseBayCount(lane)}
+                {!lane.matching.length ? (
+                  <i>{lane.others.length ? " · none match" : ""}</i>
                 ) : null}
               </span>
             ),
-          },
-          ...(extra > 0
-            ? [
-                {
-                  id: `pile:${bay.bay}`,
-                  box: townWarehouseCrate(
-                    inside,
-                    index,
-                    TOWN_WAREHOUSE_BAY_CRATES - 1,
-                  ),
-                  look: "pile",
-                  content: (
-                    <span className="town-warehouse-in town-warehouse-in-crate">
-                      +{extra}
-                    </span>
-                  ),
-                },
-              ]
-            : []),
-        ];
-      }),
+          }),
+        ),
+      ]);
+    const level1Labels = (): TownInPlaceLabel[] => [
+      ...(phone
+        ? []
+        : [
+            {
+              id: "board",
+              box: townWarehouseBoard(inside),
+              look: "board",
+              content: (
+                <div className="town-warehouse-in town-warehouse-board">
+                  {board}
+                </div>
+              ),
+            },
+          ]),
+      ...floorLabels(),
+      ...(storeys.length
+        ? []
+        : [
+            {
+              id: "floor:none",
+              box: townWarehouseFloorNote(inside),
+              look: "sign",
+              content: (
+                <span className="town-warehouse-in town-warehouse-in-sign">
+                  {filtered
+                    ? "No pull request matches"
+                    : "No open pull requests"}
+                </span>
+              ),
+            },
+          ]),
+    ];
+    const level2Labels = (): TownInPlaceLabel[] => [
+      ...floorLabels(),
+      ...storeyViews.flatMap(({ lanes }) =>
+        lanes.flatMap(({ box: lanebox, rows }) =>
+          rows.map(
+            (parcel, row): TownInPlaceLabel => ({
+              id: `crate:${parcel.key}`,
+              box: lanebox.rows[row]!,
+              look: "row",
+              content: crateText(parcel),
+            }),
+          ),
+        ),
+      ),
+      {
+        id: "title:merged",
+        box: townWarehouseUpperTitle(inside),
+        look: "title",
+        content: (
+          <span className="town-warehouse-in town-warehouse-in-title">
+            {windowName}
+            {historyNote ? <i> · {historyNote}</i> : null}
+            {!days.length ? <i> · nothing merged yet</i> : null}
+          </span>
+        ),
+      },
     ];
 
-    const level2Labels = (): TownInPlaceLabel[] => {
-      const titles = townWarehouseUpperTitles(inside);
-      const windowName =
-        mergedDays === 7
-          ? "Merged this week"
-          : `Merged in the last ${mergedDays} days`;
-      return [
-        ...boardLabel(2),
-        {
-          id: "title:merged",
-          box: titles.merged,
-          look: "title",
-          content: (
-            <span className="town-warehouse-in town-warehouse-in-title">
-              {windowName}
-              {historyNote ? <i> · {historyNote}</i> : null}
-              {!days.length ? <i> · nothing merged yet</i> : null}
-            </span>
-          ),
-        },
-        {
-          id: "title:aisles",
-          box: titles.aisles,
-          look: "title",
-          content: (
-            <span className="town-warehouse-in town-warehouse-in-title">
-              By repository
-              {reachable.length > TOWN_WAREHOUSE_AISLES ? (
-                <i>
-                  {" "}
-                  · {reachable.length - TOWN_WAREHOUSE_AISLES} more: choose one
-                  in Repository
-                </i>
-              ) : null}
-            </span>
-          ),
-        },
-        ...aisles.map((aisle, index): TownInPlaceLabel => {
-          const box = townWarehouseAisle(inside, index);
-          return {
-            id: `aisle-head:${aisle.repo}`,
-            box: box.head,
-            look: "head",
-            content: (
-              <span
-                className="town-warehouse-in town-warehouse-in-head"
-                style={{ borderColor: stripe(aisle.repo) }}
-                title={aisle.repo}
-              >
-                {shortRepo(aisle.repo)} ·{" "}
-                {aisle.matching.length === aisle.total
-                  ? aisle.total
-                  : `${aisle.matching.length} of ${aisle.total}`}
-              </span>
-            ),
-          };
-        }),
-      ];
-    };
-
-    const floorFacts = JSON.stringify(
-      crates.map((crate) => [
-        crate.box.x0,
-        crate.box.y0,
-        crate.look,
-        crate.stripe,
-        crate.dim,
-      ]),
+    const floorArt: TownWarehouseStoreyArt[] = storeyViews.map(
+      ({ storey, box, lanes }) => ({
+        box,
+        stripe: stripe(storey.repo),
+        crates: lanes.flatMap(({ box: lanebox, rows }) =>
+          rows.map((parcel, row) => ({
+            box: lanebox.rows[row]!,
+            look: parcel.state,
+          })),
+        ),
+      }),
     );
-    const yardCards = slices.map((bay, index) => ({
-      box: lists[index]!.card,
-      bay: bay.bay,
-    }));
-    const upperFacts = JSON.stringify([
-      days.map((entry) => entry.items.length),
-      aisles.map((aisle) => [aisle.repo, aisle.matching.length]),
-    ]);
+    const dayCounts = days.map((entry) => entry.items.length);
     return {
       key: "warehouse",
       name: "Warehouse",
       shape: inside.shape,
       layers: [
         {
-          id: "floor",
+          id: "floors",
           level: 1,
-          box: inside.wall,
-          facts: floorFacts,
-          paint: (context) => paintTownWarehouseFloor(context, inside, crates),
-        },
-        {
-          id: "yard",
-          level: 1,
-          box: inside.yard,
-          facts: JSON.stringify(yardCards.map((card) => [card.bay, card.box])),
+          box: inside.floors,
+          facts: JSON.stringify(
+            floorArt.map((storey) => [
+              storey.box.box,
+              storey.stripe,
+              storey.box.lanes.map((lane) => [lane.bay, lane.rack]),
+              storey.crates,
+            ]),
+          ),
           paint: (context) =>
-            paintTownWarehouseYard(context, inside, yardCards),
+            paintTownWarehouseFloors(context, inside, floorArt),
         },
         {
           id: "upper",
           level: 2,
           box: inside.upper,
-          facts: upperFacts,
+          facts: JSON.stringify(dayCounts),
           paint: (context) =>
-            paintTownWarehouseUpper(
-              context,
-              inside,
-              days.map((entry) => entry.items.length),
-              aisles.map((aisle) => ({
-                stripe: stripe(aisle.repo),
-                crates: aisle.matching.length,
-              })),
-            ),
+            paintTownWarehouseUpper(context, inside, dayCounts),
         },
       ],
       controls: (level) => (level === 1 ? level1() : level2()),
@@ -705,7 +632,7 @@ export function useTownWarehouseInside({
           ? [{ label: "Loading floor", level: 1 }]
           : [
               { label: "Loading floor", level: 1 },
-              { label: "Aisles", level: 2, target: null },
+              { label: windowName, level: 2, target: null },
             ],
     };
     // Everything the place shows is read each render; it is cheap.

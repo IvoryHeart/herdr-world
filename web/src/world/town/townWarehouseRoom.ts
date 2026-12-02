@@ -21,51 +21,62 @@ import type { TownWarehouseState } from "./townWarehouseModel";
  * The warehouse inside (town-warehouse-inside): where its levels lie and
  * their close-up art, drawn at TOWN_IN_PLACE_DENSITY art pixels per Town
  * pixel (style guide "Town art at every zoom"), never Town's pixels
- * enlarged. The first level is the loading floor: six bays behind the faded
- * front wall, their crates on the floor and their lists on the yard. The
- * second grows above it: Merged this week by day, and an aisle per
- * repository.
+ * enlarged. The first level is the loading floor, grouped by project: behind
+ * the faded front wall the building is cut away down to the yard's foot, a
+ * storey per repository, each with the six bays as its swimlanes of labelled
+ * crates. The second grows above it: Merged this week by day.
+ *
+ * Every box is in Town pixels and sized so the text laid over it (screen
+ * sized, townWarehouseInside.css) fits at the zoom the warehouse settles at:
+ * about 4 on a desktop, 1.3 to 1.7 on a phone.
  *
  * Pure: geometry and painting for TownWarehouseInside.tsx and tests.
  */
 
-/** How far the aisles grow the building upward, in Town pixels. */
-const RISE = 7 * T;
+/** How far Merged this week grows the building upward, in Town pixels. */
+const RISE = { wide: 7 * T, phone: 10 * T } as const;
 /** Where the front wall starts below the roof's eave (townHarbourArt.ts). */
 const EAVE = 30;
 /** The room kept above the building for the filter board. */
 const BOARD_ROOM = 2 * T;
 /** The room kept right of the building for the docked card (desktop). */
 const CARD_ROOM = 6 * T;
-/** A phone's stacked bay list below the yard. */
+/** A phone's storey reaches over an apron below the yard. */
 const PHONE_APRON = 11 * T;
 
 const BAY_W = 29;
 const BAY_GAP = 2;
-/** Crates per bay row, rows per bay and one crate's size. */
-const TOWN_WAREHOUSE_BAY_COLUMNS = 2;
-const TOWN_WAREHOUSE_BAY_ROWS = 4;
-const CRATE = { w: 12, h: 10 } as const;
-/** Rows a bay's list shows on the yard; "+N more" pages the rest. */
-export const TOWN_WAREHOUSE_LIST_ROWS = 4;
-/** Rows each bay's list shows in a phone's stacked list. */
-export const TOWN_WAREHOUSE_PHONE_ROWS = 2;
-/** Rows an aisle shows; "+N more" pages the rest. */
-export const TOWN_WAREHOUSE_AISLE_ROWS = 4;
-/** Aisles on the upper floor; more repositories are reached by the filter. */
-export const TOWN_WAREHOUSE_AISLES = 6;
-/** Days Merged this week shows side by side, newest first. */
-export const TOWN_WAREHOUSE_DAYS = 7;
-/** Rows the open day shows. */
-export const TOWN_WAREHOUSE_DAY_ROWS = 3;
+
+/**
+ * A storey's measures in Town pixels: its sign, a lane's head, a crate and
+ * the shelf under it, a lane's "+N more", the slab under the storey and the
+ * floor's foot (Up and the floor pager). A phone's lane puts "+N more" on
+ * its head.
+ */
+const STOREY = {
+  wide: { sign: 7, head: 6, crate: 8, shelf: 1, more: 5, slab: 2, foot: 9 },
+  phone: {
+    sign: 16,
+    head: 13,
+    crate: 20,
+    shelf: 2,
+    more: 0,
+    slab: 3,
+    foot: 36,
+  },
+} as const;
+/** The crates a lane may show at most, however much room a storey has. */
+const LANE_MOST = 10;
 
 export type TownWarehouseInside = {
   shape: TownInPlaceShape;
   house: TownBox;
-  /** The front wall that fades; the loading floor lies behind it. */
+  /** The front wall that fades. */
   wall: TownBox;
-  /** The yard, and on a phone the apron below it: the bays' lists. */
+  /** The yard, and on a phone the apron below it. */
   yard: TownBox;
+  /** The cutaway behind the wall and over the yard: the storeys. */
+  floors: TownBox;
   upper: TownBox;
   phone: boolean;
 };
@@ -97,120 +108,222 @@ export function townWarehouseInside(
     box: { ...house, y1: yard.y1 },
     wall,
     keep: null,
-    rise: RISE,
+    rise: phone ? RISE.phone : RISE.wide,
     artPixel: 1 / D,
     door: { x: (house.x0 + house.x1) / 2, y: house.y1 },
     room: phone ? { top: T } : { top: BOARD_ROOM, right: CARD_ROOM },
   };
-  return { shape, house, wall, yard, upper: townInPlaceUpper(shape)!, phone };
+  return {
+    shape,
+    house,
+    wall,
+    yard,
+    floors: { x0: house.x0, y0: wall.y0, x1: house.x1, y1: yard.y1 },
+    upper: townInPlaceUpper(shape)!,
+    phone,
+  };
 }
 
-/** Bay `index`'s column on the loading floor (and its list on the yard). */
+const measures = (inside: TownWarehouseInside) =>
+  inside.phone ? STOREY.phone : STOREY.wide;
+
+/** Storeys shown at once: three on a desktop, one on a phone. */
+export const townWarehouseStoreysAtOnce = (inside: TownWarehouseInside) =>
+  inside.phone ? 1 : 3;
+
+/** Lane `index`'s column in a desktop storey. */
 function townWarehouseBay(inside: TownWarehouseInside, index: number) {
   const x0 = inside.wall.x0 + BAY_GAP + index * (BAY_W + BAY_GAP);
   return { x0, x1: x0 + BAY_W };
 }
 
-/** The bay's board under its window: its name and count go over it. */
-export function townWarehouseBayBoard(
-  inside: TownWarehouseInside,
-  index: number,
-): TownBox {
-  const { x0, x1 } = townWarehouseBay(inside, index);
-  const y0 = inside.wall.y0 + 12;
-  return { x0, y0, x1, y1: y0 + 6 };
-}
-
-/** Crate `slot` of a bay, stacked up from the floor, front row first. */
-export function townWarehouseCrate(
-  inside: TownWarehouseInside,
-  bay: number,
-  slot: number,
-): TownBox {
-  const { x0, x1 } = townWarehouseBay(inside, bay);
-  const column = slot % TOWN_WAREHOUSE_BAY_COLUMNS;
-  const row = Math.floor(slot / TOWN_WAREHOUSE_BAY_COLUMNS);
-  const left = x0 + (x1 - x0 - 2 * CRATE.w - 1) / 2 + column * (CRATE.w + 1);
-  const y1 = inside.wall.y1 - 4 - row * CRATE.h;
-  return { x0: left, y0: y1 - CRATE.h, x1: left + CRATE.w, y1 };
-}
-
-/** Crates a bay shows; more show as "+N" on its last. */
-export const TOWN_WAREHOUSE_BAY_CRATES =
-  TOWN_WAREHOUSE_BAY_COLUMNS * TOWN_WAREHOUSE_BAY_ROWS;
-
-const LIST_HEAD = 6;
-const LIST_ROW = 9;
-const LIST_MORE = 5;
-const PHONE_HEAD = 7;
-const PHONE_ROW = 11;
-const PHONE_MORE = 6;
-
-export type TownWarehouseListBox = {
+type TownWarehouseLaneBox = {
+  bay: PullRequestBay;
+  /** Its head board: the bay's name and count. */
   head: TownBox;
+  /** One box per crate shown, top down. */
   rows: TownBox[];
-  more: TownBox;
-  /** The list's card on the yard. */
-  card: TownBox;
+  /** "+N more" while the lane holds more than it shows. */
+  more: TownBox | null;
+  /** The rack behind its crates, with a shelf under each place. */
+  rack: TownBox;
+  shelves: number[];
 };
 
+export type TownWarehouseStoreyBox = {
+  box: TownBox;
+  /** The plank across the storey: the repository and its count. */
+  sign: TownBox;
+  /** Its lanes: all six side by side on a desktop; on a phone the non-empty ones stacked. */
+  lanes: TownWarehouseLaneBox[];
+  /** Crates a lane shows at once: "+N more" pages by this many. */
+  room: number;
+};
+
+/** The storeys' area: the cutaway less its foot. */
+function townWarehouseStoreyArea(inside: TownWarehouseInside): TownBox {
+  const { floors } = inside;
+  return {
+    x0: floors.x0 + 4,
+    y0: floors.y0 + 1,
+    x1: floors.x1 - 4,
+    y1: floors.y1 - measures(inside).foot,
+  };
+}
+
 /**
- * Where each bay's list lies: on a wide screen under its bay on the yard; on
- * a phone stacked as one list across the yard and its apron. `rows[bay]` is
- * how many rows each bay shows (a phone's empty bays take no rows).
+ * Where the storeys on show lie, top down, and how many crates each lane
+ * shows. `counts[storey][bay]` is how many pull requests that lane holds, the
+ * bays in the floor's order. The storeys share the height; a lane shows as
+ * many crates as its storey has room for.
  */
-export function townWarehouseLists(
+export function townWarehouseStoreyBoxes(
   inside: TownWarehouseInside,
-  rows: readonly number[],
-  more: readonly boolean[],
-): TownWarehouseListBox[] {
-  if (!inside.phone)
-    return PULL_REQUEST_BAYS.map((_, index) => {
-      const { x0, x1 } = townWarehouseBay(inside, index);
-      const y0 = inside.yard.y0 + 2;
-      const head = { x0, y0, x1, y1: y0 + LIST_HEAD };
-      const list = Array.from({ length: rows[index] ?? 0 }, (_, row) => ({
-        x0: x0 + 1,
-        y0: head.y1 + row * LIST_ROW,
-        x1: x1 - 1,
-        y1: head.y1 + (row + 1) * LIST_ROW,
-      }));
-      const end = head.y1 + TOWN_WAREHOUSE_LIST_ROWS * LIST_ROW;
-      const tail = { x0: x0 + 1, y0: end, x1: x1 - 1, y1: end + LIST_MORE };
+  counts: readonly (readonly number[])[],
+): TownWarehouseStoreyBox[] {
+  const m = measures(inside);
+  const area = townWarehouseStoreyArea(inside);
+  const height = Math.floor((area.y1 - area.y0) / Math.max(1, counts.length));
+  const pitch = m.crate + m.shelf;
+  return counts.map((lanes, index) => {
+    const y0 = area.y0 + index * height;
+    const box = { x0: area.x0, y0, x1: area.x1, y1: y0 + height };
+    const sign = { x0: area.x0, y0, x1: area.x1, y1: y0 + m.sign };
+    const top = sign.y1 + 1;
+    const floor = box.y1 - m.slab;
+    if (!inside.phone) {
+      const room = Math.min(
+        LANE_MOST,
+        Math.max(1, Math.floor((floor - top - m.head - 1 - m.more) / pitch)),
+      );
       return {
-        head,
-        rows: list,
-        more: tail,
-        card: { x0, y0, x1, y1: tail.y1 + 1 },
+        box,
+        sign,
+        room,
+        lanes: PULL_REQUEST_BAYS.map((bay, b) => {
+          const { x0, x1 } = townWarehouseBay(inside, b);
+          const head = { x0, y0: top, x1, y1: top + m.head };
+          const count = lanes[b] ?? 0;
+          const first = head.y1 + 1;
+          const rows = Array.from(
+            { length: Math.min(count, room) },
+            (_, row) => ({
+              x0: x0 + 1,
+              y0: first + row * pitch,
+              x1: x1 - 1,
+              y1: first + row * pitch + m.crate,
+            }),
+          );
+          const end = first + room * pitch;
+          return {
+            bay,
+            head,
+            rows,
+            more:
+              count > room
+                ? { x0: x0 + 1, y0: end, x1: x1 - 1, y1: end + m.more }
+                : null,
+            rack: { x0, y0: head.y1, x1, y1: floor },
+            shelves: Array.from(
+              { length: room },
+              (_, row) => first + row * pitch + m.crate,
+            ),
+          };
+        }),
       };
-    });
-  const x0 = inside.yard.x0 + 4;
-  const x1 = inside.yard.x1 - 4;
-  let y = inside.yard.y0 + 2;
-  return PULL_REQUEST_BAYS.map((_, index) => {
-    const top = y;
-    const head = { x0, y0: y, x1, y1: y + PHONE_HEAD };
-    y = head.y1;
-    const list = Array.from({ length: rows[index] ?? 0 }, () => {
-      const row = { x0: x0 + 2, y0: y, x1: x1 - 2, y1: y + PHONE_ROW };
-      y = row.y1;
-      return row;
-    });
-    const tail = { x0: x0 + 2, y0: y, x1: x1 - 2, y1: y + PHONE_MORE };
-    if (more[index]) y = tail.y1;
-    y += 1;
-    return { head, rows: list, more: tail, card: { x0, y0: top, x1, y1: y } };
+    }
+    // A phone stacks the storey's non-empty lanes, as many crates each as fit.
+    const shown = PULL_REQUEST_BAYS.flatMap((bay, b) =>
+      (lanes[b] ?? 0) > 0 ? [{ bay, count: lanes[b]! }] : [],
+    );
+    const need = (room: number) =>
+      shown.reduce(
+        (sum, lane) => sum + m.head + Math.min(lane.count, room) * pitch + 2,
+        0,
+      );
+    let room = LANE_MOST;
+    while (room > 1 && top + need(room) > floor) room -= 1;
+    let y = top;
+    return {
+      box,
+      sign,
+      room,
+      lanes: shown.map(({ bay, count }) => {
+        const head = { x0: area.x0, y0: y, x1: area.x1, y1: y + m.head };
+        const first = head.y1 + 1;
+        const rows = Array.from(
+          { length: Math.min(count, room) },
+          (_, row) => ({
+            x0: area.x0 + 2,
+            y0: first + row * pitch,
+            x1: area.x1 - 2,
+            y1: first + row * pitch + m.crate,
+          }),
+        );
+        const shelves = rows.map((row) => row.y1);
+        y = first + rows.length * pitch + 1;
+        return {
+          bay,
+          head,
+          rows,
+          more:
+            count > room
+              ? { x0: area.x1 - 48, y0: head.y0, x1: area.x1, y1: head.y1 }
+              : null,
+          rack: { x0: area.x0, y0: head.y1, x1: area.x1, y1: y },
+          shelves,
+        };
+      }),
+    };
   });
 }
 
-/** "Up to the aisles", at the yard's foot. */
-export function townWarehouseUp(inside: TownWarehouseInside): TownBox {
-  const mid = (inside.yard.x0 + inside.yard.x1) / 2;
+/**
+ * The floor's foot: Up and the floor pager; on a phone a second row holds the
+ * Filter button, since the location path covers the room above the building.
+ */
+function townWarehouseFoot(inside: TownWarehouseInside) {
+  const { floors } = inside;
+  const m = measures(inside);
+  const y0 = floors.y1 - m.foot + 1;
+  const y1 = floors.y1 - 1;
+  const mid = (floors.x0 + floors.x1) / 2;
+  if (inside.phone) {
+    const row = (m.foot - 2) / 2;
+    return {
+      up: { x0: floors.x0 + 4, y0, x1: floors.x1 - 72, y1: y0 + row },
+      pager: { x0: floors.x1 - 70, y0, x1: floors.x1 - 4, y1: y0 + row },
+      filter: { x0: floors.x0 + 4, y0: y1 - row, x1: floors.x1 - 4, y1 },
+    };
+  }
   return {
-    x0: mid - 26,
-    y0: inside.yard.y1 - 9,
-    x1: mid + 26,
-    y1: inside.yard.y1 - 2,
+    up: { x0: mid - 34, y0, x1: mid + 34, y1 },
+    pager: { x0: floors.x1 - 56, y0, x1: floors.x1 - 4, y1 },
+    filter: null,
+  };
+}
+
+/** "Up to Merged this week", at the floor's foot. */
+export const townWarehouseUp = (inside: TownWarehouseInside): TownBox =>
+  townWarehouseFoot(inside).up;
+
+/** The floor pager ("Floors 1–3 of 5 ›"), at the floor's foot. */
+export const townWarehouseFloorPager = (inside: TownWarehouseInside): TownBox =>
+  townWarehouseFoot(inside).pager;
+
+/** A phone's Filter button, at the floor's foot under Up and the pager. */
+export const townWarehouseFilterButton = (inside: TownWarehouseInside) =>
+  townWarehouseFoot(inside).filter ?? townWarehouseBoard(inside);
+
+/** A note across the storeys' area when none is on show. */
+export function townWarehouseFloorNote(inside: TownWarehouseInside): TownBox {
+  const area = townWarehouseStoreyArea(inside);
+  const m = measures(inside);
+  return {
+    x0: area.x0,
+    y0: area.y0 + 4,
+    x1: area.x1,
+    y1: area.y0 + 4 + m.sign,
   };
 }
 
@@ -223,95 +336,122 @@ export function townWarehouseDock(
   return { x0: inside.house.x1 - 4, y0: top, x1: inside.house.x1, y1: top + 8 };
 }
 
-/** The filter board above the building at `level` (the room kept for it). */
-export function townWarehouseBoard(
-  inside: TownWarehouseInside,
-  level: 1 | 2,
-): TownBox {
-  const top = level === 2 ? inside.upper.y0 : inside.house.y0;
+/** The filter board above the building (the room kept for it). */
+export function townWarehouseBoard(inside: TownWarehouseInside): TownBox {
   const room = inside.shape.room?.top ?? 0;
   return {
     x0: inside.house.x0,
-    y0: top - room,
+    y0: inside.house.y0 - room,
     x1: inside.house.x1 + (inside.shape.room?.right ?? 0),
-    y1: top - 1,
+    y1: inside.house.y0 - 1,
   };
 }
 
 /* ---------- the second level ---------- */
 
-const UPPER_TITLE = 6;
-const DAY_W = 26;
-const DAY_HEAD = 7;
-const DAY_ROW = 7;
-const AISLE_TOP = 58;
+/**
+ * Merged this week's measures: its title (on a phone clear of the location
+ * path above it), the day boards (two rows of four) with a shelf of crates
+ * under each, the open day's rows, "+N more" and Loading floor. The second
+ * level settles near zoom 3 on a desktop, so its boxes are taller than the
+ * loading floor's.
+ */
+const UPPER = {
+  wide: {
+    top: 3,
+    title: 8,
+    dayW: 44,
+    dayH: 12,
+    perRow: 4,
+    shelf: 6,
+    row: 10,
+    rows: 4,
+    more: 6,
+    down: 9,
+    downW: 64,
+  },
+  phone: {
+    top: 17,
+    title: 14,
+    dayW: 44,
+    dayH: 20,
+    perRow: 4,
+    shelf: 8,
+    row: 20,
+    rows: 2,
+    more: 10,
+    down: 16,
+    downW: 84,
+  },
+} as const;
+const upperMeasures = (inside: TownWarehouseInside) =>
+  inside.phone ? UPPER.phone : UPPER.wide;
 
-/** The upper floor's two titles: Merged this week, then By repository. */
-export function townWarehouseUpperTitles(inside: TownWarehouseInside) {
+/** Day boards Merged this week shows, newest first; past them one pages. */
+export const TOWN_WAREHOUSE_DAYS = 7;
+/** Rows the open day shows: four on a desktop, two on a phone. */
+export const townWarehouseDayRows = (inside: TownWarehouseInside) =>
+  upperMeasures(inside).rows;
+
+/** Merged this week's title on its plank. */
+export function townWarehouseUpperTitle(inside: TownWarehouseInside): TownBox {
   const { upper } = inside;
+  const m = upperMeasures(inside);
   return {
-    merged: {
-      x0: upper.x0 + 4,
-      y0: upper.y0 + 3,
-      x1: upper.x1 - 8,
-      y1: upper.y0 + 3 + UPPER_TITLE,
-    },
-    aisles: {
-      x0: upper.x0 + 4,
-      y0: upper.y0 + AISLE_TOP - UPPER_TITLE - 1,
-      x1: upper.x1 - 4,
-      y1: upper.y0 + AISLE_TOP - 1,
-    },
+    x0: upper.x0 + 4,
+    y0: upper.y0 + m.top,
+    x1: upper.x1 - 4,
+    y1: upper.y0 + m.top + m.title,
   };
 }
 
-/** Day `index`'s board (newest first) on Merged this week. */
-export function townWarehouseDay(inside: TownWarehouseInside, index: number) {
-  const x0 = inside.upper.x0 + 3 + index * (DAY_W + 1);
-  const y0 = inside.upper.y0 + 3 + UPPER_TITLE + 2;
-  return { x0, y0, x1: x0 + DAY_W, y1: y0 + DAY_HEAD };
+/** Day `index`'s board (newest first); the slot after the last pages. */
+export function townWarehouseDay(
+  inside: TownWarehouseInside,
+  index: number,
+): TownBox {
+  const m = upperMeasures(inside);
+  const gap = 2;
+  const x0 = inside.upper.x0 + 4 + (index % m.perRow) * (m.dayW + gap);
+  const y0 =
+    townWarehouseUpperTitle(inside).y1 +
+    2 +
+    Math.floor(index / m.perRow) * (m.dayH + m.shelf);
+  return { x0, y0, x1: x0 + m.dayW, y1: y0 + m.dayH };
 }
 
-/** The open day's row `index`, under the day boards and their shelf. */
+/** The open day's row `index`, under the day boards and their shelves. */
 export function townWarehouseDayRow(
   inside: TownWarehouseInside,
   index: number,
-) {
-  const y0 = townWarehouseDay(inside, 0).y1 + 10 + index * DAY_ROW;
+): TownBox {
+  const m = upperMeasures(inside);
+  const boards = Math.ceil((TOWN_WAREHOUSE_DAYS + 1) / m.perRow);
+  const top =
+    townWarehouseUpperTitle(inside).y1 + 2 + boards * (m.dayH + m.shelf) + 3;
+  const y0 = top + index * m.row;
   return {
     x0: inside.upper.x0 + 4,
     y0,
     x1: inside.upper.x1 - 4,
-    y1: y0 + DAY_ROW,
+    y1: y0 + m.row,
   };
 }
 
-/** Aisle `index`'s column: its head, rows and "+N more". */
-export function townWarehouseAisle(
-  inside: TownWarehouseInside,
-  index: number,
-): TownWarehouseListBox {
-  const x0 = inside.upper.x0 + 2 + index * (BAY_W + BAY_GAP) + 1;
-  const x1 = x0 + BAY_W;
-  const y0 = inside.upper.y0 + AISLE_TOP;
-  const head = { x0, y0, x1, y1: y0 + LIST_HEAD };
-  const rows = Array.from({ length: TOWN_WAREHOUSE_AISLE_ROWS }, (_, row) => ({
-    x0: x0 + 1,
-    y0: head.y1 + row * LIST_ROW,
-    x1: x1 - 1,
-    y1: head.y1 + (row + 1) * LIST_ROW,
-  }));
-  const end = head.y1 + TOWN_WAREHOUSE_AISLE_ROWS * LIST_ROW;
-  const more = { x0: x0 + 1, y0: end, x1: x1 - 1, y1: end + LIST_MORE };
-  return { head, rows, more, card: { x0, y0, x1, y1: more.y1 } };
+/** The open day's "+N more", under its rows. */
+export function townWarehouseDayMore(inside: TownWarehouseInside): TownBox {
+  const m = upperMeasures(inside);
+  const { y0, x0, x1 } = townWarehouseDayRow(inside, m.rows);
+  return { x0, y0, x1, y1: y0 + m.more };
 }
 
 /** "Down to the loading floor", at the upper floor's foot. */
 export function townWarehouseDown(inside: TownWarehouseInside): TownBox {
   const { upper } = inside;
+  const m = upperMeasures(inside);
   return {
-    x0: upper.x1 - 58,
-    y0: upper.y1 - 8,
+    x0: upper.x1 - 4 - m.downW,
+    y0: upper.y1 - 1 - m.down,
     x1: upper.x1 - 4,
     y1: upper.y1 - 1,
   };
@@ -320,7 +460,7 @@ export function townWarehouseDown(inside: TownWarehouseInside): TownBox {
 /* ---------- close-up art ---------- */
 
 /** Each bay's colour, for its board's stripe and its list's edge. */
-export const TOWN_WAREHOUSE_BAY_COLORS: Record<PullRequestBay, string> = {
+const TOWN_WAREHOUSE_BAY_COLORS: Record<PullRequestBay, string> = {
   ready: "#3fae5c",
   your_review: "#3d7fd0",
   failing: "#d4252b",
@@ -381,11 +521,15 @@ function bricks(art: Paint, w: number, h: number) {
     }
 }
 
+/** A crate's post, in art pixels: its state's strap, tarpaulin or bare wood. */
+const POST = 10;
+
 /**
- * One crate in close-up, `w` by `h` art pixels at (x, y): slats, lid,
- * corner posts, its look's strap and stencil, a grey tarpaulin under World's
- * unknown mark, or a draft's loose planks; the repository's stripe down its
- * left side. `dim`: the filter leaves it out.
+ * One crate in close-up on its shelf, `w` by `h` art pixels at (x, y): slats,
+ * lid and a pasted paper label the pull request's text is laid over; its
+ * left post carries its look's strap (green ready, red failing, amber
+ * waiting), a grey tarpaulin and "?" under World's unknown mark, or a draft's
+ * pale loose planks.
  */
 function paintTownWarehouseCrate(
   art: Paint,
@@ -394,243 +538,194 @@ function paintTownWarehouseCrate(
   w: number,
   h: number,
   look: TownWarehouseState,
-  stripe: string,
 ) {
-  art("rgba(0,0,0,.25)", x + 2, y + h - 2, w, 3);
+  art(OUTLINE, x, y, w, h);
   if (look === "draft") {
-    art(OUTLINE, x, y + h - 10, w, 10);
-    art("#6b4a2a", x + 1, y + h - 9, w - 2, 8);
-    art("#8a6038", x + 1, y + h - 9, w - 2, 2);
+    // Planks not yet nailed: three boards with gaps, a pale post.
+    const plank = Math.floor((h - 4) / 3);
+    art("#2a1c12", x + 2, y + 2, w - 4, h - 4);
     for (let p = 0; p < 3; p += 1) {
-      art(OUTLINE, x + 2 + p * 2, y + h - 18 - p * 6, w - 6, 6);
+      const py = y + 2 + p * plank;
       art(
         p % 2 ? CRATE_LID : CRATE_WOOD,
-        x + 3 + p * 2,
-        y + h - 17 - p * 6,
-        w - 8,
-        4,
+        x + 2 + (p % 2) * 3,
+        py,
+        w - 7,
+        plank - 1,
       );
     }
-    art(stripe, x + 2, y + h - 9, 3, 8);
-    return;
-  }
-  art(OUTLINE, x, y, w, h);
-  art(CRATE_WOOD, x + 2, y + 2, w - 4, h - 4);
-  for (let sy = y + 8; sy < y + h - 4; sy += 7)
-    art(CRATE_SLAT, x + 2, sy, w - 4, 2);
-  art(CRATE_LID, x + 2, y + 2, w - 4, 4);
-  art("#7a4e26", x + 2, y + 2, 4, h - 4);
-  art("#7a4e26", x + w - 6, y + 2, 4, h - 4);
-  art(stripe, x + 2, y + 6, 3, h - 10);
-  if (look === "unknown") {
-    art("#5f6469", x + 1, y + 1, w - 2, h * 0.7);
-    art("#8d9196", x + 2, y + 2, w - 4, h * 0.7 - 2);
-    art("#a9adb1", x + 2, y + 2, w - 4, 2);
-    art("#3d4146", x + w / 2 - 1, y + 1, 2, h * 0.7);
-    art("#f3ecd8", x + w / 2 - 4, y + h * 0.35 - 3, 8, 2);
-    art("#f3ecd8", x + w / 2 + 2, y + h * 0.35 - 1, 2, 3);
-    art("#f3ecd8", x + w / 2 - 1, y + h * 0.35 + 3, 2, 2);
-    return;
-  }
-  const strap = STRAPS[look];
-  art(strap, x + 2, y + h / 2 - 2, w - 4, 4);
-  art("rgba(255,255,255,.3)", x + 2, y + h / 2 - 2, w - 4, 1);
-  const cx = x + w / 2;
-  const cy = y + h / 2 - 10;
-  art("#f3ecd8", cx - 7, cy - 5, 14, 10);
-  if (look === "ready") {
-    art(strap, cx - 5, cy, 2, 2);
-    art(strap, cx - 3, cy + 2, 2, 2);
-    art(strap, cx - 1, cy, 2, 2);
-    art(strap, cx + 1, cy - 2, 2, 2);
-    art(strap, cx + 3, cy - 4, 2, 2);
-  } else if (look === "failing") {
-    for (let i = 0; i < 4; i += 1) {
-      art(strap, cx - 4 + i * 2, cy - 4 + i * 2, 2, 2);
-      art(strap, cx + 2 - i * 2, cy - 4 + i * 2, 2, 2);
-    }
+    art("#9aa0a8", x + 2, y + 2, POST, h - 4);
+    art("#c3c7cc", x + 2, y + 2, 2, h - 4);
   } else {
-    art(strap, cx - 4, cy - 4, 8, 2);
-    art(strap, cx - 2, cy - 2, 4, 2);
-    art(strap, cx - 2, cy + 0, 4, 2);
-    art(strap, cx - 4, cy + 2, 8, 2);
+    art(CRATE_WOOD, x + 2, y + 2, w - 4, h - 4);
+    for (let sy = y + 8; sy < y + h - 4; sy += 8)
+      art(CRATE_SLAT, x + 2, sy, w - 4, 2);
+    art(CRATE_LID, x + 2, y + 2, w - 4, 2);
+    art("#7a4e26", x + w - 6, y + 2, 4, h - 4);
+    if (look === "unknown") {
+      art("#5f6469", x + 2, y + 2, POST, h - 4);
+      art("#8d9196", x + 3, y + 3, POST - 2, h - 6);
+      const cy = y + h / 2;
+      art("#f3ecd8", x + 4, cy - 6, 6, 2);
+      art("#f3ecd8", x + 8, cy - 4, 2, 3);
+      art("#f3ecd8", x + 6, cy - 1, 2, 2);
+      art("#f3ecd8", x + 6, cy + 3, 2, 2);
+    } else {
+      const strap = STRAPS[look];
+      art("#7a4e26", x + 2, y + 2, POST, h - 4);
+      art(strap, x + 4, y + 2, POST - 4, h - 4);
+      art("rgba(255,255,255,.3)", x + 4, y + 2, 1, h - 4);
+    }
   }
+  // The paper label, pinned at its corners.
+  const lx = x + POST + 4;
+  const lw = w - POST - 4 - 8;
+  art("#f4ecd6", lx, y + 3, lw, h - 6);
+  art("#e1d4b4", lx, y + h - 5, lw, 2);
+  art("#9a8a6a", lx + 1, y + 4, 1, 1);
+  art("#9a8a6a", lx + lw - 2, y + 4, 1, 1);
 }
 
-export type TownWarehouseCrateArt = {
-  box: TownBox;
-  look: TownWarehouseState;
+export type TownWarehouseStoreyArt = {
+  box: TownWarehouseStoreyBox;
+  /** The repository's colour, the Shipyard's. */
   stripe: string;
-  dim: boolean;
+  crates: { box: TownBox; look: TownWarehouseState }[];
 };
 
-/** The loading floor behind the front wall: windows, bay boards, crates. */
-export function paintTownWarehouseFloor(
+/**
+ * The loading floor cut away: the back wall, a storey per repository on its
+ * slab with its sign plank, each lane a rack in its bay's colour with a
+ * head board and shelves, the crates on them, and the floor's foot.
+ */
+export function paintTownWarehouseFloors(
   context: CanvasRenderingContext2D,
   inside: TownWarehouseInside,
-  crates: readonly TownWarehouseCrateArt[],
+  storeys: readonly TownWarehouseStoreyArt[],
 ) {
-  const { wall } = inside;
-  const art = townWarehouseArt(context, { x: wall.x0, y: wall.y0 });
-  const w = (wall.x1 - wall.x0) * D;
-  const h = (wall.y1 - wall.y0) * D;
-  bricks(art, w, h);
-  art("#3a3f47", 0, 0, w, 6);
-  art("#565c66", 0, 6, w, 2);
-  PULL_REQUEST_BAYS.forEach((bay, index) => {
-    const { x0, x1 } = townWarehouseBay(inside, index);
-    const bx = (x0 - wall.x0) * D;
-    const bw = (x1 - x0) * D;
-    // A window over the bay.
-    art(OUTLINE, bx + bw / 2 - 22, 14, 44, 26);
-    art("#e8e2d0", bx + bw / 2 - 20, 16, 40, 22);
-    art("#5f8fc4", bx + bw / 2 - 18, 18, 17, 8);
-    art("#5f8fc4", bx + bw / 2 + 1, 18, 17, 8);
-    art("#4a78ac", bx + bw / 2 - 18, 28, 17, 8);
-    art("#4a78ac", bx + bw / 2 + 1, 28, 17, 8);
-    art("#a9c8e8", bx + bw / 2 - 17, 19, 6, 2);
-    // Its board, the name and count lettered over it as text.
-    const board = townWarehouseBayBoard(inside, index);
-    const by = (board.y0 - wall.y0) * D;
-    art(OUTLINE, bx, by, bw, (board.y1 - board.y0) * D);
-    art("#3b2a1c", bx + 2, by + 2, bw - 4, (board.y1 - board.y0) * D - 4);
-    art(
-      TOWN_WAREHOUSE_BAY_COLORS[bay],
-      bx + 2,
-      by + 2,
-      6,
-      (board.y1 - board.y0) * D - 4,
-    );
-    // Hazard marks between bays on the floor.
-    if (index > 0) {
-      const gx = bx - BAY_GAP * D;
-      for (let y = h - 16; y < h; y += 4)
-        art(y % 8 ? "#e3c23a" : "#2a2a2a", gx + 2, y, BAY_GAP * D - 4, 4);
-    }
+  const { floors } = inside;
+  const art = townWarehouseArt(context, { x: floors.x0, y: floors.y0 });
+  const at = (box: TownBox) => ({
+    x: (box.x0 - floors.x0) * D,
+    y: (box.y0 - floors.y0) * D,
+    w: (box.x1 - box.x0) * D,
+    h: (box.y1 - box.y0) * D,
   });
-  // The concrete floor.
-  art("#77736c", 0, h - 16, w, 16);
-  art("#8a867e", 0, h - 16, w, 2);
-  for (let x = 0; x < w; x += 48) art("#68645e", x, h - 14, 1, 14);
-  for (const crate of crates) {
-    const x = (crate.box.x0 - wall.x0) * D;
-    const y = (crate.box.y0 - wall.y0) * D;
-    context.globalAlpha = crate.dim ? 0.35 : 1;
-    paintTownWarehouseCrate(
-      art,
-      x,
-      y,
-      (crate.box.x1 - crate.box.x0) * D,
-      (crate.box.y1 - crate.box.y0) * D,
-      crate.look,
-      crate.stripe,
-    );
-    context.globalAlpha = 1;
+  const w = (floors.x1 - floors.x0) * D;
+  const h = (floors.y1 - floors.y0) * D;
+  bricks(art, w, h);
+  art("#3a3f47", 0, 0, w, 4);
+  art("#565c66", 0, 4, w, 2);
+  for (const storey of storeys) {
+    const { sign, box, lanes } = storey.box;
+    // The slab the storey stands on.
+    const slab = at({ ...box, y0: box.y1 - measures(inside).slab });
+    art("#77736c", 0, slab.y, w, slab.h);
+    art("#8a867e", 0, slab.y, w, 2);
+    art("#5b5852", 0, slab.y + slab.h - 2, w, 2);
+    // Its sign: a dark plank with the repository's colour.
+    const plank = at(sign);
+    art(OUTLINE, plank.x, plank.y, plank.w, plank.h);
+    art("#3b2a1c", plank.x + 2, plank.y + 2, plank.w - 4, plank.h - 4);
+    art("#4a3524", plank.x + 2, plank.y + 2, plank.w - 4, 2);
+    art(storey.stripe, plank.x + 2, plank.y + 2, 8, plank.h - 4);
+    art(storey.stripe, plank.x + 10, plank.y + plank.h - 4, plank.w - 12, 2);
+    for (const lane of lanes) {
+      const colour = TOWN_WAREHOUSE_BAY_COLORS[lane.bay];
+      const rack = at(lane.rack);
+      // The rack's uprights and shelves.
+      art("#3a5a9a", rack.x, rack.y, 3, rack.h);
+      art("#3a5a9a", rack.x + rack.w - 3, rack.y, 3, rack.h);
+      for (const shelf of lane.shelves) {
+        const y = (shelf - floors.y0) * D;
+        art("#d07a2a", rack.x, y, rack.w, measures(inside).shelf * D - 1);
+        art("#8c4f16", rack.x, y + measures(inside).shelf * D - 1, rack.w, 1);
+      }
+      // Its head board: cream, edged in its bay's colour.
+      const head = at(lane.head);
+      art(OUTLINE, head.x, head.y, head.w, head.h);
+      art("#f4ecd6", head.x + 2, head.y + 2, head.w - 4, head.h - 4);
+      art(colour, head.x + 2, head.y + 2, 8, head.h - 4);
+      art(colour, head.x + 10, head.y + head.h - 4, head.w - 12, 2);
+    }
   }
+  for (const storey of storeys)
+    for (const crate of storey.crates) {
+      const box = at(crate.box);
+      paintTownWarehouseCrate(art, box.x, box.y, box.w, box.h, crate.look);
+    }
+  // The foot: the ground floor's concrete.
+  const foot = (floors.y1 - floors.y0 - measures(inside).foot) * D;
+  art("#68645e", 0, foot, w, h - foot);
+  art("#8a867e", 0, foot, w, 2);
+  for (let x = 0; x < w; x += 48) art("#5b5852", x, foot + 2, 1, h - foot - 2);
+  // The building's walls, kept as it is cut away.
+  art("#4a3020", 0, 0, 8, h);
+  art("#4a3020", w - 8, 0, 8, h);
+  art("#5e3e2a", 2, 0, 2, h);
+  art("#5e3e2a", w - 6, 0, 2, h);
 }
 
-/** The yard as a loading apron: setts, and each list's card. */
-export function paintTownWarehouseYard(
-  context: CanvasRenderingContext2D,
-  inside: TownWarehouseInside,
-  cards: readonly { box: TownBox; bay: PullRequestBay }[],
-) {
-  const { yard } = inside;
-  const art = townWarehouseArt(context, { x: yard.x0, y: yard.y0 });
-  const w = (yard.x1 - yard.x0) * D;
-  const h = (yard.y1 - yard.y0) * D;
-  art("#c9bc9f", 0, 0, w, h);
-  for (let y = 0, row = 0; y < h; y += 10, row += 1) {
-    art("#b3a586", 0, y, w, 1);
-    for (let x = row % 2 ? 6 : 0; x < w; x += 12) art("#b3a586", x, y, 1, 10);
-  }
-  art("#6d655a", 0, 0, w, 3);
-  for (const card of cards) {
-    const x = (card.box.x0 - yard.x0) * D;
-    const y = (card.box.y0 - yard.y0) * D;
-    const cw = (card.box.x1 - card.box.x0) * D;
-    const ch = (card.box.y1 - card.box.y0) * D;
-    art("rgba(0,0,0,.22)", x + 3, y + 3, cw, ch);
-    art(TOWN_WAREHOUSE_BAY_COLORS[card.bay], x, y, cw, ch);
-    art("#f4ecd6", x + 3, y + 3, cw - 6, ch - 6);
-    art("#e7dcc0", x + 3, y + ch - 6, cw - 6, 3);
-  }
-}
-
-/** The upper floor: Merged this week's day boards over the quay shelf, then the aisles' racks. */
+/**
+ * The upper floor: Merged this week's plank, its day boards each over a
+ * shelf with a crate per pull request merged that day (up to four), and the
+ * card under the open day's rows.
+ */
 export function paintTownWarehouseUpper(
   context: CanvasRenderingContext2D,
   inside: TownWarehouseInside,
   days: readonly number[],
-  aisles: readonly { stripe: string; crates: number }[],
 ) {
   const { upper } = inside;
+  const m = upperMeasures(inside);
   const art = townWarehouseArt(context, { x: upper.x0, y: upper.y0 });
+  const at = (box: TownBox) => ({
+    x: (box.x0 - upper.x0) * D,
+    y: (box.y0 - upper.y0) * D,
+    w: (box.x1 - box.x0) * D,
+    h: (box.y1 - box.y0) * D,
+  });
   const w = (upper.x1 - upper.x0) * D;
   const h = (upper.y1 - upper.y0) * D;
   bricks(art, w, h);
-  // The corner posts the building keeps as it grows.
   art("#4a3020", 0, 0, 8, h);
   art("#4a3020", w - 8, 0, 8, h);
+  const title = at(townWarehouseUpperTitle(inside));
+  art(OUTLINE, title.x, title.y, title.w, title.h);
+  art("#3b2a1c", title.x + 2, title.y + 2, title.w - 4, title.h - 4);
+  art("#59a86b", title.x + 2, title.y + 2, 8, title.h - 4);
   days.forEach((count, index) => {
-    const day = townWarehouseDay(inside, index);
-    const x = (day.x0 - upper.x0) * D;
-    const y = (day.y0 - upper.y0) * D;
-    const dw = (day.x1 - day.x0) * D;
-    art(OUTLINE, x, y, dw, (day.y1 - day.y0) * D);
-    art("#1d2440", x + 2, y + 2, dw - 4, (day.y1 - day.y0) * D - 4);
-    // Its crates on the quay shelf below the board.
-    const shelf = (day.y1 - upper.y0) * D + 8;
-    for (let c = 0; c < Math.min(count, 4); c += 1)
-      paintTownWarehouseCrate(
-        art,
-        x + 4 + c * 24,
-        shelf,
-        20,
-        20,
-        "ready",
-        "#59a86b",
-      );
+    const day = at(townWarehouseDay(inside, index));
+    art(OUTLINE, day.x, day.y, day.w, day.h);
+    art("#1d2440", day.x + 2, day.y + 2, day.w - 4, day.h - 4);
+    // Its shelf, and a crate per pull request merged that day.
+    const shelf = day.y + day.h + m.shelf * D - 4;
+    art("#6d5440", day.x - 2, shelf, day.w + 4, 4);
+    art("#4d3a2c", day.x - 2, shelf + 4, day.w + 4, 1);
+    const size = m.shelf * D - 6;
+    for (let c = 0; c < Math.min(count, 4); c += 1) {
+      const cx = day.x + 2 + c * (size + 3);
+      art(OUTLINE, cx, shelf - size, size, size);
+      art(CRATE_WOOD, cx + 1, shelf - size + 1, size - 2, size - 2);
+      art(STRAPS.ready, cx + 1, shelf - size / 2 - 1, size - 2, 2);
+    }
   });
-  const shelf = (townWarehouseDay(inside, 0).y1 - upper.y0) * D + 28;
-  art("#6d5440", 0, shelf, w, 4);
-  art("#4d3a2c", 0, shelf + 4, w, 2);
   // The open day's rows rest on a card.
-  const first = townWarehouseDayRow(inside, 0);
+  const first = at(townWarehouseDayRow(inside, 0));
+  const last = at(townWarehouseDayMore(inside));
+  art(
+    "rgba(0,0,0,.22)",
+    first.x + 2,
+    first.y + 2,
+    first.w,
+    last.y + last.h - first.y,
+  );
   art(
     "#f4ecd6",
-    (first.x0 - upper.x0) * D - 2,
-    (first.y0 - upper.y0) * D - 2,
-    (first.x1 - first.x0) * D + 4,
-    TOWN_WAREHOUSE_DAY_ROWS * (first.y1 - first.y0) * D + 4,
+    first.x - 2,
+    first.y - 2,
+    first.w + 4,
+    last.y + last.h - first.y + 4,
   );
-  // A beam between the two floors.
-  const beam = (AISLE_TOP - UPPER_TITLE - 3) * D;
-  art("#3a3f47", 0, beam, w, 6);
-  art("#565c66", 0, beam + 6, w, 2);
-  aisles.forEach((aisle, index) => {
-    const box = townWarehouseAisle(inside, index);
-    const x = (box.card.x0 - upper.x0) * D;
-    const y = (box.card.y0 - upper.y0) * D;
-    const aw = (box.card.x1 - box.card.x0) * D;
-    const ah = (box.card.y1 - box.card.y0) * D;
-    // A rack: blue uprights, orange beams, the repository's stripe.
-    art("#3a5a9a", x, y, 4, ah);
-    art("#3a5a9a", x + aw - 4, y, 4, ah);
-    art(aisle.stripe, x, y, aw, 6);
-    art("rgba(244,236,214,.92)", x + 4, y + 24, aw - 8, ah - 26);
-    for (let r = 1; r <= TOWN_WAREHOUSE_AISLE_ROWS; r += 1)
-      art("#d07a2a", x + 4, y + 24 + r * 36 - 3, aw - 8, 3);
-    for (let c = 0; c < Math.min(aisle.crates, 4); c += 1)
-      paintTownWarehouseCrate(
-        art,
-        x + 8 + c * 24,
-        y + 6 - 2,
-        18,
-        16,
-        "waiting",
-        aisle.stripe,
-      );
-  });
   art("#77736c", 0, h - 6, w, 6);
 }

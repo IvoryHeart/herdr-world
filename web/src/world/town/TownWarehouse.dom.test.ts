@@ -373,19 +373,44 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     expect(office.card()!.getAttribute("aria-label")).toBe(
       "#1 Synthetic ready change",
     );
-    expect(office.label("head:ready")).toBe("Ready · 1");
-    expect(office.label("head:failing")).toBe("Failing · 2");
-    expect(office.label("head:your_review")).toBe("Your review · 0 · none");
-    // Crates are for the pointer: the lists carry the keyboard.
-    expect(office.control(`crate:${items[0]!.key}`)!.tabIndex).toBe(-1);
-    expect(document.activeElement).toBe(office.control(`row:${items[0]!.key}`));
+    // A storey per repository, alphabetical, the bays its swimlanes.
+    expect(office.label("storey:example-org/docs")).toBe(
+      "example-org/docs · 1",
+    );
+    expect(office.label("storey:example-org/web-app")).toBe(
+      "example-org/web-app · 3",
+    );
+    expect(office.label("lane:example-org/web-app:ready")).toBe("Ready · 1");
+    expect(office.label("lane:example-org/web-app:failing")).toBe(
+      "Failing · 1",
+    );
+    expect(office.label("lane:example-org/docs:failing")).toBe("Failing · 1");
+    expect(office.label("lane:example-org/web-app:your_review")).toBe(
+      "Your review · 0",
+    );
+    // The crates are the buttons, storey by storey: the first has the focus.
+    expect(document.activeElement).toBe(office.control(`row:${items[2]!.key}`));
+    expect(office.control(`row:${items[0]!.key}`)!.textContent).toMatch(
+      // Its paper label: "#n title" over author · age; the storey names the repository.
+      /^#1 Synthetic ready changeunknown · \d+d$/,
+    );
     expect(office.label("board")).toContain("Showing 4 of 4");
 
-    // One repository and Failing: "1 of 2" in its bay, "Showing 1 of 4".
+    // One repository and Failing: the other storey folds away, its storey
+    // reads "1 of 3", its lanes only the matches; "Showing 1 of 4".
     await office.choose("Repository", "example-org/web-app");
     await office.choose("State", "failing");
-    expect(office.label("head:failing")).toBe("Failing · 1 of 2");
-    expect(office.label("head:ready")).toBe("Ready · 0 of 1 · none match");
+    expect(office.label("storey:example-org/docs")).toBeNull();
+    expect(office.label("storey:example-org/web-app")).toBe(
+      "example-org/web-app · 1 of 3",
+    );
+    expect(office.label("lane:example-org/web-app:failing")).toBe(
+      "Failing · 1",
+    );
+    expect(office.label("lane:example-org/web-app:ready")).toBe(
+      "Ready · 0 of 1 · none match",
+    );
+    expect(office.control(`row:${items[0]!.key}`)).toBeNull();
     expect(office.label("board")).toContain("Showing 1 of 4");
     expect(office.card()!.getAttribute("aria-label")).toBe(
       "#2 Synthetic card change 2",
@@ -401,20 +426,22 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       office.host.querySelector(".town-warehouse-filter button"),
     ).toBeNull();
 
-    // Up to the aisles: merged history and an aisle per repository.
+    // Up to Merged this week; the storeys stay labelled below it.
+    expect(office.control("up")!.textContent).toBe("Up to Merged this week ↑");
     await office.press(office.control("up"));
     expect(office.level()).toBe("2");
     expect(office.path()).toEqual([
       "Town",
       "Warehouse",
       "Loading floor",
-      "Aisles",
+      "Merged this week",
     ]);
     expect(office.label("title:merged")).toBe(
       "Merged this week · nothing merged yet",
     );
-    expect(office.label("aisle-head:example-org/docs")).toBe("docs · 1");
-    expect(office.label("aisle-head:example-org/web-app")).toBe("web-app · 3");
+    expect(office.label("storey:example-org/docs")).toBe(
+      "example-org/docs · 1",
+    );
     await office.press(office.control("down"));
     expect(office.level()).toBe("1");
     // A level change closes the card; a row opens it again.
@@ -478,7 +505,7 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await office.close();
   });
 
-  test("upstairs, every repository's aisle and every merged day stay reachable", async () => {
+  test("every repository's storey and every merged day stay reachable", async () => {
     const repos = Array.from(
       { length: 8 },
       (_, index) => `example-org/repo-${index + 1}`,
@@ -502,17 +529,30 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     await publish([...open, ...merged]);
     const office = await mount();
     await office.press(office.sign());
+    // Three storeys at once; the floor pager turns to the next three.
+    const floors = () => office.control("floors")!.textContent;
+    expect(floors()).toBe("Floors 1–3 of 8 ›");
+    expect(office.label("storey:example-org/repo-3")).toBe(
+      "example-org/repo-3 · 1",
+    );
+    expect(office.label("storey:example-org/repo-4")).toBeNull();
+    await office.press(office.control("floors"));
+    expect(floors()).toBe("Floors 4–6 of 8 ›");
+    expect(office.label("storey:example-org/repo-4")).not.toBeNull();
+    await office.press(office.control("floors"));
+    expect(floors()).toBe("Floors 7–8 of 8 ›");
+    await office.press(office.control("floors"));
+    expect(floors()).toBe("Floors 1–3 of 8 ›");
+    // The eighth repository, chosen in Repository, is the one storey left.
+    await office.choose("Repository", "example-org/repo-8");
+    expect(office.label("storey:example-org/repo-8")).toBe(
+      "example-org/repo-8 · 1",
+    );
+    expect(office.control(`row:${open[7]!.key}`)).not.toBeNull();
+    expect(office.label("storey:example-org/repo-1")).toBeNull();
+    expect(office.control("floors")).toBeNull();
     await office.press(office.control("up"));
     expect(office.level()).toBe("2");
-    expect(office.label("title:aisles")).toBe(
-      "By repository · 2 more: choose one in Repository",
-    );
-    expect(office.label("aisle-head:example-org/repo-8")).toBeNull();
-    // The eighth repository, chosen in Repository, has its aisle and row.
-    await office.choose("Repository", "example-org/repo-8");
-    expect(office.label("aisle-head:example-org/repo-8")).toBe("repo-8 · 1");
-    expect(office.control(`aisle:${open[7]!.key}`)).not.toBeNull();
-    expect(office.label("aisle-head:example-org/repo-1")).toBeNull();
 
     // Six days to a page; the last slot pages to the older ones.
     const days = () => office.controls().filter((id) => id.startsWith("day:"));
@@ -554,7 +594,9 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
       "Warehouse: 0 ready to merge, 0 failing, 0 waiting, 1 unknown. Open the warehouse",
     );
     await office.press(office.sign());
-    expect(office.label("head:waiting")).toBe("Waiting · 1");
+    expect(office.label("lane:example-org/web-app:waiting")).toBe(
+      "Waiting · 1",
+    );
     expect(
       office.control(`row:${ready.key}`)!.getAttribute("aria-label"),
     ).toContain("details out of date");
@@ -578,11 +620,11 @@ if (process.env.TOWN_WAREHOUSE_DOM !== "1") {
     );
     await office.press(pile);
     expect(office.level()).toBe("1");
-    // Four rows show, then "+26 more" turns the page.
-    const more = office.control("more:waiting")!;
-    expect(more.textContent).toBe("+26 more");
-    await office.press(more);
-    expect(office.control("more:waiting")!.textContent).toBe("+22 more");
+    // The one storey's Waiting lane shows ten, then "+20 more" turns the page.
+    const lane = "more:example-org/web-app:waiting";
+    expect(office.control(lane)!.textContent).toBe("+20 more");
+    await office.press(office.control(lane));
+    expect(office.control(lane)!.textContent).toBe("+10 more");
     expect(office.card()).not.toBeNull();
     await office.close();
   });
