@@ -4,6 +4,8 @@ import type { ManagedWindowControls } from "../world/windows/WindowControls";
 const IDENTITY =
   ".workspace-inspector-agent-identity, .workspace-inspector-identity";
 const BACK_TO_CHAT = "workspace-inspector-back-to-chat";
+// The width from which the views show their labels (WorkspaceInspectorHost.css).
+const LABELS_FROM = 640;
 
 /**
  * What fits in an Inspector's top bar. When the tabs do not fit, the views
@@ -17,6 +19,7 @@ const BACK_TO_CHAT = "workspace-inspector-back-to-chat";
  * without it puts them (`crowded`). Only when even then the name would have
  * less than its least 72px (WorkspaceInspectorFrame.css) is Back to chat the
  * first ⋯ item instead (`backRoom` false), as in the narrowest Columns.
+ * Before the views leave the bar for the ‹, their labels do (`tabIcons`).
  */
 export function useInspectorBarFit({
   headRef,
@@ -39,6 +42,10 @@ export function useInspectorBarFit({
   const [barNeeds, setBarNeeds] = useState(360);
   // Whether the bar has room for Back to chat, and its width with its gap.
   const [back, setBack] = useState({ room: true, space: 48 });
+  // The view labels' width with their gaps, last measured while shown. They
+  // show from 640px (WorkspaceInspectorHost.css) and are left out of
+  // barNeeds, so beside Back to chat they could squeeze the name below 120px.
+  const [labelsWidth, setLabelsWidth] = useState(0);
   const crowded = windowControls
     ? windowControls.compact || (hostWidth > 0 && hostWidth < barNeeds)
     : hostWidth > 0 && hostWidth < 360;
@@ -49,6 +56,14 @@ export function useInspectorBarFit({
       backInBar &&
       hostWidth > 0 &&
       hostWidth < barNeeds + back.space);
+  // Where Back to chat leaves the views inline but not their labels, the tabs
+  // show icons only, as below 640px.
+  const tabIcons =
+    !viewsInMenu &&
+    !!windowControls &&
+    backInBar &&
+    hostWidth >= LABELS_FROM &&
+    hostWidth < barNeeds + back.space + labelsWidth;
   // A phone window shows its views from the header menu at every width.
   const viewMenu = viewsInMenu || (mobile && !!windowControls);
 
@@ -72,16 +87,25 @@ export function useInspectorBarFit({
         child.offsetWidth > 0 &&
         !child.classList.contains(BACK_TO_CHAT),
     );
-    const labels = [
+    const labelGap = (label: HTMLElement) =>
+      label.offsetWidth
+        ? parseFloat(getComputedStyle(label.parentElement!).columnGap) || 0
+        : 0;
+    const labelElements = [
       ...head.querySelectorAll<HTMLElement>(".workspace-inspector-tab-label"),
-    ].reduce(
-      (width, label) =>
-        width +
-        label.offsetWidth +
-        (label.offsetWidth
-          ? parseFloat(getComputedStyle(label.parentElement!).columnGap) || 0
-          : 0),
+    ];
+    const labels = labelElements.reduce(
+      (width, label) => width + label.offsetWidth + labelGap(label),
       0,
+    );
+    // The labels' own count is exact: rounded widths could leave the name a
+    // fraction short of 120px.
+    const shownLabels = Math.ceil(
+      labelElements.reduce(
+        (width, label) =>
+          width + label.getBoundingClientRect().width + labelGap(label),
+        0,
+      ),
     );
     const needs = Math.max(
       360,
@@ -99,7 +123,17 @@ export function useInspectorBarFit({
       ),
     );
     if (Math.abs(needs - barNeeds) > 1) setBarNeeds(needs);
-  }, [windowControls, viewsInMenu, hostWidth, barNeeds, view, headRef]);
+    if (shownLabels > 0 && shownLabels !== labelsWidth)
+      setLabelsWidth(shownLabels);
+  }, [
+    windowControls,
+    viewsInMenu,
+    hostWidth,
+    barNeeds,
+    labelsWidth,
+    view,
+    headRef,
+  ]);
 
   // Back to chat's room: the bar as laid out without it must still leave the
   // name 72px beside it.
@@ -140,5 +174,5 @@ export function useInspectorBarFit({
       setBack(next);
   }, [windowControls, viewMenu, hostWidth, barNeeds, back, view, headRef]);
 
-  return { crowded, viewsInMenu, viewMenu, backRoom: back.room };
+  return { crowded, viewsInMenu, viewMenu, tabIcons, backRoom: back.room };
 }
