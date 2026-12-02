@@ -29,7 +29,8 @@ import {
   CODEX_SEVERAL_THREADS,
   PROCESS_UNKNOWN_FIELD,
 } from "./process-transcript";
-import { readTuiProcessClaim } from "../world/process-conversations";
+import { readProcessClaim } from "../world/process-conversations";
+import { tuiFront } from "../world/runtime-fronts";
 import {
   type AgentSessionFileAccess,
   codexHome,
@@ -551,7 +552,7 @@ export const CODEX_PROCESS_UNKNOWN =
  * Why a complete read of the pane's own Codex process names no current
  * thread, or null when it names one or could not be read. herdr-core's agent
  * record carries its read (PROCESS_UNKNOWN_FIELD); a Herdr TUI pane's
- * process is read here, as World reads it (readTuiProcessClaim).
+ * process is read here, as World reads it (readProcessClaim).
  */
 async function codexProcessUnknown(
   paneId: string,
@@ -561,10 +562,9 @@ async function codexProcessUnknown(
 ): Promise<string | null> {
   const recorded = stringValue(info[PROCESS_UNKNOWN_FIELD]);
   if (recorded) return recorded;
-  const claim = await readTuiProcessClaim(
-    (method, params) => herdrCall(method, params),
+  const claim = await readProcessClaim(
+    tuiFront((method, params) => herdrCall(method, params), paneId),
     files,
-    paneId,
     "codex",
   ).catch(() => null);
   return claim?.state === "unknown" &&

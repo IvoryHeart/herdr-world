@@ -1,14 +1,15 @@
 /**
  * The conversation an agent's own process names (world-agent-identity
- * 2.2–2.3), on either runtime. World finds the terminal's foreground process
- * (a Herdr TUI pane through `pane.process_info`, a herdr-core terminal from
- * its own listing's foreground leader) and reads that process's own records
- * on the agent's host, locally or over SSH: Claude's `sessions/<pid>.json`
- * and the writable files it holds, Codex's main thread lock and rollout
- * (process-transcript.ts), each fenced by the process start time. The
- * process's own record comes before Herdr's harness report, which stands
- * when the process names nothing; herdr-core reports none. Chat reads the
- * same records for core terminals (herdr-core/agent-sessions.ts).
+ * 2.2–2.3). Conversations belong to the harness, not the runtime: a runtime
+ * says only which processes run in front of a terminal (`Front`; a Herdr TUI
+ * pane through `pane.process_info`, a herdr-core terminal through its own
+ * listing's foreground leader, both wired in service/world-agents.ts). One
+ * reader, the same for every runtime, then reads that process's own records
+ * on the agent's host, locally or over SSH (agent/process-session.ts):
+ * Claude's `sessions/<pid>.json` and the writable files it holds, Codex's
+ * main thread lock and rollout (process-transcript.ts), each fenced by the
+ * process start time. The process's own record comes before Herdr's harness
+ * report, which stands when the process names nothing.
  *
  * A read happens when a listing shows the terminal changed (agent, status or
  * report) and otherwise at most every 5 s per terminal, on World's clock. A
@@ -17,8 +18,8 @@
  */
 import { reportedSessionId } from "../agent/harness-session-id";
 import { normalizeAgentName } from "../agent/chat-harnesses";
+import { processSession, type FrontProcess } from "../agent/process-session";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
-import { processSession } from "../herdr-core/history";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
 import type {
   WorldAgentEntry,
@@ -36,6 +37,17 @@ export type ProcessClaim =
     }
   | { state: "unknown"; reason: string };
 
+/**
+ * What a runtime says runs in front of one terminal: the only part of a
+ * conversation read that differs by runtime. `unchanged`, when the runtime
+ * can tell, says whether the same program is still in front once the host
+ * read lands; a read the terminal outlived names nothing. `unknown` is why
+ * the runtime's answer cannot be read here.
+ */
+export type Front =
+  | { processes: readonly FrontProcess[]; unchanged?: () => boolean }
+  | { unknown: string };
+
 /** Re-read a terminal's process at most this often unless it changed. */
 const PROCESS_READ_INTERVAL_MS = 5000;
 /** Harnesses whose process records World reads. */
@@ -45,14 +57,14 @@ const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
 
 /**
- * Read one TUI pane's foreground process and its records. Never writes:
- * `pane.process_info` is a read, and the host reads are bounded and
- * fenced (session-file-access.ts).
+ * Read the harness process in front of one terminal and its records, on any
+ * runtime. Never writes: `front` is a read of the runtime's listing, and
+ * the host reads are bounded and fenced (session-file-access.ts). A harness
+ * inside a wrapper (`bash run.sh`) is not in front: World tells why.
  */
-export async function readTuiProcessClaim(
-  call: (method: string, params: Row) => Promise<unknown>,
+export async function readProcessClaim(
+  front: () => Promise<Front>,
   files: AgentSessionFileAccess | undefined,
-  paneId: string,
   harness: string,
 ): Promise<ProcessClaim> {
   if (!READ.has(harness))
@@ -61,21 +73,19 @@ export async function readTuiProcessClaim(
       reason: `${harness} keeps no process record World reads`,
     };
   if (!files) return { state: "unknown", reason: "the host cannot be read" };
-  let info: unknown;
+  let seen: Front;
   try {
-    info = await call("pane.process_info", { pane_id: paneId });
+    seen = await front();
   } catch {
     return { state: "unknown", reason: "the runtime did not list the process" };
   }
-  const listed = (info as { process_info?: { foreground_processes?: unknown } })
-    ?.process_info?.foreground_processes;
-  const foreground = (Array.isArray(listed) ? listed : []).filter(
-    (item): item is { pid: number; name: string } =>
-      !!item &&
-      typeof item === "object" &&
-      Number.isSafeInteger((item as Row).pid) &&
-      Number((item as Row).pid) > 1 &&
-      harnessName((item as Row).name) === harness,
+  if ("unknown" in seen) return { state: "unknown", reason: seen.unknown };
+  const foreground = seen.processes.filter(
+    (item) =>
+      typeof item?.pid === "number" &&
+      Number.isSafeInteger(item.pid) &&
+      item.pid > 1 &&
+      (harnessOfArgv(item.argv) ?? harnessName(item.name)) === harness,
   );
   if (!foreground.length)
     return { state: "unknown", reason: `no ${harness} process in front` };
@@ -87,6 +97,11 @@ export async function readTuiProcessClaim(
   const session = await processSession(harness, foreground[0], files).catch(
     () => undefined,
   );
+  if (seen.unchanged && !seen.unchanged())
+    return {
+      state: "unknown",
+      reason: "the terminal changed while World read it",
+    };
   return claimOf(harness, session);
 }
 
@@ -111,67 +126,6 @@ function claimOf(
     state: harness === "codex" && session.kind === "id" ? "empty" : "known",
     session,
   };
-}
-
-/** What a herdr-core terminal's listing says runs in its foreground. */
-type CoreSeat = {
-  foreground?: unknown;
-  occupancy?: number | null;
-  /** The terminal runs on another machine core reaches: never read here. */
-  remote?: boolean;
-};
-
-/**
- * Read one herdr-core terminal's foreground process records, the reads
- * Chat makes for it (herdr-core/history.ts). Core lists each terminal's
- * foreground leader (pid, name, argv) itself, so nothing is asked of the
- * runtime; `seat` re-reads that listing, and a read the terminal outlived
- * (another program, or another occupant, in front by the time it lands)
- * names nothing. A harness inside a wrapper (`bash run.sh`) is not in
- * front: World tells why, as for a TUI pane.
- */
-export async function readCoreProcessClaim(
-  seat: () => CoreSeat | undefined,
-  files: AgentSessionFileAccess | undefined,
-  harness: string,
-): Promise<ProcessClaim> {
-  if (!READ.has(harness))
-    return {
-      state: "unknown",
-      reason: `${harness} keeps no process record World reads`,
-    };
-  if (!files) return { state: "unknown", reason: "the host cannot be read" };
-  const before = seat();
-  if (before?.remote)
-    return { state: "unknown", reason: "the terminal runs on another machine" };
-  const foreground = before?.foreground as
-    | { pid?: unknown; name?: unknown; argv?: unknown }
-    | undefined;
-  if (
-    !foreground ||
-    typeof foreground.pid !== "number" ||
-    !Number.isSafeInteger(foreground.pid) ||
-    foreground.pid <= 1 ||
-    (harnessOfArgv(foreground.argv) ?? harnessName(foreground.name)) !== harness
-  )
-    return { state: "unknown", reason: `no ${harness} process in front` };
-  const session = await processSession(harness, foreground, files).catch(
-    () => undefined,
-  );
-  // The program, not its working folder: a `cd` mid-read is the same one.
-  const identity = (value: CoreSeat | undefined) => {
-    const { pid, name, argv } = (value?.foreground ?? {}) as Record<
-      string,
-      unknown
-    >;
-    return JSON.stringify([pid, name, argv, value?.occupancy ?? null]);
-  };
-  if (identity(seat()) !== identity(before))
-    return {
-      state: "unknown",
-      reason: "the terminal changed while World read it",
-    };
-  return claimOf(harness, session);
 }
 
 type Entry = {

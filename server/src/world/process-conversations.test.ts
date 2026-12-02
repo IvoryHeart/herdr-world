@@ -12,11 +12,11 @@ import {
 import {
   createProcessConversations,
   publishedConversation,
-  readCoreProcessClaim,
-  readTuiProcessClaim,
+  readProcessClaim,
   withProcessSessions,
   type ProcessClaim,
 } from "./process-conversations";
+import { coreFront, tuiFront } from "./runtime-fronts";
 import type { WorldAgentEntry } from "./snapshot-types";
 
 const ID = "019a0000-0000-7000-8000-000000000001";
@@ -26,6 +26,35 @@ type Read =
   | { kind: "id" | "path"; value: string }
   | { kind: "unknown"; reason: string }
   | null;
+
+type Seat = { foreground?: unknown; occupancy?: number; remote?: boolean };
+
+/**
+ * The one reader over a herdr-core terminal whose listing `seat` gives,
+ * read afresh each time core's view is asked (once before and once after
+ * the host read).
+ */
+const readCore = (
+  seat: () => Seat,
+  files: AgentSessionFileAccess | undefined,
+  harness: string,
+) => {
+  let last: Seat = {};
+  return readProcessClaim(
+    coreFront(
+      {
+        terminal: () => {
+          last = seat();
+          return { foreground: last.foreground, remote: last.remote };
+        },
+        occupancy: () => last.occupancy ?? null,
+      },
+      "t1",
+    ),
+    files,
+    harness,
+  );
+};
 
 const host = (
   foreground: unknown[],
@@ -57,7 +86,7 @@ test("a TUI pane's foreground harness process names its conversation, or World s
     value: rollout,
   });
   expect(
-    await readTuiProcessClaim(fake.call, fake.files, "w1:p1", "codex"),
+    await readProcessClaim(tuiFront(fake.call, "w1:p1"), fake.files, "codex"),
   ).toEqual({
     state: "known",
     session: { kind: "path", value: rollout },
@@ -65,7 +94,7 @@ test("a TUI pane's foreground harness process names its conversation, or World s
   expect(fake.calls).toEqual(["pane.process_info w1:p1", "files codex 4242"]);
   fake = host([{ pid: 4242, name: "codex" }], { kind: "id", value: ID });
   expect(
-    await readTuiProcessClaim(fake.call, fake.files, "w1:p1", "codex"),
+    await readProcessClaim(tuiFront(fake.call, "w1:p1"), fake.files, "codex"),
   ).toEqual({
     state: "empty",
     session: { kind: "id", value: ID },
@@ -73,7 +102,7 @@ test("a TUI pane's foreground harness process names its conversation, or World s
   // Claude's own session record comes first.
   fake = host([{ pid: 4243, name: "claude" }], null, ID);
   expect(
-    await readTuiProcessClaim(fake.call, fake.files, "w1:p1", "claude"),
+    await readProcessClaim(tuiFront(fake.call, "w1:p1"), fake.files, "claude"),
   ).toEqual({
     state: "known",
     session: { kind: "id", value: ID },
@@ -87,10 +116,9 @@ test("a TUI pane's foreground harness process names its conversation, or World s
     files = true,
   ) => {
     const fake = host(foreground, session);
-    return readTuiProcessClaim(
-      fake.call,
+    return readProcessClaim(
+      tuiFront(fake.call, "w1:p1"),
       files ? fake.files : undefined,
-      "w1:p1",
       harness,
     );
   };
@@ -133,12 +161,11 @@ test("a TUI pane's foreground harness process names its conversation, or World s
     state: "unknown",
     reason: "the host cannot be read",
   });
-  const failing = await readTuiProcessClaim(
-    async () => {
+  const failing = await readProcessClaim(
+    tuiFront(async () => {
       throw new Error("gone");
-    },
+    }, "w1:p1"),
     host([], null).files,
-    "w1:p1",
     "codex",
   );
   expect(failing).toEqual({
@@ -158,21 +185,23 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
   const codex = { pid: 4242, name: "node", argv: ["node", "/opt/bin/codex"] };
   // Claude's own session record; Codex's rollout (its argv names it).
   let fake = host([], null, ID);
-  expect(
-    await readCoreProcessClaim(seat(claude), fake.files, "claude"),
-  ).toEqual({ state: "known", session: { kind: "id", value: ID } });
+  expect(await readCore(seat(claude), fake.files, "claude")).toEqual({
+    state: "known",
+    session: { kind: "id", value: ID },
+  });
   expect(fake.calls).toEqual(["record 4243"]);
   fake = host([], { kind: "path", value: rollout });
-  expect(await readCoreProcessClaim(seat(codex), fake.files, "codex")).toEqual({
+  expect(await readCore(seat(codex), fake.files, "codex")).toEqual({
     state: "known",
     session: { kind: "path", value: rollout },
   });
   expect(fake.calls).toEqual(["files codex 4242"]);
   // No harness record for the process: unknown, with the reason.
   fake = host([], null);
-  expect(
-    await readCoreProcessClaim(seat(claude), fake.files, "claude"),
-  ).toEqual({ state: "unknown", reason: "the process names no conversation" });
+  expect(await readCore(seat(claude), fake.files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
   // Nothing is read for a foreground that is not the harness (a shell, a
   // wrapper the harness runs inside), none at all, or a harness without
   // process records.
@@ -182,11 +211,12 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
     undefined,
     { name: "claude", argv: ["claude"] },
   ])
-    expect(
-      await readCoreProcessClaim(seat(foreground), fake.files, "claude"),
-    ).toEqual({ state: "unknown", reason: "no claude process in front" });
+    expect(await readCore(seat(foreground), fake.files, "claude")).toEqual({
+      state: "unknown",
+      reason: "no claude process in front",
+    });
   expect(
-    await readCoreProcessClaim(
+    await readCore(
       seat({ pid: 4244, name: "kimi", argv: ["kimi"] }),
       fake.files,
       "kimi",
@@ -197,7 +227,7 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
   });
   // A terminal on another machine core reaches is never read on this host.
   expect(
-    await readCoreProcessClaim(
+    await readCore(
       () => ({ foreground: claude, occupancy: 1, remote: true }),
       fake.files,
       "claude",
@@ -207,9 +237,10 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
     reason: "the terminal runs on another machine",
   });
   expect(fake.calls).toEqual([]);
-  expect(await readCoreProcessClaim(seat(claude), undefined, "claude")).toEqual(
-    { state: "unknown", reason: "the host cannot be read" },
-  );
+  expect(await readCore(seat(claude), undefined, "claude")).toEqual({
+    state: "unknown",
+    reason: "the host cannot be read",
+  });
   // Another program in front, or another occupant, by the time the read
   // lands: the read names nothing.
   for (const after of [
@@ -218,7 +249,7 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
   ]) {
     let reads = 0;
     expect(
-      await readCoreProcessClaim(
+      await readCore(
         () => (reads++ ? after : { foreground: claude, occupancy: 1 }),
         host([], null, ID).files,
         "claude",
@@ -231,7 +262,7 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
   // A new working folder alone is the same program.
   let reads = 0;
   expect(
-    await readCoreProcessClaim(
+    await readCore(
       () => ({
         foreground: { ...claude, cwd: reads++ ? "/work/b" : "/work/a" },
         occupancy: 1,
@@ -240,6 +271,31 @@ test("a herdr-core terminal's listed foreground leader names its conversation, o
       "claude",
     ),
   ).toEqual({ state: "known", session: { kind: "id", value: ID } });
+});
+
+test("one reader: a harness process names the same conversation whichever runtime has it in front", async () => {
+  for (const [harness, process, read] of [
+    ["claude", { pid: 4243, name: "claude" }, null],
+    ["codex", { pid: 4242, name: "codex" }, { kind: "path", value: rollout }],
+  ] as const) {
+    const tui = host([process], read, ID);
+    const core = host([], read, ID);
+    const viaTui = await readProcessClaim(
+      tuiFront(tui.call, "w1:p1"),
+      tui.files,
+      harness,
+    );
+    const viaCore = await readCore(
+      () => ({ foreground: { ...process, argv: [harness] }, occupancy: 1 }),
+      core.files,
+      harness,
+    );
+    expect(viaTui.state).toBe("known");
+    expect(viaCore).toEqual(viaTui);
+    // The runtime only said which process is in front; the host read the
+    // same records for it.
+    expect(core.calls).toEqual(tui.calls.slice(1));
+  }
 });
 
 test("a herdr-core agent on an SSH host is read on that host", async () => {
@@ -280,15 +336,18 @@ test("a herdr-core agent on an SSH host is read on that host", async () => {
     foreground: { pid, name, argv: [name] },
     occupancy: 1,
   });
-  expect(
-    await readCoreProcessClaim(seat(4243, "claude"), files, "claude"),
-  ).toEqual({ state: "known", session: { kind: "id", value: SESSION } });
-  expect(
-    await readCoreProcessClaim(seat(4242, "codex"), files, "codex"),
-  ).toEqual({ state: "known", session: { kind: "path", value: rollout } });
-  expect(
-    await readCoreProcessClaim(seat(4245, "claude"), files, "claude"),
-  ).toEqual({ state: "unknown", reason: "the process names no conversation" });
+  expect(await readCore(seat(4243, "claude"), files, "claude")).toEqual({
+    state: "known",
+    session: { kind: "id", value: SESSION },
+  });
+  expect(await readCore(seat(4242, "codex"), files, "codex")).toEqual({
+    state: "known",
+    session: { kind: "path", value: rollout },
+  });
+  expect(await readCore(seat(4245, "claude"), files, "claude")).toEqual({
+    state: "unknown",
+    reason: "the process names no conversation",
+  });
   const remote = (command: string) => `bash -lc ${quote(command)}`;
   expect(commands).toEqual([
     remote(claudeProcessRecordCommand(4243)),

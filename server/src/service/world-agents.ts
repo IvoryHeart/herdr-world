@@ -7,24 +7,21 @@ import { createAgentRecords } from "../world/agent-records";
 import {
   createProcessConversations,
   publishedConversation,
-  readCoreProcessClaim,
-  readTuiProcessClaim,
+  readProcessClaim,
   withProcessSessions,
 } from "../world/process-conversations";
+import {
+  coreFront,
+  tuiFront,
+  type CoreFrontView,
+} from "../world/runtime-fronts";
 import { createAgentCopies } from "../world/agent-copies";
 import type { BoardDocument } from "../world/board-types";
 import { createPlaceRecords } from "../world/place-records";
 
 type Lease = { generation: number; isCurrent(): boolean };
 /** A herdr-core connection's lease: its listing names each foreground. */
-type CoreLease = Lease & {
-  runtime: {
-    core: {
-      terminal(address: string): object | undefined;
-      occupancy(address: string): number | null;
-    };
-  };
-};
+type CoreLease = Lease & { runtime: { core: CoreFrontView } };
 type RuntimeRename = Parameters<
   NonNullable<Parameters<typeof createAgentRecords>[0]["renamed"]>
 >[0];
@@ -37,8 +34,10 @@ type RuntimeRename = Parameters<
  * place records (world-agent-identity 7.2), and each agent's own tab and
  * terminal values onto its record (7.3). An agent its runtime reports no
  * conversation for gets the one its own process names (2.2–2.3), read on
- * its own connection and generation: a Herdr TUI pane's foreground process,
- * or a herdr-core terminal's foreground leader as core lists it.
+ * its own connection and generation through one runtime-neutral reader
+ * (`readProcessClaim`). Each runtime only says which process is in front:
+ * `pane.process_info` for a Herdr TUI pane, the listing's foreground leader
+ * for a herdr-core terminal.
  */
 export function composeAgentRecords(deps: {
   storage: {
@@ -154,23 +153,7 @@ export function composeAgentRecords(deps: {
     }
     const view = lease.runtime.core;
     return (address: string, harness: string) =>
-      readCoreProcessClaim(
-        () => {
-          const record = view.terminal(address);
-          if (!record) return undefined;
-          const { foreground, remote } = record as {
-            foreground?: unknown;
-            remote?: unknown;
-          };
-          return {
-            foreground,
-            occupancy: view.occupancy(address),
-            remote: remote === true,
-          };
-        },
-        files,
-        harness,
-      );
+      readProcessClaim(coreFront(view, address), files, harness);
   };
   const processes = createProcessConversations({
     now: () => deps.clock.now(),
@@ -180,13 +163,10 @@ export function composeAgentRecords(deps: {
       if (!lease || lease.generation !== generation || !lease.isCurrent())
         return null;
       const { herdr, agentSessionFiles } = lease.runtime;
+      const call = (method: string, params: Record<string, unknown>) =>
+        herdr.call(method, params, 5000);
       return (paneId, harness) =>
-        readTuiProcessClaim(
-          (method, params) => herdr.call(method, params, 5000),
-          agentSessionFiles,
-          paneId,
-          harness,
-        );
+        readProcessClaim(tuiFront(call, paneId), agentSessionFiles, harness);
     },
     isCurrent,
     changed(id, generation) {
