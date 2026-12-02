@@ -127,8 +127,18 @@ if (process.env.TOWN_BUILDINGS_DOM !== "1") {
     host.querySelector<HTMLButtonElement>(".town-observatory-sign")!.click();
     expect(entered).toEqual(["observatory:ring", "observatory:sign"]);
     expect(controller.state.open?.place.name).toBe("Observatory");
-    ring.find((action) => action.id === "apartments")!.run();
-    expect(opened).toBe(1);
+    // With Town's in-place layer, the ring opens Apartments in place too
+    // (#1608), not the Apartments window.
+    await act(async () =>
+      ring.find((action) => action.id === "apartments")!.run(),
+    );
+    expect(entered).toEqual([
+      "observatory:ring",
+      "observatory:sign",
+      "apartments:ring",
+    ]);
+    expect(controller.state.open?.place.name).toBe("Apartments");
+    expect(opened).toBe(0);
     window.removeEventListener(WORLD_APARTMENTS_EVENT, onApartments);
     await act(async () => root.unmount());
     host.remove();

@@ -70,10 +70,16 @@ on a wide Town.
 
 #### Scenario: Tap a civic building on a phone
 
-- **WHEN** the user taps the library, post office, Apartments or warehouse
-  building on a phone
+- **WHEN** the user taps the library, post office or warehouse building on
+  a phone
 - **THEN** the same place window opens as on a wide Town, as a sheet from
   the bottom edge
+
+#### Scenario: Tap Apartments on a phone
+
+- **WHEN** the user taps the Apartments building on a phone
+- **THEN** Apartments opens in place, as on a wide Town, with its block
+  chooser and away line in the bar along the top
 
 #### Scenario: Tap the observatory on a phone
 
