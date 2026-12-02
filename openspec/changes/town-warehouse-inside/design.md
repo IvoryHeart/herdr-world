@@ -21,7 +21,7 @@ only what the warehouse's levels hold.
 
 | Screen | What it shows |
 | --- | --- |
-| `screens/1-loading.webp` | Loading floor: a storey per repository, each with the six bays as swimlanes of labelled crates, the filter board above, the top pull request already open in the docked panel |
+| `screens/1-loading.webp` | Loading floor: the six bays' heads once along the top, a storey per repository under them with its labelled crates in each bay's swimlane, the filter board above, the top pull request already open in the docked panel |
 | `screens/2-filtered.webp` | Prototype: repository "world" and checks "Passing", "Showing 4 of 13" |
 | `screens/3-upstairs.webp` | Upstairs: Merged this week by day |
 | `screens/4-merge.webp` | Prototype: the docked card with a merge confirm inside the card |
@@ -97,23 +97,27 @@ request never stays in Ready on expired detail.
 ### D3. A storey per repository, the bays as its swimlanes
 
 The loading floor is grouped by project. Behind the faded front wall the
-warehouse is cut away down to the yard's foot, and each repository with open
-pull requests has its own storey, stacked top down in the Shipyard's order
-(alphabetical, the same colours). A storey has:
+warehouse is cut away down to the yard's foot. Along its top stand the six
+bays' **head boards**, once, in the floor's order (D2): each in its bay's
+colour with its name and the whole floor's count ("Ready · 3", "1 of 2"
+while filtering). Under them each repository with open pull requests has its
+own storey, stacked top down in the Shipyard's order (alphabetical, the same
+colours), its crates in the swimlane under each head. Reading across a
+storey gives one project's pull requests in each bay. A storey has:
 
 - **its sign**: a plank across the storey with the repository's colour, its
-  short name and its count ("web-app · 6", "2 of 6" while filtering);
-- **six swimlanes**, the bays in the floor's order, side by side as racks
-  (D2). Each lane has a head board with the bay's colour, its name and count
-  ("Ready · 2", "1 of 2"), and its crates on shelves under it;
+  name and its count ("web-app · 6", "2 of 6" while filtering);
+- **six swimlanes**, side by side as racks under the heads, its crates on
+  their shelves;
 - **its crates**: each pull request is one crate with a paper label, "#412
   One search opens the finder" over author · age. The crate's post carries
   the state's strap (green ready, red failing, amber waiting), a grey
   tarpaulin under World's unknown mark, loose planks for a draft. The crate
   is the button; "+N more" under a lane pages it.
 
-The swimlanes line up from storey to storey, so a bay reads down the whole
-building. A desktop shows up to three storeys at once; their crates per lane
+The swimlanes line up under their heads, so a bay also reads down the whole
+building. The wall behind the racks is one plain colour, not brick, so the
+boards and labels on it stay legible. A desktop shows up to three storeys at once; their crates per lane
 follow the room (two each with three storeys, more with fewer), and
 **Floors 1–3 of 5 ›** at the floor's foot pages through the rest. The
 storey holding the docked pull request is shown on arrival.
@@ -181,8 +185,11 @@ panel is a bottom sheet over the lower part of the screen.
 ### D6. Merged this week, the second level
 
 The storeys replace the per-repository aisles the first design kept
-upstairs. **Up to Merged this week** opens the second level: your pull
-requests merged, by day, newest day open, from the existing merged history.
+upstairs. The button at the floor's foot names the window in plain words
+with its count, **Merged this week: 5 ↑** (**Merged today: 2 ↑** for a
+one-day window, **Merged in the past 14 days: 9 ↑** otherwise), and opens
+the second level under that name: your pull requests merged, by day, newest
+day open, from the existing merged history.
 It keeps the same window (seven days unless changed in Settings →
 Integrations) and the same bounds and "history was shortened" message. The
 filter does not apply there. **Loading floor ↓** goes back down; the storeys
@@ -206,7 +213,8 @@ store or catalog entry changes.
   Filter button that opens a sheet; it sits at the floor's foot under Up and
   the floor pager, since the location path covers the room above the
   building. One storey shows at a time, its non-empty swimlanes stacked as
-  one list across the width, and **Floor 1 of 3 ›** turns to the next.
+  one list across the width, each under its own head (six heads across
+  would not fit their names), and **Floor 1 of 3 ›** turns to the next.
   Merged this week shows its days in two rows of four, each a date over
   "N merged". The card is a bottom sheet.
 - **Reduced motion:** as *Places that open in place* requires; a merged
@@ -224,7 +232,7 @@ store or catalog entry changes.
 | Another pull request's detail | crate (1, yard only) or lens card | one press on its crate |
 | One repository's pull requests by bay | not possible | its storey, already open (0), or Floors › |
 | Only acme/world's failing ones | not possible | two selects |
-| Merged this week | sign → Work lens → Merged lane | Up to Merged this week (1) |
+| Merged this week | sign → Work lens → Merged lane | Merged this week: N ↑ (1) |
 
 ## Storage
 
