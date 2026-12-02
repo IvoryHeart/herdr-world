@@ -1421,6 +1421,211 @@ describe("harness semantics (probe 2026-11-23: Claude re-attaches, Codex locks)"
   });
 });
 
+describe("a moved agent resumes its conversation on the new runtime (#1620)", () => {
+  const RESUME: Record<string, string> = {
+    claude: "--resume session-1",
+    codex: "resume session-1",
+  };
+  const worlds: Awaited<ReturnType<typeof coreWorld>>[] = [];
+  afterEach(async () => {
+    for (const w of worlds.splice(0)) await w.dispose();
+  });
+
+  /**
+   * A synthetic herdr-core host running `harness` in room A (as t1 when
+   * `seated`), whose Codex home keeps the rollouts in `saved`. A copy it
+   * starts comes up idle, as its harness does.
+   */
+  async function coreHost(
+    harness: string,
+    { seated, saved }: { seated: boolean; saved: Set<string> },
+  ) {
+    const w = await coreWorld();
+    worlds.push(w);
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const executable = `/opt/example/bin/${harness}`;
+    if (seated) {
+      await launchCore(
+        w.lease(),
+        {
+          workspaceId: room.workspace_id,
+          kind: harness,
+          label: "Ada",
+          text: "",
+        },
+        { topology: w.topology, resolveExecutable: async () => executable },
+      );
+      w.fake.status("t1", "idle");
+    }
+    await w.synchronize();
+    const lookups: string[] = [];
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({
+          sshHost: () => null,
+          agentSessions: () => ({
+            knownSession: async () => ({ id: "session-1", holder: "" }),
+          }),
+          agentSessionFiles: {
+            async findCodexSessionById(id: string) {
+              lookups.push(id);
+              return saved.has(id)
+                ? { path: `/synthetic/codex/rollout-${id}.jsonl` }
+                : null;
+            },
+          },
+        }),
+        host: () => ({
+          run: async () => ({ code: 0, stdout: `${executable}\n` }),
+        }),
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const operations = () => w.lease().runtime.operations;
+    const core = moveSide(services, "box", w.lease().generation, async () => {
+      for (const pane of (await operations().listTerminals()).panes ?? [])
+        if (w.fake.terminal(String(pane.terminal_id))!.status === null)
+          w.fake.status(String(pane.terminal_id), "idle");
+      await w.synchronize();
+    })!;
+    const address = async (): Promise<AgentAddress> => {
+      const { workspaces, panes } = await core.rows();
+      const tab = String(panes.find((row) => row.terminal_id === "t1")!.tab_id);
+      return {
+        connection_id: "box",
+        generation: w.lease().generation,
+        workspace_id: room.workspace_id,
+        tab_id: tab,
+        pane_id: "t1",
+        terminal_id: "t1",
+        color_key: tabCardKey("box", tab, new Set(workspaces)),
+      };
+    };
+    const at = {
+      connection_id: "box",
+      generation: w.lease().generation,
+      workspace_id: room.workspace_id,
+    };
+    return { w, core, address, at, lookups, operations };
+  }
+
+  for (const harness of ["claude", "codex"])
+    test(`${harness}: from a Herdr TUI desk to herdr-core and back, each copy resumes the same conversation`, async () => {
+      const host = await coreHost(harness, {
+        seated: false,
+        saved: new Set(["session-1"]),
+      });
+      const { deps, log, pane, sides } = setup();
+      pane.agent = harness;
+      deps.side = (id) =>
+        id === "box" ? host.core : id === "tui" ? sides.tui! : null;
+      // Herdr TUI → herdr-core.
+      expect(
+        await moveAgentAcross(deps, { source, destination: host.at }),
+      ).toMatchObject({ status: "moved", target: { connection_id: "box" } });
+      expect(log).toContain("close tui p1 tui-root-only");
+      const moved = (
+        (await host.operations().listTerminals()).panes ?? []
+      ).find((row) => row.agent === harness);
+      expect(moved).toMatchObject({ terminal_id: "t1", agent: harness });
+      const copy = host.w.fake.terminal("t1")!;
+      expect(copy.state).toBe("live");
+      // Core starts the harness through the login shell; its own argv ends it.
+      const resume = RESUME[harness]!.split(" ");
+      expect(copy.argv.slice(-1 - resume.length)).toEqual([
+        `/opt/example/bin/${harness}`,
+        ...resume,
+      ]);
+      // herdr-core → Herdr TUI: the copy there resumes it too.
+      log.length = 0;
+      sides.tui!.rows = async () => ({
+        workspaces: ["w1"],
+        panes: [],
+        names: new Map(),
+      });
+      expect(
+        await moveAgentAcross(deps, {
+          source: await host.address(),
+          destination: {
+            connection_id: "tui",
+            generation: 1,
+            workspace_id: "w1",
+          },
+        }),
+      ).toMatchObject({ status: "moved", target: { connection_id: "tui" } });
+      expect(log[0]).toStartWith(`start tui ${harness} ${RESUME[harness]}`);
+      await host.w.synchronize();
+      expect(host.w.fake.terminal("t1")!.state).not.toBe("live");
+    });
+
+  test("a fresh Codex agent that saved no conversation yet is never lost: World asks first, and only a confirmed move starts it fresh", async () => {
+    const host = await coreHost("codex", { seated: true, saved: new Set() });
+    const log: string[] = [];
+    const { deps } = setup();
+    deps.side = (id) =>
+      id === "box" ? host.core : id === "tui" ? side("tui", [], log) : null;
+    const request = {
+      source: await host.address(),
+      destination: { connection_id: "tui", generation: 1, workspace_id: "w1" },
+    };
+    // It holds thread session-1, but Codex has written no rollout for it, so
+    // `codex resume session-1` would fail on both runtimes.
+    expect(await moveAgentAcross(deps, request)).toEqual({
+      status: "confirm",
+      message:
+        "Ada has no saved conversation yet, so it starts fresh there in the same folder. Move it anyway?",
+    });
+    expect(host.lookups).toEqual(["session-1"]);
+    expect(log).toEqual([]);
+    expect(host.w.fake.terminal("t1")!.state).toBe("live");
+    expect(
+      await moveAgentAcross(deps, { ...request, fresh: true }),
+    ).toMatchObject({ status: "moved" });
+    expect(log[0]).toBe("start tui codex in /srv/example/a");
+    await host.w.synchronize();
+    expect(host.w.fake.terminal("t1")!.state).not.toBe("live");
+  });
+
+  test("a Herdr TUI side asks its host's files whether a Codex conversation is saved", async () => {
+    const asked: string[] = [];
+    const lease = {
+      generation: 1,
+      isCurrent: () => true,
+      runtime: {
+        sshHost: () => null,
+        operations: {},
+        tui: { call: async () => ({}) },
+        agentSessionFiles: {
+          async findCodexSessionById(id: string) {
+            asked.push(id);
+            return id === "kept" ? { path: "/synthetic/rollout.jsonl" } : null;
+          },
+        },
+      },
+    };
+    const services = {
+      connectionManager: { has: () => true, readyRuntimeLease: () => lease },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const tui = moveSide(services, "tui", 1, async () => {})!;
+    expect(await tui.saved!("codex", "kept")).toBe(true);
+    expect(await tui.saved!("codex", "fresh")).toBe(false);
+    // Claude's own files can't tell here; its move starts first, so a failed
+    // resume leaves it where it was.
+    expect(await tui.saved!("claude", "fresh")).toBe(true);
+    expect(asked).toEqual(["kept", "fresh"]);
+  });
+});
+
 test("two connections of one Herdr move the desk natively: nothing closes or restarts", async () => {
   const { deps, log, sides } = setup();
   // A startup default (tui) and a saved profile (tui-saved) of one socket.

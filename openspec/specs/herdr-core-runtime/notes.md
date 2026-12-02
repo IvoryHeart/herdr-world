@@ -362,10 +362,14 @@ real timers and draw/revision checks remain enabled.
   terminal's record, so layout upkeep alone would keep the empty desk;
   `forgetEndedCoreTerminals` in `server/src/herdr-core/app-layout-maintain.ts`).
   A copy that exits as it starts leaves no desk either. The new desk carries
-  the name World shows (the agent's given name, else the desk's label unless
-  it is a bare number, else the harness; `carriedName` in
-  `server/src/world/agent-move.ts`), and a desk holding only a shell arrives
-  as a desk of its own, on herdr-core placed and kept. Moves within one runtime still
+  the name World shows (a desk label a person gave, else the agent's given
+  name, else the harness; `carriedName` in `server/src/world/agent-move.ts`
+  with `paneName` in `shared/worldNames.ts`), and a desk holding only a shell
+  arrives as a desk of its own, on herdr-core placed and kept. A Codex thread
+  with no saved rollout yet (a fresh agent holds its thread lock first) is
+  not resumed: the move asks to start it fresh instead of closing it for a
+  `codex resume` that would fail (`saved` in
+  `server/src/world/agent-move-sides.ts`). Moves within one runtime still
   use that runtime's own move and keep the agent running. A pinned desk moves
   to any room it can go to, on either runtime, and stays pinned there, so a
   desk moved in from Herdr TUI (pinned) moves on again. Refused, with the

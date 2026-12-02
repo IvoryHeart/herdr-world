@@ -43,6 +43,12 @@ export type MoveSide = {
   ): Promise<{ refusal: string } | { admitted: unknown }>;
   /** The harness session the agent at `pane` runs, if known. */
   session(pane: TerminalRow): Promise<string | null>;
+  /**
+   * False when this machine keeps no saved conversation for `session`, so
+   * `harness` can't resume it (a fresh Codex holds its thread before it
+   * writes the rollout); true when saved or it can't tell.
+   */
+  saved?(harness: string, session: string): Promise<boolean>;
   /** True while a plain terminal runs a program other than its shell. */
   shellBusy(pane: TerminalRow): Promise<boolean>;
   pinned(pane: TerminalRow, colorKey: string): boolean;
@@ -333,16 +339,23 @@ async function handoff(
   const kind = text(pane.agent) || null;
   const closing = await source!.admit(pane);
   if ("refusal" in closing) refuse(closing.refusal, "children");
-  const session = kind ? await source!.session(pane) : null;
+  const found = kind ? await source!.session(pane) : null;
+  // Resuming a conversation the harness never saved fails on both runtimes,
+  // and a close-first move would then lose the agent (#1620).
+  const unsaved =
+    Boolean(found) && (await source!.saved?.(kind!, found!)) === false;
+  const session = unsaved ? null : found;
   const resume = session
     ? apartmentResumeArgs({ harness: kind!, session_id: session })
     : null;
   if (!resume && !request.fresh)
     return {
       status: "confirm",
-      message: kind
-        ? `World can't find ${name}'s conversation, so it starts fresh there in the same folder. Its conversation won't continue. Move it anyway?`
-        : `${name} starts again as a new shell there in the same folder. What it ran and showed so far stays behind. Move it anyway?`,
+      message: !kind
+        ? `${name} starts again as a new shell there in the same folder. What it ran and showed so far stays behind. Move it anyway?`
+        : unsaved
+          ? `${name} has no saved conversation yet, so it starts fresh there in the same folder. Move it anyway?`
+          : `World can't find ${name}'s conversation, so it starts fresh there in the same folder. Its conversation won't continue. Move it anyway?`,
     };
   const pinned = source!.pinned(pane, from.color_key);
   const closeFirst = Boolean(resume) && CLOSE_FIRST_HARNESSES.has(kind!);
@@ -350,6 +363,7 @@ async function handoff(
     outcome: "admitted",
     harness: kind ?? "shell",
     session: session ?? "",
+    ...(unsaved ? { unsaved: found! } : {}),
     pinned,
     order: closeFirst ? "close-first" : "start-first",
   });

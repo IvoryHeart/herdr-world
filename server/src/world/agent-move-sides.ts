@@ -1,6 +1,8 @@
 import { tabCardKey } from "../../../shared/terminalColor";
 import type { TerminalRow } from "../adapters/runtime-ports";
+import { normalizeAgentName } from "../agent/chat-harnesses";
 import { launchAgent } from "../agent/launch";
+import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { forgetEndedCoreTerminals } from "../herdr-core/app-layout-maintain";
 import { CoreOperationFence } from "../herdr-core/fence";
 import { isIdleShell } from "../herdr-core/harness";
@@ -85,6 +87,24 @@ export async function followCoreDeskMove(
   deps.publishBoardChanged(revision);
   return revision;
 }
+
+/**
+ * Whether `files`' machine keeps `session`'s conversation for `harness` to
+ * resume. Codex writes a thread's rollout only with its first turn, and
+ * `codex resume <id>` refuses one it has not saved. Claude and the rest
+ * can't be told apart here: they count as saved (Claude moves start-first,
+ * so a failed resume leaves it where it was).
+ */
+const savedOn =
+  (files: AgentSessionFileAccess) =>
+  async (harness: string, session: string) => {
+    if (normalizeAgentName(harness) !== "codex") return true;
+    try {
+      return (await files.findCodexSessionById(session)) !== null;
+    } catch {
+      return true;
+    }
+  };
 
 const READY_MS = 60_000;
 /** How long a closed Herdr pane may still show before the move says so. */
@@ -171,6 +191,7 @@ export function moveSide(
           }
         return null;
       },
+      saved: savedOn(runtime.agentSessionFiles),
       shellBusy: busy,
       // Views of one Herdr share tab IDs; Town keeps the pin under the
       // endpoint's anchor (web useDeskPins.ts), so read every view's key.
@@ -310,6 +331,7 @@ export function moveSide(
         .knownSession(text(pane.terminal_id), text(pane.agent));
       return known?.id ?? null;
     },
+    saved: savedOn(host.agentSessionFiles),
     async shellBusy(pane) {
       // Idle only while its own shell is alone in front: any other program,
       // even one core started as the terminal's own (`sleep 3600`), is busy.
