@@ -24,8 +24,8 @@ Apartments counts as still reading, and views SHALL say so instead of a count.
 Evict SHALL require the Evict… then Evict confirmation, forget the resident and
 leave its host transcript intact. Later census SHALL NOT recreate it; running
 again followed by an ending World observes MAY do so. Apartments SHALL list
-residents from World's agent store only, at most the 5,000 that moved out most
-recently regardless of age, and SHALL never trim the records automatically.
+every resident from World's agent store, whatever its age or number, and
+SHALL never trim the records automatically.
 
 #### Scenario: Census sees an evicted transcript
 
@@ -39,10 +39,15 @@ recently regardless of age, and SHALL never trim the records automatically.
 
 #### Scenario: More than 5,000 residents
 
-- **WHEN** the agent store holds more residents than the bound
-- **THEN** Apartments lists the 5,000 that moved out most recently and every record stays in the store
+- **WHEN** the agent store holds more than 5,000 residents, or the census finds more than 5,000 past conversations
+- **THEN** Apartments lists every one of them and every record stays in the store
+
+#### Scenario: The residents table retires
+
+- **WHEN** World upgrades a database whose residents table is full
+- **THEN** every resident that table listed is still listed, and the census adds the sessions the table had trimmed
 
 #### Scenario: Records repeating one conversation
 
 - **WHEN** several agent records hold the same conversation and are the newest
-- **THEN** that conversation is one resident, and older conversations keep their places within the bound
+- **THEN** that conversation is one resident, listed once

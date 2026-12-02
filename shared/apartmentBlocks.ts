@@ -263,8 +263,7 @@ export type ApartmentBlocksResult = {
   /**
    * Every resident that names an away agent, whatever floors were asked
    * for (D10), newest first. Not cut to a row limit, so the away line
-   * resumes every agent the published count names; the listing's own
-   * capacity (APARTMENT_CAPACITY) bounds it.
+   * resumes every agent the published count names.
    */
   away: ApartmentResident[];
 };

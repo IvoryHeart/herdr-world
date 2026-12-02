@@ -6,7 +6,6 @@ import type {
   ApartmentState,
 } from "../../../shared/apartments";
 import {
-  APARTMENT_CAPACITY,
   apartmentSessionKey,
   apartmentUsageAgentIds,
   isApartmentSession,
@@ -318,7 +317,6 @@ export class WorldApartments {
             ...(agent ? { away_agent_id: agent } : {}),
           };
         }),
-      capacity: APARTMENT_CAPACITY,
     };
   }
 

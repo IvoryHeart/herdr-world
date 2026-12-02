@@ -1,7 +1,7 @@
 ## Context
 
 Apartments (`world-surfaces/apartments`) keeps every agent that is not
-running: up to 5,000 residents across hosts, found in harness histories, seen
+running: every resident across hosts, found in harness histories, seen
 ending, retired by the bus, or moved in as an away agent's conversation after
 a runtime restart (`world-agent-identity`). Today Town's building, the town center ring and
 Board's hub open one list dialog. This change keeps the building's outside as

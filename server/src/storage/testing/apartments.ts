@@ -18,12 +18,11 @@ import { migrateWorldDatabase } from "../world-schema";
 export function memoryApartmentsPort(
   initial: readonly ApartmentResident[] = [],
   now: () => number,
-  bounds: { capacity?: number } = {},
 ): ApartmentsPort & { db: Database } {
   const db = new Database(":memory:");
   migrateWorldDatabase(db, ":memory:", undefined, 0);
   const write = (operation: Parameters<typeof writeApartments>[1]) =>
-    db.transaction(() => writeApartments(db, operation, now(), bounds))();
+    db.transaction(() => writeApartments(db, operation, now()))();
   let residents: ApartmentResident[] = [];
   for (const resident of initial)
     residents = write({

@@ -162,8 +162,9 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   ran becomes a new ended agent record holding that conversation.
   `readApartments` lists every conversation item and move-out agent records
   hold, live and ended, newest first; one conversation two records hold is
-  listed once, and an evicted one stays out. The building's capacity bounds
-  only the listing; no record is trimmed. A resident's ID is
+  listed once, and an evicted one stays out. Every resident is listed (no
+  count bound, so nothing the residents table listed drops out when it
+  retires) and no record is trimmed. A resident's ID is
   `<agent>/<item>`. Each agent write returns the new listing, which the
   service publishes, and `WorldApartments` hides what runs now and fills the
   host label and usage. The upgrade moves each `apartment_residents` row onto

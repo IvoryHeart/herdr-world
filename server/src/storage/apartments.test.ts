@@ -128,10 +128,9 @@ describe("apartment residents live on World's agent records", () => {
     }
   });
 
-  test("capacity bounds the listing to the newest, never the records; evict removes by ID", () => {
+  test("every resident is listed, however old; evict removes by ID", () => {
     const db = database();
     try {
-      const bounds = { capacity: 2 };
       const at = 4000 * DAY;
       for (const [name, day] of [
         ["ancient", -3000],
@@ -142,34 +141,21 @@ describe("apartment residents live on World's agent records", () => {
           db,
           { type: "move-in", resident: resident(name, at + day * DAY) },
           at,
-          bounds,
         );
-      expect(readApartments(db, bounds).map((row) => row.name)).toEqual([
-        "a",
-        "b",
-      ]);
       const listed = writeApartments(
         db,
         { type: "move-in", resident: resident("c", at + 3 * DAY) },
         at,
-        bounds,
       ).residents;
-      expect(listed.map((row) => row.name)).toEqual(["b", "c"]);
-      // The agent records stay: a larger building lists them all.
-      expect(readApartments(db).map((row) => row.name)).toEqual([
-        "ancient",
-        "a",
-        "b",
-        "c",
-      ]);
-      const b = listed[0]!.id;
+      expect(listed.map((row) => row.name)).toEqual(["ancient", "a", "b", "c"]);
+      expect(readApartments(db)).toEqual(listed);
+      const b = listed[2]!.id;
       const { residents } = writeApartments(
         db,
         { type: "evict", ids: [b, "r-unknown"] },
         at,
-        bounds,
       );
-      expect(residents.map((row) => row.name)).toEqual(["a", "c"]);
+      expect(residents.map((row) => row.name)).toEqual(["ancient", "a", "c"]);
     } finally {
       db.close();
     }
@@ -607,10 +593,9 @@ describe("apartment residents live on World's agent records", () => {
     }
   });
 
-  test("records repeating one conversation never crowd another out of the listing", () => {
+  test("records repeating one conversation list it once", () => {
     const db = database();
     try {
-      const bounds = { capacity: 2 };
       writeApartments(
         db,
         {
@@ -618,7 +603,6 @@ describe("apartment residents live on World's agent records", () => {
           resident: resident("old", DAY, { session_id: "old" }),
         },
         DAY,
-        bounds,
       );
       const ids = createWorldIds(db);
       // Five newer agent records all hold one conversation.
@@ -639,9 +623,10 @@ describe("apartment residents live on World's agent records", () => {
           }),
         );
       }
-      expect(readApartments(db, bounds).map((each) => each.session_id)).toEqual(
-        ["old", "again"],
-      );
+      expect(readApartments(db).map((each) => each.session_id)).toEqual([
+        "old",
+        "again",
+      ]);
     } finally {
       db.close();
     }
@@ -735,7 +720,7 @@ describe("apartment residents live on World's agent records", () => {
   });
 
   test("the memory port follows the same rules", async () => {
-    const port = memoryApartmentsPort([], () => 50 * DAY, { capacity: 2 });
+    const port = memoryApartmentsPort([], () => 50 * DAY);
     await port.found([found("z", 40 * DAY)]);
     expect([...port.sessionKeys()]).toEqual(["claude/session-z"]);
     await port.moveIn(resident("a", 49 * DAY));
@@ -744,11 +729,10 @@ describe("apartment residents live on World's agent records", () => {
     expect(port.list().map((row) => row.name)).toEqual(["z"]);
     const b = await port.moveIn(resident("b", 50 * DAY));
     await port.found([found("y", 45 * DAY)]);
-    expect(port.list().map((row) => row.name)).toEqual(["y", "b"]);
+    expect(port.list().map((row) => row.name)).toEqual(["z", "y", "b"]);
     await port.report(b.id, "Opened PR #42");
     expect(port.get(b.id)?.last_report).toBe("Opened PR #42");
     await port.evict([b.id]);
-    // The records stay; the building lists the newest two again.
     expect(port.list().map((row) => row.name)).toEqual(["z", "y"]);
   });
 

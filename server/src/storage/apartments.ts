@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import {
-  APARTMENT_CAPACITY,
   APARTMENT_LIMITS,
   APARTMENT_MOVE_OUTS,
   type ApartmentLink,
@@ -19,7 +18,7 @@ import { StorageWriteRejected, type StorageRequest } from "./world-protocol";
  * Durable apartment residents (shared/apartments.ts). Each row is one
  * finished agent; writes add one resident, add residents found in harness
  * histories, add the last report one left (read after it moved in), or
- * evict some, and every write applies capacity in the same transaction.
+ * evict some, in the same transaction.
  * One harness session is one resident: a move-in replaces a record of the
  * same session, and an eviction is remembered so history never brings
  * that session back (a later observed end does).
@@ -443,21 +442,16 @@ const OPEN = Number.MAX_SAFE_INTEGER;
  * Every resident, oldest first: each conversation an agent record holds,
  * live or ended, and each move-out it recorded, unless evicted. One
  * conversation two records hold is listed once: the newest move-out, else
- * the newest record of it. At most `capacity` distinct residents, the
- * newest; the records themselves are never trimmed.
+ * the newest record of it. Every resident is listed, however many: no
+ * count or age bound hides one, and the records are never trimmed.
  */
-export function readApartments(
-  db: Database,
-  bounds: { capacity?: number } = {},
-): ApartmentResident[] {
-  const capacity = bounds.capacity ?? APARTMENT_CAPACITY;
+export function readApartments(db: Database): ApartmentResident[] {
   const fact = (alias: string, field: string) =>
     `LEFT JOIN facts ${alias} ON ${alias}.entity_id=e.id AND ${alias}.field='${field}' AND ${alias}.item=k.item`;
   const own = (field: string) =>
     `(SELECT value FROM facts WHERE entity_id=r.agent AND field='${field}' AND item='')`;
   const at = `coalesce(json_extract(a.value,'$.moved_out_at'),json_extract(c.value,'$.last_seen'),${OPEN})`;
-  // Each conversation's one row is chosen before the bound, so records
-  // repeating a conversation never crowd another out.
+  // Each conversation is one row: records repeating it list it once.
   const query = db.query(
     `WITH k AS (SELECT DISTINCT entity_id,item FROM facts
        WHERE field IN ('conversation','apartment')),
@@ -481,18 +475,12 @@ export function readApartments(
           AND json_extract(b.body,'$.policy')='seat'
           AND json_extract(b.body,'$.instance')=json_extract(r.conversation,'$.connection_id')
           ORDER BY length(b.slot) DESC,b.slot DESC LIMIT 1) seat
-     FROM r WHERE r.rank=1 ORDER BY r.at DESC,r.agent DESC,r.item DESC
-     LIMIT ? OFFSET ?`,
+     FROM r WHERE r.rank=1 ORDER BY r.at DESC,r.agent DESC,r.item DESC`,
   );
-  // Newest first; a row that is no resident leaves room for the next one.
   const listed: ApartmentResident[] = [];
-  for (let offset = 0; listed.length < capacity; offset += capacity) {
-    const rows = query.all(capacity, offset) as ListedRow[];
-    for (const row of rows) {
-      const resident = listedResident(row);
-      if (resident && listed.length < capacity) listed.push(resident);
-    }
-    if (rows.length < capacity) break;
+  for (const row of query.all() as ListedRow[]) {
+    const resident = listedResident(row);
+    if (resident) listed.push(resident);
   }
   return listed.reverse();
 }
@@ -777,7 +765,6 @@ export function writeApartments(
   db: Database,
   operation: ApartmentOperation,
   at: number,
-  bounds: { capacity?: number } = {},
 ): ApartmentWriteResult {
   const ids = createWorldIds(db);
   let added: string | undefined;
@@ -816,7 +803,7 @@ export function writeApartments(
     }
   } else throw new Error("unknown apartment operation");
   return {
-    residents: readApartments(db, bounds),
+    residents: readApartments(db),
     ...(added ? { id: added } : {}),
   };
 }

@@ -219,10 +219,13 @@ if (process.env.TOWN_APARTMENTS_IN_PLACE_DOM !== "1") {
     await act(async () => controller.stepTo(1));
     await settle();
     expect(await shown(board())).not.toContain("Still reading");
+    expect(await shown(board())).toMatch(/today \d+ · yesterday \d+/);
     counts = { ...counts, reading: true };
     await render();
     await settle();
     expect(await shown(board())).toContain("Still reading past agents");
+    // Each block is still a way in, but shows no number that keeps climbing.
+    expect(await shown(board())).not.toMatch(/\d/);
     // Nothing read yet: it says it is reading, not that no one lives here.
     counts = {
       total: 0,

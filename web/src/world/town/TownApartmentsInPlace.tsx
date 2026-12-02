@@ -590,11 +590,16 @@ export function useTownApartmentsInPlace({
                       }}
                     >
                       <span>{apartmentBlockName(h.harness)}</span>
-                      <span>{h.total.toLocaleString("en-US")}</span>
-                      <small>
-                        today {h.today.toLocaleString("en-US")} · yesterday{" "}
-                        {h.yesterday.toLocaleString("en-US")}
-                      </small>
+                      {/* A first census shows no climbing numbers. */}
+                      {stillReading ? null : (
+                        <>
+                          <span>{h.total.toLocaleString("en-US")}</span>
+                          <small>
+                            today {h.today.toLocaleString("en-US")} · yesterday{" "}
+                            {h.yesterday.toLocaleString("en-US")}
+                          </small>
+                        </>
+                      )}
                     </button>
                   </li>
                 ))}

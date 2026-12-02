@@ -508,12 +508,14 @@ test("Apartments lists every recorded conversation: earlier ones, an away agent'
   await quiet.rename(first!.id, { name: "ada", mirror: null });
   expect(handed).toHaveLength(1);
   writer.close();
-  // Bounded: at most `capacity`, the newest kept.
+  // A fresh read lists every resident: nothing bounds the listing.
   const db = new Database(database, { readonly: true });
   try {
-    expect(
-      readApartments(db, { capacity: 1 }).map((each) => each.session_id),
-    ).toEqual(["c2"]);
+    expect(readApartments(db).map((each) => each.session_id)).toEqual([
+      "c1",
+      "d1",
+      "c2",
+    ]);
   } finally {
     db.close();
   }

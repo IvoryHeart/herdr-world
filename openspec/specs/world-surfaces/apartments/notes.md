@@ -23,7 +23,7 @@
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)
 - `server/src/world/apartment-resume.ts`
 - `server/src/world/agent-resume.ts` (World's resume result binds the away agent)
-- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, newest 5,000; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
+- `server/src/storage/apartments.ts` (residents are agent records: the `apartment*` facts keyed by conversation item; `readApartments` lists every agent's conversations and move-outs, live and ended, every one, newest first; the census writes a session no World agent ran as a new ended agent record; `moveResidentsToAgents` is the upgrade from the retired residents table)
 - `server/src/storage/testing/apartments.ts` (the real store on an in-memory database, and `recordAgent` for tests)
 - `web/src/world/apartments/ApartmentsDialog.tsx`
 - `web/src/world/apartments/ResumeAgents.tsx`
@@ -49,10 +49,10 @@
 - Eviction forgets the record, not the transcript, and suppresses census rediscovery.
 - A first census on a long history takes a pass a minute (400 transcripts each; about 12 minutes for 5,000). Meanwhile the counts say `reading` and views show "Still reading" instead of a climbing number. Its residents are agent records, so a restart lists them at once and reads none of them again; only transcripts that are not conversations are looked at again, once per World run.
 - Links too long for one fact continue in `<item>#1`, `<item>#2`… of `apartment.links`; the listing joins them in order. Fact values are limited in characters (SQLite `length`), not bytes.
-- The listing keeps one resident per conversation before the 5,000 bound, so records repeating one conversation never crowd out others.
+- The listing keeps one resident per conversation, so records repeating one conversation list it once. No count or age bound hides a resident: when the residents table retired, every row it listed stayed listed, and residents beyond its old 5,000 rows (trimmed on earlier releases) list again once the census finds their transcripts.
 - Fallback looks disclose their basis instead of inventing captured appearance.
 - No Apartments CLI is specified; resume uses the shared launcher.
-- The browser never counts residents by harness or day, nor picks a floor's residents: counts come from `world.snapshot` (`apartments`), floors from `world.apartments.list` with a `query`. Days are the service's local days. No index or new store: the query runs over the listed residents (at most 5,000 kept), and the published counts are counted again only when the list or the day changes. Inside layers repaint only when their facts change.
+- The browser never counts residents by harness or day, nor picks a floor's residents: counts come from `world.snapshot` (`apartments`), floors from `world.apartments.list` with a `query`. Days are the service's local days. No index or new store: the query runs over the listed residents, and the published counts are counted again only when the list or the day changes. Inside layers repaint only when their facts change.
 - Away residents come with every query, so the away line holds whatever floors show.
 
 ## Usage reference
@@ -218,9 +218,9 @@ resident: an ending World sees replaces the found record of that session.
   and Codex agents can be resumed; others stay listed.
 - **Evict…**, then **Evict**, forgets a resident. Its transcript stays on the
   host, and a later pass does not bring it back; it returns only if it runs
-  again and World sees it end. World keeps at most 5000 residents, whatever
-  their age; the longest asleep go first. Running, recent, empty and evicted
-  transcripts take none of those places.
+  again and World sees it end. World keeps every resident, whatever their
+  age or number; the census reads every transcript, oldest included.
+  Running, recent, empty and evicted transcripts are not residents.
 - Limits: Kimi, Grok, Muse and Antigravity keep histories World does not look
   through, so their agents are recorded only when World sees them end. An
   agent whose host disconnects, restarts or changes runtime generation is not

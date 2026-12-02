@@ -53,7 +53,7 @@ that reaches everyone.
   floors, directory and phone block chooser. The resident detail moves from the
   dialog into a pinned card; its content is unchanged.
 - **Unchanged:** census, admission (including away agents' conversations),
-  away-agent resume and binding, limits (5,000 residents, newest 200
+  away-agent resume and binding, limits (newest 200
   listed), search terms, resume rules and eviction.
 - **Other changes:** the Apartments rows of the place-window requirements
   (`town-place-windows`, and the phone sheet of `town-phone-civic-buildings`)

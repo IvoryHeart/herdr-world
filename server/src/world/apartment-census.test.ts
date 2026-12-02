@@ -14,7 +14,6 @@ import {
   CENSUS_READS_PER_PASS,
 } from "./apartment-census";
 import { WorldApartments } from "./apartments";
-import { APARTMENT_CAPACITY } from "../../../shared/apartments";
 
 const NOW = Date.UTC(2026, 10, 20, 12);
 const HOUR = 60 * 60 * 1000;
@@ -363,29 +362,42 @@ describe("Apartments hold every agent not running now", () => {
     expect(apartments.list().residents).toEqual([]);
   });
 
-  test("running, recent and read conversations take no place from older ones", async () => {
+  test("recent conversations are not read, and a history of more than 5,000 is read whole", async () => {
     const old = NOW - 24 * HOUR;
     const disk: Disk = new Map();
-    // More recent conversations than Apartments hold, all still being written.
-    for (let n = 0; n < APARTMENT_CAPACITY; n += 1)
+    // Conversations still being written are skipped.
+    for (let n = 0; n < 50; n += 1)
       disk.set(`/home/example/.claude/projects/busy/${id(1000 + n)}.jsonl`, {
         harness: "claude",
         text: claude(id(1000 + n), "Busy", NOW),
         mtimeMs: NOW - 1000 - n,
       });
-    const oldest = `/home/example/.claude/projects/alpha/${id(11)}.jsonl`;
-    disk.set(oldest, {
-      harness: "claude",
-      text: claude(id(11), "Find me", old),
-      mtimeMs: old,
-    });
-    const { apartments, census, reads } = world(disk);
-    census.request("local");
-    await census.settled();
-    expect(reads).toEqual([oldest]);
-    expect(apartments.list().residents).toMatchObject([
-      { session_id: id(11), summary: "Find me" },
-    ]);
+    // More past conversations than the old 5,000-row table held.
+    const past = 5_001;
+    for (let n = 0; n < past; n += 1)
+      disk.set(`/home/example/.claude/projects/alpha/${id(10_000 + n)}.jsonl`, {
+        harness: "claude",
+        text: claude(id(10_000 + n), "Find me", old - n),
+        mtimeMs: old - n,
+      });
+    const { apartments, census, reads, advance } = world(disk);
+    let passes = 0;
+    do {
+      census.request("local");
+      await census.settled();
+      // Still being written while the census runs.
+      for (const [path, file] of disk)
+        if (path.includes("/busy/")) file.mtimeMs = NOW + passes * 60 * 1000;
+      advance(60 * 1000);
+      passes += 1;
+    } while (census.reading() && passes < 20);
+    expect(passes).toBe(Math.ceil(past / CENSUS_READS_PER_PASS));
+    expect(reads).toHaveLength(past);
+    expect(reads.every((path) => !path.includes("/busy/"))).toBe(true);
+    const residents = apartments.list().residents;
+    expect(residents).toHaveLength(past);
+    // The oldest is listed too.
+    expect(residents[0]).toMatchObject({ session_id: id(10_000 + past - 1) });
   });
 
   test("a host is looked through again only when due; a transcript is read once and evictions stay", async () => {

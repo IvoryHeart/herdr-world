@@ -120,7 +120,7 @@ export function ApartmentsDialog({
                 ? `${found.length} of ${apartments.residents.length} residents`
                 : reading
                   ? "Still reading past agents…"
-                  : `${apartments.residents.length} residents · up to ${apartments.capacity}, newest kept`}
+                  : `${apartments.residents.length} residents`}
             {found.length > shown.length
               ? ` · newest ${shown.length} shown; search to find older`
               : ""}

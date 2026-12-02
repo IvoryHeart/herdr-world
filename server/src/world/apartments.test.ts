@@ -715,8 +715,8 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
     ).toEqual([id("b0"), id("c1")].sort());
   });
 
-  test("a full building lists the newest recorded conversations and keeps every record", async () => {
-    const port = memoryApartmentsPort([], () => NOW, { capacity: 1 });
+  test("every recorded conversation is listed, with no bound and no copy written", async () => {
+    const port = memoryApartmentsPort([], () => NOW);
     let writes = 0;
     const found = port.found.bind(port);
     port.found = (residents) => {
@@ -745,10 +745,11 @@ describe("away World agents (world-agent-identity task 9.2)", () => {
         ],
       }),
     );
-    port.replace(readApartments(port.db, { capacity: 1 }));
+    port.replace(readApartments(port.db));
     apartments.agentsChanged();
     await apartments.settled();
     expect(apartments.list().residents.map((each) => each.session_id)).toEqual([
+      "0f0e0d0c-0000-4000-8000-000000000002",
       "0f0e0d0c-0000-4000-8000-000000000001",
     ]);
     expect(writes).toBe(0);

@@ -143,9 +143,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
       "lovelace",
       "turing",
     ]);
-    expect(view.dialog().textContent).toContain(
-      "6 residents · up to 5000, newest kept",
-    );
+    expect(view.dialog().textContent).toContain("6 residents");
     await view.search("#42");
     expect(view.names()).toEqual(["ada"]);
     await view.search("project-beta");
@@ -317,7 +315,7 @@ if (process.env.APARTMENTS_DOM !== "1") {
     const view = await mount();
     expect(view.names()).toHaveLength(200);
     expect(view.dialog().textContent).toContain(
-      "256 residents · up to 5000, newest kept · newest 200 shown; search to find older",
+      "256 residents · newest 200 shown; search to find older",
     );
     await view.search("Asleep task 249");
     expect(view.names()).toEqual(["claude"]);
