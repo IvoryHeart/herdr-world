@@ -1,22 +1,14 @@
 import { clock } from "../../clock";
-import {
-  memo,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FocusEvent,
-} from "react";
+import { memo, useState, type CSSProperties, type FocusEvent } from "react";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover";
-import { ShipRow } from "../shipyard/ShipyardPipeline";
 import {
-  runningCount,
+  SHIPYARD_WORDS as W,
   shipyardBeaconWords,
-  shipyardDate,
+  shipyardShipWords,
   shipyardSignText,
   shipyardView,
   type ShipyardShip,
@@ -24,7 +16,6 @@ import {
 } from "../shipyard/shipyardModel";
 import {
   shipyardLanes,
-  shipyardStore,
   useShipyard,
   type ShipyardState,
 } from "../shipyard/shipyardStore";
@@ -53,18 +44,25 @@ import {
 } from "./townHarbourArt";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
-import { useOpenTownWork } from "./TownWorkLens";
+import { useShipArrivals, useTownShipyardPier } from "./TownShipyardPier";
+import { useTownWarehouseSources } from "./townWarehouseFixture";
+import { townWarehouse } from "./townWarehouseModel";
 import "./townHarbour.css";
 
-/** How long a newly published release takes to sail in (townHarbour.css). */
-export const TOWN_HARBOUR_ARRIVE_MS = 1_600;
-
 type Reveal = (event: FocusEvent<HTMLElement>) => void;
-/** Show a project's pipeline in the Work lens's Releases tab. */
-type OpenProject = ((repo: string) => void) | null;
+/**
+ * Walk a project's pier in the harbour opened in place, with a station's
+ * card open (`ship:<id>`, `slipway`); null outside Town.
+ */
+type Walk = ((repo: string, card?: string | null) => void) | null;
 
 /** One project's lane: its repository, colour and pipeline. */
-type Lane = { repo: string; color: string; view: ShipyardView };
+export type TownShipyardLane = {
+  repo: string;
+  color: string;
+  view: ShipyardView;
+};
+type Lane = TownShipyardLane;
 
 /**
  * The open projects with releases (#1226), in the catalog's order, and a
@@ -92,68 +90,6 @@ export function townShipyardLanes(state: ShipyardState, now: number): Lane[] {
 
 /** "widgets" for "example-org/widgets": the lane's board. */
 const shortName = (repo: string) => repo.slice(repo.indexOf("/") + 1);
-
-/**
- * Releases that appeared since the last read sail into their berth. The
- * first read, and a change of repository, sail nothing in.
- */
-function useArrivals(view: ShipyardView) {
-  const seen = useRef<{ repo: string; ids: Set<number> } | null>(null);
-  const timers = useRef(new Set<number>());
-  const [arriving, setArriving] = useState<ReadonlySet<number>>(new Set());
-  const repo = view.status === "open" ? view.repo : null;
-  const key =
-    view.status === "open"
-      ? view.ships
-          .slice(0, TOWN_HARBOUR_BERTHS)
-          .map((ship) => ship.release.id)
-          .join(",")
-      : "";
-  useEffect(() => {
-    if (!repo) return;
-    const ids = key ? key.split(",").map(Number) : [];
-    const prev = seen.current;
-    seen.current = { repo, ids: new Set(ids) };
-    if (!prev || prev.repo !== repo) return;
-    const fresh = ids.filter((id) => !prev.ids.has(id));
-    if (!fresh.length) return;
-    setArriving((set) => new Set([...set, ...fresh]));
-    const timer = clock.setTimeout(() => {
-      timers.current.delete(timer);
-      setArriving((set) => {
-        const next = new Set(set);
-        for (const id of fresh) next.delete(id);
-        return next;
-      });
-    }, TOWN_HARBOUR_ARRIVE_MS);
-    timers.current.add(timer);
-  }, [repo, key]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) clock.clearTimeout(timer);
-    };
-  }, []);
-  return arriving;
-}
-
-/** The ship's name in words, for its button. */
-function shipWords(ship: ShipyardShip, now: number) {
-  const { release } = ship;
-  const parts = [
-    release.tag,
-    release.channel === "stable" ? "stable" : "prerelease",
-    shipyardDate(release.publishedAt, now),
-  ];
-  if (ship.baseline) parts.push("latest");
-  if (ship.running.length)
-    parts.push(
-      `running on port${ship.running.length === 1 ? "" : "s"} ${ship.running
-        .map((instance) => instance.port)
-        .join(", ")}`,
-    );
-  return parts.join(", ");
-}
 
 /** The lighthouse lamp's tone: main's checks, unknown until GitHub answers. */
 const beaconOf = (view: ShipyardView) =>
@@ -189,12 +125,12 @@ export function townHarbourSignText(
  * the slipway with the count of merged changes waiting for it, the latest
  * releases moored along the pier (a green pennant while a World here runs
  * one), and main's checks in the lighthouse at the pier's head, past the
- * last berth and drawn above every ship (#1148). A board, a
- * hull or a ship's "All releases" opens that project in the Work lens's
- * Releases tab; a ship opens its release's card. Open pull requests are the
- * warehouse's (TownWarehouse.tsx). A narrow (phone) town has the same
- * harbour right of its stacked buildings and civic row, reached by panning
- * or zooming (#1351).
+ * last berth and drawn above every ship (#1148). The sign opens the harbour
+ * in place (TownShipyardPier.tsx, #1594); a board, a hull or a ship walks
+ * that project's pier, the hull and a ship with their card open. Open pull
+ * requests are the warehouse's (TownWarehouse.tsx). A narrow (phone) town
+ * has the same harbour right of its stacked buildings and civic row,
+ * reached by panning or zooming (#1351).
  */
 export const TownShipyard = memo(function TownShipyard({
   layout,
@@ -208,13 +144,7 @@ export const TownShipyard = memo(function TownShipyard({
   const now = clock.now();
   const chosen = shipyardView(state, now);
   const lanes = townShipyardLanes(state, now);
-  const openWork = useOpenTownWork();
-  const openProject: OpenProject = openWork
-    ? (repo) => {
-        void shipyardStore.choose(repo);
-        openWork("releases");
-      }
-    : null;
+  const office = townWarehouse(useTownWarehouseSources());
   // The drawn lanes (a "+N" lane included) and the sign sit vertically
   // centred on the harbour's side of Town, not from its top.
   const shown = townLanesShown(townHarbourLot(layout), lanes.length);
@@ -223,6 +153,17 @@ export const TownShipyard = memo(function TownShipyard({
     townHarbourLot(layout),
     shown + (rest.length ? 1 : 0),
   );
+  const pier = useTownShipyardPier({
+    lot,
+    drawn: lanes.slice(0, shown),
+    rest,
+    chosen,
+    now,
+    crates: (repo) =>
+      office.status === "open"
+        ? office.parcels.filter((parcel) => parcel.repo === repo).length
+        : 0,
+  });
   /** Keyboard focus on an off-screen ship or sign pans it into view. */
   const reveal: Reveal = (event) => {
     const handle = renderer.current;
@@ -245,8 +186,16 @@ export const TownShipyard = memo(function TownShipyard({
     handle.invalidate("focus");
   };
   const signText = townHarbourSignText(lanes, chosen);
-  const label = `Shipyard: ${signText}${openWork ? ". Open releases" : ""}`;
+  const label = `Shipyard: ${signText}`;
   const signAt = { x: lot.streetEnd * T + 4, y: townHarbourSignRow(lot) * T };
+  // The sign at its largest (its CSS: 260 px wide, two lines, scaled up to
+  // 2.4 times), so a walked pier never shows it through Town's sea.
+  const signCovered = pier.covers({
+    x0: signAt.x,
+    y0: signAt.y,
+    x1: signAt.x + 260 * 2.4,
+    y1: signAt.y + 2 * T * 2.4,
+  });
   return (
     <>
       <div
@@ -254,10 +203,14 @@ export const TownShipyard = memo(function TownShipyard({
         data-quiet={!lanes.length || undefined}
         role="group"
         aria-label="Shipyard"
+        // A walked pier covers the lanes it grows over: they step aside.
+        inert={pier.walking || undefined}
       >
         <button
           type="button"
           className="town-harbour-sign"
+          data-help="town.shipyard"
+          data-covered={signCovered || undefined}
           style={{ left: signAt.x, top: signAt.y }}
           data-at-x={signAt.x}
           data-at-y={signAt.y + 40}
@@ -266,7 +219,7 @@ export const TownShipyard = memo(function TownShipyard({
           onFocus={reveal}
           onClick={(event) => {
             event.stopPropagation();
-            openWork?.("releases");
+            pier.open?.();
           }}
         >
           <span className="town-harbour-sign-title" aria-hidden="true">
@@ -283,7 +236,8 @@ export const TownShipyard = memo(function TownShipyard({
             index={index}
             lane={lane}
             now={now}
-            onOpenProject={openProject}
+            covered={pier.coversLane(index)}
+            onWalk={pier.walk}
             onFocus={reveal}
           />
         ))}
@@ -292,11 +246,13 @@ export const TownShipyard = memo(function TownShipyard({
             lot={lot}
             index={shown}
             lanes={rest}
-            onOpenProject={openProject}
+            covered={pier.coversLane(shown)}
+            onWalk={pier.walk}
             onFocus={reveal}
           />
         ) : null}
       </div>
+      {pier.window}
     </>
   );
 });
@@ -322,18 +278,21 @@ function LaneView({
   index,
   lane,
   now,
-  onOpenProject,
+  covered,
+  onWalk,
   onFocus,
 }: {
   lot: TownHarbourLot;
   index: number;
   lane: Lane;
   now: number;
-  onOpenProject: OpenProject;
+  /** Under a walked pier, which shows Town's sea: it steps aside. */
+  covered: boolean;
+  onWalk: Walk;
   onFocus: Reveal;
 }) {
   const { repo, color, view } = lane;
-  const arriving = useArrivals(view);
+  const { arriving } = useShipArrivals(view, TOWN_HARBOUR_BERTHS);
   const pier = townLanePierAt(lot, index);
   const sign = townLaneSignAt(lot, index);
   const open = view.status === "open" ? view : null;
@@ -343,7 +302,8 @@ function LaneView({
   const style = { "--lane": color } as CSSProperties;
   const words = shipyardSignText(view);
   const light = townLighthouseAt(lot, index);
-  const openThis = onOpenProject ? () => onOpenProject(repo) : null;
+  const walk = (card: string | null = null) => onWalk?.(repo, card);
+  const walkWords = onWalk ? `. ${W.walkThePier}` : "";
   return (
     <div
       className="town-harbour-lane"
@@ -351,6 +311,7 @@ function LaneView({
       aria-label={`Shipping lane ${repo}`}
       data-quiet={!open || undefined}
       data-stale={open?.stale || undefined}
+      data-covered={covered || undefined}
       data-at-x={pier.x + pier.w / 2}
       data-at-y={pier.y}
       style={style}
@@ -359,13 +320,13 @@ function LaneView({
         type="button"
         className="town-harbour-board"
         style={{ left: sign.x, top: sign.y }}
-        aria-label={`${repo}: ${words}${openThis ? ". Open releases" : ""}`}
+        aria-label={`${repo}: ${words}${walkWords}`}
         title={repo}
         onPointerDown={(event) => event.stopPropagation()}
         onFocus={onFocus}
         onClick={(event) => {
           event.stopPropagation();
-          openThis?.();
+          walk();
         }}
       >
         <span
@@ -410,12 +371,12 @@ function LaneView({
           }}
           aria-label={`Next release of ${repo}: ${open.cargo.count}${
             open.cargo.since ? ` ${open.cargo.since}` : ""
-          }${openThis ? ". Open releases" : ""}`}
+          }${walkWords}`}
           onPointerDown={(event) => event.stopPropagation()}
           onFocus={onFocus}
           onClick={(event) => {
             event.stopPropagation();
-            openThis?.();
+            walk("slipway");
           }}
         >
           <span className="town-harbour-tally" aria-hidden="true">
@@ -431,7 +392,7 @@ function LaneView({
           color={color}
           now={now}
           arriving={arriving.has(ship.release.id)}
-          onOpenWork={openThis}
+          onOpen={onWalk ? () => walk(`ship:${ship.release.id}`) : null}
           onFocus={onFocus}
         />
       ))}
@@ -465,14 +426,14 @@ function Pier({ pier }: { pier: ReturnType<typeof townLanePierAt> }) {
   );
 }
 
-/** One release moored at its berth, opening its card. */
+/** One release moored at its berth, walking its pier with its card open. */
 function Ship({
   ship,
   at,
   color,
   now,
   arriving,
-  onOpenWork,
+  onOpen,
   onFocus,
 }: {
   ship: ShipyardShip;
@@ -480,93 +441,65 @@ function Ship({
   color: string;
   now: number;
   arriving: boolean;
-  onOpenWork: (() => void) | null;
+  onOpen: (() => void) | null;
   onFocus: Reveal;
 }) {
-  const [open, setOpen] = useState(false);
   const flying = ship.running.some((instance) => instance.state === "fresh");
   const { release } = ship;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="town-harbour-ship"
-          data-channel={release.channel}
-          data-running={flying || undefined}
-          data-arriving={arriving || undefined}
+    <button
+      type="button"
+      className="town-harbour-ship"
+      data-channel={release.channel}
+      data-running={flying || undefined}
+      data-arriving={arriving || undefined}
+      style={{
+        left: at.x,
+        top: at.y,
+        backgroundImage: urlOf(townShipUrl(release.channel, color)),
+      }}
+      aria-label={`${W.release} ${shipyardShipWords(ship, now)}. Open`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onFocus={onFocus}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen?.();
+      }}
+    >
+      {flying ? (
+        <span
+          className="town-harbour-pennant"
           style={{
-            left: at.x,
-            top: at.y,
-            backgroundImage: urlOf(townShipUrl(release.channel, color)),
+            backgroundImage: urlOf(townFlagUrl("#5fbf5a", "pennant")),
           }}
-          aria-label={`Release ${shipWords(ship, now)}. Open`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onFocus={onFocus}
-        >
-          {flying ? (
-            <span
-              className="town-harbour-pennant"
-              style={{
-                backgroundImage: urlOf(townFlagUrl("#5fbf5a", "pennant")),
-              }}
-              aria-hidden="true"
-            />
-          ) : null}
-          <span className="town-harbour-tag" aria-hidden="true">
-            {release.tag}
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="town-harbour-popover"
-        collisionPadding={8}
-        aria-label={`Release ${release.tag}`}
-      >
-        <header className="town-harbour-popover-title">
-          <span className="town-harbour-icon" aria-hidden="true" />
-          <span>RELEASE</span>
-        </header>
-        <ul className="shipyard-ships">
-          <ShipRow ship={ship} now={now} />
-        </ul>
-        {ship.running.length ? (
-          <p className="town-harbour-popover-note">
-            {runningCount(ship.running)} on this computer.
-          </p>
-        ) : null}
-        {onOpenWork ? (
-          <button
-            type="button"
-            className="town-harbour-all"
-            onClick={() => {
-              setOpen(false);
-              onOpenWork();
-            }}
-          >
-            All releases
-          </button>
-        ) : null}
-      </PopoverContent>
-    </Popover>
+          aria-hidden="true"
+        />
+      ) : null}
+      <span className="town-harbour-tag" aria-hidden="true">
+        {release.tag}
+      </span>
+    </button>
   );
 }
 
 /**
  * The last lane when there are more projects than lanes: a board with how
- * many more, listing each to open in the Releases tab.
+ * many more, listing each to walk its pier.
  */
 function MoreLanes({
   lot,
   index,
   lanes,
-  onOpenProject,
+  covered,
+  onWalk,
   onFocus,
 }: {
   lot: TownHarbourLot;
   index: number;
   lanes: readonly Lane[];
-  onOpenProject: OpenProject;
+  /** Under a walked pier: it steps aside. */
+  covered: boolean;
+  onWalk: Walk;
   onFocus: Reveal;
 }) {
   const [open, setOpen] = useState(false);
@@ -576,6 +509,7 @@ function MoreLanes({
     <div
       className="town-harbour-lane"
       data-more
+      data-covered={covered || undefined}
       data-at-x={pier.x + pier.w / 2}
       data-at-y={pier.y}
     >
@@ -611,10 +545,11 @@ function MoreLanes({
                 <button
                   type="button"
                   style={{ "--lane": lane.color } as CSSProperties}
-                  disabled={!onOpenProject}
+                  disabled={!onWalk}
+                  aria-label={`${lane.repo}: ${shipyardSignText(lane.view)}. ${W.walkThePier}`}
                   onClick={() => {
                     setOpen(false);
-                    onOpenProject?.(lane.repo);
+                    onWalk?.(lane.repo);
                   }}
                 >
                   <i data-tone={beaconOf(lane.view)} aria-hidden="true" />

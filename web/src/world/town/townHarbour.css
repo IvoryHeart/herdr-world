@@ -436,3 +436,9 @@
   grid-column: 2;
   color: #a9b2a4;
 }
+
+/* Under a walked pier, whose sea is Town's own, the sign and lanes it grows
+   over step aside (TownShipyard.tsx). */
+.town-world .town-harbour [data-covered] {
+  visibility: hidden;
+}

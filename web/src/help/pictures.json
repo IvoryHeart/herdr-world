@@ -141,6 +141,15 @@
       "town.runtimes.phone.dark.webp"
     ]
   },
+  "town.shipyard": {
+    "fingerprint": "92694d6fe55a0678",
+    "files": [
+      "town.shipyard.desktop.light.webp",
+      "town.shipyard.desktop.dark.webp",
+      "town.shipyard.phone.light.webp",
+      "town.shipyard.phone.dark.webp"
+    ]
+  },
   "town.zoom": {
     "fingerprint": "687dc22c82c9cd4a",
     "files": [
