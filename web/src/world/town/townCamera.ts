@@ -281,6 +281,8 @@ export class TownCamera {
   boardHeights: TownBoardHeights = new Map();
   reducedMotion = false;
   calm = false;
+  /** A finger or button is down on the town: the camera does not settle. */
+  held = false;
 
   configure(layout: TownLayout, viewport: TownViewport) {
     this.viewport = viewport;

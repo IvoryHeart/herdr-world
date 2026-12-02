@@ -87,6 +87,10 @@ export type TownRendererDiagnostics = {
   buildingsDrawn: number;
   actors: number;
   walking: number;
+  /** Whether agents are drawn as close-ups (townRendererCloseup.ts). */
+  closeup: boolean;
+  /** Close-up frames held: only those of agents recently on screen. */
+  closeupFrames: number;
   /** Agents opened by the user whose goal is their own desk. */
   summoned: string[];
   /**
@@ -169,6 +173,8 @@ export function diagnostics(): TownRendererDiagnostics {
     buildingsDrawn: 0,
     actors: 0,
     walking: 0,
+    closeup: false,
+    closeupFrames: 0,
     summoned: [],
     held: [],
     seated: [],

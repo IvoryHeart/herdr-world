@@ -786,6 +786,9 @@ export class TownInteraction {
     this.gesture = result.state;
     this.ports.trace?.(before, this.gesture.mode.name, event, result.effects);
     if (this.gesture.mode.name !== "pinching") this.pinch = null;
+    // A held finger or button keeps the camera from settling (townRendererCloseup.ts).
+    const stage = this.ports.stage();
+    if (stage) stage.camera.held = this.gesture.pointers.size > 0;
     for (const effect of result.effects) this.apply(effect);
   }
 }
