@@ -48,10 +48,12 @@ export const townApartmentsPending = () => arrivals;
 const read = townApartmentsPending;
 
 /**
- * The residents Apartments' sign counts at `now`: those it lists, and those
- * seen going in that it does not list yet.
+ * The residents Apartments' sign counts at `now`: World's published total
+ * (`world.snapshot` `apartments`), and those seen going in that Apartments
+ * does not list yet.
  */
 export function townApartmentsCount(
+  total: number,
   residents: readonly Pick<
     ApartmentResident,
     "connection_id" | "terminal_id"
@@ -63,7 +65,7 @@ export function townApartmentsCount(
     residents.map((r) => `${r.connection_id}\0${r.terminal_id}`),
   );
   return (
-    residents.length +
+    total +
     pending.filter(
       (arrival) =>
         !listed.has(`${arrival.connection_id}\0${arrival.terminal_id}`) &&

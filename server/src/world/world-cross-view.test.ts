@@ -34,6 +34,10 @@ import { memoryApartmentsPort } from "../storage/apartments";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
+import {
+  apartmentCounts,
+  type WorldApartmentCounts,
+} from "../../../shared/apartmentBlocks";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -314,6 +318,8 @@ function service(
     branches,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
+  /** Apartments' counts by harness, as the service publishes them. */
+  apartments?: () => WorldApartmentCounts | null,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -813,6 +819,7 @@ function service(
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
+    ...(apartments ? { apartments } : {}),
   });
   const cli = createWorldCli({
     board,
@@ -4081,10 +4088,23 @@ test("resume agents: after a runtime restart World's resume brings back the same
 
   // Resume agents: World launched the resume and its reply named the
   // terminal; World's result binds the same agent there (world.launch).
+  // Apartments' counts in World's snapshot (town-apartments-blocks D8,
+  // D10): Town's away line and every browser read the same count.
   const world = service(
     { ...twoMachines, processes: { tui: session } },
     store.port,
+    () => apartmentCounts(apartments.list().residents, 1_000),
   );
+  type Counted = { apartments?: WorldApartmentCounts };
+  const away = browser(world.reply);
+  await away.refresh();
+  const before = ((await world.reply()) as Counted).apartments;
+  expect(before).toMatchObject({
+    total: 1,
+    away: 1,
+    harnesses: [{ harness: "claude", total: 1 }],
+  });
+  expect(away.get().apartments).toEqual(before);
   expect(
     await bindResumedAgent(store.port, resident, {
       adapter: "herdr",
@@ -4095,6 +4115,10 @@ test("resume agents: after a runtime restart World's resume brings back the same
   ).toBe(agent!.id);
   apartments.agentsChanged();
   expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
+  // Apartments changed: World republishes, and no one is away.
+  world.world.publishWorld();
+  await away.refresh();
+  expect(away.get().apartments).toMatchObject({ total: 1, away: 0 });
 
   // The next listing shows its harness there: the same agent, live, with
   // its conversation and no "Same agent?" offer, in every view.

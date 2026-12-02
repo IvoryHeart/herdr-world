@@ -95,6 +95,11 @@ export type TownInPlaceControl = {
    * is the control): out of the tab order and hidden from assistive tech.
    */
   pointerOnly?: boolean;
+  /**
+   * No button of its own: only its card, pinned to `box`, opened by the
+   * place (showCard), such as a found item with no object on screen.
+   */
+  pinned?: true;
 };
 
 /**
@@ -135,6 +140,12 @@ export type TownInPlacePlace = {
   ): readonly TownInPlaceStep[];
   /** A control in the location path, such as a host picker. */
   slot?: ReactNode;
+  /**
+   * What moves inside the place for a moment, in world pixels, such as an
+   * agent walking from its seat to the door before Town's own walk takes it
+   * on (agentStarts.ts `door`).
+   */
+  overlay?: ReactNode;
 };
 
 const reducedMotion = () =>
@@ -478,6 +489,7 @@ export function TownInPlaceStage({
   const card = open?.card
     ? controls.find((control) => control.id === open.card)
     : undefined;
+  const buttons = controls.filter((control) => !control.pinned);
   const layer = (layer: TownInPlaceLayer, origin: TownBox) => (
     <TownInPlaceCanvas key={layer.id} layer={layer} origin={origin} />
   );
@@ -528,7 +540,7 @@ export function TownInPlaceStage({
               {label.content}
             </div>
           ))}
-          {controls.map((control) => {
+          {buttons.map((control) => {
             const hit = control.hit ?? control.box;
             const object = control.hit
               ? (children: ReactNode) => (
@@ -580,6 +592,11 @@ export function TownInPlaceStage({
               </button>
             );
           })}
+        </div>
+      ) : null}
+      {open && shown.overlay ? (
+        <div className="town-in-place-overlay" aria-hidden="true">
+          {shown.overlay}
         </div>
       ) : null}
       {card?.card && !phone ? (

@@ -108,13 +108,13 @@ Where: Town, the town board at the top left; also the town center ring and Menu.
 
 ![Apartments: finished agents](../web/public/help/town.apartments.desktop.light.webp)
 
-Agents that are not running live on in the apartment building beside the town center, asleep and resumable. Its sign says how many live there.
+Agents that are not running live on in the apartment building beside the town center, asleep in one block per harness, on the floor of the day they moved in. Its sign says how many live there.
 
 1. Find the building beside the town center; press ALL if it is out of view.
-2. Press its green APARTMENTS sign.
-3. Search residents by name, project, summary, pull request or date.
-4. Open one to read its history; resume a Claude or Codex agent into a room, or evict it.
-5. After a runtime restart, press Resume agents to bring every away agent back as the same agent.
+2. Press the building or its green APARTMENTS sign: it opens in place, with today's and yesterday's residents asleep.
+3. Press a name tag to open that resident: read its history, resume a Claude or Codex agent into a room, or evict it.
+4. Press a block's name for its older floors, a floor's plate for that whole day, or the concierge to search everyone.
+5. After a runtime restart, press Resume agents at the top to bring every away agent back as the same agent.
 
 Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.7.
 

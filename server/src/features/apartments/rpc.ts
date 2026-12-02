@@ -1,9 +1,10 @@
+import { parseApartmentBlocksQuery } from "../../../../shared/apartmentBlocks";
 import type { FeatureRpcHandler } from "../contract";
 import type { ApartmentsService } from "./service";
 
 /**
  * Apartments (world.apartments.*): finished agents' records. Reading the
- * list or a resident's history never acts on a host; evicting removes
+ * list, a query's floors or a resident's history never acts on a host; evicting removes
  * records only. Resuming is a launch (world.launch with `resume_resident`),
  * qualified by that launch's own connection and generation.
  */
@@ -20,7 +21,13 @@ export async function handleApartmentsRpc(
     if (!service?.apartments.available)
       throw new Error("Apartments need World storage");
     const { apartments } = service;
-    if (method === "world.apartments.list") return reply(apartments.list());
+    if (method === "world.apartments.list") {
+      // With a query: floors, a directory page or a day's list, and the
+      // away agents' residents (town-apartments-blocks D8, D10). Without
+      // one: every listed resident, as before.
+      const query = parseApartmentBlocksQuery(p.query);
+      return reply(query ? service.blocks(query) : apartments.list());
+    }
     if (method === "world.apartments.history")
       return reply(await service.history(String(p.id ?? "")));
     if (method === "world.apartments.evict")
