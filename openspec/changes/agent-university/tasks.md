@@ -2,7 +2,7 @@
 
 - [x] 1.1 Proposal, design, requirement deltas and screens in `openspec/changes/agent-university/`.
 - [x] 1.2 Open questions answered on 2026-11-29: teaching a skill ships (D12); profiles name only servers the harness already has (D6, Security).
-- [ ] 1.3 Design approved.
+- [x] 1.3 Design approved.
 
 ## 2. Colleges and launch (after approval and the World storage design)
 
@@ -20,6 +20,7 @@
 
 ## 3. Town
 
+- [x] 3.0 Shared *Places that open in place* mechanics, built once for every place.
 - [ ] 3.1 The University lot in the civic row between the town center and the library, wide and narrow (D2), with its sign and keyboard target; verify nothing but the library and observatory moves.
 - [ ] 3.2 The Hiring hall and hire card: agents, name-tag actions, warnings, refusal, paging, empty hall and the 64-profile limit.
 - [ ] 3.3 The walk out from the hall to the room, and its reduced-motion form.

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openStorage } from "./storage";
 import { startTestService } from "./testing/services";
 import {
   AcquisitionClock,
@@ -20,6 +21,7 @@ import {
   layoutFor,
 } from "../../../web/src/store/testing/syntheticHosts";
 import { configureServerLogger } from "../utils/logger";
+import { STORAGE_BOUNDS } from "../storage/world-protocol";
 
 /** Runtime reads; Spaces makes none, World reads every host. */
 const focused = new Set([
@@ -66,6 +68,11 @@ test("composed World publication: real Bridge/store and second socket over two r
   // its step instead of reaching the test timeout.
   const advance = (ms: number) =>
     guard(clock.advance(ms), `scheduler advance ${ms} ms to ${clock.now} ms`);
+  // World commits each complete listing's agents through the store's writer,
+  // whose batches flush after STORAGE_BOUNDS.delayMs on this scheduler, and
+  // publishes a revision when a record changed. Track those commits so the
+  // test can let the ones a read started finish.
+  const agentCommits = new Set<Promise<unknown>>();
   const started = await startTestService(
     root,
     {
@@ -85,8 +92,43 @@ test("composed World publication: real Bridge/store and second socket over two r
             hosts.get(options.identity!.id)!.runtime(options),
         },
       },
+      storage: async (paths, ports) => {
+        const storage = await openStorage(paths, ports);
+        const agents = storage.agents!;
+        const observe = agents.observe.bind(agents);
+        agents.observe = (adapter, observation) => {
+          const commit = observe(adapter, observation);
+          agentCommits.add(commit);
+          const done = () => agentCommits.delete(commit);
+          void commit.then(done, done);
+          return commit;
+        };
+        return storage;
+      },
     },
   );
+  /**
+   * Every agent-record commit and terminal-settings observation a host read
+   * started has finished, and every revision they published has reached the
+   * second browser. A commit waits for the writer's flush on this clock,
+   * and World's agent records take the next queued listing as soon as one
+   * commit ends: run each flush as it is scheduled until none is left.
+   */
+  const startedObservationsSettled = async () => {
+    for (let commits = [...agentCommits]; commits.length; ) {
+      if (clock.dueWithin(STORAGE_BOUNDS.delayMs))
+        await advance(STORAGE_BOUNDS.delayMs);
+      else
+        await guard(
+          Promise.race([Promise.allSettled(commits), clock.scheduled()]),
+          "agent records committed",
+        );
+      commits = [...agentCommits];
+    }
+    // Answered once terminal settings settle; this socket's earlier
+    // announcements arrive before the reply.
+    await second!.call("world.profiles.get", {});
+  };
   const browser = new StoreBrowser();
   let browserClosed = false;
   let second: SocketBrowser | undefined;
@@ -164,6 +206,10 @@ test("composed World publication: real Bridge/store and second socket over two r
     // While browsers are connected, World re-reads its hosts: one physical
     // activity read per host however many browsers read, and nothing is
     // announced when nothing changed.
+    // What the hosts' first reads started waits for the store's flush on this
+    // clock; the next advance would publish it here. It belongs to the start,
+    // not to a re-read, so it settles first.
+    await startedObservationsSettled();
     const stats = [alpha.stats, beta.stats];
     const since = state.requests.length,
       frames = second.controls.length;

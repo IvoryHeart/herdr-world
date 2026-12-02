@@ -702,8 +702,9 @@ export class TownInteraction {
       case "pinch": {
         const pinch = this.pinch;
         if (!pinch) return;
-        const z = camera.clampZoom(pinch.z * effect.scale);
-        camera.setZoom(z, effect.mid.x, effect.mid.y);
+        // The camera clamps it, and counts a pinch out past the minimum.
+        camera.setZoom(pinch.z * effect.scale, effect.mid.x, effect.mid.y);
+        const z = camera.z;
         camera.x =
           pinch.world.x - (effect.mid.x - camera.viewport.width / 2) / z;
         camera.y =

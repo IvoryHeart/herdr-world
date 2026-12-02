@@ -32,7 +32,9 @@ import { connectCapture } from "../testing/connectCapture";
  * zoom so the phone's desk level shows close-ups. Each case runs from a fresh fixture,
  * in a process of its own: every case is listed in
  * scripts/world-browser-timings.json, so the file stays within the test
- * runner's per-file limit (scripts/testing/file-deadline.ts).
+ * runner's per-file limit (scripts/testing/file-deadline.ts). The in-place
+ * case opens the synthetic test place (TownInPlaceFixture.tsx) over the
+ * dimmed scale town and grows its second level (#1589).
  */
 
 const chrome =
@@ -96,6 +98,12 @@ const CLOSEUP_FRAME_LIMIT = 256;
  * from one or two close-up frames (typing, a blink).
  */
 const CLOSEUP_FULL_ROOM = 6;
+/**
+ * Dim rectangles around an open place: the town less three holes (the
+ * building, its second level and the area it keeps undimmed), plus the
+ * dim above the town (townInPlace.ts townDimRects).
+ */
+const DIM_RECTANGLES = 16;
 
 /** One case of the frame budget, from a fresh fixture. */
 async function budgetCase(phase: string) {
@@ -149,7 +157,12 @@ async function budgetCase(phase: string) {
         "--no-first-run",
         "--no-default-browser-check",
         `--user-data-dir=${profile}`,
-        server.url.href + (phase === "composer" ? "?clock=manual" : ""),
+        server.url.href +
+          (phase === "composer"
+            ? "?clock=manual"
+            : phase === "in-place"
+              ? "?townInPlaceFixture"
+              : ""),
       ],
       { stdout: "ignore", stderr: Bun.file(log) },
       {
@@ -379,6 +392,25 @@ async function budgetCase(phase: string) {
       while (!closeups.at(-1)!.closeup && closeups.length < 16);
       closeups.push(await zoomKey("+"));
     }
+    /** Opens the test place or goes up, traced until it rests. */
+    const place = async (action: "open" | "up") => {
+      const run = await trace(async () => {
+        const before = await draws();
+        const state = await evaluate(
+          `window.townScale.inPlace(${JSON.stringify(action)})`,
+          MEASURE_DEADLINE_MS,
+        );
+        return { ...state, draws: (await draws()) - before };
+      });
+      return {
+        ...run.result,
+        restyled: restyled(run.events),
+        ...shownFrames(run.events),
+        forced: forced(run.events),
+      };
+    };
+    const places =
+      phase === "in-place" ? [await place("open"), await place("up")] : [];
     let idleDraws = 0,
       typingDraws = 0,
       resumedDraws = 0,
@@ -427,6 +459,7 @@ async function budgetCase(phase: string) {
         pans,
         zooms,
         closeups,
+        places,
         idleDraws,
         typingDraws,
         resumedDraws,
@@ -513,6 +546,26 @@ async function budgetCase(phase: string) {
         closeups.some((zoom) => zoom.closeup && zoom.level === "desk"),
       ).toBe(true);
     }
+    if (phase === "in-place") {
+      expect(places.map((open) => open.level)).toEqual([1, 2]);
+      for (const open of places) {
+        // The camera flies and the place fades or grows, frame by frame.
+        expect(open.draws).toBeGreaterThan(5);
+        // Its motion restyles the place, not the dimmed town under it.
+        expect(open.restyled).toBeLessThan(RESTYLED_PER_ZOOM_FRAME_CEILING);
+        expect(open.shown).toBeGreaterThan(0);
+        expect(open.undrawn).toBeLessThanOrEqual(
+          Math.ceil(open.shown * UNDRAWN_SHARE),
+        );
+        expect(open.forced).toBe(0);
+        // The inside layers are cached: painted once, not per frame, as
+        // the camera settles and the second level grows.
+        expect(open.paints).toEqual({ hall: 1, floors: 1 });
+        // A handful of rectangles dim the town around the place.
+        expect(open.dims).toBeGreaterThan(0);
+        expect(open.dims).toBeLessThanOrEqual(DIM_RECTANGLES);
+      }
+    }
     if (phase === "composer") {
       // Ambient motion keeps its own pace, not the display's.
       expect(idleDraws).toBeGreaterThan(0);
@@ -553,5 +606,15 @@ test.skipIf(!chrome)(
 test.skipIf(!chrome)(
   "Town frame budget (closeup-2x): a phone's desk level shows close-ups within the frame cache",
   () => budgetCase("closeup-2x"),
+  120000 + BROWSER_STARTUP_TIMEOUT_MS,
+);
+
+/**
+ * An open place over the dimmed scale town (#1589): the synthetic test place
+ * opens at its first level, then grows its second.
+ */
+test.skipIf(!chrome)(
+  "Town frame budget (in-place): an open place fades, grows and dims Town without restyling it",
+  () => budgetCase("in-place"),
   120000 + BROWSER_STARTUP_TIMEOUT_MS,
 );
