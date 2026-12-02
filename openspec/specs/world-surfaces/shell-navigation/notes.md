@@ -23,6 +23,7 @@
 - `web/src/world/WorldTerminalHandoff.test.ts`
 - `web/src/world/WorldFoundationApp.tsx`; views and routes: `web/src/world/worldViewRouting.ts` (a view feature with a negative order, the World view, sits before Town), `web/src/world/WorldMobileNav.tsx` (a `phone: false` view stays out of the phone's navigation and its command box, `worldCommandBox.tsx`)
 - `web/src/world/visualRouteActions.ts`
+- `web/src/world/isles/`: the World view (world-view change; its own notes come at merge). `IslesGate.tsx`: probe, loading and fallback; `IslesView.tsx`; `islesStage.ts`: the kept renderer, frames, context loss; camera, island geometry, sea, sky, weather; `visualQuality.ts`. Scale lane: `IslesScale.browser.test.ts` on `web/src/world/testing/isles-scale/`. The view feature: `web/src/features/world/` (Visual quality in `world.settings.tsx`); layout: `web/src/world/spatial/islands.ts`.
 - `web/src/world/worldSearch.ts`
 - One search: `web/src/world/worldFinder.ts`, `web/src/world/WorldViewToolbar.tsx`, `web/src/world/viewSearchShortcut.ts`, `web/src/commandBoxKey.ts`, `web/src/world/town/useTownSearch.ts`, `web/src/world/board/useBoardSearch.ts`
 - Find any agent: `web/src/world/worldCommandBox.tsx`, `web/src/components/CommandCombobox.tsx`, `web/src/components/CommandActionItem.tsx`, `shared/harnessLabels.ts`
