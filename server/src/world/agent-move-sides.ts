@@ -1,6 +1,7 @@
 import { tabCardKey } from "../../../shared/terminalColor";
 import type { TerminalRow } from "../adapters/runtime-ports";
 import { launchAgent } from "../agent/launch";
+import { forgetEndedCoreTerminals } from "../herdr-core/app-layout-maintain";
 import { CoreOperationFence } from "../herdr-core/fence";
 import { isIdleShell } from "../herdr-core/harness";
 import { resolveCoreExecutable } from "../herdr-core/host";
@@ -268,6 +269,21 @@ export function moveSide(
   const core = services.coreControl!;
   const { lease } = resolved;
   const host = core.hostRuntime(lease);
+  /**
+   * The desk an ended terminal leaves goes with it (#1620): core keeps the
+   * ended record, so World removes it from Herdr's shared layout, and its
+   * tab only when nothing else is in it. A failed write only leaves the
+   * empty desk, never undoes the move.
+   */
+  const leave = async (address: string, killed: boolean) => {
+    try {
+      await forgetEndedCoreTerminals(lease, [address], killed ? [address] : []);
+    } catch (error) {
+      services.logger?.warn("An ended terminal's desk stayed in the layout", {
+        detail: String(error),
+      });
+    }
+  };
   return {
     ...base,
     machine: host.sshHost() ?? "",
@@ -332,8 +348,10 @@ export function moveSide(
         const pane = now.panes.find(
           (row) => row.terminal_id === outcome.terminal_id,
         );
-        if (!pane)
+        if (!pane) {
+          await leave(outcome.terminal_id, false);
           return { message: "It exited at once.", pane_id: outcome.pane_id };
+        }
         if (
           request.kind === null ||
           (pane.agent === request.kind && pane.agent_status === "idle")
@@ -348,7 +366,10 @@ export function moveSide(
         const found = (await rows()).panes.find(
           (row) => row.pane_id === pane.pane_id,
         );
-        if (!found) return {};
+        if (!found) {
+          await leave(pane.pane_id, false);
+          return {};
+        }
         pane = { ...pane, terminal_id: text(found.terminal_id) };
       }
       // Only what was admitted ends: a child started since refuses the kill.
@@ -366,6 +387,7 @@ export function moveSide(
       );
       if (outcome.uncertain.length)
         return { uncertain: "core didn't confirm it ended." };
+      await leave(pane.terminal_id, outcome.killed.includes(pane.terminal_id));
       return {};
     },
     async moveDesk(request) {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentAddress } from "../../../shared/agentMove";
 import type { TerminalRow } from "../adapters/runtime-ports";
 import { createCoreRoom, launchCore } from "../herdr-core/operations";
+import { moveCore } from "../herdr-core/town-move";
 import { boardRefusingRehome } from "../rpc/agent-move";
 import { coreWorld } from "../herdr-core/testing/core-world";
 import {
@@ -626,9 +627,172 @@ test("a herdr-core original moves to a Herdr TUI room and closes there", async (
     expect(log[0]).toStartWith("start tui claude --resume session-1");
     await w.synchronize();
     expect(w.fake.terminal("t1")!.state).not.toBe("live");
+    // Its desk went with it (#1620): core keeps the ended terminal, so World
+    // removes it from Herdr's shared layout, and its now empty tab too.
+    const { tabs = [] } = await w.lease().runtime.operations.listTabs();
+    expect(tabs.map((tab) => tab.tab_id)).not.toContain(pane.tab_id);
+    expect(JSON.stringify(w.fake.document("herdr-app").value)).not.toContain(
+      '"t1"',
+    );
   } finally {
     await w.dispose();
   }
+});
+
+test("an ended core agent takes only its own pane: a desk that still holds another pane stays, and a copy that exits at once leaves no desk", async () => {
+  const w = await coreWorld();
+  try {
+    await w.connect();
+    const room = await createCoreRoom(
+      w.lease(),
+      w.topology,
+      "A",
+      "/srv/example/a",
+    );
+    const launch = (label: string) =>
+      launchCore(
+        w.lease(),
+        { workspaceId: room.workspace_id, kind: "claude", label, text: "" },
+        {
+          topology: w.topology,
+          resolveExecutable: async (kind) => `/opt/example/bin/${kind}`,
+        },
+      );
+    await launch("Ada");
+    await launch("Bo");
+    await w.synchronize();
+    const operations = () => w.lease().runtime.operations;
+    const tabs = async () => (await operations().listTabs()).tabs ?? [];
+    const tabOf = async (terminal: string) =>
+      String(
+        ((await operations().listTerminals()).panes ?? []).find(
+          (row) => row.terminal_id === terminal,
+        )!.tab_id,
+      );
+    // Bo joins Ada's desk: one desk with two agents.
+    const desk = await tabOf("t1");
+    expect(
+      await moveCore(w.lease(), {
+        kind: "pane",
+        pane_id: "t2",
+        tab_id: desk,
+        workspace_id: room.workspace_id,
+      }),
+    ).toMatchObject({ status: "moved" });
+    await w.synchronize();
+    expect(await tabOf("t2")).toBe(desk);
+    const services = {
+      connectionManager: { has: () => false },
+      coreControl: {
+        manager: w.core.manager,
+        topology: w.topology,
+        hostRuntime: () => ({ sshHost: () => null }),
+        // The harness is found where core runs (resolveCoreExecutable).
+        host: () => ({
+          run: async () => ({ code: 0, stdout: "/opt/example/bin/claude\n" }),
+        }),
+      },
+      board: () => ({ get: emptyBoardDocument }),
+    } as unknown as Parameters<typeof moveSide>[0];
+    const core = moveSide(services, "box", w.lease().generation)!;
+    const rows = await core.rows();
+    // A move between runtimes refuses a desk with two agents: both stay.
+    const { deps } = setup();
+    deps.side = (id) => (id === "box" ? core : side("tui", [], []));
+    expect(
+      await moveAgentAcross(deps, {
+        source: {
+          connection_id: "box",
+          generation: w.lease().generation,
+          workspace_id: room.workspace_id,
+          tab_id: desk,
+          pane_id: "t2",
+          terminal_id: "t2",
+          color_key: tabCardKey("box", desk, new Set(rows.workspaces)),
+        },
+        destination: {
+          connection_id: "tui",
+          generation: 1,
+          workspace_id: "w1",
+        },
+      }),
+    ).toMatchObject({ status: "refused", reason: "split" });
+    // Bo ends there (the close a move uses): the desk stays with Ada.
+    const admitted = await core.admit({ terminal_id: "t2" } as TerminalRow);
+    expect(
+      await core.close(
+        { pane_id: "t2", terminal_id: "t2" },
+        (admitted as { admitted: unknown }).admitted,
+      ),
+    ).toEqual({});
+    await w.synchronize();
+    expect(w.fake.terminal("t2")!.state).not.toBe("live");
+    expect((await tabs()).find((tab) => tab.tab_id === desk)).toMatchObject({
+      pane_count: 1,
+    });
+    expect(await tabOf("t1")).toBe(desk);
+    const document = JSON.stringify(w.fake.document("herdr-app").value);
+    expect(document).toContain('"t1"');
+    expect(document).not.toContain('"t2"');
+    // A copy that exits as it starts (a failed move or resume) leaves no
+    // empty desk behind either: it ends while World waits for it.
+    const starting = moveSide(
+      services,
+      "box",
+      w.lease().generation,
+      async () => {
+        w.fake.finish("t3");
+        await w.synchronize();
+      },
+    )!;
+    const before = (await tabs()).length;
+    expect(
+      await starting.start({
+        workspaceId: room.workspace_id,
+        kind: "claude",
+        label: "Cy",
+        args: [],
+      }),
+    ).toMatchObject({ message: "It exited at once.", pane_id: "t3" });
+    expect((await tabs()).length).toBe(before);
+  } finally {
+    await w.dispose();
+  }
+});
+
+test("a Herdr TUI original closes as a whole pane, so Herdr closes its tab with its last pane", async () => {
+  const calls: Array<[string, unknown]> = [];
+  let panes: TerminalRow[] = [
+    { pane_id: "p1", terminal_id: "term-1", tab_id: "w1:t1" },
+  ];
+  const lease = {
+    generation: 1,
+    isCurrent: () => true,
+    runtime: {
+      sshHost: () => null,
+      operations: {
+        listWorkspaces: async () => ({ workspaces: [{ workspace_id: "w1" }] }),
+        listTerminals: async () => ({ panes }),
+        listAgents: async () => ({ agents: [] }),
+      },
+      tui: {
+        async call(method: string, params: unknown) {
+          calls.push([method, params]);
+          // Herdr 0.9.5 (isolated session, 2026-12-02): closing a tab's
+          // last pane closes the tab, and a room's last tab the room.
+          if (method === "pane.close") panes = [];
+          return {};
+        },
+      },
+    },
+  };
+  const services = {
+    connectionManager: { has: () => true, readyRuntimeLease: () => lease },
+    board: () => ({ get: emptyBoardDocument }),
+  } as unknown as Parameters<typeof moveSide>[0];
+  const tui = moveSide(services, "tui", 1, async () => {})!;
+  expect(await tui.close({ pane_id: "p1", terminal_id: "term-1" })).toEqual({});
+  expect(calls).toEqual([["pane.close", { pane_id: "p1" }]]);
 });
 
 test("a herdr-core desk moved to another core room is refused with why; it keeps running and its Board colour and pin stay", async () => {

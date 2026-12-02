@@ -352,7 +352,13 @@ real timers and draw/revision checks remain enabled.
   once you confirm, it starts a new shell, or the same harness fresh, in the
   same folder. It waits until the new one is
   ready, carries the desk's colour, pin, Board place, strings and spawn lines
-  to the new desk, then closes the original. Moves within one runtime still
+  to the new desk, then closes the original. The desk it left goes when
+  nothing else is in it: Herdr closes a tab with its last pane, and on
+  herdr-core World removes the ended terminal from Herdr's shared layout and
+  drops its tab only if the tab holds no other pane (core keeps an ended
+  terminal's record, so layout upkeep alone would keep the empty desk;
+  `forgetEndedCoreTerminals` in `server/src/herdr-core/app-layout-maintain.ts`).
+  A copy that exits as it starts leaves no desk either. Moves within one runtime still
   use that runtime's own move and keep the agent running. A pinned desk moves
   to any room it can go to, on either runtime, and stays pinned there, so a
   desk moved in from Herdr TUI (pinned) moves on again. Refused, with the

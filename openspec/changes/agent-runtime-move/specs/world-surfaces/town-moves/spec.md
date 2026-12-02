@@ -59,7 +59,17 @@ move step, and a refusal SHALL tell the user its reason.
   new one. A spawn claim whose parent moved SHALL name the new parent and keep
   the old one in `moved_from`, so the child's live token naming the old parent
   neither replaces nor duplicates the claim. Observations SHALL never infer a
-  move.
+  move. Once the original has closed, the desk it left SHALL go when nothing
+  else is in it: Herdr TUI closes a tab with its last pane, and on herdr-core
+  World SHALL remove the ended terminal from Herdr's shared layout, dropping
+  its tab only when that tab holds no other pane. A copy that ends as it
+  starts SHALL leave no desk either. A desk that still holds another pane
+  SHALL stay.
+
+#### Scenario: The last agent leaves its desk
+
+- **WHEN** the only agent of a desk moves to a room of the other runtime, either way
+- **THEN** its old desk is gone from Town, Desk, Board and the CLI on that runtime, and a desk on herdr-core that still holds another agent stays with that agent
 
 #### Scenario: Drag a desk to the other runtime
 
