@@ -339,6 +339,11 @@ async function run() {
     acceptsServerGeneration: () => true,
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
+      if (method === "agent_session.get")
+        return {
+          status: "missing_session",
+          detail: "Synthetic session metadata unavailable",
+        };
       if (method === "agent_conversation.send") return sendResult;
       if (method === "agent_conversation.answer")
         return {
@@ -1509,21 +1514,36 @@ async function run() {
     container.style.width = "390px";
     container.classList.add("is-town-skin");
     await advance();
-    const nowButtons = [
-      ...now!.querySelectorAll<HTMLButtonElement>("button"),
-    ].map((button) => button.getBoundingClientRect());
-    check(
-      nowButtons.every(
+    const sameRow = (elements: HTMLElement[]) => {
+      const rects = elements.map((element) => element.getBoundingClientRect());
+      const bounds = now!.getBoundingClientRect();
+      return rects.every(
         (rect) =>
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.left >= bounds.left &&
+          rect.right <= bounds.right &&
           Math.abs(
-            rect.top +
-              rect.height / 2 -
-              (nowButtons[0]!.top + nowButtons[0]!.height / 2),
+            rect.top + rect.height / 2 - rects[0]!.top - rects[0]!.height / 2,
           ) < 2,
-      ) &&
-        getComputedStyle(now!.querySelector(".agent-chat-state-circle")!)
-          .display !== "none",
-      "Town's phone Now row must keep its circle, Stop, refresh and Details on one line",
+      );
+    };
+    const circle = now!.querySelector<HTMLElement>(".agent-chat-state-circle")!;
+    check(
+      sameRow([
+        circle,
+        now!.querySelector<HTMLButtonElement>(".agent-chat-stop")!,
+      ]) && getComputedStyle(circle).display !== "none",
+      "Town's phone status and Stop must stay visible on one line",
+    );
+    const tools = [
+      ...now!.querySelectorAll<HTMLButtonElement>(
+        ".agent-chat-session-tools button",
+      ),
+    ];
+    check(
+      tools.length === 5 && sameRow(tools),
+      "Town's phone Timeline, Session, transcript, export and Refresh must stay visible on one line",
     );
     container.classList.remove("is-town-skin");
     container.style.width = "800px";

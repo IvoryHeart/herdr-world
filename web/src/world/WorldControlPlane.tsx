@@ -904,8 +904,14 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
                 floatingInspectorPortals[worldInspectorWindowId(conversation)],
               )
             }
-            onChange={(change) => {
-              if (change.view && change.view !== conversation.view)
+            onChange={(change, options) => {
+              // Chat becoming readable completes presentation of the same
+              // activation; it must not cancel that activation's native focus.
+              if (
+                change.view &&
+                change.view !== conversation.view &&
+                !options?.preserveFocus
+              )
                 intentRequestRef.current++;
               const next = inspectorConversationsRef.current.map((candidate) =>
                 worldInspectorWindowId(candidate) ===

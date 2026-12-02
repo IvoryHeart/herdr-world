@@ -679,7 +679,7 @@ requires a browser: geometry, trusted input, focus, rendering, renderer lifecycl
 or visual comparison. For example, `useWorldCreatedTerminal.test.ts` mounts the
 production creation hook and the Inspector selection-lease effect on the test
 clock to check admission retries, deadline cancellation and stale observations.
-`WorldTerminalHandoff.test.ts` and
+`WorldTerminalHandoff.*.test.ts` and
 `SharedViewCreation.test.ts` retain launcher wiring, focus, rendered Inspectors and
 real terminal ownership. Controlled opener tests do not replace browser evidence
 that the actual opener honors cancellation.

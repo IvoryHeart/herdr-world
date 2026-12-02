@@ -9,6 +9,27 @@ export const admissionClock = installTestClock(admissionTimers, {
 });
 
 const completions = new Map<string, () => void>();
+const activations = new Set<Promise<unknown>>();
+
+/** The bundle plugin wraps real activation entry points, without changing their work. */
+export function trackInspectorActivation<Args extends unknown[], Result>(
+  activate: (...args: Args) => Promise<Result>,
+) {
+  return (...args: Args) => {
+    const activation = activate(...args);
+    activations.add(activation);
+    void activation.then(
+      () => activations.delete(activation),
+      () => activations.delete(activation),
+    );
+    return activation;
+  };
+}
+
+/** Register after the user action; paint alone no longer proves focus completion. */
+export async function inspectorActivationsSettled() {
+  await Promise.allSettled([...activations]);
+}
 
 /** Register before triggering creation; the real opener's promise settles it. */
 export function nextCreatedOpenerCompletion(id: string) {
