@@ -13,10 +13,21 @@ import { deskSessionFingerprint } from "../../world/desk-observation";
 export class AcquisitionClock implements Scheduler {
   now = 0;
   readonly jobs = new Set<{ at: number; callback: () => void }>();
+  private readonly waiting = new Set<() => void>();
   schedule(callback: () => void, ms: number) {
     const job = { at: this.now + ms, callback };
     this.jobs.add(job);
+    for (const resolve of this.waiting) resolve();
+    this.waiting.clear();
     return { cancel: () => this.jobs.delete(job) };
+  }
+  /** Resolves when the next job is scheduled. */
+  scheduled() {
+    return new Promise<void>((resolve) => this.waiting.add(resolve));
+  }
+  /** A job is due within `ms` of now. */
+  dueWithin(ms: number) {
+    return [...this.jobs].some((job) => job.at - this.now <= ms);
   }
   async advance(ms: number) {
     this.now += ms;
