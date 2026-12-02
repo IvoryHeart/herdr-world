@@ -37,7 +37,12 @@ const source = (id: string) => catalog.sources.find((s) => s.id === id)!;
 
 test("readers: each agent that reads memory sits at its project's table", () => {
   const seats = librarySeats(catalog, {});
-  expect(seats.map((seat) => seat.agent.id)).toEqual(["p1", "p2", "p3", "p5"]);
+  expect(seats.map((seat) => seat.agent.id)).toEqual([
+    "w1:p1",
+    "p2",
+    "p3",
+    "p5",
+  ]);
   expect(libraryTables(seats).map((table) => table.project)).toEqual([
     "w1",
     "w2",
@@ -99,7 +104,7 @@ test("a reader sees only the shelves it reads", () => {
 });
 
 test("an agent's load: start, when needed and skipped by its harness", () => {
-  const load = agentLoad(catalog, "p1")!;
+  const load = agentLoad(catalog, "w1:p1")!;
   const paths = (list: { path: string }[]) => list.map((e) => e.path).sort();
   // AGENTS.md is hidden by CLAUDE.md for Claude; an empty rule is skipped.
   expect(paths(load.startup)).toEqual([
@@ -127,7 +132,7 @@ test("an agent's load: start, when needed and skipped by its harness", () => {
 });
 
 test("the service's reading lists: counts by kind, hidden, empty and refused listed", () => {
-  const builder = catalog.readers.find((r) => r.agent_id === "p1")!;
+  const builder = catalog.readers.find((r) => r.agent_id === "w1:p1")!;
   expect(builder.counts).toEqual({ instructions: 2, rules: 2, memory: 4 });
   const modes = Object.fromEntries(
     builder.files.map((file) => [
@@ -138,7 +143,7 @@ test("the service's reading lists: counts by kind, hidden, empty and refused lis
   expect(modes["AGENTS.md"]).toBe("shadowed");
   expect(modes["empty-rule.md"]).toBe("empty");
   expect(catalog.readers.map((r) => r.agent_id)).toEqual([
-    "p1",
+    "w1:p1",
     "p2",
     "p3",
     "p5",

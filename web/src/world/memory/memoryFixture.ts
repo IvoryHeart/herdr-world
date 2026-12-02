@@ -94,12 +94,12 @@ export const MEMORY_FIXTURE_TARGET: MemoryTarget & { label: string } = {
 const CROWD = Array.from({ length: 30 }, (_, index) => ({
   id: `c${index + 1}`,
   name: `reader-${String(index + 1).padStart(2, "0")}`,
-  like: index % 2 ? "p3" : "p1",
+  like: index % 2 ? "p3" : "w1:p1",
 }));
 
 /** Names World would show for the synthetic agents. */
 export const MEMORY_FIXTURE_AGENT_NAMES: Record<string, string> = {
-  p1: "web-builder",
+  "w1:p1": "web-builder",
   p2: "web-reviewer",
   p3: "docs-writer",
   p4: "helper",
@@ -175,7 +175,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "Your Claude instructions for every project",
       project_ids: ["w1", "w2"],
-      agent_ids: ["p1", "p3"],
+      agent_ids: ["w1:p1", "p3"],
     }),
     source({
       id: "fx-codex-user",
@@ -217,7 +217,7 @@ function seed(now: number): FixtureLibrary {
         claude: "Claude reads it only when the folder has no CLAUDE.md",
       },
       project_ids: ["w1"],
-      agent_ids: ["p1", "p2"],
+      agent_ids: ["w1:p1", "p2"],
       modes: {
         "AGENTS.md": {
           claude: {
@@ -237,7 +237,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "The project's Claude instructions",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-web-rules",
@@ -249,7 +249,7 @@ function seed(now: number): FixtureLibrary {
       load: "startup-candidate",
       description: "The project's Claude rules",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-web-memory",
@@ -262,7 +262,7 @@ function seed(now: number): FixtureLibrary {
       description: "Claude's auto memory for this project",
       details: { claude: "MEMORY.md loads at start; topic files when needed" },
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
     }),
     source({
       id: "fx-docs-agents",
@@ -300,7 +300,7 @@ function seed(now: number): FixtureLibrary {
       load: "on-demand",
       description: "The reviewer subagent's own memory",
       project_ids: ["w1"],
-      agent_ids: ["p1"],
+      agent_ids: ["w1:p1"],
       refused: "The folder is a link that leaves its home",
     }),
   ];
@@ -536,7 +536,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     ],
     agents: [
       {
-        id: "p1",
+        id: "w1:p1",
         project_id: "w1",
         harness: "claude",
         path: "/workspace/web-app",

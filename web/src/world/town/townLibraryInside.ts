@@ -528,3 +528,27 @@ export function libraryCaseEntries(
 ): MemoryEntry[] {
   return entriesBySource(catalog).get(source.id) ?? [];
 }
+
+const SOURCE_KINDS: readonly MemorySource["kind"][] = [
+  "instructions",
+  "rules",
+  "memory",
+];
+
+/**
+ * The agent (and kind) a Library card is for: `what:<agent>` (what it
+ * reads) or `kind:<agent>:<kind>` (a count chip's shelves). Agent IDs are
+ * pane IDs and may hold colons themselves (a Herdr TUI pane is `w1:p1`), so
+ * the agent is everything between the prefix and, for a kind card, its last
+ * colon; null for any other card.
+ */
+export function libraryCardAgent(
+  id: string | null | undefined,
+): { agentId: string; kind?: MemorySource["kind"] } | null {
+  if (id?.startsWith("what:")) return { agentId: id.slice(5) };
+  if (!id?.startsWith("kind:")) return null;
+  const at = id.lastIndexOf(":");
+  const kind = id.slice(at + 1) as MemorySource["kind"];
+  if (at <= 4 || !SOURCE_KINDS.includes(kind)) return null;
+  return { agentId: id.slice(5, at), kind };
+}

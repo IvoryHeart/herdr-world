@@ -357,6 +357,70 @@ export async function checkTownPlaces(
     await waitFor(() => frame() === null, `Escape left the ${key} window open`);
     leave();
   };
+  /**
+   * In Town's own renderer, pressing an agent in the Library, by its tag's
+   * name and at its table, opens what it reads, and no error reaches the
+   * page. Its agent is a Herdr TUI pane, whose ID holds a colon (`w1:p1`).
+   */
+  const pressReaders = async (
+    level: () => string,
+    settle: (what: string) => Promise<void>,
+  ) => {
+    const errors: string[] = [];
+    const caught = (event: ErrorEvent) =>
+      errors.push(String(event.error?.message ?? event.message));
+    addEventListener("error", caught);
+    const card = () =>
+      host.querySelector<HTMLElement>(
+        ".town-in-place-card, .town-in-place-sheet",
+      );
+    const escape = () =>
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    const opens = async (how: string, press: () => void) => {
+      press();
+      await waitFor(
+        () =>
+          errors.length > 0 ||
+          (level() === "2" &&
+            /web-builder: what it reads/.test(card()?.textContent ?? "") &&
+            card()!.querySelector(".memory-agent-load") !== null),
+        `pressing web-builder ${how} did not open what it reads`,
+      );
+      check(
+        errors.length === 0,
+        `pressing web-builder ${how} threw: ${errors.join("; ")}`,
+      );
+      check(
+        host.querySelector(".world-view-failure") === null,
+        `pressing web-builder ${how} broke the view`,
+      );
+      await settle(`up to what web-builder reads (${how})`);
+      // Back to the Reading room: the card closes, then the level folds.
+      escape();
+      await waitFor(() => card() === null, `Escape left web-builder's card`);
+      escape();
+      await waitFor(() => level() === "1", "Escape stayed on All shelves");
+      await settle("down to the Reading room");
+    };
+    try {
+      const tag = () =>
+        host.querySelector<HTMLButtonElement>(
+          '.town-library-tag-name[aria-label="web-builder: what it reads"]',
+        );
+      await waitFor(() => tag() !== null, "the Library showed no web-builder");
+      await opens("by its tag", () => tag()!.click());
+      const seat = () =>
+        host.querySelector<HTMLButtonElement>(
+          '.town-in-place-control[data-control="seat-w1:p1"]',
+        );
+      await waitFor(() => seat() !== null, "web-builder has no seat");
+      await opens("at its table", () => seat()!.click());
+    } finally {
+      removeEventListener("error", caught);
+    }
+  };
   const inPlace = async (key: TownPlaceKey) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
     const level = () => stage()?.dataset.level ?? "0";
@@ -373,6 +437,7 @@ export async function checkTownPlaces(
       `the ${key} building opened a window as well`,
     );
     await settle(`into ${key}`);
+    if (key === "library") await pressReaders(level, settle);
     // Escape closes a docked card first (the warehouse's), then the place.
     for (let step = 0; step < 3 && level() !== "0"; step += 1) {
       const card = () =>

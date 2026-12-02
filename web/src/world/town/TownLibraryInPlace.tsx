@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { RefreshCw } from "lucide-react";
-import type { MemoryCatalog, MemorySource } from "../../../../shared/memory";
+import type { MemoryCatalog } from "../../../../shared/memory";
 import { lazyWithReload } from "../../lazyWithReload";
 import { useMediaQuery } from "../deskMediaQuery";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
@@ -42,6 +42,7 @@ import { townInPlaceUpper, type TownBox } from "./townInPlace";
 import {
   libraryActivity,
   libraryBookSlots,
+  libraryCardAgent,
   libraryCaseEntries,
   libraryFloorBoxes,
   libraryFloorCases,
@@ -197,7 +198,7 @@ const LibraryInside = memo(function LibraryInside({
   const prior = useRef<string | null>(null);
   const show = (id: string | null) => {
     // An agent's shelves scope search to what it reads, until cleared.
-    const agent = id?.match(/^(?:what|kind):([^:]+)/)?.[1];
+    const agent = libraryCardAgent(id)?.agentId;
     if (agent) lib.setReader({ kind: "agent", id: agent });
     const now = card();
     if ((id === "book" || id === "made") && now !== id) prior.current = now;
@@ -440,13 +441,12 @@ function useLibraryPlace(
       const source = catalog?.sources.find((one) => one.id === id.slice(5));
       return source ? shortPath(source.path) : "Shelf";
     }
-    const [what, agentId = "", kind] = id.split(":");
+    const { agentId = "", kind } = libraryCardAgent(id) ?? {};
     const agent = catalog?.agents.find((one) => one.id === agentId);
     const name = agent
       ? agentDisplayName(agent, names)
       : (names[agentId] ?? agentId);
-    if (what === "kind" && kind)
-      return `${name}: ${KIND_LABELS[kind as MemorySource["kind"]] ?? kind}`;
+    if (kind) return `${name}: ${KIND_LABELS[kind]}`;
     return `${name}: what it reads`;
   };
   const cardOf = (
@@ -468,7 +468,7 @@ function useLibraryPlace(
       ? new Set(lib.search.matches.map((m) => m.entry.id))
       : null;
     const card = controller.state.open?.card ?? null;
-    const chosen = card?.match(/^(?:what|kind):([^:]+)/)?.[1] ?? null;
+    const chosen = libraryCardAgent(card)?.agentId ?? null;
     const reading = chosen
       ? catalog?.readers.find((one) => one.agent_id === chosen)
       : undefined;

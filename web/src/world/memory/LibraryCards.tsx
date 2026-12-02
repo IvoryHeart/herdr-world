@@ -10,6 +10,7 @@ import type {
 import { clock } from "../../clock";
 import {
   libraryActivity,
+  libraryCardAgent,
   libraryCaseEntries,
   librarySeats,
   type LibraryActivity,
@@ -282,15 +283,15 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
       </p>
     );
   const foot = <LibraryFoot catalog={catalog} host={host.label} />;
-  if (id.startsWith("what:") || id.startsWith("kind:")) {
-    const [, agentId = "", kind] = id.split(":");
+  const reader = libraryCardAgent(id);
+  if (reader) {
     return (
       <>
         <MemoryShelves
           catalog={catalog}
           names={names}
-          reader={{ kind: "agent", id: agentId }}
-          kind={kind as MemorySource["kind"] | undefined}
+          reader={{ kind: "agent", id: reader.agentId }}
+          kind={reader.kind}
           selected={selected}
           onOpen={(source, entry) => openEntry(source, entry)}
           onAdd={addEntry}

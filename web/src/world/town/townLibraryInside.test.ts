@@ -13,6 +13,7 @@ import {
   LIBRARY_SEATS,
   libraryActivity,
   libraryBookSlots,
+  libraryCardAgent,
   libraryCaseEntries,
   libraryFloorBoxes,
   libraryFloorCases,
@@ -341,4 +342,24 @@ test("the room fits inside the wall, and floors stack above the house", () => {
       expect(slot.y1).toBeLessThanOrEqual(one.y1);
     }
   }
+});
+
+test("a Library card names its agent whole, colons and all", () => {
+  // A Herdr TUI pane is `w1:p1`; a herdr-core terminal has no colon.
+  expect(libraryCardAgent("what:w1:p1")).toEqual({ agentId: "w1:p1" });
+  expect(libraryCardAgent("kind:w1:p1:memory")).toEqual({
+    agentId: "w1:p1",
+    kind: "memory",
+  });
+  expect(libraryCardAgent("kind:p2:rules")).toEqual({
+    agentId: "p2",
+    kind: "rules",
+  });
+  expect(libraryCardAgent("what:p2")).toEqual({ agentId: "p2" });
+  // Not a kind, or not an agent's card at all.
+  expect(libraryCardAgent("kind:w1:p1")).toBeNull();
+  expect(libraryCardAgent("kind:memory")).toBeNull();
+  expect(libraryCardAgent("case:w1:p1")).toBeNull();
+  expect(libraryCardAgent("results")).toBeNull();
+  expect(libraryCardAgent(null)).toBeNull();
 });

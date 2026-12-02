@@ -97,11 +97,11 @@ async function run() {
   await until(() => !$(".apartments-dialog"), "Apartments to close");
 
   const view = location.pathname;
-  openMemoryLibrary({ connectionId: "memory-fixture", agentId: "p1" });
+  openMemoryLibrary({ connectionId: "memory-fixture", agentId: "w1:p1" });
   await until(() => library, "the Memory Library's request");
   check(
     JSON.stringify(library) ===
-      JSON.stringify({ connectionId: "memory-fixture", agentId: "p1" }),
+      JSON.stringify({ connectionId: "memory-fixture", agentId: "w1:p1" }),
     "the Library's request lost its host or reader",
   );
   check(

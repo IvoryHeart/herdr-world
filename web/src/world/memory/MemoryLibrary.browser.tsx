@@ -33,7 +33,7 @@ const check = (condition: unknown, message: string) => {
 
 setMemoryFixtureForTests(true);
 // An agent window's Memory asks for the Library at its host and reader.
-requestLibrary({ connectionId: "memory-fixture", agentId: "p1" });
+requestLibrary({ connectionId: "memory-fixture", agentId: "w1:p1" });
 const host = document.createElement("div");
 document.body.append(host);
 const root = createRoot(host);
@@ -158,7 +158,7 @@ async function run() {
   // and the agent's reading list beside it.
   await waitFor(() => level() === "1", "the Library never opened in place");
   await waitFor(
-    () => cardId() === "what:p1",
+    () => cardId() === "what:w1:p1",
     "web-builder's list never showed",
   );
   check(
@@ -223,7 +223,7 @@ async function run() {
   // A count chip shows only that kind; the name shows everything it reads.
   chip.click();
   await waitFor(
-    () => cardId() === "kind:p1:memory" && book("testing.md"),
+    () => cardId() === "kind:w1:p1:memory" && book("testing.md"),
     "Memory 4 never showed web-builder's memory",
   );
   check(!book("CLAUDE.md"), "the Memory chip shows instructions too");
@@ -231,7 +231,7 @@ async function run() {
   // Pressing an agent goes up to All shelves, with what it reads beside.
   $('.town-library-tag-name[aria-label="web-builder: what it reads"]')!.click();
   await waitFor(
-    () => cardId() === "what:p1" && book("CLAUDE.md"),
+    () => cardId() === "what:w1:p1" && book("CLAUDE.md"),
     "web-builder's name never showed what it reads",
   );
   check(level() === "2", "pressing an agent's name did not go up");
@@ -359,7 +359,7 @@ async function run() {
   await waitFor(() => $('[role="alertdialog"]'), "Delete did not ask again");
   byText('[role="alertdialog"] button', /^Delete$/)!.click();
   await waitFor(
-    () => cardId() === "what:p1" && book("MEMORY.md") && !book("testing.md"),
+    () => cardId() === "what:w1:p1" && book("MEMORY.md") && !book("testing.md"),
     "the deleted book stayed, or its list never came back",
   );
 
@@ -384,7 +384,7 @@ async function run() {
     () => cardId() === "book" && content().includes("Ship small."),
     "the new note never opened",
   );
-  await backFromBook("what:p1");
+  await backFromBook("what:w1:p1");
   await waitFor(() => book("choices.md"), "the new note is not on its shelf");
 
   // Search what this agent reads (opening its list chose it as reader).
@@ -549,9 +549,9 @@ async function run() {
   await waitFor(() => level() === "2", "a bookcase's label never went up");
   byText(".town-library-level", "Reading room")!.click();
   await waitFor(() => level() === "1", "Reading room never came back down");
-  $('.town-in-place-control[data-control="seat-p1"]')!.click();
+  $('.town-in-place-control[data-control="seat-w1:p1"]')!.click();
   await waitFor(
-    () => level() === "2" && cardId() === "what:p1",
+    () => level() === "2" && cardId() === "what:w1:p1",
     "web-builder at its table never went up to what it reads",
   );
   byText(".town-library-level", "Reading room")!.click();
