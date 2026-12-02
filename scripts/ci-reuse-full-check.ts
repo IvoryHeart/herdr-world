@@ -1,3 +1,9 @@
+import {
+  checkoutCommitFromLog,
+  workflowTreeExclusion,
+  type WorkflowReferences,
+} from "./ci-tree-identity";
+export { checkoutCommitFromLog } from "./ci-tree-identity";
 import { appendFileSync, readFileSync } from "node:fs";
 import { cachedCiHistory, ciCandidateEvidence } from "./ci-run-history";
 import {
@@ -33,7 +39,7 @@ type TestedSource = {
   tree?: string;
   validation?: ValidationProof;
 };
-type Run = {
+type Run = WorkflowReferences & {
   id: number;
   run_attempt: number;
   head_sha: string;
@@ -332,6 +338,7 @@ export async function treeEvidence(
   jobsForRun: (runId: number) => Promise<Job[]>,
   testedSourceForJob: (jobId: number) => Promise<TestedSource | undefined>,
   options: {
+    otherTree?: (run: Run) => Promise<boolean>;
     requireFull: boolean;
     selection?: ValidationSelection;
     acceptScoped?: boolean;
@@ -353,7 +360,12 @@ export async function treeEvidence(
       const matching = jobs.filter((job) => job.name === name);
       const job = matching.length === 1 ? matching[0] : undefined;
       return job?.run_id === run.id && job.conclusion !== "skipped"
-        ? (await testedSourceForJob(job.id))?.tree
+        ? (
+            await testedSourceForJob(job.id).catch((error) => {
+              if (run.conclusion === "success") throw error;
+              return undefined;
+            })
+          )?.tree
         : undefined;
     };
     // Both jobs check out github.sha; Delivery can identify interrupted scope checkouts.
@@ -361,7 +373,10 @@ export async function treeEvidence(
       (await checkoutTree(SCOPE_JOB)) ??
       (run.conclusion === "success" ? undefined : await checkoutTree(jobName));
     // An unsuccessful run with unknown checkout identity may have tested this tree.
-    if (!testedTree && run.conclusion !== "success") return undefined;
+    if (!testedTree && run.conclusion !== "success") {
+      if (await options.otherTree?.(run)) continue;
+      return undefined;
+    }
     if (testedTree !== tree) continue;
     if (run.conclusion !== "success") return undefined;
     const job = jobs.find(({ name }) => name === jobName);
@@ -465,31 +480,6 @@ export async function treeEvidence(
 function stepResult(job: Job, name: string) {
   return job.steps.find((step) => step.name === name)?.conclusion;
 }
-
-/** Read only the checkout action's full commit output; ambiguous logs fail closed. */
-export function checkoutCommitFromLog(log: string): string | undefined {
-  const lines = log
-    .split("\n")
-    .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").trim());
-  const commits = new Set<string>();
-  let checkout = false;
-  for (let index = 0; index < lines.length - 1; index++) {
-    if (lines[index].startsWith("##[group]Run "))
-      checkout = lines[index].startsWith("##[group]Run actions/checkout@");
-    if (
-      checkout &&
-      /^\[command\].*\bgit log -1 --format=%H$/.test(lines[index]) &&
-      /^[0-9a-f]{40}$/.test(lines[index + 1])
-    )
-      commits.add(lines[index + 1]);
-  }
-  return commits.size === 1 ? [...commits][0] : undefined;
-}
-
-/**
- * Evidence contracts, execution policy and packaged notices must receive the
- * full candidate gate.
- */
 
 /** Only ordinary documentation changes may use the shorter gate. */
 export function isDocsOnlyChange(
@@ -743,6 +733,14 @@ async function candidateTreeEvidence(
       source,
       {
         requireFull: false,
+        otherTree: workflowTreeExclusion(
+          repo,
+          execFileSync("git", ["show", `${tree}:.github/workflows/ci.yml`], {
+            encoding: "utf8",
+          }),
+          tree,
+          (sha) => githubJson(`/repos/${repo}/git/commits/${sha}`, token),
+        ),
         ...options,
         runForId: (id) => ciRun(repo, token, id),
         runsBetween: history.between,
