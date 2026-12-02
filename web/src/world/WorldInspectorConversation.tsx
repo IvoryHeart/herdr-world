@@ -80,7 +80,7 @@ import {
   inspectorTerminalFileAdmitted,
   type InspectorTerminalFileRequest,
 } from "./inspectorTerminalHandoff";
-import { townPortrait } from "./town/townSprites";
+import { townInspectorPortrait } from "./town/townAppearance";
 import { useAgentContextFill } from "./agentContextFill";
 import {
   loadedWorkspaceInspector,
@@ -956,7 +956,7 @@ function InspectorResources({
                   ...(townSkin && conversation.context.kind === "agent"
                     ? {
                         ...conversation.context,
-                        portrait: townPortrait(conversation.nodeId),
+                        ...townInspectorPortrait(conversation),
                       }
                     : conversation.context),
                   contextFill: presentationStale ? null : contextFill,

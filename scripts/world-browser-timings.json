@@ -404,7 +404,9 @@
       "Town frame budget (composer): display-rate pans, bounded zoom restyles and composer quiet": 27.339457,
       "Town frame budget (desk-pan): display-rate pans, bounded zoom restyles and composer quiet": 21.38728,
       "Town frame budget (home-pan): display-rate pans, bounded zoom restyles and composer quiet": 20.44119,
-      "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet": 20.44119
+      "Town frame budget (zoom): display-rate pans, bounded zoom restyles and composer quiet": 20.44119,
+      "Town frame budget (closeup): close-ups switch at desk level without restyles and stay within the frame cache": 47,
+      "Town frame budget (closeup-2x): a phone's desk level shows close-ups within the frame cache": 23
     },
     "web/src/world/useSpacesTabWindowArrangement.browser.test.ts": {
       "Spaces arrangement keeps terminal windows scoped and hands focus to the right owner": 3.098049
@@ -489,12 +491,12 @@
     "town/TownCanvas.phone-summary": 6.447501,
     "town/TownCanvas.portrait": 148.994385,
     "town/TownCanvas.reception": 18.953304,
-    "town/TownFrameBudget.browser": 89.609117,
+    "town/TownFrameBudget.browser": 159.609117,
     "useSpacesTabWindowArrangement.browser": 3.098049,
     "windows/WindowFrame": 12.87183,
     "windows/WorldPanel": 1.719482
   },
-  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit.",
+  "sourceNotes": "Unchanged cases are measured CI JUnit. Listed split cases are estimates: predecessor seconds divided across cases plus 3\u20138 seconds repeated setup, raised where a local passing split took longer (with 10% headroom). Refresh from this PR CI JUnit to replace estimates. Activation and nighttime lighting estimates use passing local two-CPU pressure file seconds plus 10%, rounded up; these are not hosted budget evidence. Queue-free cases (#1576): exclusive contexts now run first, alone, so ProductionContexts and SharedViewCreation chat/retention rows are PR #1573's hosted CI case seconds (https://github.com/IvoryHeart/herdr-world/actions/runs/46544957585) minus that case's measured admission wait (load phase beyond 0.4 s of page load). Other rows still include admission waits until refreshed from this PR's CI JUnit. The TownFrameBudget close-up cases (#1588) are passing local loaded-machine seconds plus 10%, rounded up; listing them gives each its own process within the per-file limit.",
   "estimatedCases": {
     "web/src/world/BoardView.test.ts": [
       "capture readiness (assets): controlled assets, resize/view fences and negative controls",

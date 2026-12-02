@@ -12,4 +12,4 @@
 
 ## 3. Synchronize
 
-- [ ] 3.1 Synchronize these deltas into `world-surfaces/town` and `world-surfaces/apartments` after merge.
+- [x] 3.1 Synchronize these deltas into `world-surfaces/town` and `world-surfaces/apartments` after merge.

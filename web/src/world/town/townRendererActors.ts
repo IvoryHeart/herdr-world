@@ -21,6 +21,7 @@ import { TOWN_AGENT_SCALE, townSeat, type TownCell } from "./townLayout";
 import type { TownModel } from "./townModel";
 import type { TownSceneState } from "./townRenderer";
 import { textureOf, type BuildingView } from "./townRendererScene";
+import type { TownCloseups } from "./townRendererCloseup";
 import { townActorViewsToDrop } from "./scene/townSceneBake";
 import {
   townCharacter,
@@ -52,6 +53,8 @@ export type TownActorViewsContext = {
   layoutCells(): ReadonlyMap<string, TownCell>;
   buildingOf(hostKey: string): BuildingView | undefined;
   lookOf(key: string): TownLook;
+  /** Agents seen up close (townRendererCloseup.ts). */
+  closeups: TownCloseups;
   blink(key: string, onScreen: boolean): boolean;
   visible(sprite: Sprite | Graphics): boolean;
 };
@@ -142,19 +145,17 @@ export function createTownActorViews(ctx: TownActorViewsContext) {
       view.shadow.zIndex = actor.y - 0.5;
       view.sprite.alpha = view.shadow.alpha = standingAlpha;
       view.sprite.visible = view.shadow.visible = standingAlpha > 0.02;
-      view.sprite.texture = textureOf(
-        townCharacter(
-          view.look,
-          actor.rest > 0 ? "down" : actor.dir,
-          frame,
-          mood === "grumble" && frame === 0 ? "carry" : "stand",
-          actor.rest > 0.5
-            ? true
-            : ctx.blink(
-                actor.key,
-                actor.dir !== "up" && ctx.visible(view.sprite),
-              ),
-        ),
+      const shown = ctx.visible(view.sprite);
+      ctx.closeups.dress(
+        view.sprite,
+        view.look,
+        actor.rest > 0 ? "down" : actor.dir,
+        frame,
+        mood === "grumble" && frame === 0 ? "carry" : "stand",
+        actor.rest > 0.5
+          ? true
+          : ctx.blink(actor.key, actor.dir !== "up" && shown),
+        shown,
       );
       if (mood === "grumble") {
         const onScreen = view.sprite.visible && ctx.visible(view.sprite);

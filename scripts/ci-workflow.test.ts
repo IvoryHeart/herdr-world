@@ -524,6 +524,31 @@ const OPEN_PR =
   "github.event_name != 'pull_request' || github.event.pull_request.state == 'open'";
 const SCOPE_RAN = "needs.validation-scope.result != 'skipped'";
 
+test("a held main push directs recovery to a full main dispatch without an empty held-run ID", () => {
+  const script = workflow.jobs["validation-scope"].steps.find(
+    (step) => step.name === HOLD_STEP,
+  )!.run!;
+  for (const event of ["push", "pull_request"]) {
+    const result = Bun.spawnSync(["bash", "-c", script], {
+      env: {
+        ...process.env,
+        EVENT: event,
+        HELD_RUN: event === "push" ? "" : "123",
+      },
+    });
+    expect(result.exitCode).toBe(1);
+    const output = result.stdout.toString();
+    if (event === "push") {
+      expect(output).toContain("dispatch CI on main");
+      expect(output).not.toContain("re-run that run");
+      expect(output).not.toContain("Run  is");
+    } else {
+      expect(output).toContain("Run 123");
+      expect(output).toContain("re-run that run's failed jobs");
+    }
+  }
+});
+
 test("a closed or merged PR's edit or label skips every job before it takes a runner", () => {
   const scope = workflow.jobs["validation-scope"];
   expect(scope.if).toContain(OPEN_PR.split(" || ")[0]);

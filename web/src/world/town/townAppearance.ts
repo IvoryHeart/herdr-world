@@ -3,7 +3,9 @@ import { terminalKey } from "../../../../shared/relations";
 import type { TerminalAppearance } from "../../../../shared/worldAppearance";
 import { townLookOf } from "../agentProfiles";
 import type { OfficeAgent } from "../herdrOfficeProjection";
+import type { OfficePaneDevice } from "../officeProjectionTypes";
 import { worldRuntimeStore } from "../runtimeStore";
+import { townPortraitIsCloseup, townPortraitOf } from "./townCloseup";
 import { townLookFor, type TownLook } from "./townSprites";
 
 type PublishedLooks = () => Readonly<Record<string, TerminalAppearance>>;
@@ -50,6 +52,85 @@ export function createTownLookResolver(
     cache.set(agent, { entry, key: inputKey, look });
     return look;
   };
+}
+
+/**
+ * The look World published for one terminal as a Town look, else World's
+ * default for `key`: for views that hold a terminal rather than Town's agent
+ * (the Inspector, a terminal's question at reception).
+ */
+function townTerminalLook(
+  terminals: Readonly<Record<string, TerminalAppearance>> | null | undefined,
+  connectionId: string,
+  terminalId: string | null | undefined,
+  key: string,
+): TownLook {
+  const entry = terminalId
+    ? terminals?.[
+        terminalKey({ connection_id: connectionId, terminal_id: terminalId })
+      ]
+    : undefined;
+  return entry?.look ? townLookOf(entry.look) : townLookFor(key);
+}
+
+/** A portrait image, and whether it is the close-up (shown smoothed) or today's character (shown pixelated). */
+export type TownPortrait = { src: string; closeup: boolean };
+
+/** `look`'s portrait for `scale` CSS pixels per pixel of today's character. */
+function portraitAt(look: TownLook, scale: number): TownPortrait {
+  const closeup = townPortraitIsCloseup(scale);
+  return { src: townPortraitOf(look, closeup), closeup };
+}
+
+const portraitLooks = createTownLookResolver();
+/**
+ * An agent's (or a terminal's) portrait, from the look World published for
+ * it: the same character Town draws at its desk, up close (townCloseup.ts)
+ * where the screen shows every art pixel at `scale` CSS pixels per pixel of
+ * today's character, else today's character. Components read it under
+ * useTownPortraits, so a new look draws again.
+ */
+function townPortrait(who: OfficeAgent | OfficePaneDevice, scale: number) {
+  return portraitAt(
+    "terminalRef" in who
+      ? townTerminalLook(
+          publishedLooks(),
+          who.terminalRef.connectionId,
+          who.terminalRef.nativeId,
+          who.key,
+        )
+      : portraitLooks(who, who.key),
+    scale,
+  );
+}
+
+/**
+ * A terminal's portrait for the Inspector's header (32 × 44: 2.2 CSS pixels
+ * per character pixel), from the look World published for it; the header
+ * draws again on each publication. `nodeId` keys World's default look.
+ * `portraitSmooth`: the close-up, shown smoothed.
+ */
+export function townInspectorPortrait(at: {
+  connectionId: string;
+  terminalId?: string | null;
+  nodeId: string;
+}) {
+  const { src, closeup } = portraitAt(
+    townTerminalLook(
+      publishedLooks(),
+      at.connectionId,
+      at.terminalId,
+      at.nodeId,
+    ),
+    2.2,
+  );
+  return { portrait: src, portraitSmooth: closeup };
+}
+
+/** townPortrait, drawn again when World publishes new looks. */
+export function useTownPortraits() {
+  usePublishedLooks();
+  return townPortrait;
 }
 
 /** The looks World published; a new object only when one changes. */

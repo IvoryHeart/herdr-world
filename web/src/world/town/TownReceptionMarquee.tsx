@@ -1,11 +1,17 @@
 import "./townReceptionMarquee.css";
-import { portrait } from "./TownReceptionEntry";
+import type { TownPortrait } from "./townAppearance";
+import { TownPortraitImage } from "./TownPortraitImage";
 
 /** Faces a closed reception shows; the rest are a count. */
 export const TOWN_MARQUEE_FACES = 5;
 
 /** One visitor as the marquee draws it. */
-export type TownMarqueeFace = { key: string; done: boolean };
+export type TownMarqueeFace = {
+  key: string;
+  done: boolean;
+  /** Its portrait (townAppearance.ts townPortrait). */
+  portrait: TownPortrait;
+};
 
 /**
  * A closed reception (#903): a small marquee over the door with the host's
@@ -33,7 +39,7 @@ export function TownReceptionMarquee({
           className="town-reception-face"
           data-done={face.done || undefined}
         >
-          <img src={portrait(face.key)} alt="" width={28} height={40} />
+          <TownPortraitImage portrait={face.portrait} width={28} height={40} />
         </span>
       ))}
       {faces.length > shown.length ? (

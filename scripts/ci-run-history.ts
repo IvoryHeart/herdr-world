@@ -54,7 +54,9 @@ async function readInterval<T extends { id: number; run_number?: number }>(
   for (let page = 1; page <= 10; page++) {
     const runs = await readPage(page);
     if (!Array.isArray(runs) || runs.length > 100) return undefined;
-    for (const run of runs) {
+    // GitHub can return same-second runs in either order. Normalize one page,
+    // then retain the strict ID/sequence checks, including page boundaries.
+    for (const run of [...runs].sort((left, right) => right.id - left.id)) {
       if (!Number.isSafeInteger(run.id) || run.id < 1 || run.id >= previous)
         return undefined;
       if (
