@@ -46,6 +46,7 @@ function source(
     remote?: boolean;
     platform?: string;
     files?: AgentSessionFileAccess;
+    clock?: { now(): number };
   } = {},
 ) {
   const files =
@@ -57,7 +58,7 @@ function source(
     herdrCall: call,
     files,
     context: createAgentSessionResolverContext(),
-    cache: createSessionProjectionCache(files),
+    cache: createSessionProjectionCache(files, undefined, "", options.clock),
     remotePlatform: options.platform,
   });
 }
@@ -666,7 +667,8 @@ describe("quests", () => {
       const initial = await localAgentSessionFiles.statFile(path);
       expect(initial).not.toBeNull();
       // Filesystems can give rapid same-size writes identical mtime and ctime,
-      // even at nanosecond precision. Force that collision without a timing race.
+      // even at nanosecond precision. Force that collision without a timing
+      // race: every read happens within the tick the transcript was written.
       const files: AgentSessionFileAccess = {
         ...localAgentSessionFiles,
         async statFile(candidate) {
@@ -689,7 +691,7 @@ describe("quests", () => {
             value: path,
           }),
         ),
-        { files },
+        { files, clock: { now: () => initial!.mtimeMs } },
       );
       const stop = {
         harness: "claude" as const,
