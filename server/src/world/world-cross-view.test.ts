@@ -34,6 +34,10 @@ import { memoryApartmentsPort } from "../storage/apartments";
 import { WorldApartments } from "./apartments";
 import { bindResumedAgent } from "./agent-resume";
 import type { ApartmentResident } from "../../../shared/apartments";
+import {
+  apartmentCounts,
+  type WorldApartmentCounts,
+} from "../../../shared/apartmentBlocks";
 import type {
   GroupingProfile,
   HostGrouping,
@@ -180,11 +184,17 @@ type Fixture = {
   /**
    * Names each runtime gives: `agentList` is Herdr's `agent.list` (the name
    * `herdr agent start --name` set), `paneAgentName` core's terminal name,
-   * `terminal` a plain terminal pane beside the agent, with its label.
+   * `terminal` a plain terminal pane beside the agent, with its label, and
+   * `tab` the label a person gave its desks (else Herdr's default number).
    */
   names?: Record<
     string,
-    { agentList?: string; paneAgentName?: string; terminal?: string }
+    {
+      agentList?: string;
+      paneAgentName?: string;
+      terminal?: string;
+      tab?: string;
+    }
   >;
   /** The status word each runtime reports for its agent; `idle` if none. */
   statuses?: Record<string, string>;
@@ -298,6 +308,8 @@ function service(
     branches,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
+  /** Apartments' counts by harness, as the service publishes them. */
+  apartments?: () => WorldApartmentCounts | null,
 ) {
   /** The status word each runtime reports now. */
   const statusNow: Record<string, string> = { ...statuses };
@@ -542,7 +554,11 @@ function service(
                   .map(({ workspace_id, tab_id }) => ({
                     workspace_id,
                     tab_id,
-                    label: labels.get(`${id}/${tab_id}`) ?? "desk",
+                    label:
+                      labels.get(`${id}/${tab_id}`) ??
+                      names?.[id]?.tab ??
+                      // Herdr's default title: the desk's number.
+                      tab_id.replace(/^.*:t/u, ""),
                   })),
               };
             if (method === "pane.process_info") {
@@ -793,6 +809,7 @@ function service(
     // Desk and agent moves run on the entity's own lease (world-moves.ts).
     moves: { queues: new Map(), board: () => board },
     terminalProfiles: () => profileInputs,
+    ...(apartments ? { apartments } : {}),
   });
   const cli = createWorldCli({
     board,
@@ -1561,7 +1578,7 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
   const want = sortedNames({
     "tui/w1:t1": ["scout", ["logs", "scout"]],
     "core/w1:t1": ["otter", ["otter"]],
-    "box/w1:t1": ["desk", ["claude"]],
+    "box/w1:t1": ["1", ["claude"]],
   });
   const seen = await namesInEveryView(world, replica);
   for (const view of Object.keys(seen.views))
@@ -1571,11 +1588,46 @@ test("names: one snapshot shows the same agent, terminal and desk names in every
   for (const line of [
     "    Web\n      scout\n        scout\n",
     "    Lab\n      otter\n        otter\n",
-    "    Api\n      desk\n        claude",
+    "    Api\n      1\n        claude",
   ])
     expect(human).toContain(line);
   // A plain terminal is listed by its desk, not as an agent.
   expect(human).not.toContain("        logs");
+});
+
+// A desk a person named (#1599): its one agent is called by the desk's
+// name, over the runtime's default name and the harness, in every view.
+test("names: a desk a person named names its one agent in every view and the CLI", async () => {
+  const fixture: Fixture = {
+    ...twoMachines,
+    names: {
+      // Named "Oracle" in Herdr after World started it as "designer-2".
+      tui: { agentList: "designer-2", tab: "Oracle" },
+      // A default desk number: core's terminal name.
+      core: { paneAgentName: "otter" },
+      // No runtime name at all: the desk's name, not "claude".
+      box: { tab: "Designer" },
+    },
+  };
+  const world = service(fixture);
+  const replica = browser(world.reply);
+  await replica.refresh();
+  const want = sortedNames({
+    "tui/w1:t1": ["Oracle", ["Oracle"]],
+    "core/w1:t1": ["otter", ["otter"]],
+    "box/w1:t1": ["Designer", ["Designer"]],
+  });
+  const seen = await namesInEveryView(world, replica);
+  for (const view of Object.keys(seen.views))
+    expect([view, seen.views[view]]).toEqual([view, want]);
+  expect(seen.townAgents).toEqual(["Designer", "Oracle", "otter"]);
+  const human = await world.cli(["ls"]);
+  for (const line of [
+    "    Web\n      Oracle\n        Oracle\n",
+    "    Lab\n      otter\n        otter\n",
+    "    Api\n      Designer\n        Designer",
+  ])
+    expect(human).toContain(line);
 });
 
 // Fact 14. published facts (world-one-object task 14.1): World publishes
@@ -1816,8 +1868,8 @@ test("renames: one command renames an agent everywhere, a Herdr rename comes bac
   const desks = (tui: [string, string[]]) =>
     sortedNames({
       "tui/w1:t1": tui,
-      "core/w1:t1": ["desk", ["claude"]],
-      "box/w1:t1": ["desk", ["claude"]],
+      "core/w1:t1": ["1", ["claude"]],
+      "box/w1:t1": ["1", ["claude"]],
     });
   const agree = async (want: Names) => {
     await replica.refresh();
@@ -4026,10 +4078,23 @@ test("resume agents: after a runtime restart World's resume brings back the same
 
   // Resume agents: World launched the resume and its reply named the
   // terminal; World's result binds the same agent there (world.launch).
+  // Apartments' counts in World's snapshot (town-apartments-blocks D8,
+  // D10): Town's away line and every browser read the same count.
   const world = service(
     { ...twoMachines, processes: { tui: session } },
     store.port,
+    () => apartmentCounts(apartments.list().residents, 1_000),
   );
+  type Counted = { apartments?: WorldApartmentCounts };
+  const away = browser(world.reply);
+  await away.refresh();
+  const before = ((await world.reply()) as Counted).apartments;
+  expect(before).toMatchObject({
+    total: 1,
+    away: 1,
+    harnesses: [{ harness: "claude", total: 1 }],
+  });
+  expect(away.get().apartments).toEqual(before);
   expect(
     await bindResumedAgent(store.port, resident, {
       adapter: "herdr",
@@ -4040,6 +4105,10 @@ test("resume agents: after a runtime restart World's resume brings back the same
   ).toBe(agent!.id);
   apartments.agentsChanged();
   expect(apartments.list().residents[0]!.away_agent_id).toBeUndefined();
+  // Apartments changed: World republishes, and no one is away.
+  world.world.publishWorld();
+  await away.refresh();
+  expect(away.get().apartments).toMatchObject({ total: 1, away: 0 });
 
   // The next listing shows its harness there: the same agent, live, with
   // its conversation and no "Same agent?" offer, in every view.

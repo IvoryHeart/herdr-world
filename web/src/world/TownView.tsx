@@ -85,6 +85,7 @@ import {
 import { worldNodeOpenView } from "./worldInspectorSelection";
 import { useTownCenter } from "./town/useTownCenter";
 import { FeatureHosts } from "../features/FeatureHosts";
+import { TownWorldObjectContext } from "./town/townWorldObject";
 import { TownNoHosts } from "../features/setup/WorldStatus";
 import {
   TownRoomDialogs,
@@ -876,96 +877,98 @@ export default function TownView({
         ) : null}
         {toastsView}
         <div className="town-stage">
-          <FeatureHosts slot="town" world={world} aggregate={aggregate} />
-          <TownCanvas
-            trace={trace}
-            projection={office}
-            foldedActivity={foldedActivity}
-            relations={relations}
-            terminalColors={terminalColors}
-            deskPins={deskPins}
-            roomPins={roomPins}
-            foldRevision={foldRevision}
-            selectedKey={peek?.key ?? selectedKey}
-            completionSeenKeys={completionSeenKeys}
-            summonedKeys={summonedKeys}
-            askingKeys={askingKeys}
-            receptionHeldKeys={reception.held}
-            receptionTakes={reception.takes}
-            onFindHeld={reception.find}
-            quiet={quiet}
-            // A letter at reception: its question in Needs you.
-            onActivateAsk={(nodeId) => openNeedsYou(needsYouLeafKey(nodeId))}
-            quests={questMarks}
-            steps={townSteps}
-            conversationTargets={conversationTargets}
-            onSelect={tapTown}
-            onActivateAgent={openReply}
-            onActivateRoom={() => {
-              // In the town a room tap only zooms; it never opens an Inspector.
-            }}
-            onHover={(hover) => {
-              if (hover)
-                lastPointer.current = { x: hover.clientX, y: hover.clientY };
-              if (hover && agentByKey.has(hover.key)) {
-                setSceneHover(null);
-                hoverAgent(hover.key, { x: hover.clientX, y: hover.clientY });
-              } else {
-                setSceneHover(hover);
-                hoverAgent(null);
-              }
-            }}
-            onSelectedAnchorChange={onSelectedAnchorChange}
-            onAnchorChange={(anchors: WorldConversationAnchors | null) => {
-              onConversationNodeAnchorsChange?.(
-                anchors
-                  ? Object.fromEntries(
-                      Object.entries(anchors).flatMap(([id, value]) => {
-                        const anchor = preferredOfficeConnectorAnchor(value);
-                        return anchor ? [[id, anchor]] : [];
-                      }),
-                    )
-                  : null,
-              );
-            }}
-            selectedRoomKey={selectedRoomKey}
-            observability={observability}
-            summary={townSummary.summary}
-            onOpenSummary={townSummary.open}
-            sinceYouLeft={townSummary.sinceYouLeft}
-            roomFocus={roomFocus}
-            calm={preferences.townCalm}
-            chrome={TOWN_CHROME}
-            centerActions={townCenter}
-            needsYouOrder={needsYouOrder}
-            activityAt={activityAt}
-            roomActions={{
-              onToggleFold: toggleRoomFold,
-              onDropDesk: (deskKey, roomKey) => runDeskMove(deskKey, roomKey),
-              onGroupDesk: teams.runGroupDesk,
-              onUngroupDesk: (deskKey) => teams.runUngroupDesk(deskKey),
-              onReorderDesk: runDeskReorder,
-              onDropAgent: runAgentMove,
-              ...roomMoves,
-              onBinDrop: (kind, key, stop) =>
-                putTownDropInBin(office, world, kind, key, stop),
-              onMoveDesk: (deskKey) => {
-                setPeek(null);
-                setMoveFlow({ step: "room", deskKey });
-              },
-              onMoveAgent: (agentKey) => {
-                setPeek(null);
-                setMoveFlow({ step: "desk", agentKey });
-              },
-              onChoosePanes: (deskKey) => {
-                setPeek(null);
-                setChooser(deskKey);
-              },
-              ...townRoomActions,
-              placeColor: placeColorOf,
-            }}
-            search={search.canvas}
-          />
+          <TownWorldObjectContext.Provider value={world}>
+            <FeatureHosts slot="town" world={world} aggregate={aggregate} />
+            <TownCanvas
+              trace={trace}
+              projection={office}
+              foldedActivity={foldedActivity}
+              relations={relations}
+              terminalColors={terminalColors}
+              deskPins={deskPins}
+              roomPins={roomPins}
+              foldRevision={foldRevision}
+              selectedKey={peek?.key ?? selectedKey}
+              completionSeenKeys={completionSeenKeys}
+              summonedKeys={summonedKeys}
+              askingKeys={askingKeys}
+              receptionHeldKeys={reception.held}
+              receptionTakes={reception.takes}
+              onFindHeld={reception.find}
+              quiet={quiet}
+              // A letter at reception: its question in Needs you.
+              onActivateAsk={(nodeId) => openNeedsYou(needsYouLeafKey(nodeId))}
+              quests={questMarks}
+              steps={townSteps}
+              conversationTargets={conversationTargets}
+              onSelect={tapTown}
+              onActivateAgent={openReply}
+              onActivateRoom={() => {
+                // In the town a room tap only zooms; it never opens an Inspector.
+              }}
+              onHover={(hover) => {
+                if (hover)
+                  lastPointer.current = { x: hover.clientX, y: hover.clientY };
+                if (hover && agentByKey.has(hover.key)) {
+                  setSceneHover(null);
+                  hoverAgent(hover.key, { x: hover.clientX, y: hover.clientY });
+                } else {
+                  setSceneHover(hover);
+                  hoverAgent(null);
+                }
+              }}
+              onSelectedAnchorChange={onSelectedAnchorChange}
+              onAnchorChange={(anchors: WorldConversationAnchors | null) => {
+                onConversationNodeAnchorsChange?.(
+                  anchors
+                    ? Object.fromEntries(
+                        Object.entries(anchors).flatMap(([id, value]) => {
+                          const anchor = preferredOfficeConnectorAnchor(value);
+                          return anchor ? [[id, anchor]] : [];
+                        }),
+                      )
+                    : null,
+                );
+              }}
+              selectedRoomKey={selectedRoomKey}
+              observability={observability}
+              summary={townSummary.summary}
+              onOpenSummary={townSummary.open}
+              sinceYouLeft={townSummary.sinceYouLeft}
+              roomFocus={roomFocus}
+              calm={preferences.townCalm}
+              chrome={TOWN_CHROME}
+              centerActions={townCenter}
+              needsYouOrder={needsYouOrder}
+              activityAt={activityAt}
+              roomActions={{
+                onToggleFold: toggleRoomFold,
+                onDropDesk: (deskKey, roomKey) => runDeskMove(deskKey, roomKey),
+                onGroupDesk: teams.runGroupDesk,
+                onUngroupDesk: (deskKey) => teams.runUngroupDesk(deskKey),
+                onReorderDesk: runDeskReorder,
+                onDropAgent: runAgentMove,
+                ...roomMoves,
+                onBinDrop: (kind, key, stop) =>
+                  putTownDropInBin(office, world, kind, key, stop),
+                onMoveDesk: (deskKey) => {
+                  setPeek(null);
+                  setMoveFlow({ step: "room", deskKey });
+                },
+                onMoveAgent: (agentKey) => {
+                  setPeek(null);
+                  setMoveFlow({ step: "desk", agentKey });
+                },
+                onChoosePanes: (deskKey) => {
+                  setPeek(null);
+                  setChooser(deskKey);
+                },
+                ...townRoomActions,
+                placeColor: placeColorOf,
+              }}
+              search={search.canvas}
+            />
+          </TownWorldObjectContext.Provider>
         </div>
         {sceneHover && sceneHover.key !== selectedKey ? (
           <OfficeCanvasCallout

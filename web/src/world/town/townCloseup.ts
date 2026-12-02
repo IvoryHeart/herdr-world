@@ -82,13 +82,19 @@ function palette(look: TownLook) {
   const top =
     outfit === "coat" ? COAT : outfit === "captain" ? NAVY : look.shirt;
   const cap = townShade(look.shirt, -0.42);
+  const sd = townShade(top, -0.28);
+  const sl = townShade(top, 0.25);
   return {
     ...look,
     outfit,
     accessory: look.accessory ?? "none",
     top,
-    sd: townShade(top, -0.28),
-    sl: townShade(top, 0.25),
+    sd,
+    sl,
+    // Seen from the side, a carrying arm is raised across the jacket, so it
+    // takes whichever sleeve tone stands out from it: the shade on most
+    // tops, the lit tone on a dark one (the captain's navy).
+    carried: contrast(sd, top) >= contrast(sl, top) ? sd : sl,
     hl: townShade(look.hair, 0.3),
     hd: townShade(look.hair, -0.25),
     brow: townShade(look.hair, -0.35),
@@ -103,7 +109,42 @@ function palette(look: TownLook) {
   };
 }
 
+/** A colour's relative luminance (WCAG), 0 for black to 1 for white. */
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** @internal The contrast ratio of two colours, 1 (the same) to 21. */
+export function contrast(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 const SEATED = new Set<TownCloseupPose>(["sit", "scratch", "slump", "read"]);
+
+/**
+ * A bun: a round knot of hair 12 art pixels across and 10 tall, its top-left
+ * corner at (x, y), lit from the upper left and shaded where it sits on the
+ * crown. Upright poses skip it under a captain's cap, which covers the
+ * crown; asleep the cap is off, so the bun shows.
+ */
+function bun(R: Rect, p: Palette, x: number, y: number) {
+  const rows = [6, 8, 10, 12, 12, 12, 12, 10, 8, 6];
+  rows.forEach((w, i) => R(x + (12 - w) / 2, y + i, w, 1, p.hair));
+  R(x + 3, y + 1, 3, 1, p.hl);
+  R(x + 2, y + 2, 2, 2, p.hl);
+  R(x + 1, y + 4, 1, 2, p.hl);
+  R(x + 11, y + 3, 1, 4, p.hd);
+  R(x + 10, y + 6, 1, 2, p.hd);
+  R(x + 1, y + 7, 1, 1, p.hd);
+  R(x + 2, y + 8, 2, 1, p.hd);
+  R(x + 8, y + 8, 2, 1, p.hd);
+  R(x + 3, y + 9, 6, 1, p.hd);
+}
 
 /** Shaved hair: stubble dotted over the scalp. */
 function stubble(
@@ -358,12 +399,6 @@ function headFront(R: Rect, p: Palette, blink: boolean) {
       R(8, 36, 4, 2, p.hd);
       R(36, 36, 4, 2, p.hd);
     }
-    if (p.style === 3) {
-      R(19, 0, 10, 1, p.hair);
-      R(18, 1, 12, 4, p.hair);
-      R(20, 1, 3, 1, p.hl);
-      R(19, 4, 10, 1, p.hd);
-    }
     R(16, 2, 16, 2, p.hair);
     R(13, 4, 22, 2, p.hair);
     R(11, 6, 26, 6, p.hair);
@@ -374,6 +409,8 @@ function headFront(R: Rect, p: Palette, blink: boolean) {
     R(13, 7, 4, 1, p.hl);
     R(29, 8, 6, 3, p.hd);
     R(24, 11, 10, 1, p.hd);
+    // The bun sits on the crown, seen a little from above.
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 18, -3);
   }
   if (p.outfit === "captain") {
     R(14, 0, 20, 2, NAVY);
@@ -450,10 +487,7 @@ function headBack(R: Rect, p: Palette) {
       R(10, 24, 28, 12, p.hair);
       R(12, 36, 24, 2, p.hd);
     }
-    if (p.style === 3) {
-      R(18, 0, 12, 6, p.hair);
-      R(19, 5, 10, 1, p.hd);
-    }
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 18, -3);
     if (p.style === 2) {
       R(14, 2, 20, 2, p.cap);
       R(12, 4, 24, 8, p.cap);
@@ -525,7 +559,7 @@ function side(
   if (p.accessory === "badge") R(30, 38, 4, 5, GOLD);
   // The near arm.
   if (pose === "carry") {
-    R(24, 12, 8, 24, p.sd);
+    R(24, 12, 8, 24, p.carried);
     R(28, 12, 4, 4, p.skin);
   } else if (pose === "scratch") {
     R(24, 10, 6, 24, p.sd);
@@ -579,16 +613,14 @@ function side(
     R(32, 10, 12, 3, p.capd);
   } else {
     if (p.style === 1) R(12, 20, 8, 14, p.hair);
-    if (p.style === 3) {
-      R(10, 0, 10, 6, p.hair);
-      R(11, 5, 8, 1, p.hd);
-    }
     R(18, 2, 14, 2, p.hair);
     R(14, 4, 22, 6, p.hair);
     R(12, 8, 8, 14, p.hair);
     R(24, 10, 10, 3, p.hair);
     R(20, 4, 8, 2, p.hl);
     R(14, 16, 4, 6, p.hd);
+    // The bun sits on the back of the crown.
+    if (p.style === 3 && p.outfit !== "captain") bun(R, p, 11, -3);
   }
   R(20, 16, 4, 6, p.sk2);
   R(21, 18, 2, 2, p.sk3);
@@ -640,7 +672,7 @@ function sleeping(R: Rect, p: Palette, options: TownCloseupOptions) {
     R(8, 12, 16, 2, p.hair);
     R(9, 14, 6, 2, p.hl);
     if (p.style === 1) R(2, 20, 6, 18, p.hair);
-    if (p.style === 3) R(12, 8, 8, 5, p.hair);
+    if (p.style === 3) bun(R, p, 10, 3);
   }
   R(8, 22, 16, 14, p.skin);
   R(10, 36, 12, 2, p.skin);

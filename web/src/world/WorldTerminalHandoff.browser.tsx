@@ -5153,6 +5153,9 @@ async function run() {
     };
     Object.assign(panes[1]!, { agent_session: replacementSession });
     panes[1]!.display_agent = "Reviewer Next";
+    // Its desk is titled after it too: an agent alone at a desk a person
+    // named takes the desk's name, so a stale "Reviewer" would keep it (#1599).
+    tabs[1]!.label = "Reviewer Next";
     agents = [
       {
         pane_id: "reviewer-pane",
@@ -6554,6 +6557,9 @@ async function run() {
     };
     panes.push(reuseAgent);
     reuseTab.pane_count = 2;
+    // Herdr titles the desk after the agent that starts in it; an agent alone
+    // at a desk a person named takes the desk's name (#1599).
+    reuseTab.label = "Open Rule Agent";
     agents.push({
       ...reuseAgent,
       agent_session: reuseSession,
