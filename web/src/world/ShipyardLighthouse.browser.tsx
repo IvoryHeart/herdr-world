@@ -216,6 +216,12 @@ async function run() {
   }
   const limits = camera.limits!;
   const zooms = { widest: limits.min, home: limits.home, closest: limits.max };
+  // Every check below is a layout query (bounding box, hit test), which the
+  // browser brings up to date synchronously after a style write. Waiting for
+  // painted frames instead made each scene ~100 rasters of the whole harbour
+  // (its flags, ships and lamps animate forever) at a new zoom; on a starved
+  // runner those frames came hundreds of milliseconds apart and a scene ran
+  // past its deadline.
   for (const [name, z] of Object.entries(zooms))
     for (const lamp of lamps()) {
       const lane = lamp.closest<HTMLElement>(".town-harbour-lane")!;
@@ -225,7 +231,6 @@ async function run() {
       const top = Number.parseFloat(tower.style.top);
       camera.jumpTo(left + 10, top + 6, z);
       place();
-      await frame();
       const box = lamp.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
@@ -247,7 +252,6 @@ async function run() {
       const kept = { left: ship.style.left, top: ship.style.top };
       ship.style.left = `${left - 24}px`;
       ship.style.top = `${top - 12}px`;
-      await frame();
       check(
         hit() === lamp,
         `${label}: a ship over it covers the lamp (${describe(hit())})`,
