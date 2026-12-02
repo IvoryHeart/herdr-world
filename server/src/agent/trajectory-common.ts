@@ -3,6 +3,47 @@ import type { AtifStep, AtifTrajectory, SessionFile } from "./session-types";
 import { isRecord, stringValue, textFromContent } from "./session-utils";
 import { summarizeTokenUsage, tokenUsageToMetrics } from "./token-usage";
 
+/** Keep native folder evidence with the steps emitted by that record. */
+export function projectRecordsWithCwd(
+  agent: string,
+  records: Record<string, unknown>[],
+  steps: Omit<AtifStep, "step_id">[],
+  visit: (record: Record<string, unknown>, index: number) => void,
+  sessionCwd?: string,
+) {
+  const absolute = (value: unknown) =>
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !/[\u0000-\u001f\u007f-\u009f]/.test(value)
+      ? value
+      : undefined;
+  let current = absolute(sessionCwd);
+  records.forEach((record, index) => {
+    const payload = isRecord(record.payload) ? record.payload : null;
+    if (
+      agent === "codex" &&
+      (record.type === "session_meta" || record.type === "turn_context")
+    )
+      current = absolute(payload?.cwd);
+    if ((agent === "pi" || agent === "omp") && record.type === "session")
+      current = absolute(record.cwd);
+    if (agent === "muse" && record.payload_type === "runtime.session.metadata")
+      current = absolute(
+        isRecord(payload?.record) ? payload.record.workspace_root : undefined,
+      );
+    // Claude supplies cwd on its own records. A sidechain must never move
+    // the visible conversation's folder. Readers without native cwd stay unknown.
+    const cwd = Object.hasOwn(record, "cwd") ? absolute(record.cwd) : current;
+    const start = steps.length;
+    visit(record, index);
+    if (cwd)
+      for (let at = start; at < steps.length; at++) {
+        const step = steps[at]!;
+        step.extra = { ...step.extra, cwd };
+      }
+  });
+}
+
 export function modelNameFromRecord(record: Record<string, unknown>) {
   return (
     stringValue(record.model) ||

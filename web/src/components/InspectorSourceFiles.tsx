@@ -10,7 +10,7 @@ import type { AgentWorktreeView } from "../useAgentWorktree";
 import {
   SourceFileLinkContext,
   parseSourceFileLink,
-  sourceFileOnHost,
+  sourceFileFromMessage,
 } from "../sourceFileLinks";
 import { requestFilePreview } from "./fileExplorerResources";
 import type { ActiveFilePreviewSelection } from "./FilePreviewContent";
@@ -50,9 +50,11 @@ export function InspectorSourceFiles({
   const [noticeState, setNoticeState] = useState<{
     binding: symbol;
     message: string;
+    chooseWorktree: boolean;
   } | null>(null);
   const notice = noticeState?.binding === binding ? noticeState.message : "";
-  const setNotice = (message: string) => setNoticeState({ binding, message });
+  const setNotice = (message: string, chooseWorktree = false) =>
+    setNoticeState({ binding, message, chooseWorktree });
   const current = useRef<typeof binding | null>(binding);
   current.current = binding;
   useLayoutEffect(() => {
@@ -61,18 +63,20 @@ export function InspectorSourceFiles({
       if (current.current === binding) current.current = null;
     };
   }, [binding]);
-  const navigate = (href: string) => {
+  const navigate = (href: string, cwd?: string) => {
     const parsed = parseSourceFileLink(href);
     const target = worktree?.target;
     if (!client.isCurrent() || current.current !== binding) {
       setNotice(
         "This source link is unavailable because its host or worktree changed. Refresh or choose a worktree.",
+        Boolean(worktree),
       );
       return;
     }
     if ((worktree && (!target || !worktree.selected)) || !source.onSelection) {
       setNotice(
         "Choose a current agent worktree before opening this source link.",
+        Boolean(worktree),
       );
       return;
     }
@@ -90,14 +94,22 @@ export function InspectorSourceFiles({
     ) {
       setNotice(
         "This source link is unavailable for the current agent. Refresh or choose a worktree.",
+        true,
+      );
+      return;
+    }
+    if (parsed && !cwd && !/^(?:\/|[a-z]:[\\/])/i.test(parsed.path)) {
+      setNotice(
+        "This source link is unavailable because the transcript does not record the message's working folder. Use an absolute file link.",
       );
       return;
     }
     const link =
-      parsed && sourceFileOnHost(worktree?.selected?.canonicalRoot, parsed);
+      parsed &&
+      sourceFileFromMessage(worktree?.selected?.canonicalRoot, parsed, cwd);
     if (!link) {
       setNotice(
-        "This source link has an unsupported location or attempts to leave its relative root.",
+        "This source link is unavailable because its recorded folder or file location is unsupported, or it attempts to leave its relative root. Use an absolute file link.",
       );
       return;
     }
@@ -147,9 +159,11 @@ export function InspectorSourceFiles({
       {notice ? (
         <div className="workspace-inspector-unavailable" role="alert">
           <span>{notice}</span>
-          <button type="button" onClick={source.onChoose}>
-            Choose a worktree
-          </button>
+          {noticeState?.chooseWorktree ? (
+            <button type="button" onClick={source.onChoose}>
+              Choose a worktree
+            </button>
+          ) : null}
         </div>
       ) : null}
       {children}
