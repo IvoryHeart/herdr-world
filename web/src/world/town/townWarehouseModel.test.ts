@@ -27,6 +27,7 @@ import {
   townWarehouseFloor,
   townWarehouseLot,
   townWarehouseMerged,
+  townWarehousePage,
   townWarehouse,
   townWarehouseSignText,
   townWarehouseSlot,
@@ -34,6 +35,10 @@ import {
   type TownWarehouseFilter,
 } from "./townWarehouseModel";
 import { townHarbourLot } from "./townHarbour";
+import {
+  townWarehouseInside,
+  townWarehouseStoreyBoxes,
+} from "./townWarehouseRoom";
 import { TOWN_HARBOUR_ROOM, townWarehouseReserve } from "./townHarbourLot";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import {
@@ -496,4 +501,30 @@ test("Merged this week groups merged pull requests by day, newest first", () => 
     [new Date(2026, 10, 20).getTime(), [2, 1]],
     [new Date(2026, 10, 18).getTime(), [3]],
   ]);
+});
+
+test("a lane turned past its first page still shows crates when its room grows", () => {
+  // Three storeys share the floor; one lane holds five pull requests. Its
+  // "+N more" turned to the second page; then the other storeys emptied, so
+  // the one left has the whole height and every crate fits on one page.
+  const { layout } = layoutTown(town({ a: [1] }), TOWN_SHAPES.wide);
+  const inside = townWarehouseInside(townWarehouseLot(layout), false);
+  const lanes = [5, 0, 0, 0, 0, 0];
+  const tight = townWarehouseStoreyBoxes(inside, [lanes, [1], [1]])[0]!.room;
+  const roomy = townWarehouseStoreyBoxes(inside, [lanes])[0]!.room;
+  expect(tight).toBeLessThan(5);
+  expect(roomy).toBeGreaterThanOrEqual(5);
+  const turned = townWarehousePage(1, 5, tight);
+  expect(turned).toBe(1);
+  const shown = (page: number, room: number) =>
+    [0, 1, 2, 3, 4].slice(page * room, page * room + room);
+  expect(shown(turned, tight).length).toBeGreaterThan(0);
+  // The page kept from before: never a slice past the end.
+  expect(shown(townWarehousePage(turned, 5, roomy), roomy)).toEqual([
+    0, 1, 2, 3, 4,
+  ]);
+  // A lane that shrank to fewer pages, and its next turn, stay in range.
+  expect(townWarehousePage(2, 3, 2)).toBe(0);
+  expect(townWarehousePage(2 + 1, 3, 2)).toBe(1);
+  expect(townWarehousePage(0, 0, 2)).toBe(0);
 });
