@@ -78,19 +78,46 @@ export function subtract(current: Findings, baseline: Findings): Findings {
 }
 
 /**
+ * Whether a file in the checkout still declares a name itself (not by a
+ * re-export): its own `function`, `class`, `const`, `let`, `var`, `type`,
+ * `interface` or `enum` of that name. A missing file declares nothing.
+ */
+function declaredIn(root: string) {
+  return (file: string, name: string) => {
+    const path = resolve(root, file);
+    if (!existsSync(path)) return false;
+    const escaped = name.replace(/[$]/g, "\\$&");
+    return new RegExp(
+      `\\b(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${escaped}\\b`,
+    ).test(readFileSync(path, "utf8"));
+  };
+}
+
+/**
  * The base allowance plus each allowance that followed its declaration to
- * another file: same kind and name, its base identity gone from `baseline`,
- * one for one. A move or split keeps its allowances; none multiplies.
+ * another file: same kind and name, its base identity gone from `baseline`
+ * and its old file gone or no longer declaring it (a re-export left behind
+ * does not count), one for one. A move or split keeps its allowances; none
+ * multiplies, and none moves while its old declaration stays.
  * @internal Exported for its test.
  */
-export function withMoves(base: Findings, baseline: Findings): Findings {
+export function withMoves(
+  base: Findings,
+  baseline: Findings,
+  declares: (file: string, name: string) => boolean = () => false,
+): Findings {
   return Object.fromEntries(
     KINDS.map((kind) => {
       const kept = new Set(baseline[kind]);
       const name = (item: string) => item.slice(item.lastIndexOf("#") + 1);
+      const file = (item: string) => item.slice(0, item.lastIndexOf("#"));
       const left = new Map<string, number>();
       for (const item of base[kind])
-        if (item.includes("#") && !kept.has(item))
+        if (
+          item.includes("#") &&
+          !kept.has(item) &&
+          !declares(file(item), name(item))
+        )
           left.set(name(item), (left.get(name(item)) ?? 0) + 1);
       const known = new Set(base[kind]);
       const moved = baseline[kind].filter((item) => {
@@ -350,7 +377,7 @@ export async function checkDead(root: string, args: string[]) {
     const added = subtract(current, baseline);
     const base = baselineAtBase(root);
     const padding = base
-      ? subtract(baseline, withMoves(base, baseline))
+      ? subtract(baseline, withMoves(base, baseline, declaredIn(root)))
       : undefined;
     const resolved = count(baseline) - count(prune(baseline, current));
     code = count(added) || (padding && count(padding)) ? 1 : 0;

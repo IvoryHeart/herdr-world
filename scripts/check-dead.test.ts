@@ -70,6 +70,30 @@ test("an allowance may follow its declaration to another file, one for one, neve
   });
 });
 
+test("an allowance does not move while its old file still declares the name", () => {
+  const base = { ...empty(), exports: ["src/old.ts#moved"] };
+  const moved = { ...empty(), exports: ["src/new.ts#moved"] };
+  // The old file deleted, or left re-exporting: the allowance follows.
+  expect(
+    subtract(
+      moved,
+      withMoves(base, moved, () => false),
+    ),
+  ).toEqual(empty());
+  // The old file still declares it (removed from the baseline, copied beside):
+  // the copy is padding.
+  expect(
+    subtract(
+      moved,
+      withMoves(
+        base,
+        moved,
+        (file, name) => file === "src/old.ts" && name === "moved",
+      ),
+    ),
+  ).toEqual(moved);
+});
+
 test("ratchet compares identities, tolerates line movement, and only shrinks allowances", () => {
   const baseline = {
     ...empty(),
