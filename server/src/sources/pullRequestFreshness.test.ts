@@ -318,64 +318,97 @@ function serviceFor(
   });
 }
 
+/** The service's scheduler, driven by hand: each task waits for its time. */
+function handDriven() {
+  const clock = { now: 1000 };
+  let tasks: { at: number; run(): void; cancelled: boolean }[] = [];
+  const scheduler: Scheduler = {
+    schedule(run, delayMs) {
+      const task = { at: clock.now + delayMs, run, cancelled: false };
+      tasks.push(task);
+      return {
+        cancel: () => {
+          task.cancelled = true;
+        },
+      };
+    },
+  };
+  const live = () => tasks.filter((task) => !task.cancelled);
+  return {
+    clock,
+    scheduler,
+    live,
+    /** Runs the earliest live task at its time. */
+    step() {
+      const [task] = live().sort((a, b) => a.at - b.at);
+      expect(task).toBeDefined();
+      tasks = tasks.filter((entry) => entry !== task);
+      clock.now = Math.max(clock.now, task!.at);
+      task!.run();
+    },
+  };
+}
+
+const READY = { name: "ready", why: "ready to merge", unknown: false };
+const EXPIRED = { name: "waiting", why: "details out of date", unknown: true };
+
 describe("a bay's expiry on the service clock", () => {
   test("the scheduler moves Ready to Waiting when the detail expires, and World says so", async () => {
     const fx = fixture();
-    let now = 1000;
-    // The service's scheduler, driven by hand: each task waits for its time.
-    let tasks: { at: number; run(): void; cancelled: boolean }[] = [];
-    const scheduler: Scheduler = {
-      schedule(run, delayMs) {
-        const task = { at: now + delayMs, run, cancelled: false };
-        tasks.push(task);
-        return {
-          cancel: () => {
-            task.cancelled = true;
-          },
-        };
-      },
-    };
-    const live = () => tasks.filter((task) => !task.cancelled);
+    const hand = handDriven();
     let changes = 0;
-    const service = serviceFor(fx.run, () => now, {
-      scheduler,
+    const service = serviceFor(fx.run, () => hand.clock.now, {
+      scheduler: hand.scheduler,
       changed: () => {
         changes += 1;
       },
     });
     const first = await service.snapshot();
-    expect(first.items[0]!.bay).toEqual({
-      name: "ready",
-      why: "ready to merge",
-      unknown: false,
-    });
+    expect(first.items[0]!.bay).toEqual(READY);
     const expires = 1000 + DETAIL_MAX_AGE_MS;
     expect(first.baysChangeAt).toBe(expires);
     // One timer, however often it is read; wakes are at most a minute apart.
     service.current();
-    expect(live()).toHaveLength(1);
-    expect(live()[0]!.at).toBe(now + 60_000);
+    expect(hand.live()).toHaveLength(1);
+    expect(hand.live()[0]!.at).toBe(hand.clock.now + 60_000);
     while (changes === 0) {
-      const [task] = live().sort((a, b) => a.at - b.at);
-      expect(task).toBeDefined();
-      tasks = tasks.filter((entry) => entry !== task);
-      now = task!.at;
-      task!.run();
-      if (now < expires)
+      hand.step();
+      if (hand.clock.now < expires)
         expect(service.current().items[0]!.bay!.name).toBe("ready");
     }
     // Woken at expiry, with no read in between: World recomputed the bay.
-    expect(now).toBe(expires);
+    expect(hand.clock.now).toBe(expires);
     expect(changes).toBe(1);
-    expect(service.current().items[0]!.bay).toEqual({
-      name: "waiting",
-      why: "details out of date",
-      unknown: true,
-    });
+    expect(service.current().items[0]!.bay).toEqual(EXPIRED);
     // Nothing else expires, and closing leaves no timer behind.
-    expect(live()).toHaveLength(0);
+    expect(hand.live()).toHaveLength(0);
     service.close();
-    expect(live()).toHaveLength(0);
+    expect(hand.live()).toHaveLength(0);
+  });
+
+  test("a read after the expiry but before the wake keeps the change notice", async () => {
+    const fx = fixture();
+    const hand = handDriven();
+    let changes = 0;
+    const service = serviceFor(fx.run, () => hand.clock.now, {
+      scheduler: hand.scheduler,
+      changed: () => {
+        changes += 1;
+      },
+    });
+    expect((await service.snapshot()).items[0]!.bay).toEqual(READY);
+    // The clock passes the expiry before the scheduler wakes.
+    hand.clock.now = 1000 + DETAIL_MAX_AGE_MS + 5;
+    const read = service.current();
+    expect(read.items[0]!.bay).toEqual(EXPIRED);
+    expect(read.baysChangeAt).toBeNull();
+    // That read leaves the overdue wake armed, so other views still hear.
+    expect(hand.live()).toHaveLength(1);
+    expect(changes).toBe(0);
+    hand.step();
+    expect(changes).toBe(1);
+    expect(hand.live()).toHaveLength(0);
+    service.close();
   });
 });
 

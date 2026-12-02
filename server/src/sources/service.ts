@@ -316,6 +316,9 @@ export class SourcesService {
   #armExpiry(at: number | null): number | null {
     const { scheduler, changed } = this.#options;
     if (!scheduler || !changed || this.#expiry?.at === at) return at;
+    // An overdue wake still owes every view its change notice: a read or a
+    // refresh between the expiry and the wake keeps it, and the wake re-arms.
+    if (this.#expiry && this.#expiry.at <= this.#now()) return at;
     this.#expiry?.cancel();
     this.#expiry = null;
     if (at === null || this.#closed) return at;
