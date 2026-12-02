@@ -21,7 +21,8 @@ import { CODEX_PROCESS_UNKNOWN } from "../agent/session-resolver";
 import type { HerdrCall } from "../agent/session-types";
 import type { ReadyRuntimeLease } from "../connections/manager";
 import { deliverCore, type CoreDeliveryInput } from "./delivery";
-import { argvSession, processSession } from "./history";
+import { processSession } from "../agent/process-session";
+import { argvSession } from "./history";
 import { coreRecipientChange, foregroundOf } from "./recipient";
 import type { CoreConnectionRuntime } from "./runtime";
 
