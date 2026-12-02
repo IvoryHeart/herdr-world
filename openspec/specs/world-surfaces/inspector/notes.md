@@ -7,7 +7,7 @@
 - Town/Board/Desk selection, common navigator/tab strip and Actions open the shared Inspector.
 - Headers offer dock/undock, resource tabs, worktree chooser and pane selection; Settings controls opening mode.
 - Phones use the same resources through a compact full-screen window and Back.
-- Back to chat: an agent window on Terminal, Changes, Files or Commits shows **‹ Back to chat** at the start of its bar (the window keeps Close). The browser's Back on a desktop and the phone's Back return it to Chat first; the next Back closes the window (desktop: the newest shown window; phone: its windows as one screen) and the view stays. Both are layers of the shared system Back stack (`web/src/systemBack.ts`, `desktop` option). Chat's own Timeline and Session panels belong to Chat.
+- Back to chat: an agent window on Terminal, Changes, Files or Commits shows **‹ Back to chat** at the start of its bar (the window keeps Close). The browser's Back on a desktop and the phone's Back return it to Chat first; the next Back closes the window (desktop: the newest shown window; phone: its windows as one screen) and the view stays. Both are layers of the shared system Back stack (`web/src/systemBack.ts`, `desktop` option); while an agent window holds the desktop's Back, menus, pickers and Composer opened above it (`desktop: "stacked"`, the popup default) close first. Chat's own Timeline and Session panels belong to Chat.
 - TUI/core reuse the resource surface; core applicability follows coreInspector and its runtime adapter.
 
 Windows paint from the published observation before the existing qualified runtime focus chain. Errors appear inside the originating window; a closed window or superseded selection cannot receive a delayed result. For testing only, open `?inspectorFocusFailure=1` and then an agent: the parameter is removed immediately and that activation shows a synthetic focus failure. Reopening retries normally.
@@ -25,17 +25,13 @@ A multi-pane tab always offers **Switch pane** in its title (tooltip), for TUI p
 - `web/src/components/InspectorPaneMap.tsx`, `web/src/components/InspectorPaneMap.css`
 - `web/src/components/InspectorLoadingShell.tsx`, `web/src/world/inspectorFocusTrial.ts`, `web/src/world/inspectorPreload.ts`
 - `web/src/world/useWorldInspectorWindows.ts`, `web/src/world/WorldTerminalPortalList.tsx`, `web/src/TabTerminalPaneLayout.tsx`, `web/src/components/useTerminalAutoFocus.ts`
-- `web/src/world/WorldInspectorConversation.tsx`
-- `web/src/components/WorkspaceInspectorHost.tsx`
-- `web/src/components/InspectorWindowBack.tsx` — Back to chat, the inner-view Back layer and a desktop window's Back layer.
-- `web/src/systemBack.ts`, `web/src/systemBack.test.ts` — Back layers; `desktop` takes the browser's Back on a desktop too.
-- `web/src/world/SharedViewCreation.browser.tsx` — Files → Chat → closed, desktop and phone.
+- `web/src/world/WorldInspectorConversation.tsx`, `web/src/components/WorkspaceInspectorHost.tsx`
+- Back to chat: `web/src/components/InspectorWindowBack.tsx` (control, inner-view and desktop window layers); `web/src/systemBack.ts` with `web/src/systemBack.test.ts` (`desktop`; stacked popups and Composer join it above an agent window); `web/src/world/SharedViewCreation.browser.tsx` (Files → Chat → closed, desktop and phone).
 - Names: `web/src/world/worldInspectorSelection.ts` (World leaves) and `web/src/components/agentDisplayName.ts` with `web/src/components/InspectorPaneMap.tsx` (Spaces panes, through `useWorldPanes` in `web/src/world/runtimeStore.ts`) show World's published `name`; no `name · harness` title
 - `web/src/sourceFileLinks.ts`, `web/src/components/InspectorSourceFiles.tsx`, `web/src/components/RangerSourceFiles.tsx`
 - `web/src/rangerSourceNavigation.ts`
 - `web/src/world/useInspectorFileIntent.ts`
 - `web/src/components/inspectorCheckout.ts`, `web/src/components/AssistantPanel.tsx`, `web/src/components/FilePreviewContent.tsx`, `web/src/components/filePreviewDetails.tsx`
-- `web/src/world/worldInspectorSelection.ts`
 - `web/src/terminalFileLinks.ts`, `web/src/terminalLinkProvider.ts`
 - `web/src/components/TerminalView.tsx`, `web/src/components/TerminalFileLinkMenu.tsx`
 - `web/src/world/useWorldInspectorController.ts`
