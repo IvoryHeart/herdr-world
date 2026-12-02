@@ -62,6 +62,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/view | 6.44.2 | MIT |
+| @dimforge/rapier3d-compat | 0.12.0 | Apache-2.0 |
 | @earendil-works/chord | 1.6.1 | MIT |
 | @earendil-works/pi-agent-core | 1.6.1 | MIT |
 | @earendil-works/pi-ai | 1.6.1 | MIT |
@@ -194,6 +195,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | @smithy/signature-v4 | 5.7.4 | Apache-2.0 |
 | @smithy/types | 4.19.0 | Apache-2.0 |
 | @stablelib/base64 | 1.0.1 | MIT |
+| @tweenjs/tween.js | 23.1.3 | MIT |
 | @types/earcut | 3.0.0 | MIT |
 | @types/hast | 3.0.5 | MIT |
 | @types/jsdom | 30.0.0 | MIT |
@@ -204,10 +206,13 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | @types/react | 19.3.3 | MIT |
 | @types/retry | 0.12.0 | MIT |
 | @types/retry | 0.12.5 | MIT |
+| @types/stats.js | 0.17.4 | MIT |
+| @types/three | 0.187.0 | MIT |
 | @types/tough-cookie | 4.0.5 | MIT |
 | @types/trusted-types | 2.0.7 | MIT |
 | @types/unist | 3.0.3 | MIT |
 | @types/web-push | 3.6.4 | MIT |
+| @types/webxr | 0.5.24 | MIT |
 | @types/whatwg-mimetype | 3.0.2 | MIT |
 | @types/ws | 8.18.2 | MIT |
 | @ungap/structured-clone | 1.3.3 | ISC |
@@ -282,6 +287,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | fd-package-json | 2.0.0 | MIT |
 | fdir | 6.5.0 | MIT |
 | fetch-blob | 3.2.0 | MIT |
+| fflate | 0.8.3 | MIT |
 | formatly | 0.11.4 | MIT |
 | formdata-polyfill | 4.0.10 | MIT |
 | gaxios | 7.3.1 | Apache-2.0 |
@@ -338,6 +344,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | marked | 18.0.11 | MIT |
 | marked | 18.3.0 | MIT |
 | mdast-util-to-hast | 13.2.1 | MIT |
+| meshoptimizer | 1.1.1 | MIT |
 | micromark-util-character | 2.1.1 | MIT |
 | micromark-util-encode | 2.0.1 | MIT |
 | micromark-util-sanitize-uri | 2.0.1 | MIT |
@@ -419,6 +426,7 @@ shipped by the packages are reproduced in `DEPENDENCY_LICENSES.md`.
 | strip-json-comments | 5.0.3 | MIT |
 | style-mod | 4.1.3 | MIT |
 | tar | 7.5.24 | BlueOak-1.0.0 |
+| three | 0.187.0 | MIT |
 | tiny-lru | 11.4.7 | BSD-3-Clause |
 | tinyglobby | 0.2.17 | MIT |
 | tldts-core | 7.4.16 | MIT |

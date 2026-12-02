@@ -1,9 +1,10 @@
 {
-  "bytes": 16777216,
-  "files": 320,
+  "bytes": 17877216,
+  "files": 324,
   "history": [
     "2026-11-22: Seed at the owner-approved 16.5 MiB interim ceiling from #1220; retain the 212-file limit. Startup and help-picture limits stay separate.",
     "2026-11-22: Lower to 14.0 MiB after #1230 dropped unused Shiki/Pierre themes, Shiki's JavaScript regex engine and the oversized Herdr icon (measured 14,492,051 B, 208 files).",
-    "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR."
+    "2026-11-29: Roamgate bf3879f sync (#1072) measured 15,703,073 B and 296 files with main; the owner approved 16 MiB and 320 files inside the sync PR.",
+    "2026-12-02: Owner-approved raise for the World 3D branch (2026-12-02): +1,100,000 B and +4 files to 17,877,216 B and 324 files, the world-view design's upper estimate (D2) for the World view's lazy chunk and its files. Measured three.js 0.187.0 core with bloom at 774,475 B minified; the scene layer, interiors and close-ups follow. Main measured 16,587,276 B and 304 files. Re-measured and reviewed when feature/world-3d merges."
   ]
 }

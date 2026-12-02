@@ -40,9 +40,14 @@
     },
     "web": {
       // CSS font URLs are outside Knip's JS graph (web/src/world/worldFonts.css).
+      // three.js is pinned at the World 3D branch's start (world-view task
+      // 1.2); remove both entries when the World view's lazy chunk imports it
+      // (checkpoint 2).
       "ignoreDependencies": [
         "@fontsource/jetbrains-mono",
-        "@fontsource/pixelify-sans"
+        "@fontsource/pixelify-sans",
+        "three",
+        "@types/three"
       ],
       // Vite alias replacement modules expose interfaces to dependency code.
       "ignoreIssues": {
