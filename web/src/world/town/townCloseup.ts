@@ -82,13 +82,19 @@ function palette(look: TownLook) {
   const top =
     outfit === "coat" ? COAT : outfit === "captain" ? NAVY : look.shirt;
   const cap = townShade(look.shirt, -0.42);
+  const sd = townShade(top, -0.28);
+  const sl = townShade(top, 0.25);
   return {
     ...look,
     outfit,
     accessory: look.accessory ?? "none",
     top,
-    sd: townShade(top, -0.28),
-    sl: townShade(top, 0.25),
+    sd,
+    sl,
+    // Seen from the side, a carrying arm is raised across the jacket, so it
+    // takes whichever sleeve tone stands out from it: the shade on most
+    // tops, the lit tone on a dark one (the captain's navy).
+    carried: contrast(sd, top) >= contrast(sl, top) ? sd : sl,
     hl: townShade(look.hair, 0.3),
     hd: townShade(look.hair, -0.25),
     brow: townShade(look.hair, -0.35),
@@ -101,6 +107,21 @@ function palette(look: TownLook) {
     capd: townShade(cap, -0.25),
     capl: townShade(cap, 0.25),
   };
+}
+
+/** A colour's relative luminance (WCAG), 0 for black to 1 for white. */
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** @internal The contrast ratio of two colours, 1 (the same) to 21. */
+export function contrast(a: string, b: string) {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 const SEATED = new Set<TownCloseupPose>(["sit", "scratch", "slump", "read"]);
@@ -538,7 +559,7 @@ function side(
   if (p.accessory === "badge") R(30, 38, 4, 5, GOLD);
   // The near arm.
   if (pose === "carry") {
-    R(24, 12, 8, 24, p.sd);
+    R(24, 12, 8, 24, p.carried);
     R(28, 12, 4, 4, p.skin);
   } else if (pose === "scratch") {
     R(24, 10, 6, 24, p.sd);

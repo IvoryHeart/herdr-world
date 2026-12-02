@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
+  contrast,
   createTownFrameCache,
   townCloseup,
   type TownCloseupPose,
@@ -264,6 +265,51 @@ test("the bun is a round knot about 12 art pixels across in every direction and 
   const asleep = bunRows({ ...base, outfit: "captain" }, "down", "sleep");
   expect(asleep.length).toBeGreaterThanOrEqual(5);
   expect(asleep).toEqual(bunRows(base, "down", "sleep"));
+});
+
+test("a carrying arm reads against the jacket from every side, the captain's navy too", () => {
+  const tops: Record<TownOutfit, string> = {
+    shirt: base.shirt,
+    hoodie: base.shirt,
+    coat: "#eef0ea",
+    dress: base.shirt,
+    captain: "#1f2a44",
+  };
+  const bodyOf = (look: TownLook, dir: "down" | "up" | "left" | "right") =>
+    paintsOf(() => townCloseup(look, dir, 0, "carry", false)).body;
+  for (const outfit of Object.keys(tops) as TownOutfit[]) {
+    const look = fresh({ ...base, outfit });
+    // From the side the raised near arm crosses the shoulder below the chin
+    // (art x 24-31, y 28-35; canvas pixels sit 4 in for the outline). Each
+    // of its pixels stands out from the jacket around it.
+    const side = raster(bodyOf(look, "right"));
+    for (let x = 28; x < 36; x += 1)
+      for (let y = 32; y < 40; y += 1) {
+        const colour = side.get(`${x},${y}`)!;
+        expect(colour).not.toBe(tops[outfit]);
+        expect(contrast(colour, tops[outfit])).toBeGreaterThanOrEqual(1.5);
+      }
+    // Facing left is the same frame mirrored.
+    expect(bodyOf(look, "left")).toEqual(bodyOf(look, "right"));
+    // Front and back, the raised arms stand clear of the head and jacket
+    // above the shoulders (art y 16-31), so they read against the ground.
+    for (const dir of ["down", "up"] as const) {
+      const pixels = raster(bodyOf(look, dir));
+      for (let y = 20; y < 36; y += 1) {
+        expect(pixels.has(`8,${y}`)).toBe(true);
+        expect(pixels.has(`12,${y}`)).toBe(false);
+        expect(pixels.has(`43,${y}`)).toBe(false);
+        expect(pixels.has(`47,${y}`)).toBe(true);
+      }
+    }
+  }
+  // Only a dark top changes: the captain's arm is the jacket's lit tone, every
+  // other outfit keeps the sleeve's shade.
+  const armOf = (outfit: TownOutfit) =>
+    raster(bodyOf(fresh({ ...base, outfit }), "right")).get("30,34");
+  expect(armOf("captain")).toBe(townShade("#1f2a44", 0.25));
+  expect(armOf("coat")).toBe(townShade("#eef0ea", -0.28));
+  expect(armOf("shirt")).toBe(townShade(base.shirt, -0.28));
 });
 
 test("a look derived from its identity keeps a shirt and no accessory up close", () => {
