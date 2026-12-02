@@ -34,6 +34,7 @@ import { createThroughWorld } from "./worldCreate";
 import { WorldLoader } from "./WorldLoader";
 import {
   launchConfirmedTerminal,
+  launchCreatedTerminal,
   noteAgentStarted,
   type AgentStartFrom,
 } from "./agentStarts";
@@ -238,16 +239,19 @@ export function AgentLauncherDialog({
           from: initial.from ?? "elsewhere",
         });
       if (!mounted.current) return;
-      // A ready agent opens and the dialog closes, on Herdr and herdr-core
-      // alike (core keeps any note its start left for the person); anything
-      // else stays here with its reason and a way to open the tab.
-      if (terminalId) {
-        if (target.runtime === "herdr-core" && result.message)
+      // Once World created the agent, it opens and the dialog closes, on
+      // Herdr and herdr-core alike, even when the agent stopped on a question
+      // (an update or first-run prompt): its desk shows it waiting for you,
+      // and its reason stays as a notice (#1633). A failed or unconfirmed
+      // creation stays here with its reason and a way to open the tab.
+      const createdTerminal = launchCreatedTerminal(result);
+      if (createdTerminal) {
+        if (result.message)
           store.notify({ kind: "info", message: result.message });
         onOpen({
           connectionId: target.connectionId,
           runtimeGeneration: target.generation,
-          terminalId,
+          terminalId: createdTerminal,
         });
         dismiss();
         return;

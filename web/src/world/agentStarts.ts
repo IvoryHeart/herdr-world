@@ -42,6 +42,20 @@ export function launchConfirmedTerminal(
     : null;
 }
 
+/**
+ * The terminal World created the agent in, whether or not it is ready yet:
+ * a confirmed start, or an uncertain one that names its terminal (the agent
+ * stopped on a question, such as an update or first-run prompt, or is still
+ * starting). Null when the start failed or created no terminal.
+ */
+export function launchCreatedTerminal(
+  result: Pick<LaunchOutcome, "status" | "terminal_id">,
+): string | null {
+  return result.status !== "failed" && result.terminal_id
+    ? result.terminal_id
+    : null;
+}
+
 /** A start whose agent never showed in this long is forgotten. */
 export const AGENT_START_KEEP_MS = 30_000;
 
