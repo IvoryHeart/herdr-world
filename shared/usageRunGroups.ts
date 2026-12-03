@@ -1,13 +1,19 @@
 import type {
   UsageAnalyticsReadRow,
+  UsageAnalyticsRow,
+  UsageHarnessTokens,
   UsageMetric,
+  UsageReach,
   UsageRunGroup,
   UsageRunGrouping,
+  UsageWeek,
+  UsageWeekDay,
   WorldUsageAnalytics,
   WorldUsageAnalyticsRead,
 } from "./usageAnalytics";
 import { USAGE_RUN_GROUPINGS } from "./usageAnalytics";
 import type { UsageRunRow } from "./usageDerived";
+import { HARNESS_LABELS } from "./harnessLabels";
 
 /**
  * The groups of runs a run read publishes (change town-observatory-inside):
@@ -48,6 +54,170 @@ export function usageRunDimension(
 }
 
 const UNKNOWN_METRIC: UsageMetric = { value: null, coverage: "unknown" };
+const DAY_MS = 86_400_000;
+
+/** A sum of metrics: unknown when none was read, partly read when some was. */
+export function usageSumMetric(metrics: readonly UsageMetric[]): UsageMetric {
+  const read = metrics.filter((m) => m.value !== null);
+  if (!read.length) return { value: null, coverage: "unknown" };
+  return {
+    value: read.reduce((total, m) => total + m.value!, 0),
+    coverage:
+      read.length === metrics.length &&
+      read.every((m) => m.coverage === "observed")
+        ? "observed"
+        : "partial",
+  };
+}
+
+/** Harnesses in the order every view lists them: Claude, Codex, then by name. */
+export function usageHarnessOrder(a: string, b: string) {
+  const order = (h: string) => (h === "claude" ? 0 : h === "codex" ? 1 : 2);
+  return order(a) - order(b) || a.localeCompare(b);
+}
+
+/** A run's time at work (World's own measure), by its row. */
+export type UsageRunTime = (
+  row: Pick<UsageRunRow, "key" | "active_ms">,
+) => UsageMetric;
+
+/**
+ * Each run's time at work: World's own measure of the run, and of World's
+ * measurements counted in it (a log run carries no time of its own; the
+ * agent's measured time is the World row joined to it). Unknown when none
+ * was measured, never 0.
+ */
+export function usageRunTimes(
+  rows: readonly UsageAnalyticsRow[],
+): UsageRunTime {
+  const counted = new Map<string, UsageMetric[]>();
+  for (const row of rows) {
+    const into = row.run?.counted_in;
+    if (into && row.active_ms.value !== null)
+      counted.set(into, [...(counted.get(into) ?? []), row.active_ms]);
+  }
+  return (row) =>
+    usageSumMetric(
+      [row.active_ms, ...(counted.get(row.key) ?? [])].filter(
+        (metric) => metric.value !== null,
+      ),
+    );
+}
+
+/** No time measured: every run's time unknown. */
+const noTime: UsageRunTime = () => UNKNOWN_METRIC;
+
+/**
+ * Some runs' tokens and time at work split by harness: each harness's runs
+ * and their tokens and time added up (unknown when none was read, never 0).
+ */
+export function usageHarnessSplit(
+  runs: readonly Pick<
+    UsageRunRow,
+    "key" | "run" | "total_tokens" | "active_ms"
+  >[],
+  timeOf: UsageRunTime = noTime,
+): UsageHarnessTokens[] {
+  const by = new Map<string, { tokens: UsageMetric[]; time: UsageMetric[] }>();
+  for (const row of runs) {
+    const entry = by.get(row.run.harness) ?? { tokens: [], time: [] };
+    entry.tokens.push(row.total_tokens);
+    entry.time.push(timeOf(row));
+    by.set(row.run.harness, entry);
+  }
+  return [...by]
+    .sort(([a], [b]) => usageHarnessOrder(a, b))
+    .map(([harness, { tokens, time }]) => ({
+      harness,
+      tokens: usageSumMetric(tokens),
+      time: usageSumMetric(time),
+      runs: tokens.length,
+    }));
+}
+
+/** Each harness's share of what the split read of a measure; null unknown. */
+function usageShares(
+  split: readonly UsageHarnessTokens[],
+  measure: "tokens" | "time",
+) {
+  const read = split.reduce((t, h) => t + (h[measure].value ?? 0), 0);
+  return (h: UsageHarnessTokens) =>
+    h[measure].value !== null && read > 0 ? h[measure].value / read : null;
+}
+
+/**
+ * The harnesses World supports (shared/harnessLabels.ts, the list
+ * Integrations shows) that have no run and no limits reading in the window.
+ */
+export function usageUnused(used: Iterable<string>): string[] {
+  const seen = new Set(used);
+  return Object.keys(HARNESS_LABELS)
+    .filter((harness) => !seen.has(harness))
+    .sort(usageHarnessOrder);
+}
+
+/**
+ * The week's tokens per UTC day per harness, by the day each run began (a
+ * run begun before the window counts on its first day), and each harness's
+ * tokens and share of the tokens read. A day without runs is 0 only when
+ * every harness's logs after its start were read and listed; otherwise it is
+ * unknown.
+ */
+export function usageWeek(
+  runs: readonly UsageRunRow[],
+  window: { from: number; until: number },
+  reach: readonly UsageReach[],
+  timeOf: UsageRunTime = noTime,
+  limited: Iterable<string> = [],
+): UsageWeek {
+  const first = Math.floor(window.from / DAY_MS) * DAY_MS;
+  const last = Math.floor(Math.max(window.from, window.until - 1) / DAY_MS);
+  const byDay = new Map<string, UsageRunRow[]>();
+  for (const row of runs) {
+    const day = usageRunDimension(row, "day", window.from)!;
+    byDay.set(day, [...(byDay.get(day) ?? []), row]);
+  }
+  const unread = (from: number) =>
+    reach.some(
+      (r) =>
+        !r.listed || r.unreported > 0 || (r.since !== null && r.since >= from),
+    );
+  const days: UsageWeekDay[] = [];
+  for (let at = first; at <= last * DAY_MS; at += DAY_MS) {
+    const day = new Date(at).toISOString().slice(0, 10);
+    const list = byDay.get(day) ?? [];
+    days.push({
+      day,
+      from: at,
+      tokens: list.length
+        ? usageSumMetric(list.map((row) => row.total_tokens))
+        : unread(at)
+          ? UNKNOWN_METRIC
+          : { value: 0, coverage: "observed" },
+      // World's own measure covers every day it ran: a day without runs
+      // had no agent at work.
+      time: list.length
+        ? usageSumMetric(list.map(timeOf))
+        : { value: 0, coverage: "observed" },
+      harnesses: usageHarnessSplit(list, timeOf),
+      runs: [...list]
+        .sort((a, b) => b.run.first_at - a.run.first_at)
+        .map((row) => row.key),
+    });
+  }
+  const harnesses = usageHarnessSplit(runs, timeOf);
+  const share = usageShares(harnesses, "tokens");
+  const timeShare = usageShares(harnesses, "time");
+  return {
+    days,
+    harnesses: harnesses.map((h) => ({
+      ...h,
+      share: share(h),
+      time_share: timeShare(h),
+    })),
+    unused: usageUnused([...harnesses.map((h) => h.harness), ...limited]),
+  };
+}
 
 /**
  * Each grouping's groups with the runs that join them: the service's group
@@ -59,6 +229,7 @@ export function usageRunGroups(
   runs: readonly UsageRunRow[],
   groups: WorldUsageAnalyticsRead["groups"],
   windowFrom: number,
+  timeOf: UsageRunTime = noTime,
 ): Record<UsageRunGrouping, UsageRunGroup[]> {
   const out = {} as Record<UsageRunGrouping, UsageRunGroup[]>;
   for (const grouping of USAGE_RUN_GROUPINGS) {
@@ -90,11 +261,18 @@ export function usageRunGroups(
           prs_opened: row?.prs_opened ?? UNKNOWN_METRIC,
           prs_merged: row?.prs_merged ?? UNKNOWN_METRIC,
           runs: [],
+          harnesses: [],
         };
         joined.set(key, group);
       }
       group.runs.push(run.key);
     }
+    const byKey = new Map(runs.map((run) => [run.key, run]));
+    for (const group of joined.values())
+      group.harnesses = usageHarnessSplit(
+        group.runs.map((key) => byKey.get(key)!),
+        timeOf,
+      );
     out[grouping] = [...joined.values()].sort((a, b) =>
       grouping === "day"
         ? a.key.localeCompare(b.key)
@@ -111,9 +289,21 @@ export function usageClipRows(data: WorldUsageAnalytics, count: number) {
   data.rows.length = Math.min(data.rows.length, count);
   if (!data.runs) return;
   const kept = new Set(data.rows.map((row) => row.key));
+  const keep = (keys: readonly string[]) => keys.filter((key) => kept.has(key));
+  // A group keeps its facts when its runs are clipped out: its totals
+  // still rank it.
   for (const grouping of USAGE_RUN_GROUPINGS)
-    data.runs.groups[grouping] = data.runs.groups[grouping].flatMap((group) => {
-      const runs = group.runs.filter((key) => kept.has(key));
-      return runs.length ? [{ ...group, runs }] : [];
-    });
+    data.runs.groups[grouping] = data.runs.groups[grouping].map((group) => ({
+      ...group,
+      runs: keep(group.runs),
+    }));
+  // Sums stay as derived from every run; only the lists of row keys shrink.
+  data.runs.by_item = data.runs.by_item.map((item) => ({
+    ...item,
+    run_keys: keep(item.run_keys),
+  }));
+  data.runs.week = {
+    ...data.runs.week,
+    days: data.runs.week.days.map((day) => ({ ...day, runs: keep(day.runs) })),
+  };
 }

@@ -26,8 +26,16 @@ import type {
   WorldUsageAnalytics,
   WorldUsageAnalyticsRead,
 } from "./usageAnalytics";
+import { HARNESS_LABELS } from "./harnessLabels";
 import { usageReadsTokens } from "./usageHarnesses";
-import { usageRunGroups } from "./usageRunGroups";
+import {
+  usageHarnessSplit,
+  usageRunTimes,
+  type UsageRunTime,
+  usageRunGroups,
+  usageSumMetric,
+  usageWeek,
+} from "./usageRunGroups";
 
 /**
  * The facts World derives from a usage read once, on the service, for every
@@ -82,9 +90,11 @@ const HARNESS_NAMES: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
 };
-/** "Claude", "Codex", "Pi": a harness by name. */
+/** "Claude", "Codex", "Pi", "Antigravity": a harness by name. */
 export const usageHarnessName = (harness: string) =>
-  HARNESS_NAMES[harness] ?? harness.charAt(0).toUpperCase() + harness.slice(1);
+  HARNESS_NAMES[harness] ??
+  HARNESS_LABELS[harness] ??
+  harness.charAt(0).toUpperCase() + harness.slice(1);
 
 /** "950", "12k", "1.2M"; null is "unknown", never 0. */
 export function usageCount(value: number | null | undefined) {
@@ -356,6 +366,83 @@ export function usagePaceShort(pace: UsagePace, now: number) {
     default:
       return "Pace unknown";
   }
+}
+
+/**
+ * A limit window's verdict for a board: its tone (green on pace, red runs
+ * out or reached, grey unknown) and its line, long ("Too fast: runs out
+ * about 23:58", "On pace: about 32% by the reset") and short for a phone
+ * ("Runs out ~23:58", "On pace"). A stale reading says "Out of date".
+ */
+export function usagePaceVerdict(
+  pace: UsagePace | null,
+  now: number,
+  stale = false,
+): { tone: "good" | "bad" | "unknown"; text: string; short: string } {
+  if (stale)
+    return { tone: "unknown", text: "Out of date", short: "Out of date" };
+  if (!pace)
+    return { tone: "unknown", text: "Pace unknown", short: "Pace unknown" };
+  switch (pace.verdict) {
+    case "reached":
+      return { tone: "bad", text: "Limit reached", short: "Limit reached" };
+    case "early": {
+      const at =
+        pace.runs_out_at === null ? null : usageClock(pace.runs_out_at, now);
+      return at
+        ? {
+            tone: "bad",
+            text: `Too fast: runs out about ${at}`,
+            short: `Runs out ~${at}`,
+          }
+        : { tone: "bad", text: "Too fast: runs out early", short: "Too fast" };
+    }
+    case "unused":
+    case "on-track":
+      return {
+        tone: "good",
+        text:
+          pace.projected_percent === null
+            ? "On pace"
+            : `On pace: about ${Math.min(100, Math.round(pace.projected_percent))}% by the reset`,
+        short: "On pace",
+      };
+    case "too-soon":
+      return {
+        tone: "unknown",
+        text: "Too soon to tell",
+        short: "Too soon to tell",
+      };
+    default:
+      return { tone: "unknown", text: "Pace unknown", short: "Pace unknown" };
+  }
+}
+
+/** "Resets 01:30 (in 2 h 30 min)"; the short form leaves out the wait. */
+export function usageResetText(
+  resetsAt: number | null,
+  now: number,
+  short = false,
+) {
+  if (resetsAt === null) return "Reset time unknown";
+  const at = `Resets ${usageClock(resetsAt, now)}`;
+  return short || resetsAt <= now
+    ? at
+    : `${at} (in ${usageSpan(resetsAt - now)})`;
+}
+
+/** Tokens at a glance: "950", "12 k", "486 M", "2.51 B"; null is "unknown". */
+export function usageTokenText(value: number | null | undefined) {
+  if (value === null || value === undefined) return "unknown";
+  const abs = Math.abs(value);
+  const fixed = (n: number, digits: number) =>
+    n.toFixed(digits).replace(/\.?0+$/, "");
+  if (abs < 1000) return String(Math.round(value));
+  if (abs < 1_000_000)
+    return `${abs < 10_000 ? fixed(value / 1000, 1) : Math.round(value / 1000)} k`;
+  if (abs < 1_000_000_000)
+    return `${abs < 10_000_000 ? fixed(value / 1_000_000, 1) : Math.round(value / 1_000_000)} M`;
+  return `${fixed(value / 1_000_000_000, abs < 10_000_000_000 ? 2 : 1)} B`;
 }
 
 // ── Runs ────────────────────────────────────────────────────────────────
@@ -742,7 +829,10 @@ export function usageByRole(runs: readonly UsageRunRow[]): UsageRoleTotal[] {
 }
 
 /** @internal Exported for its tests. */
-export function usageByItem(runs: readonly UsageRunRow[]): UsageItemTotal[] {
+export function usageByItem(
+  runs: readonly UsageRunRow[],
+  timeOf: UsageRunTime = () => ({ value: null, coverage: "unknown" }),
+): UsageItemTotal[] {
   const items = new Map<string, UsageRunRow[]>();
   for (const row of runs)
     items.set(row.run.item.key, [...(items.get(row.run.item.key) ?? []), row]);
@@ -751,6 +841,11 @@ export function usageByItem(runs: readonly UsageRunRow[]): UsageItemTotal[] {
       item: list[0]!.run.item,
       runs: list.length,
       tokens: sum(known(list)),
+      time_ms: usageSumMetric(list.map(timeOf)).value,
+      harnesses: usageHarnessSplit(list, timeOf),
+      run_keys: [...list]
+        .sort((a, b) => b.run.first_at - a.run.first_at)
+        .map((row) => row.key),
       roles: ROLE_ORDER.flatMap((role) => {
         const count = list.filter((r) => r.run.role === role).length;
         return count ? [{ role, runs: count }] : [];
@@ -785,20 +880,30 @@ export function usageLiveByHarness(runs: readonly UsageRunRow[]) {
 export function usageReach(sources: readonly UsageSource[]): UsageReach[] {
   const reach = new Map<string, UsageReach>();
   for (const source of sources) {
-    if (!source.logs) continue;
+    // A host that read the harness without saying how far back (an older
+    // host) leaves its reach unknown, never complete.
+    const unreported =
+      !source.logs &&
+      (source.state === "available" || source.state === "partial");
+    if (!source.logs && !unreported) continue;
     const total = reach.get(source.harness) ?? {
       harness: source.harness,
       read: 0,
       skipped: 0,
       since: null,
       listed: true,
+      unreported: 0,
     };
+    reach.set(source.harness, total);
+    if (!source.logs) {
+      total.unreported++;
+      continue;
+    }
     total.read += source.logs.read;
     total.skipped += source.logs.skipped;
     if (source.logs.since !== null)
       total.since = Math.max(total.since ?? 0, source.logs.since);
     total.listed &&= source.logs.listed;
-    reach.set(source.harness, total);
   }
   return [...reach.values()].sort((a, b) => a.harness.localeCompare(b.harness));
 }
@@ -815,12 +920,59 @@ export function usageReachText(
   const name = usageHarnessName(reach.harness);
   const logs = (n: number) => `${n} ${n === 1 ? "log" : "logs"}`;
   const unlisted = reach.listed ? "" : "; more were not even listed";
+  const unsaid = reach.unreported
+    ? `; ${reach.unreported === 1 ? "1 host" : `${reach.unreported} hosts`} did not say how far back`
+    : "";
+  if (!reach.skipped && !reach.read && reach.unreported)
+    return `${name}: how far back the logs were read is not known${unlisted}`;
   if (!reach.skipped && !reach.read)
-    return `${name}: no logs this week${unlisted}`;
+    return `${name}: no logs this week${unlisted}${unsaid}`;
   if (!reach.skipped)
-    return `${name}: all ${logs(reach.read)} this week read${unlisted}`;
+    return `${name}: all ${logs(reach.read)} this week read${unlisted}${unsaid}`;
   const back = reach.since === null ? "" : `, back to ${time(reach.since)}`;
-  return `${name}: newest ${logs(reach.read)} read${back}; ${reach.skipped} older this week not read${unlisted}`;
+  return `${name}: newest ${logs(reach.read)} read${back}; ${reach.skipped} older this week not read${unlisted}${unsaid}`;
+}
+
+const wholeNumber = new Intl.NumberFormat("en-US");
+
+/** Every log of the harness this week was listed and read on every host. */
+export const usageReachComplete = (reach: UsageReach) =>
+  !reach.skipped && reach.listed && !reach.unreported;
+
+/**
+ * The week's reach in one line, the same for every view and the CLI:
+ * "Every log this week read (Claude 1,048 · Codex 1,281)", or what was not
+ * read: "Claude logs before Tue 14:01 not read". Null without a reach.
+ */
+export function usageReachLine(
+  reach: readonly UsageReach[],
+  time: (at: number) => string,
+): { complete: boolean; text: string } | null {
+  if (!reach.length) return null;
+  const gaps = reach.filter((r) => !usageReachComplete(r));
+  if (!gaps.length)
+    return {
+      complete: true,
+      text: `Every log this week read (${reach
+        .map(
+          (r) => `${usageHarnessName(r.harness)} ${wholeNumber.format(r.read)}`,
+        )
+        .join(" · ")})`,
+    };
+  return {
+    complete: false,
+    text: gaps
+      .map((r) => {
+        const name = usageHarnessName(r.harness);
+        if (r.skipped)
+          return r.since === null
+            ? `${name}: ${wholeNumber.format(r.skipped)} logs not read`
+            : `${name} logs before ${time(r.since)} not read`;
+        if (!r.listed) return `${name} logs not all listed`;
+        return `${name}: how far back is not known`;
+      })
+      .join(" · "),
+  };
 }
 
 // ── The read ────────────────────────────────────────────────────────────
@@ -839,18 +991,31 @@ export function usageDerive(
   let runs: UsageRunsSummary | null = null;
   if (read.group_by === "run") {
     const list = usageRunList(rows);
+    const reach = usageReach(read.sources);
+    const timeOf = usageRunTimes(rows);
     runs = {
-      reach: usageReach(read.sources),
+      reach,
       count: list.length,
-      total_tokens: sumMetric(list.map((row) => row.total_tokens)),
+      total_tokens: usageSumMetric(list.map((row) => row.total_tokens)),
+      week: usageWeek(
+        list,
+        read.window,
+        reach,
+        timeOf,
+        read.limits.flatMap((limit) =>
+          limit.state === "available" || limit.state === "stale"
+            ? [limit.harness]
+            : [],
+        ),
+      ),
       at_once: usageRunsAtOnce(
         list.map((row) => row.run),
         read.observed_at,
         read.window.from,
       ),
       by_role: usageByRole(list),
-      by_item: usageByItem(list).slice(0, 64),
-      groups: usageRunGroups(list, groups, read.window.from),
+      by_item: usageByItem(list, timeOf).slice(0, 64),
+      groups: usageRunGroups(list, groups, read.window.from, timeOf),
     };
   }
   return {
@@ -879,27 +1044,13 @@ export function usageAgentRows(
     : [];
 }
 
-/** A sum of metrics: unknown when none was read, partly read when some was. */
-function sumMetric(metrics: readonly UsageMetric[]): UsageMetric {
-  const read = metrics.filter((m) => m.value !== null);
-  if (!read.length) return { value: null, coverage: "unknown" };
-  return {
-    value: read.reduce((total, m) => total + m.value!, 0),
-    coverage:
-      read.length === metrics.length &&
-      read.every((m) => m.coverage === "observed")
-        ? "observed"
-        : "partial",
-  };
-}
-
 /** Several rows' metrics as one (token kinds are not summed). */
 export function usageSumRows(
   rows: readonly UsageAnalyticsMetrics[],
 ): UsageAnalyticsMetrics {
   const of = (
     key: Exclude<keyof UsageAnalyticsMetrics, "tokens" | "observed_ms">,
-  ) => sumMetric(rows.map((row) => row[key]));
+  ) => usageSumMetric(rows.map((row) => row[key]));
   return {
     active_ms: of("active_ms"),
     waiting_on_you_ms: of("waiting_on_you_ms"),

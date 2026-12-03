@@ -22,6 +22,7 @@ import {
   usagePaces,
   usagePeakAtOnce,
   usageReach,
+  usageReachLine,
   usageReachText,
   usageRoleLabel,
   usageRunFacts,
@@ -30,7 +31,7 @@ import {
   usageSumRows,
   usageWindowPace,
 } from "./usageDerived";
-import { usageClipRows } from "./usageRunGroups";
+import { usageClipRows, usageRunTimes } from "./usageRunGroups";
 
 const now = Date.parse("2026-11-20T15:20:00Z");
 const HOUR = 3_600_000;
@@ -459,6 +460,12 @@ test("World's measurement alone: tokens not available, never zero, and not count
     log.key,
   );
   expect(usageRunList(derived.rows).map((r) => r.key)).toEqual([log.key]);
+  // A log has no time at work of its own: the World run counted in it gives
+  // it World's measured time.
+  const quiet = { ...log, active_ms: metric(null) };
+  const timed = usageDerive(read([early, quiet])).rows;
+  expect(usageRunTimes(timed)(quiet)).toEqual(early.active_ms);
+  expect(usageRunTimes([cursor])(quiet).value).toBeNull();
   // Another pane's log run is someone else's work: both stay.
   const other = row({
     harness: "claude",
@@ -574,8 +581,11 @@ test("how far back the logs were read: summed over hosts, the latest start, said
       since: now - 2 * HOUR,
       listed: false,
     }),
-    // An older host says nothing: it adds nothing, and is not "all read".
+    // An older host read Pi without saying how far back: Pi's reach is not
+    // known, never "all read".
     source("c", "pi"),
+    // A harness no host has logs of says nothing at all.
+    { ...source("c", "gemini"), state: "missing" as const },
   ]);
   expect(reach).toEqual([
     {
@@ -584,19 +594,183 @@ test("how far back the logs were read: summed over hosts, the latest start, said
       skipped: 602,
       since: now - 2 * HOUR,
       listed: false,
+      unreported: 0,
     },
-    { harness: "codex", read: 18, skipped: 0, since: null, listed: true },
+    {
+      harness: "codex",
+      read: 18,
+      skipped: 0,
+      since: null,
+      listed: true,
+      unreported: 0,
+    },
+    {
+      harness: "pi",
+      read: 0,
+      skipped: 0,
+      since: null,
+      listed: true,
+      unreported: 1,
+    },
   ]);
   expect(reach.map((r) => usageReachText(r, time))).toEqual([
     "Claude: newest 74 logs read, back to 13:20; 602 older this week not read; more were not even listed",
     "Codex: all 18 logs this week read",
+    "Pi: how far back the logs were read is not known",
   ]);
   expect(
     usageReachText(
-      { harness: "pi", read: 0, skipped: 0, since: null, listed: true },
+      {
+        harness: "pi",
+        read: 0,
+        skipped: 0,
+        since: null,
+        listed: true,
+        unreported: 0,
+      },
       time,
     ),
   ).toBe("Pi: no logs this week");
+  // An older host beside a newer one that read everything: not complete.
+  const mixed = usageReach([
+    source("a", "codex", { read: 18, skipped: 0, since: null, listed: true }),
+    source("b", "codex"),
+  ]);
+  expect(usageReachText(mixed[0]!, time)).toBe(
+    "Codex: all 18 logs this week read; 1 host did not say how far back",
+  );
+  expect(usageReachLine(mixed, time)).toEqual({
+    complete: false,
+    text: "Codex: how far back is not known",
+  });
+  // The footer's line: every log read, or where the read stopped.
+  expect(usageReachLine(reach.slice(1, 2), time)).toEqual({
+    complete: true,
+    text: "Every log this week read (Codex 18)",
+  });
+  expect(usageReachLine(reach.slice(0, 2), time)).toEqual({
+    complete: false,
+    text: "Claude logs before 13:20 not read",
+  });
+  expect(usageReachLine([], time)).toBeNull();
   // A run whose first prompt names no role is said plainly.
   expect(usageRoleLabel(null)).toBe("No crew role");
+});
+
+test("the week: tokens per day per harness, each harness's share, and splits per item and group", () => {
+  const today = Date.parse("2026-11-20T00:00:00Z");
+  const days = (n: number) => (now - today) / HOUR + n * 24;
+  const rows = [
+    row({ harness: "claude", from: days(0) - 1, to: 0, tokens: 600, pr: 7 }),
+    row({ harness: "codex", from: days(0) - 2, to: 0, tokens: 200, pr: 7 }),
+    row({ harness: "claude", from: days(2) - 1, to: days(2) - 2, tokens: 100 }),
+    // Pi's tokens are not read: its runs count, its tokens stay unknown.
+    row({ harness: "pi", from: days(2) - 3, to: days(2) - 4, world: true }),
+  ];
+  const window = { kind: "7d" as const, from: today - 6 * DAY, until: now };
+  const derive = (sources: WorldUsageAnalyticsRead["sources"]) =>
+    usageDerive({ ...read(rows), window, sources });
+  const reachAll = {
+    connection_id: "alpha",
+    connection_generation: 1,
+    state: "available" as const,
+    checked_at: now,
+    last_success_at: now,
+    refreshing: false,
+  };
+  const derived = derive([
+    {
+      ...reachAll,
+      harness: "claude",
+      logs: { read: 3, skipped: 0, since: null, listed: true },
+    },
+    {
+      ...reachAll,
+      harness: "codex",
+      logs: { read: 1, skipped: 0, since: null, listed: true },
+    },
+  ]);
+  const week = derived.runs!.week;
+  expect(week.days.map((d) => d.day)).toEqual([
+    "2026-11-14",
+    "2026-11-15",
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+  ]);
+  // A day without runs whose logs were all read is a real 0.
+  expect(week.days[0]!.tokens).toEqual({ value: 0, coverage: "observed" });
+  expect(week.days[6]!.tokens.value).toBe(800);
+  expect(
+    week.days[6]!.harnesses.map((h) => [h.harness, h.tokens.value, h.runs]),
+  ).toEqual([
+    ["claude", 600, 1],
+    ["codex", 200, 1],
+  ]);
+  expect(
+    week.days[4]!.harnesses.map((h) => [h.harness, h.tokens.value]),
+  ).toEqual([
+    ["claude", 100],
+    ["pi", null],
+  ]);
+  expect(week.days[4]!.runs).toHaveLength(2);
+  expect(
+    week.harnesses.map((h) => [h.harness, h.tokens.value, h.share]),
+  ).toEqual([
+    ["claude", 700, 7 / 9],
+    ["codex", 200, 2 / 9],
+    ["pi", null, null],
+  ]);
+  // Time at work is measured for every harness, Pi included.
+  expect(
+    week.harnesses.map((h) => [h.harness, h.time.value, h.time_share]),
+  ).toEqual(
+    (() => {
+      // Each run's time is its measured span: from its start to its end.
+      const claude = days(0) * HOUR;
+      const codex = (days(0) - 2) * HOUR;
+      const all = claude + codex + HOUR;
+      return [
+        ["claude", claude, claude / all],
+        ["codex", codex, codex / all],
+        ["pi", HOUR, HOUR / all],
+      ];
+    })(),
+  );
+  expect(week.days[4]!.time.value).toBe(2 * HOUR);
+  expect(week.days[0]!.time).toEqual({ value: 0, coverage: "observed" });
+  // Every supported harness without runs this week is listed as not used.
+  expect(week.unused).not.toContain("claude");
+  expect(week.unused).not.toContain("pi");
+  expect(week.unused).toContain("grok");
+  expect(week.unused).toHaveLength(18 - 3);
+  // Splits by harness per item and per group.
+  const item = derived.runs!.by_item.find((i) => i.item.key !== "none")!;
+  expect(item.harnesses.map((h) => [h.harness, h.tokens.value])).toEqual([
+    ["claude", 600],
+    ["codex", 200],
+  ]);
+  expect(item.run_keys).toHaveLength(2);
+  expect(
+    derived.runs!.groups.project[0]!.harnesses.map((h) => h.harness),
+  ).toEqual(["claude", "codex", "pi"]);
+  // With logs left unread after a day began, a day without runs is unknown.
+  const cut = derive([
+    {
+      ...reachAll,
+      harness: "claude",
+      logs: { read: 3, skipped: 9, since: today - 3 * DAY, listed: true },
+    },
+  ]).runs!.week;
+  expect(cut.days[0]!.tokens).toEqual({ value: null, coverage: "unknown" });
+  expect(cut.days[5]!.tokens).toEqual({ value: 0, coverage: "observed" });
+  // Clipping the rows keeps the sums and prunes the lists of runs.
+  usageClipRows(derived, 1);
+  const kept = new Set(derived.rows.map((r) => r.key));
+  expect(
+    derived.runs!.week.days.flatMap((d) => d.runs).every((k) => kept.has(k)),
+  ).toBe(true);
+  expect(derived.runs!.week.days[6]!.tokens.value).toBe(800);
 });

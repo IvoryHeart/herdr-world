@@ -147,6 +147,9 @@ export async function collectHarnessUsage(
     states.set(h, "partial");
     if (h === "codex") identityComplete = false;
   };
+  // Harnesses whose logs could not all be listed (an unreadable root or
+  // folder): their reach is never claimed complete.
+  const unlisted = new Set<string>();
   for (const [harness, raw] of configuredRoots) {
     try {
       roots.push({
@@ -155,7 +158,10 @@ export async function collectHarnessUsage(
         path: await fs.realpath(raw!),
       });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") fail(harness!);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        unlisted.add(harness!);
+        fail(harness!);
+      }
     }
   }
   type Candidate = {
@@ -322,6 +328,7 @@ export async function collectHarnessUsage(
           await add(harness, path, false, undefined, datedOld);
       }
     } catch {
+      unlisted.add(harness);
       fail(harness);
     }
   }
@@ -876,7 +883,8 @@ export async function collectHarnessUsage(
         (state === "missing"
           ? undefined
           : { read: 0, skipped: 0, since: null, listed: true });
-      if (logs && cut.has(harness)) logs.listed = false;
+      if (logs && (cut.has(harness) || unlisted.has(harness)))
+        logs.listed = false;
       return logs ? { harness, state, logs } : { harness, state };
     });
   result.sources = sources();

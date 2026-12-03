@@ -84,6 +84,11 @@ export type TownInPlaceControl = {
   look?: string;
   /** Pressing it opens this card beside its object (a sheet on a phone). */
   card?: { title: string; body: ReactNode };
+  /**
+   * Where its card opens beside, when not its own box: a board near the
+   * place's right edge opens its card over itself, on the screen.
+   */
+  cardAt?: TownBox;
   /** Pressing it goes up to the second level, opened on `target`. */
   up?: { target: string | null };
   /** Pressing it goes back down to the first level. */
@@ -589,7 +594,10 @@ export function TownInPlaceStage({
             className="town-in-place-card"
             role="dialog"
             aria-label={card.card.title}
-            style={{ left: card.box.x1 + 4, top: card.box.y0 }}
+            style={{
+              left: (card.cardAt ?? card.box).x1 + 4,
+              top: (card.cardAt ?? card.box).y0,
+            }}
             onPointerDown={(event) => event.stopPropagation()}
           >
             <TownInPlaceCard

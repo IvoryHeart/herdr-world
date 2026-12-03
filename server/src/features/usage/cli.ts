@@ -70,6 +70,8 @@ function usageHuman(result: unknown) {
   const at = usage.observed_at;
   const time = (t: number) => new Date(t).toISOString().slice(0, 16) + "Z";
   const runs = usage.runs;
+  const share = (v: number | null) =>
+    v === null ? "unknown" : `${Math.round(v * 100)}%`;
   return [
     `Usage ${usage.window.kind} by ${usage.group_by} (observed subtotals; gaps remain unknown)`,
     ...(usage.paces ?? []).map(
@@ -88,6 +90,21 @@ function usageHuman(result: unknown) {
       ? [
           `Runs this window: ${runs.count}, tokens ${number(runs.total_tokens.value)}${runs.total_tokens.coverage === "partial" ? " (partly read)" : ""}`,
           ...runs.reach.map((r) => `Logs read: ${usageReachText(r, time)}`),
+          ...runs.week.harnesses.map(
+            (h) =>
+              `Harness ${usageHarnessName(h.harness)} this window: tokens ${h.tokens.value === null ? "not read" : `${h.tokens.value}${h.tokens.coverage === "partial" ? " (partly read)" : ""}`}, share ${share(h.share)}, at work ${h.time.value === null ? "unknown" : `${h.time.value} ms`}, share ${share(h.time_share)}, ${h.runs} runs`,
+          ),
+          `Not used this window: ${runs.week.unused.length ? runs.week.unused.map(usageHarnessName).join(", ") : "none"}`,
+          `Tokens per day (UTC day, by the day each run began):`,
+          ...runs.week.days.map(
+            (d) =>
+              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})` : ""}`,
+          ),
+          `Time at work per day (UTC day, ms):`,
+          ...runs.week.days.map(
+            (d) =>
+              `  ${d.day}: ${number(d.time.value)}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.time.value)}`).join(", ")})` : ""}`,
+          ),
           `Runs at once, last 24 hours (UTC hour: harness building/checking/other):`,
           ...runs.at_once.hours.flatMap((hour) => {
             const cells = Object.entries(hour.harnesses).map(
@@ -114,6 +131,10 @@ function usageHuman(result: unknown) {
           ...runs.by_role.map(
             (r) =>
               `Role ${usageRoleLabel(r.role)}: ${r.runs} runs, tokens ${number(r.tokens)}, typical run ${number(r.per_run)}, typical calls ${number(r.calls_per_run)}`,
+          ),
+          ...runs.by_item.map(
+            (i) =>
+              `Work ${i.item.label}: ${i.runs} runs, tokens ${number(i.tokens)}, at work ${number(i.time_ms)} ms (${i.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})`,
           ),
         ]
       : []),

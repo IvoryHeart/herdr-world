@@ -87,6 +87,19 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
     expect(cli.output[0]).toContain(
       "Logs read: Claude: all 1 log this week read",
     );
+    // The week by harness and by day, as the observatory shows it; tokens
+    // World did not read stay unknown, never 0.
+    expect(cli.output[0]).toContain(
+      "Harness Claude this window: tokens not read, share unknown, at work 10000 ms, share 100%, 1 runs",
+    );
+    expect(cli.output[0]).toContain("Time at work per day (UTC day, ms):");
+    expect(cli.output[0]).toContain("  2026-11-19: 10000 (claude 10000)");
+    // Codex has a limits reading, so it counts as used.
+    expect(cli.output[0]).toMatch(
+      /Not used this window: Antigravity, GitHub Copilot, .*Grok.*Oh My Pi/,
+    );
+    expect(cli.output[0]).toContain("Tokens per day (UTC day");
+    expect(cli.output[0]).toContain("  2026-11-19: unknown (claude unknown)");
   } finally {
     cli.cleanup();
   }

@@ -226,6 +226,12 @@ export type UsageItemTotal = {
   item: UsageItem;
   runs: number;
   tokens: number | null;
+  /** Its runs' time at work, in milliseconds; null when none was measured. */
+  time_ms: number | null;
+  /** Its runs' tokens and time split by harness. */
+  harnesses: UsageHarnessTokens[];
+  /** Its runs' row keys, newest first. */
+  run_keys: string[];
   roles: { role: UsageRunRole | null; runs: number }[];
   /** Fixer runs on it; more than one is a review loop worth a look. */
   fixer_rounds: number;
@@ -249,13 +255,17 @@ export type UsageRunGroup = UsageAnalyticsMetrics & {
   dimension: string | null;
   identity: UsageAnalyticsIdentity | null;
   runs: string[];
+  /** Its runs' tokens and time at work split by harness. */
+  harnesses: UsageHarnessTokens[];
 };
 
 /**
  * How far back the read reached in one harness's logs, over every host:
  * logs read and left unread in the window, the latest time after which every
- * log was read on every host (null when none was left unread), and whether
- * every host listed all of its logs.
+ * log was read on every host (null when none was left unread), whether
+ * every host listed all of its logs, and how many hosts read the harness
+ * without saying how far back (an older host): with any, the reach is not
+ * known to be complete.
  */
 export type UsageReach = {
   harness: string;
@@ -263,6 +273,51 @@ export type UsageReach = {
   skipped: number;
   since: number | null;
   listed: boolean;
+  unreported: number;
+};
+
+/**
+ * One harness's share of some runs: their tokens (unknown when none was
+ * read) and time at work (World's own measure; unknown when none was
+ * measured), never 0 for unknown.
+ */
+export type UsageHarnessTokens = {
+  harness: string;
+  tokens: UsageMetric;
+  time: UsageMetric;
+  runs: number;
+};
+
+/**
+ * One UTC day of the window: its runs (row keys, by the day each run
+ * began), their tokens added up and split by harness (unknown when none was
+ * read, never 0; a day without runs is 0 only when every log after its start
+ * was read).
+ */
+export type UsageWeekDay = {
+  /** The UTC date, YYYY-MM-DD. */
+  day: string;
+  from: number;
+  tokens: UsageMetric;
+  /** Time at work of the day's runs (0 on a day without runs). */
+  time: UsageMetric;
+  harnesses: UsageHarnessTokens[];
+  runs: string[];
+};
+
+/**
+ * The week's tokens and time at work by day and by harness: each harness's
+ * tokens and time over the window and its share of each (null when not
+ * read), and the supported harnesses with no run and no limits reading in
+ * the window. Harnesses Claude and Codex first, then by name.
+ */
+export type UsageWeek = {
+  days: UsageWeekDay[];
+  harnesses: (UsageHarnessTokens & {
+    share: number | null;
+    time_share: number | null;
+  })[];
+  unused: string[];
 };
 
 /** The read's runs summed up, on `group_by: "run"` reads. */
@@ -275,6 +330,8 @@ export type UsageRunsSummary = {
    */
   count: number;
   total_tokens: UsageMetric;
+  /** Tokens per day per harness, and each harness's tokens and share. */
+  week: UsageWeek;
   at_once: UsageRunsAtOnce;
   by_role: UsageRoleTotal[];
   /** Items heaviest first, at most 64. */
