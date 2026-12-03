@@ -119,6 +119,7 @@ export function IslesLayer(props: Props) {
     beaches,
     office,
     props.look,
+    visible,
   );
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
@@ -145,12 +146,10 @@ export function IslesLayer(props: Props) {
       ),
       ...islesDeliveryTargets(home, delivery.yard, delivery.harbour),
       ...islesRiderTargets(
-        bus.riders
-          .filter((rider) => visible.has(rider.stop.key))
-          .map((rider) => ({
-            ...rider,
-            at: islesStopSpot(rider.stop, rider.slot),
-          })),
+        bus.riders.map((rider) => ({
+          ...rider,
+          at: islesStopSpot(rider.stop, rider.slot),
+        })),
       ),
     ];
   }, [layout, scene, office, beaches, visible, delivery, bus.riders]);
@@ -439,6 +438,7 @@ export function IslesLayer(props: Props) {
               label={card.target.name}
               anchor={card.anchor}
               onClose={() => setCard(null)}
+              fallback={() => overlay() as HTMLElement | null}
             >
               {cardItem ? <PullRequestCard item={cardItem} compact /> : null}
               {cardRider ? (

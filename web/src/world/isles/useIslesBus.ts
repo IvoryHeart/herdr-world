@@ -34,6 +34,7 @@ export function useIslesBus(
   beaches: ReadonlyMap<string, IslesBeach>,
   office: HerdrOfficeProjection,
   look: (agent: OfficeAgent) => TownLook,
+  visible: ReadonlySet<string>,
 ) {
   const bin = useWorldBin();
   const route = useMemo(
@@ -47,8 +48,9 @@ export function useIslesBus(
         office.roster.map(({ agent }) => agent),
         layout,
         route.stops,
+        visible,
       ),
-    [bin.entries, office, layout, route],
+    [bin.entries, office, layout, route, visible],
   );
   // The stops this trip halts at, and its seats: kept for the whole trip,
   // so a rider put back moves no one (as Town's TownBusLayer keeps them).

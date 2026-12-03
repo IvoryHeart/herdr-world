@@ -118,6 +118,45 @@ test("an unchanged bay never moves a truck", () => {
   expect(stage.truckAt(KEY, 600)).toEqual(slotOf(parcels));
 });
 
+test("activity in a lane moves no truck: only `updatedAt` changes", () => {
+  const stage = delivery();
+  const before = [100, 101, 102, 103, 104].map((n) =>
+    parcel(n, "waiting", { updatedAt: n, createdAt: n }),
+  );
+  // #103, folded, gets a push: newest now, first on the Warehouse floor.
+  // Both in the Warehouse floor's order, newest update first.
+  const after = before
+    .map((one) => (one.number === 103 ? { ...one, updatedAt: 999 } : one))
+    .sort((x, y) => y.updatedAt - x.updatedAt);
+  before.reverse();
+  const slots = (parcels: TownWarehouseParcel[]) =>
+    drawing(parcels)
+      .yard.trucks.filter((truck) => truck.slot !== null)
+      .map((truck) => [truck.key, truck.x, truck.z]);
+  expect(slots(after)).toEqual(slots(before));
+  stage.set(drawing(before), 0, false);
+  stage.set(drawing(after), 500, false);
+  expect(stage.frame(600, 0, true)).toBe(false);
+  for (const truck of drawing(before).yard.trucks)
+    expect(stage.truckAt(truck.key, 600)).toEqual(
+      truck.slot === null ? null : { x: truck.x, z: truck.z },
+    );
+});
+
+test("a truck folded into its lane's +N fades where it stands", () => {
+  const stage = delivery();
+  const older = (n: number) => parcel(n, "waiting", { createdAt: n });
+  const three = [older(100), older(101), older(102)];
+  stage.set(drawing(three), 0, false);
+  const last = drawing(three).yard.trucks.find((truck) => truck.slot === 2)!;
+  // An older one joins the lane: #102 is pushed past the third slot.
+  stage.set(drawing([older(99), ...three]), 1000, false);
+  expect(stage.frame(1200, 0, true)).toBe(true);
+  expect(stage.truckAt(last.key, 1200)).toEqual({ x: last.x, z: last.z });
+  expect(stage.frame(5000, 0, true)).toBe(false);
+  expect(stage.truckAt(last.key, 5000)).toBeNull();
+});
+
 test("a merged truck drives to its pier and becomes a plank there", () => {
   const stage = delivery();
   const parcels = [parcel(100, "ready")];

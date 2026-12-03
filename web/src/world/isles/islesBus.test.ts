@@ -193,6 +193,8 @@ describe("those in the bin", () => {
     agent("old", "far/r0", "p4", 1),
   ];
 
+  const everyIsland = new Set(layout.islands.map((island) => island.key));
+
   test("each waits at the stop of its room's island, in the bin's order", () => {
     const riders = islesBinRiders(
       [
@@ -204,6 +206,7 @@ describe("those in the bin", () => {
       agents,
       layout,
       route.stops,
+      everyIsland,
     );
     // p4's runtime generation changed: not that agent.
     expect(
@@ -220,12 +223,33 @@ describe("those in the bin", () => {
     ]);
   });
 
+  test("none waits for a host the Hosts filter hides, so the bus never goes there", () => {
+    const entries = [entry("e1", "p1"), entry("e2", "p2"), entry("e3", "p3")];
+    const riders = islesBinRiders(
+      entries,
+      agents,
+      layout,
+      route.stops,
+      new Set(["local"]),
+    );
+    expect(riders.map(({ entry, stop }) => [entry.id, stop.key])).toEqual([
+      ["e1", "local"],
+    ]);
+    // Control: with "far" shown, its two wait there too.
+    expect(
+      islesBinRiders(entries, agents, layout, route.stops, everyIsland).map(
+        ({ stop }) => stop.key,
+      ),
+    ).toEqual(["local", "far", "far"]);
+  });
+
   test("each in the list is named, waiting or riding, at its island", () => {
     const riders = islesBinRiders(
       [entry("e2", "p2"), { ...entry("e3", "p3"), riding: true }],
       agents.map((a) => ({ ...a, displayLabel: `agent ${a.key}` })),
       layout,
       route.stops,
+      everyIsland,
     );
     const targets = islesRiderTargets(
       riders.map((rider) => ({

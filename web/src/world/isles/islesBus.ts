@@ -235,13 +235,16 @@ type PanedAgent = {
 /**
  * Those in the bin (not yet closing), each at the stop of the island its
  * room is on, in the bin's order: the agents the shared matcher
- * (bin/binAgents.ts) finds, as Town's riders are.
+ * (bin/binAgents.ts) finds, as Town's riders are. Only those on islands
+ * the Hosts filter shows (`shown`): Town's riders come from the presented
+ * World, so neither view waits for, or sends the bus to, a hidden host.
  */
 export function islesBinRiders<A extends PanedAgent>(
   entries: readonly BinEntry[],
   agents: readonly A[],
   layout: ArchipelagoLayout,
   stops: ReadonlyMap<string, IslesBusStop>,
+  shown: ReadonlySet<string>,
 ): IslesBinRider<A>[] {
   const held = binAgentKeys(entries, agents);
   const byKey = new Map(agents.map((agent) => [agent.key, agent]));
@@ -253,7 +256,7 @@ export function islesBinRiders<A extends PanedAgent>(
   for (const entry of entries) {
     const agent = byKey.get(held.get(entry.id) ?? "");
     const stop = agent && stops.get(islandOf.get(agent.roomKey) ?? "");
-    if (!agent || !stop) continue;
+    if (!agent || !stop || !shown.has(stop.key)) continue;
     const slot = lines.get(stop.key) ?? 0;
     lines.set(stop.key, slot + 1);
     riders.push({ entry, agent, stop, slot });

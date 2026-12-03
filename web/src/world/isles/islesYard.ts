@@ -84,6 +84,19 @@ export type IslesYard = {
 const islesTruckRef = (parcel: TownWarehouseParcel) =>
   parcel.number === null ? parcel.key : `${parcel.repo}#${parcel.number}`;
 
+const LAST = Number.MAX_SAFE_INTEGER;
+
+/**
+ * A lane's order: oldest pull request first, by when it was opened (then
+ * its number). Activity never reorders it, so a truck keeps its slot until
+ * its bay changes or one ahead of it leaves (design D6, D10); the floor's
+ * newest-first order would move every truck on each push or comment.
+ */
+const bySlot = (a: TownWarehouseParcel, b: TownWarehouseParcel) =>
+  (a.createdAt ?? LAST) - (b.createdAt ?? LAST) ||
+  (a.number ?? LAST) - (b.number ?? LAST) ||
+  a.key.localeCompare(b.key);
+
 /** The Warehouse yard over `layout`: nothing while the warehouse is closed. */
 export function islesYard(
   layout: ArchipelagoLayout,
@@ -102,7 +115,7 @@ export function islesYard(
   const folded: IslesTruck[] = [];
   const lanes = PULL_REQUEST_BAYS.map((bay, lane): IslesYardLane => {
     const x = left + lane * LANE_PITCH;
-    const inLane = parcels.filter((parcel) => parcel.bay === bay);
+    const inLane = parcels.filter((parcel) => parcel.bay === bay).sort(bySlot);
     inLane.forEach((parcel, n) => {
       const slot = n < ISLES_YARD_PER_LANE ? n : null;
       const truck: IslesTruck = {

@@ -410,7 +410,8 @@ export class IslesDelivery {
   /**
    * Shows `drawing` at `now`. A truck whose bay changed drives to its new
    * slot; one gone from the yard drives to its pier when the Shipyard lists
-   * it as waiting, or else fades. `calm` moves nothing.
+   * it as waiting, or else fades, as does one folded into its lane's "+N".
+   * `calm` moves nothing.
    */
   set(drawing: IslesDeliveryDrawing, now: number, calm: boolean) {
     this.drawing = drawing;
@@ -465,12 +466,13 @@ export class IslesDelivery {
     for (const pier of drawing.harbour?.piers ?? [])
       for (const ref of pier.waiting) piers.set(ref, pier);
     for (const [key, was] of this.trucks) {
-      if (next.has(key) || listed.has(key) || calm) continue;
+      if (next.has(key) || calm) continue;
       if (was.move?.vanish || was.fadeFrom !== null) {
         next.set(key, was);
         continue;
       }
-      const pier = piers.get(was.ref);
+      // Still listed: folded into "+N", so it fades where it stands.
+      const pier = listed.has(key) ? undefined : piers.get(was.ref);
       const here = this.where(was, now);
       next.set(
         key,
