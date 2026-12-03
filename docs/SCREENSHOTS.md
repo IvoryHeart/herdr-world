@@ -152,7 +152,9 @@ TOWN_GOLDEN=1 TOWN_GOLDEN_RUNS=20 TOWN_GOLDEN_OUTPUT=.agents/town-golden-stabili
   bun run test scripts/town-golden.browser.test.ts
 ```
 
-`CHROME_BIN` must name the pinned browser. A run uses a fresh Chrome profile;
+`CHROME_BIN` must name the pinned browser; on a host that restricts user
+namespaces it starts through the same sandbox launcher as other local browser
+tests ([development](development.md)). A run uses a fresh Chrome profile;
 each viewport gets a new page. The ordinary report captures nineteen images once;
 stability mode allows at most twenty runs (380 captures). The five base images total
 under 12 million pixels at DPR 1; ordinary CI has a 15-minute job ceiling. Ordinary test

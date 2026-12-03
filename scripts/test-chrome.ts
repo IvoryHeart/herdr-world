@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import pin from "../tools/chrome/test-chrome.json";
 export { smokeTestChrome } from "./testing/browser-session";
 
@@ -71,7 +71,10 @@ export async function localTestChrome(
       throw new Error(
         `CHROME_BIN reports ${actual}, expected pinned Chrome ${pin.version}`,
       );
-    return env.CHROME_BIN;
+    // CI loads a profile for the binary itself (allowSandbox). Locally an
+    // explicit pin needs the same launcher as the cached one, or Chrome
+    // aborts where user namespaces are restricted (Town golden, #1407).
+    return env.CI === "true" ? env.CHROME_BIN : sandbox(env.CHROME_BIN);
   }
   if (platform !== "linux" || arch !== "x64") return undefined;
   return sandbox(
@@ -90,7 +93,11 @@ export function chromeProfileLauncher(chrome: string, aaExec: string) {
   return `#!/bin/sh\nexec ${quote(aaExec)} -p chrome -- ${quote(chrome)} "$@"\n`;
 }
 
+const LAUNCHER = "world-chrome";
+
 function localChromeSandbox(chrome: string) {
+  // A nested `bun run test` (the golden negative control) inherits the launcher.
+  if (basename(chrome) === LAUNCHER) return chrome;
   if (!userNamespacesRestricted()) return chrome;
   const aaExec = Bun.which("aa-exec");
   if (!aaExec) return chrome;
@@ -105,10 +112,14 @@ function localChromeSandbox(chrome: string) {
     "--version",
   ]);
   if (probe.exitCode !== 0) return chrome;
-  const launcher = join(dirname(chrome), "world-chrome");
-  writeFileSync(launcher, chromeProfileLauncher(chrome, aaExec), {
-    mode: 0o755,
-  });
+  const launcher = join(dirname(chrome), LAUNCHER);
+  try {
+    writeFileSync(launcher, chromeProfileLauncher(chrome, aaExec), {
+      mode: 0o755,
+    });
+  } catch {
+    return chrome; // A read-only explicit path keeps its own sandbox setup.
+  }
   return launcher;
 }
 
