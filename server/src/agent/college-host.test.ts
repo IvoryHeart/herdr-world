@@ -153,12 +153,15 @@ describe("the college program on a host", () => {
       { mode: "claim", file: made.file, terminal: "term-1", owner: "w/c1" },
       home,
     );
-    const later = fs.statSync(made.file).mtimeMs + 11 * 60_000;
+    const claimedAt = fs.statSync(
+      path.join(path.dirname(made.file), "a1b2c3d4e5f60718.terminal"),
+    ).mtimeMs;
+    const later = claimedAt + 2 * 60_000;
     const live = (owner: string, terminals: string[], now = later) =>
       run({ mode: "read", live: { owner, terminals } }, home, now).swept;
-    // Within ten minutes even a dead terminal's file stays: World's
-    // listing may not show a terminal that just started.
-    expect(live("w/c1", [], later - 2 * 60_000)).toBe(0);
+    // Within a minute of its claim an unlisted terminal's file stays:
+    // World's listing may not show a terminal that just started.
+    expect(live("w/c1", [], claimedAt + 30_000)).toBe(0);
     // Kept while its terminal lives, and by every other World or
     // connection; deleted once its own connection no longer lists it.
     expect(live("w/c1", ["term-1"])).toBe(0);
@@ -167,6 +170,59 @@ describe("the college program on a host", () => {
     expect(fs.existsSync(made.file)).toBe(true);
     expect(live("w/c1", [])).toBe(1);
     expect(fs.existsSync(made.file)).toBe(false);
+  });
+
+  test("a claimed file goes at once when World saw its terminal end", () => {
+    const { home } = scratchHome();
+    const made = run({ mode: "claude-file", names: ["github"] }, home);
+    run(
+      { mode: "claim", file: made.file, terminal: "term-1", owner: "w/c1" },
+      home,
+    );
+    const now = fs.statSync(made.file).mtimeMs + 1_000;
+    const sweep = (gone: string[], owner = "w/c1") =>
+      run({ mode: "sweep", live: { owner, terminals: [], gone } }, home, now)
+        .swept;
+    expect(sweep(["term-2"])).toBe(0);
+    expect(sweep(["term-1"], "w/c2")).toBe(0);
+    expect(sweep(["term-1"])).toBe(1);
+    expect(fs.existsSync(made.file)).toBe(false);
+  });
+
+  test("a long launch's script is private, deletes itself and runs every option", () => {
+    const { home } = scratchHome();
+    const args = ["-c", "developer_instructions='it''s'", "--flag"];
+    const made = run({ mode: "script", binary: "codex", args }, home);
+    const dir = path.join(home, ".cache", "herdr-world", "launch");
+    expect(made.file).toBe(path.join(dir, "a1b2c3d4e5f60718.sh"));
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(made.file).mode & 0o777).toBe(0o600);
+    // Run with a stand-in harness: it prints its arguments.
+    const bin = path.join(home, "bin");
+    write(
+      path.join(bin, "codex"),
+      '#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n',
+    );
+    fs.chmodSync(path.join(bin, "codex"), 0o755);
+    const ran = Bun.spawnSync(["/bin/sh", made.file], {
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+    });
+    expect(ran.stdout.toString()).toBe(`${args.join("\n")}\n`);
+    expect(fs.existsSync(made.file)).toBe(false);
+    expect(() =>
+      run({ mode: "script", binary: "../x", args: [] }, home),
+    ).toThrow();
+  });
+
+  test("a launch's read lists past the published limits, saying when it is cut", () => {
+    const { home } = scratchHome();
+    for (let i = 0; i < 205; i++)
+      skill(path.join(home, ".agents", "skills", `s${i}`));
+    expect(run({ mode: "read" }, home).codex.skills).toHaveLength(200);
+    expect(run({ mode: "read" }, home).codex.truncated).toBe(true);
+    const all = run({ mode: "read", all: true }, home).codex;
+    expect(all.skills).toHaveLength(207);
+    expect(all.truncated).toBe(false);
   });
 
   test("an unclaimed launch file is given ten minutes, then swept", () => {

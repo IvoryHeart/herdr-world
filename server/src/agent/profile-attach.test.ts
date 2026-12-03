@@ -9,6 +9,7 @@ import {
   LaunchRefused,
   resolveLaunchAttach,
   typedLaunchFits,
+  typedLaunchLine,
 } from "./profile-attach";
 
 const profile = (over: Partial<AgentProfile>): AgentProfile => ({
@@ -87,7 +88,7 @@ describe("a profile's skills and servers, resolved where it starts", () => {
         "/home/example/.cache/herdr-world/launch/ab12cd34ef.json",
     });
     expect(inputs).toEqual([
-      { mode: "read", cwd: "/work/repo", paths: false },
+      { mode: "read", cwd: "/work/repo", paths: false, all: true },
       { mode: "claude-file", cwd: "/work/repo", names: ["github"] },
     ]);
   });
@@ -136,6 +137,44 @@ describe("a profile's skills and servers, resolved where it starts", () => {
     expect(message).toContain("missing skill beta");
     expect(message).toContain("linear needs sign in");
     expect(message).toContain("Next:");
+  });
+
+  test("Codex turns off every server and skill past the published listing's limits", async () => {
+    const servers = Array.from({ length: 65 }, (_, i) => ({
+      name: `server${i}`,
+      state: "enabled",
+    }));
+    const skills = Array.from({ length: 201 }, (_, i) => ({
+      name: `skill${i}`,
+      source: "user",
+    }));
+    const { runner, inputs } = host({ codex: { skills, servers } });
+    const resolved = await resolveLaunchAttach(
+      profile({
+        harness: "codex",
+        skills: ["skill0"],
+        mcp_servers: ["server0"],
+      }),
+      options(runner),
+    );
+    // A launch's read asks for every item.
+    expect(inputs[0]).toMatchObject({ mode: "read", all: true });
+    expect(resolved.attach.codex_other_servers).toHaveLength(64);
+    expect(resolved.attach.codex_other_servers).toContain("server64");
+    expect(resolved.attach.codex_other_skills).toHaveLength(200);
+    expect(resolved.attach.codex_other_skills).toContain("skill200");
+    // A host whose folders hold more than even that read: refused.
+    const { runner: more } = host({
+      codex: { skills, servers, truncated: true },
+    });
+    expect(
+      await refusal(
+        resolveLaunchAttach(
+          profile({ harness: "codex", mcp_servers: ["server0"] }),
+          options(more),
+        ),
+      ),
+    ).toContain("cannot turn off");
   });
 
   test("Codex with a server World cannot turn off refuses rather than attach it", async () => {
@@ -235,5 +274,62 @@ describe("a launch Herdr types into a shell", () => {
     const args = ["-c", "x".repeat(2_000)];
     expect(typedLaunchFits("codex", args, "linux")).toBe(true);
     expect(typedLaunchFits("codex", args, "darwin")).toBe(false);
+  });
+
+  const refuse = (reason: string) => new LaunchRefused(reason);
+  const script = "/home/example/.cache/herdr-world/launch/ab12cd34ef.sh";
+
+  test("a short launch is typed as it is, without asking the host", async () => {
+    const { runner, inputs } = host();
+    expect(
+      await typedLaunchLine(
+        runner,
+        { binary: "codex", args: ["-m", "x"] },
+        refuse,
+      ),
+    ).toBeNull();
+    expect(inputs).toEqual([]);
+  });
+
+  test("a profile naming nothing still learns the host's platform", async () => {
+    // A 1500-character role: fits Linux, not macOS.
+    const args = ["-c", `developer_instructions="${"r".repeat(1_500)}"`];
+    const linux = host({ platform: "linux" });
+    expect(
+      await typedLaunchLine(linux.runner, { binary: "codex", args }, refuse),
+    ).toBeNull();
+    expect(linux.inputs).toEqual([{ mode: "platform" }]);
+    const mac = host({ platform: "darwin" }, { file: script });
+    expect(
+      await typedLaunchLine(mac.runner, { binary: "codex", args }, refuse),
+    ).toBe(`sh '${script}'`);
+    expect(mac.inputs[1]).toEqual({ mode: "script", binary: "codex", args });
+  });
+
+  test("a launch past the line runs from a per-launch script, or is refused", async () => {
+    const others = Array.from({ length: 199 }, (_, i) => `skill${i}`);
+    const args = [
+      "-c",
+      `skills.config=[${others.map((name) => `{name="${name}",enabled=false}`).join(",")}]`,
+    ];
+    const { runner, inputs } = host({ file: script });
+    expect(
+      await typedLaunchLine(
+        runner,
+        { binary: "codex", args, platform: "linux" },
+        refuse,
+      ),
+    ).toBe(`sh '${script}'`);
+    expect(inputs).toEqual([{ mode: "script", binary: "codex", args }]);
+    const broken = host({});
+    expect(
+      await refusal(
+        typedLaunchLine(
+          broken.runner,
+          { binary: "codex", args, platform: "linux" },
+          refuse,
+        ),
+      ),
+    ).toContain("could not write its launch script");
   });
 });

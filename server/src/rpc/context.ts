@@ -45,6 +45,8 @@ export type RpcServices = {
    * files on a shared host a sweep may delete (agent-university D7).
    */
   worldKey?: string;
+  /** A launch tied a per-launch file to its terminal: sweep it when it ends. */
+  launchClaimed?(connectionId: string, terminalId: string): void;
   bindBoardRecipients(
     ops: readonly BoardOp[],
     observed: ReadonlyMap<string, ObservedAgent>,

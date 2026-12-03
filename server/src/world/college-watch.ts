@@ -63,10 +63,31 @@ type Entry = {
  * `colleges`. A failed read keeps the last colleges, marked stale; only a
  * changed college advances the revision.
  */
+/** How long a claimed terminal may go unlisted while it starts (D7). */
+const CLAIM_GRACE_MS = 60_000;
+
 export class CollegeWatch {
   private targets = new Map<string, CollegeTarget>();
   private readonly entries = new Map<string, Entry>();
   private readonly due = new Set<string>();
+  /**
+   * Terminals given a per-launch file on each connection, when, and whether
+   * a listing has shown them yet; one that was shown and is no longer listed
+   * has ended, and its file is swept at once. One never listed a minute
+   * after its claim ended too (the host keeps it while it is listed).
+   */
+  private readonly claims = new Map<
+    string,
+    Map<string, { seen: boolean; at: number }>
+  >();
+  private readonly ended = new Map<string, Set<string>>();
+  private sweeping = false;
+  /** Each connection's terminals as last listed, for a sweep. */
+  private readonly live = new Map<
+    string,
+    CollegeTarget & { terminals: string[] }
+  >();
+  private checking = false;
   private timer: { cancel(): void } | undefined;
   private running = false;
   private again = false;
@@ -85,6 +106,13 @@ export class CollegeWatch {
       read(target: CollegeTarget): Promise<College[] | null>;
       /** A published college changed: advance World's revision. */
       publish(): void;
+      /**
+       * Sweep one connection's per-launch files whose terminals ended, on
+       * its own host and generation (D7); with or without a browser.
+       */
+      sweep?(target: CollegeTarget & { gone: string[] }): Promise<void>;
+      /** World's connections now, read when no browser derives them. */
+      connections?(): Promise<readonly PublishedConnection[]>;
     },
   ) {}
 
@@ -107,8 +135,21 @@ export class CollegeWatch {
       });
       if (this.entries.get(id)?.generation !== connection.generation)
         fresh = true;
+      if (terminals) {
+        this.live.set(id, {
+          connection_id: id,
+          generation: connection.generation,
+          terminals,
+        });
+        this.observeClaims(id, terminals);
+      }
     }
+    for (const id of this.claims.keys())
+      if (!targets.has(id)) this.claims.delete(id);
+    for (const id of this.live.keys())
+      if (!targets.has(id)) this.live.delete(id);
     this.targets = targets;
+    if (this.ended.size) this.sweepSoon();
     for (const id of this.entries.keys())
       if (!targets.has(id)) this.entries.delete(id);
     if (fresh) this.soon();
@@ -140,6 +181,104 @@ export class CollegeWatch {
     return entry?.colleges
       ? { generation: entry.generation, colleges: entry.colleges }
       : null;
+  }
+
+  /** Which claimed terminals a listing shows, and which have ended. */
+  private observeClaims(id: string, terminals: readonly string[]) {
+    const claims = this.claims.get(id);
+    if (!claims) return;
+    const listed = new Set(terminals);
+    for (const [terminal, claim] of claims) {
+      if (listed.has(terminal)) claim.seen = true;
+      else if (claim.seen || this.deps.now() - claim.at >= CLAIM_GRACE_MS) {
+        claims.delete(terminal);
+        const ended = this.ended.get(id) ?? new Set<string>();
+        ended.add(terminal);
+        this.ended.set(id, ended);
+      }
+    }
+  }
+
+  /**
+   * A connection's runtime changed. With no browser, nothing derives World
+   * for it, so a connection with claimed per-launch files reads its
+   * terminals here: a file goes with its terminal even when no one looks.
+   */
+  invalidated(connectionId: string): void {
+    if (
+      this.stopped ||
+      this.checking ||
+      !this.claims.get(connectionId)?.size ||
+      this.deps.watching() ||
+      !this.deps.connections
+    )
+      return;
+    this.checking = true;
+    const timer = this.deps.scheduler.schedule(
+      (async () => {
+        try {
+          const connections = await this.deps.connections!();
+          for (const connection of connections) {
+            if (connection.stale || !connection.snapshot) continue;
+            const id = connection.connection_id;
+            const terminals = (connection.snapshot.panes ?? []).flatMap(
+              (pane) =>
+                typeof pane.terminal_id === "string" ? [pane.terminal_id] : [],
+            );
+            this.live.set(id, {
+              connection_id: id,
+              generation: connection.generation,
+              terminals,
+            });
+            this.observeClaims(id, terminals);
+          }
+        } catch {
+          // The next invalidation or read tries again.
+        } finally {
+          this.checking = false;
+        }
+        if (this.ended.size) this.sweepSoon();
+      }) as () => void,
+      0,
+    );
+    timer.unref?.();
+  }
+
+  /** A launch tied a per-launch file to this terminal (D7). */
+  claimed(connectionId: string, terminalId: string): void {
+    const claims =
+      this.claims.get(connectionId) ??
+      new Map<string, { seen: boolean; at: number }>();
+    if (!claims.has(terminalId))
+      claims.set(terminalId, { seen: false, at: this.deps.now() });
+    // Bounded: a connection's own launches, a few at a time.
+    if (claims.size > 1_000) claims.delete(claims.keys().next().value!);
+    this.claims.set(connectionId, claims);
+  }
+
+  /** Sweep the ended terminals' files, each on its own connection. */
+  private sweepSoon() {
+    if (this.stopped || this.sweeping || !this.deps.sweep) return;
+    this.sweeping = true;
+    const timer = this.deps.scheduler.schedule(
+      (async () => {
+        try {
+          while (this.ended.size && !this.stopped) {
+            const [id, gone] = this.ended.entries().next().value!;
+            this.ended.delete(id);
+            const target = this.live.get(id);
+            if (!target) continue;
+            await this.deps
+              .sweep?.({ ...target, gone: [...gone] })
+              .catch(() => undefined);
+          }
+        } finally {
+          this.sweeping = false;
+        }
+      }) as () => void,
+      0,
+    );
+    timer.unref?.();
   }
 
   /** Read one host again at once: a skill was taught there. */
@@ -367,6 +506,25 @@ export function hostCollegeReader(hosts: CollegeHostPorts) {
         : {},
     );
     return on.lease.isCurrent() ? colleges : null;
+  };
+}
+
+/**
+ * Sweep one World connection's per-launch files whose terminals ended, on
+ * that connection's own host and generation (agent-university D7).
+ */
+export function hostLaunchSweeper(hosts: CollegeHostPorts) {
+  return async (target: CollegeTarget & { gone: string[] }) => {
+    const on = hostCollegeRunner(hosts, target);
+    if (!on || !target.terminals) return;
+    await runCollegeHost(on.runner, {
+      mode: "sweep",
+      live: {
+        owner: launchFileOwner(hosts.world, target.connection_id),
+        terminals: target.terminals,
+        gone: target.gone,
+      },
+    });
   };
 }
 

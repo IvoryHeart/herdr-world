@@ -5,6 +5,7 @@ import { stampLaunchParent } from "../herdr/spawn-stamp";
 import { recordLaunchSpawn } from "../world/relations";
 import { SPAWN_TOKEN_SOURCE } from "../../../shared/relations";
 import { tabCardKey } from "../../../shared/terminalColor";
+import { agentNameFor } from "../../../shared/agentProfile";
 import { openHarnessLogin } from "../agent/harness-readiness";
 import { launchAgent } from "../agent/launch";
 import { profileLaunch, withClaudeLimitsTap } from "../agent/profile-launch";
@@ -13,7 +14,7 @@ import {
   launchFileOwner,
   LaunchRefused,
   resolveLaunchAttach,
-  typedLaunchFits,
+  typedLaunchLine,
 } from "../agent/profile-attach";
 import { tuiCollegeRunner } from "../agent/colleges";
 import type { ConnectionRpcContext } from "./context";
@@ -186,26 +187,31 @@ async function dispatchLauncherRpc(
           })
         : undefined;
       const started = withClaudeLimitsTap(launch, tapRuntime, tapArgs);
-      // Herdr types the launch into the pane's shell: a longer line than
-      // the terminal takes is refused rather than cut short.
-      if (
-        prepared &&
-        !typedLaunchFits(
-          started.kind,
-          typeof started.args === "function"
-            ? started.args(label || started.kind)
-            : (started.args ?? []),
-          prepared.platform,
-        )
-      ) {
-        sendReply(
+      // Herdr types the launch into the pane's shell: a line longer than
+      // its terminal takes runs from a per-launch script instead (D7).
+      const startName = agentNameFor(label || started.kind);
+      const startArgs =
+        typeof started.args === "function"
+          ? started.args(startName)
+          : (started.args ?? []);
+      let typed: string | null = null;
+      try {
+        typed = await typedLaunchLine(
+          runner,
           {
-            id,
-            result: {
-              status: "failed",
-              message: `${profile?.name ?? "This agent"} was not started on ${host ?? "this computer"}: its launch is longer than this terminal takes. Next: Edit agent to name fewer skills or MCP servers, or start it on herdr-core.`,
-            },
+            binary: started.kind,
+            args: startArgs,
+            ...(prepared?.platform ? { platform: prepared.platform } : {}),
           },
+          (reason) =>
+            new LaunchRefused(
+              `${profile?.name ?? "This agent"} was not started on ${host ?? "this computer"}: ${reason}`,
+            ),
+        );
+      } catch (error) {
+        if (!(error instanceof LaunchRefused)) throw error;
+        sendReply(
+          { id, result: { status: "failed", message: error.message } },
           method,
         );
         return;
@@ -213,6 +219,7 @@ async function dispatchLauncherRpc(
       let result = await launchAgent(call, {
         workspace_id: String(p.workspace_id ?? ""),
         ...started,
+        ...(typed ? { args: startArgs, typed } : {}),
         isCurrent: requestIsCurrent,
       });
       // The per-launch MCP file lives as long as its terminal.
@@ -222,11 +229,18 @@ async function dispatchLauncherRpc(
           prepared.file,
           result.terminal_id,
           launchFileOwner(rpc.services.worldKey, route.connectionId),
-        ).catch((error: unknown) =>
-          logger.warn("World could not tie a launch file to its agent", {
-            detail: String(error),
-          }),
-        );
+        )
+          .then(() =>
+            rpc.services.launchClaimed?.(
+              route.connectionId,
+              result.terminal_id!,
+            ),
+          )
+          .catch((error: unknown) =>
+            logger.warn("World could not tie a launch file to its agent", {
+              detail: String(error),
+            }),
+          );
       if (
         profile &&
         result.terminal_id &&

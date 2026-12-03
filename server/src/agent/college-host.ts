@@ -33,11 +33,17 @@ export type CollegeHostInput =
       /** Include each Pi skill's folder (launch only; never published). */
       paths?: boolean;
       /**
+       * A launch's read: every item, past the published listing's limits,
+       * since a Codex launch turns off each one the profile does not name.
+       * `truncated` still reports a harness whose folders hold even more.
+       */
+      all?: boolean;
+      /**
        * One World connection's live terminals: its per-launch files whose
        * terminal is gone are swept. Files another World or connection
        * claimed are left to it.
        */
-      live?: { owner: string; terminals: string[] };
+      live?: LaunchLive;
     }
   | {
       mode: "claude-file";
@@ -45,6 +51,15 @@ export type CollegeHostInput =
       names: string[];
     }
   | { mode: "claim"; file: string; terminal: string; owner: string }
+  /** Only the sweep: a terminal with a per-launch file has ended. */
+  | { mode: "sweep"; live: LaunchLive }
+  /** The host's platform only: its terminal line limit differs. */
+  | { mode: "platform" }
+  /**
+   * A launch longer than the terminal's line: a per-launch script that
+   * deletes itself and runs the harness with these options (D7).
+   */
+  | { mode: "script"; binary: string; args: string[] }
   | {
       mode: "teach";
       skill: string;
@@ -53,6 +68,13 @@ export type CollegeHostInput =
       /** The destination's user skill folder (`~`-relative, the registry's). */
       to: string;
     };
+
+/**
+ * One World connection's live terminals, and those it saw end: a claimed
+ * per-launch file goes as soon as its terminal is in `gone`, or a minute
+ * after its claim once the connection no longer lists that terminal.
+ */
+type LaunchLive = { owner: string; terminals: string[]; gone?: string[] };
 
 /** @internal exported for its tests; it runs on the host as text. */
 export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
@@ -77,6 +99,21 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
     : path.join(home, ".claude.json");
   const codexHome = env.CODEX_HOME || path.join(home, ".codex");
   const launchDir = path.join(home, ".cache", "herdr-world", "launch");
+  const all = input.mode === "read" && input.all === true;
+  /** Set when a folder or listing held more than this read returns. */
+  let truncated = false;
+  const capped = <T>(items: T[], limit: number) => {
+    if (items.length > limit) truncated = true;
+    return items.slice(0, limit);
+  };
+  /** The launch folder, 0700 and not a link, made if missing. */
+  const launchFolder = () => {
+    fs.mkdirSync(launchDir, { recursive: true, mode: 0o700 });
+    const stat = fs.lstatSync(launchDir);
+    if (!stat.isDirectory() || stat.isSymbolicLink())
+      throw new Error("invalid launch folder");
+    fs.chmodSync(launchDir, 0o700);
+  };
 
   /** Skill folders directly in `dir` that hold a SKILL.md. */
   const skillsIn = (dir: string) => {
@@ -87,7 +124,7 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
     } catch {
       return found;
     }
-    for (const name of names.slice(0, 400)) {
+    for (const name of capped(names, all ? 10_000 : 400)) {
       if (!NAME.test(name)) continue;
       const folder = path.join(dir, name);
       try {
@@ -146,7 +183,7 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
           ...(withPaths ? { path: skill.dir } : {}),
         });
       }
-    return skills.slice(0, 200);
+    return capped(skills, all ? 10_000 : 200);
   };
 
   const transportOf = (definition: Record<string, any>) => {
@@ -240,7 +277,7 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
   const codexServerList = (cwd: string | null) => {
     const listed = ports.codexServers(cwd);
     if (!Array.isArray(listed)) return null;
-    return listed.slice(0, 64).flatMap((row) => {
+    return capped(listed, all ? 10_000 : 64).flatMap((row) => {
       const server = object(row);
       if (typeof server.name !== "string" || !NAME.test(server.name)) return [];
       return [
@@ -271,7 +308,7 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
   });
 
   /** Delete per-launch files whose terminal World no longer lists. */
-  const sweep = (live: { owner: string; terminals: readonly string[] }) => {
+  const sweep = (live: LaunchLive) => {
     let names: string[];
     try {
       names = fs.readdirSync(launchDir);
@@ -279,28 +316,32 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
       return 0;
     }
     const alive = new Set(live.terminals);
+    const gone = new Set(live.gone ?? []);
     let removed = 0;
     for (const name of names) {
-      const match = /^([a-z0-9]{8,64})\.json$/.exec(name);
+      const match = /^([a-z0-9]{8,64})\.(json|sh)$/.exec(name);
       if (!match) continue;
       const file = path.join(launchDir, name);
       const claimFile = path.join(launchDir, `${match[1]}.terminal`);
       let claim: Record<string, any> | null = null;
+      let claimAge = 0;
       try {
         claim = object(JSON.parse(fs.readFileSync(claimFile, "utf8")));
+        claimAge = ports.now - fs.statSync(claimFile).mtimeMs;
       } catch {}
       let age = 0;
       try {
         age = ports.now - fs.statSync(file).mtimeMs;
       } catch {}
-      // A launch still starting, or one World's listing has not caught up.
-      if (age < 10 * 60_000) continue;
-      // Only this World connection's own claims are its to sweep.
-      if (
-        claim &&
-        (claim.owner !== live.owner || alive.has(String(claim.terminal)))
-      )
-        continue;
+      if (claim) {
+        // Only this World connection's own claims are its to sweep: once
+        // its terminal ended, or a minute after the claim (World's listing
+        // may not show a terminal that just started) once it is not listed.
+        const terminal = String(claim.terminal);
+        if (claim.owner !== live.owner || alive.has(terminal)) continue;
+        if (!gone.has(terminal) && claimAge < 60_000) continue;
+      } else if (age < 10 * 60_000) continue; // a launch still starting
+
       for (const each of [file, claimFile])
         try {
           fs.unlinkSync(each);
@@ -366,21 +407,26 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
     const withPaths = input.paths === true;
     const swept = input.live ? sweep(input.live) : 0;
     const dirs = skillDirs(cwd);
+    const harness = (read: () => Record<string, unknown>) => {
+      truncated = false;
+      const row = read();
+      return { ...row, truncated };
+    };
     return {
       swept,
       platform: ports.platform,
-      claude: {
+      claude: harness(() => ({
         skills: collect(dirs.claude!, withPaths),
         servers: claudeServers(cwd).map(publicServer),
-      },
-      codex: {
+      })),
+      codex: harness(() => ({
         skills: collect(dirs.codex!, withPaths),
         servers: codexServerList(cwd),
-      },
-      pi: {
+      })),
+      pi: harness(() => ({
         skills: collect(dirs.pi!, withPaths),
         servers: [],
-      },
+      })),
     };
   }
 
@@ -401,16 +447,30 @@ export function collegeHost(input: CollegeHostInput, ports: CollegeHostPorts) {
       else chosen[name] = server.definition;
     }
     if (missing.length) return { missing };
-    fs.mkdirSync(launchDir, { recursive: true, mode: 0o700 });
-    const stat = fs.lstatSync(launchDir);
-    if (!stat.isDirectory() || stat.isSymbolicLink())
-      throw new Error("invalid launch folder");
-    fs.chmodSync(launchDir, 0o700);
+    launchFolder();
     const file = path.join(launchDir, `${ports.randomName()}.json`);
     fs.writeFileSync(file, JSON.stringify({ mcpServers: chosen }), {
       flag: "wx",
       mode: 0o600,
     });
+    return { file };
+  }
+
+  if (input.mode === "platform") return { platform: ports.platform };
+
+  if (input.mode === "sweep") return { swept: sweep(input.live) };
+
+  if (input.mode === "script") {
+    if (!NAME.test(input.binary)) throw new Error("not a harness");
+    const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
+    launchFolder();
+    const file = path.join(launchDir, `${ports.randomName()}.sh`);
+    // It deletes itself first: only the typed line ever names it.
+    fs.writeFileSync(
+      file,
+      `rm -f -- "$0"\nexec ${[input.binary, ...input.args.map(String)].map(quote).join(" ")}\n`,
+      { flag: "wx", mode: 0o600 },
+    );
     return { file };
   }
 

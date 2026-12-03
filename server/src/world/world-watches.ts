@@ -2,6 +2,7 @@ import type { Scheduler } from "../service/ports";
 import {
   CollegeWatch,
   hostCollegeReader,
+  hostLaunchSweeper,
   hostSkillTeacher,
 } from "./college-watch";
 import { watchPublishedHosts } from "./host-watch";
@@ -42,6 +43,8 @@ export function watchWorld<
     broadcast(line: string, kind: "world-invalidation"): void;
     /** A published pull request changed: advance World's revision. */
     publish(): void;
+    /** World's connections now, for a launch-file sweep with no browser. */
+    connections?: ConstructorParameters<typeof CollegeWatch>[0]["connections"];
   },
 ) {
   const hosts = watchPublishedHosts<Runtime>({
@@ -69,6 +72,12 @@ export function watchWorld<
       core: deps.core,
     }),
     publish: deps.publish,
+    ...(deps.connections ? { connections: deps.connections } : {}),
+    sweep: hostLaunchSweeper({
+      ...(deps.world ? { world: deps.world } : {}),
+      tui: deps.hosts,
+      core: deps.core,
+    }),
   });
   return {
     pullRequests,

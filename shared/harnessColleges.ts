@@ -245,7 +245,11 @@ const oneOf = <T extends string>(
  * Keep only the published fields of what a host printed: anything else, or
  * any name outside the rules, is dropped. Used by the service on every read.
  */
-export function sanitizeHostCollege(value: unknown): {
+export function sanitizeHostCollege(
+  value: unknown,
+  /** A launch's resolve keeps every item (it must turn each other off). */
+  limits: { skills: number; servers: number } = COLLEGE_LIMITS,
+): {
   skills: CollegeSkill[];
   servers: CollegeServer[];
 } {
@@ -259,7 +263,7 @@ export function sanitizeHostCollege(value: unknown): {
     if (seenSkills.has(name)) continue;
     seenSkills.add(name);
     skills.push({ name, source: oneOf(skill.source, SKILL_SOURCES, "user") });
-    if (skills.length >= COLLEGE_LIMITS.skills) break;
+    if (skills.length >= limits.skills) break;
   }
   const seenServers = new Set<string>();
   const servers: CollegeServer[] = [];
@@ -276,7 +280,7 @@ export function sanitizeHostCollege(value: unknown): {
       scope: oneOf(server.scope, SERVER_SCOPES, "user"),
       state: oneOf(server.state, SERVER_STATES, "disabled"),
     });
-    if (servers.length >= COLLEGE_LIMITS.servers) break;
+    if (servers.length >= limits.servers) break;
   }
   skills.sort((a, b) => a.name.localeCompare(b.name));
   servers.sort((a, b) => a.name.localeCompare(b.name));

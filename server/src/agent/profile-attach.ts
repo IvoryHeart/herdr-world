@@ -36,15 +36,23 @@ export async function resolveLaunchAttach(
     mode: "read",
     ...(options.cwd ? { cwd: options.cwd } : {}),
     paths: profile.harness === "pi",
+    all: true,
   }).catch((error: unknown) => {
     throw new LaunchRefused(
       `${profile.name} was not started on ${host}: ${error instanceof Error ? error.message : String(error)}`,
     );
   });
   const harness = read[profile.harness] as
-    | { skills?: { name: string; path?: string }[]; servers?: unknown }
+    | {
+        skills?: { name: string; path?: string }[];
+        servers?: unknown;
+        truncated?: unknown;
+      }
     | undefined;
-  const college = sanitizeHostCollege(harness);
+  const college = sanitizeHostCollege(harness, {
+    skills: Number.MAX_SAFE_INTEGER,
+    servers: Number.MAX_SAFE_INTEGER,
+  });
   const platform =
     typeof read.platform === "string" ? read.platform.slice(0, 16) : undefined;
   if (servers.length && harness?.servers === null)
@@ -88,6 +96,7 @@ export async function resolveLaunchAttach(
         ),
       ).size;
     if (
+      harness?.truncated === true ||
       (profile.skills.length &&
         distinct(harness?.skills) > college.skills.length) ||
       (servers.length &&
@@ -180,9 +189,8 @@ export const launchWorldKey = (dataRoot: string) =>
 
 /**
  * Herdr TUI types a launch into the pane's shell, whose canonical line is
- * 4096 bytes on Linux and 1024 on macOS. Its `agent.start` runs only the
- * harness's own executable, so a longer launch cannot run from a script
- * there: World refuses it rather than let the terminal cut it short.
+ * 4096 bytes on Linux and 1024 on macOS (Herdr itself rejects a longer one
+ * on macOS).
  */
 export function typedLaunchFits(
   binary: string,
@@ -193,4 +201,47 @@ export function typedLaunchFits(
   const line = [binary, ...args.map(shQuote)].join(" ");
   // Room for Herdr's own wrapping of the line.
   return new TextEncoder().encode(line).length + 64 < limit;
+}
+
+/**
+ * What a Herdr TUI launch types (agent-university D7): null when the
+ * harness's own line fits the host's terminal, whatever the profile names;
+ * otherwise a short line that runs a per-launch script, mode 0600 in the
+ * 0700 launch folder, which deletes itself and runs the harness with every
+ * option. Refused, with the reason, when that script cannot be written.
+ */
+export async function typedLaunchLine(
+  runner: CollegeRunner,
+  launch: { binary: string; args: readonly string[]; platform?: string },
+  refuse: (reason: string) => LaunchRefused,
+): Promise<string | null> {
+  const { binary, args } = launch;
+  // Short enough for any terminal: no need to ask the host.
+  if (typedLaunchFits(binary, args, "darwin")) return null;
+  const tooLong = "its launch is longer than this terminal takes.";
+  if (runner.windows) {
+    if (typedLaunchFits(binary, args, "win32")) return null;
+    throw refuse(`${tooLong} Next: Edit agent, or start it on herdr-core.`);
+  }
+  const platform =
+    launch.platform ??
+    (await runCollegeHost(runner, { mode: "platform" })
+      .then((read) =>
+        typeof read.platform === "string" ? read.platform : undefined,
+      )
+      .catch(() => undefined));
+  if (platform && typedLaunchFits(binary, args, platform)) return null;
+  const made = await runCollegeHost(runner, {
+    mode: "script",
+    binary,
+    args: [...args],
+  }).catch(() => null);
+  const file = made?.file;
+  if (
+    typeof file !== "string" ||
+    !file.startsWith("/") ||
+    /[\x00-\x1f\x7f]/.test(file)
+  )
+    throw refuse(`${tooLong} World could not write its launch script there.`);
+  return `sh ${shQuote(file)}`;
 }

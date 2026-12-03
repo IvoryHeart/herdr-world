@@ -350,8 +350,11 @@ async function compose(
     connectionGeneration: number,
     kind?: "late" | "activity",
   ) {
-    if (kind !== "late" && kind !== "activity")
+    if (kind !== "late" && kind !== "activity") {
       worldUsage?.activity.invalidate(connectionId, clock.now());
+      // A per-launch file goes with its terminal, browser or not (D7).
+      watch.now?.colleges.invalidated(connectionId);
+    }
     const revision = worldSnapshots?.invalidate(connectionId, kind);
     if (revision === undefined) return;
     const line = serializeWorldInvalidation(
@@ -471,6 +474,7 @@ async function compose(
     world: worldKey,
     activity: agentActivity,
     snapshots: worldSnapshots,
+    connections: async () => (await worldSnapshots!.snapshot()).connections,
     broadcast,
     publish: republishWorld,
   });
@@ -724,6 +728,8 @@ async function compose(
     agents: () => storage.agents,
     serviceIncarnation,
     worldKey,
+    launchClaimed: (connectionId, terminalId) =>
+      watch.now?.colleges.claimed(connectionId, terminalId),
     skillTeach: createSkillTeach({
       now: () => clock.now(),
       ledger: () => storage.ledger(),

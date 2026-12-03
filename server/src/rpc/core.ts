@@ -277,12 +277,16 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             launchFile,
             result.terminal_id,
             launchFileOwner(rpc.services.worldKey, connectionId),
-          ).catch((error: unknown) =>
-            rpc.services.logger?.warn(
-              "World could not tie a launch file to its agent",
-              { detail: String(error) },
-            ),
-          );
+          )
+            .then(() =>
+              rpc.services.launchClaimed?.(connectionId, result.terminal_id),
+            )
+            .catch((error: unknown) =>
+              rpc.services.logger?.warn(
+                "World could not tie a launch file to its agent",
+                { detail: String(error) },
+              ),
+            );
         invalidate();
         return reply(result);
       }

@@ -203,3 +203,55 @@ test("the reader runs on the connection's own host and generation, never another
     await read({ connection_id: "host-a", generation: 3, terminals: [] }),
   ).toBeNull();
 });
+
+test("a claimed launch file goes with its terminal, without a browser", async () => {
+  const scheduler = fakeScheduler();
+  let now = 0;
+  let listed = ["t1", "t2"];
+  const sweeps: unknown[] = [];
+  const watch = new CollegeWatch({
+    scheduler,
+    now: () => now,
+    watching: () => false,
+    read: async () => college("alpha"),
+    publish: () => {},
+    connections: async () => [connection({ terminals: listed })],
+    sweep: async (target) => {
+      sweeps.push(target);
+    },
+  });
+  watch.published([connection({ terminals: listed })]);
+  await scheduler.fire();
+  watch.claimed("host-a", "t2");
+  watch.claimed("host-a", "t3");
+  // An unclaimed host's change reads nothing.
+  watch.invalidated("host-b");
+  expect(scheduler.delays()).toEqual([]);
+  // t2 is listed; t3 not yet (it may still be starting).
+  watch.invalidated("host-a");
+  await scheduler.fire();
+  await scheduler.fire();
+  expect(sweeps).toEqual([]);
+  // t2's terminal ends: its file is swept on its own connection.
+  listed = ["t1"];
+  watch.invalidated("host-a");
+  await scheduler.fire();
+  await scheduler.fire();
+  expect(sweeps).toEqual([
+    {
+      connection_id: "host-a",
+      generation: 1,
+      terminals: ["t1"],
+      gone: ["t2"],
+    },
+  ]);
+  // t3 never listed a minute after its claim: ended too.
+  now += 60_000;
+  watch.invalidated("host-a");
+  await scheduler.fire();
+  await scheduler.fire();
+  expect(sweeps.at(-1)).toMatchObject({ gone: ["t3"] });
+  // Nothing claimed is left: a later change reads nothing.
+  watch.invalidated("host-a");
+  expect(scheduler.delays()).toEqual([]);
+});
