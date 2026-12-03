@@ -143,7 +143,7 @@ test("input without limits leaves the last reading in place", () => {
   expect(reading(home)).toBe(before);
 });
 
-test("sessions writing out of order keep the highest reading per window until it resets", () => {
+test("newer readings replace same-window percentages, including usage resets", () => {
   const { home } = sandbox();
   const fiveHour = 1_900_003_600,
     week = 1_900_400_000;
@@ -161,33 +161,54 @@ test("sessions writing out of order keep the highest reading per window until it
         w.resets_at / 1000,
       ],
     );
-  // A fresh session sees 23 % / 22 %; an older one still holds 22 % / 21 %.
-  claudeStatusLineTap(session(23, 22), ports(home));
-  claudeStatusLineTap(session(22, 21), { ...ports(home), now: now + 1 });
+  claudeStatusLineTap(session(100, 100), ports(home));
+  // Manual reset or credits need not change either reset time.
+  claudeStatusLineTap(session(11, 11), { ...ports(home), now: now + 1 });
   expect(used()).toEqual([
-    [23, fiveHour],
-    [22, week],
+    [11, fiveHour],
+    [11, week],
   ]);
   expect(JSON.parse(reading(home)).at).toBe(now + 1);
-  // A rise in either window is kept.
-  claudeStatusLineTap(session(22, 30), ports(home));
+  // Small corrections and increases also follow receive time, not magnitude.
+  claudeStatusLineTap(session(10, 30), { ...ports(home), now: now + 2 });
   expect(used()).toEqual([
-    [23, fiveHour],
+    [10, fiveHour],
     [30, week],
   ]);
+});
+
+test("a delayed older reading cannot overwrite newer values or their observation time", () => {
+  const { home } = sandbox();
+  claudeStatusLineTap(fiveHourAt(23), { ...ports(home), now: now + 2 });
+  const before = reading(home);
+  // The lower reading arrived first but acquired the lock last.
+  claudeStatusLineTap(fiveHourAt(22), { ...ports(home), now: now + 1 });
+  expect(reading(home)).toBe(before);
+  // A delayed higher value must not undo a newer correction either.
+  claudeStatusLineTap(fiveHourAt(100), ports(home));
+  expect(reading(home)).toBe(before);
+});
+
+test("a later reset starts fresh and an earlier window cannot be restored", () => {
+  const { home } = sandbox();
+  const fiveHour = 1_900_003_600;
+  const session = (used: number, resets: number) =>
+    JSON.stringify({
+      rate_limits: { five_hour: { used_percentage: used, resets_at: resets } },
+    });
+  claudeStatusLineTap(session(100, fiveHour), ports(home));
   // A new five-hour window starts fresh; a session still in the old one
   // cannot bring it back.
   const next = fiveHour + 18_000;
-  claudeStatusLineTap(session(1, 30, next), ports(home));
-  claudeStatusLineTap(session(40, 30, fiveHour), ports(home));
-  expect(used()).toEqual([
-    [1, next],
-    [30, week],
+  claudeStatusLineTap(session(1, next), { ...ports(home), now: now + 1 });
+  claudeStatusLineTap(session(40, fiveHour), { ...ports(home), now: now + 2 });
+  expect(JSON.parse(reading(home)).windows).toEqual([
+    { window_minutes: 300, used_percent: 1, resets_at: next * 1000 },
   ]);
   // Without a reset time nothing is comparable: the new reading stands.
   claudeStatusLineTap(
     JSON.stringify({ rate_limits: { five_hour: { used_percentage: 0 } } }),
-    ports(home),
+    { ...ports(home), now: now + 3 },
   );
   expect(JSON.parse(reading(home)).windows).toEqual([
     { window_minutes: 300, used_percent: 0, resets_at: null },
@@ -204,7 +225,7 @@ const fiveHourAt = (used: number) =>
 const fiveHourUsed = (home: string) =>
   JSON.parse(reading(home)).windows[0].used_percent as number;
 
-test("concurrent taps never lower the reading: one reads, merges and replaces at a time", () => {
+test("concurrent taps cannot regress a newer reading: receive time precedes locking", () => {
   const { home } = sandbox();
   const dir = join(home, ".cache", "herdr-world");
   claudeStatusLineTap(fiveHourAt(20), ports(home));
@@ -223,6 +244,7 @@ test("concurrent taps never lower the reading: one reads, merges and replaces at
   let interleaved = false;
   claudeStatusLineTap(fiveHourAt(22), {
     ...ports(home),
+    now: now + 1,
     pid: 1,
     fs: {
       ...logged,
@@ -231,6 +253,7 @@ test("concurrent taps never lower the reading: one reads, merges and replaces at
           interleaved = true;
           claudeStatusLineTap(fiveHourAt(23), {
             ...ports(home),
+            now: now + 2,
             pid: 2,
             fs: logged,
           });
@@ -241,14 +264,25 @@ test("concurrent taps never lower the reading: one reads, merges and replaces at
   });
   expect(interleaved).toBe(true);
   expect(committed).toEqual([20, 22]);
-  // B's next status line update commits its 23 %; a stale 22 % keeps it.
-  claudeStatusLineTap(fiveHourAt(23), { ...ports(home), pid: 2, fs: logged });
-  claudeStatusLineTap(fiveHourAt(22), { ...ports(home), pid: 1, fs: logged });
-  expect(committed).toEqual([20, 22, 23, 23]);
+  // B's next status line update commits its 23 %; a delayed older tap skips publication.
+  claudeStatusLineTap(fiveHourAt(23), {
+    ...ports(home),
+    now: now + 3,
+    pid: 2,
+    fs: logged,
+  });
+  claudeStatusLineTap(fiveHourAt(22), {
+    ...ports(home),
+    now: now + 1,
+    pid: 1,
+    fs: logged,
+  });
+  expect(committed).toEqual([20, 22, 23]);
+  expect(JSON.parse(reading(home)).at).toBe(now + 3);
   expect(fs.readdirSync(dir)).toEqual(["claude-status-line.json"]);
 });
 
-test("a tap waits for the lock holder and merges with what it committed", () => {
+test("a tap waits for the lock holder and respects its newer receive time", () => {
   const { home } = sandbox();
   const dir = join(home, ".cache", "herdr-world"),
     file = join(dir, "claude-status-line.json"),
@@ -260,6 +294,7 @@ test("a tap waits for the lock holder and merges with what it committed", () => 
   let waited = 0;
   claudeStatusLineTap(fiveHourAt(23), {
     ...ports(home),
+    now: now + 1,
     fs: {
       ...fs,
       renameSync(...args: Parameters<typeof fs.renameSync>) {
@@ -270,7 +305,9 @@ test("a tap waits for the lock holder and merges with what it committed", () => 
             const before = reading(home);
             fs.writeFileSync(
               file,
-              before.replace('"used_percent":20', '"used_percent":24'),
+              before
+                .replace('"used_percent":20', '"used_percent":24')
+                .replace(`"at":${now}`, `"at":${now + 2}`),
             );
             fs.unlinkSync(join(lock, "9-1900000000000-abc"));
             fs.rmdirSync(lock);
@@ -282,6 +319,7 @@ test("a tap waits for the lock holder and merges with what it committed", () => 
   });
   expect(waited).toBe(1);
   expect(fiveHourUsed(home)).toBe(24);
+  expect(JSON.parse(reading(home)).at).toBe(now + 2);
   expect(fs.readdirSync(dir)).toEqual(["claude-status-line.json"]);
 });
 
@@ -414,6 +452,7 @@ test("a delayed dead-owner reclaimer cannot remove a replacement's directory", (
   let refused = false;
   claudeStatusLineTap(fiveHourAt(22), {
     ...ports(home),
+    now: now + 1,
     kill: (pid) => {
       if (pid === 99) throw Object.assign(new Error("gone"), { code: "ESRCH" });
     },
@@ -425,6 +464,7 @@ test("a delayed dead-owner reclaimer cannot remove a replacement's directory", (
           // B acquires the now-empty lock while A has cleanup pending.
           claudeStatusLineTap(fiveHourAt(23), {
             ...ports(home),
+            now: now + 2,
             pid: 8,
             fs: {
               ...fs,

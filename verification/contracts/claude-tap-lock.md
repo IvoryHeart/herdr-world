@@ -2,9 +2,13 @@
 
 ## Intended behavior
 
-The [subscription-limit contract](../../openspec/specs/world-usage/spec.md#requirement-subscription-limit-observations)
-requires comparable readings in one reset window never to decrease. Two Claude
-sessions may commit in either order; later resets may start lower. Optional
+The [subscription-limit contract](../../openspec/changes/claude-usage-reset/specs/world-usage/spec.md#requirement-subscription-limit-observations)
+requires the newest received reading to win, including a lower percentage after
+a manual reset or credits with the same window end. Claude supplies no reading
+timestamp, so each tap captures its receive time before waiting for the lock and
+compares it under that lock. Older received readings cannot replace newer values
+or their freshness; equal millisecond receive times follow lock order. Later reset
+windows may start lower and earlier windows cannot restore them. Optional
 readings may be skipped after bounded contention, but the user's status command
 still runs. A dead owner's recovery cannot enable that owner to publish later
 or remove a replacement owner's lock.
@@ -39,28 +43,32 @@ the ownership check but before final rename, and after commit but before
 release. Each has a live and an irreversibly dead process outcome. B's
 acquire/read/merge/publish/release is one nested contender transaction; its next
 status update retries any skipped reading. The fixed reset and readings
-20/22/23 represent their relative order, not provider quotas. No fairness or
+20/22/23 or 20/100/11 represent rising usage and a same-window reset; receive times
+0/1/2/3 are independent of percentages. No fairness or
 arbitrary-process-count claim is made.
 
-TLC exhaustively checks all eight schedules. Three simulation seeds export 100
+TLC exhaustively checks all sixteen schedules. Three simulation seeds export 200
 completed traces each; every seed must cover every schedule. The adapter calls
 the actual `claudeStatusLineTap` with real temporary files and injects B at the
 filesystem boundary, explicitly aging the lock without timer sleeps. The gate
-compares each model history with the corresponding real commit history, caching
+compares each model value and receive-time history with the corresponding real
+commit history, caching
 identical schedules. The old `20 → 23 → 22` schedule is now a positive regression
 with `20 → 22 → 23` (B retries after its skipped reading).
 
-A model fault permits live-owner stealing and must yield an invariant-violating
+A model fault permits live-owner stealing and must yield a receive-time-invariant-violating
 counterexample that disagrees with the production history. A production mutant
 that treats an existing process as dead must reproduce `20 → 23 → 22`.
 This establishes sensitivity without weakening the positive safety property.
 
 `server/src/usage/claude-tap.test.ts` separately exercises delayed reclamation
 against a replacement directory, dead/legacy/empty recovery, unknown liveness,
-bounded contention with status chaining, reset maxima, numeric privacy, and the
+bounded contention with status chaining, newer large/small drops, delayed older
+readings, window rollover, numeric privacy, and the
 generated standalone and compiled programs. Model exploration does not prove
 OS behavior on every filesystem, PID visibility across containers, cross-host
-cache safety, power-loss durability or mixed-version legacy writer safety.
+cache safety, power-loss durability or mixed-version legacy writer safety. Receive
+time cannot identify a provider snapshot already stale when it reaches the tap.
 
 Run the focused regression with `bun run test quint/claude-tap-lock.test.ts`
 and the complete required evidence with `bun run verification:gate`.
