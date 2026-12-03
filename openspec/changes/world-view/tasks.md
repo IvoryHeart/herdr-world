@@ -68,7 +68,8 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 7. Calm and phone layout (checkpoint 7)
 
-- [ ] 7.1 Calm and reduced motion: arrivals without walking, cut camera, levels without growth, no loops (including CSS).
+- [x] 7.1 Calm and reduced motion: arrivals without walking, cut camera, levels without growth, no loops (including CSS).
+  - Calm is Town's calm setting or the system's reduced motion (`isles/islesCalm.ts`). Figures in the World view are placed, never walked, under any setting.
 - [ ] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
 
 ## 8. Merge readiness (checkpoint 8, owner)

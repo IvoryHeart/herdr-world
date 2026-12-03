@@ -11,6 +11,7 @@ import {
   isStaleBuild,
 } from "../../buildFreshness";
 import type { WorldObject } from "../worldObject";
+import { useIslesCalm } from "./islesCalm";
 import { islesHardwareGl, retryIslesHardwareGl } from "./probe";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import "./isles.css";
@@ -67,8 +68,9 @@ type State = "no-gpu" | "lost" | "loading" | "failed" | "updated" | "ready";
 export function IslesGate(props: Props) {
   // The view-neutral stage slot (the runtime setup offer and the Town
   // master), hosted as Town hosts it, whatever the gate shows (design D13).
+  const calm = useIslesCalm();
   return (
-    <div className="isles-view">
+    <div className="isles-view" data-calm={calm ? "true" : undefined}>
       {props.stage}
       <IslesGateState {...props} />
     </div>

@@ -420,3 +420,34 @@
 .isles-in-place-label :is(button, select, input, a, label) {
   pointer-events: auto;
 }
+
+/* Calm and reduced motion (design D10): nothing in the World view loops or
+   eases, the shared places' CSS included. Every animation and transition
+   jumps to its end, so one that holds its end state still does. The newest
+   ship stays marked instead of launching. */
+.isles-view[data-calm="true"] *,
+.isles-view[data-calm="true"] *::before,
+.isles-view[data-calm="true"] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+.isles-view[data-calm="true"] .town-pier-ship[data-new] {
+  outline: 2px solid #ffd166;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isles-view *,
+  .isles-view *::before,
+  .isles-view *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}

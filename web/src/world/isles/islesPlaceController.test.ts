@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { injectClock } from "../../clock";
+import { worldLocalStorage } from "../../browserStorage";
+import {
+  readOfficePreferences,
+  writeOfficePreferences,
+} from "../officePreferences";
 import { openPlace } from "../spatial/openPlace";
 import {
   type IslesInPlacePlace,
@@ -34,7 +39,36 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => undo());
+afterEach(() => {
+  undo();
+  calm(false);
+});
+
+// This browser's storage, where Settings keeps calm.
+if (!("localStorage" in globalThis)) {
+  const items = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    },
+  });
+}
+
+/** Town's calm setting, as Settings writes it. */
+function calm(on: boolean) {
+  writeOfficePreferences(worldLocalStorage, {
+    ...readOfficePreferences(worldLocalStorage),
+    townCalm: on,
+  });
+}
 
 /** Runs frames until the motion rests. */
 function rest() {
@@ -186,3 +220,21 @@ test("a place another view left open opens at the same level when the World view
   other.settledPlaces();
   expect(other.state.open).toBeNull();
 });
+
+for (const still of [false, true])
+  test(`${still ? "under calm" : "under default motion"}, the building ${still ? "opens and its second level appears at once" : "opens and grows in steps"}`, () => {
+    calm(still);
+    const { controller, calls } = opened();
+    controller.enter("apartments", { from: "building" });
+    rest();
+    controller.stepTo(2, "older");
+    rest();
+    const moves = calls.filter((call) => call.startsWith("move "));
+    expect(moves.at(-1)).toBe("move 1 1");
+    // Between closed and open, only calm skips every step.
+    const between = moves.filter(
+      (move) => !["move 0 0", "move 1 0", "move 1 1"].includes(move),
+    );
+    if (still) expect(between).toEqual([]);
+    else expect(between.length).toBeGreaterThan(0);
+  });

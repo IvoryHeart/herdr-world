@@ -10,6 +10,7 @@ import {
   TownInPlaceState,
 } from "../spatial/inPlace";
 import { openPlace } from "../spatial/openPlace";
+import { islesStill } from "./islesCalm";
 import type { IslesInPlaceDrawing } from "./islesInPlaceMeshes";
 import type { IslesStageHandle } from "./islesStage";
 
@@ -73,15 +74,11 @@ export type IslesInPlacePlace = Omit<InPlaceNav, "controls"> & {
  */
 const FOLD = 0.75;
 
-const reducedMotion = () =>
-  typeof matchMedia === "function" &&
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 export class IslesInPlaceController implements InPlaceDriver {
   readonly state = new TownInPlaceState<IslesInPlacePlace>(
     (place) => place.hasUpper,
   );
-  readonly motion = new TownInPlaceMotion(reducedMotion);
+  readonly motion = new TownInPlaceMotion(islesStill);
   /** The world part: the overlay over the stage. */
   stage: HTMLElement | null = null;
   chrome: HTMLElement | null = null;

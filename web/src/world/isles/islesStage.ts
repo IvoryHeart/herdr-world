@@ -18,12 +18,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { clock } from "../../clock";
-import { worldLocalStorage } from "../../browserStorage";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
-import {
-  readOfficePreferences,
-  WORLD_OFFICE_PREFERENCES_CHANGED_EVENT,
-} from "../officePreferences";
+import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
 import type { TownSky } from "../spatial/daylight";
 import {
   type ArchipelagoLayout,
@@ -32,6 +28,7 @@ import {
 } from "../spatial/islands";
 import { createTownSky } from "../spatial/weather";
 import { registerWorldFrames, type WorldFrames } from "../worldFrameScheduler";
+import { islesCalmSetting } from "./islesCalm";
 import {
   applyIslesPose,
   type IslesCameraPose,
@@ -240,7 +237,7 @@ class IslesStage {
   private readonly watch = new IslesFrameWatch();
   private skyClock = createTownSky(() => this.request("state"));
   private stopQuality: () => void;
-  private calm = calmPreference();
+  private calm = islesCalmSetting();
   private ambientTimer: ReturnType<typeof clock.setTimeout> | null = null;
   private restoreTimer: ReturnType<typeof clock.setTimeout> | null = null;
   private lastDraw = 0;
@@ -910,7 +907,7 @@ class IslesStage {
   };
 
   private readonly onPreferences = () => {
-    this.calm = calmPreference();
+    this.calm = islesCalmSetting();
     this.wake();
   };
 
@@ -971,10 +968,6 @@ class IslesStage {
 
 function preventDefault(event: Event) {
   event.preventDefault();
-}
-
-function calmPreference() {
-  return readOfficePreferences(worldLocalStorage).townCalm;
 }
 
 let stage: IslesStage | null = null;
