@@ -8,6 +8,8 @@ import {
   townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
+  townInPlaceScrollDrag,
+  townInPlaceScrollThumb,
   townInPlaceUpper,
   TownInPlaceMotion,
   TownInPlaceState,
@@ -344,4 +346,22 @@ test("a place that opens in place wins over its window, and hears where it was o
     "window",
   ]);
   expect(places.open("post")).toBe(false);
+});
+
+test("a place's scroll bar: no thumb when the content fits, a thumb its share of the track, a drag that moves the content in step and stops at the ends", () => {
+  expect(townInPlaceScrollThumb(0, 100, 100)).toBeNull();
+  expect(townInPlaceScrollThumb(0, 0, 400)).toBeNull();
+  expect(townInPlaceScrollThumb(0, 100, 400)).toEqual({ start: 0, size: 0.25 });
+  expect(townInPlaceScrollThumb(300, 100, 400)).toEqual({
+    start: 0.75,
+    size: 0.25,
+  });
+  // A long list keeps a thumb large enough to grab.
+  expect(townInPlaceScrollThumb(0, 100, 10_000)!.size).toBe(0.12);
+  // Dragging the thumb the track's free length scrolls the whole range.
+  expect(townInPlaceScrollDrag(0, 75, 100, 100, 400)).toBe(300);
+  expect(townInPlaceScrollDrag(0, 25, 100, 100, 400)).toBe(100);
+  expect(townInPlaceScrollDrag(100, 500, 100, 100, 400)).toBe(300);
+  expect(townInPlaceScrollDrag(100, -500, 100, 100, 400)).toBe(0);
+  expect(townInPlaceScrollDrag(40, 10, 100, 100, 100)).toBe(40);
 });

@@ -34,6 +34,7 @@ import {
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
 import type { TownRendererHandle } from "./townRendererHandle";
+import { TownInPlaceScroll } from "./TownInPlaceScroll";
 import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
 
@@ -223,11 +224,12 @@ export function requestTownPlace(key: TownPlaceKey, entry: TownInPlaceEntry) {
 
 /** One Town's places that open in place, and the one that is open. */
 export class TownInPlaceController {
-  // A place's latest description says whether it rises (its floors may
-  // arrive after it opened).
-  readonly state = new TownInPlaceState<TownInPlacePlace>(
-    (place) => (this.places.get(place.key) ?? place).shape.rise > 0,
-  );
+  // A place's latest description says whether it has a second level (its
+  // floors may arrive after it opened).
+  readonly state = new TownInPlaceState<TownInPlacePlace>((place) => {
+    const { shape } = this.places.get(place.key) ?? place;
+    return shape.rise > 0 || shape.inside === true;
+  });
   readonly motion = new TownInPlaceMotion(reducedMotion);
   /** The world part, inside Town's overlay. */
   stage: HTMLElement | null = null;
@@ -710,7 +712,9 @@ function TownInPlaceCard({
           ×
         </button>
       </div>
-      <div className="town-in-place-card-body">{card.body}</div>
+      <TownInPlaceScroll label={card.title} className="town-in-place-card-body">
+        {card.body}
+      </TownInPlaceScroll>
     </>
   );
 }

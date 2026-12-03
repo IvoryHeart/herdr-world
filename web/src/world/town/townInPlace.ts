@@ -53,8 +53,17 @@ export type TownInPlaceShape = {
   wall: TownBox | null;
   /** An area kept undimmed as part of the place (the harbour's sea), or null. */
   keep: TownBox | null;
-  /** How far the second level grows the building upward; 0: no second level. */
+  /**
+   * How far the second level grows the building upward; 0: no second level,
+   * unless it opens `inside`.
+   */
   rise: number;
+  /**
+   * The second level opens inside the building, in place of the first,
+   * rather than growing above it (the Library's project floor): the
+   * building keeps its size and its first-level layers paint the second.
+   */
+  inside?: true;
   /** One art pixel of its inside, in Town pixels at zoom 1. */
   artPixel: number;
   /** Where an agent leaving the place steps out to walk to its desk. */
@@ -376,4 +385,42 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
     this.shown = null;
     this.changed();
   }
+}
+
+/** The scroll bar's thumb at least this share of its track, to grab. */
+const TOWN_SCROLL_THUMB_MIN = 0.12;
+
+/**
+ * Where a place's scroll bar thumb lies (TownInPlaceScroll.tsx), as shares
+ * of its track; null when the content fits and there is nothing to scroll.
+ */
+export function townInPlaceScrollThumb(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): { start: number; size: number } | null {
+  const range = scrollHeight - clientHeight;
+  if (clientHeight <= 0 || range < 1) return null;
+  const size = Math.max(TOWN_SCROLL_THUMB_MIN, clientHeight / scrollHeight);
+  const at = Math.min(1, Math.max(0, scrollTop / range));
+  return { start: at * (1 - size), size };
+}
+
+/**
+ * The scroll position a dragged thumb asks for: `moved` track pixels from
+ * where it was pressed at `from`, on a track `track` pixels tall.
+ */
+export function townInPlaceScrollDrag(
+  from: number,
+  moved: number,
+  track: number,
+  clientHeight: number,
+  scrollHeight: number,
+) {
+  const thumb = townInPlaceScrollThumb(0, clientHeight, scrollHeight);
+  const range = scrollHeight - clientHeight;
+  if (!thumb || track <= 0) return from;
+  const free = track * (1 - thumb.size);
+  const to = from + (free > 0 ? (moved / free) * range : 0);
+  return Math.min(range, Math.max(0, to));
 }
