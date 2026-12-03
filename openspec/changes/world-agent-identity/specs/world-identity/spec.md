@@ -78,7 +78,7 @@ Each agent SHALL have a declared conversation field with per-field claims.
 #### Scenario: Conversation source precedence
 
 - **WHEN** World reads an agent's conversation claim
-- **THEN** Only a source naming the foreground process's own conversation SHALL set it, in this order: the harness's per-process record (Claude Code `sessions/<pid>.json` fenced by the process start time; the one Codex thread that the process holds, excluding sub-agent threads), Herdr's harness report, the launch argument until the record is read, and the user's link in Chat. This SHALL apply on Herdr TUI and herdr-core, locally and over a connection's SSH read path. Titles, transcript inference and folder recency SHALL NOT set it. The conversation SHALL be known, empty, unknown with a reason, or in conflict. World SHALL re-read it when the runtime reports a change for the terminal and otherwise at most every 5 seconds per process. A new conversation in the same seat SHALL become current, and the previous one SHALL stay in the agent's history.
+- **THEN** Only a source naming the foreground process's own conversation SHALL set it, in this order: the harness's per-process record (Claude Code `sessions/<pid>.json` fenced by the process start time; the one Codex thread that the process holds, excluding sub-agent threads), Herdr's harness report, the launch argument until the record is read, the newest session the harness saved for the agent's folder (Grok Build, Antigravity and Muse Code on the World host, Pi on the agent's host) when no other agent of that harness on the connection works in that folder, and the user's link in Chat. This SHALL apply on Herdr TUI and herdr-core, locally and over a connection's SSH read path. Titles and transcript inference SHALL NOT set it, and folder recency only as that last source. The conversation SHALL be known, empty, unknown with a reason, or in conflict. World SHALL re-read it when the runtime reports a change for the terminal and otherwise at most every 5 seconds per process. A new conversation in the same seat SHALL become current, and the previous one SHALL stay in the agent's history.
 
 #### Scenario: Codex agent that has not spoken yet
 - **WHEN** a Codex process holds one thread lock and its thread has no saved turn
@@ -103,6 +103,14 @@ Each agent SHALL have a declared conversation field with per-field claims.
 #### Scenario: Codex attached to a shared app-server
 - **WHEN** a Codex process was read and holds no thread itself, because a shared `codex app-server` holds its threads
 - **THEN** the conversation is unknown with that reason; World does not attribute the app-server's threads to it, its launch arguments do not name it, and Chat does not infer one from the app-server's threads
+
+#### Scenario: Two agents of one harness in one folder
+- **WHEN** nothing else names the conversation of two Grok Build, Antigravity, Pi or Muse Code agents working in the same folder on one connection
+- **THEN** neither conversation is named by the folder; each is unknown with that reason, and Chat shows the reason
+
+#### Scenario: A folder claim never disagrees
+- **WHEN** the runtime's report or a stronger source names a conversation for an agent whose folder suggests another
+- **THEN** the stronger source's conversation is published, without a conflict
 
 #### Scenario: Sources disagree
 - **WHEN** Herdr's harness report and the process record name different conversations

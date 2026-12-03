@@ -5,10 +5,10 @@ import { codexHome } from "./session-file-access";
 import type { AgentSessionResolverContext } from "./session-resolver";
 
 /**
- * Change detection may reuse a remembered Codex title match only while
- * every Codex session root is watched: any created or removed transcript
- * can change which transcripts a title prefix matches, so it forgets them
- * all. Remote hosts and unwatchable roots always search.
+ * A remembered Codex title match (Send's binding) holds only while every
+ * Codex session root is watched: any created or removed transcript can
+ * change which transcripts a title prefix matches, so it forgets them all.
+ * Remote hosts and unwatchable roots always search.
  */
 export function createCodexSessionWatch(args: {
   files: AgentSessionFileAccess;

@@ -6,24 +6,10 @@ import { dirname, basename, join, resolve } from "node:path";
 import {
   describeAntigravitySessionPath,
   findAntigravitySessionById,
-  findAntigravitySessionForCwd,
 } from "./antigravity-session";
-import {
-  describeGrokSessionPath,
-  findGrokSessionById,
-  findGrokSessionForCwd,
-} from "./grok-session";
-import { findMuseSession, type MuseMetadataCache } from "./muse-session";
+import { describeGrokSessionPath, findGrokSessionById } from "./grok-session";
+import { findMuseSession } from "./muse-session";
 import { normalizeAgentName, SESSION_AGENTS } from "./chat-harnesses";
-import {
-  codexPanes,
-  inferCodexDaemonThread,
-  type CodexInferenceBatch,
-} from "./codex-daemon-binding";
-import {
-  createCodexDiscoveryCache,
-  type CodexDiscoveryScope,
-} from "./codex-discovery-cache";
 import { PROCESS_UNKNOWN_FIELD } from "./process-transcript";
 import { PUBLISHED_FIELD } from "./published-conversation";
 import {
@@ -48,10 +34,8 @@ export { SESSION_AGENTS };
 
 export type AgentSessionResolverContext = {
   pathCache: Map<string, string>;
-  museMetadata: MuseMetadataCache;
   /** Codex title ID (or prefix) → the one transcript it resolved to. */
   codexTitles: Map<string, { id: string; path: string }>;
-  codexDiscovery: ReturnType<typeof createCodexDiscoveryCache>;
   /** When a Claude transcript was last checked for a successor. */
   successorChecked: Map<string, number>;
   /**
@@ -65,15 +49,12 @@ export type AgentSessionResolverContext = {
 const DEFAULT_RESOLVER_CONTEXT = createAgentSessionResolverContext();
 
 export function createAgentSessionResolverContext(
-  scope?: CodexDiscoveryScope,
   options: { claudeConfigDir?: string } = {},
 ): AgentSessionResolverContext {
   return {
     ...options,
     pathCache: new Map(),
-    museMetadata: new Map(),
     codexTitles: new Map(),
-    codexDiscovery: createCodexDiscoveryCache(scope),
     successorChecked: new Map(),
   };
 }
@@ -301,18 +282,13 @@ export async function searchCodexTitle(
  * pane shows which thread. With Thread ID in `tui.terminal_title`, the pane's
  * own front end names its thread. Accept only an ID that matches exactly one
  * transcript. Each read searches again, so a later colliding transcript is
- * never missed, and remembers a unique match. A caller that only needs to
- * notice changes (`reuse`) stats the remembered transcript instead. That is
- * safe only while something forgets remembered matches whenever a Codex
- * transcript is created or removed (see the Herdr conversation source);
- * without that, it searches only while the thread has no transcript or
- * matches several, or when the title names another thread.
+ * never missed, and remembers a unique match. It decides where a message
+ * goes (Send), never which conversation Chat reads: that is World's.
  */
 async function codexThreadFromTitle(
   title: string,
   files: AgentSessionFileAccess,
   context: AgentSessionResolverContext,
-  reuse = false,
 ): Promise<CodexTitleThread> {
   const candidates = codexTitleCandidates(title);
   const forget = () => {
@@ -320,12 +296,6 @@ async function codexThreadFromTitle(
   };
   const found = new Map<string, SessionFile>();
   for (const { prefix } of candidates) {
-    const cached = reuse ? context.codexTitles.get(prefix) : undefined;
-    const known = cached ? await files.statFile(cached.path) : null;
-    if (known) {
-      found.set(known.path, known);
-      continue;
-    }
     const file = await files.findCodexSessionByPrefix(prefix);
     if (file === "ambiguous") {
       forget();
@@ -553,18 +523,29 @@ function publishedByWorld(info: Record<string, unknown> | null) {
   return info?.[PUBLISHED_FIELD] === true;
 }
 
+/** Every Codex agent listed, including panes already linked by title. */
+async function codexPanes(herdrCall: HerdrCall) {
+  const result = await herdrCall("agent.list", {});
+  if (!isRecord(result) || !Array.isArray(result.agents)) return null;
+  const codex = result.agents.filter(
+    (item): item is Record<string, unknown> =>
+      isRecord(item) && normalizeAgentName(stringValue(item.agent)) === "codex",
+  );
+  if (codex.some((item) => !stringValue(item.pane_id))) return null;
+  return codex;
+}
+
 /** A daemon hook can report its starter pane's ID for another TUI's thread. */
 export async function codexReportContradicted(
   paneId: string,
   info: Record<string, unknown>,
   herdrCall: HerdrCall,
-  listed?: readonly Record<string, unknown>[],
 ) {
   const session = parseAgentSession(info);
   if (!session || codexIdsFromTitle(stringValue(info.terminal_title)).length)
     return false;
   try {
-    const panes = await codexPanes(herdrCall, listed);
+    const panes = await codexPanes(herdrCall);
     if (!panes) return false; // No contradiction has been observed.
     if (!panes.some((pane) => pane.pane_id === paneId)) return true;
     return panes.some(
@@ -596,7 +577,6 @@ export async function resolveAgentSession(
     parseAgentInfo(result),
     files,
     context,
-    { herdrCall },
   );
 }
 
@@ -606,13 +586,6 @@ export async function resolveAgentSessionInfo(
   agentInfo: Record<string, unknown> | null,
   files: AgentSessionFileAccess,
   context: AgentSessionResolverContext,
-  /** Change detection may reuse a remembered Codex title match. */
-  options: {
-    reuseCodexTitle?: boolean;
-    herdrCall?: HerdrCall;
-    listedCodexPanes?: readonly Record<string, unknown>[];
-    codexInferenceBatch?: CodexInferenceBatch;
-  } = {},
 ): Promise<AgentSessionResolved> {
   const params = normalizeParams(rawParams);
   if (!params.pane_id) throw new Error("agent session requires pane_id");
@@ -637,148 +610,29 @@ export async function resolveAgentSessionInfo(
       stringValue(agentInfo?.workspace_id) || params.workspace_id || "",
     tab_id: stringValue(agentInfo?.tab_id) || params.tab_id || "",
   };
-  let resolvedSession = session;
-  let file: SessionFile | null = null;
-  if (agent === "codex" && publishedByWorld(agentInfo)) {
+  // Chat reads the conversation the row names (World's publication, or
+  // the runtime's report on a row World has not published) and finds none
+  // itself: a folder search or a Codex title is World's claim to make
+  // (world/process-conversations.ts), never Chat's.
+  const resolvedSession = session;
+  const worldReason = publishedByWorld(agentInfo)
+    ? stringValue(agentInfo?.[PROCESS_UNKNOWN_FIELD]) ||
+      "World names no conversation"
+    : "";
+  if (agent === "codex" && worldReason && !resolvedSession)
     // World names no conversation: why (several threads, no thread, an
-    // unreadable host, not published yet), never a conversation Chat found
-    // itself. A new agent's first publication rereads (conversation watch).
-    if (!resolvedSession)
-      return {
-        ...base,
-        status: "missing_session",
-        reason: "codex_unlinked",
-        detail: `${CODEX_PROCESS_UNKNOWN}: ${stringValue(agentInfo?.[PROCESS_UNKNOWN_FIELD]) || "World names no conversation"}. If you know its Codex session ID, link it to read the conversation here.`,
-        updated_at: new Date(0).toISOString(),
-        path: "",
-        session: null,
-        file: null,
-      };
-  } else if (agent === "codex") {
-    const title = await codexThreadFromTitle(
-      stringValue(agentInfo?.terminal_title),
-      files,
-      context,
-      options.reuseCodexTitle,
-    );
-    if (title.kind === "found") {
-      // The title follows thread switches; a Herdr report may be stale.
-      file = title.file;
-      resolvedSession = {
-        source: "codex-title",
-        agent: "codex",
-        kind: "id",
-        value: title.id,
-      };
-    } else if (title.kind !== "none") {
-      // Never let a possibly stale report stand in for the shown thread.
-      return {
-        ...base,
-        status: "missing_file",
-        reason: title.kind === "pending" ? "no_messages_yet" : "ambiguous",
-        detail:
-          title.kind === "pending"
-            ? "This Codex conversation has no saved messages yet."
-            : "More than one Codex transcript matches this pane's title.",
-        updated_at: new Date(0).toISOString(),
-        path: "",
-        session: null,
-        file: null,
-      };
-    } else if (
-      agentInfo &&
-      options.herdrCall &&
-      (await codexReportContradicted(
-        params.pane_id,
-        agentInfo,
-        options.herdrCall,
-        options.listedCodexPanes,
-      ))
-    ) {
-      return {
-        ...base,
-        status: "missing_session",
-        reason: "ambiguous",
-        detail:
-          "Conflicting Codex panes claim this session. Add Thread ID in /title or link the intended session explicitly.",
-        updated_at: new Date(0).toISOString(),
-        path: "",
-        session: null,
-        file: null,
-      };
-    } else if (!resolvedSession && agentInfo && options.herdrCall) {
-      // Only a row without World's publication (no published conversations
-      // wired) guesses a shared daemon's thread.
-      const thread = await inferCodexDaemonThread({
-        paneId: params.pane_id,
-        info: agentInfo,
-        files,
-        herdrCall: options.herdrCall,
-        discovery: context.codexDiscovery,
-        batch: options.codexInferenceBatch,
-      });
-      if (thread) {
-        // Inference is never reported back to Herdr or promoted to Send authority.
-        resolvedSession = {
-          source: "codex-daemon",
-          agent: "codex",
-          kind: "id",
-          value: thread.id,
-        };
-      }
-    }
-  }
-  if (agent === "grok" && !resolvedSession && !files.remote) {
-    const descriptor = await findGrokSessionForCwd(cwd);
-    if (descriptor) {
-      file = descriptor.file;
-      resolvedSession = {
-        source: "grok-local",
-        agent: "grok",
-        kind: "id",
-        value: descriptor.session.sessionId,
-      };
-    }
-  }
-  if (agent === "agy" && !resolvedSession && !files.remote) {
-    const descriptor = await findAntigravitySessionForCwd(cwd);
-    if (descriptor) {
-      file = descriptor.file;
-      resolvedSession = {
-        source: "agy-local",
-        agent: "agy",
-        kind: "id",
-        value: descriptor.session.sessionId,
-      };
-    }
-  }
-  if (agent === "pi" && !resolvedSession && cwd) {
-    // Without Herdr's Pi integration: the newest session in its directory.
-    const found = await files.findPiSessionForCwd?.(cwd);
-    const id = found
-      ? /(?:^|_)([^_]+)\.jsonl$/.exec(basename(found.path))?.[1]
-      : undefined;
-    if (found && id) {
-      file = found;
-      resolvedSession = {
-        source: "pi-local",
-        agent: "pi",
-        kind: "id",
-        value: id,
-      };
-    }
-  }
-  if (agent === "muse" && !resolvedSession && !files.remote) {
-    file = await findMuseSession({ cwd, metadataCache: context.museMetadata });
-    if (file?.sessionId) {
-      resolvedSession = {
-        source: "muse-local",
-        agent: "muse",
-        kind: "id",
-        value: file.sessionId,
-      };
-    }
-  }
+    // unreadable host, not published yet). A new agent's first publication
+    // rereads (conversation watch).
+    return {
+      ...base,
+      status: "missing_session",
+      reason: "codex_unlinked",
+      detail: `${CODEX_PROCESS_UNKNOWN}: ${worldReason}. If you know its Codex session ID, link it to read the conversation here.`,
+      updated_at: new Date(0).toISOString(),
+      path: "",
+      session: null,
+      file: null,
+    };
   if (!resolvedSession) {
     const status = stringValue(agentInfo?.agent_status);
     const running =
@@ -793,22 +647,27 @@ export async function resolveAgentSessionInfo(
         ? `${label} is waiting for you in Terminal and has not reported a conversation yet.`
         : `${label} has not reported a conversation yet. Open Terminal to finish startup or check for a question.`
       : null;
+    // World's reason (two agents in one folder, none saved there) first.
+    const found = (none: string) =>
+      worldReason
+        ? `World cannot tell which conversation this agent is in: ${worldReason}.`
+        : none;
     const detail =
       agent === "muse"
         ? files.remote
           ? "Muse session inspection over SSH requires a Herdr-reported transcript path. Local session discovery is not used for remote panes."
           : cwd
-            ? `No local Muse Code session was found for ${cwd}. Start Muse Code in this directory without --no-session-log, then refresh.`
+            ? `${found(`No local Muse Code session was found for ${cwd}.`)} Start Muse Code in this directory without --no-session-log, then refresh.`
             : "Herdr did not report a working directory for this Muse Code pane."
         : (agent === "grok" || agent === "agy") && files.remote
           ? "World cannot read this agent's sessions on an SSH host yet."
           : agent === "grok"
             ? cwd
-              ? `No local Grok Build session was found for ${cwd}. Start Grok Build in this directory, then refresh.`
+              ? `${found(`No local Grok Build session was found for ${cwd}.`)} Start Grok Build in this directory, then refresh.`
               : "Herdr did not report a working directory for this Grok Build pane."
             : agent === "agy"
               ? cwd
-                ? `No local Antigravity session was found for ${cwd}. Start Antigravity in this directory, then refresh.`
+                ? `${found(`No local Antigravity session was found for ${cwd}.`)} Start Antigravity in this directory, then refresh.`
                 : "Herdr did not report a working directory for this Antigravity pane."
               : (startup ??
                 (agent === "codex"
@@ -818,7 +677,10 @@ export async function resolveAgentSessionInfo(
       ...base,
       status: "missing_session",
       reason: agent === "codex" ? "codex_unlinked" : "no_session",
-      detail,
+      // Pi without Herdr's integration is read by its folder too: World's
+      // reason (two Pi agents in one folder, none saved there) leads, then
+      // the startup or integration advice.
+      detail: agent === "pi" && worldReason ? `${found("")} ${detail}` : detail,
       command:
         detail === startup || agent === "grok" || agent === "muse"
           ? undefined
@@ -830,7 +692,13 @@ export async function resolveAgentSessionInfo(
     };
   }
 
-  file ??= await sessionFileFor(agent, resolvedSession, cwd, files, context);
+  const file = await sessionFileFor(
+    agent,
+    resolvedSession,
+    cwd,
+    files,
+    context,
+  );
   if (!file) {
     return {
       ...base,

@@ -59,8 +59,6 @@ for (const scenario of cases)
               ids.a.startsWith(prefix) ? paths.a : paths.b,
             )
           : null,
-      listCodexThreads: async () => [],
-      listCodexThreadBatch: async () => new Map(),
     };
     const source = createHerdrConversationSource({
       herdrCall: async (method) => {
@@ -93,12 +91,16 @@ for (const scenario of cases)
       title = scenario.title;
       readable = scenario.readable;
       const after = await source.read({ pane_id: "pane-a" });
-      // The existing Codex binding contract selects a named title, then a native report.
+      // The binding selects a named title, then a native report; Chat reads
+      // the row's conversation (World's, here the report), never the title's.
+      // With nothing read, an unchanged selection keeps its evidence.
       const selected = title ?? report;
       const inferred =
-        selected === null || selected === "a" || readable
-          ? [ids[selected ?? "a"]]
-          : [];
+        readable && report
+          ? [ids[report]]
+          : selected === null || selected === "a"
+            ? [ids.a]
+            : [];
       expect(
         after
           .field_claims!.session.claims.filter(
