@@ -10,6 +10,7 @@ import {
   readAntigravitySessionRecords,
   withTempDb,
 } from "./antigravity-session";
+import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
 import { resolveAgentSession } from "./session-resolver";
 import { projectAgentTrajectory } from "./session-trajectory";
 import { localAgentSessionFiles } from "./session-file-access";
@@ -360,7 +361,7 @@ describe("Antigravity sessions", () => {
     expect(resolved.file?.path).toEndWith(`${sessionId}.db`);
   });
 
-  test("resolves Antigravity session via cwd fallback when agent_session is missing", async () => {
+  test("World's folder claim finds the Antigravity session saved for the folder, and Chat reads it by ID", async () => {
     const root = await mkdtemp(join(tmpdir(), "herdr-world-agy-test-"));
     tempRoots.push(root);
     process.env.ANTIGRAVITY_CONVERSATIONS_DIR = root;
@@ -368,19 +369,38 @@ describe("Antigravity sessions", () => {
     const sessionId = "session-fallback-cwd";
     await createSyntheticDb(root, sessionId, "/workspace/fallback-dir");
 
+    const claim = await directorySession(
+      "agy",
+      "/workspace/fallback-dir",
+      localAgentSessionFiles,
+    );
+    expect(claim).toMatchObject({ kind: "id", value: sessionId });
+    expect(
+      await directorySession("agy", "/workspace/other", localAgentSessionFiles),
+    ).toBeUndefined();
+
     const resolved = await resolveAgentSession(
       { pane_id: "p2", agent: "antigravity" },
       async () => ({
         agent: {
           agent: "antigravity",
           cwd: "/workspace/fallback-dir",
+          agent_session: { ...claim, source: DIRECTORY_SOURCE, agent: "agy" },
         },
       }),
     );
-
     expect(resolved.status).toBe("ok");
     expect(resolved.agent).toBe("agy");
     expect(resolved.session?.value).toBe(sessionId);
+
+    // Chat itself never searches the folder.
+    const unclaimed = await resolveAgentSession(
+      { pane_id: "p2", agent: "antigravity" },
+      async () => ({
+        agent: { agent: "antigravity", cwd: "/workspace/fallback-dir" },
+      }),
+    );
+    expect(unclaimed.status).toBe("missing_session");
   });
 
   test("returns missing_session with integration command when session cannot be resolved", async () => {

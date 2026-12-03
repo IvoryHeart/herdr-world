@@ -52,8 +52,6 @@ const files: AgentSessionFileAccess = {
   findClaudeSessionForProcess: async () => null,
   findCodexSessionById: async () => null,
   findCodexSessionByPrefix: async () => null,
-  listCodexThreads: async () => [],
-  listCodexThreadBatch: async (cwds) => new Map(cwds.map((cwd) => [cwd, []])),
 };
 
 async function setup(
@@ -472,7 +470,7 @@ describe("one Chat for both runtimes", () => {
     });
   });
 
-  test("a Codex process naming no current thread is not read as its launch thread or a daemon guess", async () => {
+  test("a Codex process naming no current thread is not read as its launch thread", async () => {
     // `codex resume A`, then `/new`: the process keeps A's lock and B's, and
     // the launch arguments still name A (world-agent-identity 2.4).
     const launched = "019a0000-0000-7000-8000-0000000000b3";
@@ -481,25 +479,9 @@ describe("one Chat for both runtimes", () => {
         NonNullable<AgentSessionFileAccess["findAgentSessionForProcess"]>
       >
     > = { kind: "unknown", reason: CODEX_SEVERAL_THREADS };
-    let daemonReads = 0;
     const { w, t, known, call } = await setup("codex", "idle", false, {
       ...files,
       findAgentSessionForProcess: async () => read,
-      // A shared app-server's one loaded thread in this folder, which may
-      // be another client's: never attributed to this agent.
-      listCodexThreads: async (cwd) => {
-        daemonReads++;
-        return [
-          {
-            id: "019a0000-0000-7000-8000-0000000000c4",
-            cwd: cwd ?? "",
-            createdAt: Date.now() - 60_000,
-            updatedAt: Date.now(),
-            status: "active",
-            waiting: false,
-          },
-        ];
-      },
     });
     w.fake.foreground(t, {
       pid: 81_000,
@@ -518,7 +500,7 @@ describe("one Chat for both runtimes", () => {
         detail: expect.stringContaining(CODEX_SEVERAL_THREADS),
       },
     });
-    // A TUI attached to a shared app-server holds no thread: no guess either.
+    // A TUI attached to a shared app-server holds no thread.
     read = { kind: "unknown", reason: CODEX_NO_THREAD };
     w.fake.foreground(t, {
       pid: 81_002,
@@ -537,7 +519,6 @@ describe("one Chat for both runtimes", () => {
         detail: expect.stringContaining(CODEX_NO_THREAD),
       },
     });
-    expect(daemonReads).toBe(0);
     // Control: a process that could not be read leaves the launch claim.
     read = null;
     w.fake.foreground(t, {

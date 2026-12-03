@@ -89,7 +89,7 @@ test("real conversation replies preserve status/session provenance through a mis
   }
 });
 
-test("a positively named Codex thread replaces transcript claims even before its new transcript exists", async () => {
+test("a newly reported Codex thread replaces transcript claims even before its new transcript exists", async () => {
   const root = await mkdtemp(join(tmpdir(), "codex-claim-switch-"));
   const first = "019a0000-0000-7000-8000-000000000001";
   const second = "019a0000-0000-7000-8000-000000000002";
@@ -99,8 +99,6 @@ test("a positively named Codex thread replaces transcript claims even before its
     ...localAgentSessionFiles,
     findCodexSessionById: async (id: string) =>
       id === first ? localAgentSessionFiles.statFile(path) : null,
-    findCodexSessionByPrefix: async (id: string) =>
-      first.startsWith(id) ? localAgentSessionFiles.statFile(path) : null,
   };
   const source = createHerdrConversationSource({
     herdrCall: async () => ({
@@ -108,7 +106,12 @@ test("a positively named Codex thread replaces transcript claims even before its
         pane_id: "pane-a",
         terminal_id: "terminal-a",
         agent: "codex",
-        terminal_title: `Synthetic ${thread}`,
+        agent_session: {
+          source: "herdr:codex",
+          agent: "codex",
+          kind: "id",
+          value: thread,
+        },
       },
     }),
     files,
@@ -155,7 +158,7 @@ test("a positively named Codex thread replaces transcript claims even before its
         claim.source,
         claim.value.value,
       ]),
-    ).toEqual([["herdr.title", second]]);
+    ).toEqual([["herdr.agent", second]]);
   } finally {
     source.dispose();
     await rm(root, { recursive: true, force: true });
