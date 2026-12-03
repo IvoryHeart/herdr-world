@@ -31,5 +31,5 @@
 
 ## 4. Docs
 
-- [ ] 4.1 `creation-profiles` and `town` notes: code paths, controls and edge cases.
-- [ ] 4.2 Help entry for the University with pictures.
+- [x] 4.1 `creation-profiles` and `town` notes: code paths, controls and edge cases.
+- [x] 4.2 Help entry for the University with pictures.

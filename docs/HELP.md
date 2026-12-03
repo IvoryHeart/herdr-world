@@ -14,6 +14,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 ## New in 0.3.8
 
 - [Shipyard: your projects' releases](#town-shipyard)
+- [University: hire saved agents](#town-university)
 
 ## Town
 
@@ -162,6 +163,22 @@ The harbour shows a pier for each project on GitHub. Its ships are the releases,
 5. Press Escape to step off the pier, and again to leave the harbour.
 
 Where: Town, the harbour on the east coast. Since 0.3.8.
+
+<a id="town-university"></a>
+
+### University: hire saved agents
+
+![University: hire saved agents](../web/public/help/town.university.desktop.light.webp)
+
+The University beside the town center holds your saved agents. Hire one into a room from its Hiring hall, or go up to each harness's college to read its skills and MCP servers and change an agent's diploma.
+
+1. Press the University or its sign right of the town center; press ALL if it is out of view.
+2. Press Hire on an agent's name tag, pick a room and press Hire and start: it walks out to that room.
+3. Press + New agent to save a new one, or Up to the colleges for a floor per harness.
+4. On a floor, the Library lists skills and can teach one to another harness; the Laboratory lists MCP servers; the Lecture hall holds its agents' diplomas.
+5. Press Escape to step back, and again to leave.
+
+Where: Town, right of the town center; also University in the town center's Buildings ring. Since 0.3.8.
 
 ## Board
 

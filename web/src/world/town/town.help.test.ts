@@ -16,3 +16,16 @@ test("Apartments ships its help: the sign is its control and it is new after 0.3
     "town.apartments",
   );
 });
+
+test("the University ships its help: its sign is the control and it is new after 0.3.7", () => {
+  const entry = helpEntry("town.university");
+  expect(entry?.place).toBe("town");
+  expect(
+    scanHelpAnchors()
+      .get("town.university")
+      ?.map((anchor) => anchor.file),
+  ).toEqual(["web/src/world/town/TownUniversity.tsx"]);
+  expect(whatsNew("0.3.7", true)?.entries.map((item) => item.id)).toContain(
+    "town.university",
+  );
+});

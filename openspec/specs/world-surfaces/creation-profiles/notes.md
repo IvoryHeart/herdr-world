@@ -6,7 +6,7 @@
 
 - Actions New workspace/tab/agent, Town room +, Board New tab/note launcher and Spaces reach creation.
 - Shared tab-strip, mobile creation and Inspector shortcuts use the same preparation/completion path.
-- Settings, Actions, launcher and Board reach profile editing and harness readiness/login guidance.
+- Settings, Actions, launcher, Board and Town's University reach profile editing and harness readiness/login guidance; the University's hall and colleges hire saved agents (see the [Town notes](../town/notes.md)).
 - Every view starts an agent with `world.launch`; TUI uses bounded native starts and first-prompt delivery, core its own launch admission.
 
 **Code:**
@@ -26,6 +26,7 @@
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
 - `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals), `server/src/agent/college-host.ts` (per-launch files on the host)
+- `web/src/world/colleges.ts` (each host's colleges from the World replica; teaching through `world.command`), `web/src/world/town/TownUniversityCards.tsx` (the University's hire card, New agent, colleges' rooms)
 - `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
 **Tests:**
@@ -39,6 +40,7 @@
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
 - `server/src/agent/profile-attach.test.ts`, `server/src/agent/college-host.test.ts`
+- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, refusal actions, teaching)
 
 **Pitfalls:**
 
@@ -94,8 +96,9 @@
     check source/time, **Check again** and existing **Edit profiles** controls;
     only confirmed absence blocks a supported harness. Windows probes remain
     unsupported. See [readiness evidence](../../../../docs/harness-readiness.md).
-  - **Agent profiles** (Settings → Agent profiles, Actions → Agent profiles, or
-    Edit profiles in the launcher and Board) set a name, home room, role,
+  - **Agent profiles** (Settings → Agent profiles, Actions → Agent profiles,
+    Edit profiles in the launcher and Board, or a diploma in Town's
+    University; the town center ring no longer has Profiles) set a name, home room, role,
     colour, brain (harness, model, Codex reasoning effort, permission mode),
     skills (the `SKILL.md` folders that harness reads on the host and in the
     room's repository), MCP servers (the ones that harness already has on the
