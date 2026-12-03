@@ -1,11 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
+import * as syncFs from "node:fs";
+import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectHarnessUsage } from "./collector";
 import { createUsageProjection } from "./projection";
 import { usageDigest, usageHostProgram, validateHostUsage } from "./host";
 import { usageLimitExpired } from "../../../shared/usage";
+import { claudeStatusLineTap } from "./claude-tap";
 
 /** Synthetic Codex subscription-limit records; no real account data. */
 const now = Date.now() + 1000;
@@ -347,6 +350,54 @@ async function tapReading(home: string, value: unknown) {
     typeof value === "string" ? value : JSON.stringify(value),
   );
 }
+
+test("the shared host collector observes a real tap's same-window reset", async () => {
+  const home = await fs.mkdtemp(join(tmpdir(), "usage-tap-reset-"));
+  roots.push(home);
+  for (const [index, used] of [100, 11].entries()) {
+    const at = now - 2000 + index * 1000;
+    claudeStatusLineTap(
+      JSON.stringify({
+        rate_limits: {
+          five_hour: { used_percentage: used, resets_at: resets },
+          seven_day: { used_percentage: used, resets_at: resets + 86_400 },
+        },
+      }),
+      {
+        fs: syncFs,
+        path,
+        home,
+        env: {},
+        cwd: home,
+        uid: null,
+        now: at,
+        pid: 1,
+      },
+    );
+    const result = await collectHarnessUsage({ now }, createUsageProjection, {
+      fs,
+      home,
+      env: {},
+      join,
+      hash: usageDigest,
+    });
+    expect(validateHostUsage(result).limits).toEqual([
+      {
+        harness: "claude",
+        at,
+        source: "claude-status-line",
+        windows: [
+          { window_minutes: 300, used_percent: used, resets_at: resets * 1000 },
+          {
+            window_minutes: 10080,
+            used_percent: used,
+            resets_at: (resets + 86_400) * 1000,
+          },
+        ],
+      },
+    ]);
+  }
+});
 
 test("the host collector takes the newest of the status line tap and a refusal, also over SSH", async () => {
   const home = await fs.mkdtemp(join(tmpdir(), "usage-claude-limits-"));
