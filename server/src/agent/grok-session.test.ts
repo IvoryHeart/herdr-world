@@ -9,6 +9,7 @@ import {
   grokUserMessageText,
 } from "./grok-session";
 import { resolveAgentSession } from "./session-resolver";
+import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
 import { localAgentSessionFiles } from "./session-file-access";
 import { readSessionProjection } from "./session-projection-cache";
 
@@ -108,7 +109,7 @@ describe("Grok Build sessions", () => {
     expect(await findGrokSessionById("../session-1", "", root)).toBeNull();
   });
 
-  test("uses the foreground process cwd instead of the pane identity cwd", async () => {
+  test("World's folder claim finds the session saved for that folder only", async () => {
     const home = await mkdtemp(join(tmpdir(), "herdr-grok-home-"));
     tempRoots.push(home);
     process.env.GROK_HOME = home;
@@ -119,7 +120,27 @@ describe("Grok Build sessions", () => {
       "foreground-session",
       "2026-07-02T00:00:00.000Z",
     );
+    // World passes the folder the agent works in (its foreground first:
+    // process-conversations.ts); the claim is the session saved there.
+    expect(
+      await directorySession("grok", foregroundCwd, localAgentSessionFiles),
+    ).toEqual({ kind: "id", value: "foreground-session" });
+    expect(
+      await directorySession(
+        "grok",
+        "/workspace/pane-identity-directory",
+        localAgentSessionFiles,
+      ),
+    ).toBeUndefined();
+    // Never this machine's folders for an agent on an SSH host.
+    expect(
+      await directorySession("grok", foregroundCwd, {
+        ...localAgentSessionFiles,
+        remote: true,
+      }),
+    ).toBeUndefined();
 
+    // Chat reads the conversation World names, by its ID.
     const resolved = await resolveAgentSession(
       { pane_id: "p1", agent: "grok" },
       async () => ({
@@ -127,12 +148,23 @@ describe("Grok Build sessions", () => {
           agent: "grok",
           cwd: "/workspace/pane-identity-directory",
           foreground_cwd: foregroundCwd,
+          agent_session: {
+            source: DIRECTORY_SOURCE,
+            agent: "grok",
+            kind: "id",
+            value: "foreground-session",
+          },
         },
       }),
     );
-
     expect(resolved.status).toBe("ok");
     expect(resolved.session?.value).toBe("foreground-session");
+    // Without World's claim Chat finds nothing itself.
+    const unclaimed = await resolveAgentSession(
+      { pane_id: "p1", agent: "grok" },
+      async () => ({ agent: { agent: "grok", foreground_cwd: foregroundCwd } }),
+    );
+    expect(unclaimed.status).toBe("missing_session");
   });
 
   test("extracts only real user queries and reasoning summaries", () => {

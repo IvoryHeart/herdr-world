@@ -5,6 +5,7 @@ import type { AgentsPort } from "../storage/agent-store";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
 import { createAgentRecords } from "../world/agent-records";
 import {
+  type AgentFolder,
   createProcessConversations,
   publishedConversation,
   readProcessClaim,
@@ -166,8 +167,8 @@ export function composeAgentRecords(deps: {
       return null; // retired between the check and the read
     }
     const view = lease.runtime.core;
-    return (address: string, harness: string) =>
-      readProcessClaim(coreFront(view, address), files, harness);
+    return (address: string, harness: string, folder?: AgentFolder) =>
+      readProcessClaim(coreFront(view, address), files, harness, folder);
   };
   const processes = createProcessConversations({
     now: () => deps.clock.now(),
@@ -179,8 +180,13 @@ export function composeAgentRecords(deps: {
       const { herdr, agentSessionFiles } = lease.runtime;
       const call = (method: string, params: Record<string, unknown>) =>
         herdr.call(method, params, 5000);
-      return (paneId, harness) =>
-        readProcessClaim(tuiFront(call, paneId), agentSessionFiles, harness);
+      return (paneId, harness, folder) =>
+        readProcessClaim(
+          tuiFront(call, paneId),
+          agentSessionFiles,
+          harness,
+          folder,
+        );
     },
     isCurrent,
     changed(id, generation) {

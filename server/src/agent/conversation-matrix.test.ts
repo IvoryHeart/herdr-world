@@ -13,7 +13,11 @@ import {
   type AgentSessionFileAccess,
 } from "./session-file-access";
 import { createSessionProjectionCache } from "./session-projection-cache";
-import { createAgentSessionResolverContext } from "./session-resolver";
+import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
+import {
+  createAgentSessionResolverContext,
+  searchCodexTitle,
+} from "./session-resolver";
 import type { HerdrCall } from "./session-types";
 import { taskSummarySessionFingerprint } from "../herdr/task-summary";
 
@@ -337,7 +341,7 @@ describe("conversation availability", () => {
     const thread = "019a0000-0000-7000-8000-0000000000c1";
     const title = (id: string) => `demo · ${id.slice(0, 29)}...`;
 
-    test("reads the thread the title names", async () => {
+    test("Chat reads the thread the row names, never one it finds by the title", async () => {
       const dir = join(process.env.CODEX_HOME!, "sessions", "2026", "10", "22");
       await mkdir(dir, { recursive: true });
       const written = await fixtures[0]!.write(dir);
@@ -346,14 +350,39 @@ describe("conversation availability", () => {
         written,
         join(dir, `rollout-2026-10-22T09-00-00-${thread}.jsonl`),
       );
-      const conversation = await source(
+      let searches = 0;
+      const files = {
+        ...localAgentSessionFiles,
+        findCodexSessionByPrefix: async (prefix: string) => {
+          searches += 1;
+          return localAgentSessionFiles.findCodexSessionByPrefix(prefix);
+        },
+      };
+      // The title alone names no conversation for Chat.
+      const titled = await source(
         herdr({ ...pane("codex"), terminal_title: title(thread) }),
+        { files },
       ).read({ pane_id: "w1:p1" });
-      expect(conversation.status).toBe("ok");
-      expect(conversation.latest?.text).toBe(ANSWER);
+      expect(unavailable(titled)?.reason).toBe("codex_unlinked");
+      // World's claim does, whatever thread the title shows.
+      const named = await source(
+        herdr({
+          ...pane("codex", {
+            source: "world",
+            agent: "codex",
+            kind: "id",
+            value: thread,
+          }),
+          terminal_title: title("019b0000-0000-7000-8000-0000000000d2"),
+        }),
+        { files },
+      ).read({ pane_id: "w1:p1" });
+      expect(named.status).toBe("ok");
+      expect(named.latest?.text).toBe(ANSWER);
+      expect(searches).toBe(0);
     });
 
-    test("a new thread shows no messages and is not sent to until its ID resolves", async () => {
+    test("a thread the title names but no search has resolved is not sent to", async () => {
       const prompts: unknown[] = [];
       const chat = source(
         herdr(
@@ -368,7 +397,6 @@ describe("conversation availability", () => {
       // The title shows 29 ID characters; without a transcript there is no
       // complete thread ID to bind, so Chat must not guess one.
       expect(conversation).toMatchObject({
-        status: "ok",
         session_binding: "title",
         session_fingerprint: null,
         messages: [],
@@ -837,7 +865,7 @@ describe("conversation binding and remote admission", () => {
     }
   });
 
-  test("a conversation found in the pane's folder is shown but cannot be sent to", async () => {
+  test("a conversation World found in the pane's folder is shown but cannot be sent to", async () => {
     const session = join(
       process.env.GROK_HOME!,
       "sessions",
@@ -854,9 +882,25 @@ describe("conversation binding and remote admission", () => {
       join(session, "summary.json"),
       JSON.stringify({ info: { id: "folder-guess", cwd: "/work/guess" } }),
     );
+    const claim = await directorySession(
+      "grok",
+      "/work/guess",
+      localAgentSessionFiles,
+    );
+    expect(claim).toEqual({ kind: "id", value: "folder-guess" });
     const prompts: unknown[] = [];
     const chat = source(
-      herdr({ ...pane("grok"), cwd: "/work/guess" }, prompts),
+      herdr(
+        {
+          ...pane("grok", {
+            ...claim,
+            source: DIRECTORY_SOURCE,
+            agent: "grok",
+          }),
+          cwd: "/work/guess",
+        },
+        prompts,
+      ),
     );
     const conversation = await chat.read({ pane_id: "w1:p1" });
     expect(conversation).toMatchObject({
@@ -999,7 +1043,12 @@ describe("conversation binding and remote admission", () => {
         join(dir, `rollout-2026-10-21T09-00-00-${id}.jsonl`),
       );
     let current = {
-      ...pane("codex"),
+      ...pane("codex", {
+        source: "world",
+        agent: "codex",
+        kind: "id",
+        value: "019a0000-0000-7000-8000-0000000000e1",
+      }),
       terminal_title: "demo 019a0000-0000-7000-8000-0000000000e1",
     };
     const prompts: unknown[] = [];
@@ -1064,48 +1113,42 @@ describe("conversation binding and remote admission", () => {
     }
   });
 
-  test("watching reuses a resolved Codex title until it stops matching", async () => {
-    const dir = join(process.env.CODEX_HOME!, "sessions", "2026", "10", "20");
-    await mkdir(dir, { recursive: true });
-    const { copyFile, rm: remove } = await import("node:fs/promises");
-    const thread = "019e0000-0000-7000-8000-0000000000f1";
-    const path = join(dir, `rollout-2026-10-20T09-00-00-${thread}.jsonl`);
-    await copyFile(
-      await fixtures[0]!.write(await mkdtemp(join(root, "watch-"))),
-      path,
-    );
-    let searches = 0;
-    const files = {
-      ...localAgentSessionFiles,
-      findCodexSessionByPrefix: async (prefix: string) => {
-        searches += 1;
-        return localAgentSessionFiles.findCodexSessionByPrefix(prefix);
-      },
-    };
-    const chat = createHerdrConversationSource({
-      herdrCall: herdr({
-        ...pane("codex"),
-        terminal_title: `demo · ${thread.slice(0, 29)}...`,
-      }),
-      files,
-      context: createAgentSessionResolverContext(),
-      cache: createSessionProjectionCache(files),
-    });
-    await chat.read({ pane_id: "w1:p1" });
-    expect(searches).toBe(1);
-    const first = await chat.identity({ pane_id: "w1:p1" });
-    await chat.identity({ pane_id: "w1:p1" });
-    expect(searches).toBe(1);
-    // A read still searches, so a later colliding transcript is not missed.
-    await chat.read({ pane_id: "w1:p1" });
-    expect(searches).toBe(2);
-    // A vanished transcript is searched for again.
-    await remove(path);
-    const gone = await chat.identity({ pane_id: "w1:p1" });
-    expect(searches).toBe(3);
-    expect(gone.key).not.toBe(first.key);
-    chat.dispose();
-  });
+  test.each([
+    ["this machine", false],
+    ["an SSH host", true],
+  ])(
+    "reading and watching never search a Codex title on %s (only a send does)",
+    async (_host, remote) => {
+      const thread = "019e0000-0000-7000-8000-0000000000f1";
+      let searches = 0;
+      const files = {
+        ...localAgentSessionFiles,
+        remote,
+        findCodexSessionByPrefix: async () => {
+          searches += 1;
+          return null;
+        },
+      };
+      const chat = createHerdrConversationSource({
+        herdrCall: herdr({
+          ...pane("codex"),
+          terminal_title: `demo · ${thread.slice(0, 29)}...`,
+        }),
+        files,
+        context: createAgentSessionResolverContext(),
+        cache: createSessionProjectionCache(files),
+      });
+      try {
+        await chat.read({ pane_id: "w1:p1" });
+        await chat.identity({ pane_id: "w1:p1" });
+        await chat.identity({ pane_id: "w1:p1" });
+        expect(searches).toBe(0);
+      } finally {
+        chat.dispose();
+      }
+    },
+  );
+
   test("a second transcript for a remembered Codex prefix is noticed and blocks send", async () => {
     // rev1's probe: a prefix resolves to one transcript, then another
     // transcript with the same 29 characters appears.
@@ -1134,16 +1177,27 @@ describe("conversation binding and remote admission", () => {
       sessionsChanged = resolve;
     });
     const prompts: unknown[] = [];
+    const title = `demo · ${thread.slice(0, 29)}...`;
+    // A send searched the title and remembered its one match.
+    const context = createAgentSessionResolverContext();
+    expect(await searchCodexTitle(title, files, context)).toEqual(
+      new Map([[thread.slice(0, 29), thread]]),
+    );
     const chat = createHerdrConversationSource({
       herdrCall: herdr(
         {
-          ...pane("codex"),
-          terminal_title: `demo · ${thread.slice(0, 29)}...`,
+          ...pane("codex", {
+            source: "world",
+            agent: "codex",
+            kind: "id",
+            value: thread,
+          }),
+          terminal_title: title,
         },
         prompts,
       ),
       files,
-      context: createAgentSessionResolverContext(),
+      context,
       cache: createSessionProjectionCache(files),
       onCodexSessionsChanged: () => {
         changes += 1;
@@ -1154,7 +1208,6 @@ describe("conversation binding and remote admission", () => {
       const read = await chat.read({ pane_id: "w1:p1" });
       expect(read.session_fingerprint).toMatch(/^[a-f0-9]{64}$/);
       const before = await chat.identity({ pane_id: "w1:p1" });
-      const searchesBefore = searches;
       await copyFile(
         written,
         join(dir, `rollout-2026-10-19T09-00-01-${thread.slice(0, 29)}b2.jsonl`),
@@ -1162,7 +1215,6 @@ describe("conversation binding and remote admission", () => {
       await sessionsChangedOnce;
       expect(changes).toBeGreaterThan(0);
       const after = await chat.identity({ pane_id: "w1:p1" });
-      expect(searches).toBeGreaterThan(searchesBefore);
       expect(after.key).not.toBe(before.key);
       expect(
         await chat.send({
@@ -1211,33 +1263,5 @@ describe("conversation binding and remote admission", () => {
     } finally {
       chat.dispose();
     }
-  });
-
-  test("a remote host never reuses a remembered Codex title match", async () => {
-    const thread = "019f2000-0000-7000-8000-0000000000d1";
-    const path = `/srv/codex/sessions/rollout-2026-10-19T09-00-00-${thread}.jsonl`;
-    let searches = 0;
-    const files = {
-      ...localAgentSessionFiles,
-      remote: true,
-      statFile: async (value: string) => ({ path: value, mtimeMs: 1, size: 1 }),
-      findCodexSessionByPrefix: async () => {
-        searches += 1;
-        return { path, mtimeMs: 1, size: 1 };
-      },
-    };
-    const chat = createHerdrConversationSource({
-      herdrCall: herdr({
-        ...pane("codex"),
-        terminal_title: `demo · ${thread.slice(0, 29)}...`,
-      }),
-      files,
-      context: createAgentSessionResolverContext(),
-      cache: createSessionProjectionCache(files),
-    });
-    await chat.identity({ pane_id: "w1:p1" });
-    await chat.identity({ pane_id: "w1:p1" });
-    expect(searches).toBe(2);
-    chat.dispose();
   });
 });
