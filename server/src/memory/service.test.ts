@@ -287,6 +287,22 @@ describe("memory on its real owning filesystem", () => {
     expect(new Set(scopes(gone.source_ids))).toEqual(new Set(["user"]));
     // Past readers add no sources.
     expect(catalog.sources.length).toBe((await f.list()).sources.length);
+    // To fix is derived from the same catalog: the hidden AGENTS.md for
+    // Claude and the empty rule, each naming the agents it affects.
+    const fix = (kind: string) =>
+      catalog.fixes
+        .filter((one) => one.kind === kind)
+        .map((one) => [path(one.entry_ids[0]!), one.harness, one.agent_ids]);
+    expect(fix("hidden")).toContainEqual([
+      join(f.repo, "AGENTS.md"),
+      "claude",
+      expect.arrayContaining(["p1"]),
+    ]);
+    expect(fix("empty")).toContainEqual([
+      join(f.repo, ".claude/rules/empty.md"),
+      null,
+      expect.arrayContaining(["p1"]),
+    ]);
   });
 
   test("explicit create/read/search/update/delete round trip with stale revision refusal and permission preservation", async () => {

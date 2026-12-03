@@ -25,7 +25,7 @@ user `AGENTS.md` with descriptions and `startup-candidate` timing;
 `reading_counts` gives each supported agent's Instructions, Rules and Memory
 counts (the unsupported `p4` has none, never zeros), and `past_readers` lists
 the Codex resident `porter` with its live project while the stopped `letta`
-resident is omitted.
+resident is omitted. `fixes:["old"]` lists the To fix kinds: the old note.
 The directory is removed even on error.
 
 For real, read-only inspection against a running World service:
@@ -206,7 +206,9 @@ source, including missing sources that can be created):
   "unsupported":[],
   "readers":[{"agent_id":"p1","harness":"codex",
     "counts":{"instructions":0,"rules":0,"memory":1},
-    "files":[{"entry_id":"222222222222222222222222","kind":"memory","mode":"on-demand"}]}],
+    "files":[{"entry_id":"222222222222222222222222","kind":"memory","mode":"on-demand"}],
+    "missing_source_ids":[]}],
+  "fixes":[],
   "past_readers":[{"id":"r1","name":"porter","harness":"codex","project_id":"w1",
     "project_label":"Example","moved_out_at":1799990000000,
     "source_ids":["111111111111111111111111"]}],
@@ -231,7 +233,16 @@ load next (at start or when needed) and `files`, every entry of the sources it
 reads with its `mode` for that harness. A hidden (`shadowed`), `empty` or
 `refused` file is listed and not counted; an empty file of any kind is `empty`.
 Unsupported agents have no reading list, never zero counts. Views show these
-counts; none counts files itself.
+counts; none counts files itself. `missing_source_ids` names the sources the
+agent's harness would read that hold no file yet (`state` `missing`).
+
+`fixes` (read-only, at most 64) is the Library's To fix list, derived from the
+same catalog: what changes what the agents start with, each with the live
+`agent_ids` it affects. `kind` is `no-instructions` (a project whose agents
+read no project instructions; `source_id` is the missing file to create, when
+known), `hidden` (an entry `harness` does not load; `reason` says what wins),
+`empty` (an empty entry its readers skip) or `old` (every loaded entry unchanged
+in 30 days, by date only). `project_id`, `source_id` and `entry_ids` locate it.
 
 `past_readers` (read-only) lists this connection's Apartments residents whose
 harness has an adapter, newest first, at most 50. A past reader adds no

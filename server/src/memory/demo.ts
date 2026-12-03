@@ -231,6 +231,7 @@ export async function memoryDemo() {
       reading_counts: Object.fromEntries(
         catalog.readers.map((reader) => [reader.agent_id, reader.counts]),
       ),
+      fixes: catalog.fixes.map((fix) => fix.kind),
       past_readers: catalog.past_readers.map((reader) => ({
         name: reader.name,
         project_id: reader.project_id,

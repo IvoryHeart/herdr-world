@@ -150,6 +150,40 @@ test("the service's reading lists: counts by kind, hidden, empty and refused lis
   ]);
 });
 
+test("to fix: derived once from the catalog, each naming its agents", () => {
+  const name = (id: string) => catalog.entries.find((e) => e.id === id)!.path;
+  expect(
+    catalog.fixes.map((fix) => [
+      fix.kind,
+      fix.project_id,
+      fix.source_id,
+      fix.entry_ids.map(name).sort(),
+      fix.harness,
+      fix.agent_ids,
+    ]),
+  ).toEqual([
+    // docs-site's agent reads no project instructions: create AGENTS.md.
+    ["no-instructions", "w2", "fx-docs-agents", [], null, ["p3"]],
+    ["hidden", "w1", "fx-web-agents", ["AGENTS.md"], "claude", ["w1:p1"]],
+    ["empty", "w1", "fx-web-rules", ["empty-rule.md"], null, ["w1:p1"]],
+    [
+      "old",
+      null,
+      null,
+      ["old-hosting.md", "release.md"],
+      null,
+      ["w1:p1", "p2"],
+    ],
+  ]);
+  expect(catalog.fixes[1]!.reason).toBe(
+    "CLAUDE.md in the same folder comes first",
+  );
+  // A missing source an agent would read is named on its reading list.
+  expect(
+    catalog.readers.find((r) => r.agent_id === "p3")!.missing_source_ids,
+  ).toEqual(["fx-docs-agents", "fx-docs-memory"]);
+});
+
 test("past readers: newest first, supported harnesses only, no new sources", () => {
   expect(
     catalog.past_readers.map((r) => [r.name, r.project_id, r.project_label]),

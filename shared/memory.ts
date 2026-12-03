@@ -146,6 +146,27 @@ export type MemoryReadingList = {
     kind: MemorySource["kind"];
     mode: MemoryLoadMode;
   }[];
+  /** Sources it would read that hold no file yet (state "missing"). */
+  missing_source_ids: string[];
+};
+/**
+ * One thing that changes what agents start with (Library, To fix), derived
+ * from the catalog by shared/memoryReaders.ts. Each names the live agents it
+ * affects:
+ * - `no-instructions`: a project whose agents read no project instructions;
+ *   `source_id` is the missing file to create, when one is known.
+ * - `hidden`: a file `harness` does not load, because of `reason`.
+ * - `empty`: an empty file its readers skip.
+ * - `old`: available files unchanged in 30 days (by date only).
+ */
+export type MemoryFix = {
+  kind: "no-instructions" | "hidden" | "empty" | "old";
+  project_id: string | null;
+  source_id: string | null;
+  entry_ids: string[];
+  agent_ids: string[];
+  harness: MemoryHarness | null;
+  reason: string | null;
 };
 /**
  * An Apartments resident of this host whose harness has a memory adapter.
@@ -175,6 +196,8 @@ export type MemoryCatalog = MemoryTarget & {
   readers: MemoryReadingList[];
   /** Past readers on this host, newest first and bounded. */
   past_readers: MemoryPastReader[];
+  /** What to fix, most telling first and bounded. */
+  fixes: MemoryFix[];
   warnings: string[];
   truncated: boolean;
   limits: typeof MEMORY_LIMITS;

@@ -181,6 +181,7 @@ test("testing-only demo exercises rare states and CRUD without a running service
       p3: { instructions: 2, rules: 0, memory: 0 },
     },
     past_readers: [{ name: "porter", project_id: "example" }],
+    fixes: ["old"],
     stale: true,
     created: "created",
     updated: "updated",

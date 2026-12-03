@@ -583,6 +583,7 @@ function catalog(target: MemoryTarget): MemoryCatalog {
     limits: MEMORY_LIMITS,
     readers: [],
     past_readers: [],
+    fixes: [],
   };
   if (crowd && !unsupportedOnly) {
     // Each extra agent reads what the agent it stands beside reads.

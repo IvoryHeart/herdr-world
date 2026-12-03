@@ -3,6 +3,7 @@ import {
   type MemoryAgent,
   type MemoryCatalog,
   type MemoryEntry,
+  type MemoryFix,
   type MemoryHarness,
   type MemoryPastReader,
   type MemoryProject,
@@ -21,6 +22,8 @@ import {
 
 /** How many past readers a catalog lists, newest first. */
 const MEMORY_PAST_READERS = 50;
+/** How many things to fix a catalog lists. */
+const MEMORY_FIXES = 64;
 
 /** What a past reader needs from an Apartments resident. */
 export type MemoryResident = {
@@ -73,6 +76,7 @@ function memoryReadingLists(
       harness,
       counts: { instructions: 0, rules: 0, memory: 0 },
       files: [],
+      missing_source_ids: [],
     };
     for (const source of sources) {
       if (
@@ -80,6 +84,8 @@ function memoryReadingLists(
         !source.harnesses.includes(harness)
       )
         continue;
+      if (source.state === "missing")
+        reading.missing_source_ids.push(source.id);
       for (const entry of bySource.get(source.id) ?? []) {
         const mode = memoryEntryMode(entry, harness);
         reading.files.push({ entry_id: entry.id, kind: source.kind, mode });
@@ -147,7 +153,118 @@ function memoryPastReaders(
     .slice(0, MEMORY_PAST_READERS);
 }
 
-/** The catalog's reading lists and past readers, from its own parts. */
+/**
+ * What changes what the agents start with, each with the live agents it
+ * affects: projects whose agents read no project instructions, then files
+ * hidden for a harness, empty files, and files unchanged in 30 days.
+ */
+function memoryFixes(
+  agents: readonly MemoryAgent[],
+  projects: readonly MemoryProject[],
+  sources: readonly MemorySource[],
+  entries: readonly MemoryEntry[],
+  readers: readonly MemoryReadingList[],
+): MemoryFix[] {
+  const source = new Map(sources.map((one) => [one.id, one]));
+  const entry = new Map(entries.map((one) => [one.id, one]));
+  const projectOf = new Map(agents.map((one) => [one.id, one.project_id]));
+  const fix = (
+    kind: MemoryFix["kind"],
+    rest: Partial<MemoryFix> & Pick<MemoryFix, "agent_ids">,
+  ): MemoryFix => ({
+    kind,
+    project_id: null,
+    source_id: null,
+    entry_ids: [],
+    harness: null,
+    reason: null,
+    ...rest,
+  });
+  const fixes: MemoryFix[] = [];
+  for (const project of projects) {
+    const mine = readers.filter(
+      (reader) => projectOf.get(reader.agent_id) === project.id,
+    );
+    const instructed = (reader: MemoryReadingList) =>
+      reader.files.some(
+        (file) =>
+          file.kind === "instructions" &&
+          memoryModeCounts(file.mode) &&
+          source.get(entry.get(file.entry_id)?.source_id ?? "")?.scope !==
+            "user",
+      );
+    if (!mine.length || mine.some(instructed)) continue;
+    // The missing instructions file most of them would read, to create.
+    const missing = sources
+      .filter(
+        (one) =>
+          one.kind === "instructions" &&
+          one.scope === "project" &&
+          one.state === "missing" &&
+          one.project_ids.includes(project.id),
+      )
+      .map((one) => ({
+        one,
+        readers: mine.filter((reader) => one.harnesses.includes(reader.harness))
+          .length,
+      }))
+      .sort((a, b) => b.readers - a.readers)[0];
+    fixes.push(
+      fix("no-instructions", {
+        project_id: project.id,
+        source_id: missing?.readers ? missing.one.id : null,
+        agent_ids: mine.map((reader) => reader.agent_id),
+      }),
+    );
+  }
+  // Files one harness skips: hidden for it, or empty for all.
+  const skipped = new Map<string, MemoryFix>();
+  for (const reader of readers)
+    for (const file of reader.files) {
+      if (file.mode !== "shadowed" && file.mode !== "empty") continue;
+      const one = entry.get(file.entry_id);
+      if (!one) continue;
+      const hidden = file.mode === "shadowed";
+      const key = `${file.mode}\n${one.id}\n${hidden ? reader.harness : ""}`;
+      let found = skipped.get(key);
+      if (!found) {
+        const from = source.get(one.source_id);
+        found = fix(hidden ? "hidden" : "empty", {
+          project_id:
+            from?.scope === "user" ? null : (from?.project_ids[0] ?? null),
+          source_id: one.source_id,
+          entry_ids: [one.id],
+          agent_ids: [],
+          harness: hidden ? reader.harness : null,
+          reason: hidden
+            ? (one.harness_loads[reader.harness]?.reason ?? null)
+            : null,
+        });
+        skipped.set(key, found);
+      }
+      found.agent_ids.push(reader.agent_id);
+    }
+  const order = ["hidden", "empty"];
+  fixes.push(
+    ...[...skipped.values()].sort(
+      (a, b) => order.indexOf(a.kind) - order.indexOf(b.kind),
+    ),
+  );
+  // Old files: by date only, so one line for all of them.
+  const old = new Set<string>();
+  const oldReaders = new Set<string>();
+  for (const reader of readers)
+    for (const file of reader.files)
+      if (memoryModeCounts(file.mode) && entry.get(file.entry_id)?.stale) {
+        old.add(file.entry_id);
+        oldReaders.add(reader.agent_id);
+      }
+  if (old.size)
+    fixes.push(fix("old", { entry_ids: [...old], agent_ids: [...oldReaders] }));
+  return fixes.slice(0, MEMORY_FIXES);
+}
+
+/** The catalog's reading lists, things to fix and past readers. */
 export function memoryReadings(
   catalog: Pick<
     MemoryCatalog,
@@ -155,13 +272,21 @@ export function memoryReadings(
   >,
   residents: readonly MemoryResident[],
   supported: (harness: MemoryHarness) => boolean,
-): Pick<MemoryCatalog, "readers" | "past_readers"> {
+): Pick<MemoryCatalog, "readers" | "past_readers" | "fixes"> {
+  const readers = memoryReadingLists(
+    catalog.agents,
+    catalog.sources,
+    catalog.entries,
+    supported,
+  );
   return {
-    readers: memoryReadingLists(
+    readers,
+    fixes: memoryFixes(
       catalog.agents,
+      catalog.projects,
       catalog.sources,
       catalog.entries,
-      supported,
+      readers,
     ),
     past_readers: memoryPastReaders(
       catalog.connection_id,
