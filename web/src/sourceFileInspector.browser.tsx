@@ -23,6 +23,25 @@ const advance = (ms = 100) => fixtureTime.advance(ms);
 const data: SourceLinksFixtureData = await fetch("/fixture-data").then(
   (response) => response.json(),
 );
+// Opening a source link reads the file on the test server and shows it in
+// the lazily loaded preview: real I/O, on real time. Load the preview's code
+// now, and let a wait spend test time only while no host read is
+// outstanding, so a slow read on a busy machine cannot use up its deadline.
+await Promise.all([
+  import("./components/FilePreviewContent"),
+  import("codemirror"),
+  import("@codemirror/state"),
+  import("@codemirror/view"),
+  import("@codemirror/search"),
+]);
+const hostCalls = new Set<Promise<unknown>>();
+const opened = async (done: () => boolean, message: string) => {
+  for (;;) {
+    await fixtureTime.until(() => done() || hostCalls.size > 0, message);
+    if (done()) return;
+    await Promise.allSettled([...hostCalls]);
+  }
+};
 const {
   target,
   host,
@@ -33,18 +52,26 @@ const {
   initial,
   changeView,
   terminalFile,
-} = mountSourceLinksFixture(data, async (method, params) => {
-  const answer = await fetch("/rpc", {
-    method: "POST",
-    body: JSON.stringify({
-      method,
-      params,
-      connectionId: "box",
-      generation: data.generation,
-    }),
-  }).then((response) => response.json());
-  if (answer.error) throw new Error(answer.error);
-  return answer.result;
+} = mountSourceLinksFixture(data, (method, params) => {
+  const call = (async () => {
+    const answer = await fetch("/rpc", {
+      method: "POST",
+      body: JSON.stringify({
+        method,
+        params,
+        connectionId: "box",
+        generation: data.generation,
+      }),
+    }).then((response) => response.json());
+    if (answer.error) throw new Error(answer.error);
+    return answer.result;
+  })();
+  hostCalls.add(call);
+  void call.then(
+    () => hostCalls.delete(call),
+    () => hostCalls.delete(call),
+  );
+  return call;
 });
 
 async function run() {
@@ -63,7 +90,7 @@ async function run() {
   );
   check(link, "The real Chat transcript must render its local Markdown link");
   link?.click();
-  await fixtureTime.until(
+  await opened(
     () =>
       target.querySelector(".cm-activeLine")?.textContent ===
       "const line12 = 12;",
@@ -111,7 +138,7 @@ async function run() {
   );
   check(inline, "Inline source references must also be clickable");
   inline?.click();
-  await fixtureTime.until(
+  await opened(
     () =>
       target.querySelector(".cm-activeLine")?.textContent ===
       "const line7 = 7;",
@@ -132,7 +159,7 @@ async function run() {
   );
   check(older, "The older message must render its relative source link");
   older?.click();
-  await fixtureTime.until(
+  await opened(
     () =>
       target.querySelector(".cm-activeLine")?.textContent ===
       "// sibling line 12",
@@ -176,7 +203,7 @@ async function run() {
     );
     check(link, `${label} link must render`);
     link?.click();
-    await fixtureTime.until(
+    await opened(
       () =>
         kind === "missing"
           ? !!target.querySelector(".file-preview-state[role=alert]")
@@ -202,7 +229,7 @@ async function run() {
       );
       check(copy, "Missing must offer Copy");
       copy?.click();
-      await fixtureTime.until(
+      await opened(
         () => copiedPath === data.paths.missing,
         "Copy must write the missing path",
       );
@@ -234,7 +261,7 @@ async function run() {
       ),
     ].find((value) => value.textContent === label);
     anchor?.click();
-    await fixtureTime.until(
+    await opened(
       () =>
         kind === "missing"
           ? !!target.querySelector(".file-preview-state[role=alert]")
@@ -286,7 +313,7 @@ async function run() {
       if (touch?.kind === "file") terminalFile(touch.value, touch.line);
     } else
       resolved?.[0]?.activate(new MouseEvent("click", { ctrlKey: true }), path);
-    await fixtureTime.until(
+    await opened(
       () =>
         kind === "missing"
           ? !!target.querySelector(".file-preview-state[role=alert]")

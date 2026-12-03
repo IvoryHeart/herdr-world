@@ -101,13 +101,22 @@ async function registerDomTests() {
     "./systemBack"
   );
 
-  type Name = "sheet" | "more" | "composer" | "files";
+  type Name = "sheet" | "more" | "composer" | "files" | "window" | "inner";
   const levels = {
     sheet: "popup",
     more: "popup",
     composer: "panel",
     files: "panel",
+    // An agent window and its inner view: layers on a desktop too (#1636).
+    window: "screen",
+    inner: "panel",
   } as const;
+  // Popups stack above a desktop layer by default; Composer asks to.
+  const desktopLayers: Partial<Record<Name, true | "stacked">> = {
+    window: true,
+    inner: true,
+    composer: "stacked",
+  };
   let open = new Set<Name>();
   let closed: Name[] = [];
   const container = document.createElement("div");
@@ -124,6 +133,7 @@ async function registerDomTests() {
         show([...open].filter((candidate) => candidate !== name));
       },
       levels[name],
+      desktopLayers[name] ? { desktop: desktopLayers[name] } : {},
     );
     return createElement(Fragment, null, children);
   }
@@ -139,6 +149,8 @@ async function registerDomTests() {
         ),
         createElement(Layer, { name: "files" }),
         createElement(Layer, { name: "more" }),
+        createElement(Layer, { name: "window" }),
+        createElement(Layer, { name: "inner" }),
       ),
     );
   }
@@ -416,6 +428,56 @@ async function registerDomTests() {
     expect(guarded()).toBe(false);
     await userBack();
     expect(at()).toBe("/a");
+    await act(async () => updateLayoutPreferences({ mode: "mobile" }));
+    await set([]);
+  });
+
+  test("desktop Back steps an agent window's inner view to Chat, then closes it", async () => {
+    await start();
+    await act(async () => updateLayoutPreferences({ mode: "desktop" }));
+    // A phone-only layer stays out of the browser's Back on a desktop.
+    await set(["window", "files"]);
+    await set(["window", "files", "inner"]);
+    expect(history.state).toMatchObject({ herdrBack: 2 });
+    await userBack();
+    expect(closed).toEqual(["inner"]);
+    expect([open.has("window"), guarded()]).toEqual([true, true]);
+    await userBack();
+    expect(closed).toEqual(["inner", "window"]);
+    expect([at(), guarded()]).toEqual(["/b", false]);
+    await userBack();
+    expect(at()).toBe("/a");
+    expect(closed).toEqual(["inner", "window"]);
+    await act(async () => updateLayoutPreferences({ mode: "mobile" }));
+    await set([]);
+  });
+
+  test("desktop Back closes a menu or Composer above an agent window first", async () => {
+    await start();
+    await act(async () => updateLayoutPreferences({ mode: "desktop" }));
+    // Without an agent window, a desktop menu and Composer leave Back alone.
+    await set(["more", "composer"]);
+    expect(guarded()).toBe(false);
+    await set(["window", "inner", "composer", "more"]);
+    expect(history.state).toMatchObject({ herdrBack: 4 });
+    await userBack();
+    expect(closed).toEqual(["more"]);
+    expect(open.has("window")).toBe(true);
+    await userBack();
+    expect(closed).toEqual(["more", "composer"]);
+    await userBack();
+    expect(closed).toEqual(["more", "composer", "inner"]);
+    await userBack();
+    expect(closed).toEqual(["more", "composer", "inner", "window"]);
+    expect([at(), guarded()]).toEqual(["/b", false]);
+    // A menu opened on Chat closes before the window, and once the window
+    // has closed it leaves Back to the page again.
+    await set(["window", "more"]);
+    await userBack();
+    expect(closed.slice(4)).toEqual(["more"]);
+    expect(open.has("window")).toBe(true);
+    await set(["more"]);
+    expect([at(), guarded()]).toEqual(["/b", false]);
     await act(async () => updateLayoutPreferences({ mode: "mobile" }));
     await set([]);
   });

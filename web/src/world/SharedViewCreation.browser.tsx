@@ -93,6 +93,19 @@ async function userBack(depth = 1) {
   );
 }
 
+/** The agent window's on-screen Back to chat, from any inner view (#1636). */
+async function pressBackToChat() {
+  const button = document.querySelector<HTMLButtonElement>(
+    '.workspace-inspector button[aria-label="Back to chat"]',
+  );
+  if (!button) throw new Error("an inner view offers no Back to chat");
+  button.click();
+  await until(
+    () => document.querySelector('.workspace-inspector[data-view="history"]'),
+    "Back to chat did not return to Chat",
+  );
+}
+
 async function until(
   condition: () => unknown,
   message: string,
@@ -1007,16 +1020,108 @@ async function run() {
         !!document.querySelector(".workspace-inspector"),
         "the first Back closed the terminal too",
       );
+      // Terminal is an inner view of an agent window with Chat: the next
+      // Back returns to Chat, and only the Back after that closes (#1636).
+      await userBack();
+      await until(
+        () =>
+          document.querySelector('.workspace-inspector[data-view="history"]'),
+        "the second Back did not return Terminal to Chat",
+      );
+      const chooseFiles = async () => {
+        viewTrigger()!.click();
+        const filesItem = () =>
+          document.querySelector<HTMLButtonElement>(
+            '[aria-label="Inspector views"] [data-view="files"]',
+          );
+        await until(filesItem, "Files in the anchored view selector");
+        filesItem()!.click();
+        await until(
+          () =>
+            document.querySelector('.workspace-inspector[data-view="files"]'),
+          "the agent window shows Files",
+        );
+      };
+      await chooseFiles();
+      await userBack();
+      await until(
+        () =>
+          document.querySelector('.workspace-inspector[data-view="history"]'),
+        "Back from Files did not return to Chat",
+      );
+      await chooseFiles();
+      await pressBackToChat();
       await userBack();
       await until(
         () => !document.querySelector(".workspace-inspector"),
-        "the second Back did not return to Town",
+        "Back from Chat did not return to Town",
       );
       await advance();
       check(
         window.location.pathname === townPath &&
           !!document.querySelector(".town-view-shell"),
-        `the second Back left Town for ${window.location.pathname}`,
+        `Back from Chat left Town for ${window.location.pathname}`,
+      );
+    } else {
+      // A desktop browser's Back steps an agent window from Files to Chat,
+      // then closes the window without leaving Town (#1636).
+      const townPath = window.location.pathname;
+      sessionArrived = true;
+      Object.assign(runtime.get("beta")!.panes[0]!, {
+        agent_session: syntheticSession,
+      });
+      await withTestClock(fixtureTime, worldRuntimeStore.refresh());
+      const target =
+        '.town-view-shell .world-semantic-target[data-kind="agent"]';
+      await until(() => document.querySelector(target), "Town agent target");
+      document.querySelector<HTMLButtonElement>(target)!.click();
+      const tab = (label: string) =>
+        document.querySelector<HTMLButtonElement>(
+          `.workspace-inspector [role="tab"][aria-label="${label}"]`,
+        );
+      await until(
+        () =>
+          document.querySelector('.workspace-inspector[data-view="history"]') &&
+          tab("Files"),
+        "desktop Town agent window on Chat",
+      );
+      await until(
+        () => Number(history.state?.herdrBack) === 1,
+        "a desktop agent window on Chat registers one Back, its own",
+      );
+      tab("Files")!.click();
+      await until(
+        () => document.querySelector('.workspace-inspector[data-view="files"]'),
+        "the desktop agent window shows Files",
+      );
+      check(
+        !!document.querySelector(
+          '.workspace-inspector button[aria-label="Close Inspector window"]',
+        ),
+        "Files keeps the window's Close beside Back to chat",
+      );
+      await userBack(2);
+      await until(
+        () =>
+          document.querySelector('.workspace-inspector[data-view="history"]'),
+        "desktop Back from Files did not return to Chat",
+      );
+      tab("Files")!.click();
+      await until(
+        () => document.querySelector('.workspace-inspector[data-view="files"]'),
+        "the desktop agent window shows Files again",
+      );
+      await pressBackToChat();
+      await userBack();
+      await until(
+        () => !document.querySelector(".workspace-inspector"),
+        "desktop Back from Chat did not close the agent window",
+      );
+      await advance();
+      check(
+        window.location.pathname === townPath &&
+          !!document.querySelector(".town-view-shell"),
+        `desktop Back from Chat left Town for ${window.location.pathname}`,
       );
     }
   }
