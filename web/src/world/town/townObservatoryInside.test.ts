@@ -444,7 +444,7 @@ test("the place: boards, agents and the plaque at level 1; This week's days, row
   expect(first.steps(1, null).map((s) => s.label)).toEqual(["Limits"]);
 });
 
-test("Other harnesses' +N more opens the full list, also when every harness was used", () => {
+test("Other harnesses lists every row (they scroll on the board), each opening its card; N not used opens the full list", () => {
   const { layout } = town();
   const data = read("many");
   const controls = (unused: string[]) =>
@@ -478,8 +478,9 @@ test("Other harnesses' +N more opens the full list, also when every harness was 
       NOW,
     );
     expect(hall.other!.length).toBeGreaterThan(4);
-    expect(list.map((c) => c.id)).toContain("notused");
-    // Every row past the ones that fit still opens its own card.
+    // "N not used this week ›" opens the list only when some were not used.
+    expect(list.some((c) => c.id === "notused")).toBe(unused.length > 0);
+    // Every row, also past the board's height, opens its own card.
     for (const h of hall.other!)
       expect(list.map((c) => c.id)).toContain(`other:${h.harness}`);
   }

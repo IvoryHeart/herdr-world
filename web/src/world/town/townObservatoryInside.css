@@ -18,6 +18,9 @@
   --obs-good: #8ee08f;
   --obs-bad: #ff6b6b;
   --obs-unknown: #9aa2ba;
+  /* The shared scroll bar (TownInPlaceScroll) in brass on the navy boards. */
+  --scroll-thumb: #d6a640;
+  --scroll-track: #1d2550;
 }
 
 .town-limit-board,
@@ -91,8 +94,58 @@
   cursor: default;
 }
 
-.town-limit-body[data-stale] {
+.town-limit-body[data-stale],
+.town-limit-plate[data-stale] {
   opacity: 0.55;
+}
+
+/*
+ * Boards and lists scroll inside the place (TownInPlaceScroll) when they
+ * hold more than their box: a full board's windows on a short board, Other
+ * harnesses' rows, What used the most. The bar is in design pixels, so it
+ * scales with the board.
+ */
+.town-limit-board,
+.town-week-board {
+  --scroll-bar: 12px;
+}
+
+.town-limit-scroll {
+  height: 100%;
+}
+
+.town-limit-scroll
+  > .town-in-place-scroll-view
+  > .town-in-place-scroll-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.town-limit-scroll .town-limit-body {
+  flex: 1 0 auto;
+  height: auto;
+}
+
+.town-other-rows {
+  flex: 1 1 auto;
+}
+
+.town-other-rows > .town-in-place-scroll-view > .town-in-place-scroll-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.town-week-rows-scroll {
+  flex: 1 1 auto;
+}
+
+.town-week-scroll {
+  height: 100%;
+}
+
+.town-week-scroll .town-week {
+  height: auto;
 }
 
 .town-limit-body:focus-visible,
@@ -134,7 +187,7 @@
 }
 
 button.town-limit-atwork:hover,
-.town-limit-body:hover .town-limit-plate {
+.town-limit-board:has(.town-limit-body:hover) .town-limit-plate {
   color: #fff4cf;
 }
 
@@ -725,8 +778,6 @@ button.town-limit-atwork:hover,
 
 .town-world .town-in-place[data-place="observatory"] .town-in-place-card {
   width: 320px;
-  max-height: 60vh;
-  overflow: auto;
   color: var(--obs-ink);
   background: var(--obs-navy);
   border: 2px solid #b8862f;

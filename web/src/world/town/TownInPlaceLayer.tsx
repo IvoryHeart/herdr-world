@@ -36,6 +36,7 @@ import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownPlaceKey, TownPlaceOpener } from "./townPlaces";
 import { takeTownPlaceRequest, townPlaceRequests } from "./townPlaceRequest";
 import type { TownRendererHandle } from "./townRendererHandle";
+import { TownInPlaceScroll } from "./TownInPlaceScroll";
 import { useTownPlaceInPlace } from "./useTownPlace";
 import "./townInPlace.css";
 
@@ -702,7 +703,9 @@ function TownInPlaceCard({
           ×
         </button>
       </div>
-      <div className="town-in-place-card-body">{card.body}</div>
+      <TownInPlaceScroll label={card.title} className="town-in-place-card-body">
+        {card.body}
+      </TownInPlaceScroll>
     </>
   );
 }

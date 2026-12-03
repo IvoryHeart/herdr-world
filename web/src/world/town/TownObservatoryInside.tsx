@@ -30,8 +30,6 @@ import { townInPlaceUpper, type TownBox } from "./townInPlace";
 import type { TownLayout } from "./townLayout";
 import {
   TOWN_LIMIT_FIGURES,
-  TOWN_OTHER_ROWS,
-  TOWN_WEEK_GROUP_LABEL,
   townBoardFloor,
   townLimitBoardBoxes,
   townLimitsHall,
@@ -62,7 +60,6 @@ import {
   townRunTitle,
 } from "./TownObservatoryCards";
 import {
-  AllRowsCard,
   harnessStyle,
   LimitBoard,
   OtherBoard,
@@ -327,12 +324,9 @@ export function townObservatoryPlace(
       });
     }
   });
-  // The full list: the harnesses not used, and the Other rows past the
-  // ones that fit ("+N more"), each of which opens its own card.
-  if (
-    hall &&
-    (hall.unused.length || (hall.other?.length ?? 0) > TOWN_OTHER_ROWS)
-  )
+  // The full list with the harnesses not used ("N not used this week ›"):
+  // each used harness in it opens its own card.
+  if (hall?.unused.length)
     level1.push({
       id: "notused",
       label: "Harnesses this week",
@@ -459,7 +453,6 @@ export function townObservatoryPlace(
   const rows = data
     ? townWeekRows(data, group, input.measure, series, names)
     : [];
-  const top = phone ? 5 : 7;
   // Cards open over the board: a row's over the chart, a day's over the rows.
   const W = upper.x1 - upper.x0;
   const over = (at: number): TownBox => ({
@@ -493,7 +486,6 @@ export function townObservatoryPlace(
               notRead={notRead}
               days={days}
               rows={rows}
-              top={top}
             />
           ) : (
             <WeekWaiting
@@ -506,28 +498,16 @@ export function townObservatoryPlace(
   ];
   const level2: TownInPlaceControl[] = [];
   if (data) {
-    level2.push(
-      {
-        id: "table",
-        label: "Table of every run",
-        box: left,
-        card: {
-          title: "Every run this week",
-          body: <TableCard data={data} names={names} />,
-        },
-        pinned: true,
+    level2.push({
+      id: "table",
+      label: "Table of every run",
+      box: left,
+      card: {
+        title: "Every run this week",
+        body: <TableCard data={data} names={names} />,
       },
-      {
-        id: "all",
-        label: `Every ${TOWN_WEEK_GROUP_LABEL[group].toLowerCase()}`,
-        box: left,
-        card: {
-          title: `What used the most, by ${TOWN_WEEK_GROUP_LABEL[group].toLowerCase()}`,
-          body: <AllRowsCard rows={rows} measure={input.measure} />,
-        },
-        pinned: true,
-      },
-    );
+      pinned: true,
+    });
     const other = series.find((s) => s.key === "other");
     if (other)
       level2.push({

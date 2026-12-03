@@ -198,7 +198,7 @@ hit a limit?" on the first level and "What used it?" on the second.
 - **This week.** A Tokens / Time at work split bar with the top 4 harnesses
   and a hatched Other (N), the same everywhere on the level; seven stacked
   day bars, linear from 0; What used the most by Work, Agent, Project or
-  Room, top 7 (5 on a phone); the logs-read footer. Day bars and rows open
+  Room, every row; the logs-read footer. Day bars and rows open
   runs-list cards; Table of every run is the keyboard and screen-reader
   path.
 - **Facts.** Per-day tokens and time at work per harness, each harness's
@@ -210,6 +210,39 @@ hit a limit?" on the first level and "What used it?" on the second.
   labels; `TownObservatoryBoards.tsx` draws the boards; the layout and
   words are `townObservatoryInsideModel.ts`. The rare states are
   `?usageFixture=busy|stale|reached|empty|many` (synthetic, testing only).
+
+### D10. Panels scroll inside the place
+
+With many harnesses the boards and lists hold more than their boxes. They
+scroll instead of cutting rows off or squeezing them, and the scrolling is
+built once in the shared in-place frame so every place with a lot of data
+(Library, Warehouse and others) uses the same thing:
+`web/src/world/town/TownInPlaceScroll.tsx`.
+
+- **Its own bar.** The browser's bar is hidden and the panel draws its own
+  track and thumb, so it shows on phones and overlay-scrollbar desktops and
+  scales with a board drawn in design pixels. It is themed by
+  `--scroll-thumb`, `--scroll-track` and `--scroll-bar` (the observatory's
+  is brass on navy, 12 design pixels wide). It shows only while the content
+  is taller than the panel; the thumb drags, the track pages.
+- **Stays in the place.** Town's camera takes the wheel and drags only on
+  its canvas, so a panel that scrolls takes them itself (`pointer-events`
+  on, `overscroll-behavior: contain`, `touch-action: pan-y`): at either end
+  the scroll stops and Town neither zooms nor steps out. A panel whose
+  content fits takes no presses, so Town's zoom works through it. While it
+  scrolls the panel is a named region in the tab order, so arrows, Page
+  Up/Down, Home and End scroll it; tabbing to a row inside scrolls it into
+  view.
+- **Where it is used.** Every card and phone sheet body (the frame keeps its
+  head; the places' own `overflow: auto` is gone). The observatory wraps a
+  full board's windows, Other harnesses' rows (every row, no "+N more") and
+  What used the most (every row, no "N more items"; on a phone the whole
+  This week board scrolls).
+- **How another place adopts it.** Wrap the board or list in
+  `<TownInPlaceScroll label="…">` inside its label or control, give the
+  wrapper a height (`height: 100%` or `flex: 1 1 auto` in a flex column;
+  it has `min-height: 0`), and set the theme variables on the place.
+  Cards need nothing.
 
 ## Storage
 

@@ -126,8 +126,9 @@ SHALL write nothing.
   Other harnesses SHALL list, in order, the harnesses with a limits reading
   that got no board, each with its verdict and two small bars; then those
   whose tokens World reads, as "170 M tokens this week · no limits reader";
-  then the rest, as "12 h at work · tokens not read"; 4 rows, then "+3 more
-  used this week · 9 not used ›". A harness without a limits reading SHALL
+  then the rest, as "12 h at work · tokens not read"; every row SHALL be on
+  the board, the rows past its height scrolling inside it, then "9 not used
+  this week ›". A harness without a limits reading SHALL
   never show a gauge, a bar or 0%.
 
   Agents at work SHALL stand on the hall floor in front of their harness's
@@ -148,8 +149,9 @@ SHALL write nothing.
   and Other on every bar of the level, with a legend of each one's value and
   share; a line naming the harnesses whose tokens are not read; seven
   stacked day bars, linear from 0, with today outlined; and What used the
-  most by Work, Agent, Project or Room, its top 7 rows (5 on a phone) then
-  "N more items". Its footer SHALL say how far back each harness's logs were
+  most by Work, Agent, Project or Room, every row ranked, the rows past its
+  part of the board scrolling inside it (on a phone the whole board
+  scrolls). Its footer SHALL say how far back each harness's logs were
   read, naming in red the part of the week not read. A day bar or row SHALL
   open its runs as a list card, and each run its run card; Table of every
   run SHALL list every run of the week and open each run's card by
@@ -179,8 +181,9 @@ SHALL write nothing.
 #### Scenario: What used the most
 
 - **WHEN** the user opens This week and groups What used the most by Agent
-- **THEN** the top 7 agents stand ranked by tokens with their runs and a
-  bar split by harness, then "N more items", and pressing Builder's row
+- **THEN** every agent stands ranked by tokens with its runs and a bar
+  split by harness, the rows past the board's part scrolling inside it,
+  and pressing Builder's row
   opens a card of Builder's runs, each opening its run card
 
 #### Scenario: Many harnesses
@@ -188,7 +191,8 @@ SHALL write nothing.
 - **WHEN** nine harnesses were used this week, two of them with limits
   readings, and nine supported harnesses were not
 - **THEN** a wide Town shows Claude's and Codex's boards and Other
-  harnesses with four rows and "+3 more used this week · 9 not used ›",
+  harnesses with a row for each other harness used, the ones past the
+  board's height scrolling inside it, then "9 not used this week ›",
   and This week's bar shows the top 4 and Other (N) under Time at work
 
 #### Scenario: Tokens but no limits
@@ -211,7 +215,43 @@ SHALL write nothing.
 - **THEN** one full board and Other harnesses hang in the hall with three
   agents at most in front of each, the caption reads "Bar: share used ·
   ▌even use · red runs out first", the plaque reads "This week ›", This
-  week stacks its bar, days and top 5 rows, and cards open as bottom sheets
+  week stacks its bar, days and every row on one board that scrolls, and
+  cards open as bottom sheets
+
+### Requirement: Place panels scroll inside the place
+
+A place's board, list or card that holds more than its box SHALL scroll
+inside that box instead of cutting rows off or squeezing them. While its
+content is taller, it SHALL show a scroll bar in the place's theme on every
+screen; the wheel, touch and keyboard SHALL scroll it, stop at its ends and
+never move Town's camera or leave the place. Every place SHALL get this
+from the one shared in-place frame.
+
+#### Scenario: Content that fits
+
+- **WHEN** a panel's content fits its box
+- **THEN** it shows no scroll bar and Town's zoom works through it
+
+#### Scenario: The keyboard scrolls a panel
+
+- **WHEN** a panel that scrolls takes focus by Tab
+- **THEN** it is a named region, and the arrows, Page Up, Page Down, Home
+  and End scroll it
+
+#### Scenario: Many harnesses scroll on the board
+
+- **WHEN** eleven harnesses were used this week and Other harnesses holds
+  more rows than its board's height
+- **THEN** the rows that do not fit scroll inside the board with a brass
+  scroll bar, and turning the wheel past the last row neither zooms Town
+  nor leaves the observatory
+
+#### Scenario: A long card
+
+- **WHEN** a card's content is taller than its frame, beside its object on
+  a desktop or as a phone's sheet
+- **THEN** its title and close button stay put and its body scrolls with
+  the place's scroll bar
 
 ## REMOVED Requirements
 

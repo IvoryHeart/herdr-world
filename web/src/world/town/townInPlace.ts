@@ -423,3 +423,41 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
     this.changed();
   }
 }
+
+/** The scroll bar's thumb at least this share of its track, to grab. */
+const TOWN_SCROLL_THUMB_MIN = 0.12;
+
+/**
+ * Where a place's scroll bar thumb lies (TownInPlaceScroll.tsx), as shares
+ * of its track; null when the content fits and there is nothing to scroll.
+ */
+export function townInPlaceScrollThumb(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): { start: number; size: number } | null {
+  const range = scrollHeight - clientHeight;
+  if (clientHeight <= 0 || range < 1) return null;
+  const size = Math.max(TOWN_SCROLL_THUMB_MIN, clientHeight / scrollHeight);
+  const at = Math.min(1, Math.max(0, scrollTop / range));
+  return { start: at * (1 - size), size };
+}
+
+/**
+ * The scroll position a dragged thumb asks for: `moved` track pixels from
+ * where it was pressed at `from`, on a track `track` pixels tall.
+ */
+export function townInPlaceScrollDrag(
+  from: number,
+  moved: number,
+  track: number,
+  clientHeight: number,
+  scrollHeight: number,
+) {
+  const thumb = townInPlaceScrollThumb(0, clientHeight, scrollHeight);
+  const range = scrollHeight - clientHeight;
+  if (!thumb || track <= 0) return from;
+  const free = track * (1 - thumb.size);
+  const to = from + (free > 0 ? (moved / free) * range : 0);
+  return Math.min(range, Math.max(0, to));
+}

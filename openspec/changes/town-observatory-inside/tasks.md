@@ -23,6 +23,7 @@
 
 - [x] 3.9 Observatory v2 (`screens/v2/README.md`): Limits boards with the even-use line, verdicts and the Other harnesses board; agents on the floor; the plaque; This week with the Tokens / Time at work split, day bars, What used the most and runs-list cards; the dome gauges and sky chart (3.2, 3.4, 3.8's chart) removed; the `many` usage fixture.
 - [x] 3.10 The service derives each harness's week tokens and time at work per day, its share and the unused harnesses; the CLI prints them; the cross-view test checks Limits, This week and the CLI agree.
+- [x] 3.11 Panels scroll inside the place, built once in the shared in-place frame (`TownInPlaceScroll`): card and sheet bodies, the observatory's boards, Other harnesses (every row) and What used the most (every row; the whole This week board on a phone).
 
 ## 4. Docs
 

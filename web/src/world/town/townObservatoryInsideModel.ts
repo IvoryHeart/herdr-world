@@ -277,8 +277,6 @@ export function townObservatoryInsideShape(
 export const TOWN_LIMIT_PLACES = { desktop: 3, phone: 2 } as const;
 /** Figures in front of a board at most; the rest are a "+N more" plate. */
 export const TOWN_LIMIT_FIGURES = { desktop: 4, phone: 3 } as const;
-/** Rows the Other harnesses board shows; the rest are counted. */
-export const TOWN_OTHER_ROWS = 4;
 
 /**
  * The boards' boxes, in the hall's band: side by side on a desktop (no wider
