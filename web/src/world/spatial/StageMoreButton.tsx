@@ -13,14 +13,25 @@ import "./stageControls.css";
 export function useStageShellControls() {
   const shellControls = useMobileControls();
   const owns = shellControls !== null;
-  useEffect(() => {
-    if (!owns) return;
-    document.documentElement.dataset.stageControls = "";
-    return () => {
-      delete document.documentElement.dataset.stageControls;
-    };
-  }, [owns]);
+  useEffect(() => (owns ? holdPageFlag("stageControls") : undefined), [owns]);
   return shellControls;
+}
+
+const holders = new Map<string, number>();
+
+/**
+ * Sets a page attribute while anything holds it: when Town and the World
+ * view are both mounted, the first to let go leaves it to the other.
+ * Returns the release.
+ */
+function holdPageFlag(name: "stageControls" | "stageSheet") {
+  holders.set(name, (holders.get(name) ?? 0) + 1);
+  document.documentElement.dataset[name] = "";
+  return () => {
+    const left = (holders.get(name) ?? 1) - 1;
+    holders.set(name, left);
+    if (left === 0) delete document.documentElement.dataset[name];
+  };
 }
 
 /** The shell's More button, in a spatial view's camera group. */
@@ -45,8 +56,6 @@ export function StageMoreButton({
   );
 }
 
-let sheets = 0;
-
 /**
  * While `open`, a card's bottom sheet stands over the stage (a peek, a
  * place's card): the page carries `data-stage-sheet`, so the bin's chip,
@@ -54,13 +63,5 @@ let sheets = 0;
  * (stageControls.css).
  */
 export function useStageSheet(open: boolean) {
-  useEffect(() => {
-    if (!open) return;
-    sheets += 1;
-    document.documentElement.dataset.stageSheet = "";
-    return () => {
-      sheets -= 1;
-      if (sheets === 0) delete document.documentElement.dataset.stageSheet;
-    };
-  }, [open]);
+  useEffect(() => (open ? holdPageFlag("stageSheet") : undefined), [open]);
 }

@@ -416,3 +416,12 @@
     padding: 0 2px;
   }
 }
+
+/* The World view draws a place's text at its size on screen (--iz is 1
+   there), so its phone text keeps the 11 px floor (world-view design D11);
+   Town's grows with its zoom. */
+@media (max-width: 640px) {
+  .isles-in-place :is(.town-pier-intro, .town-pier-checks) .town-pier-in {
+    font-size: 11px;
+  }
+}

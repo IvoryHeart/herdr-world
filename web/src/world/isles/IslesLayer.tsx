@@ -123,6 +123,13 @@ export function IslesLayer(props: Props) {
     () => setConnecting(true),
     props.now,
   );
+  /**
+   * Before a flight to the world (a search result, Next): an open place
+   * closes, so the camera never leaves one open behind it.
+   */
+  const leavePlace = () => {
+    if (places.controller.state.open) places.controller.stepTo(0);
+  };
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
     places.controller.stage = document.querySelector(".isles-overlay");
@@ -357,6 +364,7 @@ export function IslesLayer(props: Props) {
     const target = item.leaf ? byKey.get(`agent:${item.leaf.id}`) : undefined;
     if (target) {
       setFocused(target.key);
+      leavePlace();
       stage?.focus(target.x, target.z, target.radius * 4);
     }
     openNeedsYou(item.key);
@@ -400,6 +408,7 @@ export function IslesLayer(props: Props) {
     // Nothing to fly to: open it as selecting does, as Town does.
     if (!target) return void props.onSelect?.(chosen.result.nodeId);
     setFocused(target.key);
+    leavePlace();
     if (target.kind === "island") stage?.frameIsland(target.island);
     else stage?.focus(target.x, target.z, target.radius * 4);
     // eslint-disable-next-line react-hooks/exhaustive-deps

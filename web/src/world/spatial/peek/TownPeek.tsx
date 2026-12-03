@@ -71,7 +71,10 @@ export function TownPeek({
   review = { ready: true, failed: false, onRetry: () => {} },
   deskColor = null,
   quiet = null,
+  phoneSheet = true,
 }: {
+  /** On a phone, a bottom sheet above the dock rather than beside the agent. */
+  phoneSheet?: boolean;
   /**
    * A working agent whose session has not moved (spatial/quietWork.ts): "No
    * progress for 23 m (last 14:02)".
@@ -147,11 +150,12 @@ export function TownPeek({
     if (follow.current && screen.current)
       screen.current.scrollTop = screen.current.scrollHeight;
   }, [text]);
-  const placed = usePeekPlacement(card, anchor, [
-    agent.key,
-    text,
-    choices.length,
-  ]);
+  const placed = usePeekPlacement(
+    card,
+    anchor,
+    [agent.key, text, choices.length],
+    phoneSheet,
+  );
   const at = peekPlaced(placed);
 
   return (

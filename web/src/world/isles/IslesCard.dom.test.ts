@@ -161,4 +161,41 @@ if (process.env.ISLES_CARD_DOM !== "1") {
         window.matchMedia = real;
       }
     });
+
+  test("a view that keeps its phone cards beside their anchor (Town's switch) gets no sheet", async () => {
+    const { useRef } = await import("react");
+    const { usePeekPlacement } = await import(
+      "../spatial/peek/usePeekPlacement"
+    );
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...real.call(window, query),
+      matches: query.includes("max-width: 640px"),
+      addEventListener() {},
+      removeEventListener() {},
+    })) as typeof window.matchMedia;
+    try {
+      const got: unknown[] = [];
+      function Card({ sheet }: { sheet: boolean }) {
+        const card = useRef<HTMLDivElement>(null);
+        got.push(usePeekPlacement(card, { x: 10, y: 10 }, [], sheet));
+        return createElement("div", { ref: card });
+      }
+      for (const sheet of [true, false]) {
+        got.length = 0;
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        act(() => root.render(createElement(Card, { sheet })));
+        expect(got.at(-1)).toEqual(
+          sheet ? { sheet: true } : expect.objectContaining({ left: 28 }),
+        );
+        expect("stageSheet" in document.documentElement.dataset).toBe(sheet);
+        act(() => root.unmount());
+        host.remove();
+      }
+    } finally {
+      window.matchMedia = real;
+    }
+  });
 }

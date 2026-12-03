@@ -265,13 +265,13 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     home.done();
   });
 
-  test("a place open on the phone fills the screen: the rail keeps only More", () => {
+  test("a place open on the phone has the screen: the rail keeps zoom and More", () => {
     const { host, done } = mount(targets, true, true);
     expect(
       [...host.querySelectorAll(".isles-controls button")].map((b) =>
         b.getAttribute("aria-label"),
       ),
-    ).toEqual(["More options"]);
+    ).toEqual(["Zoom in", "Zoom out", "More options"]);
     done();
     const desk = mount(targets, false, true);
     expect(
@@ -290,6 +290,37 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     key("KeyL", "l");
     expect(calls).toEqual(["turn 1", "zoom -1"]);
     done();
+  });
+
+  test("while a place is open nothing on the toolbar or in the list flies to the world", () => {
+    const labels = (host: HTMLElement) =>
+      [...host.querySelectorAll(".isles-controls button")].map((b) =>
+        b.getAttribute("aria-label"),
+      );
+    const open = mount(targets, false, true);
+    // The camera's controls stay; the lens, Frame all and the chooser wait.
+    expect(labels(open.host).slice(0, 4)).toEqual([
+      "Zoom in",
+      "Zoom out",
+      "Turn left",
+      "Turn right",
+    ]);
+    for (const gone of ["Frame all islands", "Choose an island", "Lens"])
+      expect(labels(open.host)).not.toContain(gone);
+    expect(open.host.querySelector(".isles-lenses")).toBeNull();
+    // The world's list is out of the Tab order and the reading order.
+    const tree = open.host.querySelector<HTMLElement>(".isles-tree")!;
+    expect(tree.hidden).toBe(true);
+    open.done();
+    // The control: with no place open they are all there.
+    const closed = mount(targets, false, false);
+    for (const there of ["Frame all islands", "Choose an island"])
+      expect(labels(closed.host)).toContain(there);
+    expect(closed.host.querySelector(".isles-lenses")).not.toBeNull();
+    expect(closed.host.querySelector<HTMLElement>(".isles-tree")!.hidden).toBe(
+      false,
+    );
+    closed.done();
   });
 
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {
@@ -366,6 +397,48 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       ),
     );
     expect(calls).toEqual(["focused island:far", "island far"]);
+    done();
+  });
+
+  test("two views on the phone: the shell's controls stay hidden until the last lets go", () => {
+    const flag = () => "stageControls" in document.documentElement.dataset;
+    // The first brings the shell; the second shares it, as Town and the
+    // World view share the page's shell.
+    const one = mount(targets, true);
+    const two = mount(targets);
+    expect(flag()).toBe(true);
+    two.done();
+    expect(flag()).toBe(true);
+    one.done();
+    expect(flag()).toBe(false);
+  });
+
+  test("a menu closes on Escape, or on a press on the map or another control", () => {
+    const { host, click, done } = mount(targets, true);
+    const menu = () => host.querySelector('[role="menu"]');
+    const press = (element: Element) =>
+      act(() =>
+        element.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+      );
+    click('[aria-label="Lens"]');
+    expect(menu()).not.toBeNull();
+    press(host.querySelector(".isles-stage")!);
+    expect(menu()).toBeNull();
+    click('[aria-label="Lens"]');
+    press(host.querySelector('[aria-label="Zoom in"]')!);
+    expect(menu()).toBeNull();
+    click('[aria-label="Choose an island"]');
+    // A press inside the menu keeps it.
+    press(menu()!.querySelector("button")!);
+    expect(menu()).not.toBeNull();
+    act(() =>
+      menu()!
+        .querySelector("button")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+    );
+    expect(menu()).toBeNull();
     done();
   });
 

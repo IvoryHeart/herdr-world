@@ -103,6 +103,8 @@
 
 .isles-controls {
   position: absolute;
+  /* Above an open place's boards (.isles-in-place), as Town's controls. */
+  z-index: 5;
   right: 12px;
   bottom: 12px;
   display: flex;

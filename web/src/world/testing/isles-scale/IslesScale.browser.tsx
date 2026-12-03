@@ -345,8 +345,8 @@ const scale = {
     };
   },
   /**
-   * Switches to another view and back `times` times, as the shell does,
-   * returning the counts after the first switch and after the last.
+   * Opens each place `times` times on the shown stage and closes it again,
+   * returning the counts at rest, with each place open and after each close.
    */
   async places(times: number) {
     const stage = shownStage;
@@ -369,6 +369,10 @@ const scale = {
       }
     return { rest, open, closed };
   },
+  /**
+   * Switches to another view and back `times` times, as the shell does,
+   * returning the counts after the first switch and after the last.
+   */
   async switches(times: number) {
     let first: ReturnType<typeof counts> | null = null;
     for (let n = 0; n < times; n++) {

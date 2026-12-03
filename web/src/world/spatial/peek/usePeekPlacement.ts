@@ -38,9 +38,11 @@ export function usePeekPlacement(
   card: RefObject<HTMLElement | null>,
   anchor: { x: number; y: number },
   deps: DependencyList,
+  /** On a phone, a bottom sheet; false keeps it beside the anchor there too. */
+  phoneSheet = true,
 ): PeekPlace {
   const [placed, setPlaced] = useState<PeekPlace>(null);
-  const phone = useMediaQuery(IN_PLACE_PHONE);
+  const phone = useMediaQuery(IN_PLACE_PHONE) && phoneSheet;
   // The caller names what re-places the card.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {

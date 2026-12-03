@@ -100,6 +100,14 @@ import { needsYouLeafKey, offerNeedsYouOutbox, openNeedsYou } from "./needsYou";
 import { preferredOfficeConnectorAnchor } from "./worldConnectorGeometry";
 import { officeCreationInputsEqual } from "./officeCreationInputs";
 
+/**
+ * Town's peek on a phone is a bottom sheet above the dock, as the World
+ * view's (world-view checkpoint 7). Town is the phone's default view, so
+ * this is a Town phone change awaiting the owner's word at checkpoint 8;
+ * false restores the peek beside the agent on phones.
+ */
+const TOWN_PHONE_PEEK_SHEET = true;
+
 const TOWN_CHROME = { left: 0, right: 0 };
 
 export default function TownView({
@@ -721,6 +729,7 @@ export default function TownView({
         ) : null}
         {peekAgent ? (
           <TownPeek
+            phoneSheet={TOWN_PHONE_PEEK_SHEET}
             // One card per agent session: late upload or reply results of
             // another agent never land in this one.
             key={peekLeaf ? townPaneIdentity(peekLeaf) : peekAgent.key}

@@ -1,3 +1,4 @@
+import { useLayer } from "../../layerStack";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 import {
   StageMoreButton,
@@ -348,7 +349,10 @@ export function IslesOverlay({
           </button>
         ))}
       </div>
+      {/* While a place is open its own controls are the keyboard's: the
+          world's list waits, as focusing an entry flies the camera to it. */}
       <nav
+        hidden={placeOpen}
         className="isles-tree world-sr-only"
         aria-label="Islands: the arrow keys move through the list"
         onKeyDown={treeKeydown}
@@ -413,19 +417,12 @@ function IslesControls({
   // button, and the lenses fold into a menu (design D14).
   const shell = useStageShellControls();
   const phone = shell !== null;
-  // A place open on the phone fills the screen: the rail keeps only More
-  // (Back, the path and a pinch move the camera there).
-  if (shell && placeOpen)
-    return (
-      <div
-        className="isles-controls"
-        role="toolbar"
-        aria-label="World view controls"
-        data-phone="true"
-      >
-        <StageMoreButton controls={shell} />
-      </div>
-    );
+  // While a place is open the camera's controls stay (zooming out steps
+  // out, as a pinch does) and those that fly to the world wait, as the
+  // world's keys do: the lens, Frame all and the island chooser. A phone
+  // keeps only zoom and More, so the place has the screen.
+  const world = !placeOpen;
+  const turns = world || !phone;
   return (
     <div
       className="isles-controls"
@@ -433,7 +430,7 @@ function IslesControls({
       aria-label="World view controls"
       data-phone={phone ? "true" : undefined}
     >
-      {phone ? (
+      {!world ? null : phone ? (
         <IslesMenu
           label="Lens"
           icon={<Layers size={16} aria-hidden="true" />}
@@ -480,48 +477,58 @@ function IslesControls({
       >
         <ZoomOut size={16} aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        aria-label="Turn left"
-        title={shortcutTitle("Turn left", "stage.turnLeft")}
-        onClick={() => stage?.turnStep(1)}
-      >
-        <RotateCcw size={16} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Turn right"
-        title={shortcutTitle("Turn right", "stage.turnRight")}
-        onClick={() => stage?.turnStep(-1)}
-      >
-        <RotateCw size={16} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Frame all islands"
-        title="Frame all islands"
-        onClick={() => stage?.frameAll(true)}
-      >
-        <Maximize size={16} aria-hidden="true" />
-      </button>
-      <div className="isles-sky">
-        <TownSkyControl />
-      </div>
-      <IslesMenu
-        label="Choose an island"
-        menu="Islands"
-        icon={<MapIcon size={16} aria-hidden="true" />}
-        items={islands.map((island, n) => ({
-          key: island.key,
-          label: island.text,
-          name: island.name,
-          kbd: n < 9 ? String(n + 1) : undefined,
-        }))}
-        onPick={(key) => {
-          const island = islands.find((one) => one.key === key);
-          if (island) onIsland(island);
-        }}
-      />
+      {turns ? (
+        <>
+          <button
+            type="button"
+            aria-label="Turn left"
+            title={shortcutTitle("Turn left", "stage.turnLeft")}
+            onClick={() => stage?.turnStep(1)}
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Turn right"
+            title={shortcutTitle("Turn right", "stage.turnRight")}
+            onClick={() => stage?.turnStep(-1)}
+          >
+            <RotateCw size={16} aria-hidden="true" />
+          </button>
+        </>
+      ) : null}
+      {world ? (
+        <button
+          type="button"
+          aria-label="Frame all islands"
+          title="Frame all islands"
+          onClick={() => stage?.frameAll(true)}
+        >
+          <Maximize size={16} aria-hidden="true" />
+        </button>
+      ) : null}
+      {turns ? (
+        <div className="isles-sky">
+          <TownSkyControl />
+        </div>
+      ) : null}
+      {world ? (
+        <IslesMenu
+          label="Choose an island"
+          menu="Islands"
+          icon={<MapIcon size={16} aria-hidden="true" />}
+          items={islands.map((island, n) => ({
+            key: island.key,
+            label: island.text,
+            name: island.name,
+            kbd: n < 9 ? String(n + 1) : undefined,
+          }))}
+          onPick={(key) => {
+            const island = islands.find((one) => one.key === key);
+            if (island) onIsland(island);
+          }}
+        />
+      ) : null}
       {shell ? <StageMoreButton controls={shell} /> : null}
     </div>
   );
@@ -553,12 +560,20 @@ function IslesMenu({
 }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // On the layer stack, as World's other menus: Escape, or a press outside
+  // it and its button (the map, another control), closes it.
+  useLayer(open, () => setOpen(false), {
+    element: () => menu.current,
+    anchors: () => [trigger.current],
+  });
   useEffect(() => {
     if (open) menu.current?.querySelector("button")?.focus();
   }, [open]);
   return (
     <div className="isles-chooser">
       <button
+        ref={trigger}
         type="button"
         aria-label={label}
         title={label}
@@ -574,10 +589,6 @@ function IslesMenu({
           role="menu"
           aria-label={menuLabel}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setOpen(false);
-            }
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
             event.preventDefault();
             const buttons = [

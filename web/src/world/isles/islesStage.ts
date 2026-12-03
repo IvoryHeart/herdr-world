@@ -38,7 +38,6 @@ import {
   islesPlacePose,
   ISLES_PLACE_MIN,
   islesWorldPose,
-  panIslesPose,
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
@@ -62,6 +61,12 @@ import {
 } from "./islesInPlaceMeshes";
 import { islesBeaches, islesRoads } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
+import {
+  type IslesCameraMove,
+  IslesGestures,
+  movedIslesPose,
+  pointerAt as at,
+} from "./islesGesture";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
 import { createIslesWeather } from "./islesWeather";
@@ -143,8 +148,6 @@ const FLIGHT_MS = 420;
 /** One press of zoom in or out, and one turn of Q or E. */
 const ZOOM_STEP = 0.72;
 const TURN_STEP = Math.PI / 8;
-/** A press that moved less than this is a tap, not a drag. */
-const TAP_SLOP = 5;
 /** How dark the land turns while a lens is on. */
 const LENS_DIM = 0.38;
 
@@ -247,14 +250,8 @@ class IslesStage {
   private requestedAt: number | null = null;
   private ambientTime = 0;
   private activeAt = 0;
-  private drag: {
-    id: number;
-    x: number;
-    y: number;
-    turn: boolean;
-    /** How far it has moved, in CSS pixels: a short one is a tap. */
-    travel: number;
-  } | null = null;
+  /** Pans, turns, pinches and taps (islesGesture.ts). */
+  private gestures = new IslesGestures();
   /** The camera flying to a target, eased from `from` to `to`. */
   private flight: {
     from: IslesCameraPose;
@@ -368,7 +365,7 @@ class IslesStage {
     this.container = null;
     this.options = null;
     this.stats.attached = false;
-    this.drag = null;
+    this.gestures = new IslesGestures();
   }
 
   /**
@@ -913,43 +910,57 @@ class IslesStage {
 
   private readonly onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0 && event.button !== 2) return;
-    this.drag = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      turn: event.button === 2 || event.shiftKey,
-      travel: event.button === 0 ? 0 : Number.POSITIVE_INFINITY,
-    };
-    this.flight = null;
     this.canvas.setPointerCapture?.(event.pointerId);
-    this.wake();
+    this.apply(
+      this.gestures.down(event.pointerId, at(event), clock.monotonic(), {
+        button: event.button,
+        shift: event.shiftKey,
+        primary: event.isPrimary,
+        pointerType: event.pointerType,
+      }),
+    );
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {
-    const drag = this.drag;
-    if (!drag || drag.id !== event.pointerId || !this.pose) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    drag.travel += Math.hypot(dx, dy);
-    this.pose = drag.turn
-      ? turnIslesPose(this.pose, -dx * 0.006)
-      : panIslesPose(this.pose, dx, dy, this.canvas.clientHeight);
-    this.asked();
-    this.wake();
+    this.apply(
+      this.gestures.move(event.pointerId, at(event), clock.monotonic()),
+    );
   };
 
   private readonly onPointerUp = (event: PointerEvent) => {
-    const drag = this.drag;
-    if (drag?.id !== event.pointerId) return;
-    this.drag = null;
-    if (event.type === "pointerup" && drag.travel < TAP_SLOP) {
-      const box = this.canvas.getBoundingClientRect();
-      for (const listener of this.tapListeners)
-        listener(event.clientX - box.left, event.clientY - box.top);
-    }
+    this.apply(
+      this.gestures.up(
+        event.pointerId,
+        event.type === "pointerup" ? at(event) : null,
+        clock.monotonic(),
+      ),
+    );
   };
+
+  /** Carries out the gestures' camera moves. */
+  private apply(moves: readonly IslesCameraMove[]) {
+    for (const move of moves) {
+      if (move.type === "tap") {
+        const box = this.canvas.getBoundingClientRect();
+        for (const listener of this.tapListeners)
+          listener(move.at.x - box.left, move.at.y - box.top);
+        continue;
+      }
+      if (move.type === "stop") {
+        this.flight = null;
+        this.wake();
+        continue;
+      }
+      if (!this.pose || !this.layout) continue;
+      this.pose = movedIslesPose(this.pose, move, {
+        extent: this.layout.extent,
+        nearest: this.place.key ? ISLES_PLACE_MIN : undefined,
+        height: this.canvas.clientHeight,
+      });
+      this.asked();
+      this.wake();
+    }
+  }
 
   private readonly onWheel = (event: WheelEvent) => {
     if (!this.pose || !this.layout) return;
