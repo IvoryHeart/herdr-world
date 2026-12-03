@@ -374,28 +374,32 @@ test("fixture", ${phase === "test" ? "hang" : "() => {}"});
 ${phase === "afterAll" ? "afterAll(hang);" : ""}
 `,
       );
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          join(import.meta.dir, "../run-tests.ts"),
-          passing,
-          file,
-          `--parallel=${parallel}`,
-        ],
-        {
-          env: {
-            ...process.env,
-            CLAUDECODE: "1",
-            AGENT: "1",
-            HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
-            HERDR_TEST_FILE_TIMEOUT_MS: "100",
-          },
-          stdout: "pipe",
-          stderr: "pipe",
-        },
+      // Exercise the real loader and watchdog without another full repository
+      // inventory scan inside the unrelated 1.5 s supervisor.
+      const driver = join(directory, "driver.ts");
+      await writeFile(
+        driver,
+        `
+import { spawnTestBatch } from ${JSON.stringify(join(import.meta.dir, "file-deadline.ts"))};
+let active: ReturnType<typeof spawnTestBatch> | undefined;
+process.on("SIGTERM", () => active?.kill("SIGKILL"));
+active = spawnTestBatch([process.execPath, "test", "--preload", ${JSON.stringify(join(import.meta.dir, "../test-temp-preload.ts"))}, ${JSON.stringify(passing)}, ${JSON.stringify(file)}, ${JSON.stringify(`--parallel=${parallel}`)}, "--max-concurrency=2"], { env: process.env, stdout: "inherit", stderr: "inherit" });
+process.exit(await active.exited);
+`,
       );
+      const child = Bun.spawn([process.execPath, driver], {
+        env: {
+          ...process.env,
+          CLAUDECODE: "1",
+          AGENT: "1",
+          HERDR_TEST_EXCLUDE_WORLD_BROWSER: "1",
+          HERDR_TEST_FILE_TIMEOUT_MS: "100",
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
       // A broken watchdog must fail this regression without leaving its child alive.
-      const supervisor = setTimeout(() => child.kill("SIGKILL"), 1500);
+      const supervisor = setTimeout(() => child.kill("SIGTERM"), 1500);
       try {
         const [code, , stderr] = await Promise.all([
           child.exited,
@@ -408,7 +412,7 @@ ${phase === "afterAll" ? "afterAll(hang);" : ""}
         expect(stderr).not.toContain(`[test-file-timeout] ${passing}`);
       } finally {
         clearTimeout(supervisor);
-        child.kill("SIGKILL");
+        child.kill("SIGTERM");
       }
     } finally {
       await rm(directory, { recursive: true, force: true });
