@@ -4,16 +4,21 @@
 
 **Surfaces:**
 
-- Town harbour, Board Work Releases and shipyard CLI/API.
+- Town harbour, the World view's harbour, Board Work Releases and shipyard
+  CLI/API.
 
 **Code:**
 
 - `web/src/world/shipyard/shipyardModel.ts`
 - `web/src/world/shipyard/ShipyardPipeline.tsx`
 - `web/src/world/town/TownShipyard.tsx`
+- `web/src/world/places/shipyard/useShipyardInPlace.tsx` (the harbour opened
+  in place, one model for Town and the World view)
+- `web/src/world/places/shipyard/shipyardInPlace.css`
 - `web/src/world/town/TownShipyardPier.tsx`
 - `web/src/world/town/townShipyardPierArt.ts`
-- `web/src/world/town/townShipyardPier.css`
+- `web/src/world/isles/islesShipyard.ts` (the World view's notice wall and
+  walked pier; `web/src/world/isles/islesShipyard.test.ts`)
 - `web/src/world/town/TownWarehouse.tsx`
 - `web/src/world/shipyard/shipyardModel.test.ts`
 - `web/src/world/town/TownShipyard.dom.test.ts`

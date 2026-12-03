@@ -58,7 +58,6 @@ import type { OfficeAgent } from "../officeProjectionTypes";
 import type { TownLook } from "../spatial/look";
 import { IslesCard } from "./IslesCard";
 import { PullRequestCard } from "../PullRequestCard";
-import { CargoStage, MainStage, ShipRow } from "../shipyard/ShipyardPipeline";
 import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import { townWarehouseSignText } from "../places/warehouse/model";
 import type { TownLensView } from "../spatial/lens";
@@ -115,7 +114,10 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges],
   );
   const delivery = useIslesDelivery(stage, layout);
-  const places = useIslesPlaces(stage, layout, props.world, delivery);
+  const [connecting, setConnecting] = useState(false);
+  const places = useIslesPlaces(stage, layout, props.world, delivery, () =>
+    setConnecting(true),
+  );
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
     places.controller.stage = document.querySelector(".isles-overlay");
@@ -231,14 +233,9 @@ export function IslesLayer(props: Props) {
     target: IslesTarget;
     anchor: IslesAnchor;
   } | null>(null);
-  const [connecting, setConnecting] = useState(false);
   const cardItem =
     card?.target.kind === "truck"
       ? delivery.sources.items.find((item) => item.key === card.target.item)
-      : undefined;
-  const cardLane =
-    card?.target.kind === "pier"
-      ? delivery.lanes.find((lane) => lane.repo === card.target.item)
       : undefined;
   const cardRider =
     card?.target.kind === "rider"
@@ -246,8 +243,8 @@ export function IslesLayer(props: Props) {
       : undefined;
   // A card whose pull request, project or rider is gone closes.
   useEffect(() => {
-    if (card && !cardItem && !cardLane && !cardRider) setCard(null);
-  }, [card, cardItem, cardLane, cardRider]);
+    if (card && !cardItem && !cardRider) setCard(null);
+  }, [card, cardItem, cardRider]);
   const putBack = (id: string) =>
     void worldBinStore()
       .restore(id)
@@ -262,11 +259,10 @@ export function IslesLayer(props: Props) {
       return;
     }
     setPeek(null);
-    if (
-      target.kind === "truck" ||
-      target.kind === "pier" ||
-      target.kind === "rider"
-    ) {
+    // A pier is walked in place (the Shipyard).
+    if (target.kind === "pier" && target.item && places.walk(target.item))
+      return;
+    if (target.kind === "truck" || target.kind === "rider") {
       // The camera flies to it and the card stands beside where it lands:
       // the stage's centre.
       stage?.focus(target.x, target.z, target.radius * 4);
@@ -446,7 +442,7 @@ export function IslesLayer(props: Props) {
             </span>
           </div>
         ) : null}
-        {card && (cardItem || cardLane || cardRider) ? (
+        {card && (cardItem || cardRider) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard
               title={card.target.text}
@@ -466,19 +462,6 @@ export function IslesLayer(props: Props) {
                     Put back
                   </button>
                 </div>
-              ) : null}
-              {cardLane?.view.status === "open" ? (
-                <>
-                  <MainStage view={cardLane.view} />
-                  <CargoStage view={cardLane.view} />
-                  {cardLane.view.ships.slice(0, 3).map((ship) => (
-                    <ShipRow
-                      key={ship.release.id}
-                      ship={ship}
-                      now={props.now}
-                    />
-                  ))}
-                </>
               ) : null}
             </IslesCard>
           </div>

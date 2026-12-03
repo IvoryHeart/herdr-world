@@ -33,6 +33,8 @@ export type IslesRect = {
   z: number;
   w: number;
   h: number;
+  /** The way it faces, as the camera azimuth that sees it square (0: +z). */
+  turn?: number;
 };
 
 /** A control pinned over its object's rectangle. */

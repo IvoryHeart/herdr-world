@@ -78,7 +78,7 @@ export type InPlaceNav = {
 export type InPlaceDriver = {
   readonly state: Pick<
     TownInPlaceState<{ key: string }>,
-    "open" | "subscribe" | "snapshot"
+    "open" | "shown" | "grown" | "subscribe" | "snapshot"
   >;
   /** A place's latest description; null when it is not in the view. */
   place(key: string): InPlaceNav | null;

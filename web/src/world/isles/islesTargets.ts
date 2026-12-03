@@ -309,7 +309,27 @@ export function islesDeliveryTargets(
       item: pier.repo,
     }),
   );
-  return [...trucks, ...piers];
+  // The harbour itself opens in place at its notice wall (the Shipyard).
+  const shipyard: IslesTarget[] = harbour
+    ? [
+        {
+          key: "place:shipyard",
+          kind: "place",
+          island: home,
+          name: `Shipyard: ${harbour.piers.length + harbour.more} ${
+            harbour.piers.length + harbour.more === 1 ? "project" : "projects"
+          }`,
+          text: "Shipyard",
+          x: harbour.root.x,
+          y: 2.4,
+          z: harbour.root.z,
+          radius: 3,
+          priority: PRIORITY.place,
+          plot: "shipyard",
+        },
+      ]
+    : [];
+  return [...trucks, ...shipyard, ...piers];
 }
 
 /**

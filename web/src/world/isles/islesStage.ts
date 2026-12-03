@@ -642,7 +642,7 @@ class IslesStage {
     if (!pose) return;
     if (rect) {
       this.beforePlace ??= pose;
-      this.fly(islesPlacePose(rect, this.camera.aspect));
+      this.fly(islesPlacePose(rect, this.camera.aspect, rect.turn));
       return;
     }
     const back = stay ? islesWorldPose(pose) : this.beforePlace;

@@ -1,8 +1,9 @@
 /*
- * The harbour opened in place and a walked pier (TownShipyardPier.tsx,
- * #1594). The close-up art is canvas (townShipyardPierArt.ts); here are the
- * plates over it, kept at one size on screen as Town zooms (--iz), the
- * boards, the lamp, the ships' motion and the cards.
+ * The harbour opened in place and a walked pier, in Town and the World view
+ * (useShipyardInPlace.tsx, #1594). Town's close-up art is canvas
+ * (town/townShipyardPierArt.ts); here are the plates over it, kept at one
+ * size on screen as Town zooms (--iz, 1 in the World view), the boards, the
+ * lamp, the ships' motion and the cards.
  */
 
 /* The harbour has no wall: its sea fades in with the opening instead. */
@@ -12,7 +13,7 @@
 
 /* A plate stands from its anchor: above, above-right (ending at it, for the
    pier's head), below, below-right, or filling its box. */
-.town-world .town-pier-in {
+:is(.town-world, .isles-in-place) .town-pier-in {
   position: absolute;
   left: 0;
   bottom: 100%;
@@ -34,19 +35,19 @@
   pointer-events: none;
 }
 
-.town-world .town-pier-in[data-at="above-right"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-at="above-right"] {
   left: auto;
   right: 0;
   transform-origin: 100% 100%;
 }
 
-.town-world .town-pier-in[data-at="below"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-at="below"] {
   top: 100%;
   bottom: auto;
   transform-origin: 0 0;
 }
 
-.town-world .town-pier-in[data-at="below-right"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-at="below-right"] {
   top: 100%;
   bottom: auto;
   left: auto;
@@ -54,7 +55,7 @@
   transform-origin: 100% 0;
 }
 
-.town-world .town-pier-in[data-at="fill"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-at="fill"] {
   inset: 0;
   width: calc(100% / var(--iz));
   height: calc(100% / var(--iz));
@@ -64,16 +65,16 @@
   transform-origin: 0 0;
 }
 
-.town-world .town-pier-in b {
+:is(.town-world, .isles-in-place) .town-pier-in b {
   font-weight: 600;
 }
 
-.town-world .town-pier-in small {
+:is(.town-world, .isles-in-place) .town-pier-in small {
   font-size: 11px;
   opacity: 0.85;
 }
 
-.town-world .town-pier-in em {
+:is(.town-world, .isles-in-place) .town-pier-in em {
   font-size: 11px;
   font-style: normal;
   color: #ffd166;
@@ -83,7 +84,7 @@
    clipped: past the pier heads the sea has room. It takes presses where it
    grew, too (its control is its parent). */
 @media (min-width: 641px) {
-  .town-world .town-pier-in[data-at="fill"] {
+  :is(.town-world, .isles-in-place) .town-pier-in[data-at="fill"] {
     bottom: auto;
     width: max-content;
     height: auto;
@@ -97,28 +98,28 @@
 /* A phone keeps the first line; the card has the rest. Its boards lie over
    their lanes (townShipyardHarbour) and wrap, so they read whole. */
 @media (max-width: 640px) {
-  .town-world .town-pier-in:not([data-at="fill"]) small {
+  :is(.town-world, .isles-in-place) .town-pier-in:not([data-at="fill"]) small {
     display: none;
   }
 
-  .town-world .town-pier-in[data-at="fill"] {
+  :is(.town-world, .isles-in-place) .town-pier-in[data-at="fill"] {
     white-space: normal;
     overflow-wrap: anywhere;
   }
 }
 
 /* A lane's board at the first level: the lane's colour, main's tone. */
-.town-world .town-pier-board {
+:is(.town-world, .isles-in-place) .town-pier-board {
   position: absolute;
   inset: 0;
 }
 
-.town-world .town-pier-board .town-pier-in {
+:is(.town-world, .isles-in-place) .town-pier-board .town-pier-in {
   border-color: var(--lane, #8a6420);
   border-left-width: 4px;
 }
 
-.town-world .town-pier-board i {
+:is(.town-world, .isles-in-place) .town-pier-board i {
   display: inline-block;
   width: 8px;
   height: 8px;
@@ -127,31 +128,32 @@
   background: var(--pier-tone, #9aa3ad);
 }
 
-.town-world .town-pier-in[data-tone="pass"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-tone="pass"] {
   --pier-tone: #5fbf5a;
 }
-.town-world .town-pier-in[data-tone="fail"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-tone="fail"] {
   --pier-tone: #d4252b;
 }
-.town-world .town-pier-in[data-tone="pending"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-tone="pending"] {
   --pier-tone: #ffd166;
 }
-.town-world .town-pier-in[data-tone="unknown"] {
+:is(.town-world, .isles-in-place) .town-pier-in[data-tone="unknown"] {
   --pier-tone: #9aa3ad;
 }
 
-.town-world .town-pier-board[data-stale] .town-pier-in {
+:is(.town-world, .isles-in-place) .town-pier-board[data-stale] .town-pier-in {
   opacity: 0.7;
 }
 
 /* The lighthouse's lamp: green, red flashing, yellow turning, grey; above
    every ship, as Town's own lamps are (#1148). It takes no presses: the
    lighthouse's control under it does. */
-.town-world .town-in-place-label[data-look="lamp"] {
+:is(.town-world, .isles-in-place)
+  :is(.town-in-place-label, .isles-in-place-label)[data-look="lamp"] {
   z-index: 1;
 }
 
-.town-world .town-pier-lamp {
+:is(.town-world, .isles-in-place) .town-pier-lamp {
   position: absolute;
   inset: 0;
   border-radius: 50%;
@@ -159,18 +161,18 @@
   box-shadow: 0 0 6px 2px rgb(154 163 173 / 0.5);
 }
 
-.town-world .town-pier-lamp[data-tone="pass"] {
+:is(.town-world, .isles-in-place) .town-pier-lamp[data-tone="pass"] {
   background: #5fbf5a;
   box-shadow: 0 0 8px 3px rgb(95 191 90 / 0.6);
 }
 
-.town-world .town-pier-lamp[data-tone="fail"] {
+:is(.town-world, .isles-in-place) .town-pier-lamp[data-tone="fail"] {
   background: #d4252b;
   box-shadow: 0 0 8px 3px rgb(212 37 43 / 0.6);
   animation: town-pier-flash 1s steps(2, jump-none) infinite;
 }
 
-.town-world .town-pier-lamp[data-tone="pending"] {
+:is(.town-world, .isles-in-place) .town-pier-lamp[data-tone="pending"] {
   background: #ffd166;
   box-shadow: 0 0 8px 3px rgb(255 209 102 / 0.6);
   animation: town-pier-turn 2s ease-in-out infinite;
@@ -196,13 +198,13 @@
 }
 
 /* A ship in close-up: its art fills its berth, crisp once settled. */
-.town-world .town-pier-ship {
+:is(.town-world, .isles-in-place) .town-pier-ship {
   position: absolute;
   inset: 0;
   animation: town-pier-bob 3s ease-in-out infinite;
 }
 
-.town-world .town-pier-ship canvas {
+:is(.town-world, .isles-in-place) .town-pier-ship canvas {
   display: block;
   width: 100%;
   height: 100%;
@@ -213,12 +215,13 @@
 }
 
 /* A newly published release launches from the slipway to its berth. */
-.town-world .town-pier-ship[data-arriving] {
+:is(.town-world, .isles-in-place) .town-pier-ship[data-arriving] {
   animation: town-pier-launch 1.6s ease-out;
 }
 
 /* The others move along one berth. */
-.town-world .town-in-place-control[data-look="ship"] {
+:is(.town-world, .isles-in-place)
+  :is(.town-in-place-control, .isles-in-place-control)[data-look="ship"] {
   transition:
     left 0.8s ease-out,
     top 0.8s ease-out;
@@ -249,13 +252,15 @@
   :is(
     .town-pier-ship,
     .town-pier-lamp,
-    .town-in-place-control[data-look="ship"]
+    :is(.town-in-place-control, .isles-in-place-control)[data-look="ship"]
   ) {
   animation: none;
   transition: none;
 }
 
-.town-shell[data-calm="true"] .town-world .town-pier-ship[data-new] {
+.town-shell[data-calm="true"]
+  :is(.town-world, .isles-in-place)
+  .town-pier-ship[data-new] {
   outline: 2px solid #ffd166;
   outline-offset: 1px;
 }
@@ -265,13 +270,13 @@
     :is(
       .town-pier-ship,
       .town-pier-lamp,
-      .town-in-place-control[data-look="ship"]
+      :is(.town-in-place-control, .isles-in-place-control)[data-look="ship"]
     ) {
     animation: none;
     transition: none;
   }
 
-  .town-world .town-pier-ship[data-new] {
+  :is(.town-world, .isles-in-place) .town-pier-ship[data-new] {
     outline: 2px solid #ffd166;
     outline-offset: 1px;
   }
@@ -298,12 +303,12 @@
 
 /* The harbour's line at its top, saying what each pier shows: as wide as
    the harbour's sea, wrapping on a phone. */
-.town-world .town-pier-intro {
+:is(.town-world, .isles-in-place) .town-pier-intro {
   position: absolute;
   inset: 0;
 }
 
-.town-world .town-pier-intro .town-pier-in {
+:is(.town-world, .isles-in-place) .town-pier-intro .town-pier-in {
   width: calc(100% / var(--iz));
   box-sizing: border-box;
   white-space: normal;
@@ -311,7 +316,7 @@
 }
 
 @media (max-width: 640px) {
-  .town-world .town-pier-intro .town-pier-in {
+  :is(.town-world, .isles-in-place) .town-pier-intro .town-pier-in {
     padding: 2px 5px;
     font-size: 10px;
     line-height: 1.25;
@@ -320,7 +325,7 @@
 
 /* Main's checks on a walked pier: each run's state at a glance, failing
    ones red and first. */
-.town-world .town-pier-checks .town-pier-in {
+:is(.town-world, .isles-in-place) .town-pier-checks .town-pier-in {
   border-color: var(--pier-tone, #8a6420);
   align-content: start;
   justify-items: start;
@@ -331,18 +336,18 @@
 
 /* On a wide screen it hugs its runs; its box still takes presses. */
 @media (min-width: 641px) {
-  .town-world .town-pier-checks .town-pier-in {
+  :is(.town-world, .isles-in-place) .town-pier-checks .town-pier-in {
     min-height: 0;
   }
 }
 
-.town-world .town-pier-runs {
+:is(.town-world, .isles-in-place) .town-pier-runs {
   display: grid;
   gap: 2px;
   justify-self: stretch;
 }
 
-.town-world .town-pier-run {
+:is(.town-world, .isles-in-place) .town-pier-run {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -352,12 +357,12 @@
   white-space: nowrap;
 }
 
-.town-world .town-pier-run span {
+:is(.town-world, .isles-in-place) .town-pier-run span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.town-world .town-pier-run i {
+:is(.town-world, .isles-in-place) .town-pier-run i {
   margin: 0;
   width: 9px;
   height: 9px;
@@ -365,24 +370,24 @@
   background: var(--run-tone, #9aa3ad);
 }
 
-.town-world .town-pier-run b {
+:is(.town-world, .isles-in-place) .town-pier-run b {
   color: var(--run-tone, #9aa3ad);
 }
 
-.town-world .town-pier-run[data-tone="pass"] {
+:is(.town-world, .isles-in-place) .town-pier-run[data-tone="pass"] {
   --run-tone: #5fbf5a;
 }
 
-.town-world .town-pier-run[data-tone="pending"] {
+:is(.town-world, .isles-in-place) .town-pier-run[data-tone="pending"] {
   --run-tone: #ffd166;
 }
 
-.town-world .town-pier-run[data-tone="fail"] {
+:is(.town-world, .isles-in-place) .town-pier-run[data-tone="fail"] {
   --run-tone: #fff;
   background: #a81e23;
 }
 
-.town-world .town-pier-run[data-tone="fail"] i {
+:is(.town-world, .isles-in-place) .town-pier-run[data-tone="fail"] i {
   background: #ff6b6f;
   box-shadow: 0 0 0 2px #fff;
 }
@@ -391,22 +396,22 @@
 @media (max-width: 640px) {
   /* Its cell is the pier's top strip (about 54 px tall on a 360 px phone):
      the title and three runs fit in it; the card has any more. */
-  .town-world .town-pier-checks .town-pier-in {
+  :is(.town-world, .isles-in-place) .town-pier-checks .town-pier-in {
     gap: 0;
     padding: 1px 4px;
     font-size: 10px;
     line-height: 1.15;
   }
 
-  .town-world .town-pier-checks .town-pier-in > small {
+  :is(.town-world, .isles-in-place) .town-pier-checks .town-pier-in > small {
     display: none;
   }
 
-  .town-world .town-pier-runs {
+  :is(.town-world, .isles-in-place) .town-pier-runs {
     gap: 0;
   }
 
-  .town-world .town-pier-run {
+  :is(.town-world, .isles-in-place) .town-pier-run {
     gap: 4px;
     padding: 0 2px;
   }

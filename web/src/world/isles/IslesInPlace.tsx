@@ -60,6 +60,9 @@ export function useIslesPlace(
 
 /** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
 function screenBox(stage: IslesStageHandle, rect: IslesRect) {
+  // Its width runs across the way it faces.
+  const turn = rect.turn ?? 0;
+  const across = { x: Math.cos(turn), z: -Math.sin(turn) };
   const corners = [
     [-1, -1],
     [1, -1],
@@ -67,9 +70,9 @@ function screenBox(stage: IslesStageHandle, rect: IslesRect) {
     [1, 1],
   ].map(([sx, sy]) =>
     stage.project(
-      rect.x + (sx! * rect.w) / 2,
+      rect.x + (sx! * rect.w * across.x) / 2,
       rect.y + (sy! * rect.h) / 2,
-      rect.z,
+      rect.z + (sx! * rect.w * across.z) / 2,
     ),
   );
   if (corners.some((corner) => !corner.front)) return null;

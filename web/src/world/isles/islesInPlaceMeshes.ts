@@ -33,6 +33,8 @@ export type IslesPiece = {
   h: number;
   d: number;
   color: number | string;
+  /** Its own turn about its centre, from the place's (radians). */
+  turn?: number;
 };
 
 export type IslesInPlaceDrawing = {
@@ -41,6 +43,10 @@ export type IslesInPlaceDrawing = {
   /** Its floor's centre, in world metres. */
   at: { x: number; y: number; z: number };
   size: { w: number; h: number; d: number };
+  /** Its turn about the vertical (a camera azimuth: 0 faces +z). */
+  turn?: number;
+  /** No building: no walls, front or roof (the harbour). */
+  bare?: boolean;
   /** The second level's height; 0: none. */
   rise: number;
   walls: number | string;
@@ -54,7 +60,15 @@ const WALL = 0.06;
 const WARM = 0xffc98a;
 
 const piece = (p: IslesPiece) =>
-  part(new BoxGeometry(p.w, p.h, p.d), p.color, p.x, p.y + p.h / 2, p.z);
+  part(
+    new BoxGeometry(p.w, p.h, p.d),
+    p.color,
+    p.x,
+    p.y + p.h / 2,
+    p.z,
+    false,
+    p.turn ?? 0,
+  );
 
 /** The floor, back and side walls of a box `w` × `h` × `d`. */
 function shell(w: number, h: number, d: number, color: number | string) {
@@ -116,6 +130,8 @@ export class IslesInPlaceMeshes {
           drawing.size,
           drawing.rise,
           drawing.walls,
+          drawing.turn ?? 0,
+          drawing.bare ?? false,
           drawing.facts,
         ])
       : "";
@@ -130,6 +146,8 @@ export class IslesInPlaceMeshes {
     if (!drawing) return;
     const { size, at, walls } = drawing;
     this.group.position.set(at.x, at.y, at.z);
+    this.group.rotation.y = drawing.turn ?? 0;
+    const bare = drawing.bare ?? false;
     const geometry = (parts: BufferGeometry[], mesh: Mesh) => {
       const built = build(parts);
       if (built) {
@@ -137,42 +155,43 @@ export class IslesInPlaceMeshes {
         mesh.geometry = built;
       }
     };
-    geometry(shell(size.w, size.h, size.d, walls), this.shell);
-    geometry(
-      [
-        piece({
-          x: 0,
-          y: 0,
-          z: size.d / 2 - WALL / 2,
-          w: size.w,
-          h: size.h,
-          d: WALL,
-          color: walls,
-        }),
-        piece({
-          x: 0,
-          y: size.h,
-          z: 0,
-          w: size.w + 0.1,
-          h: 0.12,
-          d: size.d + 0.1,
-          color: walls,
-        }),
-      ],
-      this.front,
-    );
+    if (!bare) geometry(shell(size.w, size.h, size.d, walls), this.shell);
+    if (!bare)
+      geometry(
+        [
+          piece({
+            x: 0,
+            y: 0,
+            z: size.d / 2 - WALL / 2,
+            w: size.w,
+            h: size.h,
+            d: WALL,
+            color: walls,
+          }),
+          piece({
+            x: 0,
+            y: size.h,
+            z: 0,
+            w: size.w + 0.1,
+            h: 0.12,
+            d: size.d + 0.1,
+            color: walls,
+          }),
+        ],
+        this.front,
+      );
     geometry(drawing.inside.map(piece), this.inside);
     if (drawing.rise > 0) {
       geometry(
         [
-          ...shell(size.w, drawing.rise, size.d, walls),
+          ...(bare ? [] : shell(size.w, drawing.rise, size.d, walls)),
           ...drawing.upper.map(piece),
         ],
         this.upper,
       );
       this.upper.position.y = size.h;
     }
-    this.light.position.set(0, size.h * 0.7, size.d * 0.2);
+    this.light.position.set(0, bare ? 1.4 : size.h * 0.7, size.d * 0.2);
   }
 
   /**
@@ -183,10 +202,11 @@ export class IslesInPlaceMeshes {
     const drawing = this.drawing;
     const shown = drawing !== null && open > 0;
     // The building stands whole while the place shows; its inside, once open.
-    this.shell.visible = drawing !== null;
-    this.inside.visible = shown;
+    this.shell.visible = drawing !== null && !drawing.bare;
+    // A place with no building (the harbour) shows one level at a time.
+    this.inside.visible = shown && !(drawing.bare && rise > 0.5);
     this.frontMaterial.opacity = 1 - open;
-    this.front.visible = drawing !== null && open < 0.99;
+    this.front.visible = drawing !== null && !drawing.bare && open < 0.99;
     this.upper.visible = shown && drawing.rise > 0 && rise > 0;
     this.upper.scale.y = Math.max(0.001, rise);
     this.light.visible = shown;

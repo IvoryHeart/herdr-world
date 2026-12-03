@@ -194,8 +194,11 @@ describe("delivery", () => {
       () => "#4f7cc9",
     );
     const harbour = islesHarbour(layout, [shipyardLane(1, "fail", 2)]);
-    const [truck, pier] = islesDeliveryTargets("home", yard, harbour);
+    const [truck, shipyard, pier] = islesDeliveryTargets("home", yard, harbour);
     expect(truck!.kind).toBe("truck");
+    // The harbour opens in place, before its piers in the keyboard order.
+    expect(shipyard!.key).toBe("place:shipyard");
+    expect(shipyard!.name).toBe("Shipyard: 1 project");
     expect(truck!.name).toContain("Build failed");
     // A truck's label shows only while the keyboard is on it.
     expect(truck!.priority).toBe(Number.POSITIVE_INFINITY);

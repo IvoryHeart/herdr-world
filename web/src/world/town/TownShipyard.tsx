@@ -43,7 +43,8 @@ import {
 } from "./townHarbourArt";
 import { TOWN_TILE as T, type TownLayout } from "./townLayout";
 import type { TownRendererHandle } from "./townRenderer";
-import { useShipArrivals, useTownShipyardPier } from "./TownShipyardPier";
+import { useShipArrivals } from "../places/shipyard/useShipyardInPlace";
+import { useTownShipyardPier } from "./TownShipyardPier";
 import { useTownWarehouseSources } from "../places/warehouse/fixture";
 import { townWarehouse } from "../places/warehouse/model";
 import "./townHarbour.css";

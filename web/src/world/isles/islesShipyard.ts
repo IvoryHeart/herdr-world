@@ -1,0 +1,414 @@
+import type {
+  ShipyardInPlace,
+  ShipyardPierArt,
+  ShipyardSpot,
+  ShipyardStation,
+} from "../places/shipyard/useShipyardInPlace";
+import type { IslesHarbour, IslesPier } from "./islesHarbour";
+import { ISLES_BEACH } from "./islesPlaces";
+import type { IslesInPlaceDrawing, IslesPiece } from "./islesInPlaceMeshes";
+import type {
+  IslesInPlaceControl,
+  IslesInPlaceLabel,
+  IslesInPlacePlace,
+  IslesRect,
+} from "./islesPlaceController";
+
+/**
+ * The harbour opened in place in the World view (task 6.2): the shared
+ * Shipyard place (places/shipyard/useShipyardInPlace.tsx) on the harbour
+ * the stage already draws (islesHarbour.ts). It has no building. Its first
+ * level is the harbour office's notice wall on the beach at the quay's
+ * root, a board per drawn project in two rows (and the "+N" board), the
+ * harbour master's hut beside it and "Another repository…"; the camera
+ * looks out to sea over it. Walking a pier settles the camera beside that
+ * pier, on its ships' side, and its stations grow out of the deck: the
+ * project's board and the Worlds board on posts, main's checks above them,
+ * the signal mast with a lamp per workflow, the crates on the quay.
+ */
+
+type Point = { x: number; z: number };
+type Local = { x: number; y: number; w: number; h: number };
+
+/** Releases a pier shows (islesHarbour.ts's ISLES_PIER_SHIPS). */
+export const ISLES_SHIPYARD_HOLD = { ships: 3, planks: 8, lamps: 4 };
+
+const DECK_Y = 0.55;
+/** The beach the notice wall stands on (islesPlaces.ts's ISLES_BEACH). */
+const BASE = ISLES_BEACH;
+const BOARD = { w: 0.9, h: 0.38, gap: 0.08 };
+const PER_ROW = 4;
+/** A phone's boards: one wide column. */
+const PHONE_BOARD = { w: 2.2, h: 0.36, gap: 0.08 };
+const PANEL = 0x1d2440;
+const POST = 0x6b4f3a;
+const HUT = 0xd9c8a3;
+const ROOF = 0x9a4f3a;
+const TONES: Record<string, number> = {
+  pass: 0x5fd17a,
+  fail: 0xff4a3d,
+  pending: 0xffc24a,
+  unknown: 0x9aa3ad,
+};
+
+/** A piece turned by `turn` about its own centre. */
+const turnOf = (turn: number) => (piece: IslesPiece) => ({ ...piece, turn });
+
+/** The camera azimuth that sees `dir` (a horizontal direction) head on from its side. */
+const facing = (dir: Point) => Math.atan2(dir.x, dir.z);
+
+/** A pier's own frame: along it from its root, across toward its berths. */
+function pierFrame(pier: IslesPier) {
+  const dir = { x: Math.cos(pier.angle), z: Math.sin(pier.angle) };
+  const across = { x: -dir.z, z: dir.x };
+  const at = (along: number, side = 0): Point => ({
+    x: pier.root.x + dir.x * along + across.x * side,
+    z: pier.root.z + dir.z * along + across.z * side,
+  });
+  return { dir, across, at, turn: facing(across) };
+}
+
+/** Where each station stands on a walked pier: along it, across it, how high. */
+const STATIONS: Record<
+  ShipyardStation,
+  { along: number; side: number; y: number; w: number; h: number }
+> = {
+  crates: { along: -0.6, side: 0, y: 0.62, w: 0.42, h: 0.34 },
+  board: { along: 0, side: -0.05, y: 0.75, w: 0.62, h: 0.4 },
+  slipway: { along: 0.75, side: -0.62, y: 0.46, w: 1.0, h: 0.24 },
+  checks: { along: 0.75, side: -0.1, y: 1.22, w: 1.3, h: 0.5 },
+  worlds: { along: 1.4, side: 0.15, y: 0.6, w: 0.62, h: 0.24 },
+  mast: { along: 1.85, side: -0.05, y: 0.62, w: 0.22, h: 1.13 },
+  lighthouse: { along: 2.2, side: 0, y: 0.62, w: 0.45, h: 1.33 },
+};
+
+/** A phone's stations: the boards in one column, every hit 44 px wide. */
+const PHONE_STATIONS: typeof STATIONS = {
+  ...STATIONS,
+  crates: { along: -0.35, side: 0, y: 0.62, w: 0.42, h: 0.34 },
+  board: { along: 1, side: -0.05, y: 1.9, w: 2.1, h: 0.4 },
+  checks: { along: 1, side: -0.1, y: 2.4, w: 2.3, h: 0.85 },
+  mast: { along: 1.85, side: -0.05, y: 0.62, w: 0.4, h: 1.13 },
+};
+
+/** A phone's notes, stacked under the boards: where each line stands. */
+const PHONE_NOTES = {
+  slipway: { along: 1, y: 1.52 },
+  worlds: { along: 1, y: 1.44 },
+  crates: { along: 1, y: 0.98 },
+} as const;
+
+/**
+ * The place as the World view's controller takes it: `harbour` as the
+ * stage draws it, the walked pier `grown` (its repository) when one is.
+ */
+export function islesShipyardPlace(
+  shared: ShipyardInPlace,
+  harbour: IslesHarbour,
+  grown: string | null,
+  art: ShipyardPierArt | null,
+  drawn: number,
+  phone = false,
+): IslesInPlacePlace {
+  // A phone's walked pier keeps its words in one column at its middle,
+  // main's checks over the project's board over the notes, and gives every
+  // station a 44 px cell.
+  const stations = phone ? PHONE_STATIONS : STATIONS;
+  // The notice wall stands on the beach at the quay's root and faces the
+  // sea: the camera looks inland at it over the quay.
+  const out = { x: Math.cos(harbour.angle), z: Math.sin(harbour.angle) };
+  const turn = facing(out);
+  const right = { x: Math.cos(turn), z: -Math.sin(turn) };
+  const centre = {
+    x: harbour.root.x - out.x * 0.3,
+    z: harbour.root.z - out.z * 0.3,
+  };
+  // The wall's own frame: x along it, y up from the beach, z out to sea.
+  const world = (local: { x: number; z: number }): Point => ({
+    x: centre.x + right.x * local.x + out.x * local.z,
+    z: centre.z + right.z * local.x + out.z * local.z,
+  });
+  const local = (point: Point) => {
+    const dx = point.x - centre.x;
+    const dz = point.z - centre.z;
+    return { x: dx * right.x + dz * right.z, z: dx * out.x + dz * out.z };
+  };
+  const wallRect = (at: Local): IslesRect => {
+    const point = world({ x: at.x, z: 0.08 });
+    return {
+      x: point.x,
+      y: BASE + at.y,
+      z: point.z,
+      w: at.w,
+      h: at.h,
+      turn,
+    };
+  };
+
+  // The first level: rows of boards, the hut left, the sign right; a
+  // phone's boards in one wide column over the hut and the sign.
+  const sizes = phone ? PHONE_BOARD : BOARD;
+  const per = phone ? 1 : PER_ROW;
+  const boards = drawn + (harbour.more ? 1 : 0);
+  const perRow = Math.min(per, Math.max(1, boards));
+  const rows = Math.ceil(boards / per);
+  const rowW = perRow * sizes.w + (perRow - 1) * sizes.gap;
+  const top = phone ? 1.05 + (rows - 1) * (sizes.h + sizes.gap) : 1.45;
+  const board = (index: number): Local => {
+    const row = Math.floor(index / per);
+    const column = index % per;
+    return {
+      x: -rowW / 2 + column * (sizes.w + sizes.gap) + sizes.w / 2,
+      y: top - row * (sizes.h + sizes.gap),
+      w: sizes.w,
+      h: sizes.h,
+    };
+  };
+  const hut = phone
+    ? { x: -0.65, y: 0.4, w: 0.8, h: 0.78 }
+    : { x: -rowW / 2 - 0.65, y: 0.4, w: 0.8, h: 0.78 };
+  const another = phone
+    ? { x: 0.65, y: 0.4, w: 0.9, h: 0.26 }
+    : { x: rowW / 2 + 0.6, y: 0.75, w: 0.8, h: 0.26 };
+  const intro = phone
+    ? { x: 0, y: top + sizes.h / 2 + 0.06, w: rowW, h: 0.04 }
+    : { x: -rowW / 2 + 0.4, y: 1.7, w: 0.8, h: 0.04 };
+
+  const pier = grown
+    ? harbour.piers.find((entry) => entry.repo === grown)
+    : undefined;
+  const frame = pier ? pierFrame(pier) : null;
+  const station = (name: ShipyardStation): IslesRect | null => {
+    if (!frame) return null;
+    const at = stations[name];
+    const point = frame.at(at.along, at.side);
+    return {
+      x: point.x,
+      y: at.y + at.h / 2,
+      z: point.z,
+      w: at.w,
+      h: at.h,
+      turn: frame.turn,
+    };
+  };
+  const berth = (index: number): IslesRect | null => {
+    if (!frame || !pier) return null;
+    const point = frame.at(2.2 - 0.45 - index * 0.6, 0.6);
+    return {
+      x: point.x,
+      y: 0.3,
+      z: point.z,
+      w: 0.52,
+      h: 0.4,
+      turn: frame.turn,
+    };
+  };
+
+  const place = (spot: ShipyardSpot): IslesRect | null => {
+    switch (spot.at) {
+      case "lane": {
+        const at = board(spot.index);
+        return wallRect({ ...at, y: at.y });
+      }
+      case "more":
+        return wallRect(board(drawn));
+      case "hut":
+        return wallRect(hut);
+      case "another":
+        return wallRect(another);
+      case "intro":
+        return wallRect(intro);
+      case "lamp": {
+        const top = station("lighthouse");
+        return top
+          ? { ...top, y: top.y + top.h / 2 + 0.06, w: 0.2, h: 0.1 }
+          : null;
+      }
+      case "station":
+        return station(spot.name);
+      case "ship":
+        return berth(spot.index);
+      case "note": {
+        if (spot.name === "head") return station("lighthouse");
+        if (phone && frame) {
+          const note = PHONE_NOTES[spot.name];
+          const point = frame.at(note.along, -0.05);
+          // As wide as the boards: a plate starts at its left edge, or
+          // (below-right) ends at its right.
+          return {
+            x: point.x,
+            y: note.y,
+            z: point.z,
+            w: PHONE_STATIONS.board.w,
+            h: 0.02,
+            turn: frame.turn,
+          };
+        }
+        const at = station(spot.name);
+        if (!at) return null;
+        // The slipway's words stand over its hull; the others hang below.
+        return spot.name === "slipway"
+          ? { ...at, y: at.y - at.h / 2 - 0.04, h: 0.02 }
+          : { ...at, y: at.y - at.h / 2 - 0.02, h: 0.02 };
+      }
+    }
+  };
+  const pin = <T extends { spot: ShipyardSpot }>(entries: readonly T[]) =>
+    entries.flatMap(({ spot, ...entry }) => {
+      const rect = place(spot);
+      return rect ? [{ ...entry, rect }] : [];
+    });
+
+  // The first level's pieces, in the wall's frame.
+  const box = (
+    at: { x: number; z: number },
+    y: number,
+    size: { w: number; h: number; d: number },
+    color: number | string,
+  ): IslesPiece => ({ x: at.x, y, z: at.z, ...size, color });
+  const inside: IslesPiece[] = [];
+  for (let index = 0; index < boards; index++) {
+    const at = board(index);
+    inside.push(
+      box(
+        { x: at.x, z: 0 },
+        at.y - at.h / 2,
+        { w: at.w, h: at.h, d: 0.05 },
+        PANEL,
+      ),
+    );
+  }
+  const bottom = top - (rows - 1) * (sizes.h + sizes.gap) - sizes.h / 2;
+  const postH = top + sizes.h / 2 + 0.07;
+  for (const x of [-rowW / 2 - 0.05, rowW / 2 + 0.05])
+    inside.push(box({ x, z: -0.04 }, 0, { w: 0.08, h: postH, d: 0.08 }, POST));
+  inside.push(
+    box(
+      { x: 0, z: -0.05 },
+      bottom - 0.08,
+      { w: rowW + 0.2, h: 0.06, d: 0.06 },
+      POST,
+    ),
+    box({ x: hut.x, z: -0.2 }, 0, { w: 0.7, h: 0.6, d: 0.6 }, HUT),
+    box({ x: hut.x, z: -0.2 }, 0.6, { w: 0.8, h: 0.16, d: 0.7 }, ROOF),
+    box(
+      { x: another.x, z: -0.02 },
+      0,
+      { w: 0.06, h: another.y, d: 0.06 },
+      POST,
+    ),
+    box(
+      { x: another.x, z: 0 },
+      another.y - another.h / 2,
+      { w: another.w, h: another.h, d: 0.04 },
+      PANEL,
+    ),
+  );
+
+  // The walked pier's stations, grown from the deck: placed in the wall's
+  // frame (the drawing's), each piece turned to run along the pier.
+  const upper: IslesPiece[] = [];
+  if (frame && art) {
+    const along = turnOf(frame.turn - turn);
+    const at = (onPier: number, side: number) => local(frame.at(onPier, side));
+    const put = (
+      foot: { x: number; z: number },
+      y: number,
+      size: { w: number; h: number; d: number },
+      color: number | string,
+    ) => upper.push({ ...along(box(foot, y - BASE, size, color)) });
+    // The project's board and main's checks are their plates, on posts.
+    for (const name of ["board", "checks"] as const) {
+      const station = stations[name];
+      for (const end of [-1, 1]) {
+        const foot = at(
+          station.along + end * (station.w / 2 - 0.04),
+          station.side - 0.04,
+        );
+        put(foot, DECK_Y, { w: 0.05, h: station.y - DECK_Y, d: 0.05 }, POST);
+      }
+    }
+    const mast = stations.mast;
+    const foot = at(mast.along, mast.side - 0.08);
+    put(foot, DECK_Y, { w: 0.05, h: mast.y + mast.h - DECK_Y, d: 0.05 }, POST);
+    art.lamps.forEach((tone, index) =>
+      put(
+        foot,
+        mast.y + mast.h - 0.12 - index * 0.14,
+        { w: 0.1, h: 0.1, d: 0.1 },
+        TONES[tone] ?? TONES.unknown!,
+      ),
+    );
+    const crates = stations.crates;
+    for (let n = 0; n < Math.min(art.crates, 6); n++)
+      put(
+        at(crates.along + ((n % 3) - 1) * 0.13, crates.side),
+        crates.y - 0.07 + Math.floor(n / 3) * 0.12,
+        { w: 0.12, h: 0.11, d: 0.14 },
+        0xd9c8a3,
+      );
+    // A cabin per World running a release: lit while fresh.
+    const worlds = stations.worlds;
+    for (let n = 0; n < Math.min(art.worlds.fresh + art.worlds.stale, 4); n++)
+      put(
+        at(worlds.along + (n - 1.5) * 0.15, worlds.side),
+        DECK_Y + 0.08,
+        { w: 0.1, h: 0.1, d: 0.1 },
+        n < art.worlds.fresh ? 0x5fd17a : 0x9aa3ad,
+      );
+  }
+
+  const drawing: IslesInPlaceDrawing = {
+    key: "shipyard",
+    at: { x: centre.x, y: BASE, z: centre.z },
+    size: { w: rowW, h: 0, d: 1 },
+    turn,
+    bare: true,
+    // The stations grow as tall as the lighthouse's lamp.
+    rise: frame && art ? 2 : 0,
+    walls: PANEL,
+    facts: JSON.stringify([inside, upper]),
+    inside,
+    upper,
+  };
+  const first = pin(shared.controls(1)) as IslesInPlaceControl[];
+  const second = pin(shared.controls(2)) as IslesInPlaceControl[];
+  const firstLabels = pin(shared.labels(1)) as IslesInPlaceLabel[];
+  const secondLabels = pin(shared.labels(2)) as IslesInPlaceLabel[];
+  const wallFrame = () => {
+    const left = Math.min(hut.x - 0.4, -rowW / 2);
+    const right = Math.max(another.x + another.w / 2, rowW / 2);
+    // Up to the intro over the boards.
+    const high = top + sizes.h / 2 + (phone ? 0.5 : 0.45);
+    const point = world({ x: (left + right) / 2, z: 0 });
+    return {
+      x: point.x,
+      y: BASE + high / 2,
+      z: point.z,
+      w: right - left,
+      h: high,
+      turn,
+    };
+  };
+  return {
+    key: "shipyard",
+    name: shared.name,
+    hasUpper: true,
+    steps: shared.steps,
+    controls: (level) => (level === 2 ? second : first),
+    labels: (level) => (level === 2 ? secondLabels : firstLabels),
+    drawing,
+    frame: (level) => {
+      if (level !== 2 || !frame) return wallFrame();
+      const point = frame.at(phone ? 1 : 0.9, 0);
+      return {
+        x: point.x,
+        y: phone ? 1.1 : 1.05,
+        z: point.z,
+        w: phone ? 2.9 : 3.5,
+        h: phone ? 3.4 : 2.1,
+        turn: frame.turn,
+      };
+    },
+  };
+}
