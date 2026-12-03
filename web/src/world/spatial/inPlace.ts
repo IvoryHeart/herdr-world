@@ -14,7 +14,83 @@
  * place with the next view to show (openPlace.ts).
  */
 
+import type { ReactNode } from "react";
 import { openPlace } from "./openPlace";
+
+/** A card a control opens beside its object (a bottom sheet on a phone). */
+export type InPlaceCard = { title: string; body: ReactNode };
+
+/**
+ * A focusable control on the open level, the same in every view: each view
+ * pins it over its own drawing of the object (Town: a box in world pixels;
+ * the World view: a front-facing rectangle in 3D).
+ */
+export type InPlaceControl = {
+  id: string;
+  /** Its accessible name. */
+  label: string;
+  /** A visible tag, if the object has one. */
+  text?: string;
+  /** What the control shows over its object, filling it (a list row). */
+  content?: ReactNode;
+  /** A place's own look for it (`data-look`), for its stylesheet. */
+  look?: string;
+  /** Pressing it opens this card beside its object (a sheet on a phone). */
+  card?: InPlaceCard;
+  /** Pressing it goes up to the second level, opened on `target`. */
+  up?: { target: string | null };
+  /** Pressing it does this. */
+  run?: () => void;
+  /**
+   * A second way to the same thing for the pointer (a crate whose list row
+   * is the control): out of the tab order and hidden from assistive tech.
+   */
+  pointerOnly?: boolean;
+  /**
+   * No button of its own: only its card, pinned to its object, opened by
+   * the place (showCard), such as a found item with no object on screen.
+   */
+  pinned?: true;
+};
+
+/** What a place says in the location path, the same in every view. */
+export type InPlaceNav = {
+  /** Its name in the location path. */
+  name: string;
+  /** The location path after the place's name. */
+  steps(
+    level: TownInPlaceLevel,
+    target: string | null,
+  ): readonly TownInPlaceStep[];
+  /** A control in the location path, such as a host picker. */
+  slot?: ReactNode;
+  /** The open level's controls, in tab order. */
+  controls(
+    level: TownInPlaceLevel,
+    target: string | null,
+  ): readonly InPlaceControl[];
+};
+
+/**
+ * What the location path and the cards drive in a view (Town's or the World
+ * view's controller): the shared state, stepping and cards.
+ */
+export type InPlaceDriver = {
+  readonly state: Pick<
+    TownInPlaceState<{ key: string }>,
+    "open" | "subscribe" | "snapshot"
+  >;
+  /** A place's latest description; null when it is not in the view. */
+  place(key: string): InPlaceNav | null;
+  stepTo(level: 0 | TownInPlaceLevel, target?: string | null): void;
+  showCard(id: string | null): void;
+  /** The world part: presses inside it do not close the open layers. */
+  stage: HTMLElement | null;
+  /** The location path and the phone's sheet. */
+  chrome: HTMLElement | null;
+  /** A phone's sheet now covers `below` screen pixels: frame above it. */
+  cover(below: number): void;
+};
 
 /** 1: the first level (the wall faded); 2: the second (grown upward). */
 export type TownInPlaceLevel = 1 | 2;

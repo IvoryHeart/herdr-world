@@ -2,22 +2,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   APARTMENT_ROWS_SHOWN,
   type ApartmentBlocksResult,
-} from "../../../../shared/apartmentBlocks";
+} from "../../../../../shared/apartmentBlocks";
 import {
   type ApartmentResident,
   searchApartments,
-} from "../../../../shared/apartments";
-import { ResidentCard, ResidentRow } from "../places/apartments/ResidentCard";
-import { useApartmentBlocks } from "../places/apartments/useApartmentBlocks";
-import { useApartments } from "../places/apartments/useApartments";
-import { residentUsageSharing } from "../usage/usageModel";
-import { useUsageOpener } from "../usage/usageOpener";
-import { useUsageAnalytics } from "../usage/usageStore";
-import type { WorldObject } from "../worldObject";
+} from "../../../../../shared/apartments";
+import { ResidentCard, ResidentRow } from "./ResidentCard";
+import { useApartmentBlocks } from "./useApartmentBlocks";
+import { useApartments } from "./useApartments";
+import { residentUsageSharing } from "../../usage/usageModel";
+import { useUsageOpener } from "../../usage/usageOpener";
+import { useUsageAnalytics } from "../../usage/usageStore";
+import type { WorldObject } from "../../worldObject";
 
 /**
- * The cards Apartments opens in Town (town-apartments-blocks D4–D6), loaded
- * when the first one opens rather than with Town's first frame (#1479): a
+ * The cards Apartments opens in place in every spatial view
+ * (town-apartments-blocks D4–D6, world-view D6), loaded when the first one
+ * opens rather than with the view's first frame (#1479): a
  * resident's card, a day's full list, the block's directory and the
  * concierge's search.
  */
@@ -25,7 +26,7 @@ import type { WorldObject } from "../worldObject";
 const noOpen = () => undefined;
 
 /** A resident's card pinned to its flat: today's detail, unchanged. */
-export function TownApartmentsResident({
+export function ApartmentsResident({
   resident,
   world,
   onResumed,
@@ -79,7 +80,7 @@ function Rows({
 }
 
 /** A floor's plate: every resident of that day, newest first. */
-export function TownApartmentsDay({
+export function ApartmentsDay({
   harness,
   day,
   page,
@@ -118,7 +119,7 @@ export function TownApartmentsDay({
 }
 
 /** A block's directory: its days in pages, and the residents beyond them. */
-export function TownApartmentsDirectory({
+export function ApartmentsDirectory({
   directory,
   label,
   onPage,
@@ -158,7 +159,7 @@ export function TownApartmentsDirectory({
 }
 
 /** The concierge: today's search across every block. */
-export function TownApartmentsSearch({
+export function ApartmentsSearch({
   onPick,
 }: {
   onPick(resident: ApartmentResident): void;

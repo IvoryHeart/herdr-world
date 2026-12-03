@@ -332,32 +332,6 @@ export function paintTownApartmentsBlock(
   }
 }
 
-/** A floor plate's day: "Today", "Yesterday" or "Fri 27 Nov". */
-export function townApartmentsDayLabel(
-  day: string,
-  today: string,
-  yesterday: string,
-) {
-  if (day === today) return "Today";
-  if (day === yesterday) return "Yesterday";
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-/** A floor plate's text: its day, how many moved in, how many more. */
-export function townApartmentsFloorText(
-  label: string,
-  count: number,
-  shown: number,
-) {
-  const more = count - shown;
-  return `${label} · ${count.toLocaleString("en-US")} moved in${more > 0 ? ` · +${more.toLocaleString("en-US")} more` : ""}`;
-}
-
 /** The walk out of a flat: its bed, the door's column, then the door. */
 export function townApartmentsWalk(
   flat: TownBox,
