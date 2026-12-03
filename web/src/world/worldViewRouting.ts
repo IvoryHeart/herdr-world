@@ -52,14 +52,35 @@ const RETIRED_VIEWS: ReadonlyMap<string, WorldView> = new Map([
   ["tree", "board"],
 ]);
 
+let firstView: WorldView | null = null;
+
 /**
- * A view name, a retired one's successor, or Town. A Map, not an object, so
- * names like `constructor` or `__proto__` are unknown rather than inherited.
+ * The view the root, unknown paths and invalid view values open, decided
+ * once per page load so resizing never switches views (world-view D13):
+ * the first view feature that claims it (`opensFirst`), else Town.
+ */
+function defaultWorldView(): WorldView {
+  firstView ??=
+    (viewFeatures.find((feature) => feature.opensFirst?.())?.id as
+      | WorldView
+      | undefined) ?? "town";
+  return firstView;
+}
+
+/** @internal Tests: decide the default view again on next use. */
+export function resetDefaultWorldView() {
+  firstView = null;
+}
+
+/**
+ * A view name, a retired one's successor, or the default view. A Map, not
+ * an object, so names like `constructor` or `__proto__` are unknown rather
+ * than inherited.
  */
 function viewNamed(name: unknown): WorldView {
-  if (typeof name !== "string") return "town";
+  if (typeof name !== "string") return defaultWorldView();
   if (WORLD_VIEWS.includes(name as WorldView)) return name as WorldView;
-  return RETIRED_VIEWS.get(name) ?? "town";
+  return RETIRED_VIEWS.get(name) ?? defaultWorldView();
 }
 
 export function parseWorldView(value: unknown): WorldView {

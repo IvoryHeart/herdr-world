@@ -62,6 +62,12 @@ type ViewOptions = {
   spatial?: boolean;
   /** False keeps the view out of the phone's navigation (reached by address). */
   phone?: boolean;
+  /**
+   * Whether the view opens at the root, unknown paths and invalid view
+   * values; asked once per page load (worldViewRouting.ts). Town opens when
+   * no view claims it.
+   */
+  opensFirst?: () => boolean;
 };
 
 export type WebFeature = {
