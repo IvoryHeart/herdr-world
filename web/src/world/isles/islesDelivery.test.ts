@@ -187,3 +187,19 @@ test("a failing lighthouse flashes while ambient motion runs and stays lit under
     false,
   );
 });
+
+test("trucks are never culled by a stale bounding sphere, however many there are", () => {
+  const stage = delivery();
+  stage.set(
+    drawing(Array.from({ length: 40 }, (_, n) => parcel(200 + n, "waiting"))),
+    0,
+    false,
+  );
+  stage.frame(0, 0, true);
+  const meshes = stage.group.children.filter(
+    (child) =>
+      child.name === "isles-trucks" || child.name === "isles-truck-cabs",
+  );
+  expect(meshes.length).toBe(2);
+  for (const mesh of meshes) expect(mesh.frustumCulled).toBe(false);
+});

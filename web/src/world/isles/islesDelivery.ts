@@ -393,6 +393,9 @@ export class IslesDelivery {
     );
     mesh.name = name;
     mesh.count = 0;
+    // three.js keeps an instanced mesh's first bounding sphere; trucks move
+    // and come and go, so a stale one would cull them on screen.
+    mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     return mesh;

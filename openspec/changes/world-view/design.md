@@ -520,8 +520,10 @@ The *Places that open in place* rules apply, drawn in 3D:
     and pane, the matcher Town now shares (`bin/binAgents.ts`). They leave
     their desks, board when the bus halts at their stop, and stay listed
     with a card whose **Put back** returns them.
-  - **Known gap.** A rider's label stays at its stop after it boards, until
-    its entry closes or is put back.
+  - **Known gaps.** A rider's label stays at its stop after it boards,
+    until its entry closes or is put back. Riders are the plain far figure
+    in their shirt colour at every zoom; they do not switch to Town's
+    close-up art yet.
 
 ### D10. Motion
 

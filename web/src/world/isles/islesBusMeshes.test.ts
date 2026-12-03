@@ -103,3 +103,12 @@ test("with no home island there is no bus", () => {
   ).toBe(false);
   meshes.dispose();
 });
+
+test("riders are never culled by a stale bounding sphere", () => {
+  const { meshes } = drawn(null);
+  const riders = meshes.group.children.find(
+    (child) => child.name === "isles-bus-riders",
+  )!;
+  expect(riders.frustumCulled).toBe(false);
+  meshes.dispose();
+});

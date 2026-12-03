@@ -337,7 +337,8 @@ export function islesRiderTargets(
       name: `${label}, ${detail}`,
       text: label,
       x: at.x,
-      y: 1.1,
+      // Above its head: a rider stands 0.71 m tall.
+      y: 1.3,
       z: at.z,
       radius: 0.8,
       priority: Number.POSITIVE_INFINITY,
