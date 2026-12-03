@@ -19,6 +19,11 @@ import { townCivicSigns, TOWN_CIVIC_SIGN_GAP } from "./townCivicSigns";
 import { townObservatoryLot } from "./townObservatoryLot";
 import { townPlaceBoxes } from "./townPlaces";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
+import {
+  TOWN_UNIVERSITY_ROOM,
+  townUniversityLot,
+  townUniversityReserve,
+} from "./townUniversityLot";
 
 const town = (spec: Record<string, number[]>): TownInput => ({
   hosts: Object.keys(spec).map((key, displayOrder) => ({ key, displayOrder })),
@@ -63,9 +68,13 @@ test.each(towns)(
     const area = townLibraryReserve(lot);
     const { center } = layout;
     const firstStreet = Math.min(...layout.roads);
-    // Right of the center's east wing, a short lawn between, inside the town.
-    expect(area.x0).toBeGreaterThanOrEqual(center.x + center.w);
-    expect(lot.x - (center.x + center.w)).toBeLessThanOrEqual(3);
+    // Right of the University, which stands right of the center's east
+    // wing, a short lawn between, inside the town (agent-university D2).
+    const university = townUniversityReserve(townUniversityLot(layout));
+    expect(area.x0).toBeGreaterThanOrEqual(university.x1);
+    expect(
+      lot.x - (center.x + center.w + TOWN_UNIVERSITY_ROOM),
+    ).toBeLessThanOrEqual(3);
     expect(area.x1).toBeLessThanOrEqual(layout.width);
     // Its garden fronts the first street, as the center and post office do.
     expect(lot.yardY + TOWN_LIBRARY_YARD_ROWS).toBe(firstStreet);
@@ -99,7 +108,9 @@ test("making room for the library moves nothing that stands", () => {
   expect(two.buildings[0]!.x).toBe(one.buildings[0]!.x);
   for (const layout of [one, two]) {
     const lot = townLibraryLot(layout);
-    expect(lot.x).toBe(layout.center.x + layout.center.w + 2);
+    expect(lot.x).toBe(
+      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+    );
     expect(townPostLotBeside(layout.center).x).toBeLessThan(layout.center.x);
   }
 });
@@ -138,9 +149,12 @@ test("a narrow town stands the library as a building, as a wide one does", () =>
   for (const input of [town({ a: [2] }), town({ a: [1], b: [3] })]) {
     const { layout } = layoutTown(input, TOWN_SHAPES.phone);
     const lot = townLibraryLot(layout);
-    // The wide town's civic row: right of the center's east wing, a short
-    // lawn between, its garden on the first street (#1351).
-    expect(lot.x).toBe(layout.center.x + layout.center.w + 2);
+    // The wide town's civic row: right of the University beside the
+    // center's east wing, a short lawn between, its garden on the first
+    // street (#1351, agent-university D2).
+    expect(lot.x).toBe(
+      layout.center.x + layout.center.w + TOWN_UNIVERSITY_ROOM + 2,
+    );
     expect(lot.yardY + TOWN_LIBRARY_YARD_ROWS).toBe(layout.center.street);
     expect(townLibraryReserve(lot).x1).toBeLessThanOrEqual(layout.width);
     // Its house is a target, as on a wide town.

@@ -21,13 +21,13 @@
 ## 3. Town
 
 - [x] 3.0 Shared *Places that open in place* mechanics, built once for every place.
-- [ ] 3.1 The University lot in the civic row between the town center and the library, wide and narrow (D2), with its sign and keyboard target; verify nothing but the library and observatory moves.
-- [ ] 3.2 The Hiring hall and hire card: agents, name-tag actions, warnings, refusal, paging, empty hall and the 64-profile limit.
-- [ ] 3.3 The walk out from the hall to the room, and its reduced-motion form.
-- [ ] 3.4 The building growing and folding, and floor states: logged out, not installed, stale, planned.
-- [ ] 3.5 Library, Laboratory and Lecture hall in each floor, with their DOM controls.
-- [ ] 3.6 The diploma as the profile editor from every entry point (D8); remove profile editing from the town center.
-- [ ] 3.7 Phone layout, keyboard order, frame budget and web asset budget.
+- [x] 3.1 The University lot in the civic row between the town center and the library, wide and narrow (D2), with its sign and keyboard target; verify nothing but the library and observatory moves.
+- [x] 3.2 The Hiring hall and hire card: agents, name-tag actions, warnings, refusal, paging, empty hall and the 64-profile limit.
+- [x] 3.3 The walk out from the hall to the room, and its reduced-motion form.
+- [x] 3.4 The building growing and folding, and floor states: logged out, not installed, stale, planned.
+- [x] 3.5 Library, Laboratory and Lecture hall in each floor, with their DOM controls.
+- [x] 3.6 The diploma as the profile editor from every entry point (D8); remove profile editing from the town center.
+- [x] 3.7 Phone layout, keyboard order, frame budget and web asset budget.
 
 ## 4. Docs
 

@@ -16,6 +16,7 @@ import { townCenterForecourt, type TownCenterLot } from "./townCenter";
 import { TOWN_HARBOUR_ROOM, townHarbourGeometry } from "./townHarbourLot";
 import { townLibraryLotBeside } from "./townLibraryLot";
 import { townObservatoryLotBeside } from "./townObservatoryLot";
+import { townUniversityLotBeside } from "./townUniversityLot";
 import { townPostLotBeside } from "./townPostLot";
 import {
   ADD_ROOM_WIDTH,
@@ -802,6 +803,7 @@ export function layoutTown(
   }
 
   const post = townPostLotBeside(center);
+  const university = townUniversityLotBeside(center);
   const library = townLibraryLotBeside(center);
   const observatory = townObservatoryLotBeside(center);
   const lamps: TownPoint[] = [];
@@ -822,6 +824,12 @@ export function layoutTown(
       const underWarehouse =
         ry === center.street && tx >= house.x - 1 && tx <= house.x + house.w;
       if (underWarehouse) continue;
+      // So does the University's forecourt (townUniversityLot.ts).
+      const underUniversity =
+        ry === center.street &&
+        tx >= university.x - 1 &&
+        tx <= university.x + university.w;
+      if (underUniversity) continue;
       // So does the library's reading garden (townLibraryLot.ts).
       const underLibrary =
         ry === center.street &&

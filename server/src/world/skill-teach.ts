@@ -19,10 +19,10 @@ import {
   type College,
   type CollegeHarness,
   HARNESS_ATTACH,
-  harnessAttach,
   SKILL_NAME,
   SKILL_SOURCES,
   type SkillSource,
+  skillTeachRefusal,
 } from "../../../shared/harnessColleges";
 import type { CollegeHostInput } from "../agent/college-host";
 import type { LedgerChange, LedgerStore } from "./world-ledger";
@@ -79,45 +79,15 @@ export function parseSkillTeachCommand(
 
 /**
  * Why World will not teach this skill there, or null when it will. `read` is
- * the host's colleges as World last read them.
+ * the host's colleges as World last read them (shared/harnessColleges.ts,
+ * where the University's Library card asks the same question).
  * @internal exported for its tests
  */
 export function teachRefusal(
   command: SkillTeachCommand,
   read: { generation: number; colleges: College[] } | null,
 ): string | null {
-  const { entity } = command;
-  const to = harnessAttach(command.value);
-  if (!to) return "World does not know that college.";
-  if (to.teach.folder === null)
-    return `Teaching at ${to.label} is planned: ${to.teach.reason}`;
-  const from = HARNESS_ATTACH[entity.harness];
-  if (command.value === entity.harness)
-    return "That is the skill's own college.";
-  if (entity.source === "repository")
-    return "A repository's skill stays with its repository.";
-  if (
-    to.teach.shared &&
-    (entity.source === "shared" ||
-      (from.teach.folder !== null && from.teach.shared))
-  )
-    return `${from.label} and ${to.label} read the same shared skill folder.`;
-  if (!read) return "World has not read this host's colleges yet.";
-  if (read.generation !== entity.generation)
-    return "This host reconnected since; look again.";
-  const college = (harness: string) =>
-    read.colleges.find((each) => each.harness === harness);
-  if (
-    !college(entity.harness)?.skills?.some(
-      (skill) => skill.name === entity.name && skill.source === entity.source,
-    )
-  )
-    return "The skill is no longer in its college.";
-  if (
-    college(command.value)?.skills?.some((skill) => skill.name === entity.name)
-  )
-    return `${to.label} already reads this skill.`;
-  return null;
+  return skillTeachRefusal(command.entity, command.value, read);
 }
 
 type Teach = Extract<CollegeHostInput, { mode: "teach" }>;

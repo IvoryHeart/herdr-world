@@ -36,6 +36,7 @@ import { TownApartments } from "./TownApartments";
 import { TownPostOffice } from "./TownPostOffice";
 import { TownLibrary } from "./TownLibrary";
 import { TownShipyard } from "./TownShipyard";
+import { TownUniversity } from "./TownUniversity";
 import { TownWarehouse } from "./TownWarehouse";
 import type { TownPlaces } from "./townPlaces";
 import { TownPlacesContext } from "./useTownPlace";
@@ -319,6 +320,7 @@ export const TownWorldLayer = memo(function TownWorldLayer({
         <TownObservatory layout={layout} agents={model.agents} />
         <TownInPlaceFixture layout={layout} agents={model.agents} />
         <TownApartments layout={layout} />
+        <TownUniversity layout={layout} />
       </TownInPlaceContext.Provider>
       {layout.buildings.map((building) => {
         if (!visible.hosts.has(building.hostKey)) return null;

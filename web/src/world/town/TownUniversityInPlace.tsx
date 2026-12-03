@@ -1,0 +1,726 @@
+import {
+  type CSSProperties,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  type AgentProfile,
+  PROFILE_LIMITS,
+} from "../../../../shared/agentProfile";
+import {
+  COLLEGE_HARNESSES,
+  type CollegeHarness,
+  HARNESS_ATTACH,
+  hireWarning,
+  type WorldHostColleges,
+} from "../../../../shared/harnessColleges";
+import { lazyWithReload } from "../../lazyWithReload";
+import { townLookOf, useAgentProfiles } from "../agentProfiles";
+import { noteAgentStarted } from "../agentStarts";
+import { useWorldColleges } from "../colleges";
+import { useMediaQuery } from "../deskMediaQuery";
+import type { WorldObject } from "../worldObject";
+import type { TownUniversityHired } from "./TownUniversityCards";
+import {
+  TOWN_IN_PLACE_PHONE,
+  type TownInPlaceControl,
+  TownInPlaceContext,
+  type TownInPlaceLabel,
+  type TownInPlaceLayer,
+  type TownInPlacePlace,
+  useTownInPlace,
+} from "./TownInPlaceLayer";
+import { type TownBox, townInPlaceUpper } from "./townInPlace";
+import type { TownPoint } from "./townLayout";
+import type { TownLook } from "./townSprites";
+import {
+  paintTownUniversityFloors,
+  paintTownUniversityHall,
+  TOWN_UNIVERSITY_FULL,
+  TOWN_UNIVERSITY_SPOTS,
+  TOWN_UNIVERSITY_WALKER,
+  type TownUniversityFloorPaint,
+  type TownUniversityFloorState,
+  type TownUniversityHallAgent,
+  townUniversityFloors,
+  townUniversityGate,
+  townUniversityHallBoxes,
+  townUniversityPage,
+  townUniversityShape,
+  townUniversityWalk,
+} from "./townUniversityInside";
+import type { TownUniversityLot } from "./townUniversityLot";
+import { TownWorldObjectContext } from "./townWorldObject";
+import { useTownWalker } from "./useTownWalker";
+import "./townUniversity.css";
+
+/**
+ * The University opened in place (openspec agent-university D1, D3, D4,
+ * D10): the front wall fades to the Hiring hall, where each saved profile
+ * stands with a name tag to hire it; **Up to the colleges** grows one floor
+ * per supported harness, each with its Library, Laboratory and Lecture hall.
+ * Colleges come from `world.snapshot`, profiles from World's profile store,
+ * and hiring is `world.launch`; the open level, page, host choice and open
+ * card are this browser's presentation.
+ */
+
+// The cards load when the first opens, not with Town's first frame.
+const cards = () => import("./TownUniversityCards");
+const HireBody = lazyWithReload("town-university-hire", () =>
+  cards().then((module) => ({ default: module.TownUniversityHire })),
+);
+const NewAgentBody = lazyWithReload("town-university-new", () =>
+  cards().then((module) => ({ default: module.TownUniversityNewAgent })),
+);
+const LibraryBody = lazyWithReload("town-university-library", () =>
+  cards().then((module) => ({ default: module.TownUniversityLibrary })),
+);
+const LaboratoryBody = lazyWithReload("town-university-laboratory", () =>
+  cards().then((module) => ({ default: module.TownUniversityLaboratory })),
+);
+const LectureBody = lazyWithReload("town-university-lecture", () =>
+  cards().then((module) => ({ default: module.TownUniversityLecture })),
+);
+const LoginBody = lazyWithReload("town-university-login", () =>
+  cards().then((module) => ({ default: module.TownUniversityLogin })),
+);
+
+const reading = <p className="town-university-note">Reading…</p>;
+
+const label = (harness: string) =>
+  HARNESS_ATTACH[harness as CollegeHarness]?.label ?? harness;
+
+const short = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+const reducedMotion = () =>
+  typeof matchMedia === "function" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A college's floor target at the second level: its harness, or none. */
+const asHarness = (value: string | null): CollegeHarness | null =>
+  (COLLEGE_HARNESSES as readonly (string | null)[]).includes(value)
+    ? (value as CollegeHarness)
+    : null;
+
+/**
+ * How a college's floor stands on the University's host (D4): stale when
+ * World has no fresh read of it, missing when not installed, locked when
+ * logged out, else open.
+ * @internal exported for tests.
+ */
+export function townUniversityFloorState(
+  host: WorldHostColleges | null,
+  harness: CollegeHarness,
+): TownUniversityFloorState {
+  const college = host?.colleges.find((c) => c.harness === harness);
+  if (college?.readiness?.installed === false) return "missing";
+  if (
+    !host ||
+    host.stale ||
+    !college ||
+    college.readiness?.probe.state !== "ok"
+  )
+    return "stale";
+  if (college.readiness.logged_in === false) return "locked";
+  return "open";
+}
+
+/**
+ * The University's host (D4): the one the town shows, else the first whose
+ * colleges World has read and whose connection is ready.
+ * @internal exported for tests.
+ */
+export function townUniversityHost(
+  colleges: readonly WorldHostColleges[],
+  world: Pick<WorldObject, "hosts"> | null,
+  chosen: string | null,
+): WorldHostColleges | null {
+  const ready = (host: WorldHostColleges) =>
+    world?.hosts.some(
+      (h) =>
+        h.connectionId === host.connection_id &&
+        h.connection.state === "ready" &&
+        h.connection.generation === host.generation,
+    ) ?? false;
+  const selected = world?.hosts.find((h) => h.selectedHost)?.connectionId;
+  return (
+    colleges.find((h) => h.connection_id === chosen) ??
+    colleges.find((h) => h.connection_id === selected && ready(h)) ??
+    colleges.find(ready) ??
+    colleges[0] ??
+    null
+  );
+}
+
+type Leaving = {
+  id: string;
+  look: TownLook;
+  /** Where it starts: its spot in the hall, or the lift. */
+  from: TownBox;
+  started: TownUniversityHired;
+};
+
+/**
+ * A hired agent's way out: it shrinks to Town size, walks to the doors and
+ * down the forecourt with a cap on, and throws the cap at the gate; Town's
+ * own walk takes it on from there. Leaving early hands over at once.
+ */
+function TownUniversityWalker({
+  leaving,
+  doors,
+  gate,
+  onDone,
+}: {
+  leaving: Leaving;
+  doors: TownPoint;
+  gate: TownPoint;
+  onDone(): void;
+}) {
+  const look = useMemo<TownLook>(
+    () => ({ ...leaving.look, style: 2 }),
+    [leaving.look],
+  );
+  const { strip, hand } = useTownWalker(look, onDone);
+  const [tossed, setTossed] = useState(false);
+  const walk = townUniversityWalk(leaving.from, doors, gate);
+  const legs =
+    Math.abs(walk.turn.x - walk.from.x) + Math.abs(walk.to.y - walk.from.y);
+  return (
+    <>
+      {tossed ? null : (
+        <span
+          className="town-university-walker"
+          data-walking=""
+          style={
+            {
+              width: TOWN_UNIVERSITY_WALKER.w,
+              height: TOWN_UNIVERSITY_WALKER.h,
+              backgroundImage: `url(${strip})`,
+              "--from-x": `${walk.from.x}px`,
+              "--from-y": `${walk.from.y}px`,
+              "--turn-x": `${walk.turn.x}px`,
+              "--to-y": `${walk.to.y}px`,
+              "--walk-ms": `${Math.round(Math.min(3200, Math.max(1400, legs * 22)))}ms`,
+            } as CSSProperties
+          }
+          onAnimationEnd={(event) => {
+            if (event.animationName === "town-university-walk") setTossed(true);
+          }}
+        />
+      )}
+      {tossed ? (
+        <span
+          className="town-university-cap"
+          style={
+            {
+              "--cap-x": `${gate.x - 3}px`,
+              "--cap-y": `${gate.y - TOWN_UNIVERSITY_WALKER.h}px`,
+            } as CSSProperties
+          }
+          onAnimationEnd={(event) => {
+            if (event.animationName === "town-university-toss") hand();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+type Spot = { kind: "profile"; profile: AgentProfile } | { kind: "new" };
+
+/**
+ * The University opened in place over its lot. Returns how its sign opens
+ * it, or null outside Town.
+ */
+export function useTownUniversityInPlace(lot: TownUniversityLot) {
+  const controller = useContext(TownInPlaceContext);
+  const world = useContext(TownWorldObjectContext);
+  const subscribe = controller?.state.subscribe ?? noSubscribe;
+  const snapshot = controller?.state.snapshot ?? noSnapshot;
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+  const state = controller?.state;
+  const open = state?.open?.place.key === "university" ? state.open : null;
+  const phone = useMediaQuery(TOWN_IN_PLACE_PHONE);
+  const profiles = useAgentProfiles().document?.profiles ?? NO_PROFILES;
+  const colleges = useWorldColleges();
+  const [chosenHost, setChosenHost] = useState<string | null>(null);
+  const host = townUniversityHost(colleges, world, chosenHost);
+  const [page, setPage] = useState(0);
+  const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
+
+  const states = COLLEGE_HARNESSES.map((h) =>
+    townUniversityFloorState(host, h),
+  );
+  const missingKey = COLLEGE_HARNESSES.filter(
+    (_, i) => states[i] === "missing",
+  ).join(",");
+  const shape = useMemo(
+    () =>
+      townUniversityShape(
+        lot,
+        new Set(missingKey.split(",").filter(Boolean) as CollegeHarness[]),
+      ),
+    [lot, missingKey],
+  );
+  const gate = useMemo(() => townUniversityGate(lot), [lot]);
+
+  /**
+   * A confirmed hire walks out from its spot (or, from a college floor, the
+   * lift) to the gate, where Town's arrival takes it on; with reduced motion,
+   * or the University already left, Town's still highlight shows it at once.
+   */
+  const walkOut = useCallback(
+    (profile: AgentProfile, started: TownUniversityHired, from: TownBox) => {
+      controller?.showCard(null);
+      if (
+        reducedMotion() ||
+        controller?.state.open?.place.key !== "university"
+      ) {
+        noteAgentStarted({ ...started, from: "elsewhere", door: gate });
+        return;
+      }
+      if (controller.state.open.level === 2) controller.stepTo(1, null);
+      setLeaving((before) => [
+        ...before,
+        {
+          id: started.terminalId,
+          look: townLookOf(profile.look),
+          from,
+          started,
+        },
+      ]);
+    },
+    [controller, gate],
+  );
+
+  // Opened on a college (Open the college, Change this agent): its
+  // Lecture hall's card, or its plaque when it has no rooms.
+  const openedOn = open?.level === 2 ? (open.target ?? "") : "";
+  useEffect(() => {
+    const harness = asHarness(openedOn || null);
+    if (!controller || !harness) return;
+    if (controller.state.open?.card) return;
+    const at = COLLEGE_HARNESSES.indexOf(harness);
+    controller.showCard(
+      states[at] === "open" ? `lecture:${harness}` : `plaque:${harness}`,
+    );
+    // Only when the target changes, not on every read of the colleges.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  }, [controller, openedOn]);
+
+  const statesKey = states.join(",");
+  const place = useMemo<TownInPlacePlace>(() => {
+    const hall = shape.wall!;
+    const per = phone
+      ? TOWN_UNIVERSITY_SPOTS.phone
+      : TOWN_UNIVERSITY_SPOTS.wide;
+    const spots: Spot[] = [
+      ...profiles.map((profile) => ({ kind: "profile" as const, profile })),
+      { kind: "new" },
+    ];
+    const paged = townUniversityPage(spots, page, per);
+    const geometry = townUniversityHallBoxes(hall, per);
+    const full = profiles.length >= PROFILE_LIMITS.profiles;
+    const agents: TownUniversityHallAgent[] = paged.shown.map((spot) =>
+      spot.kind === "new"
+        ? "new"
+        : {
+            look: townLookOf(spot.profile.look),
+            harness: spot.profile.harness,
+          },
+    );
+    const upper = townInPlaceUpper(shape)!;
+    const floors = townUniversityFloors(
+      upper,
+      new Set(missingKey.split(",").filter(Boolean) as CollegeHarness[]),
+    );
+    const floorPaint: TownUniversityFloorPaint[] = COLLEGE_HARNESSES.map(
+      (harness, at) => {
+        const college = host?.colleges.find((c) => c.harness === harness);
+        const attach = HARNESS_ATTACH[harness];
+        return {
+          harness,
+          state: states[at]!,
+          rooms: [
+            attach.skills.state === "supported" ||
+              (college?.skills.length ?? 0) > 0,
+            attach.mcp.state === "supported",
+            true,
+          ],
+          skills: college?.skills.length ?? 0,
+          servers: college?.servers.length ?? 0,
+          students: profiles.filter((p) => p.harness === harness).length,
+        };
+      },
+    );
+    const layers: TownInPlaceLayer[] = [
+      {
+        id: "hall",
+        level: 1,
+        box: hall,
+        facts: `${per}|${agents
+          .map((a) =>
+            a === "new" || !a
+              ? String(a)
+              : `${a.harness}:${JSON.stringify(a.look)}`,
+          )
+          .join(",")}`,
+        paint(context) {
+          paintTownUniversityHall(context, geometry, agents);
+        },
+      },
+      {
+        id: "colleges",
+        level: 2,
+        box: upper,
+        facts: JSON.stringify(floorPaint),
+        paint(context) {
+          paintTownUniversityFloors(context, floors, floorPaint);
+        },
+      },
+    ];
+
+    const hire = (profile: AgentProfile, from: TownBox) => ({
+      title: `Hire ${profile.name}`,
+      body: world ? (
+        <Suspense key={profile.id} fallback={reading}>
+          <HireBody
+            profile={profile}
+            world={world}
+            host={host}
+            onHired={(hired) => walkOut(profile, hired, from)}
+            onCollege={(harness) => {
+              controller?.showCard(null);
+              controller?.stepTo(2, harness);
+            }}
+          />
+        </Suspense>
+      ) : (
+        reading
+      ),
+    });
+    const hallControls: TownInPlaceControl[] = paged.shown.map((spot, i) => {
+      const box = geometry.spots[i]!;
+      if (spot.kind === "new")
+        return {
+          id: "new",
+          label: full ? `New agent: ${TOWN_UNIVERSITY_FULL}` : "New agent",
+          box: box.agent,
+          hit: box.cell,
+          look: full ? "disabled" : "new",
+          content: (
+            <span className="town-university-tag" data-new="">
+              <b>+ New agent</b>
+              {full ? <small>{TOWN_UNIVERSITY_FULL}</small> : null}
+            </span>
+          ),
+          card: full
+            ? { title: "New agent", body: <p>{TOWN_UNIVERSITY_FULL}.</p> }
+            : {
+                title: "New agent",
+                body: (
+                  <Suspense fallback={reading}>
+                    <NewAgentBody profiles={profiles} host={host} />
+                  </Suspense>
+                ),
+              },
+        };
+      const profile = spot.profile;
+      const warning = hireWarning(profile, host);
+      const model = profile.model || profile.effort || "default";
+      return {
+        id: `tag:${profile.id}`,
+        label: `${profile.name}, ${label(profile.harness)} · ${model}${warning ? `. Can't hire: ${warning}` : ""}. Hire`,
+        box: box.agent,
+        hit: box.cell,
+        look: warning ? "warning" : "agent",
+        content: (
+          <span className="town-university-tag">
+            <b>{short(profile.name, 18)}</b>
+            {phone ? null : (
+              <small>
+                {warning
+                  ? short(warning, 40)
+                  : `${label(profile.harness)} · ${model}`}
+              </small>
+            )}
+            <em>{warning ? "Can't hire" : "Hire"}</em>
+          </span>
+        ),
+        card: hire(profile, box.agent),
+      };
+    });
+    const arrows: TownInPlaceControl[] = [
+      ...(paged.previous
+        ? [
+            {
+              id: "previous",
+              label: "Previous agents",
+              box: geometry.previous,
+              text: "‹",
+              run: () => setPage(paged.page - 1),
+            },
+          ]
+        : []),
+      ...(paged.next
+        ? [
+            {
+              id: "next",
+              label: "More agents",
+              box: geometry.next,
+              text: "›",
+              run: () => setPage(paged.page + 1),
+            },
+          ]
+        : []),
+    ];
+    // Keyboard order (D10): the tags left to right with + New agent last,
+    // the row's arrows, then Up to the colleges.
+    const first: TownInPlaceControl[] = [
+      ...hallControls,
+      ...arrows,
+      {
+        id: "up",
+        label: "Up to the colleges",
+        box: geometry.lift,
+        text: phone ? "Colleges" : "Up to the colleges",
+        up: { target: null },
+      },
+    ];
+    const firstLabels: TownInPlaceLabel[] = profiles.length
+      ? []
+      : [
+          {
+            id: "empty",
+            box: {
+              x0: hall.x0 + 12,
+              y0: hall.y0 + 4,
+              x1: geometry.lift.x0 - 12,
+              y1: hall.y0 + 14,
+            },
+            content: (
+              <span className="town-university-empty">No saved agents yet</span>
+            ),
+          },
+        ];
+
+    const second: TownInPlaceControl[] = floors.floors.flatMap(
+      (floor, at): TownInPlaceControl[] => {
+        const harness = floor.harness;
+        const name = label(harness);
+        const floorState = states[at]!;
+        const attach = HARNESS_ATTACH[harness];
+        const college = host?.colleges.find((c) => c.harness === harness);
+        const plaque: TownInPlaceControl = {
+          id: `plaque:${harness}`,
+          label: `College of ${name}: ${
+            floorState === "open"
+              ? "open"
+              : floorState === "locked"
+                ? "logged out"
+                : floorState === "missing"
+                  ? "not installed"
+                  : "stale, no actions"
+          }`,
+          box: floor.plaque,
+          look: floorState,
+          text: `College of ${name}${floorState === "locked" ? " · Log in" : floorState === "missing" ? " · not installed" : floorState === "stale" ? " · stale" : ""}`,
+          card: {
+            title: `College of ${name}`,
+            body:
+              floorState === "missing" ? (
+                <p>
+                  {name} is not installed on this host. {attach.install} World
+                  never runs an installer.
+                </p>
+              ) : floorState === "locked" && world && host ? (
+                <Suspense fallback={reading}>
+                  <LoginBody harness={harness} world={world} host={host} />
+                </Suspense>
+              ) : floorState === "stale" ? (
+                <p>
+                  {host?.stale?.message ??
+                    "World has no fresh read of this college on this host."}{" "}
+                  It shows its last result and offers no actions.
+                </p>
+              ) : (
+                <p>
+                  {college?.skills.length ?? 0} skills ·{" "}
+                  {college?.servers.length ?? 0} MCP servers ·{" "}
+                  {profiles.filter((p) => p.harness === harness).length}{" "}
+                  students
+                </p>
+              ),
+          },
+        };
+        if (!floor.rooms || floorState !== "open" || !college || !host)
+          return [plaque];
+        const [libraryBox, laboratoryBox, lectureBox] = floor.rooms;
+        const planned = (state: string, reason: string) =>
+          state === "supported" ? null : (
+            <p className="town-university-note">{reason}</p>
+          );
+        return [
+          plaque,
+          {
+            id: `library:${harness}`,
+            label: `${name} Library: ${college.skills.length} skills`,
+            box: libraryBox,
+            look:
+              attach.skills.state === "supported" || college.skills.length
+                ? undefined
+                : "planned",
+            text: phone ? undefined : `Library · ${college.skills.length}`,
+            card: {
+              title: `${name} Library`,
+              body: (
+                <Suspense fallback={reading}>
+                  {planned(attach.skills.state, attach.skills.reason)}
+                  <LibraryBody host={host} college={college} />
+                </Suspense>
+              ),
+            },
+          },
+          {
+            id: `laboratory:${harness}`,
+            label: `${name} Laboratory: ${college.servers.length} MCP servers`,
+            box: laboratoryBox,
+            look: attach.mcp.state === "supported" ? undefined : "planned",
+            text: phone ? undefined : `Laboratory · ${college.servers.length}`,
+            card: {
+              title: `${name} Laboratory`,
+              body: (
+                <Suspense fallback={reading}>
+                  {planned(attach.mcp.state, attach.mcp.reason)}
+                  <LaboratoryBody college={college} />
+                </Suspense>
+              ),
+            },
+          },
+          {
+            id: `lecture:${harness}`,
+            label: `${name} Lecture hall`,
+            box: lectureBox,
+            text: phone ? undefined : "Lecture hall",
+            card: {
+              title: `${name} Lecture hall`,
+              body: world ? (
+                <Suspense fallback={reading}>
+                  <LectureBody
+                    harness={harness}
+                    profiles={profiles}
+                    world={world}
+                    host={host}
+                    onHired={(profile, hired) =>
+                      walkOut(profile, hired, geometry.lift)
+                    }
+                    onCollege={(next) => {
+                      controller?.showCard(null);
+                      controller?.stepTo(2, next);
+                    }}
+                  />
+                </Suspense>
+              ) : (
+                reading
+              ),
+            },
+          },
+        ];
+      },
+    );
+    second.push({
+      id: "lift",
+      label: "Lift: down to the hall",
+      box: floors.lift,
+      run: () => controller?.stepTo(1, null),
+    });
+
+    const hosts = colleges.length > 1;
+    return {
+      key: "university",
+      name: "University",
+      shape,
+      layers,
+      controls: (at) => (at === 2 ? second : first),
+      labels: (at) => (at === 1 ? firstLabels : []),
+      steps: (at, value) => {
+        if (at === 1) return [];
+        const harness = asHarness(value);
+        return [
+          { label: "Colleges", level: 2, target: null },
+          ...(harness
+            ? [
+                {
+                  label: `College of ${label(harness)}`,
+                  level: 2 as const,
+                  target: harness,
+                },
+              ]
+            : []),
+        ];
+      },
+      slot:
+        hosts && world ? (
+          <select
+            className="town-university-host"
+            aria-label="Host"
+            value={host?.connection_id ?? ""}
+            onChange={(event) => setChosenHost(event.currentTarget.value)}
+          >
+            {colleges.map((each) => (
+              <option key={each.connection_id} value={each.connection_id}>
+                {world.hosts.find((h) => h.connectionId === each.connection_id)
+                  ?.label ?? each.connection_id}
+              </option>
+            ))}
+          </select>
+        ) : undefined,
+      overlay: leaving.length
+        ? leaving.map((each) => (
+            <TownUniversityWalker
+              key={each.id}
+              leaving={each}
+              doors={geometry.doors}
+              gate={gate}
+              onDone={() => {
+                noteAgentStarted({
+                  ...each.started,
+                  from: "elsewhere",
+                  door: gate,
+                });
+                setLeaving((before) => before.filter((one) => one !== each));
+              }}
+            />
+          ))
+        : undefined,
+    };
+    // `states` is read through its key.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  }, [
+    shape,
+    phone,
+    profiles,
+    page,
+    host,
+    colleges,
+    world,
+    controller,
+    walkOut,
+    leaving,
+    gate,
+    missingKey,
+    statesKey,
+  ]);
+  return useTownInPlace(place);
+}
+
+const NO_PROFILES: readonly AgentProfile[] = [];
+const noop = () => undefined;
+const noSubscribe = () => noop;
+const noSnapshot = () => 0;

@@ -1,8 +1,9 @@
 /**
  * Where Town's observatory (#1029) stands, as tiles: right of the library,
- * which stands right of the town center (townLibraryLot.ts), its door on the
- * first street as theirs are, so the post office, the center, the library
- * and the observatory make one civic row at the top of the town. Pure
+ * which stands right of the University and the town center
+ * (townLibraryLot.ts, townUniversityLot.ts), its door on the first street as
+ * theirs are, so the post office, the center, the University, the library and
+ * the observatory make one civic row at the top of the town. Pure
  * geometry with no runtime imports, so the lots can keep room for it
  * (townLots.ts) and the scene (landscape, painter, renderer) reads it
  * without the read model.
@@ -11,6 +12,7 @@
 import type { TownCenterLot } from "./townCenter";
 import type { TownLayout } from "./townLayout";
 import { TOWN_LIBRARY_ROOM } from "./townLibraryLot";
+import { TOWN_UNIVERSITY_ROOM } from "./townUniversityLot";
 
 /** The observatory's width in tiles. */
 export const TOWN_OBSERVATORY_WIDTH = 10;
@@ -39,7 +41,12 @@ export function townObservatoryLotBeside(
   center: TownCenterLot,
 ): TownObservatoryLot {
   return {
-    x: center.x + center.w + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_GAP,
+    x:
+      center.x +
+      center.w +
+      TOWN_UNIVERSITY_ROOM +
+      TOWN_LIBRARY_ROOM +
+      TOWN_OBSERVATORY_GAP,
     y: center.street - TOWN_OBSERVATORY_ROWS,
     w: TOWN_OBSERVATORY_WIDTH,
     h: TOWN_OBSERVATORY_ROWS,

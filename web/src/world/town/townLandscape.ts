@@ -24,6 +24,7 @@ import { townHarbourLot, townHarbourReserve } from "./townHarbour";
 import { townWarehouseReserve } from "./townHarbourLot";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
 import { townLibraryLot, townLibraryReserve } from "./townLibraryLot";
+import { townUniversityLot, townUniversityReserve } from "./townUniversityLot";
 import {
   townObservatoryLot,
   townObservatoryReserve,
@@ -260,6 +261,7 @@ function reservedLand(layout: TownLayout) {
   ])
     reserve(lot.x0, lot.y0, lot.x1, lot.y1);
   for (const lot of [
+    townUniversityReserve(townUniversityLot(layout)),
     townLibraryReserve(townLibraryLot(layout)),
     townObservatoryReserve(townObservatoryLot(layout)),
   ])

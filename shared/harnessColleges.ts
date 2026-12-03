@@ -398,3 +398,51 @@ export function parseWorldColleges(value: unknown): WorldHostColleges[] | null {
   }
   return hosts;
 }
+
+/**
+ * Why World will not teach a skill at college `to`, or null when it will
+ * (D12): a planned destination, the skill's own college, a repository's
+ * skill, two colleges that read the same shared folder, a host that
+ * reconnected, a skill no longer there, or a destination that already reads
+ * it. The service decides with this; the University's Library card asks it
+ * first so it offers only colleges that would take the skill.
+ */
+export function skillTeachRefusal(
+  entity: {
+    harness: CollegeHarness;
+    source: SkillSource;
+    name: string;
+    generation: number;
+  },
+  to: string,
+  read: { generation: number; colleges: College[] } | null,
+): string | null {
+  const into = harnessAttach(to);
+  if (!into) return "World does not know that college.";
+  if (into.teach.folder === null)
+    return `Teaching at ${into.label} is planned: ${into.teach.reason}`;
+  const from = HARNESS_ATTACH[entity.harness];
+  if (to === entity.harness) return "That is the skill's own college.";
+  if (entity.source === "repository")
+    return "A repository's skill stays with its repository.";
+  if (
+    into.teach.shared &&
+    (entity.source === "shared" ||
+      (from.teach.folder !== null && from.teach.shared))
+  )
+    return `${from.label} and ${into.label} read the same shared skill folder.`;
+  if (!read) return "World has not read this host's colleges yet.";
+  if (read.generation !== entity.generation)
+    return "This host reconnected since; look again.";
+  const college = (harness: string) =>
+    read.colleges.find((each) => each.harness === harness);
+  if (
+    !college(entity.harness)?.skills?.some(
+      (skill) => skill.name === entity.name && skill.source === entity.source,
+    )
+  )
+    return "The skill is no longer in its college.";
+  if (college(to)?.skills?.some((skill) => skill.name === entity.name))
+    return `${into.label} already reads this skill.`;
+  return null;
+}

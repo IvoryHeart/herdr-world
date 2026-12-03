@@ -9,7 +9,8 @@ import {
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
  * a place that opens in place instead (Apartments, town-apartments-blocks;
- * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier).
+ * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
+ * the University, agent-university).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
@@ -18,6 +19,7 @@ const WINDOWS: Record<TownPlaceKey, string | null> = {
   observatory: "usage",
   warehouse: null,
   shipyard: null,
+  university: null,
 };
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -54,7 +56,7 @@ export async function checkTownPlaces(
   );
   // A phone stands every civic building a desktop does (#1351).
   check(
-    ["library", "observatory", "apartments"].every((key) =>
+    ["library", "observatory", "apartments", "university"].every((key) =>
       keys.includes(key as TownPlaceKey),
     ),
     `${phone ? "a phone's" : "a desktop"} Town lacks a place building: ${keys.join(", ")}`,
@@ -115,6 +117,24 @@ export async function checkTownPlaces(
         `a phone's library and ${name} signs overlap ${when}: ${JSON.stringify([library, box])}`,
       );
     }
+    // The University stands between the town center and the library: its
+    // sign covers neither, nor the observatory's (agent-university D2).
+    const university = sign("university")!.getBoundingClientRect();
+    for (const [name, other] of [
+      ...others,
+      ["library", sign("library")!],
+    ] as const) {
+      const box = other.getBoundingClientRect();
+      check(
+        apart(university, box),
+        `a phone's University and ${name} signs overlap ${when}: ${JSON.stringify([university, box])}`,
+      );
+    }
+    if (when === "at home")
+      check(
+        university.height >= 44,
+        `a phone's University sign is under 44 px at home: ${university.height}`,
+      );
   };
   if (phone) await civicApart("at home");
 
@@ -255,6 +275,9 @@ export async function checkTownPlaces(
   const frames: { key: string; box: DOMRect }[] = [];
   /** Hovers (on a desktop) and presses the building, away from its sign. */
   const pressBuilding = async (key: TownPlaceKey) => {
+    // Two presses within the double-tap window and distance zoom instead of
+    // opening; zoomed out on a phone, neighbouring buildings are that close.
+    await clock.advance(400);
     await bringIntoView(town().layout!.places[key]!);
     const at = pointOn(town().layout!.places[key]!);
     check(at !== null, `the ${key} building is not on screen to press`);
@@ -357,6 +380,58 @@ export async function checkTownPlaces(
     await waitFor(() => frame() === null, `Escape left the ${key} window open`);
     leave();
   };
+  /**
+   * The University's Hiring hall reads in keyboard order: its agents' name
+   * tags, + New agent, then Up to the colleges, which shows every college's
+   * floor bottom up (agent-university D3, D13).
+   */
+  const university = async (settle: (what: string) => Promise<void>) => {
+    const controls = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          ".town-in-place .town-in-place-control",
+        ),
+      ].map((control) => control.dataset.control ?? "");
+    const hall = controls();
+    const at = (id: string) => hall.indexOf(id);
+    check(
+      at("new") >= 0 && at("up") > at("new"),
+      `the University's hall controls are out of order: ${hall.join(", ")}`,
+    );
+    check(
+      hall.every((id, index) => !id.startsWith("tag:") || index < at("new")),
+      `a University name tag follows + New agent: ${hall.join(", ")}`,
+    );
+    host
+      .querySelector<HTMLButtonElement>(
+        '.town-in-place .town-in-place-control[data-control="up"]',
+      )!
+      .click();
+    await waitFor(
+      () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ===
+        "2",
+      "Up to the colleges did not open the colleges",
+    );
+    await settle("up to the colleges");
+    const plaques = controls().filter((id) => id.startsWith("plaque:"));
+    check(
+      plaques.join(",") ===
+        "plaque:claude,plaque:codex,plaque:kimi,plaque:grok,plaque:pi,plaque:omp,plaque:muse,plaque:agy",
+      `the University's floors are not every college bottom up: ${plaques.join(", ")}`,
+    );
+    // Escape steps down to the hall first.
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await waitFor(
+      () =>
+        host.querySelector<HTMLElement>(".town-in-place")?.dataset.level ===
+        "1",
+      "Escape did not step down from the colleges to the hall",
+    );
+    await settle("down to the hall");
+  };
   const inPlace = async (key: TownPlaceKey) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
     const level = () => stage()?.dataset.level ?? "0";
@@ -373,6 +448,7 @@ export async function checkTownPlaces(
       `the ${key} building opened a window as well`,
     );
     await settle(`into ${key}`);
+    if (key === "university") await university(settle);
     // Escape closes a docked card first (the warehouse's), then the place.
     for (let step = 0; step < 3 && level() !== "0"; step += 1) {
       const card = () =>

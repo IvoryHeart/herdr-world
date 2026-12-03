@@ -1,5 +1,5 @@
 /**
- * Where the library's and the observatory's signs stand, in world pixels,
+ * Where the University's, the library's and the observatory's signs stand, in world pixels,
  * each centred on its lot. Both keep a readable screen size as the town
  * zooms (townLibrary.css, townObservatory.css), so how far apart they must
  * stand depends on the zoom and on what they say, not on the lawn between
@@ -17,6 +17,7 @@
 import type { TownLayout } from "./townLayout";
 import { townLibraryLot } from "./townLibraryLot";
 import { townObservatoryLot } from "./townObservatoryLot";
+import { townUniversityLot } from "./townUniversityLot";
 
 /**
  * World pixels between the observatory sign's foot and a hanging library sign.
@@ -43,5 +44,17 @@ export function townCivicSigns(layout: TownLayout, tile: number) {
           y: library.y * tile + 30,
           hangs: false,
         };
-  return { library: librarySign, observatory: observatorySign };
+  // The University's stands on its eave under the clock tower, centred on
+  // its lot, wide or narrow: its lot is wider than its sign at a phone's
+  // home zoom, so it reaches neither the center's plaque nor the library's.
+  const university = townUniversityLot(layout);
+  const universitySign = {
+    x: (university.x + university.w / 2) * tile,
+    y: university.y * tile + 34,
+  };
+  return {
+    library: librarySign,
+    observatory: observatorySign,
+    university: universitySign,
+  };
 }

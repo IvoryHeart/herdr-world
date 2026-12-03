@@ -1,0 +1,278 @@
+/*
+ * The University opened in place (TownUniversityInPlace.tsx): the hall's
+ * name tags over its agents, the floors' plaques and rooms, the cards, and a
+ * hired agent's walk out to the gate with its cap.
+ */
+
+/* A name tag above its agent: name, harness · model, Hire. */
+.town-world .town-university-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  max-width: 150px;
+  padding: 2px 6px 3px;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  transform: translate(-50%, -2px) scale(var(--iz));
+  transform-origin: 50% 100%;
+  font:
+    500 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.town-university-tag b,
+.town-university-tag small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-university-tag small {
+  font-size: 10px;
+  color: #cfd6ea;
+}
+
+.town-university-tag em {
+  margin-top: 1px;
+  padding: 0 6px;
+  font-style: normal;
+  font-weight: 700;
+  color: #1d2440;
+  background: #ffd166;
+  border-radius: 2px;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-look="warning"]
+  .town-university-tag
+  em {
+  color: #f3ecd8;
+  background: #8a3a2c;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-look="warning"]
+  .town-university-tag
+  small {
+  color: #ffc9b8;
+}
+
+.town-world .town-in-place[data-place="university"] [data-look="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.town-world .town-in-place[data-place="university"] [data-look="planned"] {
+  background: rgb(60 60 70 / 0.25);
+}
+
+/* Plaques and rooms carry their tags on themselves. */
+.town-world
+  .town-in-place[data-place="university"]
+  :is(
+    [data-control^="plaque:"],
+    [data-control^="library:"],
+    [data-control^="laboratory:"],
+    [data-control^="lecture:"]
+  )
+  .town-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%) scale(var(--iz));
+  transform-origin: 50% 50%;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="plaque:"]
+  .town-in-place-tag {
+  background: #2f6b5c;
+  border-color: #e8c75a;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="plaque:"]:is([data-look="stale"], [data-look="missing"])
+  .town-in-place-tag {
+  background: #4a4a52;
+}
+
+.town-world .town-in-place[data-place="university"] .town-in-place-card {
+  width: 300px;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.town-university-empty {
+  display: block;
+  text-align: center;
+  font:
+    600 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  color: #5b3a24;
+}
+
+.town-university-hire,
+.town-university-lecture,
+.town-university-library,
+.town-university-new {
+  display: grid;
+  gap: 8px;
+}
+
+.town-university-hire label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.town-university-hire textarea,
+.town-university-hire select,
+.town-university-host {
+  min-height: 32px;
+  font: inherit;
+}
+
+.town-university-primary {
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.town-university-link {
+  justify-self: start;
+  min-height: 32px;
+  text-align: left;
+}
+
+.town-university-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.town-university-actions button,
+.town-university-list button {
+  min-height: 32px;
+}
+
+.town-university-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-university-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.town-university-warning,
+.town-university-refused p {
+  margin: 0;
+  color: #b3412c;
+}
+
+.town-university-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.town-university-blackboard {
+  padding: 6px 8px;
+  color: #eef3ea;
+  background: #2c3a34;
+  border: 2px solid #8a6420;
+  border-radius: 2px;
+  font-size: 12px;
+}
+
+.town-university-blackboard p {
+  margin: 0;
+}
+
+/* A hired agent walks out: it shrinks to Town size, crosses to the doors
+   and down the forecourt, its two walking frames stepping as it goes. */
+.town-university-walker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  animation:
+    town-university-walk var(--walk-ms) linear forwards,
+    town-university-step 0.36s steps(2, jump-none) infinite;
+}
+
+@keyframes town-university-walk {
+  0% {
+    transform: translate(var(--from-x), var(--from-y)) scale(2);
+  }
+  15% {
+    transform: translate(var(--from-x), var(--from-y)) scale(1);
+  }
+  55% {
+    transform: translate(var(--turn-x), var(--from-y)) scale(1);
+  }
+  100% {
+    transform: translate(var(--turn-x), var(--to-y)) scale(1);
+  }
+}
+
+@keyframes town-university-step {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* At the gate the cap goes up. */
+.town-university-cap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 3px;
+  background: #1d2440;
+  box-shadow: 0 -1px 0 #e8c75a;
+  animation: town-university-toss 0.6s ease-out forwards;
+}
+
+@keyframes town-university-toss {
+  0% {
+    transform: translate(var(--cap-x), var(--cap-y)) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--cap-x), calc(var(--cap-y) - 24px)) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-university-walker,
+  .town-university-cap {
+    animation-duration: 1ms, 0s;
+  }
+}
