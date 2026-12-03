@@ -65,7 +65,10 @@ it does not expand the numeric projection or platform claims.
   high-water recovery, model/cache conventions, unknown baselines and UTC bounds.
 - `collector.test.ts`: synthetic production parsers, copied preambles,
   retryable complete-line offsets, bounded continuity samples/daily rebuilds,
-  parser/cursor budget recovery, bounded cache eviction, newest-first admission,
+  parser/cursor budget recovery, bounded cache eviction and exact byte
+  accounting, newest-first parsing admission, seven-day backfill of 140 logs
+  per token harness over three bounded refreshes with no unchanged rereads,
+  retained cached runs through interrupted work, append/removal and UTC rebuild,
   verified-descriptor containment, old-date activity and conservative
   prefix ambiguity across current and older evidence. Generated programs also run
   under Bun/Node and after minified bundling.

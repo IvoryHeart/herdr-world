@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectHarnessUsage, type CollectorCache } from "./collector";
 import { createUsageProjection } from "./projection";
+import { writeUsageWeekFixture } from "./testing/week.fixture";
 import { USAGE_TOKEN_HARNESSES } from "../../../shared/usageHarnesses";
 import {
   usageDigest,
@@ -125,6 +126,178 @@ test("cached files read only appended complete records and reset on truncation",
   expect(bytes).toBeLessThanOrEqual(Buffer.byteLength(appended) + 16 * 1024);
   await fs.writeFile(path, JSON.stringify(assistant("response-c")) + "\n");
   expect((await read()).rows[0]?.tokens.input).toBe(10);
+});
+
+test("a busy week progresses past each read's file cap and reuses every harness's numeric cache", async () => {
+  const home = await fixture();
+  await writeUsageWeekFixture(home, now);
+  const cache: CollectorCache = { files: new Map(), sessions: new Map() };
+  const opened = new Set<string>();
+  const files = {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      opened.add(String(args[0]));
+      return fs.open(...args);
+    },
+  };
+  const read = () =>
+    collectHarnessUsage(
+      { now },
+      createUsageProjection,
+      { fs: files, home, env: {}, join, hash: usageDigest, clock: () => 0 },
+      cache,
+    );
+  for (const expected of [64, 128, 140]) {
+    opened.clear();
+    const result = validateHostUsage(await read());
+    for (const harness of USAGE_TOKEN_HARNESSES) {
+      const rows = result.rows.filter((row) => row.harness === harness);
+      expect(rows).toHaveLength(expected);
+      expect(rows.reduce((sum, row) => sum + row.tokens.input, 0)).toBe(
+        expected * 10,
+      );
+      expect(
+        result.sources.find((source) => source.harness === harness)?.state,
+      ).toBe(expected < 140 ? "partial" : "available");
+    }
+    expect(opened.size).toBeLessThanOrEqual(4 * 64);
+    expect(result.truncated).toBe(expected < 140);
+    expect(cache.bytes).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(cache.bytes).toBe(
+      Buffer.byteLength(JSON.stringify([...cache.files])) +
+        [...cache.sessions.values()].reduce(
+          (sum, session) => sum + session.reader.cacheBytes(),
+          0,
+        ),
+    );
+    if (expected === 140)
+      expect(new Set(result.rows.map((row) => row.day)).size).toBe(7);
+  }
+  opened.clear();
+  const complete = await read();
+  expect(complete.rows).toHaveLength(560);
+  expect(complete.rows.every((row) => !row.partial)).toBe(true);
+  expect(cache.files.size).toBe(560);
+  expect(opened.size).toBe(0);
+  for (const privateValue of [home, "PRIVATE_SENTINEL", "synthetic-claude-0"])
+    expect(JSON.stringify(complete)).not.toContain(privateValue);
+  // Ordinary live updates still win over cached data after backfill finishes.
+  await fs.appendFile(
+    join(home, ".claude/projects/synthetic/session-0.jsonl"),
+    JSON.stringify({
+      ...assistant("appended"),
+      sessionId: "synthetic-claude-0",
+    }) + "\n",
+  );
+  await fs.unlink(join(home, ".claude/projects/synthetic/session-139.jsonl"));
+  const updated = await read();
+  expect(updated.rows).toHaveLength(559);
+  expect(
+    updated.rows.find(
+      (row) => row.session_key === usageDigest("claude\0synthetic-claude-0"),
+    )?.responses,
+  ).toBe(2);
+  expect(updated.truncated).toBe(false);
+
+  // A daily rebuild restarts bounded progress and drops the expired UTC date.
+  const tomorrow = () =>
+    collectHarnessUsage(
+      { now: now + 86400000 },
+      createUsageProjection,
+      { fs: files, home, env: {}, join, hash: usageDigest, clock: () => 0 },
+      cache,
+    );
+  expect((await tomorrow()).truncated).toBe(true);
+  const rebuilt = await tomorrow();
+  expect(rebuilt.truncated).toBe(false);
+  expect(rebuilt.rows).toHaveLength(480);
+  expect(rebuilt.rows.reduce((sum, row) => sum + row.tokens.input, 0)).toBe(
+    4810,
+  );
+  expect(rebuilt.rows.every((row) => row.day >= "2026-11-14")).toBe(true);
+  expect(cache.files.size).toBe(480);
+});
+
+test("an interrupted week refresh retains validated cached runs and retries unread logs", async () => {
+  const home = await fixture();
+  await writeUsageWeekFixture(home, now);
+  const cache: CollectorCache = { files: new Map(), sessions: new Map() };
+  let clock = 0,
+    interrupt = false;
+  const files = {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      if (interrupt) clock = 20000;
+      return fs.open(...args);
+    },
+  };
+  const read = () =>
+    collectHarnessUsage(
+      { now },
+      createUsageProjection,
+      { fs: files, home, env: {}, join, hash: usageDigest, clock: () => clock },
+      cache,
+    );
+  const first = await read();
+  expect(first.rows).toHaveLength(256);
+  interrupt = true;
+  const interrupted = await read();
+  expect(interrupted.truncated).toBe(true);
+  expect(interrupted.rows.map((row) => row.session_key).sort()).toEqual(
+    first.rows.map((row) => row.session_key).sort(),
+  );
+  interrupt = false;
+  clock = 0;
+  expect((await read()).rows).toHaveLength(512);
+  const recovered = await read();
+  expect(recovered.rows).toHaveLength(560);
+  expect(recovered.truncated).toBe(false);
+  expect(
+    recovered.rows.every((row) => row.responses === 1 && !row.partial),
+  ).toBe(true);
+});
+
+test("a deadline during continuity sampling retires orphaned numeric state and retries", async () => {
+  const home = await fixture();
+  await write(home, ".claude/projects/synthetic/session.jsonl", [assistant()]);
+  const cache: CollectorCache = { files: new Map(), sessions: new Map() };
+  let clock = 0,
+    reads = 0,
+    interrupt = true;
+  const files = {
+    ...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      const handle = await fs.open(...args);
+      return new Proxy(handle, {
+        get(target, key) {
+          if (key === "read")
+            return async (...args: any[]) => {
+              const result = await Reflect.apply(target.read, target, args);
+              if (++reads === 3 && interrupt) clock = 20000;
+              return result;
+            };
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    },
+  };
+  const read = () =>
+    collectHarnessUsage(
+      { now },
+      createUsageProjection,
+      { fs: files, home, env: {}, join, hash: usageDigest, clock: () => clock },
+      cache,
+    );
+  expect((await read()).truncated).toBe(true);
+  expect(cache.files.size).toBe(0);
+  expect(cache.sessions.size).toBe(0);
+  expect(cache.bytes).toBe(0);
+  interrupt = false;
+  clock = 0;
+  const recovered = await read();
+  expect(recovered.truncated).toBe(false);
+  expect(recovered.rows[0]?.tokens.input).toBe(10);
 });
 
 test("host projection bounds and incomplete writes disclose coverage loss", async () => {

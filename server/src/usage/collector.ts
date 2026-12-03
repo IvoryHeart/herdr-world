@@ -333,8 +333,7 @@ export async function collectHarnessUsage(
     }
   }
   for (const root of roots) await walk(root.harness, root.path);
-  const selected: Candidate[] = [],
-    counts = new Map<string, number>();
+  const selected: Candidate[] = [];
   let oldIdentities = 0;
   for (const file of [...discovered.values()].sort(
     (a, b) => Number(b.priority) - Number(a.priority) || b.mtime - a.mtime,
@@ -347,17 +346,6 @@ export async function collectHarnessUsage(
         fail(file.harness);
         continue;
       }
-    } else {
-      const count = (counts.get(file.harness) ?? 0) + 1;
-      if (
-        selected.filter((f) => f.mtime >= start).length >= 384 ||
-        (!file.priority && count > 64)
-      ) {
-        truncated = true;
-        fail(file.harness);
-        continue;
-      }
-      counts.set(file.harness, count);
     }
     selected.push(file);
   }
@@ -445,6 +433,14 @@ export async function collectHarnessUsage(
       continue;
     }
     if (!whole && (file.size !== old.size || file.mtime !== old.mtime)) {
+      // Once continuity work exhausts the host budget, retire unverified
+      // groups without opening more files. A later refresh can rebuild them.
+      if (workNow() > deadline || bytes >= 256 * 1024 * 1024) {
+        truncated = true;
+        reset.add(old.session);
+        fail(old.harness);
+        continue;
+      }
       let handle: Fs.FileHandle | undefined;
       try {
         handle = await openVerified(file);
@@ -466,27 +462,64 @@ export async function collectHarnessUsage(
   }
   const codexIdentities = new Map<string, Set<string>>(),
     read = new Set<string>();
+  const counts = new Map<string, number>();
+  let numericFiles = 0;
+  const attach = (
+    session: {
+      files: Set<string>;
+      reader: ReturnType<typeof createUsageProjection>;
+    },
+    file: Candidate,
+  ) => {
+    for (const alias of file.aliases)
+      if (session.files.size < 16 || session.files.has(alias))
+        session.files.add(alias);
+      else {
+        session.reader.incomplete();
+        truncated = true;
+      }
+  };
   for (const file of selected) {
-    if (workNow() > deadline || bytes >= 256 * 1024 * 1024 || lines > 500_000) {
-      truncated = true;
-      for (const h of states.keys()) fail(h);
-      break;
-    }
     const key = fileKey(file.path),
       old = cache.files.get(key),
       metadataOnly = file.mtime < start;
+    const unchanged =
+      old &&
+      old.identity === file.identity &&
+      old.size === file.size &&
+      old.mtime === file.mtime &&
+      old.complete &&
+      (metadataOnly || cache.sessions.has(old.session));
+    // Inventory continuity and numeric work have separate bounds. Reusing a
+    // verified unchanged cursor leaves this refresh's slots for older logs.
+    if (!unchanged) {
+      const count = counts.get(file.harness) ?? 0;
+      if (
+        workNow() > deadline ||
+        bytes >= 256 * 1024 * 1024 ||
+        lines >= 500_000 ||
+        (!metadataOnly &&
+          (numericFiles >= 384 || (!file.priority && count >= 64)))
+      ) {
+        truncated = true;
+        fail(file.harness);
+        // An append deferred by a budget retains only its proven numeric
+        // prefix, explicitly partial. Its cursor still points at unread bytes.
+        const session = old && cache.sessions.get(old.session);
+        if (session) attach(session, file);
+        continue;
+      }
+      if (!metadataOnly) {
+        numericFiles++;
+        counts.set(file.harness, count + 1);
+      }
+    }
     let handle: Fs.FileHandle | undefined;
     try {
       let broken = false,
         permanent = false,
         fileBytes = 0,
         materialized: string | undefined;
-      const unchanged =
-        old &&
-        old.identity === file.identity &&
-        old.size === file.size &&
-        old.mtime === file.mtime &&
-        old.complete;
       const cursor = old ?? {
         path: file.path,
         harness: file.harness,
@@ -707,13 +740,6 @@ export async function collectHarnessUsage(
           cursor.model = session.reader.context();
           if (permanent) session.reader.incomplete();
         }
-        for (const alias of file.aliases)
-          if (session.files.size < 16 || session.files.has(alias))
-            session.files.add(alias);
-          else {
-            session.reader.incomplete();
-            truncated = true;
-          }
       } else if (!unchanged) {
         cursor.complete = cursor.known && !broken;
         cursor.partial = broken;
@@ -725,6 +751,8 @@ export async function collectHarnessUsage(
         Object.assign(cursor, await samples(handle, cursor.offset));
       cursor.verified_day = day;
       cache.files.set(key, cursor);
+      const session = cache.sessions.get(cursor.session);
+      if (!metadataOnly && session) attach(session, file);
       if (broken || cursor.partial) fail(file.harness);
       else read.add(file.path);
     } catch {
@@ -896,26 +924,38 @@ export async function collectHarnessUsage(
     result.truncated = true;
     result.sources = sources();
   }
-  const account = () =>
-    (cache.files.size
-      ? Buffer.byteLength(JSON.stringify([...cache.files]))
-      : 0) +
-    [...cache.sessions.values()].reduce(
-      (sum, session) => sum + session.reader.cacheBytes(),
-      0,
-    );
-  const maxEntries = Math.max(0, Math.min(448, cache.maxEntries ?? 448)),
+  // Account once by session group. Re-encoding the entire week after every
+  // eviction would turn cache pressure into quadratic work on the host.
+  const groups = new Map<string, { keys: string[]; bytes: number }>();
+  cache.bytes = 0;
+  for (const [key, cursor] of cache.files) {
+    const group = groups.get(cursor.session) ?? { keys: [], bytes: 0 };
+    group.keys.push(key);
+    group.bytes += Buffer.byteLength(JSON.stringify([key, cursor])) + 1;
+    groups.set(cursor.session, group);
+  }
+  for (const [sessionKey, session] of cache.sessions) {
+    const group = groups.get(sessionKey)!;
+    group.bytes += session.reader.cacheBytes();
+  }
+  cache.bytes =
+    [...groups.values()].reduce((sum, group) => sum + group.bytes, 0) +
+    (cache.files.size ? 1 : 0);
+  const maxEntries = Math.max(0, Math.min(8192, cache.maxEntries ?? 8192)),
     maxBytes = Math.max(
       0,
       Math.min(32 * 1024 * 1024, cache.maxBytes ?? 32 * 1024 * 1024),
     );
-  cache.bytes = account();
   for (const [, cursor] of [...cache.files].sort(
     ([, a], [, b]) => a.mtime - b.mtime,
   )) {
     if (cache.files.size <= maxEntries && cache.bytes <= maxBytes) break;
-    dropSession(cursor.session);
-    cache.bytes = account();
+    const group = groups.get(cursor.session);
+    if (!group) continue;
+    for (const key of group.keys) cache.files.delete(key);
+    cache.sessions.delete(cursor.session);
+    cache.bytes -= group.bytes + (cache.files.size ? 0 : 1);
+    groups.delete(cursor.session);
   }
   return result;
 }

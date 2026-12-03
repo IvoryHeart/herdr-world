@@ -54,6 +54,12 @@
 - `server/src/usage/activity.test.ts`
 - `server/src/rpc/usage.test.ts`
 - `server/src/features/usage/cli.ts`, `server/src/features/usage/cli.test.ts` (feature-owned parsing, fixture, presentation and admitted analytics endpoint)
+- `server/src/usage/collector.ts` (generation-owned host cache; unchanged
+  numeric results leave each refresh's parsing slots for the remaining week)
+- `server/src/usage/collector.test.ts` (seven-day backfill across all token
+  harnesses, per-read caps, append/removal, UTC rebuild and interrupted recovery)
+- `server/src/usage/testing/week.fixture.ts`, `scripts/preview-usage-week.ts`
+  (isolated offline busy-week fixture; no live runtime or transcript access)
 - `server/src/usage/projection.ts`
 - `server/src/usage/projection.test.ts`
 - `server/src/usage/`
@@ -63,3 +69,9 @@
 - Missing or stale usage is distinct from zero; prices are estimates.
 - Reported cost (the harness's) and estimated cost (list prices) stay
   apart: `reported_cost_usd` and `estimated_cost_usd`, never summed.
+
+The collector progresses across refreshes; a large week can initially be partial.
+The private cache holds up to 8,192 files within 32 MiB. Daily verification,
+runtime replacement and restart rebuild it. Read and response bounds still apply;
+see [usage bounds and the offline fixture](../../../docs/usage.md#privacy-limits-and-lifetime).
+The observatory and CLI consume the same service observation.
