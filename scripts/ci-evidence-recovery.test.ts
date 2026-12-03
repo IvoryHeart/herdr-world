@@ -115,10 +115,11 @@ function createEvidenceFixture() {
     const data = join(directory, "api.json");
     writeFileSync(
       preload,
-      `import { readFileSync } from "node:fs";
+      `import { appendFileSync, readFileSync } from "node:fs";
 const data = JSON.parse(readFileSync(${JSON.stringify(data)}, "utf8"));
 globalThis.fetch = async input => {
  const path = new URL(String(input)).pathname + new URL(String(input)).search;
+ appendFileSync(${JSON.stringify(join(directory, "requests.jsonl"))}, JSON.stringify(path) + "\\n");
  if (!(path in data)) throw new Error("Unexpected API path: " + path);
  const value = data[path];
  return typeof value === "string" ? new Response(value) : Response.json(value);
@@ -292,6 +293,34 @@ const branch =
   "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&branch=candidate&per_page=30";
 const history =
   "/repos/example/world/actions/workflows/ci.yml/runs?per_page=100&page=";
+
+test("new PR trees exclude immutable unrelated candidates before downloading history and job logs", () => {
+  const fixture = createEvidenceFixture();
+  const { api, run, base, updatedMerge, directory, select, cleanup } = fixture;
+  try {
+    const references = [
+      {
+        path: `example/world/.github/workflows/behavioral-verification.yml@${base}`,
+        sha: base,
+      },
+    ];
+    api[branch] = {
+      workflow_runs: [{ ...run(10), referenced_workflows: references }],
+    };
+    api[`/repos/example/world/git/commits/${base}`] = {
+      sha: base,
+      tree: { sha: fixture.git("rev-parse", `${base}^{tree}`) },
+    };
+    expect(select("pull_request", updatedMerge).mode).toBe("docs");
+    const paths = readFileSync(join(directory, "requests.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(paths).toEqual([branch, `/repos/example/world/git/commits/${base}`]);
+  } finally {
+    cleanup();
+  }
+});
 
 test("#1595: squash main accepts full PR proof behind a reuse alias, a skipped run and unrelated cancellations", () => {
   const {
