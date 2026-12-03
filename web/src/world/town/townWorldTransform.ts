@@ -51,6 +51,7 @@ export const TOWN_ZOOM_READERS = [
   ".town-team-link",
   ".town-team-wall",
   ".town-tired",
+  ".town-university-college-tag",
   ".town-university-sign",
   ".town-university-tag",
   ".town-warehouse-in",

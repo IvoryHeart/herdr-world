@@ -10,6 +10,7 @@ import { worldCollegeHost } from "../colleges";
 import { townUniversityFloorState } from "./TownUniversityInPlace";
 import {
   TOWN_UNIVERSITY_FULL,
+  TOWN_UNIVERSITY_SEATS,
   TOWN_UNIVERSITY_SPOTS,
   townUniversityBox,
   townUniversityFloors,
@@ -18,6 +19,7 @@ import {
   townUniversityHallBoxes,
   townUniversityPage,
   townUniversityRise,
+  townUniversitySeats,
   townUniversityShape,
   townUniversityWalk,
 } from "./townUniversityInside";
@@ -101,6 +103,32 @@ test("every college has a floor, bottom up, a not-installed one narrow and witho
   const shape = townUniversityShape(lot, missing);
   expect(shape.rise).toBe(rise);
   expect(shape.door).toEqual(townUniversityGate(lot));
+});
+
+test("a college's students sit in its lecture hall; opening on it frames its floor", () => {
+  const missing = new Set<CollegeHarness>(["grok"]);
+  const box = townUniversityBox(lot);
+  const rise = townUniversityRise(missing);
+  const upper = { x0: box.x0, y0: box.y0 - rise, x1: box.x1, y1: box.y0 };
+  const { floors } = townUniversityFloors(upper, missing);
+  const claude = floors.find((floor) => floor.harness === "claude")!;
+  const seats = townUniversitySeats(claude.box);
+  expect(seats).toHaveLength(TOWN_UNIVERSITY_SEATS);
+  for (const [i, seat] of seats.entries()) {
+    expect(inside(seat, claude.rooms![2]!)).toBe(true);
+    for (const other of seats.slice(i + 1)) {
+      // Seats on one bench stand apart; the front bench sits lower.
+      if (other.y1 === seat.y1) expect(apart(seat, other)).toBe(true);
+      else expect(other.y1).toBeGreaterThan(seat.y1);
+    }
+  }
+  // Wide: the floor and the room its diploma docks in; a phone: the floor.
+  const wide = townUniversityShape(lot, missing).focus!("claude")!;
+  const phone = townUniversityShape(lot, missing, true).focus!("claude")!;
+  expect(phone).toEqual(claude.box);
+  expect(wide.x0).toBe(claude.box.x0);
+  expect(wide.x1).toBeGreaterThan(claude.box.x1);
+  expect(townUniversityShape(lot, missing).focus!(null)).toBeNull();
 });
 
 test("a hired agent walks along the hall to its doors, then out to the gate", () => {

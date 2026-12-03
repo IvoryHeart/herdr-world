@@ -1,4 +1,4 @@
-import { Copy, Dices, Play, Plus, Save, Trash2, Volume2 } from "lucide-react";
+import { Copy, Dices, Play, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ACCESSORIES,
@@ -17,15 +17,8 @@ import {
   type AgentLook,
   type AgentProfile,
 } from "../../../shared/agentProfile";
-import {
-  DEFAULT_CHIMES,
-  TIMBRES,
-  TIMBRE_LABELS,
-  type Timbre,
-} from "../../../shared/chimes";
+import { DEFAULT_CHIMES } from "../../../shared/chimes";
 import { harnessAttach } from "../../../shared/harnessColleges";
-import { chimeDevice } from "../chimes/chimeCenter";
-import { previewChime } from "../chimes/player";
 import { ColorSwatches } from "../components/ColorSwatch";
 import { CloseButton } from "../components/CloseButton";
 import { useLayer } from "../layerStack";
@@ -39,6 +32,8 @@ import {
   type LauncherCatalog,
 } from "./agentProfiles";
 import { useWorldColleges, worldCollegeHost } from "./colleges";
+import { ProfileDiploma } from "./ProfileDiploma";
+import { ChimeField, LookOptions, LookSwatches } from "./ProfileFields";
 import { ProfileSprite } from "./ProfileSprite";
 import { TERMINAL_COLOR_PALETTE } from "./terminalColor";
 import type { WorldObject } from "./worldObject";
@@ -52,24 +47,6 @@ const TABS: [Tab, string][] = [
   ["brief", "Brief"],
   ["look", "Look & sound"],
 ];
-const LABELS: Record<string, string> = {
-  short: "Short",
-  long: "Long",
-  bun: "Bun",
-  cap: "Cap",
-  shaved: "Shaved",
-  shirt: "Shirt",
-  hoodie: "Hoodie",
-  coat: "Lab coat",
-  dress: "Dress",
-  captain: "Captain",
-  none: "None",
-  glasses: "Glasses",
-  headset: "Headset",
-  scarf: "Scarf",
-  badge: "Badge",
-  pencil: "Pencil",
-};
 const pick = <T,>(values: readonly T[]) =>
   values[Math.floor(Math.random() * values.length)]!;
 
@@ -247,46 +224,270 @@ export function ProfileEditor({
     );
   }, [college, draft?.mcp_servers]);
 
+  const skillChips = draft ? (
+    <div className="profile-chips">
+      {skills.length ? (
+        skills.map((skill) => (
+          <button
+            key={skill.name}
+            type="button"
+            title={skill.note}
+            aria-pressed={draft.skills.includes(skill.name)}
+            onClick={() =>
+              update({
+                skills: toggle(draft.skills, skill.name),
+              })
+            }
+          >
+            {skill.name}
+            <small> {skill.note}</small>
+          </button>
+        ))
+      ) : (
+        <small>No skill folders found on this host.</small>
+      )}
+    </div>
+  ) : null;
+  const serverChips = draft ? (
+    <div className="profile-chips">
+      {servers.length ? (
+        servers.map((server) => (
+          <button
+            key={server.name}
+            type="button"
+            title={server.note}
+            disabled={
+              !server.attachable && !draft.mcp_servers.includes(server.name)
+            }
+            aria-pressed={draft.mcp_servers.includes(server.name)}
+            onClick={() =>
+              update({
+                mcp_servers: toggle(draft.mcp_servers, server.name),
+              })
+            }
+          >
+            {server.name}
+            <small> {server.note}</small>
+          </button>
+        ))
+      ) : (
+        <small>No MCP servers found on this host.</small>
+      )}
+    </div>
+  ) : null;
+  const toolChips = draft ? (
+    <div className="profile-chips">
+      {[...new Set([...TOOL_CHOICES, ...draft.tools])].map((tool) => (
+        <button
+          key={tool}
+          type="button"
+          aria-pressed={draft.tools.includes(tool)}
+          onClick={() => update({ tools: toggle(draft.tools, tool) })}
+        >
+          {tool}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  const colourSwatches = draft ? (
+    <ColorSwatches
+      palette={TERMINAL_COLOR_PALETTE}
+      current={{
+        id: draft.color ?? "",
+        custom: draft.color !== null,
+      }}
+      onColor={(id) => update({ color: id as AgentProfile["color"] })}
+      label="Profile colour"
+    />
+  ) : null;
+  const lookFields = draft ? (
+    <>
+      <LookSwatches
+        label="Skin"
+        values={SKINS}
+        current={draft.look.skin}
+        onPick={(skin) => updateLook({ skin })}
+      />
+      <LookOptions
+        label="Hair"
+        values={HAIR_STYLES}
+        current={draft.look.hair_style}
+        onPick={(hair_style) => updateLook({ hair_style })}
+      />
+      <LookSwatches
+        label="Hair colour"
+        values={HAIRS}
+        current={draft.look.hair}
+        onPick={(hair) => updateLook({ hair })}
+      />
+      <LookOptions
+        label="Outfit"
+        values={OUTFITS}
+        current={draft.look.outfit}
+        onPick={(outfit) => updateLook({ outfit })}
+      />
+      <LookSwatches
+        label="Shirt or dress"
+        values={SHIRTS}
+        current={draft.look.shirt}
+        onPick={(shirt) => updateLook({ shirt })}
+      />
+      <LookSwatches
+        label="Trousers"
+        values={PANTS}
+        current={draft.look.pants}
+        onPick={(pants) => updateLook({ pants })}
+      />
+      <LookOptions
+        label="Accessory"
+        values={ACCESSORIES}
+        current={draft.look.accessory}
+        onPick={(accessory) => updateLook({ accessory })}
+      />
+      <ChimeField
+        current={draft.chime}
+        master={chimes.timbres.town_master}
+        crew={chimes.timbres.crew}
+        onPick={(chime) => update({ chime })}
+      />
+      <button
+        type="button"
+        onClick={() =>
+          updateLook({
+            skin: pick(SKINS),
+            hair: pick(HAIRS),
+            hair_style: pick(HAIR_STYLES),
+            outfit: pick(OUTFITS),
+            shirt: pick(SHIRTS),
+            pants: pick(PANTS),
+            accessory: pick(ACCESSORIES),
+          })
+        }
+      >
+        <Dices size={13} aria-hidden="true" /> Surprise me
+      </button>
+    </>
+  ) : null;
+  const launchPreview = draft ? (
+    <section className="profile-launch" aria-label="What launch runs">
+      <div className="agent-launcher-section-head">
+        <h3>What a launch runs</h3>
+        <button
+          type="button"
+          aria-pressed={showWorld}
+          onClick={() => setShowWorld((v) => !v)}
+        >
+          {showWorld ? "Harness" : "World profile"}
+        </button>
+      </div>
+      <pre>
+        {showWorld
+          ? JSON.stringify(draft, null, 2)
+          : `${launchCommandPreview(draft)}\n\n# ${launchPlan(draft, agentNameFor(draft.name)).summary}`}
+      </pre>
+    </section>
+  ) : null;
+  const formFoot = draft ? (
+    <div className="profile-form-foot" role="status">
+      {error ? (
+        <span className="agent-launcher-error">{error}</span>
+      ) : message && !dirty ? (
+        <span>{message}</span>
+      ) : dirty ? (
+        <span>Unsaved changes</span>
+      ) : null}
+      <button
+        type="button"
+        className="profile-primary"
+        disabled={!dirty || saving}
+        onClick={() => void persist(draft)}
+      >
+        <Save size={13} aria-hidden="true" /> Save
+      </button>
+    </div>
+  ) : null;
+
+  const remove = async (profile: AgentProfile) => {
+    try {
+      await deleteProfile(profile.id);
+      setSelectedId(null);
+      setDraft(null);
+      if (inPlace) onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const diploma = draft ? (
+    <ProfileDiploma
+      key={draft.id}
+      draft={draft}
+      update={update}
+      kinds={kinds}
+      catalog={catalog}
+      world={world}
+      colleges={colleges}
+      collegeHost={collegeHost}
+      onHost={setChosenHost}
+      rooms={rooms}
+      parts={{
+        skills: skillChips,
+        servers: serverChips,
+        tools: toolChips,
+        colours: colourSwatches,
+        look: lookFields,
+        launch: launchPreview,
+        foot: formFoot,
+      }}
+      saving={saving}
+      onGraduate={async () => {
+        if (!dirty || (await persist(draft))) onLaunch(draft.id);
+      }}
+      onDuplicate={() => create(draft, `${draft.name} copy`)}
+      onRemove={() => void remove(draft)}
+    />
+  ) : loadError && !document ? (
+    <p className="agent-launcher-error">{loadError}</p>
+  ) : null;
+
   const body = (
     <>
       {loadError && !document ? (
         <p className="agent-launcher-error">{loadError}</p>
       ) : null}
       <div className="profile-editor-grid">
-        {inPlace ? null : (
-          <aside className="profile-roster" aria-label="Profiles">
-            {profiles.map((profile) => (
-              <button
-                key={profile.id}
-                type="button"
-                className="profile-roster-item"
-                aria-pressed={profile.id === selectedId}
-                onClick={() => {
-                  setSelectedId(profile.id);
-                  setDraft(structuredClone(profile));
-                  setMessage(null);
-                  setError(null);
-                }}
-              >
-                <ProfileSprite look={profile.look} scale={2} />
-                <span>
-                  <b>
-                    {profile.name}
-                    {profile.starter ? <i> starter</i> : null}
-                  </b>
-                  <small>{harnessLabel(profile.harness)}</small>
-                </span>
-              </button>
-            ))}
+        <aside className="profile-roster" aria-label="Profiles">
+          {profiles.map((profile) => (
             <button
+              key={profile.id}
               type="button"
-              className="profile-roster-new"
-              onClick={() => create(STARTER_PROFILES[1]!, "New agent")}
+              className="profile-roster-item"
+              aria-pressed={profile.id === selectedId}
+              onClick={() => {
+                setSelectedId(profile.id);
+                setDraft(structuredClone(profile));
+                setMessage(null);
+                setError(null);
+              }}
             >
-              <Plus size={14} aria-hidden="true" /> New profile
+              <ProfileSprite look={profile.look} scale={2} />
+              <span>
+                <b>
+                  {profile.name}
+                  {profile.starter ? <i> starter</i> : null}
+                </b>
+                <small>{harnessLabel(profile.harness)}</small>
+              </span>
             </button>
-          </aside>
-        )}
+          ))}
+          <button
+            type="button"
+            className="profile-roster-new"
+            onClick={() => create(STARTER_PROFILES[1]!, "New agent")}
+          >
+            <Plus size={14} aria-hidden="true" /> New profile
+          </button>
+        </aside>
         {draft ? (
           <section className="profile-form" aria-label="Profile">
             <div className="profile-form-head">
@@ -299,19 +500,9 @@ export function ProfileEditor({
               </button>
               <button
                 type="button"
-                onClick={async () => {
-                  if (!window.confirm(`Delete the profile ${draft.name}?`))
-                    return;
-                  try {
-                    await deleteProfile(draft.id);
-                    setSelectedId(null);
-                    setDraft(null);
-                    if (inPlace) onClose();
-                  } catch (cause) {
-                    setError(
-                      cause instanceof Error ? cause.message : String(cause),
-                    );
-                  }
+                onClick={() => {
+                  if (window.confirm(`Delete the profile ${draft.name}?`))
+                    void remove(draft);
                 }}
               >
                 <Trash2 size={13} aria-hidden="true" /> Delete
@@ -386,17 +577,7 @@ export function ProfileEditor({
                 </label>
                 <div className="agent-field">
                   <span>Colour</span>
-                  <ColorSwatches
-                    palette={TERMINAL_COLOR_PALETTE}
-                    current={{
-                      id: draft.color ?? "",
-                      custom: draft.color !== null,
-                    }}
-                    onColor={(id) =>
-                      update({ color: id as AgentProfile["color"] })
-                    }
-                    label="Profile colour"
-                  />
+                  {colourSwatches}
                   <small>Its tab, desk and card colour.</small>
                 </div>
                 <label className="profile-check">
@@ -568,28 +749,7 @@ export function ProfileEditor({
                       : {attach.skills.reason}
                     </p>
                   ) : null}
-                  <div className="profile-chips">
-                    {skills.length ? (
-                      skills.map((skill) => (
-                        <button
-                          key={skill.name}
-                          type="button"
-                          title={skill.note}
-                          aria-pressed={draft.skills.includes(skill.name)}
-                          onClick={() =>
-                            update({
-                              skills: toggle(draft.skills, skill.name),
-                            })
-                          }
-                        >
-                          {skill.name}
-                          <small> {skill.note}</small>
-                        </button>
-                      ))
-                    ) : (
-                      <small>No skill folders found on this host.</small>
-                    )}
-                  </div>
+                  {skillChips}
                 </div>
                 <div className="agent-field">
                   <span>MCP servers</span>
@@ -604,35 +764,7 @@ export function ProfileEditor({
                       : {attach.mcp.reason}
                     </p>
                   ) : null}
-                  <div className="profile-chips">
-                    {servers.length ? (
-                      servers.map((server) => (
-                        <button
-                          key={server.name}
-                          type="button"
-                          title={server.note}
-                          disabled={
-                            !server.attachable &&
-                            !draft.mcp_servers.includes(server.name)
-                          }
-                          aria-pressed={draft.mcp_servers.includes(server.name)}
-                          onClick={() =>
-                            update({
-                              mcp_servers: toggle(
-                                draft.mcp_servers,
-                                server.name,
-                              ),
-                            })
-                          }
-                        >
-                          {server.name}
-                          <small> {server.note}</small>
-                        </button>
-                      ))
-                    ) : (
-                      <small>No MCP servers found on this host.</small>
-                    )}
-                  </div>
+                  {serverChips}
                 </div>
                 <div className="agent-field">
                   <span>Tools</span>
@@ -641,22 +773,7 @@ export function ProfileEditor({
                     only these; Codex reads Edit or Write as write access to the
                     workspace, otherwise read-only.
                   </small>
-                  <div className="profile-chips">
-                    {[...new Set([...TOOL_CHOICES, ...draft.tools])].map(
-                      (tool) => (
-                        <button
-                          key={tool}
-                          type="button"
-                          aria-pressed={draft.tools.includes(tool)}
-                          onClick={() =>
-                            update({ tools: toggle(draft.tools, tool) })
-                          }
-                        >
-                          {tool}
-                        </button>
-                      ),
-                    )}
-                  </div>
+                  {toolChips}
                 </div>
               </div>
             ) : null}
@@ -688,90 +805,9 @@ export function ProfileEditor({
               </div>
             ) : null}
             {tab === "look" ? (
-              <div className="profile-pane">
-                <LookSwatches
-                  label="Skin"
-                  values={SKINS}
-                  current={draft.look.skin}
-                  onPick={(skin) => updateLook({ skin })}
-                />
-                <LookOptions
-                  label="Hair"
-                  values={HAIR_STYLES}
-                  current={draft.look.hair_style}
-                  onPick={(hair_style) => updateLook({ hair_style })}
-                />
-                <LookSwatches
-                  label="Hair colour"
-                  values={HAIRS}
-                  current={draft.look.hair}
-                  onPick={(hair) => updateLook({ hair })}
-                />
-                <LookOptions
-                  label="Outfit"
-                  values={OUTFITS}
-                  current={draft.look.outfit}
-                  onPick={(outfit) => updateLook({ outfit })}
-                />
-                <LookSwatches
-                  label="Shirt or dress"
-                  values={SHIRTS}
-                  current={draft.look.shirt}
-                  onPick={(shirt) => updateLook({ shirt })}
-                />
-                <LookSwatches
-                  label="Trousers"
-                  values={PANTS}
-                  current={draft.look.pants}
-                  onPick={(pants) => updateLook({ pants })}
-                />
-                <LookOptions
-                  label="Accessory"
-                  values={ACCESSORIES}
-                  current={draft.look.accessory}
-                  onPick={(accessory) => updateLook({ accessory })}
-                />
-                <ChimeField
-                  current={draft.chime}
-                  master={chimes.timbres.town_master}
-                  crew={chimes.timbres.crew}
-                  onPick={(chime) => update({ chime })}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateLook({
-                      skin: pick(SKINS),
-                      hair: pick(HAIRS),
-                      hair_style: pick(HAIR_STYLES),
-                      outfit: pick(OUTFITS),
-                      shirt: pick(SHIRTS),
-                      pants: pick(PANTS),
-                      accessory: pick(ACCESSORIES),
-                    })
-                  }
-                >
-                  <Dices size={13} aria-hidden="true" /> Surprise me
-                </button>
-              </div>
+              <div className="profile-pane">{lookFields}</div>
             ) : null}
-            <div className="profile-form-foot" role="status">
-              {error ? (
-                <span className="agent-launcher-error">{error}</span>
-              ) : message && !dirty ? (
-                <span>{message}</span>
-              ) : dirty ? (
-                <span>Unsaved changes</span>
-              ) : null}
-              <button
-                type="button"
-                className="profile-primary"
-                disabled={!dirty || saving}
-                onClick={() => void persist(draft)}
-              >
-                <Save size={13} aria-hidden="true" /> Save
-              </button>
-            </div>
+            {formFoot}
           </section>
         ) : null}
         {draft ? (
@@ -795,23 +831,7 @@ export function ProfileEditor({
                 {agentNameFor(draft.name)}
               </span>
             </section>
-            <section className="profile-launch" aria-label="What launch runs">
-              <div className="agent-launcher-section-head">
-                <h3>What a launch runs</h3>
-                <button
-                  type="button"
-                  aria-pressed={showWorld}
-                  onClick={() => setShowWorld((v) => !v)}
-                >
-                  {showWorld ? "Harness" : "World profile"}
-                </button>
-              </div>
-              <pre>
-                {showWorld
-                  ? JSON.stringify(draft, null, 2)
-                  : `${launchCommandPreview(draft)}\n\n# ${launchPlan(draft, agentNameFor(draft.name)).summary}`}
-              </pre>
-            </section>
+            {launchPreview}
           </div>
         ) : null}
       </div>
@@ -824,7 +844,7 @@ export function ProfileEditor({
         className="profile-editor profile-editor-in-place"
         aria-label="Diploma"
       >
-        {body}
+        {diploma}
       </div>
     );
   return (
@@ -842,121 +862,6 @@ export function ProfileEditor({
         </div>
         {body}
       </div>
-    </div>
-  );
-}
-
-function LookSwatches({
-  label,
-  values,
-  current,
-  onPick,
-}: {
-  label: string;
-  values: readonly string[];
-  current: string;
-  onPick(value: string): void;
-}) {
-  return (
-    <div className="agent-field">
-      <span>{label}</span>
-      <div className="profile-swatches" role="group" aria-label={label}>
-        {values.map((value) => (
-          <button
-            key={value}
-            type="button"
-            style={{ background: value }}
-            aria-label={`${label} ${value}`}
-            aria-pressed={current === value}
-            onClick={() => onPick(value)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function LookOptions<T extends string>({
-  label,
-  values,
-  current,
-  onPick,
-}: {
-  label: string;
-  values: readonly T[];
-  current: T;
-  onPick(value: T): void;
-}) {
-  return (
-    <div className="agent-field">
-      <span>{label}</span>
-      <div className="profile-chips" role="group" aria-label={label}>
-        {values.map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={current === value}
-            onClick={() => onPick(value)}
-          >
-            {LABELS[value] ?? value}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The profile's chime: its class's default, or one of World's sounds except
- * the Town master's, which is the master's alone.
- */
-function ChimeField({
-  current,
-  master,
-  crew,
-  onPick,
-}: {
-  current: Timbre | null;
-  master: Timbre;
-  crew: Timbre;
-  onPick(chime: Timbre | null): void;
-}) {
-  return (
-    <div className="agent-field">
-      <span>Chime</span>
-      <div className="profile-chime">
-        <select
-          aria-label="Chime"
-          value={current ?? ""}
-          onChange={(event) =>
-            onPick((event.target.value || null) as Timbre | null)
-          }
-        >
-          <option value="">Class default ({TIMBRE_LABELS[crew]})</option>
-          {TIMBRES.filter((timbre) => timbre !== master).map((timbre) => (
-            <option key={timbre} value={timbre}>
-              {TIMBRE_LABELS[timbre]}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          title="Play its needs-you chime"
-          onClick={() =>
-            void previewChime(
-              current ?? crew,
-              "needs_you",
-              chimeDevice().volume,
-            )
-          }
-        >
-          <Volume2 size={13} aria-hidden="true" /> Preview
-        </button>
-      </div>
-      <small>
-        Agents launched from this profile chime with it. The Town master always
-        sounds as {TIMBRE_LABELS[master]}.
-      </small>
     </div>
   );
 }

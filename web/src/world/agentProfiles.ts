@@ -383,6 +383,33 @@ export function townLookOf(look: AgentLook): TownLook {
 export const harnessLabel = (kind: string) =>
   HARNESS_CHOICES[kind]?.label ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 
+/** The rank a model or effort confers (agent-university D4). */
+const RANKS: Record<string, string> = {
+  haiku: "Bachelor",
+  low: "Bachelor",
+  sonnet: "Master",
+  medium: "Master",
+  opus: "Doctor",
+  high: "Doctor",
+};
+
+/**
+ * A diploma's degree, read from the profile: the rank its model or effort
+ * confers and its field from its name ("Reviewer" reads "Review"). A
+ * harness World maps no options for has no rank (D4): "<Name>, <field>".
+ */
+export function diplomaDegree(
+  profile: Pick<AgentProfile, "name" | "harness" | "model" | "effort">,
+): { rank: string | null; field: string } {
+  const name = profile.name.trim() || "Unnamed";
+  const stem = name.replace(/(?:er|or)$/i, "");
+  const field = stem.length >= 5 ? stem : name;
+  const rank = HARNESS_CHOICES[profile.harness]
+    ? (RANKS[profile.model] ?? RANKS[profile.effort] ?? null)
+    : null;
+  return { rank, field };
+}
+
 /** What the user needs to know before starting a harness on this host. */
 export function readinessNote(
   kind: string,

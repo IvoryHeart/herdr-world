@@ -76,6 +76,11 @@ export type TownInPlaceShape = {
    * the box (a harbour's walked pier, from its lane's lowest berth row).
    */
   part?(target: string | null): TownBox;
+  /**
+   * What the second level frames when it opens on `target`, if only part
+   * of it (one college's floor): null frames the whole growth.
+   */
+  focus?(target: string | null): TownBox | null;
 };
 
 /**
@@ -105,7 +110,7 @@ export function townInPlaceUpper(
 /**
  * What the camera frames at `level`: the building, and grown when at 2 (on
  * `target`: only the part it grows from and its growth, for a place with
- * parts).
+ * parts, or only what it focuses on, for a place with a focus).
  */
 export function townInPlaceFrame(
   shape: TownInPlaceShape,
@@ -114,6 +119,13 @@ export function townInPlaceFrame(
 ): TownBox {
   const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
   const { room } = shape;
+  const focus = upper && shape.focus?.(target);
+  if (focus)
+    return {
+      ...focus,
+      y0: focus.y0 - (room?.top ?? 0),
+      x1: focus.x1 + (room?.right ?? 0),
+    };
   const box =
     (upper && shape.part?.(target)) ||
     (level === 1 && shape.first) ||

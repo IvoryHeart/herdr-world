@@ -86,6 +86,37 @@ test("the second level grows upward by the place's rise; the frame grows with it
   expect(townInPlaceFrame(shape({ rise: 0 }), 2)).toEqual(box);
 });
 
+test("a place with a focus frames that part of its whole growth at the second level", () => {
+  // A tower of floors: the whole growth stands, and opening on one floor
+  // frames that floor with the room its card docks in.
+  const floor: TownBox = {
+    x0: box.x0,
+    y0: box.y0 - 4 * T,
+    x1: box.x1,
+    y1: box.y0 - 2 * T,
+  };
+  const tower = shape({
+    room: { right: 8 * T },
+    focus: (target) => (target === "one" ? floor : null),
+  });
+  expect(townInPlaceFrame(tower, 2, "one")).toEqual({
+    ...floor,
+    x1: floor.x1 + 8 * T,
+  });
+  // No focused part, or the first level: the usual frame.
+  expect(townInPlaceFrame(tower, 2, null)).toEqual({
+    ...box,
+    y0: box.y0 - 6 * T,
+    x1: box.x1 + 8 * T,
+  });
+  expect(townInPlaceFrame(tower, 1, "one")).toEqual({
+    ...box,
+    x1: box.x1 + 8 * T,
+  });
+  // The growth is still the whole rise, not the focused floor.
+  expect(townInPlaceUpper(tower, "one")).toEqual(townInPlaceUpper(tower));
+});
+
 test("a place with parts grows its second level from the part it opens on", () => {
   // A harbour: no wall, the sea kept, a pier per lane growing from its
   // lowest row (a box of no height at the lane's foot).

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { unknownHarnessReadiness } from "../../../shared/harnessReadiness";
 import {
+  diplomaDegree,
   harnessLabel,
   readinessNote,
   parseLauncherCatalog,
@@ -9,6 +10,29 @@ import {
 } from "./agentProfiles";
 
 describe("Agent profiles in the browser", () => {
+  test("a diploma's rank comes from its model or effort; unmapped harnesses have none", () => {
+    const of = (harness: string, model = "", effort = "", name = "Reviewer") =>
+      diplomaDegree({ name, harness, model, effort });
+    expect(of("codex", "", "high")).toEqual({
+      rank: "Doctor",
+      field: "Review",
+    });
+    expect(of("codex", "", "medium").rank).toBe("Master");
+    expect(of("claude", "haiku").rank).toBe("Bachelor");
+    expect(of("claude", "opus", "", "Builder")).toEqual({
+      rank: "Doctor",
+      field: "Build",
+    });
+    // A model World doesn't rank, or the harness's default: no rank.
+    expect(of("claude", "claude-custom").rank).toBeNull();
+    expect(of("claude").rank).toBeNull();
+    // A harness without a mapping never has a rank, whatever it names.
+    expect(of("pi", "opus").rank).toBeNull();
+    // A short stem keeps the whole name.
+    expect(of("pi", "", "", "Scout").field).toBe("Scout");
+    expect(of("pi", "", "", "Writer").field).toBe("Writer");
+  });
+
   test("readiness says what blocks a harness and when to log in", () => {
     const catalog = {
       kinds: ["claude", "codex", "pi"],

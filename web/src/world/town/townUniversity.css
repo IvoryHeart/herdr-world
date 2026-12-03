@@ -77,41 +77,135 @@
   background: rgb(60 60 70 / 0.25);
 }
 
-/* Plaques and rooms carry their tags on themselves. */
+/* A phone's college plaque sits on its floor's front edge (D10). */
+.town-world
+  .town-in-place[data-place="university"]
+  :is([data-control^="plaque:"], [data-control^="college:"])
+  .town-in-place-tag {
+  top: auto;
+  bottom: 0;
+  transform: translate(-50%, 0) scale(var(--iz));
+  transform-origin: 50% 100%;
+}
+
+/* A room's plate hangs from the top of its room, as on the spec screens. */
 .town-world
   .town-in-place[data-place="university"]
   :is(
-    [data-control^="plaque:"],
     [data-control^="library:"],
     [data-control^="laboratory:"],
     [data-control^="lecture:"]
   )
   .town-in-place-tag {
-  top: 50%;
+  top: 0;
   bottom: auto;
+  transform: translate(-50%, 1px) scale(var(--iz));
+  transform-origin: 50% 0;
+}
+
+/* A seated student's name over its head, as on the spec screens; a free
+   seat's Enrol. */
+.town-world
+  .town-in-place[data-place="university"]
+  :is([data-control^="seat:"], [data-control^="enrol:"])
+  .town-in-place-tag {
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  :is([data-control^="seat:"][data-look="front"], [data-control^="enrol:"])
+  .town-in-place-tag {
+  top: 100%;
+  bottom: auto;
+  transform: translate(-50%, 1px) scale(var(--iz));
+  transform-origin: 50% 0;
+}
+
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="enrol:"]
+  .town-in-place-tag {
+  top: 50%;
+  color: #1d2440;
+  background: #ffd166;
   transform: translate(-50%, -50%) scale(var(--iz));
   transform-origin: 50% 50%;
 }
 
-.town-world
-  .town-in-place[data-place="university"]
-  [data-control^="plaque:"]
-  .town-in-place-tag {
-  background: #2f6b5c;
-  border-color: #e8c75a;
+/* A college's tag stands beside the tower, level with its floor: its
+   crest in the college's colour, its name and what it holds. */
+.town-world .town-university-college {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 2px);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.town-world .town-university-college-tag {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 6px;
+  align-items: center;
+  padding: 3px 8px 4px 6px;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-left: 3px solid var(--college, #8a6420);
+  border-radius: 3px;
+  transform: scale(var(--iz));
+  transform-origin: 100% 50%;
+  font:
+    500 11px "Pixelify Sans",
+    ui-monospace,
+    monospace;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.town-world .town-university-college i {
+  grid-row: span 2;
+  width: 10px;
+  height: 12px;
+  background: var(--college, #8a6420);
+  border: 1px solid #ffd166;
+  border-radius: 1px 1px 5px 5px;
+}
+
+.town-world .town-university-college b {
+  font-weight: 700;
+}
+
+.town-world .town-university-college small {
+  font-size: 10px;
+  color: #cfd6ea;
 }
 
 .town-world
   .town-in-place[data-place="university"]
-  [data-control^="plaque:"]:is([data-look="stale"], [data-look="missing"])
-  .town-in-place-tag {
-  background: #4a4a52;
+  :is([data-look="stale"], [data-look="missing"])
+  .town-university-college-tag {
+  border-left-color: #4a4a52;
+  opacity: 0.85;
 }
 
 .town-world .town-in-place[data-place="university"] .town-in-place-card {
   width: 300px;
   max-height: 480px;
   overflow: auto;
+}
+
+/* A diploma docks beside its college, a little wider: the whole profile. */
+.town-world
+  .town-in-place[data-place="university"]
+  .town-in-place-card:has(.profile-diploma) {
+  width: 360px;
+  max-height: 560px;
 }
 
 .town-university-empty {

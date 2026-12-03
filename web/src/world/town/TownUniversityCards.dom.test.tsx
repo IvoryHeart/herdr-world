@@ -57,6 +57,8 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   const { TownUniversityHire, TownUniversityLibrary } = await import(
     "./TownUniversityCards"
   );
+  const { ProfileEditor } = await import("../ProfileEditor");
+  const { DEFAULT_CHIMES } = await import("../../../../shared/chimes");
   type Props = Parameters<typeof TownUniversityHire>[0];
 
   const calls: { method: string; params: Record<string, unknown> }[] = [];
@@ -331,5 +333,99 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     expect(windows).toEqual(["reviewer", "reviewer"]);
     expect(inTown).toHaveLength(2);
     window.removeEventListener(WORLD_AGENT_PROFILES_EVENT, onWindow);
+  });
+
+  test("the diploma shows every setting on one certificate and removes in place", async () => {
+    calls.length = 0;
+    const document = (profiles: unknown[]) => ({
+      version: 1,
+      revision: 1,
+      profiles,
+      assignments: [],
+      chimes: DEFAULT_CHIMES,
+      town_master: null,
+    });
+    const reviewer = { ...profile, effort: "high", permission: "on-request" };
+    let saved: unknown = null;
+    answer = (method) =>
+      method === "world.profiles.delete"
+        ? document([])
+        : method === "world.profiles.save"
+          ? document([saved])
+          : document([reviewer]);
+    (bridge as { call: unknown }).call = async (
+      method: string,
+      params: Record<string, unknown>,
+    ) => {
+      calls.push({ method, params });
+      if (method === "world.profiles.save") saved = params.profile;
+      return answer(method);
+    };
+    const confirm = window.confirm;
+    window.confirm = () => {
+      throw new Error("the diploma never opens a browser dialog");
+    };
+    let closed = 0;
+    const view = await mount(
+      <ProfileEditor
+        world={world}
+        initialId="reviewer"
+        inPlace
+        onLaunch={() => {}}
+        onClose={() => closed++}
+      />,
+    );
+    await act(async () => {});
+    const text = view.element.textContent ?? "";
+    expect(text).toContain("Herdr World University");
+    expect(text).toContain("Doctor of Review");
+    // No tabs: harness, model, effort, permission and the rest at once.
+    expect(view.element.querySelector('[role="tablist"]')).toBeNull();
+    const sections = [
+      ...view.element.querySelectorAll(".profile-diploma-section h5"),
+    ].map((each) => each.textContent);
+    expect(sections).toEqual([
+      "Model",
+      "Effort",
+      "Permission",
+      "Skills from the library",
+      "MCP servers from the laboratory",
+      "Tools",
+      "Charge",
+      "Starting brief",
+      "Home room",
+      "Colour",
+      "Look and sound",
+    ]);
+    expect(
+      (
+        view.element.querySelector(
+          'select[aria-label="College"]',
+        ) as unknown as HTMLSelectElement | null
+      )?.value,
+    ).toBe("codex");
+    // The effort sets the rank, and Save sends it through World.
+    await click(view.button("medium"));
+    expect(view.element.textContent).toContain("Master of Review");
+    await click(view.button(/Save/));
+    expect(
+      calls.find((c) => c.method === "world.profiles.save")?.params,
+    ).toMatchObject({ profile: { id: "reviewer", effort: "medium" } });
+    // Remove asks on the certificate, then deletes through World.
+    await click(view.button(/Remove/));
+    expect(view.element.querySelector('[role="alert"]')?.textContent).toContain(
+      "Running agents keep running",
+    );
+    await click(view.button("Keep"));
+    expect(view.element.querySelector('[role="alert"]')).toBeNull();
+    await click(view.button(/Remove/));
+    await click(view.button("Remove"));
+    expect(calls.at(-1)).toEqual({
+      method: "world.profiles.delete",
+      params: { id: "reviewer" },
+    });
+    expect(closed).toBe(1);
+    window.confirm = confirm;
+    await act(async () => view.root.unmount());
   });
 }
