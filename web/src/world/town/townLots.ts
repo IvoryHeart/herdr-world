@@ -229,13 +229,23 @@ export function townPlaceLots(
     center.x += shift;
     width += shift;
   } else width = Math.max(width, left + widestLot + ROAD_GAP);
-  // The University stands right of the center (townUniversityLot.ts), the
-  // library right of it (townLibraryLot.ts) and the observatory right of the
-  // library (townObservatoryLot.ts) on the lawn there; a town narrower than
-  // that grows to hold them, which moves nothing that stands (the plaza
-  // stays in the town's middle). A stacked (phone) town's civic row runs
-  // right of its column the same way, above its side roads, which start
-  // below the first street (#1351).
+  // The library stands right of the center (townLibraryLot.ts) and the
+  // observatory right of the library (townObservatoryLot.ts) on the lawn
+  // there; a town narrower than that grows to hold them, which moves nothing
+  // that stands. A stacked (phone) town's civic row runs right of its column
+  // the same way, above its side roads, which start below the first street
+  // (#1351).
+  width = Math.max(
+    width,
+    center.x + center.w + TOWN_LIBRARY_ROOM + TOWN_OBSERVATORY_ROOM + MARGIN,
+  );
+  // The plaza and the park's houses are placed on that width.
+  const parkWidth = width;
+  // The University stands between the center and the library
+  // (townUniversityLot.ts): the library and the observatory stand its
+  // columns further right, and the town grows by as many where they reach
+  // past its edge. The park keeps its width, so the plaza and Apartments
+  // stand where they stood before the University.
   width = Math.max(
     width,
     center.x +
@@ -245,5 +255,13 @@ export function townPlaceLots(
       TOWN_OBSERVATORY_ROOM +
       MARGIN,
   );
-  return { buildings: placed, verticalRoads, roads, width, center, shift };
+  return {
+    buildings: placed,
+    verticalRoads,
+    roads,
+    width,
+    parkWidth,
+    center,
+    shift,
+  };
 }

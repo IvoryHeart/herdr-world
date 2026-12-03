@@ -23,6 +23,7 @@ import {
   type CollegeHarness,
   type CollegeSkill,
   HARNESS_ATTACH,
+  hireNote,
   hireWarning,
   skillTeachRefusal,
   type WorldHostColleges,
@@ -126,6 +127,10 @@ export function TownUniversityHire({
     [],
   );
   const warning = hireWarning(profile, host);
+  const note = warning ? null : hireNote(profile, host);
+  const loggedOut =
+    host?.colleges.find((c) => c.harness === profile.harness)?.readiness
+      ?.logged_in === false;
   const hire = async () => {
     if (!room || busy || warning) return;
     setBusy(true);
@@ -206,21 +211,31 @@ export function TownUniversityHire({
           ))}
         </select>
       </label>
+      {note ? (
+        <p className="town-university-note" role="note">
+          {note}
+        </p>
+      ) : null}
       {warning ? (
         <p className="town-university-warning" role="note">
           {warning}
         </p>
       ) : null}
-      {refused ? (
-        <div className="town-university-refused" role="alert">
-          <p>{refused}</p>
+      {warning || refused ? (
+        <div
+          className="town-university-refused"
+          role={refused ? "alert" : undefined}
+        >
+          {refused ? <p>{refused}</p> : null}
           <div className="town-university-actions">
-            <button
-              type="button"
-              onClick={() => void logIn(room, profile.harness)}
-            >
-              Log in
-            </button>
+            {refused || loggedOut ? (
+              <button
+                type="button"
+                onClick={() => void logIn(room, profile.harness)}
+              >
+                Log in
+              </button>
+            ) : null}
             <button type="button" onClick={() => onCollege(profile.harness)}>
               Open the college
             </button>

@@ -17,9 +17,9 @@
 - `web/src/creationRequests.ts`
 - `web/src/world/useWorldCreatedTerminal.ts`, `web/src/world/createdTerminalAdmission.ts` (bounded qualified completion, publication/navigation versions, cancellation)
 - `web/src/world/runtimeStore.ts`, `web/src/store/sessions.ts` (World publication and per-connection navigation sources)
-- `web/src/world/agentProfiles.ts`
+- `web/src/world/agentProfiles.ts` (`openProfileEditor`; `takeProfileEditorInTown` while Town's University shows)
 - `web/src/world/AgentLauncherDialog.tsx`, `web/src/world/agentStarts.ts` (closes on a created outcome; Town arrival on a confirmed one)
-- `web/src/world/ProfileEditor.tsx`
+- `web/src/world/ProfileEditor.tsx` (a window, or `inPlace` as the University's diploma card; skills and servers from `worldCollegeHost` in `web/src/world/colleges.ts`)
 - `web/src/features/appearance/AppearanceHost.tsx` (profile editor events and launcher handoff)
 - `server/src/rpc/world-launch.ts` (`world.launch`: the one agent launch route; runs the core launch or the Herdr launcher on the room's own connection and records history)
 - `server/src/rpc/launcher.ts`
@@ -40,7 +40,7 @@
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
 - `server/src/agent/profile-attach.test.ts`, `server/src/agent/college-host.test.ts`
-- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, refusal actions, teaching)
+- `web/src/world/town/TownUniversityCards.dom.test.tsx` (hire through `world.launch`, Can't hire, logged out, repository-only note, refusal actions, teaching, the diploma's Town routing)
 
 **Pitfalls:**
 
@@ -102,7 +102,9 @@
     colour, brain (harness, model, Codex reasoning effort, permission mode),
     skills (the `SKILL.md` folders that harness reads on the host and in the
     room's repository), MCP servers (the ones that harness already has on the
-    host; World never adds or edits one), tools, a starting brief
+    host; World never adds or edits one; both pickers list World's
+    published colleges for the host chosen on the Skills tab), tools, a
+    starting brief
     with `{{name}}`, `{{task}}`, `{{room}}` and `{{spawned_by}}`, and a Town
     look: skin, hair, outfit (including a dress or a captain's jacket),
     colours and an accessory, with a live preview. Reviewer, Builder,
@@ -115,7 +117,8 @@
     each named skill; other kinds start plainly and get the role in their
     first prompt. Claude's servers come from a per-launch file on the host,
     readable only by the user and deleted with its terminal. A profile that
-    names a skill or server the host lacks, one that needs sign-in or
+    names a skill or server found neither on the host nor in the room's
+    repository, one that needs sign-in or
     approval, or one its harness cannot attach (planned, with the reason) is
     refused before start, with the names, the host and the next step. The
     editor shows the exact command. The agent's window and the Inspector show

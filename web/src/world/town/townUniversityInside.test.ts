@@ -6,10 +6,8 @@ import {
   type WorldHostColleges,
 } from "../../../../shared/harnessColleges";
 import type { WorldObject } from "../worldObject";
-import {
-  townUniversityFloorState,
-  townUniversityHost,
-} from "./TownUniversityInPlace";
+import { worldCollegeHost } from "../colleges";
+import { townUniversityFloorState } from "./TownUniversityInPlace";
 import {
   TOWN_UNIVERSITY_FULL,
   TOWN_UNIVERSITY_SPOTS,
@@ -194,14 +192,14 @@ test("the University's host: the chosen one, else the shown ready one, else any 
   const b = host("b", []);
   const both = [a, b];
   expect(
-    townUniversityHost(both, world("b", { a: "ready", b: "ready" }), null),
+    worldCollegeHost(both, world("b", { a: "ready", b: "ready" }), null),
   ).toBe(b);
   expect(
-    townUniversityHost(both, world("b", { a: "ready", b: "offline" }), null),
+    worldCollegeHost(both, world("b", { a: "ready", b: "offline" }), null),
   ).toBe(a);
   expect(
-    townUniversityHost(both, world("b", { a: "ready", b: "ready" }), "a"),
+    worldCollegeHost(both, world("b", { a: "ready", b: "ready" }), "a"),
   ).toBe(a);
-  expect(townUniversityHost(both, null, null)).toBe(a);
-  expect(townUniversityHost([], null, null)).toBeNull();
+  expect(worldCollegeHost(both, null, null)).toBe(a);
+  expect(worldCollegeHost([], null, null)).toBeNull();
 });

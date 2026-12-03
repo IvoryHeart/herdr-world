@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,11 +21,14 @@ import {
   type WorldHostColleges,
 } from "../../../../shared/harnessColleges";
 import { lazyWithReload } from "../../lazyWithReload";
-import { townLookOf, useAgentProfiles } from "../agentProfiles";
+import {
+  takeProfileEditorInTown,
+  townLookOf,
+  useAgentProfiles,
+} from "../agentProfiles";
 import { noteAgentStarted } from "../agentStarts";
-import { useWorldColleges } from "../colleges";
+import { useWorldColleges, worldCollegeHost } from "../colleges";
 import { useMediaQuery } from "../deskMediaQuery";
-import type { WorldObject } from "../worldObject";
 import type { TownUniversityHired } from "./TownUniversityCards";
 import {
   TOWN_IN_PLACE_PHONE,
@@ -86,6 +90,11 @@ const LaboratoryBody = lazyWithReload("town-university-laboratory", () =>
 const LectureBody = lazyWithReload("town-university-lecture", () =>
   cards().then((module) => ({ default: module.TownUniversityLecture })),
 );
+const DiplomaBody = lazyWithReload("town-university-diploma", () =>
+  import("../ProfileEditor").then((module) => ({
+    default: module.ProfileEditor,
+  })),
+);
 const LoginBody = lazyWithReload("town-university-login", () =>
   cards().then((module) => ({ default: module.TownUniversityLogin })),
 );
@@ -129,33 +138,6 @@ export function townUniversityFloorState(
     return "stale";
   if (college.readiness.logged_in === false) return "locked";
   return "open";
-}
-
-/**
- * The University's host (D4): the one the town shows, else the first whose
- * colleges World has read and whose connection is ready.
- * @internal exported for tests.
- */
-export function townUniversityHost(
-  colleges: readonly WorldHostColleges[],
-  world: Pick<WorldObject, "hosts"> | null,
-  chosen: string | null,
-): WorldHostColleges | null {
-  const ready = (host: WorldHostColleges) =>
-    world?.hosts.some(
-      (h) =>
-        h.connectionId === host.connection_id &&
-        h.connection.state === "ready" &&
-        h.connection.generation === host.generation,
-    ) ?? false;
-  const selected = world?.hosts.find((h) => h.selectedHost)?.connectionId;
-  return (
-    colleges.find((h) => h.connection_id === chosen) ??
-    colleges.find((h) => h.connection_id === selected && ready(h)) ??
-    colleges.find(ready) ??
-    colleges[0] ??
-    null
-  );
 }
 
 type Leaving = {
@@ -250,7 +232,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
   const profiles = useAgentProfiles().document?.profiles ?? NO_PROFILES;
   const colleges = useWorldColleges();
   const [chosenHost, setChosenHost] = useState<string | null>(null);
-  const host = townUniversityHost(colleges, world, chosenHost);
+  const host = worldCollegeHost(colleges, world, chosenHost);
   const [page, setPage] = useState(0);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
@@ -313,6 +295,31 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
     // Only when the target changes, not on every read of the colleges.
     // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [controller, openedOn]);
+
+  // In Town, a diploma opens here, in place, from every entry point (D8):
+  // the Lecture hall's Diploma, Edit agent, an agent's profile link.
+  const opener = useRef({ controller, profiles });
+  opener.current = { controller, profiles };
+  useEffect(() => {
+    if (!controller) return;
+    return takeProfileEditorInTown((profileId) => {
+      const { controller: at, profiles: known } = opener.current;
+      if (!at?.place("university")) return false;
+      const profile = known.find((each) => each.id === profileId);
+      at.enter(
+        "university",
+        profile
+          ? {
+              from: "view",
+              level: 2,
+              target: profile.harness,
+              card: `diploma:${profile.id}`,
+            }
+          : { from: "view" },
+      );
+      return true;
+    });
+  }, [controller]);
 
   const statesKey = states.join(",");
   const place = useMemo<TownInPlacePlace>(() => {
@@ -634,6 +641,38 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         ];
       },
     );
+    // Each profile's diploma: no object of its own, opened by the place
+    // beside its college's Lecture hall, or the lift.
+    for (const profile of profiles) {
+      const at = floors.floors.findIndex((f) => f.harness === profile.harness);
+      const box = floors.floors[at]?.rooms?.[2] ?? floors.lift;
+      second.push({
+        id: `diploma:${profile.id}`,
+        label: `${profile.name}'s diploma`,
+        box,
+        pinned: true,
+        card: {
+          title: `${profile.name}'s diploma`,
+          body: world ? (
+            <Suspense key={profile.id} fallback={reading}>
+              <DiplomaBody
+                world={world}
+                initialId={profile.id}
+                host={host?.connection_id ?? null}
+                inPlace
+                onLaunch={() => {
+                  controller?.stepTo(2, profile.harness);
+                  controller?.showCard(`lecture:${profile.harness}`);
+                }}
+                onClose={() => controller?.showCard(null)}
+              />
+            </Suspense>
+          ) : (
+            reading
+          ),
+        },
+      });
+    }
     second.push({
       id: "lift",
       label: "Lift: down to the hall",

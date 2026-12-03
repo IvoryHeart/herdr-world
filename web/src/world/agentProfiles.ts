@@ -334,8 +334,26 @@ export function requestAgentLaunch(
     ),
   );
 }
-/** Open the profile editor (World settings, Town's tailor, Board). */
+/**
+ * While Town shows, the University takes the profile editor in place, as a
+ * diploma (agent-university D8); null outside Town.
+ */
+let diplomaInTown: ((profileId?: string) => boolean) | null = null;
+
+/** Town's University takes the editor while it shows; returns the undo. */
+export function takeProfileEditorInTown(open: (profileId?: string) => boolean) {
+  diplomaInTown = open;
+  return () => {
+    if (diplomaInTown === open) diplomaInTown = null;
+  };
+}
+
+/**
+ * Open the profile editor: in Town, the University's diploma in place;
+ * from anywhere else (Settings, Board, Desk, the launcher), a window.
+ */
 export function openProfileEditor(profileId?: string) {
+  if (diplomaInTown?.(profileId)) return;
   window.dispatchEvent(
     new CustomEvent<string | undefined>(WORLD_AGENT_PROFILES_EVENT, {
       detail: profileId,

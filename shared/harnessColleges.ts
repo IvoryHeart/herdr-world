@@ -309,8 +309,9 @@ export function unattachable(profile: {
 
 /**
  * Whether World already knows a start would be refused on this host (the
- * hall's "Can't hire"): not installed, logged out, or a named item missing.
- * Only published facts; repository items are checked again at launch.
+ * hall's "Can't hire"): not attachable, not installed, logged out, or a named
+ * server that needs sign-in or approval. Only published facts; an item the
+ * host's folders lack is not one (hireNote): the room's repository may hold it.
  */
 export function hireWarning(
   profile: {
@@ -330,24 +331,43 @@ export function hireWarning(
   if (college.readiness?.logged_in === false)
     return `${label} is logged out on this host.`;
   if (host?.stale) return null;
-  const skills = new Set(college.skills.map((s) => s.name));
-  const missingSkills = profile.skills.filter((name) => !skills.has(name));
   const servers = new Map(college.servers.map((s) => [s.name, s]));
-  const missingServers = profile.mcp_servers.filter(
-    (name) => !servers.has(name),
-  );
-  // Items in the room's repository are read again at launch, which may
-  // still find one the host's user folders lack.
-  if (missingSkills.length)
-    return `Skill not found on this host: ${missingSkills.join(", ")}.`;
-  if (missingServers.length)
-    return `MCP server not found on this host: ${missingServers.join(", ")}.`;
   for (const name of profile.mcp_servers) {
     const state = servers.get(name)?.state;
     if (state && state !== "enabled" && state !== "disabled")
       return `MCP server ${name} ${state.replace(/-/g, " ")} on this host.`;
   }
   return null;
+}
+
+/**
+ * Named items the host's own folders lack, as a note beside Hire, never a
+ * block: the start reads the room's repository too, and refuses there if an
+ * item is still missing.
+ */
+export function hireNote(
+  profile: {
+    harness: string;
+    skills: readonly string[];
+    mcp_servers: readonly string[];
+  },
+  host: WorldHostColleges | null | undefined,
+): string | null {
+  const college = host?.colleges.find((c) => c.harness === profile.harness);
+  if (!college || host?.stale) return null;
+  const skills = new Set(college.skills.map((s) => s.name));
+  const servers = new Set(college.servers.map((s) => s.name));
+  const missing = [
+    ...profile.skills
+      .filter((name) => !skills.has(name))
+      .map((name) => `skill ${name}`),
+    ...profile.mcp_servers
+      .filter((name) => !servers.has(name))
+      .map((name) => `MCP server ${name}`),
+  ];
+  return missing.length
+    ? `Not in this host's own folders: ${missing.join(", ")}. The start looks in the room's repository too.`
+    : null;
 }
 
 /** At most this many hosts' colleges in one publication. */

@@ -191,6 +191,7 @@ export const launchWorldKey = (dataRoot: string) =>
  * Herdr TUI types a launch into the pane's shell, whose canonical line is
  * 4096 bytes on Linux and 1024 on macOS (Herdr itself rejects a longer one
  * on macOS).
+ * @internal Exported for tests.
  */
 export function typedLaunchFits(
   binary: string,

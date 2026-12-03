@@ -451,3 +451,11 @@ button.profile-primary {
   font: inherit;
   font-size: 13px;
 }
+
+/* The University's diploma: one profile inside its card (D8). */
+.profile-editor-in-place {
+  width: 100%;
+}
+.profile-editor-in-place .profile-editor-grid {
+  grid-template-columns: minmax(0, 1fr);
+}

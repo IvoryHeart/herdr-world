@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { townApartmentsLot } from "./townApartmentsLot";
 import { townLandscape } from "./townLandscape";
 import {
   layoutTown,
@@ -125,3 +126,30 @@ test("a town keeps its first building where it stood as more join", () => {
   const two = layoutTown(town({ a: [1], b: [1] }), TOWN_SHAPES.wide).layout;
   expect(two.buildings[0]!.x).toBe(one.buildings[0]!.x);
 });
+
+test.each([
+  // Where they stood before the University (main's town, measured).
+  ["empty, wide", town({}), TOWN_SHAPES.wide, 53, 36],
+  ["empty, phone", town({}), TOWN_SHAPES.phone, 41, 24],
+  [
+    "one tall building",
+    town({ a: [3, 3, 2, 2, 1, 1] }),
+    TOWN_SHAPES.medium,
+    54,
+    37,
+  ],
+  [
+    "phone, three buildings",
+    town({ a: [2], b: [1], c: [4] }),
+    TOWN_SHAPES.phone,
+    41,
+    24,
+  ],
+] as const)(
+  "the plaza and Apartments stand where they stood before the University (%s)",
+  (_, input, shape, plazaX, apartmentsX) => {
+    const { layout } = layoutTown(input, shape);
+    expect(layout.plaza.x).toBe(plazaX);
+    expect(townApartmentsLot(layout)?.x).toBe(apartmentsX);
+  },
+);

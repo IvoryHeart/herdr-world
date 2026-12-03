@@ -49,7 +49,11 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
   const { createRoot } = await import("react-dom/client");
   const { bridge } = await import("../../api");
   const { STARTER_PROFILES } = await import("../../../../shared/agentProfile");
-  const { WORLD_AGENT_PROFILES_EVENT } = await import("../agentProfiles");
+  const {
+    WORLD_AGENT_PROFILES_EVENT,
+    openProfileEditor,
+    takeProfileEditorInTown,
+  } = await import("../agentProfiles");
   const { TownUniversityHire, TownUniversityLibrary } = await import(
     "./TownUniversityCards"
   );
@@ -220,6 +224,47 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
     await act(async () => view.root.unmount());
   });
 
+  test("a harness World knows is logged out offers its next steps before any start", async () => {
+    calls.length = 0;
+    const view = await mount(
+      <TownUniversityHire
+        profile={profile}
+        world={world}
+        host={host([college("codex", { readiness: { logged_in: false } })])}
+        onHired={() => {}}
+        onCollege={() => {}}
+      />,
+    );
+    expect(view.button("Can't hire")?.disabled).toBe(true);
+    expect(view.button("Log in")).toBeTruthy();
+    expect(view.button("Open the college")).toBeTruthy();
+    expect(view.button("Edit agent")).toBeTruthy();
+    expect(calls).toHaveLength(0);
+    await act(async () => view.root.unmount());
+  });
+
+  test("an item only the room's repository may hold is a note, not a block", async () => {
+    calls.length = 0;
+    answer = () => ({ status: "started", terminal_id: "term-9" });
+    const view = await mount(
+      <TownUniversityHire
+        profile={{ ...profile, skills: ["repo-skill"] }}
+        world={world}
+        host={host([college("codex")])}
+        onHired={() => {}}
+        onCollege={() => {}}
+      />,
+    );
+    expect(view.element.querySelector('[role="note"]')?.textContent).toContain(
+      "skill repo-skill",
+    );
+    const hire = view.button("Hire and start in Alpha room");
+    expect(hire?.disabled).toBe(false);
+    await click(hire);
+    expect(calls.map((call) => call.method)).toEqual(["world.launch"]);
+    await act(async () => view.root.unmount());
+  });
+
   test("teaching a skill asks first, then sends one world.command", async () => {
     calls.length = 0;
     answer = () => ({ id: "x", state: "taught" });
@@ -259,5 +304,32 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       "Grok Build now reads release-notes.",
     );
     await act(async () => view.root.unmount());
+  });
+
+  test("in Town a diploma opens in the University; elsewhere the editor window", async () => {
+    const windows: unknown[] = [];
+    const onWindow = (event: Event) =>
+      windows.push((event as CustomEvent).detail);
+    window.addEventListener(WORLD_AGENT_PROFILES_EVENT, onWindow);
+    const inTown: (string | undefined)[] = [];
+    const undo = takeProfileEditorInTown((id) => {
+      inTown.push(id);
+      return true;
+    });
+    openProfileEditor("reviewer");
+    openProfileEditor();
+    expect(inTown).toEqual(["reviewer", undefined]);
+    expect(windows).toEqual([]);
+    // Town without its University laid out yet: the window.
+    const undoClosed = takeProfileEditorInTown(() => false);
+    openProfileEditor("reviewer");
+    expect(windows).toEqual(["reviewer"]);
+    undoClosed();
+    undo();
+    // Town gone: the window again.
+    openProfileEditor("reviewer");
+    expect(windows).toEqual(["reviewer", "reviewer"]);
+    expect(inTown).toHaveLength(2);
+    window.removeEventListener(WORLD_AGENT_PROFILES_EVENT, onWindow);
   });
 }

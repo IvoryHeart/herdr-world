@@ -386,13 +386,20 @@
       agents yet"; at 64 profiles + New agent says "64 saved agents is the
       limit; remove one first". + New agent asks which harness the agent
       uses, then opens its diploma (the profile editor).
+    - In Town every entry to a profile (**Diploma**, **Edit agent**, an
+      agent's profile link, Edit profiles) opens its diploma in place: the
+      University steps to that harness's Lecture hall and shows the editor as
+      its card. Outside Town the same entries open the editor window.
     - **Hire** opens the hire card: a first assignment, a room on that
       host, **Hire and start in <room>** (`world.launch`, as every view
       starts agents) and **Change this agent in the College of <harness>**.
-      A start World already knows it would refuse (a skill or server the
-      college lacks, the harness logged out or not installed) reads **Can't
-      hire** with why. A refused start shows its reason with **Log in**,
-      **Open the college** and **Edit agent**, and nobody leaves. A
+      A start World already knows it would refuse (the harness logged out or
+      not installed, a server that needs sign-in or approval, an item its
+      harness cannot attach) reads **Can't hire** with why, **Log in** when
+      logged out, **Open the college** and **Edit agent**. A skill or server
+      not in the host's own folders is only a note: the start also looks in
+      the room's repository. A refused start shows its reason with **Log
+      in**, **Open the college** and **Edit agent**, and nobody leaves. A
       confirmed hire shrinks to Town size, puts on a cap, walks out of the
       gate tossing it, and arrives at its room as any new agent does; with
       reduced motion it starts at once. A hire from a college floor rides
@@ -414,8 +421,8 @@
       from the colleges to the hall, then out.
   - Town's **observatory** stands on the first street right of the library,
     which stands right of the University, right of the town center (a wide
-    town grows rightwards to keep their lots; nothing else moves, except the
-    plaza and apartments, which stay in the town's middle). Its
+    town grows rightwards to keep their lots; nothing else moves: the plaza
+    and Apartments stand where they stood before the University). Its
     sign shows, for Claude and Codex, the **5 h** and **week** subscription
     windows used and when each resets, such as "40% · Wed 14:00", or
     "limit · 12:40" when the harness refused work; a window with under 15%

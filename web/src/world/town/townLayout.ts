@@ -609,12 +609,10 @@ export function layoutTown(
   // warehouse on the first street, a promenade the streets run into, and
   // the open sea. A phone's stacked town has it too, right of its buildings,
   // reached by panning or zooming like the rest of Town.
-  const town =
-    Math.max(
-      lots.width + BUS_STOP_CLEARANCE,
-      37,
-      center.x + center.w + MARGIN,
-    ) + MARGIN;
+  const townOf = (lotsWidth: number) =>
+    Math.max(lotsWidth + BUS_STOP_CLEARANCE, 37, center.x + center.w + MARGIN) +
+    MARGIN;
+  const town = townOf(lots.width);
   const width = town + TOWN_HARBOUR_ROOM;
   const lastRoad = roads[roads.length - 1]!;
   const height = lastRoad + ROAD_GAP + PARK_HEIGHT + MARGIN;
@@ -779,9 +777,10 @@ export function layoutTown(
   strip(court.x0, court.y0, court.x1, court.y1, TownGround.plaza);
 
   // Centred on the town before it shifted for the post office's lawn, and
-  // shifted with it (townLots.ts).
+  // shifted with it, and before the University's columns (townLots.ts).
+  const park = townOf(lots.parkWidth);
   const plaza = {
-    x: lots.shift + Math.floor((town - lots.shift) / 2),
+    x: lots.shift + Math.floor((park - lots.shift) / 2),
     y: lastRoad + ROAD_GAP + 6,
   };
   for (let ty = plaza.y - 5; ty <= plaza.y + 5; ty += 1)

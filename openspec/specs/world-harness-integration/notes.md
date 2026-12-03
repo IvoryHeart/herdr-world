@@ -40,6 +40,16 @@ The checks used the installed versions, newer than the release walk's
 versions (Claude 2.1.328, Codex 0.170.0, `scripts/release-walk/contract.py`),
 which were not checked separately.
 
+**Launch files (D7):** a Claude launch's MCP file and a long Herdr TUI
+launch's script (past 1024 bytes on macOS, 4096 elsewhere; a Codex launch
+turning off many skills) are mode 0600 in World's 0700 launch folder under the
+host's cache. The script deletes itself and runs the harness with every
+option; World types only `sh '<script>'` once the new shell is ready, then
+names the agent Herdr detects (`agent.rename`). A launch's read is complete
+(no listing limits); Codex past even that is refused. Files are tied to their
+terminal and swept when it ends, also without a browser (CollegeWatch's
+`claimed`/`invalidated`), and an unclaimed file after ten minutes.
+
 **Pitfalls:**
 
 - Installation is explicit and runtime/host specific.

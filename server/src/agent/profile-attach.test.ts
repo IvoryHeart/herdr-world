@@ -3,7 +3,11 @@ import {
   type AgentProfile,
   STARTER_PROFILES,
 } from "../../../shared/agentProfile";
-import { hireWarning, unattachable } from "../../../shared/harnessColleges";
+import {
+  hireNote,
+  hireWarning,
+  unattachable,
+} from "../../../shared/harnessColleges";
 import type { CollegeRunner } from "./colleges";
 import {
   LaunchRefused,
@@ -260,9 +264,13 @@ describe("what the hall knows before a hire", () => {
     expect(hireWarning(claude, colleges("needs-approval"))).toBe(
       "MCP server github needs approval on this host.",
     );
-    expect(
-      hireWarning({ ...claude, skills: ["zeta"] }, colleges("enabled")),
-    ).toBe("Skill not found on this host: zeta.");
+    // An item only the room's repository may hold never blocks a hire.
+    const repoOnly = { ...claude, skills: ["zeta"], mcp_servers: ["project"] };
+    expect(hireWarning(repoOnly, colleges("enabled"))).toBeNull();
+    expect(hireNote(repoOnly, colleges("enabled"))).toBe(
+      "Not in this host's own folders: skill zeta, MCP server project. The start looks in the room's repository too.",
+    );
+    expect(hireNote(claude, colleges("enabled"))).toBeNull();
     expect(
       unattachable(profile({ harness: "agy", mcp_servers: ["x"] })),
     ).toHaveLength(1);
