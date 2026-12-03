@@ -677,7 +677,10 @@ export async function resolveAgentSessionInfo(
       ...base,
       status: "missing_session",
       reason: agent === "codex" ? "codex_unlinked" : "no_session",
-      detail,
+      // Pi without Herdr's integration is read by its folder too: World's
+      // reason (two Pi agents in one folder, none saved there) leads, then
+      // the startup or integration advice.
+      detail: agent === "pi" && worldReason ? `${found("")} ${detail}` : detail,
       command:
         detail === startup || agent === "grok" || agent === "muse"
           ? undefined

@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
+import { PUBLISHED_FIELD } from "./published-conversation";
+import { PROCESS_UNKNOWN_FIELD } from "./process-transcript";
 import {
   type AgentSessionFileAccess,
   localAgentSessionFiles,
@@ -20,6 +22,7 @@ import {
   codexTitleBinding,
   createAgentSessionResolverContext,
   resolveAgentSession,
+  resolveAgentSessionInfo,
   searchCodexTitle,
 } from "./session-resolver";
 
@@ -552,6 +555,30 @@ describe("Pi without Herdr's Pi integration", () => {
     expect(
       await directorySession("pi", "/repo/other", localAgentSessionFiles),
     ).toBeUndefined();
+  });
+  test("Chat shows World's reason when two Pi agents share a folder", async () => {
+    const reason = "several pi agents work in this folder";
+    for (const agent_status of ["working", "done"]) {
+      const result = await resolveAgentSessionInfo(
+        { pane_id: "p1" },
+        {
+          agent: "pi",
+          workspace_id: "w1",
+          tab_id: "t1",
+          cwd: "/repo/app",
+          agent_status,
+          interactive_ready: true,
+          [PUBLISHED_FIELD]: true,
+          [PROCESS_UNKNOWN_FIELD]: reason,
+        },
+        localAgentSessionFiles,
+        createAgentSessionResolverContext(),
+      );
+      expect(result.status).toBe("missing_session");
+      expect(result.detail).toStartWith(
+        `World cannot tell which conversation this agent is in: ${reason}.`,
+      );
+    }
   });
 });
 

@@ -52,8 +52,11 @@
   **Resume agents** is World's own resume: the terminal `world.launch`
   started binds the same agent without asking.
   These rules cover every supported harness. With neither a reported session
-  nor a process record (Claude and Codex only), the conversation is unknown with
-  a reason, never inferred from a folder or title.
+  nor a process record (Claude and Codex only), Grok, Antigravity, Pi and Muse
+  fall back to World's weak folder claim (the newest session saved for the
+  agent's folder; unknown when two agents of that harness share it); any other
+  harness's conversation is unknown with a reason, never inferred from a title.
+  Chat shows World's reason first, never a search of its own.
 
 - Names are display labels; durable identity is qualified by runtime.
 - Local CLI caller verification supports Linux and macOS for both runtimes.
