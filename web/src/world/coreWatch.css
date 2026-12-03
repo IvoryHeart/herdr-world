@@ -1,9 +1,14 @@
 /* A watched herdr-core terminal fills its World window's body. The drawing
-   keeps core's grid and is only scaled. */
+   keeps core's grid and is only scaled. It is never wider than the window:
+   as a flex item its automatic minimum would be the drawing's width, so a
+   docked window would clip the terminal past its edge while the view
+   measured itself as fitting (#1392). */
 .core-watch {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   background: var(--bg);
   color: var(--text);

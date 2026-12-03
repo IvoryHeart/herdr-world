@@ -277,8 +277,6 @@
       "server/src/agent/claude-trajectory.ts#isClaudePrompt",
       "server/src/agent/claude-trajectory.ts#queuedKey",
       "server/src/agent/claude-trajectory.ts#takeQueued",
-      "server/src/agent/codex-app-server.ts#codexDaemonProxyArgv",
-      "server/src/agent/codex-daemon-binding.ts#codexPaneCwd",
       "server/src/agent/conversation-delivery.ts#MISDELIVERY_WINDOW_MS",
       "server/src/agent/conversation-delivery.ts#RECEIPTS_PER_PANE",
       "server/src/agent/conversation-delivery.ts#typedText",

@@ -148,7 +148,7 @@ otherwise `reached` is null.
 | Harness | Source | What World reads |
 | --- | --- | --- |
 | Codex | Codex session log (`codex-session-log`) | The `rate_limits` object on rollout `token_count` events: the `primary` and `secondary` windows (`secondary` may be null). Only the account-wide limit (`limit_id` absent or `codex`) counts. The newest observation across that host's admitted rollouts wins. |
-| Claude Code | World status line tap (`claude-status-line`) | Claude Code passes `rate_limits` (`five_hour` and `seven_day`, each `used_percentage` and `resets_at`) only to its status line, and saves no limit levels to disk. When World starts a Claude agent from its launcher, it adds `--settings` with a status line command for that launch only: the tap. The tap writes the two windows' numbers and the time to `~/.cache/herdr-world/claude-status-line.json` on that host (every Claude session writes the same file with its own last snapshot, so within one window, the same `resets_at`, it keeps the highest reading; a later `resets_at` starts fresh and an earlier one never replaces it; each tap reads, merges and replaces the file under a process-owned `claude-status-line.json.lock` directory, so concurrent sessions cannot lower it, including a writer paused immediately before publication), then runs your own status line command, if any, with the same input and prints its output unchanged. It finds yours by Claude Code's precedence below the flag: `.claude/settings.local.json`, then the launch directory's `.claude/settings.json`, then `settings.json` in `CLAUDE_CONFIG_DIR` (default `~/.claude`). Like Claude Code, it reads the local file at the canonical Git root (a linked worktree's main checkout) when you own that root, its `.git` and `.claude` on a host with user IDs, and otherwise in the launch directory. The per-launch tap only reads those files; explicit integration installation changes the user setting as described in the [integration guide](harness-integrations.md#claude-limits-tap). On World's own host the tap runs on World's executable (as Bun), so neither Bun nor Node is needed. On an SSH host World first asks for Bun, then Node; with neither, that launch gets no tap and your status line stays exactly as configured. The runtime starts from the root directory, so a project's `.env` or `bunfig.toml` never loads, and your command runs in the session's directory without the tap's own variables. Claude Code runs status lines with `sh`, or Git Bash on Windows; on Windows the tap runs yours with `bash` too. After `herdr-world integration install claude`, sessions started outside World (including Ranger) also use the tap unless a project or explicit setting overrides it. Without installation, only World-launched sessions have the tap. |
+| Claude Code | World status line tap (`claude-status-line`) | Claude Code passes `rate_limits` (`five_hour` and `seven_day`, each `used_percentage` and `resets_at`) only to its status line, and saves no limit levels to disk. When World starts a Claude agent from its launcher, it adds `--settings` with a status line command for that launch only: the tap. The tap writes the two windows' numbers and the time to `~/.cache/herdr-world/claude-status-line.json` on that host (every Claude session writes the same file; Claude supplies no per-reading timestamp, so the tap captures its receive time before waiting for the process-owned `claude-status-line.json.lock` directory and compares it under that lock; the newest reading wins, including a lower percentage after a manual reset or credits with the same `resets_at`; an older received reading cannot replace newer values or their observation time, equal millisecond receive times follow lock order, and a later `resets_at` starts fresh while an earlier one never restores an old window), then runs your own status line command, if any, with the same input and prints its output unchanged. It finds yours by Claude Code's precedence below the flag: `.claude/settings.local.json`, then the launch directory's `.claude/settings.json`, then `settings.json` in `CLAUDE_CONFIG_DIR` (default `~/.claude`). Like Claude Code, it reads the local file at the canonical Git root (a linked worktree's main checkout) when you own that root, its `.git` and `.claude` on a host with user IDs, and otherwise in the launch directory. The per-launch tap only reads those files; explicit integration installation changes the user setting as described in the [integration guide](harness-integrations.md#claude-limits-tap). On World's own host the tap runs on World's executable (as Bun), so neither Bun nor Node is needed. On an SSH host World first asks for Bun, then Node; with neither, that launch gets no tap and your status line stays exactly as configured. The runtime starts from the root directory, so a project's `.env` or `bunfig.toml` never loads, and your command runs in the session's directory without the tap's own variables. Claude Code runs status lines with `sh`, or Git Bash on Windows; on Windows the tap runs yours with `bash` too. After `herdr-world integration install claude`, sessions started outside World (including Ranger) also use the tap unless a project or explicit setting overrides it. Without installation, only World-launched sessions have the tap. |
 | Claude Code | Claude transcript (`claude-transcript`) | A refusal: an assistant record with `apiError: "usage_limit_reached"`, read from `apiErrorParams.rate_limit_info` (`resetsAt`, and `rateLimitType` as the window). A later answer in the same session cancels it. It reads "limit reached, resets …", never a percent. |
 
 The Claude tap waits at most about half a second for another writer, then skips
@@ -309,8 +309,14 @@ evidence. No content or unfinished-line text is cached. SSH transfers that proje
 returns no paths, native session IDs, prompts, replies, reasoning, tool content
 or raw filesystem/SSH errors. The service keeps no usage transcript archive.
 
-Collection admits at most 128 exact bound files plus ordinary inventory within
-a 384-file cap, with 64 ordinary files and 2,048 directory entries per harness.
+Each refresh parses at most 128 exact bound files plus ordinary inventory within
+a 384-file numeric work cap, with at most 64 ordinary files requiring parsing
+per harness and 2,048 directory entries per harness. Unchanged cached files
+reuse their numeric results without spending parsing slots. Later refreshes
+spend those slots on remaining logs in the seven-day window, newest first;
+earlier results stay in the shared host observation. A stable discovered week
+that fits the remaining bounds is eventually covered across refreshes, rather
+than repeatedly reading only its newest logs.
 When resolving Codex title prefixes, a separate cap of 64 older identity-only
 files keeps metadata discovery from crowding out current numeric observations.
 That cap shares the existing read/deadline budgets; exhaustion discloses
@@ -331,9 +337,21 @@ Response capacity sets `details_truncated` and can omit non-host rollups, while
 preserving city/host totals, host unattributed subtotals and both UTC windows.
 Collection bounds still set `truncated` and disclose incomplete source coverage.
 Fixed counts and deadlines bound work and do not promise full host history.
-The private cache admits at most 448 files and 32 MiB of encoded state, evicting
-oldest session groups when either bound is reached. Runtime replacement, close
-or service restart drops it; bindings and observations are rebuilt.
+The private cache admits at most 8,192 files and 32 MiB of encoded state, evicting
+oldest session groups when either bound is reached. The same metadata, rewrite,
+containment and daily verification rules apply to every retained file. UTC
+midnight starts another bounded rebuild and drops expired numeric dates.
+Runtime replacement, close or service restart drops the cache; bindings,
+observations and progress are rebuilt. Continually changing logs, discovery,
+cache pressure or response limits can still leave coverage incomplete; partial
+or truncated never means unread logs contained zero usage.
+
+To try a busy week without real transcripts or a running service, run
+`bun scripts/preview-usage-week.ts` from the checkout. This testing-only fixture
+creates and removes its own scratch harness home and uses the production
+collector: 140 logs for each of Claude, Codex, Pi and Gemini, spread over seven
+UTC dates. Three refreshes report 64, 128, then all 140 logs per harness;
+the last read is complete. It never reads or modifies your harness homes.
 
 One owned 20-second operation deadline covers identity discovery, collection,
 decompression and claim revalidation. Runtime retirement, replacement and
