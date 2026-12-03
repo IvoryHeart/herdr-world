@@ -267,7 +267,9 @@ per-launch key: it derives it again when needed.
    program was replaced, for example a 0.1.23 resume, a kept shell or a new
    occupant, the entry is held and shown as "from this launch, program changed".
    `world-agent-identity`'s same-agent rules then decide. Nothing is delivered to
-   a replaced program automatically.
+   a replaced program automatically. On 0.1.23 a resumed program keeps the
+   run's explicit `env`, so it still holds the launch key; the `pid` check, not
+   the key, is what separates it from the original.
 
 Then the entry maps to `agent://…` and to the agent record, and is stored as an
 ask or result through the existing ledger with this World as home. World writes
@@ -404,9 +406,9 @@ Reads of a remote screen travel only when someone asks for them, as today.
 
 ### 8. hc versions: detect by capability, record a range
 
-The owner will run the latest hc on both computers. Today that is 0.1.23,
-protocol generation 1. The design is checked against 0.1.23's schema. Changes
-since 0.1.21:
+Both computers run hc 0.1.23, the latest release (protocol generation 1). The
+design is checked against 0.1.23's schema; this computer's installed `hc schema`
+is identical to the release's. Changes since 0.1.21:
 - `events.subscribe` takes `docs` (0.1.22);
 - chunked `terminal.put_*` (0.1.23);
 - `keep` resumes OSC 7577 programs (0.1.23).
