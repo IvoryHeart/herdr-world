@@ -33,11 +33,6 @@ import {
   transcriptPrefix,
   transcriptText,
 } from "./session-transcript";
-import {
-  listCodexDaemonThreads,
-  listCodexDaemonThreadBatch,
-  type CodexDaemonThread,
-} from "./codex-app-server";
 
 const SESSION_FILE_TIMEOUT_MS = 15_000;
 const COMPRESSED_PREFIX_TRANSFER_LIMIT = 1024 * 1024;
@@ -96,11 +91,6 @@ export type AgentSessionFileAccess = {
    */
   findClaudeSuccessor?(path: string, id: string): Promise<string | null>;
   findCodexSessionById(id: string): Promise<SessionFile | null>;
-  /** Complete interactive-thread evidence for one directory. */
-  listCodexThreads?(cwd: string): Promise<CodexDaemonThread[] | null>;
-  listCodexThreadBatch?(
-    cwds: readonly string[],
-  ): Promise<Map<string, CodexDaemonThread[] | null>>;
   /** Every transcript the host's harnesses keep (session-census-files.ts). */
   listCensusFiles?(): Promise<CensusFile[]>;
   /** The first bytes of several transcripts; unreadable ones are left out. */
@@ -294,8 +284,6 @@ export const localAgentSessionFiles: CompleteAgentSessionFileAccess = {
     }
     return read;
   },
-  listCodexThreads: listCodexDaemonThreads,
-  listCodexThreadBatch: listCodexDaemonThreadBatch,
 };
 
 function parseRemoteFileMetadata(stdout: string): SessionFile | null {
@@ -563,9 +551,6 @@ fi`,
 
   return {
     remote: true,
-    listCodexThreads: (cwd) => listCodexDaemonThreads(cwd, { sshHost: host }),
-    listCodexThreadBatch: (cwds) =>
-      listCodexDaemonThreadBatch(cwds, { sshHost: host }),
     statFile,
     async findClaudeSessionById(id) {
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))

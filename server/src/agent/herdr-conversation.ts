@@ -58,10 +58,7 @@ import type { AgentSessionResolved, HerdrCall } from "./session-types";
 import { isRecord, normalizeAgentName, stringValue } from "./session-utils";
 
 import { paneBinding, sessionLabel } from "./conversation-binding";
-import {
-  prepareCodexInferenceBatch,
-  type CodexInferenceBatch,
-} from "./codex-daemon-binding";
+import { DIRECTORY_SOURCE } from "./directory-session";
 export { paneBinding, sessionLabel } from "./conversation-binding";
 
 /** Herdr states in which a harness's own command menu can be open. */
@@ -172,13 +169,8 @@ export function createHerdrConversationSource(args: {
 
   const resolve = async (
     paneId: string,
-    reuseCodexTitle = false,
     // An agent record already listed (`agent.list`), or null for none.
-    listed?: {
-      info: Record<string, unknown> | null;
-      agents?: readonly Record<string, unknown>[];
-      inference?: CodexInferenceBatch;
-    },
+    listed?: { info: Record<string, unknown> | null },
   ) => {
     const claimTicket = claims.begin(paneId);
     const info = listed ? listed.info : await agentInfo(paneId);
@@ -245,20 +237,12 @@ export function createHerdrConversationSource(args: {
       info,
       args.files,
       args.context,
-      {
-        reuseCodexTitle,
-        herdrCall: args.herdrCall,
-        listedCodexPanes: listed?.agents,
-        codexInferenceBatch: listed?.inference,
-      },
     );
-    // A session found by searching the pane's directory may belong to
-    // another agent in the same folder: show it, but never send to it.
-    const inferred = resolved.session?.source === "codex-daemon";
+    // A session World found by searching the agent's folder may belong to
+    // another agent that worked there: show it, but never send to it.
     const bound =
-      inferred ||
       resolved.reason === "ambiguous" ||
-      resolved.session?.source.endsWith("-local")
+      resolved.session?.source === DIRECTORY_SOURCE
         ? null
         : paneBinding(agent, info, args.context);
     const titleClaim =
@@ -293,13 +277,6 @@ export function createHerdrConversationSource(args: {
     const step = await resolve(pane_id);
     if (!("resolved" in step)) return step;
     const { base, resolved, claimsCapture } = step;
-    // A new Codex thread has no transcript until its first message; it is
-    // still the pane's conversation, so Chat keeps its composer.
-    if (
-      resolved.reason === "no_messages_yet" &&
-      base.session_binding === "title"
-    )
-      return { ...base, status: "ok", unavailable: null };
     if (!resolved.file) {
       args.cache.invalidate(resolved);
       const reason = resolved.reason ?? "no_session";
@@ -622,16 +599,15 @@ export function createHerdrConversationSource(args: {
       claims.clear();
       deadlines.dispose();
       codexSessions.close();
-      args.context.codexDiscovery.clear();
     },
     read,
     latest: withMenuSize(args, deliveries, latest),
     steps,
     identity: async ({ pane_id }) => {
-      // Watching runs on every Herdr event; it need not search Codex
-      // transcripts again for a title it already resolved, while creations
-      // and removals of Codex transcripts are being watched.
-      const step = await resolve(pane_id, codexSessions.watch());
+      // Creations and removals of Codex transcripts forget remembered title
+      // matches (Send's binding) while they are watched.
+      codexSessions.watch();
+      const step = await resolve(pane_id);
       // Every branch carries the receipts' states, so a check that ends
       // with no agent in the pane still reaches the browsers showing it.
       const receipts = deliveries
@@ -744,13 +720,6 @@ export function createHerdrConversationSource(args: {
         if (!paneIds) throw error;
         listFailed = true;
       }
-      const listedAgents = [...listed.values()];
-      const inference = await prepareCodexInferenceBatch({
-        listed: listedAgents,
-        files: args.files,
-        herdrCall: args.herdrCall,
-        discovery: args.context.codexDiscovery,
-      });
       return eachPane(
         paneIds ?? [...listed.keys()],
         async (pane_id): Promise<AgentQuest> => {
@@ -764,10 +733,8 @@ export function createHerdrConversationSource(args: {
           if (listFailed) return { ...empty, read_failed: true };
           let step: Awaited<ReturnType<typeof resolve>>;
           try {
-            step = await resolve(pane_id, true, {
+            step = await resolve(pane_id, {
               info: listed.get(pane_id) ?? null,
-              agents: listedAgents,
-              inference,
             });
           } catch {
             return { ...empty, read_failed: true };

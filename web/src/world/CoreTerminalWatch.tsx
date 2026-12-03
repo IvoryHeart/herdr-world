@@ -36,7 +36,7 @@ import "./coreWatch.css";
 const pageTheme = (): ResolvedTheme =>
   document.documentElement.dataset.theme === "light" ? "light" : "dark";
 
-/** The view's visible area for the drawing: inside its padding. */
+/** The view's visible area for the drawing: inside its padding and scrollbars. */
 function innerSize(view: HTMLElement) {
   const pad = getComputedStyle(view);
   return {
@@ -48,6 +48,31 @@ function innerSize(view: HTMLElement) {
       view.clientHeight -
       parseFloat(pad.paddingTop || "0") -
       parseFloat(pad.paddingBottom || "0"),
+  };
+}
+
+/**
+ * The area a grid World holds may fill: inside the view's padding, without
+ * the scrollbars a larger drawing shows now. A grid that fits it shows none,
+ * so World holds it once, not again when the scrollbars go (#1392).
+ */
+function fitArea(view: HTMLElement) {
+  const style = getComputedStyle(view);
+  const px = (value: string) => parseFloat(value || "0");
+  const inner = innerSize(view);
+  return {
+    width:
+      inner.width +
+      view.offsetWidth -
+      px(style.borderLeftWidth) -
+      px(style.borderRightWidth) -
+      view.clientWidth,
+    height:
+      inner.height +
+      view.offsetHeight -
+      px(style.borderTopWidth) -
+      px(style.borderBottomWidth) -
+      view.clientHeight,
   };
 }
 
@@ -205,7 +230,7 @@ export function CoreTerminalWatch({
         hostRef.current?.querySelector<HTMLElement>(".xterm-screen");
       const view = viewRef.current;
       if (!view || !drawing) return null;
-      const { width, height } = innerSize(view);
+      const { width, height } = fitArea(view);
       if (
         width <= 0 ||
         height <= 0 ||
@@ -316,8 +341,10 @@ export function CoreTerminalWatch({
 
   // Scale to the view: a rotation or a phone keyboard changes the view only.
   // The grid line says whether the scaled drawing fits what is visible, so
-  // it never says "fits" while columns sit beyond the window's edge.
-  useEffect(() => {
+  // it never says "fits" while columns sit beyond the window's edge. Both
+  // follow a new drawing before it paints: never a frame drawn at one scale
+  // while the line describes another.
+  useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const fit = () => {

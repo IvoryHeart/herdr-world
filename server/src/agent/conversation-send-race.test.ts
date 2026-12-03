@@ -3,18 +3,20 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   appendFile,
   chmod,
+  mkdir,
   mkdtemp,
   rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   createDeliveryLedger,
   DELIVERY_CHECK_MS,
   RECEIPTS_PER_PANE,
 } from "./conversation-delivery";
+import { DIRECTORY_SOURCE } from "./directory-session";
 import { createHerdrConversationSource } from "./herdr-conversation";
 import {
   localAgentSessionFiles,
@@ -1161,9 +1163,19 @@ describe("durable record submission uses Chat's existing guarded path", () => {
   });
 });
 
-test("a Pi directory guess can be read but cannot authorize a prompt", async () => {
-  const path = await transcript("pi-directory-guess");
+test("a Pi folder claim from World can be read but cannot authorize a prompt", async () => {
   const id = "11111111-1111-4111-8111-111111111111";
+  // Chat finds the claimed ID where Pi keeps its sessions.
+  const piDirectory = join(root, "pi-agent");
+  const path = join(
+    piDirectory,
+    "sessions",
+    "--synthetic-project--",
+    `2026-11-01T00-00-00-000Z_${id}.jsonl`,
+  );
+  await mkdir(dirname(path), { recursive: true });
+  const previousPiDirectory = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = piDirectory;
   await writeFile(
     path,
     [
@@ -1203,7 +1215,13 @@ test("a Pi directory guess can be read but cannot authorize a prompt", async () 
         agent: {
           ...claude(path),
           agent: "pi",
-          agent_session: null,
+          // World's folder claim: the newest session saved for the folder.
+          agent_session: {
+            source: DIRECTORY_SOURCE,
+            agent: "pi",
+            kind: "id",
+            value: id,
+          },
           cwd: "/synthetic/project",
         },
       };
@@ -1213,24 +1231,27 @@ test("a Pi directory guess can be read but cannot authorize a prompt", async () 
     }
     return {};
   };
-  const file = await localAgentSessionFiles.statFile(path);
-  const source = chat(call, {
-    ...localAgentSessionFiles,
-    findPiSessionForCwd: async () => ({ ...file!, sessionId: id }),
-  });
-  const read = await source.read({ pane_id: "w1:p1" });
-  expect(read.status).toBe("ok");
-  expect(read.messages.some((message) => message.text === "A Pi answer")).toBe(
-    true,
-  );
-  expect(read.session_binding).toBe("guessed");
-  expect(read.session_fingerprint).toBeNull();
-  expect(
-    await source.send({
-      pane_id: "w1:p1",
-      text: "Do not send",
-      session_fingerprint: "",
-    }),
-  ).toMatchObject({ status: "refused", reason: "unavailable" });
-  expect(prompts).toBe(0);
+  const source = chat(call, localAgentSessionFiles);
+  try {
+    const read = await source.read({ pane_id: "w1:p1" });
+    expect(read.status).toBe("ok");
+    expect(
+      read.messages.some((message) => message.text === "A Pi answer"),
+    ).toBe(true);
+    expect(read.session_binding).toBe("guessed");
+    expect(read.session_fingerprint).toBeNull();
+    expect(
+      await source.send({
+        pane_id: "w1:p1",
+        text: "Do not send",
+        session_fingerprint: "",
+      }),
+    ).toMatchObject({ status: "refused", reason: "unavailable" });
+    expect(prompts).toBe(0);
+  } finally {
+    source.dispose();
+    if (previousPiDirectory === undefined)
+      delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousPiDirectory;
+  }
 });

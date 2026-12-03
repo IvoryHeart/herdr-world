@@ -12,10 +12,8 @@ import { dirname, join } from "node:path";
 import { createAgentSessionHandlers } from "./agent-sessions";
 import { localAgentSessionFiles } from "./session-file-access";
 import { findMuseSession } from "./muse-session";
-import {
-  createAgentSessionResolverContext,
-  resolveAgentSession,
-} from "./session-resolver";
+import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
+import { resolveAgentSession } from "./session-resolver";
 import { readSessionProjection } from "./session-projection-cache";
 import { projectAgentTrajectory } from "./session-trajectory";
 import { normalizeAgentName } from "./session-utils";
@@ -175,8 +173,6 @@ describe("Muse Code session inspection", () => {
       "/else",
       timestamp + 1000,
     );
-    const call = async () => ({ agent: { agent: "muse", cwd: "/work" } });
-    const context = createAgentSessionResolverContext();
     const read = spyOn(localAgentSessionFiles, "readPrefix");
     const realStatFile = localAgentSessionFiles.statFile;
     let rewrittenToken: string | null = null;
@@ -188,27 +184,25 @@ describe("Muse Code session inspection", () => {
           : file;
       },
     );
-    const resolve = () =>
-      resolveAgentSession(
-        { pane_id: "p1" },
-        call,
+    // World's folder claim (directory-session.ts): Muse reads this
+    // machine's files only, so one metadata cache serves every connection.
+    const id = (path: string) => /([^/]+)\/[^/]+$/.exec(path)?.[1];
+    const resolve = async () => {
+      const claim = await directorySession(
+        "muse",
+        "/work",
         localAgentSessionFiles,
-        context,
       );
+      const file = claim && (await findMuseSession({ id: claim.value }));
+      return { path: file?.path, id: claim?.value };
+    };
     try {
       const pair = await Promise.all([resolve(), resolve()]);
       expect(pair.map((result) => result.path)).toEqual([target, target]);
+      expect(pair[0]!.id).toBe(id(target));
       expect(read).toHaveBeenCalledTimes(2);
       await resolve();
       expect(read).toHaveBeenCalledTimes(2);
-      // Another connection must own its own metadata cache.
-      await resolveAgentSession(
-        { pane_id: "p1" },
-        call,
-        localAgentSessionFiles,
-        createAgentSessionResolverContext(),
-      );
-      expect(read).toHaveBeenCalledTimes(4);
       const newest = await writeSession(
         sessions,
         "new",
@@ -216,7 +210,7 @@ describe("Muse Code session inspection", () => {
         timestamp + 2000,
       );
       expect((await resolve()).path).toBe(newest);
-      expect(read).toHaveBeenCalledTimes(5);
+      expect(read).toHaveBeenCalledTimes(3);
       // Rewritten metadata invalidates the cached path even at the same size/mtime.
       const oldStat = await localAgentSessionFiles.statFile(other);
       await writeSession(sessions, "other", "/work", timestamp + 1000);
@@ -229,10 +223,10 @@ describe("Muse Code session inspection", () => {
       expect(newStat?.changeToken).not.toBe(oldStat?.changeToken);
       await rm(newest);
       expect((await resolve()).path).toBe(other);
-      expect(read).toHaveBeenCalledTimes(6);
+      expect(read).toHaveBeenCalledTimes(4);
       await rm(other);
       expect((await resolve()).path).toBe(target);
-      expect(read).toHaveBeenCalledTimes(6);
+      expect(read).toHaveBeenCalledTimes(4);
     } finally {
       read.mockRestore();
       stat.mockRestore();
@@ -330,12 +324,34 @@ describe("Muse Code session inspection", () => {
         foreground_cwd: "/work/actual",
       },
     });
-    const resolved = await resolveAgentSession({ pane_id: "p1" }, herdrCall);
+    // World's claim takes the foreground folder (process-conversations.ts).
+    expect(
+      await directorySession("muse", "/work/actual", localAgentSessionFiles),
+    ).toEqual({ kind: "id", value: sessionId });
+    expect(
+      await directorySession("muse", "/work/pane", localAgentSessionFiles),
+    ).toBeUndefined();
+    // Chat finds none itself: it reads World's claim, by ID.
+    const unclaimed = await resolveAgentSession({ pane_id: "p1" }, herdrCall);
+    expect(unclaimed.status).toBe("missing_session");
+    const resolved = await resolveAgentSession({ pane_id: "p1" }, async () => ({
+      agent: {
+        agent: "Muse Code",
+        cwd: "/work/pane",
+        foreground_cwd: "/work/actual",
+        agent_session: {
+          source: DIRECTORY_SOURCE,
+          agent: "muse",
+          kind: "id",
+          value: sessionId,
+        },
+      },
+    }));
     expect(resolved).toMatchObject({
       status: "ok",
       path,
       agent: "muse",
-      session: { source: "muse-local", value: sessionId },
+      session: { source: DIRECTORY_SOURCE, value: sessionId },
     });
     expect(normalizeAgentName("muse-code")).toBe("muse");
 

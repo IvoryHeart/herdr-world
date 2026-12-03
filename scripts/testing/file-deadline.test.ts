@@ -8,15 +8,55 @@ import {
 } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import {
   FILE_DEADLINES_ENV,
   FILE_TIMEOUT_MS,
   clearFileDeadline,
   fileDeadline,
+  fileDeadlineModulePath,
   spawnTestBatch,
   watchTestFiles,
 } from "./file-deadline";
+
+test.each([
+  [
+    "file:///D:/a/project/scripts/test-temp-preload.ts",
+    true,
+    "D:\\a\\project\\scripts\\testing\\file-deadline.ts",
+  ],
+  [
+    "file:///D:/a/project%20%23%20%E4%B8%96%E7%95%8C/scripts/test-temp-preload.ts",
+    true,
+    "D:\\a\\project # 世界\\scripts\\testing\\file-deadline.ts",
+  ],
+  [
+    "file://fixture.example.test/share/project/scripts/test-temp-preload.ts",
+    true,
+    "\\\\fixture.example.test\\share\\project\\scripts\\testing\\file-deadline.ts",
+  ],
+  [
+    "file:///tmp/project%20%23/scripts/test-temp-preload.ts",
+    false,
+    "/tmp/project #/scripts/testing/file-deadline.ts",
+  ],
+] as const)(
+  "deadline preload resolves %s to a file path",
+  (url, windows, expected) => {
+    const path = fileDeadlineModulePath(url, windows);
+    expect(path).toBe(expected);
+    expect((windows ? win32 : posix).isAbsolute(path)).toBe(true);
+  },
+);
+
+test("deadline preload module resolves on the native platform", () => {
+  const path = fileDeadlineModulePath(
+    new URL("../test-temp-preload.ts", import.meta.url).href,
+  );
+  expect(Bun.resolveSync(path, import.meta.dir)).toBe(
+    join(import.meta.dir, "file-deadline.ts"),
+  );
+});
 
 function publishMarker(marker: string, file: string, token: string) {
   writeFileSync(marker, JSON.stringify({ file, token }));

@@ -10,4 +10,9 @@ export const claudeTapLockFixture = {
     explanation:
       "A exits before publication. B confirms its death and publishes 23; A cannot resume. B's next update retains 23.",
   },
+  reset: {
+    commits: [20, 100, 11],
+    explanation:
+      "A publishes 100. B's newer reading publishes 11 with the same reset time. An older received reading cannot restore the maximum.",
+  },
 };
