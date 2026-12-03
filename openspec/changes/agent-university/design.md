@@ -95,9 +95,9 @@ the library** (`screens/1-placement.svg`):
 ### D3. The Hiring hall shows only agents
 
 The ground floor is one plain hall. Each saved profile stands there in its Town
-look, drawn as the close-up agent of `town-closeup-agents` (the larger size that
-change allows inside a building that opens in place), on a light in its
-harness colour. Each name
+look, drawn as the close-up agent of `town-closeup-agents` at Town's size (about
+a quarter of the hall's height, as `screens/2-hiring-hall.webp` stands them), on
+a light in its harness colour. Each name
 tag is a button: name, `harness · model`, **Hire**. Pressing the tag or the
 agent opens a hire card under the hall floor: first assignment, room, **Hire and
 start in <room>**, and **Change this agent in the College of <harness>**.
@@ -116,11 +116,11 @@ and opens a new diploma in that college.
   agents yet".
 - **At the 64-profile limit:** **+ New agent** is disabled with "64 saved agents
   is the limit; remove one first".
-- **Hired:** after the launcher confirms the start, Town shows the agent shrink
-  to Town size, put on a cap at the doors, cross the forecourt, throw the cap at
-  the gate and walk to its room. The other agents step down to Town size while
-  someone walks through. This replaces Town's existing arrival for University
-  starts only; reduced motion follows D10.
+- **Hired:** after the launcher confirms the start, Town shows the agent, cap
+  on, walk from its spot to the doors, cross the forecourt, throw the cap at the
+  gate and walk to its room, at the size it stood in the hall. This replaces
+  Town's existing arrival for University starts only; reduced motion follows
+  D10.
 - **Hired from a college floor** (a diploma's **Graduate and start**): the
   agent rides the lift down and steps out straight to the doors along the
   hall's front edge, without crossing the hall among its agents, who keep

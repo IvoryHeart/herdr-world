@@ -122,6 +122,14 @@ const asHarness = (value: string | null): CollegeHarness | null =>
     ? (value as CollegeHarness)
     : null;
 
+/** A hall tag's trim: its college's colour, when it has a college. */
+const collegeColour = (harness: string): CSSProperties | undefined => {
+  const college = asHarness(harness);
+  return college
+    ? ({ "--college": TOWN_COLLEGE_COLOURS[college].main } as CSSProperties)
+    : undefined;
+};
+
 /**
  * How a college's floor stands on the University's host (D4): stale when
  * World has no fresh read of it, missing when not installed, locked when
@@ -154,9 +162,10 @@ type Leaving = {
 };
 
 /**
- * A hired agent's way out: it shrinks to Town size, walks to the doors and
- * down the forecourt with a cap on, and throws the cap at the gate; Town's
- * own walk takes it on from there. Leaving early hands over at once.
+ * A hired agent's way out: from its spot, already at Town's size, it walks
+ * to the doors and down the forecourt with a cap on, and throws the cap at
+ * the gate; Town's own walk takes it on from there. Leaving early hands
+ * over at once.
  */
 function TownUniversityWalker({
   leaving,
@@ -456,7 +465,10 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         hit: box.cell,
         look: warning ? "warning" : "agent",
         content: (
-          <span className="town-university-tag">
+          <span
+            className="town-university-tag"
+            style={collegeColour(profile.harness)}
+          >
             <b>{short(profile.name, 18)}</b>
             {phone ? null : (
               <small>

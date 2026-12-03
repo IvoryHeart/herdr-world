@@ -30,10 +30,14 @@ const EAVE = 34;
 const PLINTH = 6;
 /** A paging arrow at each end of the row. */
 const ARROW = 10;
-/** A hall agent: twice Town's size, as a close-up. */
-const TOWN_UNIVERSITY_AGENT = { w: 28, h: 40 } as const;
-/** A walking agent: Town's size. */
+/**
+ * A hall agent, a seated student and a walking agent: the close-up character
+ * at Town's size, one close-up art pixel to each of the inside's art pixels.
+ * The spec-stage hall stands its agents at this size against the hall
+ * (about a quarter of its height), so the room, not the agents, frames them.
+ */
 export const TOWN_UNIVERSITY_WALKER = { w: 14, h: 20 } as const;
+const TOWN_UNIVERSITY_AGENT = TOWN_UNIVERSITY_WALKER;
 /**
  * A college floor, laid out on the spec-stage design's plan (openspec
  * agent-university screens, docs/design/town-university/prototype.html):
@@ -57,8 +61,13 @@ export const PLAN_SEATS = [192, 209, 226] as const;
 export const PLAN_BENCHES = [66, 76] as const;
 /** Seats a floor shows; more students are still in its Lecture hall card. */
 export const TOWN_UNIVERSITY_SEATS = PLAN_SEATS.length * PLAN_BENCHES.length;
-/** The roof and clock tower that rise on top of the floors. */
-const ROOF = 26;
+/**
+ * The roof and clock tower that rise on top of the floors: the spec-stage
+ * crown's slate roof with dormers and its tower with clock and spire, at the
+ * spec-stage proportions: PLAN_CROWN plan units down for PLAN.w across.
+ */
+export const PLAN_CROWN = 210;
+const ROOF = 192;
 /** Room the camera keeps right of a college's floor for its docked card. */
 const DOCK = 8 * T;
 /** Spots in the hall's row per page, the + New agent spot included. */

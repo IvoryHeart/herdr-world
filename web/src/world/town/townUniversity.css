@@ -4,7 +4,8 @@
  * hired agent's walk out to the gate with its cap.
  */
 
-/* A name tag above its agent: name, harness · model, Hire. */
+/* A name card above its agent, as on the spec-stage hall: cream card in its
+   college's colour, name, harness · model, and a Hire button. */
 .town-world .town-university-tag {
   position: absolute;
   left: 50%;
@@ -12,12 +13,14 @@
   display: grid;
   justify-items: center;
   gap: 1px;
+  width: max-content;
   max-width: 150px;
   padding: 2px 6px 3px;
-  color: #f3ecd8;
-  background: #1d2440;
-  border: 1px solid #8a6420;
+  color: #3a2719;
+  background: #f3ead3;
+  border: 2px solid var(--college, #957033);
   border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(42 33 27 / 0.45);
   transform: translate(-50%, -2px) scale(var(--iz));
   transform-origin: 50% 100%;
   font:
@@ -38,17 +41,24 @@
 
 .town-university-tag small {
   font-size: 10px;
-  color: #cfd6ea;
+  color: #6d5a43;
 }
 
 .town-university-tag em {
   margin-top: 1px;
-  padding: 0 6px;
+  padding: 0 8px;
   font-style: normal;
   font-weight: 700;
-  color: #1d2440;
-  background: #ffd166;
+  color: #f3ead3;
+  background: var(--college, #957033);
   border-radius: 2px;
+}
+
+/* The spare spot's card: a dashed brass "+ New agent". */
+.town-world .town-university-tag[data-new] {
+  color: #f3ead3;
+  background: #3a2719;
+  border: 1px dashed #c39a50;
 }
 
 .town-world
@@ -56,8 +66,8 @@
   [data-look="warning"]
   .town-university-tag
   em {
-  color: #f3ecd8;
-  background: #8a3a2c;
+  color: #f3ead3;
+  background: #7d7468;
 }
 
 .town-world
@@ -65,7 +75,7 @@
   [data-look="warning"]
   .town-university-tag
   small {
-  color: #ffc9b8;
+  color: #9a3a2a;
 }
 
 .town-world .town-in-place[data-place="university"] [data-look="disabled"] {
@@ -88,7 +98,8 @@
   transform-origin: 50% 100%;
 }
 
-/* A room's plate hangs from the top of its room, as on the spec screens. */
+/* A room's plate hangs from the top of its room, as on the spec screens:
+   a brass plate with dark lettering. */
 .town-world
   .town-in-place[data-place="university"]
   :is(
@@ -99,6 +110,9 @@
   .town-in-place-tag {
   top: 0;
   bottom: auto;
+  color: #2a211b;
+  background: #c39a50;
+  border-color: #6d4f22;
   transform: translate(-50%, 1px) scale(var(--iz));
   transform-origin: 50% 0;
 }
@@ -111,6 +125,16 @@
   .town-in-place-tag {
   padding: 0 4px;
   font-size: 10px;
+}
+
+/* A student's name on a small cream card. */
+.town-world
+  .town-in-place[data-place="university"]
+  [data-control^="seat:"]
+  .town-in-place-tag {
+  color: #3a2719;
+  background: #f3ead3;
+  border-color: #957033;
 }
 
 .town-world
@@ -128,8 +152,9 @@
   [data-control^="enrol:"]
   .town-in-place-tag {
   top: 50%;
-  color: #1d2440;
-  background: #ffd166;
+  color: #f3ead3;
+  background: #3a2719;
+  border: 1px dashed #c39a50;
   transform: translate(-50%, -50%) scale(var(--iz));
   transform-origin: 50% 50%;
 }
@@ -152,9 +177,9 @@
   column-gap: 6px;
   align-items: center;
   padding: 3px 8px 4px 6px;
-  color: #f3ecd8;
-  background: #1d2440;
-  border: 1px solid #8a6420;
+  color: #f3ead3;
+  background: #3a2719;
+  border: 1px solid #c39a50;
   border-left: 3px solid var(--college, #8a6420);
   border-radius: 3px;
   transform: scale(var(--iz));
@@ -173,7 +198,7 @@
   width: 10px;
   height: 12px;
   background: var(--college, #8a6420);
-  border: 1px solid #ffd166;
+  border: 1px solid #c39a50;
   border-radius: 1px 1px 5px 5px;
 }
 
@@ -183,7 +208,7 @@
 
 .town-world .town-university-college small {
   font-size: 10px;
-  color: #cfd6ea;
+  color: #d9cbad;
 }
 
 .town-world
@@ -302,8 +327,9 @@
   margin: 0;
 }
 
-/* A hired agent walks out: it shrinks to Town size, crosses to the doors
-   and down the forecourt, its two walking frames stepping as it goes. */
+/* A hired agent walks out at Town's size, the size it stood in the hall:
+   it crosses to the doors and down the forecourt, its two walking frames
+   stepping as it goes. */
 .town-university-walker {
   position: absolute;
   left: 0;
@@ -319,16 +345,13 @@
 
 @keyframes town-university-walk {
   0% {
-    transform: translate(var(--from-x), var(--from-y)) scale(2);
+    transform: translate(var(--from-x), var(--from-y));
   }
-  15% {
-    transform: translate(var(--from-x), var(--from-y)) scale(1);
-  }
-  55% {
-    transform: translate(var(--turn-x), var(--from-y)) scale(1);
+  50% {
+    transform: translate(var(--turn-x), var(--from-y));
   }
   100% {
-    transform: translate(var(--turn-x), var(--to-y)) scale(1);
+    transform: translate(var(--turn-x), var(--to-y));
   }
 }
 

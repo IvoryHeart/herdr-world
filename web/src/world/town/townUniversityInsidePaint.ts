@@ -17,6 +17,7 @@ import type { TownLook } from "./townSprites";
 import {
   PLAN,
   PLAN_BENCHES,
+  PLAN_CROWN,
   PLAN_LIFT,
   PLAN_ROOM_Y,
   PLAN_SEATS,
@@ -25,6 +26,7 @@ import {
   snap,
   type TownUniversityFloorsBox,
   type TownUniversityHallBox,
+  TOWN_UNIVERSITY_WALKER,
   townUniversitySeats,
 } from "./townUniversityInside";
 
@@ -194,30 +196,50 @@ export type TownUniversityHallAgent =
   | "new"
   | null;
 
-/** The lift: a dark shaft with brass rails and its call plate. */
+/**
+ * The lift as the spec-stage screens drew it: a dark shaft behind a brass
+ * cage of upright bars, its call plate at the top and a brass sill; in the
+ * hall its car waits at the bottom, lit, behind its folding gate.
+ */
 function liftShaft(
   R: ReturnType<typeof planPainter>,
   [top, bottom]: readonly [number, number],
+  car = false,
 ) {
   const [x0, x1] = PLAN_LIFT;
   const w = x1 - x0;
-  R(x0, top, w, bottom - top, "#2a2730");
+  R(x0, top, w, bottom - top, "#24212b");
   for (let y = top + 2; y < bottom - 2; y += 6)
-    R(x0 + 1, y, w - 2, 0.3, "#34303b");
-  R(x0 + 1, top, 0.6, bottom - top, C.brassD);
-  R(x1 - 1.6, top, 0.6, bottom - top, C.brassD);
+    R(x0 + 1, y, w - 2, 0.3, "#2e2a36");
+  if (car) {
+    // The car: a brass frame round a warm lit cab, its gate's bars across.
+    const ct = bottom - 30;
+    R(x0 + 2, ct, w - 4, 28, C.brassD);
+    R(x0 + 3, ct + 1, w - 6, 26, "#f1dfae");
+    R(x0 + 3, ct + 1, w - 6, 3, "#d9bd7c");
+    R(x0 + 3, bottom - 6, w - 6, 4, "#c9a76a");
+    for (let x = x0 + 4; x < x1 - 3; x += 2.4) R(x, ct + 4, 0.5, 22, C.brassD);
+  }
+  // The cage: upright brass bars the height of the shaft.
+  for (let x = x0 + 1.4; x < x1 - 0.6; x += 2.8)
+    R(x, top, 0.5, bottom - top - 2, mix(C.brassD, "#24212b", 0.25));
+  R(x0, top, 0.8, bottom - top, C.brass);
+  R(x1 - 0.8, top, 0.8, bottom - top, C.brass);
   R(x0, bottom - 2, w, 2, C.brass);
-  R(x0 + 6, top + 2, 10, 4, C.brass);
-  R(x0 + 7, top + 3, 8, 2, "#2a211b");
-  R(x0 + 10.6, top + 3.4, 0.8, 0.8, C.cream);
+  R(x0, bottom - 2, w, 0.5, "#e2c487");
+  R(x0 + 5, top + 2, 12, 4, C.brass);
+  R(x0 + 6, top + 3, 4, 2, "#2a211b");
+  R(x0 + 12, top + 3, 4, 2, "#2a211b");
+  R(x0 + 10.8, top + 3.6, 0.6, 0.6, C.cream);
 }
 
 /**
  * The Hiring hall as the spec-stage design drew it, toned: a cream hall
  * with arched windows between pilasters, a dark wainscot, plank floor and
- * brass chandeliers, the lift behind its partition at the right end. Each
- * agent stands on the planks as its close-up on a faint light of its
- * college's colour; a dashed + New agent spot ends the row.
+ * brass chandeliers and a brass strip along its front edge, the lift's
+ * brass cage with its car behind the partition at the right end. Each agent
+ * stands on the planks as its close-up at Town's size on a pool of light in
+ * its college's colour; a dashed + New agent spot ends the row.
  */
 export function paintTownUniversityHall(
   context: CanvasRenderingContext2D,
@@ -270,33 +292,45 @@ export function paintTownUniversityHall(
   R(248, 6, 4, 82, C.stone);
   R(248, 6, 1, 82, C.stoneL);
   R(251, 6, 1, 82, C.stoneD);
-  liftShaft(R, PLAN_ROOM_Y);
+  liftShaft(R, PLAN_ROOM_Y, true);
+  // The brass strip along the hall's front edge, under the planks.
+  R(6, 86.6, 242, 1.4, C.brass);
+  R(6, 86.6, 242, 0.4, "#e2c487");
   const paint = painter(context);
   agents.forEach((agent, index) => {
     const spot = hall.spots[index];
     if (!spot || !agent) return;
     const a = spot.agent;
+    const w = a.x1 - a.x0;
+    const h = a.y1 - a.y0;
     const cx = (a.x0 + a.x1) / 2;
     if (agent === "new") {
+      // A dashed spot on the planks with a faint plus, as the spec drew it.
       context.strokeStyle = "#cdb991";
-      context.lineWidth = 0.75;
-      context.setLineDash([2, 1.5]);
-      context.strokeRect(a.x0 + 2, a.y0 + 6, a.x1 - a.x0 - 4, a.y1 - a.y0 - 8);
+      context.lineWidth = 0.5;
+      context.setLineDash([1.5, 1]);
+      context.strokeRect(a.x0 + 0.5, a.y0 + 2, w - 1, h - 2.5);
       context.setLineDash([]);
-      paint("#cdb991", cx - 4, a.y0 + 20, 8, 1.5);
-      paint("#cdb991", cx - 0.75, a.y0 + 16.25, 1.5, 9);
+      paint("#cdb991", cx - 3, a.y0 + h * 0.55, 6, 1);
+      paint("#cdb991", cx - 0.5, a.y0 + h * 0.55 - 2.5, 1, 6);
       return;
     }
+    // A pool of light in its college's colour under the agent.
     const colours =
       TOWN_COLLEGE_COLOURS[agent.harness as CollegeHarness] ?? null;
-    context.fillStyle = colours?.light ?? C.cream;
-    context.globalAlpha = 0.35;
+    context.fillStyle = colours?.main ?? C.cream;
+    context.globalAlpha = 0.28;
     context.beginPath();
-    context.ellipse(cx, a.y1 - 1, 13, 3, 0, 0, Math.PI * 2);
+    context.ellipse(cx, a.y1 - 0.5, w * 0.75, 2.6, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = colours?.light ?? C.cream;
+    context.globalAlpha = 0.45;
+    context.beginPath();
+    context.ellipse(cx, a.y1 - 0.5, w * 0.45, 1.4, 0, 0, Math.PI * 2);
     context.fill();
     context.globalAlpha = 1;
     const frame = townCloseupFrame(agent.look, "down", 0, "stand", false);
-    context.drawImage(frame, a.x0, a.y0, a.x1 - a.x0, a.y1 - a.y0);
+    context.drawImage(frame, a.x0, a.y0, w, h);
   });
 }
 
@@ -403,6 +437,7 @@ function library(
   colours: (typeof TOWN_COLLEGE_COLOURS)[CollegeHarness],
   skills: readonly string[],
   seed: number,
+  staff: () => void,
 ) {
   R(6, 6, 84, 54, "#4a2e1e");
   for (let x = 8; x < 90; x += 14) R(x, 9, 0.6, 49, "#3a2316");
@@ -439,6 +474,7 @@ function library(
     R(18, y, 0.8, 0.8, colours.light);
     R(76, y, 0.8, 0.8, colours.light);
   }
+  staff();
   R(28, 68, 40, 6, "#7a4e2e");
   R(28, 68, 40, 0.6, "#9a6a40");
   R(28, 74, 40, 3, "#5e3b22");
@@ -469,6 +505,7 @@ function laboratory(
   R: ReturnType<typeof planPainter>,
   colours: (typeof TOWN_COLLEGE_COLOURS)[CollegeHarness],
   servers: readonly string[],
+  staff: () => void,
 ) {
   const tile = mix(colours.wall, "#e6ebe6", 0.55);
   R(94, 6, 82, 54, tile);
@@ -485,6 +522,7 @@ function laboratory(
     for (let x = 94; x < 176; x += 4)
       R(x, y, 4, 4, ((x + y) / 4) % 2 ? "#d3d7d3" : "#bcc2be");
   R(94, 60, 82, 0.6, "#8a948f");
+  staff();
   R(106, 69, 60, 5, "#3a4650");
   R(106, 69, 60, 0.6, "#4e5e69");
   R(106, 74, 60, 4, "#2b343c");
@@ -514,6 +552,7 @@ function lectureHall(
   harness: CollegeHarness,
   students: readonly TownLook[],
   floor: TownBox,
+  staff: () => void,
 ) {
   R(180, 6, 68, 54, colours.wall);
   R(180, 6, 68, 2, mix(colours.wall, "#000000", 0.1));
@@ -539,7 +578,8 @@ function lectureHall(
   R(180, 60, 68, 28, "#9c7150");
   for (let y = 62; y < 88; y += 4) R(180, y, 68, 0.6, "#8a6245");
   R(180, 60, 68, 0.6, "#5e3b22");
-  // The lectern.
+  // The professor behind the lectern.
+  staff();
   R(238, 65, 8, 13, "#5f4430");
   R(237, 64, 10, 2, C.wood);
   R(239, 67, 6, 1, colours.main);
@@ -625,6 +665,256 @@ function boarded(
 }
 
 /**
+ * Each college's staff, as the spec-stage floors drew them: a librarian among
+ * the shelves, a technician at the Laboratory's bench and a professor in a
+ * mortarboard at the lectern. Fixed synthetic looks: they are the building's
+ * own figures, not agents.
+ */
+const STAFF = {
+  librarian: {
+    skin: "#e3b493",
+    hair: "#8d8a86",
+    shirt: "#6b4a5e",
+    pants: "#4a3f3a",
+    style: 3,
+    accessory: "glasses",
+  },
+  technician: {
+    skin: "#c58b66",
+    hair: "#3a271c",
+    shirt: "#5f8f7a",
+    pants: "#3d4652",
+    style: 0,
+    outfit: "coat",
+  },
+  professor: {
+    skin: "#efc6a4",
+    hair: "#cfc8bd",
+    shirt: "#3b3550",
+    pants: "#2f2c38",
+    style: 4,
+    outfit: "coat",
+    accessory: "glasses",
+  },
+} as const satisfies Record<string, TownLook>;
+
+/** A staff member standing with its feet at plan (`x`, `feet`). */
+function staffMember(
+  context: CanvasRenderingContext2D,
+  at: Plan,
+  look: TownLook,
+  x: number,
+  feet: number,
+  mortarboard = false,
+) {
+  const w = TOWN_UNIVERSITY_WALKER.w;
+  const h = TOWN_UNIVERSITY_WALKER.h;
+  const left = snap(at.x(x) - w / 2);
+  const top = snap(at.y(feet) - h);
+  const frame = townCloseupFrame(look, "down", 0, "stand", false);
+  context.drawImage(frame, left, top, w, h);
+  if (!mortarboard) return;
+  // The mortarboard: a flat black board over a skull cap, a brass tassel.
+  const px = 1 / D;
+  const cx = left + w / 2;
+  context.fillStyle = "#1e1c24";
+  context.fillRect(cx - 4.5, top + 0.25, 9, 3 * px);
+  context.fillRect(cx - 2.75, top + 0.25 + 3 * px, 5.5, 1.25);
+  context.fillStyle = "#3a3644";
+  context.fillRect(cx - 4.5, top + 0.25, 9, px);
+  context.fillStyle = C.brass;
+  context.fillRect(cx + 3.5, top + 0.25 + 3 * px, px * 2, 2.25);
+}
+
+/** The crown's slate, brick and copper: the spec-stage palette. */
+const SLATE = {
+  a: "#4c5976",
+  b: "#56647f",
+  d: "#3d4862",
+  dd: "#283047",
+  l: "#76839f",
+} as const;
+const CROWN = {
+  brick: "#a5543f",
+  brickD: "#8d4432",
+  mortar: "#b9897a",
+  glass: "#2c3f5e",
+  glassL: "#5b78a3",
+  copper: mix("#5ea38c", "#7b7466", 0.15),
+  copperL: mix("#86c7ad", "#7b7466", 0.15),
+  copperD: mix("#3f7a66", "#7b7466", 0.15),
+} as const;
+
+/**
+ * The crown over the top floor, as the spec-stage colleges drew it and at
+ * its proportions (plan units: 280 across, 210 down): a slate mansard roof
+ * with four dormers, two brick chimneys and stone finials, and the clock
+ * tower rising from its middle, its brass-ringed clock over two belfry
+ * openings with bells, under a copper spire and its flag.
+ */
+function paintCrown(context: CanvasRenderingContext2D, r: TownBox) {
+  const at = plan(r, [0, PLAN.w], [0, PLAN_CROWN]);
+  const R = planPainter(context, at);
+  const P = (x: number, y: number, color: string) => R(x, y, 1, 1, color);
+  const disc = (cx: number, cy: number, radius: number, color: string) => {
+    const scale = (r.x1 - r.x0) / PLAN.w;
+    context.fillStyle = color;
+    context.beginPath();
+    context.ellipse(
+      snap(at.x(cx + 0.5)),
+      snap(at.y(cy + 0.5)),
+      radius * scale,
+      radius * scale,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+  };
+  // An arched opening: its surround, the dark inside, the arch's corners.
+  const opening = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    inside: string,
+  ) => {
+    R(x - 1, y - 1, w + 2, h + 2, C.stoneL);
+    R(x, y, w, h, inside);
+    const half = Math.floor(w / 2);
+    for (let i = 0; i < half; i += 1) {
+      const dy = half - i - 0.5;
+      const cut = Math.round(
+        half - Math.sqrt(Math.max(0, half * half - dy * dy)),
+      );
+      if (cut > 0) {
+        R(x, y + i, cut, 1, C.stoneL);
+        R(x + w - cut, y + i, cut, 1, C.stoneL);
+      }
+    }
+    R(x - 1, y + h + 1, w + 2, 1, C.stoneD);
+  };
+  // The roof: slate courses with staggered joints between ridge and eave.
+  const [top, ridge, eave, rise] = [160, 169, 210, 14];
+  for (let y = top; y < eave; y += 1) {
+    const ins =
+      y < ridge
+        ? rise + (ridge - y)
+        : Math.round((rise * (eave - y)) / (eave - ridge));
+    const xa = ins;
+    const xb = PLAN.w - ins;
+    if (xb <= xa) continue;
+    if (y < ridge) R(xa, y, xb - xa, 1, SLATE.d);
+    else {
+      const row = (eave - y) >> 2;
+      R(xa, y, xb - xa, 1, row % 2 ? SLATE.a : SLATE.b);
+      if (((eave - y) & 3) === 0) R(xa, y, xb - xa, 1, SLATE.d);
+      for (let x = xa + (row % 2 ? 0 : 3); x < xb; x += 6) P(x, y, SLATE.d);
+    }
+    P(xa, y, SLATE.dd);
+    P(xb - 1, y, SLATE.dd);
+  }
+  R(rise, ridge, PLAN.w - 2 * rise, 1, SLATE.l);
+  R(0, eave - 2, PLAN.w, 2, SLATE.dd);
+  for (const x of [24, 250]) {
+    // A brick chimney with its stone cap.
+    R(x, 152, 6, 20, CROWN.brick);
+    for (let y = 154; y < 172; y += 3) R(x, y, 6, 1, CROWN.mortar);
+    R(x - 1, 152, 8, 2, C.stoneM);
+    R(x - 1, 152, 8, 1, C.stoneL);
+    R(x + 5, 154, 1, 18, CROWN.brickD);
+  }
+  for (const x of [32, 66, 214, 248]) {
+    // A dormer: stone cheeks, a pane with its bar, a slate hood.
+    const yb = 204;
+    R(x - 5, yb - 8, 11, 8, C.stone);
+    R(x - 5, yb - 8, 1, 8, C.stoneL);
+    R(x + 5, yb - 8, 1, 8, C.stoneD);
+    R(x - 3, yb - 6, 7, 5, CROWN.glass);
+    R(x, yb - 6, 1, 5, C.cream);
+    P(x - 2, yb - 3, CROWN.glassL);
+    for (let i = 0; i < 6; i += 1)
+      R(x - 6 + i, yb - 9 - i, 13 - 2 * i, 1, i % 2 ? SLATE.a : SLATE.d);
+  }
+  for (const x of [4, 274]) {
+    // A stone finial on each end of the eave.
+    R(x - 2, 194, 5, 14, C.stone);
+    R(x - 2, 194, 1, 14, C.stoneL);
+    for (let i = 0; i < 6; i += 1)
+      R(
+        x - 2 + Math.floor(i / 2),
+        188 + i,
+        5 - Math.floor(i / 2) * 2,
+        1,
+        C.stoneM,
+      );
+    P(x, 186, C.brass);
+  }
+  // The spire: copper courses, a lucarne, the rod, its ball and flag.
+  const cx = 140;
+  for (let y = 22; y <= 70; y += 1) {
+    const half = Math.round(3 + ((y - 22) / 48) * 22);
+    R(cx - half, y, half, 1, CROWN.copperL);
+    R(cx, y, half, 1, CROWN.copperD);
+    if ((y - 22) % 5 === 0) R(cx - half, y, half * 2, 1, CROWN.copper);
+  }
+  R(cx - 3, 46, 7, 7, C.stone);
+  R(cx - 2, 48, 5, 5, CROWN.glass);
+  for (let i = 0; i < 4; i += 1)
+    R(cx - 4 + i, 45 - i, 9 - 2 * i, 1, CROWN.copperD);
+  R(cx, 0, 1, 20, "#3a3a40");
+  R(cx + 1, 1, 8, 5, "#8e3a3a");
+  R(cx + 1, 5, 8, 1, "#6e2c2c");
+  disc(cx, 21, 2, C.brass);
+  // The tower: ashlar courses, cornice, battlements and string courses.
+  R(112, 70, 56, 140, C.stone);
+  for (let y = 70, row = 0; y < 210; y += 6, row += 1) {
+    R(112, y, 56, 1, C.stoneL);
+    if (y + 5 < 210) R(112, y + 5, 56, 1, C.stoneM);
+    for (let x = 112 + (row % 2 ? 6 : 0); x < 168; x += 12)
+      R(x, y + 1, 1, Math.min(4, 210 - y - 1), C.stoneM);
+  }
+  R(112, 70, 3, 140, C.stoneL);
+  R(165, 70, 3, 140, C.stoneD);
+  R(108, 64, 64, 6, C.stoneL);
+  R(108, 69, 64, 1, C.stoneD);
+  for (let x = 108; x < 172; x += 6) {
+    R(x, 60, 3, 4, C.stoneL);
+    R(x + 2, 60, 1, 4, C.stoneM);
+  }
+  for (const y of [78, 116, 154]) {
+    R(110, y, 60, 2, C.stoneL);
+    R(110, y + 2, 60, 1, C.stoneD);
+  }
+  // The clock: a brass ring round a cream face, hour marks and hands.
+  disc(cx, 97, 13, C.brass);
+  disc(cx, 97, 12, C.brassD);
+  disc(cx, 97, 11, "#f6efd9");
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    P(
+      Math.round(cx + Math.sin(a) * 9),
+      Math.round(97 - Math.cos(a) * 9),
+      i % 3 ? "#8a7a60" : C.ink,
+    );
+  }
+  R(cx, 90, 1, 8, C.ink);
+  R(cx, 97, 6, 1, C.ink);
+  // The belfry: two arched openings with louvres and a bell each.
+  for (const x of [122, 146]) {
+    opening(x, 123, 12, 28, "#221d28");
+    for (let y = 137; y < 151; y += 3) R(x, y, 12, 1, "#3a3240");
+    disc(x + 6, 132, 3, C.brass);
+    R(x + 5, 135, 3, 1, C.brassD);
+  }
+  // The tall window over the roof line, with its mullion and transom.
+  opening(136, 160, 8, 30, CROWN.glass);
+  R(140, 163, 1, 27, C.cream);
+  R(136, 176, 8, 1, C.cream);
+  P(137, 187, CROWN.glassL);
+}
+
+/**
  * The colleges, as the spec-stage design drew them and toned like Town:
  * one floor per harness, bottom up, under a roof with the clock tower; the
  * lift runs up their right end. An open floor shows its Library (a book per
@@ -638,19 +928,7 @@ export function paintTownUniversityFloors(
   floors: readonly TownUniversityFloorPaint[],
 ) {
   const paint = painter(context);
-  const r = geometry.roof;
-  // The roof and the clock tower, risen on top of the floors.
-  paint("#4a5574", r.x0 + 2, r.y1 - 10, r.x1 - r.x0 - 4, 10);
-  paint("#323a52", r.x0 + 2, r.y1 - 1.5, r.x1 - r.x0 - 4, 1.5);
-  const mid = (r.x0 + r.x1) / 2;
-  paint("#cdbb96", mid - 16, r.y0 + 2, 32, r.y1 - r.y0 - 10);
-  paint("#efe3c8", mid - 15, r.y0 + 3, 30, r.y1 - r.y0 - 11);
-  context.fillStyle = "#fbf6e8";
-  context.beginPath();
-  context.arc(mid, r.y0 + 9, 5, 0, Math.PI * 2);
-  context.fill();
-  paint("#2a2e36", mid - 0.25, r.y0 + 5.5, 0.5, 3.5);
-  paint("#2a2e36", mid, r.y0 + 8.75, 2.5, 0.5);
+  paintCrown(context, geometry.roof);
   geometry.floors.forEach((floor, index) => {
     const facts = floors[index];
     const harness = floor.harness;
@@ -667,16 +945,31 @@ export function paintTownUniversityFloors(
     const R = planPainter(context, at);
     const colours = TOWN_COLLEGE_COLOURS[harness];
     floorShell(R, colours.main);
-    library(R, colours, facts?.skills ?? [], hash(harness));
-    laboratory(R, colours, facts?.servers ?? []);
+    const open = state === "open";
+    const staff = (look: TownLook, x: number, feet: number, cap = false) =>
+      open ? () => staffMember(context, at, look, x, feet, cap) : () => {};
+    library(
+      R,
+      colours,
+      facts?.skills ?? [],
+      hash(harness),
+      staff(STAFF.librarian, 21, 70),
+    );
+    laboratory(
+      R,
+      colours,
+      facts?.servers ?? [],
+      staff(STAFF.technician, 132, 74),
+    );
     lectureHall(
       context,
       R,
       at,
       colours,
       harness,
-      state === "open" ? (facts?.students ?? []) : [],
+      open ? (facts?.students ?? []) : [],
       b,
+      staff(STAFF.professor, 241, 77, true),
     );
     for (const x of [90, 176, 248]) {
       R(x, 6, 4, 82, C.stone);
