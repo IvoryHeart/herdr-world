@@ -273,3 +273,8 @@
 .town-world .town-in-place-label :is(button, select, input, a, label) {
   pointer-events: auto;
 }
+
+/* A control's object within its larger hit cell (a phone's 44 px target). */
+.town-world .town-in-place-object {
+  position: absolute;
+}

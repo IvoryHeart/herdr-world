@@ -323,7 +323,7 @@
     },
     "server/src/herdr-core/agent-sessions.ts": {
       "counts": {
-        "Date.now": 6,
+        "Date.now": 2,
         "setTimeout": 1,
         "new Date": 1
       },

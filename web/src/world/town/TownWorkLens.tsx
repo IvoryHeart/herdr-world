@@ -1,7 +1,6 @@
 import {
   createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -15,14 +14,11 @@ import { TownPostProvider } from "./TownPostOffice";
 import { useTownWarehouseSources } from "./townWarehouseFixture";
 
 /**
- * Opens Board's Work lens over Town (#887), on its first tab or on `tab`
- * (the harbour opens Releases, #1028). Town provides it; without it (a town
- * drawn alone, as in captures) the warehouse and the harbour offer no
- * Work lens.
+ * Opens Board's Work lens over Town (#887), on its first tab or on `tab`.
+ * The warehouse and the harbour open in place now (#1594): neither opens it.
  */
 export type TownOpenWork = (tab?: WorkLensTab) => void;
 export const TownOpenWorkContext = createContext<TownOpenWork | null>(null);
-export const useOpenTownWork = () => useContext(TownOpenWorkContext);
 
 /**
  * The Work lens Board shows, over Town: the same model, columns and

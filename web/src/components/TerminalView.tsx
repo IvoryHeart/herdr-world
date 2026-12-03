@@ -605,6 +605,8 @@ export function TerminalView({
     visible && composerOpen && isActivePane,
     () => setComposerOpen(false),
     "panel",
+    // Above an agent window on a desktop, Back closes Composer first (#1636).
+    { desktop: "stacked" },
   );
   // World seam: a World view may ask this pane's terminal to open its composer.
   // Requests are qualified by owner, so another host's pane with the same ID

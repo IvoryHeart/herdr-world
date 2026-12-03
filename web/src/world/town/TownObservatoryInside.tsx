@@ -24,7 +24,7 @@ import { createTownLookResolver, usePublishedLooks } from "./townAppearance";
 import { townCloseupFrame } from "./townCloseup";
 import {
   TownInPlaceContext,
-  TOWN_PHONE,
+  TOWN_IN_PLACE_PHONE,
   useTownInPlace,
   type TownInPlaceControl,
   type TownInPlaceLayer,
@@ -628,7 +628,7 @@ export function useTownObservatoryInside({
   enabled: boolean;
 }) {
   const [skyline, setSkyline] = useState<string | null>(null);
-  const phone = useMediaQuery(TOWN_PHONE);
+  const phone = useMediaQuery(TOWN_IN_PLACE_PHONE);
   const target = useOpenSkyTarget();
   const looks = usePublishedLooks();
   const resolveLook = useMemo(() => createTownLookResolver(), []);

@@ -45,6 +45,7 @@ export const TOWN_ZOOM_READERS = [
   ".town-library-sign",
   ".town-new-seat",
   ".town-observatory-sign",
+  ".town-pier-in",
   ".town-post-label",
   ".town-post-sign",
   ".town-pulse",

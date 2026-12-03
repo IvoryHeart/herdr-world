@@ -11,18 +11,9 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 3. [Talk to an agent](#chat-composer): Chat shows an agent's conversation as messages. Write to it here instead of typing into its terminal.
 4. [What can I do here?](#world-help): Every screen answers what you can do on it, with a picture and a Try button for each thing.
 
-## New in 0.3.7
+## New in 0.3.8
 
-- [The town board as a chip](#town-board-chip)
-- [What's new from the Town Master](#town-master)
-- [The town center's ring](#town-center)
-- [Focus for a while](#town-focus)
-- [Apartments: finished agents](#town-apartments)
-- [Quiet agents](#town-quiet)
-- [Which runtime a room runs on](#town-runtimes)
-- [Your VS Code in World](#code-project)
-- [What can I do here?](#world-help)
-- [Hosts on a phone](#world-phone-hosts)
+- [Shipyard: your projects' releases](#town-shipyard)
 
 ## Town
 
@@ -155,6 +146,22 @@ When one building holds rooms of both runtimes, a small icon before each room's 
 3. Buildings with one runtime show no icon.
 
 Where: Town, before a room's name on its plate and its card. Since 0.3.7.
+
+<a id="town-shipyard"></a>
+
+### Shipyard: your projects' releases
+
+![Shipyard: your projects' releases](../web/public/help/town.shipyard.desktop.light.webp)
+
+The harbour shows a pier for each project on GitHub. Its ships are the releases, its slipway what waits since the last release, and its checks board, lighthouse and signal mast main's checks, failing ones first and red.
+
+1. Press the Shipyard sign by the sea; press ALL if it is out of view.
+2. Press a project's board, Walk the pier, to step onto its pier.
+3. Press the checks board, the lighthouse, the mast, a ship or the Worlds board to read its card.
+4. Press the crates to open your pull requests in the Warehouse.
+5. Press Escape to step off the pier, and again to leave the harbour.
+
+Where: Town, the harbour on the east coast. Since 0.3.8.
 
 ## Board
 

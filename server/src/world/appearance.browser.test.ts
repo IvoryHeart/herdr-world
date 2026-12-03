@@ -220,9 +220,13 @@ test.skipIf(!chrome)(
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      async fetch(request) {
+      async fetch(request, served) {
         const url = new URL(request.url);
         if (url.pathname === "/events") {
+          // A publication stream is quiet between edits. Bun.serve resets a
+          // request idle for 10 s, and the publications sent while
+          // EventSource reconnects are lost (a save then never confirms).
+          served.timeout(request, 0);
           streamRequested.resolve();
           await openStreams.promise;
           let stream: ReadableStreamDefaultController<Uint8Array> | undefined;

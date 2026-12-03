@@ -156,9 +156,15 @@ All current states keep their rules and gain a place on the pier:
 
 ### D8. Phone, keyboard and motion
 
-On a phone the harbour is reached as today. A walked pier fills the screen's
+On a phone the harbour is reached as today. Opened, it is framed at its
+width from its sign (the rest is panned to), and each lane's full board lies
+over its lane and wraps, so it reads whole. A walked pier fills the screen's
 width; station labels shorten to their first line, cards open as a sheet
-from the bottom with the pier above, and boards keep 44 px targets. Tab
+from the bottom with the pier above, and every board, station and ship takes
+presses over its own cell of at least 44 px a side (`townPierHits`), its art
+inside, down to a 360 px wide phone, whose pier fills its width less Town's
+insets and the camera's settle margin. On a wider screen a board stands past its pier's head and grows to its
+words. Tab
 order on a pier: board, lighthouse, signal mast, slipway, crates, ships
 newest first, Worlds board. Every station has an accessible name with its
 state. Reduced motion stops the flag, bob and beam and uses D5's still swap.

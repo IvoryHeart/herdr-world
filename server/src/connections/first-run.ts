@@ -1,4 +1,9 @@
+import type { ServerConfig } from "../config/server-config";
+import type { Logger } from "../utils/logger";
+import { sanitizeConnectionError } from "./manager";
+import { startupConnectionSettings } from "./profile-creation";
 import { loadConnectionProfileBootstrap } from "./profile-service";
+import { STARTUP_DEFAULT_CONNECTION_ID } from "./types";
 import {
   discoverLocalCoreConnection,
   type LocalDiscoveryOptions,
@@ -33,4 +38,39 @@ export async function initializeConnectionProfiles(
       registrations: [{ profile, readOnly: false }],
     };
   });
+}
+
+/**
+ * The service's connection profiles at start. An unreadable registry is
+ * preserved untouched: only the startup profile runs, read-only.
+ */
+export async function bootstrapConnectionProfiles(
+  config: ServerConfig,
+  store: Parameters<typeof initializeConnectionProfiles>[0]["store"],
+  logger: Pick<Logger, "error">,
+) {
+  const { startupDefaultProfile, explicitStartupOverride } =
+    startupConnectionSettings(config);
+  try {
+    return await initializeConnectionProfiles({
+      store,
+      startupProfile: startupDefaultProfile,
+      explicitStartupOverride,
+    });
+  } catch (error) {
+    const registryLoadError = sanitizeConnectionError(error);
+    logger.error("invalid connection registry preserved", {
+      error: registryLoadError,
+      profile_mutations: "disabled",
+    });
+    return {
+      defaultConnectionId: STARTUP_DEFAULT_CONNECTION_ID,
+      explicitStartupOverride,
+      persistedRegistry: null,
+      registryLoadError,
+      registrations: [
+        { profile: startupDefaultProfile, readOnly: true as const },
+      ],
+    };
+  }
 }

@@ -29,6 +29,9 @@ import {
  *   holds, and three open folders past World's limit, not read.
  * - `offline`: the first read is `ready`; every later read fails as if
  *   World stopped answering (press "Read GitHub again" to see it at once).
+ * - `ship`: `ready` until "Read GitHub again" asks GitHub afresh; from then
+ *   on example-org/widgets has published v1.5.0 and nothing waits, so a
+ *   release ships while its pier is open.
  *
  * Every link is on example.com, so nothing real opens or changes.
  */
@@ -41,7 +44,8 @@ export type ShipyardFixtureMode =
   | "off"
   | "empty"
   | "offline"
-  | "many";
+  | "many"
+  | "ship";
 
 const MODES: readonly ShipyardFixtureMode[] = [
   "ready",
@@ -52,11 +56,14 @@ const MODES: readonly ShipyardFixtureMode[] = [
   "empty",
   "offline",
   "many",
+  "ship",
 ];
 const PARAM = "shipyardFixture";
 let mode: ShipyardFixtureMode | null | undefined;
 /** `offline`: whether the one good pipeline read has been answered. */
 let answered = false;
+/** `ship`: whether a fresh read has published the next release. */
+let shipped = false;
 
 /** The switch, read once per page load; the parameter is removed. */
 export function shipyardFixtureMode(): ShipyardFixtureMode | null {
@@ -78,6 +85,7 @@ export function shipyardFixtureMode(): ShipyardFixtureMode | null {
 export function resetShipyardFixture() {
   mode = undefined;
   answered = false;
+  shipped = false;
 }
 
 /** The fixture's service, when the switch is on. */
@@ -91,9 +99,11 @@ export function shipyardFixtureFetch() {
     if (current === "offline" && answered)
       return Promise.reject(new TypeError("Failed to fetch"));
     if (current === "offline" && repo) answered = true;
+    if (current === "ship" && repo === FIXTURE_REPO)
+      shipped ||= url.pathname.endsWith("/refresh");
     // Echo the repository asked for, so a choice stored earlier still shows.
     const body = repo
-      ? shipyardFixtureSnapshot(current, now, repo)
+      ? shipyardFixtureSnapshot(current, now, repo, shipped)
       : shipyardFixtureCatalog(current, now);
     return Promise.resolve(Response.json(body));
   };
@@ -381,10 +391,12 @@ function pipeline(
   mode: ShipyardFixtureMode,
   now: number,
   repo: string = FIXTURE_REPO,
+  shipped = false,
 ): ShipyardPipeline {
   const index = FIXTURE_REPOS.indexOf(repo as (typeof FIXTURE_REPOS)[number]);
   if (repo === FIXTURE_UNRELEASED) return unreleasedPipeline(repo);
   if (index > 0) return otherPipeline(index, now, repo);
+  if (shipped) return shippedPipeline(now);
   const waiting = mode === "limited" ? 6 : 4;
   const failing = mode === "failing";
   const releases = [
@@ -461,10 +473,46 @@ function pipeline(
   };
 }
 
+/**
+ * `ship`, after a fresh read: v1.5.0 is published now, it is the baseline
+ * and nothing waits for the next release.
+ */
+function shippedPipeline(now: number): ShipyardPipeline {
+  const before = pipeline("ready", now);
+  const next = release(7, "1.5.0", 0, now);
+  const releases = [next, ...before.releases.items];
+  return {
+    ...before,
+    releases: { ...before.releases, items: releases },
+    tags: {
+      ...before.tags,
+      items: releases.map((entry) => ({
+        name: entry.tag,
+        sha: sha("9"),
+        url: `${SITE}/tree/${entry.tag}`,
+      })),
+    },
+    waiting: {
+      ...before.waiting,
+      baseline: {
+        releaseId: next.id,
+        tag: next.tag,
+        sha: sha("1"),
+        channel: "stable",
+      },
+      aheadBy: 0,
+      commits: [],
+      pullRequests: [],
+      compareUrl: `${SITE}/compare/${next.tag}...main`,
+    },
+  };
+}
+
 export function shipyardFixtureSnapshot(
   mode: ShipyardFixtureMode,
   now: number,
   repo = FIXTURE_REPO,
+  shipped = false,
 ): ShipyardSnapshot {
   const base = {
     observedAt: now,
@@ -499,6 +547,6 @@ export function shipyardFixtureSnapshot(
     detail: "GitHub release pipeline observed. Section limits apply.",
     checkedAt: now,
     lastSuccessAt: now,
-    data: { ...pipeline(mode, now, repo), repo },
+    data: { ...pipeline(mode, now, repo, shipped), repo },
   };
 }

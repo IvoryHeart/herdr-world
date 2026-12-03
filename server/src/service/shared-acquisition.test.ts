@@ -502,6 +502,12 @@ test("composed World publication: real Bridge/store and second socket over two r
     await wait(["state", "bridgeStatus", "clients"], 1);
     await browser.close();
     browserClosed = true;
+    // The worker's close returns before World handles the socket's close;
+    // World tells each runtime when its last browser has gone.
+    await guard(
+      Promise.all([alpha.browserClientCount(0), beta.browserClientCount(0)]),
+      "World saw the last browser leave",
+    );
     const released = [
       alpha.calls.length,
       beta.calls.length,

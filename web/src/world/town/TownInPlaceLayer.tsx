@@ -20,6 +20,7 @@ import {
   TOWN_IN_PLACE_DENSITY as D,
   townDimPath,
   townDimRects,
+  townInPlaceDimsUpper,
   townInPlaceFrame,
   townInPlacePath,
   townInPlaceUpper,
@@ -76,6 +77,13 @@ export type TownInPlaceControl = {
   label: string;
   /** Its object, in world pixels. */
   box: TownBox;
+  /**
+   * Where it takes presses, in world pixels, when that is more than its
+   * object: a phone's 44 px cell around an object drawn smaller. A place
+   * gives neighbouring controls cells that do not overlap. Its tag and
+   * content stay over `box`.
+   */
+  hit?: TownBox;
   /** A visible tag, if the object has one. */
   text?: ReactNode;
   /** What the control shows over its object, filling its box (a list row). */
@@ -221,6 +229,8 @@ export class TownInPlaceController {
     this.places.set(place.key, place);
     if (before !== place && this.state.shown?.key === place.key)
       this.state.refresh();
+    // An open place that moved is framed again where it now stands.
+    if (this.state.open?.place.key === place.key) this.settle();
     this.take();
   }
 
@@ -279,9 +289,30 @@ export class TownInPlaceController {
     this.step();
   }
 
+  /** The open place's latest description, and the part its level grew on. */
+  private shape() {
+    const open = this.state.open;
+    if (!open) return null;
+    const { shape } = this.place(open.place.key) ?? open.place;
+    const part = open.level === 2 && shape.part ? this.state.grown : null;
+    return { shape, part };
+  }
+
+  /**
+   * What the camera is aimed at: the open level and the box it frames. A
+   * place whose geometry moves while open (the harbour's lanes arriving one
+   * read at a time) frames its open level again where it now stands.
+   */
   private aim() {
     const open = this.state.open;
-    return open ? `${open.place.key}:${open.level}:${this.below}` : "";
+    const aimed = this.shape();
+    if (!open || !aimed) return "";
+    const { x0, y0, x1, y1 } = townInPlaceFrame(
+      aimed.shape,
+      open.level,
+      aimed.part,
+    );
+    return `${open.place.key}:${open.level}:${aimed.part ?? ""}:${x0},${y0},${x1},${y1}:${aimed.shape.artPixel}:${this.below}`;
   }
 
   /**
@@ -296,10 +327,11 @@ export class TownInPlaceController {
     const { camera } = renderer;
     const open = this.state.open;
     this.refused = camera.refusedOut;
-    if (open) {
-      const { shape } = open.place;
+    const aimed = this.shape();
+    if (open && aimed) {
+      const { shape } = aimed;
       this.settledZ = camera.settleOn(
-        townInPlaceFrame(shape, open.level),
+        townInPlaceFrame(shape, open.level, aimed.part),
         shape.artPixel,
         devicePixelRatio || 1,
         this.below,
@@ -412,8 +444,9 @@ export function useTownInPlace(place: TownInPlacePlace | null) {
   );
 }
 
-/** A phone's screen, as the in-place frame and its places lay out for it. */
-export const TOWN_PHONE = "(max-width: 640px)";
+/** A phone's screen: cards open as a bottom sheet. */
+export const TOWN_IN_PLACE_PHONE = "(max-width: 640px)";
+const PHONE = TOWN_IN_PLACE_PHONE;
 const box = (b: TownBox) => ({
   left: b.x0,
   top: b.y0,
@@ -435,7 +468,7 @@ export function TownInPlaceStage({
 }) {
   const { state } = controller;
   useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
-  const phone = useMediaQuery(TOWN_PHONE);
+  const phone = useMediaQuery(PHONE);
   const shown = state.shown && controller.place(state.shown.key);
   const ref = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -445,7 +478,8 @@ export function TownInPlaceStage({
   if (!shown) return null;
   const open = state.open?.place.key === shown.key ? state.open : null;
   const { shape } = shown;
-  const upper = townInPlaceUpper(shape);
+  // The second level stands where it last grew, also while it folds.
+  const upper = townInPlaceUpper(shape, state.grown);
   const town = { w: layout.width * T, h: layout.height * T };
   const margin = Math.max(town.w, town.h);
   const dim = townDimRects(
@@ -501,7 +535,7 @@ export function TownInPlaceStage({
            * The second level's sky, less the building it stands over: one
            * path, so the outline's steps leave no seams.
            */}
-          {upper ? (
+          {townInPlaceDimsUpper(upper, shape.keep) ? (
             <svg
               className="town-in-place-dim-upper"
               style={box(upper)}
@@ -548,40 +582,67 @@ export function TownInPlaceStage({
                 {label.content}
               </div>
             ))}
-            {buttons.map((control) => (
-              <button
-                key={control.id}
-                type="button"
-                className="town-in-place-control"
-                data-control={control.id}
-                data-look={control.look}
-                aria-label={control.label}
-                aria-expanded={
-                  control.card ? open.card === control.id : undefined
-                }
-                aria-pressed={control.pressed}
-                tabIndex={
-                  control.tab === false || control.pointerOnly ? -1 : undefined
-                }
-                aria-hidden={control.pointerOnly ? true : undefined}
-                style={box(control.box)}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => {
-                  if (control.card)
-                    controller.showCard(
-                      open.card === control.id ? null : control.id,
-                    );
-                  else if (control.up) controller.stepTo(2, control.up.target);
-                  else if (control.down) controller.stepTo(1);
-                  else control.run?.();
-                }}
-              >
-                {control.text ? (
-                  <span className="town-in-place-tag">{control.text}</span>
-                ) : null}
-                {control.content}
-              </button>
-            ))}
+            {buttons.map((control) => {
+              const hit = control.hit ?? control.box;
+              const object = control.hit
+                ? (children: ReactNode) => (
+                    <span
+                      className="town-in-place-object"
+                      style={box({
+                        x0: control.box.x0 - hit.x0,
+                        y0: control.box.y0 - hit.y0,
+                        x1: control.box.x1 - hit.x0,
+                        y1: control.box.y1 - hit.y0,
+                      })}
+                    >
+                      {children}
+                    </span>
+                  )
+                : (children: ReactNode) => children;
+              return (
+                <button
+                  key={control.id}
+                  type="button"
+                  className="town-in-place-control"
+                  data-control={control.id}
+                  data-look={control.look}
+                  aria-label={control.label}
+                  tabIndex={
+                    control.tab === false || control.pointerOnly
+                      ? -1
+                      : undefined
+                  }
+                  aria-hidden={control.pointerOnly ? true : undefined}
+                  aria-expanded={
+                    control.card ? open.card === control.id : undefined
+                  }
+                  aria-pressed={control.pressed}
+                  style={box(hit)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => {
+                    if (control.card)
+                      controller.showCard(
+                        open.card === control.id ? null : control.id,
+                      );
+                    else if (control.up)
+                      controller.stepTo(2, control.up.target);
+                    else if (control.down) controller.stepTo(1);
+                    else control.run?.();
+                  }}
+                >
+                  {object(
+                    <>
+                      {control.text ? (
+                        <span className="town-in-place-tag">
+                          {control.text}
+                        </span>
+                      ) : null}
+                      {control.content}
+                    </>,
+                  )}
+                </button>
+              );
+            })}
           </div>
         ) : null}
         {open && shown.overlay ? (
@@ -687,7 +748,7 @@ export function TownInPlaceChrome({
 }) {
   const { state } = controller;
   useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
-  const phone = useMediaQuery(TOWN_PHONE);
+  const phone = useMediaQuery(PHONE);
   const open = state.open;
   const place = open ? controller.place(open.place.key) : null;
   const ref = useRef<HTMLDivElement | null>(null);

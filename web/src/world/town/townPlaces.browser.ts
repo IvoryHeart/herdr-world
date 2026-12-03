@@ -9,7 +9,8 @@ import {
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
  * a place that opens in place instead (Apartments, town-apartments-blocks;
- * the warehouse, town-warehouse-inside; the observatory at its dome, #1591).
+ * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier;
+ * the observatory at its Limits, town-observatory-inside).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
@@ -17,6 +18,7 @@ const WINDOWS: Record<TownPlaceKey, string | null> = {
   apartments: null,
   observatory: null,
   warehouse: null,
+  shipyard: null,
 };
 
 type Box = { x0: number; y0: number; x1: number; y1: number };

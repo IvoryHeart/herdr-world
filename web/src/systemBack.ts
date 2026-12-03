@@ -1,5 +1,5 @@
 import { clock } from "./clock";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useLayoutPreferences } from "./layoutPreferences";
 
 /**
@@ -18,7 +18,8 @@ type Layer = { level: number; order: number; close: () => void };
 
 /**
  * Lets the phone's Back gesture or button close an open mobile layer before
- * it leaves the page. While any layer is open, the current history entry is
+ * it leaves the page. With `desktop`, the browser's Back on a desktop closes
+ * the layer too. While any layer is open, the current history entry is
  * one guard entry at the current URL. Back pops it and closes only the top
  * layer; the guard returns while layers remain. When the last layer closes
  * on screen, the guard is removed again, so the next Back leaves the page's
@@ -28,11 +29,25 @@ export function useSystemBack(
   open: boolean,
   close: () => void,
   level: SystemBackLevel,
+  options: { desktop?: DesktopBack } = {},
 ) {
   const { mobile } = useLayoutPreferences();
   const closeRef = useRef(close);
   closeRef.current = close;
-  const active = mobile && open;
+  // A layer is a phone's unless it asks for the browser's Back on a desktop
+  // too (an agent window and its inner views, #1636). Popups, and layers
+  // that ask to stack, join the desktop's Back while such a layer holds it,
+  // so a menu or Composer above an agent window still closes first.
+  const desktop = options.desktop ?? (level === "popup" ? "stacked" : false);
+  const desktopHeld = useSyncExternalStore(
+    subscribeDesktopBack,
+    desktopBackHeld,
+    desktopBackHeld,
+  );
+  const active =
+    open &&
+    (mobile || desktop === true || (desktop === "stacked" && desktopHeld));
+  const holdsDesktop = active && desktop === true;
   useEffect(() => {
     if (!mobile) {
       closedOnScreen = true;
@@ -57,13 +72,42 @@ export function useSystemBack(
       close: () => closeRef.current(),
     };
     layers.add(layer);
+    if (holdsDesktop) holdDesktopBack(1);
     scheduleReconcile();
     return () => {
       layers.delete(layer);
+      if (holdsDesktop) holdDesktopBack(-1);
       if (!unmounting.current) closedOnScreen = true;
       scheduleReconcile();
     };
-  }, [active, level]);
+  }, [active, level, holdsDesktop]);
+}
+
+/**
+ * Whether a layer takes the browser's Back on a desktop: `true` always,
+ * `"stacked"` only while a `true` layer is open (it sits above one), `false`
+ * never. Popups default to `"stacked"`, every other level to `false`.
+ */
+export type DesktopBack = boolean | "stacked";
+
+// Open layers that take the desktop's Back on their own; while any is open,
+// stacked layers join it.
+let desktopHolders = 0;
+const desktopListeners = new Set<() => void>();
+function desktopBackHeld() {
+  return desktopHolders > 0;
+}
+function subscribeDesktopBack(listener: () => void) {
+  desktopListeners.add(listener);
+  return () => {
+    desktopListeners.delete(listener);
+  };
+}
+function holdDesktopBack(delta: number) {
+  const held = desktopBackHeld();
+  desktopHolders += delta;
+  if (desktopBackHeld() !== held)
+    for (const listener of [...desktopListeners]) listener();
 }
 
 const GUARD = "herdrBack";
