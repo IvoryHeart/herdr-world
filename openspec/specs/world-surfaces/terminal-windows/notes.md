@@ -107,7 +107,9 @@
   content, so a minimized window is still one tap away; its **⋯** and **Tabs**
   in the expanded mobile controls also list windows.
   **Close** (or **‹ Back**) dismisses
-  the window; open the agent or terminal again to reopen it. Minimizing or
+  the window; away from Chat an agent window shows **‹ Back to chat** there
+  instead and keeps Close, and Back returns to Chat before it closes the window
+  (see the Inspector notes); open the agent or terminal again to reopen it. Minimizing or
   closing a window leaves agents and terminal sessions running. Native tab
   closure remains separate.
 - Menus, dropdowns, pickers and the workspace list opened from a terminal's
