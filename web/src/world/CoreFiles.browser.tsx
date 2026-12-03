@@ -13,6 +13,8 @@ import { CoreWorktreesHost, openCoreWorktrees } from "./CoreWorktrees";
 import { spaceRoomActionCapabilities } from "./officeRoomActions";
 import { worldRuntimeStore } from "./runtimeStore";
 import WorldInspectorConversationView from "./WorldInspectorConversation";
+import { TOWN_DOCK_WIDTH } from "./useWorldInspectorWindows";
+import { snapGeometry } from "./windows/windowManager";
 import {
   defaultOpenView,
   worldInspectorContext,
@@ -118,17 +120,21 @@ function CoreAgentWindow({
   agent,
   initial,
   target,
+  floating = false,
 }: {
   agent: WorldLeafObject;
   initial: WorldInspectorConversation;
   target: HTMLElement;
+  /** A managed window (Town's docked agent window), not Desk's stage. */
+  floating?: boolean;
 }) {
   const [conversation, setConversation] = useState(initial);
   return (
     <WorldInspectorConversationView
       conversation={conversation}
       target={target}
-      floating={false}
+      floating={floating}
+      townSkin={floating}
       terminalActive={false}
       terminal={coreInspectorTerminal(agent, {
         selected: conversation.view === "terminal",
@@ -221,6 +227,7 @@ async function run() {
       '["history","terminal","files","changes"]',
     `its window has Chat, Terminal, Files and Changes: ${JSON.stringify(worldIntentViews(agent))}`,
   );
+  if (stage === "docked") return dockedTerminal(agent);
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;inset:0;display:flex";
   document.body.append(host);
@@ -591,6 +598,167 @@ async function run() {
         true,
     "the core agent's window turns to Chat once its conversation reads",
   );
+}
+
+/**
+ * #1392/#1656: the agent's Terminal in Town's docked agent window, the real
+ * window chain inside a managed window snapped to the right as Town docks it.
+ * The terminal stays inside the window; the grid World holds fits what the
+ * window shows; a wider grid says so, and a scrollbar reaches its last column.
+ */
+async function dockedTerminal(agent: WorldLeafObject) {
+  const rect = snapGeometry(
+    "right",
+    { width: window.innerWidth, height: window.innerHeight },
+    { width: TOWN_DOCK_WIDTH, upToHalf: true },
+  );
+  const frame = document.createElement("section");
+  frame.className = "world-managed-window world-floating-terminal";
+  frame.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+  const target = document.createElement("div");
+  target.className = "world-window-content";
+  frame.append(target);
+  document.body.append(frame);
+  const conversation = worldInspectorForNode(
+    agent,
+    "terminal",
+    worldIntentViews(agent),
+    worldInspectorContext(agent)!,
+    { dock: "right", expanded: true, size: rect.width },
+  );
+  if (!conversation) throw new Error("the core agent's window opens");
+  const root = document.createElement("div");
+  document.body.append(root);
+  flushSync(() =>
+    createRoot(root).render(
+      <CoreAgentWindow
+        agent={agent}
+        initial={conversation}
+        target={target}
+        floating
+      />,
+    ),
+  );
+  const watchCall = () => calls.find((c) => c.method === "world.core.watch");
+  await until(() => Boolean(watchCall()), "the docked window watches");
+  const stream = watchCall()!.params.stream;
+  const section = () => target.querySelector<HTMLElement>(".core-watch")!;
+  const view = () => target.querySelector<HTMLElement>(".core-watch-view")!;
+  const drawing = () => target.querySelector<HTMLElement>(".core-watch-frame")!;
+  const host = () => target.querySelector<HTMLElement>(".core-watch-host");
+  const line = () =>
+    target.querySelector("[data-core-watch-grid]")?.textContent ?? "";
+  const innerWidth = () => {
+    const pad = getComputedStyle(view());
+    return (
+      view().clientWidth -
+      parseFloat(pad.paddingLeft) -
+      parseFloat(pad.paddingRight)
+    );
+  };
+  /** xterm draws `grid`, and the drawing is measured for it and scaled. */
+  const settled = (grid: string) => {
+    const screen = target.querySelector<HTMLElement>(".xterm-screen");
+    if (!screen || screen.offsetWidth <= 0 || host()?.dataset.termGrid !== grid)
+      return false;
+    const scaled = screen.offsetWidth * Number(host()!.dataset.scale);
+    return Math.abs(drawing().getBoundingClientRect().width - scaled) < 1;
+  };
+  /** The line and what the window shows agree. */
+  const honest = (label: string) => {
+    const shown = frame.getBoundingClientRect();
+    const box = section().getBoundingClientRect();
+    check(
+      box.left >= shown.left - 1 && box.right <= shown.right + 1,
+      `${label}: the terminal stays inside the window: ${box.left}…${box.right} in ${shown.left}…${shown.right}`,
+    );
+    const wider = drawing().getBoundingClientRect().width > innerWidth() + 1;
+    if (!wider) {
+      check(
+        !line().includes("scroll"),
+        `${label}: a drawing that fits is not said to scroll: ${line()}`,
+      );
+      return;
+    }
+    check(
+      /(wider|larger) than this window, so scroll to see the rest/.test(
+        line(),
+      ) && !line().includes("fits this window"),
+      `${label}: a wider drawing says to scroll: ${line()}`,
+    );
+    const scroller = view();
+    check(
+      scroller.scrollWidth > scroller.clientWidth,
+      `${label}: the view scrolls sideways: ${scroller.scrollWidth} > ${scroller.clientWidth}`,
+    );
+    scroller.scrollLeft = scroller.scrollWidth;
+    const visibleRight =
+      scroller.getBoundingClientRect().left +
+      scroller.clientLeft +
+      scroller.clientWidth;
+    const right = drawing().getBoundingClientRect().right;
+    check(
+      right <= visibleRight + 1 && visibleRight <= shown.right + 1,
+      `${label}: the last column scrolls into view: ${right} ≤ ${visibleRight}`,
+    );
+    scroller.scrollLeft = 0;
+  };
+  (
+    bridge as unknown as { helloAcceptedForSocket: boolean }
+  ).helloAcceptedForSocket = true;
+  const push = (body: Record<string, unknown>) =>
+    (bridge as unknown as { onMessage(raw: string): void }).onMessage(
+      JSON.stringify({ core_terminal: { stream, ...body } }),
+    );
+  // Core's grid when World starts watching (as reported, 200×46), before it
+  // gives World the size it holds: the line matches what the window shows.
+  push({ grid: { cols: 200, rows: 46 } });
+  await until(
+    () => line().startsWith("200×46") && settled("200x46"),
+    "core's grid is drawn",
+  );
+  honest("core's grid");
+  await until(
+    () => calls.some((c) => c.method === "world.core.hold"),
+    "the docked window holds its fitted size",
+  );
+  const hold = calls
+    .filter((c) => c.method === "world.core.hold")
+    .at(-1)!.params;
+  push({ grid: { cols: hold.cols, rows: hold.rows } });
+  const held = `${hold.cols}×${hold.rows}`;
+  await until(
+    () =>
+      line().startsWith(`${held}: fits this window`) &&
+      settled(`${hold.cols}x${hold.rows}`),
+    `the held grid fits the window: ${line()}`,
+  );
+  const cell = drawing().getBoundingClientRect().width / Number(hold.cols);
+  check(
+    Number(hold.cols) * cell <= innerWidth() + 0.5 &&
+      (Number(hold.cols) + 1) * cell > innerWidth(),
+    `the held ${held} is as wide as the window shows: ${Number(hold.cols) * cell} of ${innerWidth()} px`,
+  );
+  check(
+    view().scrollWidth <= view().clientWidth,
+    `a held grid needs no sideways scroll: ${view().scrollWidth} > ${view().clientWidth}`,
+  );
+  honest("held");
+  // A Herdr app's pane holds a wider grid: World draws it and says so.
+  push({ grid: { cols: 120, rows: 30 } });
+  await until(
+    () =>
+      line().startsWith("120×30") &&
+      line().includes("scroll") &&
+      settled("120x30"),
+    `a wider grid says to scroll: ${line()}`,
+  );
+  check(
+    section().dataset.overflow === "wider" ||
+      section().dataset.overflow === "larger",
+    `the view knows it is wider: ${section().dataset.overflow}`,
+  );
+  honest("app grid");
 }
 
 void run()
