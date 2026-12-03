@@ -393,6 +393,7 @@ export class IslesDelivery {
     );
     mesh.name = name;
     mesh.count = 0;
+    mesh.visible = false;
     // three.js keeps an instanced mesh's first bounding sphere; trucks move
     // and come and go, so a stale one would cull them on screen.
     mesh.frustumCulled = false;
@@ -575,6 +576,9 @@ export class IslesDelivery {
     }
     for (const mesh of [this.bodies, this.cabs]) {
       mesh.count = n;
+      // Hidden while empty: three.js would still compile and bind its
+      // program (and its shadow's) for an instanced mesh of no instances.
+      mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }

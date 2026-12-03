@@ -112,3 +112,26 @@ test("riders are never culled by a stale bounding sphere", () => {
   expect(riders.frustumCulled).toBe(false);
   meshes.dispose();
 });
+
+test("with no one waiting, the riders' mesh is hidden, so no shader is built for it", () => {
+  const meshes = new IslesBusMeshes(new MeshBasicMaterial());
+  meshes.set({
+    layout,
+    terminus: route.terminus,
+    timeline: null,
+    elapsed: () => null,
+    running: false,
+    riders: [],
+  });
+  meshes.frame();
+  const riders = meshes.group.children.find(
+    (child) => child.name === "isles-bus-riders",
+  )!;
+  expect(riders.visible).toBe(false);
+  expect(
+    drawn(null).meshes.group.children.find(
+      (c) => c.name === "isles-bus-riders",
+    )!.visible,
+  ).toBe(true);
+  meshes.dispose();
+});

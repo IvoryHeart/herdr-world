@@ -203,3 +203,17 @@ test("trucks are never culled by a stale bounding sphere, however many there are
   expect(meshes.length).toBe(2);
   for (const mesh of meshes) expect(mesh.frustumCulled).toBe(false);
 });
+
+test("with no trucks, their meshes are hidden, so no shader is built for them", () => {
+  const stage = delivery();
+  stage.set(drawing([]), 0, false);
+  stage.frame(0, 0, true);
+  const meshes = stage.group.children.filter(
+    (child) =>
+      child.name === "isles-trucks" || child.name === "isles-truck-cabs",
+  );
+  for (const mesh of meshes) expect(mesh.visible).toBe(false);
+  stage.set(drawing([parcel(100, "waiting")]), 0, false);
+  stage.frame(0, 0, true);
+  for (const mesh of meshes) expect(mesh.visible).toBe(true);
+});

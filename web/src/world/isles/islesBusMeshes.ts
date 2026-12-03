@@ -135,6 +135,7 @@ export class IslesBusMeshes {
     const mesh = new InstancedMesh(geometry, this.riderMaterial, count);
     mesh.name = "isles-bus-riders";
     mesh.count = 0;
+    mesh.visible = false;
     // three.js keeps an instanced mesh's first bounding sphere (here, of no
     // riders); a stale one would cull riders standing on screen.
     mesh.frustumCulled = false;
@@ -178,6 +179,7 @@ export class IslesBusMeshes {
     if (!drawing?.terminus) {
       this.bus.visible = false;
       this.riders.count = 0;
+      this.riders.visible = false;
       return false;
     }
     const terminus = toBus(drawing.terminus);
@@ -212,6 +214,9 @@ export class IslesBusMeshes {
       n++;
     }
     this.riders.count = n;
+    // Hidden while empty: three.js would still compile and bind its
+    // program (and its shadow's) for an instanced mesh of no instances.
+    this.riders.visible = n > 0;
     this.riders.instanceMatrix.needsUpdate = true;
     if (this.riders.instanceColor) this.riders.instanceColor.needsUpdate = true;
     return drawing.running && elapsed !== null;
