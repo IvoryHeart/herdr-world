@@ -13,24 +13,6 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "server/src/agent/codex-app-server.ts": {
-      "counts": {
-        "setTimeout": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/agent/codex-daemon-binding.ts": {
-      "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
-    "server/src/agent/codex-discovery-cache.ts": {
-      "counts": {
-        "Date.now": 1
-      },
-      "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
-    },
     "server/src/agent/codex-session-link.ts": {
       "counts": {
         "Date.now": 3

@@ -613,6 +613,11 @@
     gap: 4px;
     padding-inline: 6px;
   }
+  /* The window's buttons keep the bar's gap, so an inner view's Close
+     (beside its Back to chat, #1636) leaves the name its room. */
+  .is-town-skin .world-window-controls {
+    gap: 4px;
+  }
   .is-town-skin .workspace-inspector-tabs {
     gap: 0;
     padding: 2px;

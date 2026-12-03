@@ -46,6 +46,11 @@ export type ManagedWindowControls = {
   bin?: { onBin(): void } | null;
   /** Close is shown as Back at the start of the bar, as Town's window does. */
   back?: { label: string };
+  /**
+   * A Back the bar has no room for (an agent window's Back to chat, #1636):
+   * the first ⋯ item.
+   */
+  backItem?: { label: string; onBack(): void } | null;
   /** A narrow window: maximize joins ⋯ so the bar still fits. */
   narrow?: boolean;
   /** Mobile Inspector attention settings, independent of the selected view. */
@@ -133,6 +138,15 @@ export function WindowControls({
       ]
     : [];
   const items: MenuItem[] = [
+    ...(controls.backItem
+      ? [
+          {
+            key: "back",
+            label: controls.backItem.label,
+            run: controls.backItem.onBack,
+          },
+        ]
+      : []),
     ...(controls.compact ? pinItems : []),
     ...(controls.attention?.onDefault
       ? [

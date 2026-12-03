@@ -299,6 +299,14 @@
   }
 }
 
+/* Beside an agent window's Back to chat, the tabs give up their labels before
+   the views move into the view menu (#1636). */
+.workspace-inspector-head[data-tab-icons]
+  .workspace-inspector-tabs
+  .workspace-inspector-tab-label {
+  display: none;
+}
+
 .workspace-inspector-tabs[hidden] {
   display: none;
 }

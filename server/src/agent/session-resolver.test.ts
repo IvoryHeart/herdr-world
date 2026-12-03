@@ -10,14 +10,20 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DIRECTORY_SOURCE, directorySession } from "./directory-session";
+import { PUBLISHED_FIELD } from "./published-conversation";
+import { PROCESS_UNKNOWN_FIELD } from "./process-transcript";
 import {
   type AgentSessionFileAccess,
   localAgentSessionFiles,
 } from "./session-file-access";
 import {
   codexIdsFromTitle,
+  codexTitleBinding,
   createAgentSessionResolverContext,
   resolveAgentSession,
+  resolveAgentSessionInfo,
+  searchCodexTitle,
 } from "./session-resolver";
 
 const tempDirectories: string[] = [];
@@ -187,6 +193,16 @@ describe("Codex thread from the pane title", () => {
     );
   }
 
+  /** The thread Send's binding takes from a title (searched afresh). */
+  async function titleThread(
+    title: string,
+    files: AgentSessionFileAccess = localAgentSessionFiles,
+  ) {
+    const context = createAgentSessionResolverContext();
+    const verified = await searchCodexTitle(title, files, context);
+    return codexTitleBinding(title, context, verified);
+  }
+
   const herdrReport = (value: string) => ({
     source: "herdr:codex",
     agent: "codex",
@@ -213,105 +229,68 @@ describe("Codex thread from the pane title", () => {
     expect(codexIdsFromTitle("Fix the login bug | project")).toEqual([]);
   });
 
-  test("resolves a truncated title to its one transcript", async () => {
+  test("a truncated title binds its one transcript, archived ones too", async () => {
     await codexHome([threadA, "019f9999-0000-7000-8000-000000000000"]);
-    const resolved = await resolveTitle(`${truncated(threadA)} | project`);
-    expect(resolved.status).toBe("ok");
-    expect(resolved.session).toMatchObject({
-      source: "codex-title",
-      value: threadA,
+    expect(await titleThread(`${truncated(threadA)} | project`)).toEqual({
+      kind: "id",
+      id: threadA,
     });
-    expect(resolved.path).toContain(threadA);
-  });
-
-  test("finds archived transcripts too", async () => {
     await codexHome([]);
-    await addRollout(threadA, "archived_sessions");
-    const resolved = await resolveTitle(truncated(threadA));
-    expect(resolved.status).toBe("ok");
-    expect(resolved.path).toContain("archived_sessions");
+    await addRollout(threadB, "archived_sessions");
+    expect(await titleThread(truncated(threadB))).toEqual({
+      kind: "id",
+      id: threadB,
+    });
   });
 
-  test("shows nothing when the title prefix is ambiguous", async () => {
+  test("an ambiguous title prefix binds nothing, and a later collision is seen", async () => {
     await codexHome([threadA, threadB]);
-    const resolved = await resolveTitle(truncated(threadA));
-    expect(resolved.status).toBe("missing_file");
-    expect(resolved.detail).toContain("More than one");
-    expect(resolved.file).toBeNull();
-  });
-
-  test("rechecks uniqueness after a cached match", async () => {
+    expect(await titleThread(truncated(threadA))).toEqual({
+      kind: "unresolved",
+    });
     await codexHome([threadA]);
     const context = createAgentSessionResolverContext();
-    expect(
-      (await resolveTitle(truncated(threadA), undefined, context)).status,
-    ).toBe("ok");
+    await searchCodexTitle(truncated(threadA), localAgentSessionFiles, context);
+    expect(codexTitleBinding(truncated(threadA), context)).toEqual({
+      kind: "id",
+      id: threadA,
+    });
     await addRollout(threadB);
-    const again = await resolveTitle(truncated(threadA), undefined, context);
-    expect(again.status).toBe("missing_file");
-    expect(again.file).toBeNull();
-  });
-
-  test("an ambiguous title never falls back to a matching Herdr report", async () => {
-    await codexHome([threadA, threadB]);
-    const resolved = await resolveTitle(
+    const again = await searchCodexTitle(
       truncated(threadA),
-      herdrReport(threadB),
+      localAgentSessionFiles,
+      context,
     );
-    expect(resolved.status).toBe("missing_file");
-    expect(resolved.file).toBeNull();
-  });
-
-  test("a new thread without a transcript does not show the old one", async () => {
-    await codexHome(["019f1111-2222-7333-8444-555566667777"]);
-    const resolved = await resolveTitle(
-      truncated(threadA),
-      herdrReport("019f1111-2222-7333-8444-555566667777"),
-    );
-    expect(resolved.status).toBe("missing_file");
-    expect(resolved.detail).toBe(
-      "This Codex conversation has no saved messages yet.",
-    );
-  });
-
-  test("the title wins over a stale Herdr session after a switch", async () => {
-    await codexHome(["019f1111-2222-7333-8444-555566667777", threadB]);
-    const resolved = await resolveTitle(
-      truncated(threadB),
-      herdrReport("019f1111-2222-7333-8444-555566667777"),
-    );
-    expect(resolved.status).toBe("ok");
-    expect(resolved.path).toContain(threadB);
-  });
-
-  test("a UUID joined to another title item does not hide Herdr's report", async () => {
-    await codexHome([threadA]);
-    const resolved = await resolveTitle(
-      "scratch-1b4e28ba-2fa1-11d2-883f-0016d3cca427 | Working",
-      herdrReport(threadA),
-    );
-    expect(resolved.status).toBe("ok");
-    expect(resolved.session?.source).toBe("herdr:codex");
-  });
-
-  test("an unmatched full thread ID never falls back to a stale report", async () => {
-    const fresh = "019f2222-3333-7444-8555-666677778888";
-    await codexHome([threadA]);
-    // A bare UUID could also be a project name; failing closed is the safe side.
-    for (const title of [`${fresh} | project`, `${fresh}`]) {
-      const resolved = await resolveTitle(title, herdrReport(threadA));
-      expect(resolved.status).toBe("missing_file");
-      expect(resolved.file).toBeNull();
-    }
+    expect(again.size).toBe(0);
+    expect(codexTitleBinding(truncated(threadA), context)).toEqual({
+      kind: "unresolved",
+    });
   });
 
   test("the truncated thread item wins over a full UUID elsewhere", async () => {
     await codexHome([threadA, "019f1111-2222-7333-8444-555566667777"]);
-    const resolved = await resolveTitle(
-      `019f1111-2222-7333-8444-555566667777 | ${truncated(threadA)}`,
-    );
+    expect(
+      await titleThread(
+        `019f1111-2222-7333-8444-555566667777 | ${truncated(threadA)}`,
+      ),
+    ).toEqual({ kind: "id", id: threadA });
+  });
+
+  // Which conversation Chat reads is World's (process-conversations.ts):
+  // a title names where a message goes, never what Chat shows.
+  test("Chat reads the row's conversation, never one its title names", async () => {
+    const stale = "019f1111-2222-7333-8444-555566667777";
+    await codexHome([stale, threadB]);
+    const resolved = await resolveTitle(truncated(threadB), herdrReport(stale));
     expect(resolved.status).toBe("ok");
-    expect(resolved.path).toContain(threadA);
+    expect(resolved.session).toMatchObject({
+      source: "herdr:codex",
+      value: stale,
+    });
+    expect(resolved.path).toContain(stale);
+    const untitled = await resolveTitle(truncated(threadB));
+    expect(untitled.status).toBe("missing_session");
+    expect(untitled.session).toBeNull();
   });
 
   test("without a title ID or report, explains startup without premature integration advice", async () => {
@@ -327,23 +306,17 @@ describe("Codex thread from the pane title", () => {
     await codexHome([threadA]);
     const searched: string[] = [];
     const remotePath = `/remote/sessions/rollout-${threadA}.jsonl`;
-    const resolved = await resolveAgentSession(
-      { pane_id: "p1" },
-      async () => ({
-        agent: { agent: "codex", terminal_title: truncated(threadA) },
-      }),
-      {
+    expect(
+      await titleThread(truncated(threadA), {
         ...localAgentSessionFiles,
         remote: true,
         async findCodexSessionByPrefix(prefix: string) {
           searched.push(prefix);
           return { path: remotePath, mtimeMs: 1 };
         },
-      },
-      createAgentSessionResolverContext(),
-    );
+      }),
+    ).toEqual({ kind: "id", id: threadA });
     expect(searched).toEqual([threadA.slice(0, 29)]);
-    expect(resolved.path).toBe(remotePath);
   });
 });
 
@@ -542,7 +515,7 @@ describe("session search", () => {
 });
 
 describe("Pi without Herdr's Pi integration", () => {
-  test("a Pi pane with no reported session takes its directory's newest", async () => {
+  test("World's claim for a Pi pane with no reported session is its directory's newest", async () => {
     const root = await mkdtemp(join(tmpdir(), "roamgate-pi-cwd-"));
     tempDirectories.push(root);
     process.env.PI_CODING_AGENT_DIR = root;
@@ -554,25 +527,58 @@ describe("Pi without Herdr's Pi integration", () => {
     await writeFile(newer, "{}\n");
     const old = new Date(Date.now() - 60_000);
     await utimes(older, old, old);
-    const resolve = (cwd: string) =>
+    const resolve = (agent: Record<string, unknown>) =>
       resolveAgentSession(
         { pane_id: "p1" },
         async () => ({
-          agent: { agent: "pi", workspace_id: "w1", tab_id: "t1", cwd },
+          agent: { agent: "pi", workspace_id: "w1", tab_id: "t1", ...agent },
         }),
         localAgentSessionFiles,
         createAgentSessionResolverContext(),
       );
-    const found = await resolve("/repo/app");
-    expect(found.path).toBe(newer);
-    expect(found.session).toEqual({
-      source: "pi-local",
-      agent: "pi",
-      kind: "id",
-      value: "newer-id",
+    // World finds it (its directory claim); Chat never searches.
+    expect((await resolve({ cwd: "/repo/app" })).status).toBe(
+      "missing_session",
+    );
+    const claimed = await directorySession(
+      "pi",
+      "/repo/app",
+      localAgentSessionFiles,
+    );
+    expect(claimed).toEqual({ kind: "id", value: "newer-id" });
+    const found = await resolve({
+      cwd: "/repo/app",
+      agent_session: { ...claimed, source: DIRECTORY_SOURCE, agent: "pi" },
     });
+    expect(found.path).toBe(newer);
     // Another directory has no session of its own.
-    expect((await resolve("/repo/other")).status).toBe("missing_session");
+    expect(
+      await directorySession("pi", "/repo/other", localAgentSessionFiles),
+    ).toBeUndefined();
+  });
+  test("Chat shows World's reason when two Pi agents share a folder", async () => {
+    const reason = "several pi agents work in this folder";
+    for (const agent_status of ["working", "done"]) {
+      const result = await resolveAgentSessionInfo(
+        { pane_id: "p1" },
+        {
+          agent: "pi",
+          workspace_id: "w1",
+          tab_id: "t1",
+          cwd: "/repo/app",
+          agent_status,
+          interactive_ready: true,
+          [PUBLISHED_FIELD]: true,
+          [PROCESS_UNKNOWN_FIELD]: reason,
+        },
+        localAgentSessionFiles,
+        createAgentSessionResolverContext(),
+      );
+      expect(result.status).toBe("missing_session");
+      expect(result.detail).toStartWith(
+        `World cannot tell which conversation this agent is in: ${reason}.`,
+      );
+    }
   });
 });
 

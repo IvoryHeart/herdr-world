@@ -13,10 +13,11 @@ import { preferencesStorageKey } from "../workspaceResource";
 import { useLayoutPreferences } from "../layoutPreferences";
 import { connectionClientScopeKey } from "../useConnectionClient";
 import {
-  WindowBackButton,
   WindowControls,
   type ManagedWindowControls,
 } from "../world/windows/WindowControls";
+import { useInspectorWindowBack } from "./InspectorWindowBack";
+import { useInspectorBarFit } from "./useInspectorBarFit";
 import {
   FileDiff,
   FolderTree,
@@ -263,9 +264,6 @@ export function WorkspaceInspectorHost({
   const diffViewerRef = useRef<DiffViewerPanelHandle | null>(null);
   const splitId = useId();
   const [hostWidth, setHostWidth] = useState(0);
-  // The window width the bar needs with its views inline and a readable
-  // name; below it a managed window's views join ⋯.
-  const [barNeeds, setBarNeeds] = useState(360);
   const headRef = useRef<HTMLElement | null>(null);
   const { mobile } = useLayoutPreferences();
   const interestChoice = useAgentInterestChoice(
@@ -374,6 +372,23 @@ export function WorkspaceInspectorHost({
   const historyAvailable =
     availableViews.includes("history") && paneHasAgentHistory(historyPane);
   const terminalAvailable = availableViews.includes("terminal");
+  const shown = visible && state.open;
+  const innerPanel = historyAvailable && state.view !== "history";
+  const { crowded, viewsInMenu, viewMenu, tabIcons, backRoom } =
+    useInspectorBarFit({
+      headRef,
+      windowControls,
+      hostWidth,
+      mobile,
+      view: state.view,
+      backWanted: !!windowControls && shown && innerPanel,
+    });
+  const { barBack, barControls } = useInspectorWindowBack(windowControls, {
+    shown,
+    innerPanel,
+    barRoom: backRoom,
+    onView: onViewChange,
+  });
   const agent = usePaneAgentContext(historyPane, workspace, connectionClient);
   const agentContext = context ?? agent;
   const detailAvailable =
@@ -474,14 +489,6 @@ export function WorkspaceInspectorHost({
     return () => observer.disconnect();
   }, []);
 
-  // When the tabs do not fit, the views move into the one view menu (#1361):
-  // a window whose bar is crowded or compact, or a docked Inspector below
-  // 360px, where the tabs' labels and icons would no longer fit.
-  const viewsInMenu = windowControls
-    ? windowControls.compact || (hostWidth > 0 && hostWidth < barNeeds)
-    : hostWidth > 0 && hostWidth < 360;
-  // A phone window shows its views from the header menu at every width.
-  const viewMenu = viewsInMenu || (mobile && !!windowControls);
   // A phone window keeps the four primary views; elsewhere the menu offers
   // every view the tab bar would.
   const menuViews = INSPECTOR_TAB_ORDER.filter(
@@ -489,53 +496,6 @@ export function WorkspaceInspectorHost({
       availableViews.includes(view) &&
       !(mobile && windowControls && view === "commits"),
   );
-  // While the views are inline, measure what the bar needs: everything but
-  // the name, plus 120px so the name stays readable. The Town skin's larger
-  // targets need more than 360px. It is a property of the bar's content, so
-  // a passing overflow (a zoom, a font still loading) does not stick.
-  useLayoutEffect(() => {
-    const head = headRef.current;
-    if (!windowControls || viewsInMenu || !head || hostWidth <= 0) return;
-    const identity = head.querySelector<HTMLElement>(
-      ".workspace-inspector-agent-identity, .workspace-inspector-identity",
-    );
-    if (!identity) return;
-    // The bar needs its other controls, the gaps and padding, and 120px for
-    // the name. View labels show only at 640px and wider, so they are left
-    // out; otherwise a window that narrows keeps a wide need.
-    const style = getComputedStyle(head);
-    const shown = [...head.children].filter(
-      (child): child is HTMLElement =>
-        child instanceof HTMLElement && child.offsetWidth > 0,
-    );
-    const labels = [
-      ...head.querySelectorAll<HTMLElement>(".workspace-inspector-tab-label"),
-    ].reduce(
-      (width, label) =>
-        width +
-        label.offsetWidth +
-        (label.offsetWidth
-          ? parseFloat(getComputedStyle(label.parentElement!).columnGap) || 0
-          : 0),
-      0,
-    );
-    const needs = Math.max(
-      360,
-      Math.ceil(
-        shown.reduce(
-          (width, child) =>
-            child === identity ? width : width + child.offsetWidth,
-          0,
-        ) -
-          labels +
-          120 +
-          (parseFloat(style.columnGap) || 0) * (shown.length - 1) +
-          parseFloat(style.paddingLeft) +
-          parseFloat(style.paddingRight),
-      ),
-    );
-    if (Math.abs(needs - barNeeds) > 1) setBarNeeds(needs);
-  }, [windowControls, viewsInMenu, hostWidth, barNeeds, state.view]);
 
   // The line under the name says where this is; it opens the repository's
   // branch and PR status, so the bar needs no separate button or card.
@@ -565,6 +525,7 @@ export function WorkspaceInspectorHost({
         data-views-in-menu={
           viewsInMenu && !windowControls?.compact ? "" : undefined
         }
+        data-tab-icons={tabIcons ? "" : undefined}
         // A managed window keeps its bar on a phone, Terminal included: it
         // holds the view selector. The shell's own Inspector uses the
         // phone's terminal bar instead.
@@ -592,12 +553,7 @@ export function WorkspaceInspectorHost({
               : undefined
         }
       >
-        {windowControls ? (
-          <WindowBackButton
-            controls={windowControls}
-            label="Inspector window"
-          />
-        ) : null}
+        {barBack}
         {agentContext ? (
           <WorkspaceInspectorAgentIdentity
             context={agentContext}
@@ -750,18 +706,18 @@ export function WorkspaceInspectorHost({
         !(windowControls && (mobile || viewsInMenu)) ? (
           <InterestButton {...interestChoice} />
         ) : null}
-        {windowControls ? (
+        {barControls ? (
           <WindowControls
             // The views live in the view menu; a crowded or phone window's
             // attention joins ⋯.
             controls={
               viewsInMenu || mobile
                 ? {
-                    ...windowControls,
-                    narrow: !windowControls.compact,
+                    ...barControls,
+                    narrow: !barControls.compact && (crowded || mobile),
                     attention: interestChoice,
                   }
-                : windowControls
+                : barControls
             }
             label="Inspector window"
           />

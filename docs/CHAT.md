@@ -518,10 +518,11 @@ rest of the window stay open. Choose a current worktree or another file, or use
 Each connection owns one conversation source. Herdr is the first source; another
 runtime, such as ACP, can implement the same interface
 (`server/src/agent/conversation.ts`) without changing Chat or other consumers.
-The Herdr source uses the agent and session Herdr reports for the pane, the
-Codex thread named in the pane's title, or an unambiguous read-only daemon
-inference, through the same session resolver and
-projection cache as History ([History synchronization](HISTORY.md)).
+The Herdr source reads the conversation World publishes for the agent (from
+the harness process, the runtime's report, launch arguments or the agent's
+folder, in that order) and finds none itself, through the same session
+resolver and projection cache as History
+([History synchronization](HISTORY.md)).
 
 Codex rollouts can be plain `.jsonl` or compressed `.jsonl.zst`. Chat and
 History read both on local and SSH connections without changing Codex's files;
@@ -598,13 +599,12 @@ message.
 | --- | --- | --- |
 | `reported` | The harness's Herdr integration reported the session | Yes |
 | `title` | The Codex pane title names the thread (Thread ID in `/title`) | Only once the title gives a complete thread ID: a full UUID, or a truncated one that matched exactly one saved transcript |
-| `guessed` | World found the newest Grok Build, Antigravity or Muse session in the pane's folder | No; two agents in one folder would see the same guess |
-| `guessed` (Codex) | One pane and one loaded daemon thread share an exact folder, recent activity and matching status; [full inference rules](HISTORY.md#chat-and-codex-session-binding) | No composer or answer keys; inference grants no input authority |
+| `guessed` | World found the newest Grok Build, Antigravity, Pi or Muse session saved for the agent's folder, and no other agent of that harness works there | No; another agent may have worked in that folder before |
 
-Codex title IDs take precedence over reports and guesses. A reported session
-claimed by another pane (including its thread title) is discarded. Daemon
-inference is recomputed for every snapshot and disappears on ambiguity or
-changed evidence; it is never saved as a session link.
+For Send, Codex title IDs take precedence over reports. A reported session
+claimed by another pane (including its thread title) is discarded. When two
+agents of one harness share a folder, World names neither conversation and
+says why.
 
 `session_fingerprint` identifies a reported session or a complete Codex thread
 ID, and is null otherwise. Codex shows 29 characters of the thread ID in its

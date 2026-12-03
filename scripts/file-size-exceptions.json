@@ -21,7 +21,7 @@
     "web/src/components/FilePreviewContent.tsx": 1224,
     "web/src/components/TerminalComposer.tsx": 1217,
     "web/src/components/TerminalView.tsx": 4254,
-    "web/src/components/WorkspaceInspectorHost.tsx": 1293,
+    "web/src/components/WorkspaceInspectorHost.tsx": 1247,
     "web/src/store.ts": 2864,
     "web/src/styles/layout/app.css": 1075,
     "web/src/world/DeskView.tsx": 1125,

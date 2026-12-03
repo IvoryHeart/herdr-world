@@ -245,6 +245,12 @@ type Fixture = {
    */
   hostRead?: boolean;
   /**
+   * The Pi session each connection's host saved for its agent's folder
+   * (`/work/<connection>`): the agent is a Pi agent its runtime reports no
+   * conversation for, with no Pi process record in front.
+   */
+  folders?: Record<string, string>;
+  /**
    * Each connection's first room is a Git worktree on this branch, with
    * three changed files; World looks up its pull request (10.2).
    */
@@ -348,6 +354,7 @@ function service(
     codexThreads,
     hostRead,
     branches,
+    folders,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -622,7 +629,10 @@ function service(
                   terminal_id: `${id}-${home}`,
                   agent: codexThreads?.[id]
                     ? "codex"
-                    : (harness?.reported ?? "claude"),
+                    : folders?.[id]
+                      ? "pi"
+                      : (harness?.reported ?? "claude"),
+                  ...(folders?.[id] ? { cwd: `/work/${id}` } : {}),
                   ...(harness
                     ? {
                         agent_session: {
@@ -696,6 +706,14 @@ function service(
         pid === 4242 ? processes?.[id] || null : null,
       findAgentSessionForProcess: async (agent: string, pid: number) =>
         agent === "codex" && pid === 4243 ? (codexThreads?.[id] ?? null) : null,
+      findPiSessionForCwd: async (cwd: string) =>
+        folders?.[id] && cwd === `/work/${id}`
+          ? {
+              path: `/home/example/.pi/agent/sessions/--work-${id}--/2026-12-01T09-00-00-000Z_${folders[id]}.jsonl`,
+              mtimeMs: 1,
+              size: 1,
+            }
+          : null,
     }) as never;
   /** The foreground process a connection's agent terminal runs. */
   const foregroundOf = (id: string) =>
@@ -4039,14 +4057,69 @@ test("conversations: a herdr-core Codex agent shows the thread its process holds
   bare.close();
 });
 
+// An agent's folder (world-agent-identity 2.6, #1643): a Pi agent its runtime
+// reports no conversation for, with no record in front, gets the session its
+// host saved for its folder, on a Herdr TUI and on herdr-core alike. World
+// publishes it with the folder as its source; every reply, `ls` and Chat
+// read that one, and reading writes nothing.
+test("conversations: an agent's folder names its conversation on both runtimes, and every reply, `ls` and Chat read the same", async () => {
+  const store = agentStore(join(root, "world.sqlite"));
+  const tui = "019a0000-0000-7000-8000-0000000000d1";
+  const coreSession = "019a0000-0000-7000-8000-0000000000d2";
+  const world = service(
+    { ...twoMachines, folders: { tui, core: coreSession } },
+    store.port,
+  );
+  type Reply = {
+    agents?: {
+      seat: { connection_id: string } | null;
+      conversation: Record<string, unknown>;
+    }[];
+  };
+  await world.reply();
+  await world.processesRead();
+  await store.settled();
+  const reply = await world.reply();
+  const seen = Object.fromEntries(
+    ((reply as Reply).agents ?? []).map((agent) => [
+      agent.seat!.connection_id,
+      agent.conversation,
+    ]),
+  );
+  expect(seen).toEqual({
+    tui: { state: "known", item: `pi/${tui}`, source: "directory" },
+    box: { state: "unknown", item: null, reason: "no claude process in front" },
+    core: { state: "known", item: `pi/${coreSession}`, source: "directory" },
+  });
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result as {
+    connections: {
+      connection_id: string;
+      workspaces: { tabs: { panes: { conversation?: unknown }[] }[] }[];
+    }[];
+  };
+  expect(
+    Object.fromEntries(
+      listed.connections.map((connection) => [
+        connection.connection_id,
+        connection.workspaces[0]!.tabs[0]!.panes[0]!.conversation,
+      ]),
+    ),
+  ).toEqual(seen);
+  for (const id of ["tui", "core"])
+    expect(await chatReads(world, reply, id)).toEqual({
+      item: (seen[id] as { item: string }).item,
+    });
+  expect(world.writes).toEqual([]);
+  store.close();
+});
+
 /**
  * What Chat, History and Details read for the agent on `connectionId` (its
  * runtime reports no conversation): Chat's own resolution
  * (agent/session-resolver.ts) of the agent row its handlers see on that
  * connection and generation (agent/published-conversation.ts), as the
- * conversation it names or World's reason. The pane offers Chat two other
- * conversations, neither World's: its title names another readable Codex
- * thread, and the shared Codex daemon in its folder runs one active thread.
+ * conversation it names or World's reason. The pane's title names another
+ * readable Codex thread, not World's: Chat never reads it.
  */
 async function chatReads(
   world: { conversations: PublishedConversations },
@@ -4097,20 +4170,15 @@ async function chatReads(
     readText: async () => "",
     readPrefix: async () => new Uint8Array(),
     readDownloadBody: async () => "",
-    findPiSessionById: async () => null,
+    // A Pi session World named is found by its ID on the agent's host.
+    findPiSessionById: async (id) => ({
+      path: `/work/pi/2026-12-01T09-00-00-000Z_${id}.jsonl`,
+      mtimeMs: 1,
+      size: 1,
+    }),
     findCodexSessionById: async (id) => (id === decoy ? decoyFile : null),
     findCodexSessionByPrefix: async (prefix) =>
       decoy.startsWith(prefix) ? decoyFile : null,
-    listCodexThreads: async (cwd) => [
-      {
-        id: decoy,
-        cwd,
-        createdAt: Date.now() - 60_000,
-        updatedAt: Date.now(),
-        status: "active",
-        waiting: false,
-      },
-    ],
   };
   const resolved = await resolveAgentSession(
     { pane_id: row.pane_id },
