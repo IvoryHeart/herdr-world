@@ -37,6 +37,13 @@
 - Use the conversation watch for latest chatter; screen text is not the latest message.
 - Opening an agent returns its character to its desk without marking work reviewed.
 - There is no peek CLI; task-summary and ask have separate contracts.
+- The peek's header wraps: when the actions (desk colour, pin, Open terminal,
+  Shell, Move to…) leave the name under 96 px, they move to a second line, and
+  close stays at the top right. Content that arrives after the card opens (a
+  report, a question, the usage line) re-places it through a ResizeObserver,
+  so it stays inside the window. Town and the World view share both
+  (`spatial/peek/TownPeek.tsx`, `town/town.css`); Town's header layout is
+  checked in `town/TownCanvas.browser.tsx`.
 
 ## Usage reference
 

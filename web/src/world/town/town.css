@@ -807,95 +807,6 @@
   color: var(--town-idle);
 }
 
-/* Peek: hover card beside the agent, or a bottom sheet on touch. */
-.town-peek {
-  position: absolute;
-  z-index: 8;
-  width: min(340px, calc(100% - 24px));
-  box-sizing: border-box;
-  animation: town-peek-in 0.16s ease-out;
-}
-
-@keyframes town-peek-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-}
-
-.town-peek-sheet {
-  left: 10px;
-  right: 10px;
-  bottom: 74px;
-  width: auto;
-  max-height: 70%;
-  overflow: auto;
-}
-
-.town-peek-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.town-peek-head img {
-  width: 32px;
-  height: 44px;
-  image-rendering: pixelated;
-  background: #1b2230;
-  border-radius: 6px;
-  object-fit: contain;
-  flex: none;
-}
-
-.town-peek-head > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.town-peek-head b {
-  display: block;
-  font:
-    700 16px / 1.1 "Pixelify Sans",
-    ui-monospace,
-    monospace;
-}
-
-.town-peek-head small {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Open terminal: the peek's way to the agent's terminal. */
-.town-peek .town-peek-terminal {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  min-height: 30px;
-  padding: 0 9px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-@media (max-width: 380px) {
-  .town-peek .town-peek-terminal span {
-    display: none;
-  }
-}
-
-.town-peek .town-peek-close {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  font-size: 17px;
-  line-height: 1;
-}
-
 /* A working agent whose session has not moved (#1130): how long, and since. */
 .town-peek-quiet {
   display: flex;
@@ -1103,18 +1014,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .town-peek,
   .town-toast {
     animation: none;
-  }
-}
-
-@media (min-width: 641px) {
-  .town-peek-sheet {
-    left: calc(50% - 230px);
-    right: auto;
-    bottom: 24px;
-    width: 460px;
   }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { TownRuntimeMark, type TownRuntimeKind } from "./TownRuntimeIcon";
+import "../spatial/peek/townPeek.css";
 
 export type TownChooserEntry = {
   key: string;
