@@ -34,7 +34,6 @@ import {
 import { taskSummarySessionFingerprint } from "../herdr/task-summary";
 import { isRecord } from "./session-utils";
 import { FULL_REPORT_CHARS, latestTurnReceipt } from "./turn-receipt";
-import type { CodexDiscoveryScope } from "./codex-discovery-cache";
 
 const MAX_MESSAGES_PER_AGENT = 200;
 
@@ -47,7 +46,7 @@ export function createAgentSessionHandlers(args: {
   conversations?: PublishedConversations;
   files: AgentSessionFileAccess;
   remotePlatform?: string;
-  runtimeScope?: CodexDiscoveryScope;
+  runtimeScope?: { connectionId: string; generation: number };
   /**
    * Where Claude keeps its transcripts, when the session comes from Claude's
    * own process record (herdr-core) under a configured CLAUDE_CONFIG_DIR.
@@ -66,7 +65,7 @@ export function createAgentSessionHandlers(args: {
           args.conversations,
         )
       : args.herdrCall;
-  const resolverContext = createAgentSessionResolverContext(args.runtimeScope, {
+  const resolverContext = createAgentSessionResolverContext({
     claudeConfigDir: args.claudeConfigDir,
   });
   const cache = createSessionProjectionCache(
@@ -258,20 +257,12 @@ export function createAgentSessionHandlers(args: {
         agentInfo,
         args.files,
         resolverContext,
-        { herdrCall: herdrCall },
       );
       if (!resolved.file) {
         cache.invalidate(resolved);
         return { ...resolved, turn: null, agent_session_fingerprint: expected };
       }
       if (expected !== null && !reportedSession) return changed;
-      if (
-        expected !== null &&
-        reportedSession?.agent === "codex" &&
-        resolved.session?.source === "codex-title" &&
-        !sameCodexThread(reportedSession, resolved.session)
-      )
-        return changed;
       const projection = await cache.get(resolved);
       const turn = latestTurnReceipt(
         projection.file,
@@ -595,17 +586,6 @@ function sessionFromAgentInfo(
   )
     return null;
   return { source, agent, kind, value };
-}
-
-/** A resolved Codex title may name the full ID for a reported ID prefix. */
-function sameCodexThread(
-  reported: AgentSessionInfo,
-  resolved: AgentSessionInfo,
-) {
-  if (reported.kind !== "id" || resolved.kind !== "id") return false;
-  const a = reported.value.toLowerCase();
-  const b = resolved.value.toLowerCase();
-  return a.startsWith(b) || b.startsWith(a);
 }
 
 /** The fingerprint of the agent session Herdr currently reports for a pane. */

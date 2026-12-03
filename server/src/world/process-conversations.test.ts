@@ -402,6 +402,227 @@ test("a launch claim fills in only where the runtime reports nothing, and is nev
   ).toEqual({ state: "known", item: `pi/${ID}`, source: "launch" });
 });
 
+test("an agent's folder names its conversation only when nothing else does, on both runtimes", async () => {
+  const SAVED =
+    "/home/example/.pi/agent/sessions/--work--/2026-12-01_p-saved.jsonl";
+  const LAUNCHED = "019a0000-0000-7000-8000-00000000000a";
+  const searched: string[] = [];
+  const files = {
+    findAgentSessionForProcess: async () => null,
+    findPiSessionForCwd: async (cwd: string) => {
+      searched.push(cwd);
+      return cwd === "/work" ? { path: SAVED, mtimeMs: 1 } : null;
+    },
+  } as unknown as AgentSessionFileAccess;
+  const folder = { path: "/work", shared: false };
+  const directory: ProcessClaim = {
+    state: "known",
+    session: { kind: "id", value: "p-saved" },
+    source: "directory",
+  };
+  const onCore = (argv: string[] | null) =>
+    readProcessClaim(
+      coreFront(
+        {
+          terminal: () => ({
+            foreground: argv && { pid: 4260, name: "pi", argv },
+          }),
+          occupancy: () => (argv ? 1 : 0),
+        },
+        "t1",
+      ),
+      files,
+      "pi",
+      folder,
+    );
+  const onTui = (argv: string[]) =>
+    readProcessClaim(
+      tuiFront(
+        async () => ({
+          process_info: {
+            foreground_processes: [{ pid: 4260, name: "pi", argv }],
+          },
+        }),
+        "w1:p1",
+      ),
+      files,
+      "pi",
+      folder,
+    );
+  // The newest session the harness saved for the folder, on either runtime,
+  // with or without a process World can see in front.
+  expect(await onTui(["pi"])).toEqual(directory);
+  expect(await onCore(["pi"])).toEqual(directory);
+  expect(await onCore(null)).toEqual(directory);
+  // Launch arguments outrank it.
+  expect(await onCore(["pi", "--session-id", LAUNCHED])).toEqual({
+    state: "known",
+    session: { kind: "id", value: LAUNCHED },
+    source: "launch",
+  });
+  expect(searched).toEqual(["/work", "/work", "/work"]);
+  // Another folder: none saved there.
+  expect(
+    await readProcessClaim(onCoreFront(), files, "pi", {
+      path: "/elsewhere",
+      shared: false,
+    }),
+  ).toEqual({
+    state: "unknown",
+    reason: "pi saved no session for this agent's folder",
+  });
+  // Two agents of the harness in one folder: the folder says nothing of
+  // whose session is whose, so neither is named, and nothing is searched.
+  searched.length = 0;
+  expect(
+    await readProcessClaim(onCoreFront(), files, "pi", {
+      path: "/work",
+      shared: true,
+    }),
+  ).toEqual({
+    state: "unknown",
+    reason: "several pi agents work in this folder",
+  });
+  // A host World cannot read is not searched; Grok, Antigravity and Muse
+  // keep their sessions on this machine only, so an SSH host has none.
+  expect(
+    await readProcessClaim(onCoreFront(), undefined, "pi", folder),
+  ).toEqual({ state: "unknown", reason: "the host cannot be read" });
+  for (const harness of ["grok", "agy", "muse"])
+    expect(
+      await readProcessClaim(
+        onCoreFront(),
+        { ...files, remote: true } as AgentSessionFileAccess,
+        harness,
+        folder,
+      ),
+    ).toEqual({
+      state: "unknown",
+      reason: `${harness} saved no session for this agent's folder`,
+    });
+  expect(searched).toEqual([]);
+});
+
+/** A herdr-core terminal with no process in front. */
+const onCoreFront = () =>
+  coreFront(
+    { terminal: () => ({ foreground: null }), occupancy: () => 0 },
+    "t1",
+  );
+
+test("World reads each agent's folder, its foreground first, and tells when two agents share it", async () => {
+  const reads: unknown[] = [];
+  const conversations = createProcessConversations({
+    now: () => 0,
+    reader: () => async (paneId, harness, folder) => {
+      reads.push([paneId, harness, folder]);
+      return { state: "unknown", reason: "none" };
+    },
+    isCurrent: () => true,
+    changed: () => {},
+  });
+  conversations.claims("tui", 1, [
+    {
+      pane_id: "w1:p1",
+      terminal_id: "t1",
+      agent: "grok",
+      cwd: "/identity",
+      foreground_cwd: "/work/a",
+    },
+    { pane_id: "w1:p2", terminal_id: "t2", agent: "muse", cwd: "/work/b" },
+    { pane_id: "w1:p3", terminal_id: "t3", agent: "Muse Code", cwd: "/work/b" },
+    // Another harness in the same folder does not make it shared.
+    { pane_id: "w1:p4", terminal_id: "t4", agent: "pi", cwd: "/work/b" },
+    // Claude and Codex are never read by their folder.
+    { pane_id: "w1:p5", terminal_id: "t5", agent: "claude", cwd: "/work/b" },
+  ]);
+  await conversations.settled();
+  expect(reads).toEqual([
+    ["w1:p1", "grok", { path: "/work/a", shared: false }],
+    ["w1:p2", "muse", { path: "/work/b", shared: true }],
+    ["w1:p3", "muse", { path: "/work/b", shared: true }],
+    ["w1:p4", "pi", { path: "/work/b", shared: false }],
+    ["w1:p5", "claude", undefined],
+  ]);
+});
+
+test("a folder claim fills in only where the runtime reports nothing, is never a disagreement, and is published as one", () => {
+  const directory: ProcessClaim = {
+    state: "known",
+    session: { kind: "id", value: "g-1" },
+    source: "directory",
+  };
+  const bare = { pane_id: "w1:p1", terminal_id: "t1", agent: "grok" };
+  const report = {
+    source: "herdr:grok",
+    agent: "grok",
+    kind: "id",
+    value: "g-2",
+  };
+  expect(
+    withProcessSessions(
+      [bare, { ...bare, terminal_id: "t2", agent_session: report }],
+      new Map([
+        ["t1", directory],
+        ["t2", directory],
+      ]),
+    ),
+  ).toEqual([
+    {
+      ...bare,
+      agent_session: { kind: "id", value: "g-1", source: "directory" },
+    },
+    { ...bare, terminal_id: "t2", agent_session: report },
+  ]);
+  const agent: WorldAgentEntry = {
+    agent_id: "a-00000001",
+    state: "live",
+    harness: "grok",
+    folder: "/work/demo",
+    name: null,
+    conversation: { state: "known", item: "grok/g-2" },
+    seat: { connection_id: "tui", terminal_id: "t1" },
+  };
+  expect(
+    publishedConversation(
+      agent,
+      [
+        {
+          connection_id: "tui",
+          snapshot: { panes: [{ terminal_id: "t1", agent_session: report }] },
+        },
+      ] as never,
+      () => directory,
+    ).conversation,
+  ).toEqual({ state: "known", item: "grok/g-2", source: "herdr:grok" });
+  expect(
+    publishedConversation(
+      { ...agent, conversation: { state: "known", item: "grok/g-1" } },
+      [
+        { connection_id: "tui", snapshot: { panes: [{ terminal_id: "t1" }] } },
+      ] as never,
+      () => directory,
+    ).conversation,
+  ).toEqual({ state: "known", item: "grok/g-1", source: "directory" });
+  // Two agents in one folder: World names none, and says why.
+  expect(
+    publishedConversation(
+      { ...agent, conversation: { state: "unknown", item: null } },
+      [
+        { connection_id: "tui", snapshot: { panes: [{ terminal_id: "t1" }] } },
+      ] as never,
+      () => ({
+        state: "unknown",
+        reason: "several grok agents work in this folder",
+      }),
+    ).conversation,
+  ).toEqual({
+    state: "unknown",
+    item: null,
+    reason: "several grok agents work in this folder",
+  });
+});
+
 test("one reader: a harness process names the same conversation whichever runtime has it in front", async () => {
   for (const [harness, process, read] of [
     ["claude", { pid: 4243, name: "claude" }, null],
@@ -535,8 +756,8 @@ test("claims are read on a changed listing or after 5 s, kept per generation, an
   expect([reads.length, changed]).toEqual([3, ["tui@1", "tui@1"]]);
   expect(conversations.claim("tui", "t1")).toEqual(answer);
   // A harness without process records is never read while it reports its
-  // own conversation (only its launch arguments could name one); one World
-  // reads nothing of is never read.
+  // own conversation (only its launch arguments or folder could name one);
+  // one World reads nothing of is never read.
   const report = {
     source: "herdr:kimi",
     agent: "kimi",
@@ -548,9 +769,12 @@ test("claims are read on a changed listing or after 5 s, kept per generation, an
       pane({ agent: "kimi", agent_session: report }),
     ]).size,
   ).toBe(0);
-  expect(conversations.claims("tui", 1, [pane({ agent: "grok" })]).size).toBe(
-    0,
-  );
+  expect(
+    conversations.claims("tui", 1, [
+      pane({ agent: "grok", agent_session: { ...report, agent: "grok" } }),
+      pane({ agent: "gemini", terminal_id: "t9" }),
+    ]).size,
+  ).toBe(0);
   expect(reads).toHaveLength(3);
   // A read from a replaced generation is dropped.
   now += 5_000;

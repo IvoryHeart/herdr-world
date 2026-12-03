@@ -13,6 +13,10 @@
  * arguments (`--resume <id>`, `codex resume <id>`) are the weakest claim, for
  * any runtime: taken only when neither the record nor the runtime's report
  * names a conversation, and never a disagreement (a `/clear` moves on).
+ * Weaker still, for Grok, Antigravity, Pi and Muse, is the agent's folder
+ * (agent/directory-session.ts): the newest session its harness saved there,
+ * taken only when nothing else names one, and never while another agent of
+ * the same harness on the connection works in that folder.
  *
  * Chat, History and Details read only what World publishes from these
  * (agent/published-conversation.ts), never a runtime's report or a process
@@ -32,6 +36,11 @@ import {
   type FrontProcess,
 } from "../agent/process-session";
 import type { AgentSessionFileAccess } from "../agent/session-file-access";
+import {
+  DIRECTORY_SESSION_HARNESSES,
+  DIRECTORY_SOURCE,
+  directorySession,
+} from "../agent/directory-session";
 import { harnessName, harnessOfArgv } from "../herdr-core/harness";
 import type {
   WorldAgentEntry,
@@ -46,8 +55,11 @@ export type ProcessClaim =
       /** `empty`: the harness has saved no turn yet (a Codex lock alone). */
       state: "known" | "empty";
       session: { kind: "id" | "path"; value: string };
-      /** `launch`: only the process's launch arguments name it. */
-      source?: "launch";
+      /**
+       * `launch`: only the process's launch arguments name it; `directory`:
+       * only the agent's folder suggests it.
+       */
+      source?: "launch" | typeof DIRECTORY_SOURCE;
     }
   | { state: "unknown"; reason: string };
 
@@ -66,24 +78,64 @@ export type Front =
 const PROCESS_READ_INTERVAL_MS = 5000;
 /** Harnesses whose process records World reads. */
 const RECORDS = new Set(["claude", "codex"]);
-/** Harnesses World reads a claim for: their records or launch arguments. */
-const READ = new Set([...RECORDS, ...LAUNCH_SESSION_HARNESSES]);
+/** Harnesses whose process World reads: its records or launch arguments. */
+const PROCESS = new Set([...RECORDS, ...LAUNCH_SESSION_HARNESSES]);
+/** Harnesses World reads a claim for: their process or their folder. */
+const READ = new Set([...PROCESS, ...DIRECTORY_SESSION_HARNESSES]);
+
+/**
+ * The folder an agent works in, and whether another agent of the same
+ * harness on its connection works there too (then the folder cannot say
+ * whose session is whose).
+ */
+export type AgentFolder = { path: string; shared: boolean };
 
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : null;
 
 /**
  * Read the harness process in front of one terminal and its records, on any
- * runtime. Never writes: `front` is a read of the runtime's listing, and
- * the host reads are bounded and fenced (session-file-access.ts). A harness
- * inside a wrapper (`bash run.sh`) is not in front: World tells why.
+ * runtime, and when they name nothing, the agent's folder. Never writes:
+ * `front` is a read of the runtime's listing, and the host reads are
+ * bounded and fenced (session-file-access.ts). A harness inside a wrapper
+ * (`bash run.sh`) is not in front: World tells why.
  */
 export async function readProcessClaim(
   front: () => Promise<Front>,
   files: AgentSessionFileAccess | undefined,
   harness: string,
+  folder?: AgentFolder,
 ): Promise<ProcessClaim> {
-  if (!READ.has(harness))
+  const claim = await readFront(front, files, harness);
+  if (
+    claim.state !== "unknown" ||
+    !DIRECTORY_SESSION_HARNESSES.has(harness) ||
+    !folder?.path
+  )
+    return claim;
+  if (folder.shared)
+    return {
+      state: "unknown",
+      reason: `several ${harness} agents work in this folder`,
+    };
+  if (!files) return { state: "unknown", reason: "the host cannot be read" };
+  const session = await directorySession(harness, folder.path, files).catch(
+    () => undefined,
+  );
+  return session
+    ? { state: "known", session, source: DIRECTORY_SOURCE }
+    : {
+        state: "unknown",
+        reason: `${harness} saved no session for this agent's folder`,
+      };
+}
+
+async function readFront(
+  front: () => Promise<Front>,
+  files: AgentSessionFileAccess | undefined,
+  harness: string,
+): Promise<ProcessClaim> {
+  if (!PROCESS.has(harness))
     return {
       state: "unknown",
       reason: `${harness} keeps no process record World reads`,
@@ -174,7 +226,13 @@ export function createProcessConversations(deps: {
   reader(
     connectionId: string,
     generation: number,
-  ): ((paneId: string, harness: string) => Promise<ProcessClaim>) | null;
+  ):
+    | ((
+        paneId: string,
+        harness: string,
+        folder?: AgentFolder,
+      ) => Promise<ProcessClaim>)
+    | null;
   isCurrent(connectionId: string, generation: number): boolean;
   /** A read named something new for this connection. */
   changed(connectionId: string, generation: number): void;
@@ -199,19 +257,41 @@ export function createProcessConversations(deps: {
     const current = new Map<string, Entry>();
     entries.set(connectionId, current);
     const now = deps.now();
+    const folderOf = (pane: Row) =>
+      text(pane.foreground_cwd) ?? text(pane.cwd) ?? "";
+    /** Agents per harness and folder: a shared folder names no one's session. */
+    const inFolder = new Map<string, number>();
+    const folderKey = (pane: Row) =>
+      JSON.stringify([
+        normalizeAgentName(String(pane.agent ?? "")),
+        folderOf(pane),
+      ]);
+    for (const pane of panes)
+      if (text(pane.agent) && folderOf(pane))
+        inFolder.set(folderKey(pane), (inFolder.get(folderKey(pane)) ?? 0) + 1);
     for (const pane of panes) {
       const terminal = text(pane.terminal_id);
       const paneId = text(pane.pane_id);
       const agent = text(pane.agent);
       if (!terminal || !paneId || !agent) continue;
       const harness = normalizeAgentName(agent);
-      // Other harnesses keep no process record, and launch arguments are
-      // read only while the runtime reports nothing: its report stands.
+      // Other harnesses keep no process record, and launch arguments and
+      // folders are read only while the runtime reports nothing: its report
+      // stands.
       if (!READ.has(harness) || (!RECORDS.has(harness) && pane.agent_session))
         continue;
+      const folder: AgentFolder | undefined = DIRECTORY_SESSION_HARNESSES.has(
+        harness,
+      )
+        ? {
+            path: folderOf(pane),
+            shared: (inFolder.get(folderKey(pane)) ?? 0) > 1,
+          }
+        : undefined;
       const token = JSON.stringify([
         paneId,
         harness,
+        folder ?? null,
         pane.agent_status ?? null,
         pane.agent_session ?? null,
         // A core terminal's program (its foreground included): a new one
@@ -234,7 +314,7 @@ export function createProcessConversations(deps: {
       entry.reading = true;
       entry.token = token;
       entry.at = now;
-      const done: Promise<void> = read(paneId, harness)
+      const done: Promise<void> = read(paneId, harness, folder)
         .catch(
           (): ProcessClaim => ({
             state: "unknown",
@@ -283,8 +363,8 @@ function disagreement(
   pane: Row,
   claim: ProcessClaim | null | undefined,
 ) {
-  if (!claim || claim.state === "unknown" || claim.source === "launch")
-    return null;
+  // Launch arguments and folders are weaker than the runtime's report.
+  if (!claim || claim.state === "unknown" || claim.source) return null;
   const report = pane.agent_session as Row | undefined;
   const reported = reportedSessionId(harness, report);
   const claimed = reportedSessionId(harness, claim.session);
@@ -304,7 +384,8 @@ function disagreement(
  * source `process`, in place of Herdr's: the process's own record comes first.
  * When the two name different conversations the terminal reports none, so
  * the agent binds neither until they agree. Launch arguments (source
- * `launch`) stand only where the runtime reports nothing.
+ * `launch`) and the agent's folder (source `directory`) stand only where the
+ * runtime reports nothing.
  */
 export function withProcessSessions(
   panes: readonly Row[],
@@ -314,10 +395,13 @@ export function withProcessSessions(
   return panes.map((pane) => {
     const claim = claims.get(String(pane.terminal_id));
     if (!claim || claim.state === "unknown") return pane;
-    if (claim.source === "launch")
+    if (claim.source)
       return pane.agent_session
         ? pane
-        : { ...pane, agent_session: { ...claim.session, source: "launch" } };
+        : {
+            ...pane,
+            agent_session: { ...claim.session, source: claim.source },
+          };
     if (
       disagreement(normalizeAgentName(String(pane.agent ?? "")), pane, claim)
     ) {
@@ -382,7 +466,7 @@ export function publishedConversation(
       return with_({ state: claimed.state, source: "process" });
     if (reportedSessionId(agent.harness, report) === id)
       return with_({ source: text(report!.source) ?? "runtime" });
-    if (claimed) return with_({ state: claimed.state, source: "launch" });
+    if (claimed) return with_({ state: claimed.state, source: claimed.source });
     // The process was read and names no single current conversation (a
     // Codex process keeps every thread it took): the recorded one is the
     // last known, not the current one, so it is not shown as live while the

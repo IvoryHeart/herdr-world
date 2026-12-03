@@ -103,6 +103,24 @@ Each later step is one PR of about 300 changed lines or fewer, excluding tests.
   (`pane.get`) stays the task-summary and Desk witness. The cross-view test
   checks that Chat and `ls` name the same conversation on both runtimes, and
   after Codex `/new` and resume.
+- [x] 2.6 The agent's folder is World's claim source on every runtime, and
+  Chat drops its own folder search (#1643).
+  Delivered: the newest session a Grok Build, Antigravity, Pi or Muse Code
+  agent's harness saved for its folder (`foreground_cwd`, else `cwd`) is
+  World's weakest claim (`directorySession` in
+  `server/src/agent/directory-session.ts`, `source: "directory"`), read by
+  `readProcessClaim` only when the process record, the runtime's report and
+  the launch arguments name nothing, and never a disagreement. Grok Build,
+  Antigravity and Muse Code keep their sessions on the World host only, so
+  an SSH host has none; Pi is searched on the agent's host. When two agents
+  of one harness share a folder on a connection, neither is named by it and
+  each is `unknown`, "several <harness> agents work in this folder"; Chat
+  shows that reason. A folder claim is published like any other
+  (`herdr-world ls --json`) and stays `guessed` in Chat, never Send
+  authority. Chat's own folder searches and the Codex title and shared-daemon
+  inference that only unpublished rows still reached are gone
+  (`codex-app-server`, `codex-daemon-binding`, `codex-discovery-cache`); a
+  Codex title now decides only where a message goes.
 
 ## 3. Agent store
 

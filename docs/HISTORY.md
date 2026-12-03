@@ -21,9 +21,9 @@ arguments and existing aliases, explicit remote connections and shared-server
 management commands; outside Herdr it delegates unchanged. World does not edit
 shell configuration automatically.
 
-World retains its explicit session-link compatibility path, thread-title
-precedence and read-only daemon inference described below. A pane-scoped launch
-improves hook association; it does not bypass conversation fingerprint checks.
+World retains its explicit session-link compatibility path and thread-title
+Send binding described below. A pane-scoped launch improves hook association;
+it does not bypass conversation fingerprint checks.
 
 ## History terminal input
 
@@ -117,51 +117,17 @@ moving them from their transcript positions.
 
 <a id="chat-and-explicit-codex-links"></a>
 
-Codex title IDs remain the strongest evidence: add **Thread ID** with `/title`
-to identify the conversation even when shared-daemon hooks report the wrong
-pane. A title never falls back to an older report while its ID is unresolved.
-Conflicting reports from multiple panes are withheld.
+Chat and History read the conversation World publishes for the agent
+(`herdr-world ls --json`): from the harness process's own record, the
+runtime's report, the agent's launch arguments or, last, the agent's folder
+(below). They never find one themselves. When World names none, Chat shows
+World's reason, and for Codex offers an explicit link below.
 
-Without a title or reported session, World queries the selected runtime's
-existing Codex app-server through `codex app-server proxy`. It never starts a
-daemon, resumes a thread or changes a session. It reads active thread metadata
-from `thread/list` with state-store-only lookup and complete bounded pagination.
-The directory must match exactly, with just one Codex pane in that directory
-and one loaded interactive thread. The thread's creation/update times must be
-valid, its activity must be within ten minutes, and its runtime status must
-agree with the pane. Changed pane evidence, another claimant, incomplete results,
-unavailable daemons and ambiguous matches show no inferred conversation.
-Unknown source or parent metadata makes discovery unavailable; only validated
-noninteractive or child threads are excluded. Pagination completes only at a
-null cursor, including when an opaque cursor is an empty string.
-Recently updated unloaded interactive threads also count as competitors. An old
-unloaded thread is excluded only when its timestamps are valid.
-
-World sees panes in the selected Herdr connection. Other Herdr sessions or
-terminals outside Herdr can share the daemon and its Codex home, so an unseen
-client can still make a guess name the wrong conversation. Use **Thread ID** in
-`/title` or an explicit session link when identity matters.
-
-Each quest snapshot shares one proxy with bounded per-directory listings and
-checks the pane set again after those listings. Thread and page budgets apply
-separately to each directory, so unrelated saved history cannot exhaust them.
-The proxy's shared deadline retains completed directory listings; unfinished
-directories remain unavailable. A malformed transport invalidates the batch.
-Successful evidence lasts only for that
-snapshot; concurrent identical reads may share a request. Unavailable discovery
-backs off for 60 seconds per directory within that connection and runtime
-generation, showing no guess during the backoff. Quest polling and single-pane
-Chat/History reads have separate backoff state, so a failed snapshot cannot
-suppress an interactive lookup. A new generation starts with empty discovery state.
-
-This evidence is a **guess**, never proof of client identity. History records
-`session.source: codex-daemon`; Chat records its confidence as
-`session_binding: guessed`, with no session fingerprint, composer or answer
-buttons. Every snapshot recomputes the inference, and World never persists it
-as a link. To reply, use the Terminal, add the thread ID to the title, or make
-an explicit link below. Local and Unix SSH discovery use only their captured
-runtime; a failed remote lookup never searches this machine's daemon or files.
-Older Codex versions without `proxy` retain title and explicit-link support.
+A Codex title decides where a message goes: add **Thread ID** with `/title`
+so Send binds the pane to that thread. Send searches a truncated title ID
+afresh and binds only a complete thread ID that matches exactly one saved
+transcript. A title never falls back to an older report while its ID is
+unresolved, and conflicting reports from multiple panes are withheld.
 
 For Claude Code on Unix SSH hosts, the Herdr-reported session UUID is looked up
 in the selected host's `~/.claude/projects/`. Exactly one top-level project
@@ -231,8 +197,11 @@ malformed records do not establish a continuation. Queued messages are
 shown separately until they are consumed, alongside World's compaction and task
 notices. Remote reads retain their owning connection and never search local files.
 
-Pi sessions can be inferred from their working directory when native session
-metadata is absent. These are read-only guesses: they do not establish a session
+When nothing else names a Grok Build, Antigravity, Pi or Muse Code agent's
+conversation, World takes the newest session that harness saved for the
+agent's folder (Grok Build, Antigravity and Muse Code on this machine only;
+Pi also over SSH), and names none when two agents of that harness share the
+folder. These are read-only guesses: they do not establish a session
 fingerprint, composer or permission to send. Local Oh My Pi (OMP) transcripts are
 also supported; this does not add SSH discovery for OMP. Replies and answers still
 require World's current native session binding.

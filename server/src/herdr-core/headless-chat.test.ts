@@ -167,9 +167,6 @@ test("a replacement during a delayed process lookup cannot publish the old conve
     const access = {
       ...localAgentSessionFiles,
       findCodexSessionById: async () => null,
-      listCodexThreads: async () => [],
-      listCodexThreadBatch: async (cwds: readonly string[]) =>
-        new Map(cwds.map((cwd) => [cwd, []])),
       findAgentSessionForProcess: async () => {
         entered.resolve();
         return found.promise;
