@@ -1,3 +1,4 @@
+import { clock } from "../../clock";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Ban,
@@ -58,7 +59,7 @@ const WEATHER_ICON = {
 /** What the real weather is doing, in a few words, or why it is not shown. */
 export function townRealWeatherLine(
   snapshot: WeatherSnapshot,
-  now = Date.now(),
+  now = clock.now(),
 ) {
   const current = snapshot.current;
   if (

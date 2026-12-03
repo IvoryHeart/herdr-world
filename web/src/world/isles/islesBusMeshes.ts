@@ -38,7 +38,7 @@ import { ISLES_GROUND } from "./islesPlaces";
 type Point = { x: number; z: number };
 
 /** One of those waiting: where it stands and when it boards. */
-export type IslesRider = {
+type IslesRider = {
   /** Its bin entry's ID. */
   key: string;
   at: Point & { face: number };

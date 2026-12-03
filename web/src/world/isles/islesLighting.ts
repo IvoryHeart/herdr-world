@@ -15,6 +15,7 @@ import { ISLES_PALETTE } from "./islesPalette";
 /** Moonlight: the colour the ambient light turns toward after dark. */
 const MOONLIGHT = new Color(0x8e9cc9);
 /**
+ * @internal Exported for its test.
  * The least light the islands get, in the units islesLightLevel counts:
  * about Town's dusk: a little over a third of a clear noon's.
  */
@@ -31,6 +32,7 @@ const luminance = (color: Color) =>
   0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
 
 /**
+ * @internal Exported for its test.
  * How much light falls on open ground: the ambient light's and half the
  * sun's (it comes in at an angle). The floor is measured in these units.
  */

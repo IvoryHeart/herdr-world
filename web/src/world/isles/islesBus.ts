@@ -31,7 +31,7 @@ import { type IslesBeach, islesRoads } from "./islesPlaces";
 type Point = { x: number; z: number };
 
 /** The timeline's units (Town's world pixels) to a metre. */
-export const ISLES_BUS_SCALE = 16;
+const ISLES_BUS_SCALE = 16;
 /** The ring road: this far inside the island's radius. */
 const RING_INSET = 2.2;
 /** At least a node every eighth of a turn, so the ring reads as round. */

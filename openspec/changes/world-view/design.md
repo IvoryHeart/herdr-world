@@ -475,6 +475,14 @@ The *Places that open in place* rules apply, drawn in 3D:
   - The tab colour never recolours the body.
 - **Daylight and weather** follow Town's settings and published weather. At
   night windows light by Town's urgency order (D3).
+- **As built (checkpoint 5: legible at every hour).** Owner review at night
+  found the view too dark to read. The light on the islands never falls
+  below a moonlit floor, about Town's dusk: below it, the ambient light
+  turns toward a cool moonlight just far enough to reach it
+  (`islesLighting.ts`), for every hour and every weather at full strength;
+  day and dusk are unchanged. Labels keep their own dark backing. The World
+  view's controls carry Town's sky menu, so Day, Dusk or Night is one press
+  away, and the choice holds in both views.
 
 ### D9. The bin and its bus
 
@@ -494,6 +502,26 @@ The *Places that open in place* rules apply, drawn in 3D:
   measure stay exactly as `bin-bus-route` defines them. The World view only
   shows what is published. Until a Town browser measures a route, World
   already uses `BIN_BUS_ROUTE_M` (500 m), so the countdown is always defined.
+- **As built (checkpoint 5: the bus).**
+  - **Roads.** Each island has a ring road inside its beach, between its
+    plots and its lounge; each bridge joins the rings of the islands it
+    links. The bus never crosses a plot, the reception, its queue or the
+    lounge (tested for 1 to 31 hosts).
+  - **Stops.** Each island's stop is on its ring at its gate, beside the
+    reception; those waiting stand just outside the ring on the gate's far
+    side, at most four, the rest listed. The terminus is on the home
+    island's ring by Apartments.
+  - **Drive.** The shared timeline (`spatial/busDrive.ts`), now straight
+    lengths and turns of any angle, with Town's results unchanged, is
+    fitted into the published trip as Town fits it: on the World view's
+    shorter roads the bus leaves late and drives at Town's cruise. Under
+    calm it moves on once a second.
+  - **Riders** are bin entries matched to agents by connection, generation
+    and pane, the matcher Town now shares (`bin/binAgents.ts`). They leave
+    their desks, board when the bus halts at their stop, and stay listed
+    with a card whose **Put back** returns them.
+  - **Known gap.** A rider's label stays at its stop after it boards, until
+    its entry closes or is put back.
 
 ### D10. Motion
 

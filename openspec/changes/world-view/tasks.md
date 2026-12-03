@@ -58,7 +58,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 - [x] 5.1 Trucks from published bays (repository colour, reason text, unknown mark), moving on bay changes; merges read from the Shipyard projection's merged-waiting list; closed fade; GitHub off/signed-out/error states.
 - [x] 5.2 Harbour piers from the Shipyard projection (after the Shipyard pier change ships its model).
-- [ ] 5.3 Stops and the bus fitting its drive into the published trip; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Put back; no drop on stop.
+- [x] 5.3 Stops and the bus fitting its drive into the published trip; `world` in `BinView` (`shared/bin.ts`, `server/src/world/bin.ts`); Put back; no drop on stop.
 
 ## 6. Places (checkpoint 6, one review per place)
 
