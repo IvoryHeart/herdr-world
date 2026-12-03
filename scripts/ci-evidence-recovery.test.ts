@@ -439,25 +439,22 @@ test("#1595: squash main accepts full PR proof behind a reuse alias, a skipped r
   }
 });
 
-test("real proof producer and selector carry full PR -> base update -> squash main and unfiltered recovery", () => {
-  const {
-    directory,
-    api,
-    logs,
-    run,
-    git,
-    base,
-    baseUpdate,
-    head,
-    tree,
-    merge,
-    updatedMerge,
-    squash,
-    select,
-    produce,
-    installRun,
-    cleanup,
-  } = createEvidenceFixture();
+const recoveryPath =
+  "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=30";
+const originPath = "/repos/example/world/actions/runs/10";
+const recent =
+  "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&per_page=30";
+
+/**
+ * The real producer and selector carry a full PR proof through a base update
+ * to squash main and its recovery. Each scenario below is its own test that
+ * starts from a fresh fixture: the real proofs come from this producer, and the
+ * state the earlier scenarios left is replayed without spawning the selector.
+ */
+function aliasFixture() {
+  const fixture = createEvidenceFixture();
+  const { api, run, merge, updatedMerge, squash, select, produce, installRun } =
+    fixture;
   try {
     // Fresh full proof, then the new PR merge reuses the identical tested tree.
     const full = select("workflow_dispatch", merge);
@@ -488,8 +485,6 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
     api[
       "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=candidate&per_page=30"
     ] = { workflow_runs: [] };
-    const recoveryPath =
-      "/repos/example/world/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=30";
     api[recoveryPath] = { workflow_runs: [] };
     api[history + "1"] = {
       workflow_runs: Array.from({ length: 100 }, (_, index) =>
@@ -510,6 +505,70 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
         ...run(119 - index),
         conclusion: index === 99 ? "success" : (null as string | null),
       }));
+    return { ...fixture, completeSecondPage, cleanFirstPage };
+  } catch (error) {
+    fixture.cleanup();
+    throw error;
+  }
+}
+type AliasFixture = ReturnType<typeof aliasFixture>;
+
+/** What the squash-main scenario leaves: dispatch 25 tested another tree. */
+function afterSquashMain(fixture: AliasFixture) {
+  fixture.installRun(25, fixture.baseUpdate, "", "full");
+  fixture.api[history + "1"] = { workflow_runs: fixture.cleanFirstPage() };
+}
+
+/** What the second-page scenario leaves: run 15 tested another tree. */
+function afterSecondPage(fixture: AliasFixture) {
+  afterSquashMain(fixture);
+  fixture.installRun(15, fixture.baseUpdate, "", "full");
+  fixture.api[history + "2"] = { workflow_runs: fixture.completeSecondPage() };
+}
+
+/** What the origin scenario leaves: a failed newer run 30 and no PR link. */
+function afterOrigin(fixture: AliasFixture) {
+  afterSecondPage(fixture);
+  const { api, run, squash } = fixture;
+  api[branch] = {
+    workflow_runs: [{ ...run(30), conclusion: "failure" }, run(20)],
+  };
+  fixture.installRun(30, fixture.updatedMerge, "", "full");
+  api[`/repos/example/world/commits/${squash}/pulls`] = [];
+  api[recent] = { workflow_runs: [] };
+}
+
+/** What the recovery scenario leaves: main's recovery dispatch 40 failed. */
+function afterRecovery(fixture: AliasFixture) {
+  afterOrigin(fixture);
+  const { api, run } = fixture;
+  fixture.installRun(40, fixture.squash, "", "full");
+  api[recoveryPath] = {
+    workflow_runs: [{ ...run(40), conclusion: "failure" }],
+  };
+  api[history + "1"] = {
+    workflow_runs: fixture
+      .cleanFirstPage()
+      .map((entry) =>
+        entry.id === 40 ? { ...run(40), conclusion: "failure" } : entry,
+      ),
+  };
+}
+
+test("real proof producer and selector: squash main reuses the PR alias's full proof unless a newer same-tree run failed", () => {
+  const fixture = aliasFixture();
+  const {
+    api,
+    run,
+    baseUpdate,
+    squash,
+    select,
+    produce,
+    installRun,
+    cleanFirstPage,
+    cleanup,
+  } = fixture;
+  try {
     for (const conclusion of ["failure", "cancelled", "timed_out"]) {
       api[history + "1"] = {
         workflow_runs: cleanFirstPage().map((entry) =>
@@ -548,6 +607,25 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
       runId: 10,
       attempt: 1,
     });
+  } finally {
+    cleanup();
+  }
+});
+
+test("real proof producer and selector: squash main reads the whole history beyond the first page", () => {
+  const fixture = aliasFixture();
+  const {
+    api,
+    baseUpdate,
+    updatedMerge,
+    squash,
+    select,
+    installRun,
+    completeSecondPage,
+    cleanup,
+  } = fixture;
+  try {
+    afterSquashMain(fixture);
     // The alias is discoverable but both its origin and a newer same-tree
     // failure sit beyond the first workflow-history page. Fetching just the
     // origin would incorrectly turn this failed tree green on main.
@@ -582,9 +660,30 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
       ),
     };
     expect(select("push", squash).mode).toBe("reuse");
-    api[history + "2"] = { workflow_runs: completeSecondPage() };
+  } finally {
+    cleanup();
+  }
+});
+
+test("real proof producer and selector: squash main holds on any origin failure and finds the alias across recent runs", () => {
+  const fixture = aliasFixture();
+  const {
+    api,
+    logs,
+    run,
+    git,
+    base,
+    merge,
+    updatedMerge,
+    squash,
+    select,
+    installRun,
+    cleanFirstPage,
+    cleanup,
+  } = fixture;
+  try {
+    afterSecondPage(fixture);
     // Every origin failure is a hold, never an old-success fallback.
-    const originPath = "/repos/example/world/actions/runs/10";
     for (const altered of [
       { ...run(10), conclusion: "failure" },
       { ...run(10), run_attempt: 2 },
@@ -618,14 +717,30 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
     api[history + "1"] = { workflow_runs: cleanFirstPage() };
     // Mutable PR associations may lag the main push. The same immutable
     // alias/origin proof is sufficient when discovered across recent CI runs.
-    const recent =
-      "/repos/example/world/actions/workflows/ci.yml/runs?event=pull_request&per_page=30";
     api[`/repos/example/world/commits/${squash}/pulls`] = [];
     api[recent] = { workflow_runs: [run(20)] };
     expect(select("push", squash).mode).toBe("reuse");
     api[recent] = { workflow_runs: [] };
     expect(select("push", squash).mode).toBe("hold");
-    // An unfiltered dispatch on main supplies recovery even without PR metadata.
+  } finally {
+    cleanup();
+  }
+});
+
+test("real proof producer and selector: an unfiltered dispatch on main supplies recovery without PR metadata", () => {
+  const fixture = aliasFixture();
+  const {
+    api,
+    run,
+    squash,
+    select,
+    produce,
+    installRun,
+    cleanFirstPage,
+    cleanup,
+  } = fixture;
+  try {
+    afterOrigin(fixture);
     api[`/repos/example/world/commits/${squash}/pulls`] = [];
     const fresh = select("workflow_dispatch", squash);
     expect(fresh.mode).toBe("full");
@@ -657,6 +772,30 @@ test("real proof producer and selector carry full PR -> base update -> squash ma
       workflow_runs: [{ ...run(40), conclusion: "failure" }],
     };
     expect(select("push", squash).mode).toBe("hold");
+  } finally {
+    cleanup();
+  }
+});
+
+test("real proof producer and selector: a base update that changes the tree needs fresh scoped proof", () => {
+  const fixture = aliasFixture();
+  const {
+    directory,
+    api,
+    run,
+    git,
+    base,
+    baseUpdate,
+    head,
+    tree,
+    select,
+    produce,
+    installRun,
+    cleanFirstPage,
+    cleanup,
+  } = fixture;
+  try {
+    afterRecovery(fixture);
     // A real base update that changes the tree requires fresh scoped evidence;
     // the old full run cannot authorize either the new PR tree or squash main.
     git("read-tree", `${base}^{tree}`);

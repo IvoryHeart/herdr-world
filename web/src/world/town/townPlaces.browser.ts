@@ -8,14 +8,16 @@ import {
 
 /**
  * The window each place's building opens (PlaceWindow's `name`), or null for
- * a place that opens in place instead (Apartments, town-apartments-blocks).
+ * a place that opens in place instead (Apartments, town-apartments-blocks;
+ * the warehouse, town-warehouse-inside; the harbour, town-shipyard-pier).
  */
 const WINDOWS: Record<TownPlaceKey, string | null> = {
   post: "needs-you",
   library: "library",
   apartments: null,
   observatory: "usage",
-  warehouse: "work",
+  warehouse: null,
+  shipyard: null,
 };
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -26,8 +28,9 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
  * same frame. On a desktop it is a centred modal of one size over dimmed
  * Town; on a phone a sheet from the bottom that keeps a strip of Town above
  * it. Hovering a building lights its sign, and Escape closes the window.
- * Apartments opens in place instead, from its building, its sign and the
- * town center's Buildings ring, and Escape leaves it.
+ * Apartments and the warehouse open in place instead, from their building
+ * and sign (Apartments also from the town center's Buildings ring), and
+ * Escape steps out, closing a docked card first.
  * `disconnect` then signs GitHub out: the warehouse building opens
  * Integrations, in the same frame.
  */
@@ -250,11 +253,12 @@ export async function checkTownPlaces(
   };
 
   const frames: { key: string; box: DOMRect }[] = [];
-  const press = async (key: TownPlaceKey, name: string | null) => {
+  /** Hovers (on a desktop) and presses the building, away from its sign. */
+  const pressBuilding = async (key: TownPlaceKey) => {
     await bringIntoView(town().layout!.places[key]!);
     const at = pointOn(town().layout!.places[key]!);
     check(at !== null, `the ${key} building is not on screen to press`);
-    if (!at) return;
+    if (!at) return false;
     if (!phone) {
       pointer("pointermove", at);
       await waitFor(
@@ -267,6 +271,17 @@ export async function checkTownPlaces(
     }
     pointer("pointerdown", at);
     pointer("pointerup", at);
+    return true;
+  };
+  const leave = () => {
+    if (!phone)
+      pointer("pointermove", {
+        clientX: rect().left + 2,
+        clientY: rect().top + 2,
+      });
+  };
+  const press = async (key: TownPlaceKey, name: string | null) => {
+    if (!(await pressBuilding(key))) return;
     if (name === null) {
       await inPlace(key);
       return;
@@ -340,11 +355,7 @@ export async function checkTownPlaces(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
     await waitFor(() => frame() === null, `Escape left the ${key} window open`);
-    if (!phone)
-      pointer("pointermove", {
-        clientX: rect().left + 2,
-        clientY: rect().top + 2,
-      });
+    leave();
   };
   const inPlace = async (key: TownPlaceKey) => {
     const stage = () => host.querySelector<HTMLElement>(".town-in-place");
@@ -362,19 +373,25 @@ export async function checkTownPlaces(
       `the ${key} building opened a window as well`,
     );
     await settle(`into ${key}`);
-    (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-    await waitFor(() => level() === "0", `Escape did not leave ${key}`);
+    // Escape closes a docked card first (the warehouse's), then the place.
+    for (let step = 0; step < 3 && level() !== "0"; step += 1) {
+      const card = () =>
+        host.querySelector(".town-in-place-card, .town-in-place-sheet");
+      const docked = card() !== null;
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await waitFor(
+        () => (docked ? card() === null : level() === "0"),
+        `Escape did not step out of ${key}`,
+      );
+    }
+    check(level() === "0", `Escape did not leave ${key}`);
     await settle(`out of ${key}`);
     await waitFor(() => stage() === null, `${key} stayed shown after Escape`);
     // Leaving keeps the camera on the building: zoom out for the next.
     await zoomOut();
-    if (!phone)
-      pointer("pointermove", {
-        clientX: rect().left + 2,
-        clientY: rect().top + 2,
-      });
+    leave();
   };
   for (const key of keys) await press(key, WINDOWS[key]);
   if (keys.includes("apartments")) {

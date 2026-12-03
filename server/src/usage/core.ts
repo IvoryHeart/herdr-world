@@ -1,6 +1,6 @@
 import type { ReadyRuntimeLease } from "../connections/manager";
 import type { CoreConnectionRuntime } from "../herdr-core/runtime";
-import { argvSession } from "../herdr-core/history";
+import { launchSession } from "../agent/process-session";
 import { createRuntimeUsage } from "./host";
 import type { readHostUsage } from "./host";
 
@@ -31,8 +31,8 @@ export function createCoreUsageRuntime(
         const record = lease.runtime.core.terminal(String(agent.pane_id));
         const foreground = record?.foreground as { argv?: unknown } | undefined;
         const session =
-          argvSession(String(agent.agent), foreground?.argv) ??
-          argvSession(String(agent.agent), record?.argv);
+          launchSession(String(agent.agent), foreground?.argv) ??
+          launchSession(String(agent.agent), record?.argv);
         return {
           ...pane,
           ...agent,

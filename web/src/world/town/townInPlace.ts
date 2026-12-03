@@ -59,6 +59,23 @@ export type TownInPlaceShape = {
   artPixel: number;
   /** Where an agent leaving the place steps out to walk to its desk. */
   door: TownPoint;
+  /**
+   * Room the camera keeps above and right of the building for the place's
+   * boards and docked card, in Town pixels; framed, never part of the place.
+   */
+  room?: { top?: number; right?: number };
+  /**
+   * What the first level frames, if not the whole building: a phone's
+   * harbour, too tall for its boards to read whole, frames its top at its
+   * full width and the rest is panned to.
+   */
+  first?: TownBox;
+  /**
+   * Where the second level stands when it opens on `target`, if not on the
+   * whole building: it grows upward from this box's top edge, as wide as
+   * the box (a harbour's walked pier, from its lane's lowest berth row).
+   */
+  part?(target: string | null): TownBox;
 };
 
 /**
@@ -72,20 +89,40 @@ export type TownInPlaceStep = {
   target?: string | null;
 };
 
-/** The second level's box: above the building, as tall as its rise. */
-export function townInPlaceUpper(shape: TownInPlaceShape): TownBox | null {
+/**
+ * The second level's box when it opens on `target`: above the building (or
+ * the part it grows from), as tall as its rise.
+ */
+export function townInPlaceUpper(
+  shape: TownInPlaceShape,
+  target: string | null = null,
+): TownBox | null {
   if (shape.rise <= 0) return null;
-  const { box } = shape;
-  return { x0: box.x0, y0: box.y0 - shape.rise, x1: box.x1, y1: box.y0 };
+  const base = shape.part?.(target) ?? shape.box;
+  return { x0: base.x0, y0: base.y0 - shape.rise, x1: base.x1, y1: base.y0 };
 }
 
-/** What the camera frames at `level`: the building, and grown when at 2. */
+/**
+ * What the camera frames at `level`: the building, and grown when at 2 (on
+ * `target`: only the part it grows from and its growth, for a place with
+ * parts).
+ */
 export function townInPlaceFrame(
   shape: TownInPlaceShape,
   level: TownInPlaceLevel,
+  target: string | null = null,
 ): TownBox {
-  const upper = level === 2 ? townInPlaceUpper(shape) : null;
-  return upper ? { ...shape.box, y0: upper.y0 } : shape.box;
+  const upper = level === 2 ? townInPlaceUpper(shape, target) : null;
+  const { room } = shape;
+  const box =
+    (upper && shape.part?.(target)) ||
+    (level === 1 && shape.first) ||
+    shape.box;
+  return {
+    ...box,
+    y0: (upper?.y0 ?? box.y0) - (room?.top ?? 0),
+    x1: box.x1 + (room?.right ?? 0),
+  };
 }
 
 /**
@@ -99,6 +136,25 @@ export function townInPlacePath(
   level: 0 | TownInPlaceLevel;
 })[] {
   return [{ label: "Town", level: 0 }, { label: name, level: 1 }, ...steps];
+}
+
+/**
+ * Whether the area the second level grows into, `upper`, is dimmed until
+ * it grows there: not when the place keeps that area undimmed (the
+ * harbour's sea, which a walked pier grows over).
+ */
+export function townInPlaceDimsUpper(
+  upper: TownBox | null,
+  keep: TownBox | null,
+): upper is TownBox {
+  if (!upper) return false;
+  return !(
+    keep &&
+    upper.x0 >= keep.x0 &&
+    upper.y0 >= keep.y0 &&
+    upper.x1 <= keep.x1 &&
+    upper.y1 <= keep.y1
+  );
 }
 
 /**
@@ -234,6 +290,11 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   open: TownInPlaceOpen<P> | null = null;
   /** The place on screen: the open one, or the one still closing. */
   shown: P | null = null;
+  /**
+   * What the second level last opened on: kept while it folds, so it folds
+   * back where it grew.
+   */
+  grown: string | null = null;
   private version = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -267,6 +328,7 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
       card: entry.card ?? null,
       from: entry.from,
     };
+    this.grown = level === 2 ? target : null;
     this.shown = place;
     this.changed();
   }
@@ -292,6 +354,7 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
         first: level === 1 ? next : open.first,
         card: null,
       };
+      if (level === 2) this.grown = next;
     }
     this.changed();
   }

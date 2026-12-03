@@ -33,6 +33,7 @@ import {
   type AgentSessionFileAccess,
 } from "../agent/session-file-access";
 import { createCoreAgentSessions } from "./agent-sessions";
+import type { PublishedConversations } from "../agent/published-conversation";
 import { CoreUnavailableError } from "./client";
 import type { CoreHost } from "./host";
 import { readCoreScreen, type CoreConnectionRuntime } from "./runtime";
@@ -90,6 +91,8 @@ export function createCoreHostRuntime(args: {
   uploadTempRoot?: () => string;
   /** Test seam: agents' transcripts (production: read on the core's host). */
   agentSessionFiles?: AgentSessionFileAccess;
+  /** World's published conversations, which Chat reads. */
+  conversations?: PublishedConversations;
 }) {
   const { lease } = args;
   const identity: ConnectionIdentity = { ...lease.runtime.identity };
@@ -364,6 +367,7 @@ export function createCoreHostRuntime(args: {
       operations,
       remotePlatform,
       files: agentSessionFiles,
+      conversations: args.conversations,
     });
     return agentSessions;
   };
@@ -421,6 +425,8 @@ export function coreHostRuntimes(args: {
   processes?: Partial<CoreHostProcesses>;
   onUploadCleanupError?(error: unknown): void;
   agentSessionFiles?(connectionId: string): AgentSessionFileAccess | undefined;
+  /** World's published conversations, which Chat reads. */
+  conversations?: PublishedConversations;
 }) {
   const runtimes = new WeakMap<CoreConnectionRuntime, CoreHostRuntime>();
   return (lease: Lease): CoreHostRuntime => {
@@ -438,6 +444,7 @@ export function coreHostRuntimes(args: {
       ...(args.processes ? { processes: args.processes } : {}),
       onUploadCleanupError: args.onUploadCleanupError,
       agentSessionFiles: args.agentSessionFiles?.(lease.connectionId),
+      ...(args.conversations ? { conversations: args.conversations } : {}),
     });
     runtimes.set(lease.runtime, made);
     return made;

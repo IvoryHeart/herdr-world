@@ -148,6 +148,11 @@ async function coreWorld(root: string) {
     });
     return out;
   };
+  /** The scout's row as World publishes it now. */
+  const published = async () =>
+    (await snapshots.snapshot()).connections
+      .flatMap((connection) => connection.snapshot?.panes ?? [])
+      .find((pane) => pane.pane_id === scout);
   return {
     fake,
     scout,
@@ -155,13 +160,21 @@ async function coreWorld(root: string) {
     snapshot: () => snapshots.snapshot(),
     /** World's own saved pins (Board document `desk_pins`). */
     deskPins: () => board.get().layout.desk_pins,
+    // Herdr's app acts on core, and World observes it later over core's
+    // socket: each action is done once World publishes it, so the page
+    // never races World's read of another client's write.
     /** Herdr's app on the phone: mark unread is `turn − 1`. */
-    unread: () => {
+    unread: async () => {
       const turn = Number(fake.terminal(scout)?.turn ?? 0);
-      fake.label(scout, { "herdr.seen": String(Math.max(0, turn - 1)) });
+      const seen = Math.max(0, turn - 1);
+      fake.label(scout, { "herdr.seen": String(seen) });
+      await until(async () => (await published())?.seen_turn === seen);
     },
     /** Herdr's app pins the agent (`terminal.pin`). */
-    pin: () => fake.label(scout, { "herdr.pinned": "1" }),
+    pin: async () => {
+      fake.label(scout, { "herdr.pinned": "1" });
+      await until(async () => (await published())?.favourite === true);
+    },
     stop: async () => {
       await manager.stopAll();
       fake.kill(socket);
@@ -195,8 +208,8 @@ test.skipIf(!chrome)(
         }
         if (path === "/app") {
           const { action } = await request.json();
-          if (action === "pin") backend.pin();
-          else backend.unread();
+          if (action === "pin") await backend.pin();
+          else await backend.unread();
           return Response.json({ ok: true });
         }
         if (path === "/") requested.resolve();

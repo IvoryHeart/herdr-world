@@ -5,7 +5,10 @@ import { featureKernel } from "../features/contract";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
 import { savedBoardRows } from "./world-appearance";
-import { composeAgentRecords } from "./world-agents";
+import {
+  composeAgentRecords,
+  createPublishedConversations,
+} from "./world-agents";
 import { AgentActivityCache } from "../world/agent-activity-cache";
 import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
@@ -17,14 +20,12 @@ import { appearanceKey } from "../features/appearance/register";
 import { republishingProfileServices } from "../features/appearance/service";
 import { createDesk } from "../features/desk/service";
 import { createRuntimeAssistantContext } from "./assistant-context";
-import { HerdrClient } from "../bridge/herdr-client";
 import { createServiceForwards } from "./forward-service";
 import { sweepOrphanedSshMasters } from "../bridge/ssh-master";
 import { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
 import { acquireInstanceLock } from "../config/instance-lock";
 import { publishInstanceAddress } from "./instance-address";
 import { listenerSessionSecret } from "../config/session-secret";
-import { startupConnectionSettings } from "../connections/profile-creation";
 import {
   ConnectionManager,
   type ConnectionRuntimeContext,
@@ -35,7 +36,7 @@ import {
   connectionIdentityForProfile,
   type StartupLocalProfile,
 } from "../connections/profile-service";
-import { initializeConnectionProfiles } from "../connections/first-run";
+import { bootstrapConnectionProfiles } from "../connections/first-run";
 import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
@@ -47,10 +48,6 @@ import { bindListenerBeforeConnectionStart } from "../connections/startup";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "../connections/types";
 import type { IdeService } from "../ide/service";
 import { createWorldIde } from "../ide/world-ide";
-import {
-  createHerdrSetupHandlers,
-  herdrSetupGuardForProfile,
-} from "../http/herdr-setup";
 import { createWebPushService } from "../notifications/web-push";
 import { connectionTaskPush } from "../notifications/task-push";
 import type { ObservedSnapshots, RpcServices } from "../rpc/context";
@@ -66,6 +63,7 @@ import { apartmentsKey } from "../features/apartments/register";
 import { republishingApartmentsService } from "../features/apartments/service";
 import { createArtefactShelf } from "../world/artefact-shelf";
 import { createBinService } from "./bin-service";
+import { composeHerdrSetup } from "./herdr-setup-service";
 import { inFlightWork } from "./in-flight";
 import type { createMoveQueue } from "../world/desk-move";
 import { createMoveSettle } from "../world/move-settle";
@@ -194,31 +192,11 @@ async function compose(
       logger.warn("deprecated request routing", { detail: message }),
   });
 
-  const { startupDefaultProfile, explicitStartupOverride } =
-    startupConnectionSettings(config);
-  let connectionBootstrap;
-  try {
-    connectionBootstrap = await initializeConnectionProfiles({
-      store: storage.connections,
-      startupProfile: startupDefaultProfile,
-      explicitStartupOverride,
-    });
-  } catch (error) {
-    const registryLoadError = sanitizeConnectionError(error);
-    logger.error("invalid connection registry preserved", {
-      error: registryLoadError,
-      profile_mutations: "disabled",
-    });
-    connectionBootstrap = {
-      defaultConnectionId: STARTUP_DEFAULT_CONNECTION_ID,
-      explicitStartupOverride,
-      persistedRegistry: null,
-      registryLoadError,
-      registrations: [
-        { profile: startupDefaultProfile, readOnly: true as const },
-      ],
-    };
-  }
+  const connectionBootstrap = await bootstrapConnectionProfiles(
+    config,
+    storage.connections,
+    logger,
+  );
 
   const readyConnectionGenerations = new Map<string, number>();
   let worldSnapshots: ObservedSnapshots | null = null;
@@ -295,7 +273,10 @@ async function compose(
   const binCore: {
     generation?(connectionId: string, generation: number): void;
   } = {};
+  // World's published conversations: Chat on every runtime reads these.
+  const conversations = createPublishedConversations();
   const { core, rpc: coreRpc } = composeCore({
+    conversations: conversations.port,
     logger: logger.child("connections"),
     changed: publishConnectionsChanged,
     observed: (connectionId, generation) => {
@@ -443,11 +424,13 @@ async function compose(
   const agentRecords = composeAgentRecords({
     storage,
     connectionManager,
+    core: () => coreRpc,
     observedConnections,
     publication: () => publication,
     log: (message) => logger.warn(message),
     clock,
     agentsChanged: () => features && apartments().apartments.agentsChanged(),
+    conversations,
   });
   worldSnapshots = new WorldSnapshotService(
     observedConnections,
@@ -543,34 +526,10 @@ async function compose(
     },
   });
 
-  function defaultConnectionProfile() {
-    return connectionProfiles
-      .list()
-      .find((profile) => profile.id === connectionManager.defaultId());
-  }
-
-  const herdrSetup = createHerdrSetupHandlers({
-    ping: () => {
-      const runtime = connectionManager.defaultReadyRuntime();
-      return runtime
-        ? runtime.herdr.ping()
-        : new HerdrClient(config.socketPath).ping();
-    },
-    guard: () => herdrSetupGuardForProfile(config, defaultConnectionProfile()),
-    upgrade: {
-      worldVersion: config.appVersion,
-      server: () => {
-        const profile = defaultConnectionProfile();
-        if (profile?.type !== "local") return undefined;
-        const client = () => new HerdrClient(profile.control_socket_path);
-        return {
-          socketPath: profile.control_socket_path,
-          ping: () => client().ping(),
-          call: (method, params, timeoutMs) =>
-            client().call(method, params, timeoutMs),
-        };
-      },
-    },
+  const herdrSetup = composeHerdrSetup({
+    config,
+    connectionManager,
+    profiles: () => connectionProfiles,
   });
 
   function runtimeFactoryForProfile(
@@ -586,6 +545,7 @@ async function compose(
           scheduler,
           identity,
           connectionGeneration: context.generation,
+          conversations: conversations.port,
           config: profileConfig,
           settings,
           runtimeStatus: storage.runtimeStatus,
@@ -721,6 +681,8 @@ async function compose(
       return null;
     },
     now: () => clock.now(),
+    scheduler,
+    notify: (line) => stopping || broadcast(line, "world-sources-changed"),
   });
   // Shipyard's lanes are the projects open in the runtimes (#1226).
   const shipyardProjects = new ShipyardProjects({
@@ -958,7 +920,7 @@ async function compose(
     // Refuse requests (503), reconnects, pushes, Ranger starts and new answer waits.
     stopping = true;
     watch.now?.stop();
-    worldSources.weather.close();
+    worldSources.close();
     shipyard.stop();
     askPeers.stop();
     const featuresStopped = features!.stop("quiesce");

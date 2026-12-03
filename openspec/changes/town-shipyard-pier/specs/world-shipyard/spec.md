@@ -53,17 +53,17 @@ Town SHALL open a lane's pier in place as the harbour's second level (world-surf
 #### Scenario: Shipyard pier in Town acceptance rules
 
 - **WHEN** a pier is walked
-- **THEN** its stations SHALL be a lighthouse for main's checks with a signal lamp per workflow run, a slipway hull with one plank per proven waiting pull request, ships for releases with their tags as text labels, and a Worlds board, each opening its card; and crates counting the Warehouse's open pull requests in that repository, which open what the Warehouse building opens.
+- **THEN** its stations SHALL be a checks board listing each workflow run on main by name with its state in plain words, failing runs first and marked red, a lighthouse for main's checks with a signal lamp per workflow run, a slipway hull with one plank per proven waiting pull request, ships for releases with their tags as text labels, and a Worlds board, each opening its card; and crates counting the Warehouse's open pull requests in that repository, which open what the Warehouse building opens.
 
 #### Scenario: Walk the pier
 
 - **WHEN** the user opens the harbour and presses **Walk the pier** on acme/world's board
-- **THEN** acme/world's pier grows upward over the lanes above it and switches to close-up art, the location path ends `› acme/world`, and the lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label
+- **THEN** acme/world's pier grows upward over the lanes above it and switches to close-up art, the location path ends `› acme/world`, and the checks board, lighthouse, signal mast, slipway, crates, ships and Worlds board each show a label
 
 #### Scenario: Main fails on a walked pier
 
 - **WHEN** acme/garden's main has CI and Lint failed and Preview passed
-- **THEN** its lamp flashes red, the mast shows two red lamps and one green, and the lighthouse's card lists the three runs with their states and links, offering no rerun
+- **THEN** its checks board lists CI and Lint first as failed in red, then Preview as passed, its lamp flashes red, the mast shows two red lamps and one green, and the lighthouse's card lists the three runs, failing first, with their states and links, offering no rerun
 
 #### Scenario: Waiting evidence is incomplete
 
@@ -93,4 +93,4 @@ Town SHALL open a lane's pier in place as the harbour's second level (world-surf
 #### Scenario: A pier on a phone
 
 - **WHEN** the user walks a pier on a phone
-- **THEN** the pier fills the screen's width, station labels show their first line, and cards open as a sheet with the pier above
+- **THEN** the pier fills the screen's width, station labels show their first line, every station and ship takes presses over at least 44 × 44 px apart from its neighbours, and cards open as a sheet with the pier above
