@@ -118,18 +118,37 @@ export function townCenterLabel(
   ring: ReturnType<typeof townCenterRing>,
 ) {
   const spot = townCenterSpot(index, count, ring.radius);
-  const { x: cos, y: sin } = spot.out;
+  // Out from the oval, square to its edge: on a tall phone ring the
+  // direction from the centre runs nearly along the edge near the bottom,
+  // and would put a label back over the ring.
+  const nx = spot.x / ring.radius.x ** 2;
+  const ny = spot.y / ring.radius.y ** 2;
+  const length = Math.hypot(nx, ny) || 1;
+  const cos = nx / length;
+  const sin = ny / length;
   const toward = (value: number) =>
     Math.max(-1, Math.min(1, Math.round(value * 200) / 100));
   const align = { x: toward(cos), y: toward(sin) };
+  // A label that grows straight out on an axis starts a whole `beyond`
+  // from its icon on that axis, clear of the icon's square.
+  const at = {
+    x:
+      Math.abs(align.x) === 1
+        ? Math.sign(cos) * ring.beyond
+        : cos * ring.beyond,
+    y:
+      Math.abs(align.y) === 1
+        ? Math.sign(sin) * ring.beyond
+        : sin * ring.beyond,
+  };
   // The label's left and right edges stay within the ring's reach.
-  const from = spot.x + ring.beyond * cos;
+  const from = spot.x + at.x;
   const room = Math.min(
     align.x > -1 ? (2 * (ring.reach.x - from)) / (1 + align.x) : Infinity,
     align.x < 1 ? (2 * (ring.reach.x + from)) / (1 - align.x) : Infinity,
   );
   return {
-    at: { x: Math.round(cos * ring.beyond), y: Math.round(sin * ring.beyond) },
+    at: { x: Math.round(at.x), y: Math.round(at.y) },
     align,
     width: Math.max(0, Math.floor(Math.min(ring.labelWidth, room))),
   };
