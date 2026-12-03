@@ -88,6 +88,9 @@ export class CollegeWatch {
     CollegeTarget & { terminals: string[] }
   >();
   private checking = false;
+  private checkAgain = false;
+  /** One per claim until its grace ends; bounded like the claims. */
+  private readonly graceTimers = new Set<{ cancel(): void }>();
   private timer: { cancel(): void } | undefined;
   private running = false;
   private again = false;
@@ -205,14 +208,21 @@ export class CollegeWatch {
    * terminals here: a file goes with its terminal even when no one looks.
    */
   invalidated(connectionId: string): void {
-    if (
-      this.stopped ||
-      this.checking ||
-      !this.claims.get(connectionId)?.size ||
-      this.deps.watching() ||
-      !this.deps.connections
-    )
+    if (!this.claims.get(connectionId)?.size || this.deps.watching()) return;
+    this.checkClaims();
+  }
+
+  /**
+   * Read every connection's terminals now and sweep the files of claimed
+   * terminals that ended. A check asked for while one runs runs again after
+   * it, so a grace expiry is never lost to a check that started before it.
+   */
+  private checkClaims() {
+    if (this.stopped || !this.deps.connections) return;
+    if (this.checking) {
+      this.checkAgain = true;
       return;
+    }
     this.checking = true;
     const timer = this.deps.scheduler.schedule(
       (async () => {
@@ -233,15 +243,31 @@ export class CollegeWatch {
             this.observeClaims(id, terminals);
           }
         } catch {
-          // The next invalidation or read tries again.
+          // The next invalidation, read or grace expiry tries again.
         } finally {
           this.checking = false;
         }
         if (this.ended.size) this.sweepSoon();
+        if (this.checkAgain) {
+          this.checkAgain = false;
+          this.checkClaims();
+        }
       }) as () => void,
       0,
     );
     timer.unref?.();
+  }
+
+  /**
+   * A claim's grace ended. Nothing else may look again (no browser, no
+   * later runtime change, or a browser whose last derivation fell inside the
+   * grace), so a claim still never listed is checked here (D7).
+   */
+  private graceEnded(connectionId: string, terminalId: string) {
+    if (this.stopped) return;
+    const claim = this.claims.get(connectionId)?.get(terminalId);
+    if (!claim || claim.seen) return;
+    this.checkClaims();
   }
 
   /** A launch tied a per-launch file to this terminal (D7). */
@@ -249,8 +275,17 @@ export class CollegeWatch {
     const claims =
       this.claims.get(connectionId) ??
       new Map<string, { seen: boolean; at: number }>();
-    if (!claims.has(terminalId))
+    if (!claims.has(terminalId)) {
       claims.set(terminalId, { seen: false, at: this.deps.now() });
+      if (!this.stopped) {
+        const timer = this.deps.scheduler.schedule(() => {
+          this.graceTimers.delete(timer);
+          this.graceEnded(connectionId, terminalId);
+        }, CLAIM_GRACE_MS);
+        timer.unref?.();
+        this.graceTimers.add(timer);
+      }
+    }
     // Bounded: a connection's own launches, a few at a time.
     if (claims.size > 1_000) claims.delete(claims.keys().next().value!);
     this.claims.set(connectionId, claims);
@@ -301,6 +336,8 @@ export class CollegeWatch {
 
   stop(): void {
     this.stopped = true;
+    for (const timer of this.graceTimers) timer.cancel();
+    this.graceTimers.clear();
     this.timer?.cancel();
     this.timer = undefined;
   }

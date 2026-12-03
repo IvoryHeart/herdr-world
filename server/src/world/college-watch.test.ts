@@ -7,19 +7,26 @@ import {
   hostCollegeReader,
 } from "./college-watch";
 
-/** A scheduler the test fires by hand; firing awaits the reads it ran. */
-function fakeScheduler() {
-  const timers = new Set<{ delay: number; run(): unknown }>();
+/**
+ * A scheduler the test fires by hand; firing awaits the reads it ran. Given
+ * a clock, firing runs only the timers due by then.
+ */
+function fakeScheduler(now?: () => number) {
+  const timers = new Set<{ delay: number; at: number; run(): unknown }>();
   return {
     delays: () => [...timers].map((timer) => timer.delay),
     schedule(callback: () => void, delay: number) {
-      const timer = { delay, run: callback as () => unknown };
+      const timer = {
+        delay,
+        at: (now?.() ?? 0) + delay,
+        run: callback as () => unknown,
+      };
       timers.add(timer);
       return { cancel: () => timers.delete(timer) };
     },
     async fire() {
-      const due = [...timers];
-      timers.clear();
+      const due = [...timers].filter((timer) => !now || timer.at <= now());
+      for (const timer of due) timers.delete(timer);
       await Promise.all(due.map((timer) => timer.run()));
     },
   };
@@ -205,8 +212,8 @@ test("the reader runs on the connection's own host and generation, never another
 });
 
 test("a claimed launch file goes with its terminal, without a browser", async () => {
-  const scheduler = fakeScheduler();
   let now = 0;
+  const scheduler = fakeScheduler(() => now);
   let listed = ["t1", "t2"];
   const sweeps: unknown[] = [];
   const watch = new CollegeWatch({
@@ -224,9 +231,9 @@ test("a claimed launch file goes with its terminal, without a browser", async ()
   await scheduler.fire();
   watch.claimed("host-a", "t2");
   watch.claimed("host-a", "t3");
-  // An unclaimed host's change reads nothing.
+  // An unclaimed host's change reads nothing; only each claim's grace waits.
   watch.invalidated("host-b");
-  expect(scheduler.delays()).toEqual([]);
+  expect(scheduler.delays()).toEqual([60_000, 60_000]);
   // t2 is listed; t3 not yet (it may still be starting).
   watch.invalidated("host-a");
   await scheduler.fire();
@@ -254,4 +261,77 @@ test("a claimed launch file goes with its terminal, without a browser", async ()
   // Nothing claimed is left: a later change reads nothing.
   watch.invalidated("host-a");
   expect(scheduler.delays()).toEqual([]);
+});
+
+test("a claim whose terminal ends before it is ever listed is swept when its grace ends", async () => {
+  for (const browser of [false, true]) {
+    let now = 0;
+    const scheduler = fakeScheduler(() => now);
+    let listed = ["t1"];
+    const sweeps: { gone: string[] }[] = [];
+    const watch = new CollegeWatch({
+      scheduler,
+      now: () => now,
+      watching: () => browser,
+      read: async () => college("alpha"),
+      publish: () => {},
+      connections: async () => [connection({ terminals: listed })],
+      sweep: async (target) => {
+        sweeps.push(target);
+      },
+    });
+    watch.published([connection({ terminals: listed })]);
+    await scheduler.fire();
+    watch.claimed("host-a", "t2");
+    // The terminal ends inside the grace, before any listing showed it; the
+    // one look at it (a derivation or an invalidation) keeps the claim.
+    now = 30_000;
+    listed = ["t1"];
+    if (browser) watch.published([connection({ terminals: listed })]);
+    else watch.invalidated("host-a");
+    await scheduler.fire();
+    await scheduler.fire();
+    expect(sweeps).toEqual([]);
+    // No later change and no other look: the grace's end sweeps it alone.
+    now = 60_000;
+    await scheduler.fire();
+    await scheduler.fire();
+    await scheduler.fire();
+    expect(sweeps.map((sweep) => sweep.gone)).toEqual([["t2"]]);
+    expect(scheduler.delays().filter((delay) => delay > 0)).toEqual(
+      browser ? [COLLEGE_WATCH_MS] : [],
+    );
+    watch.stop();
+  }
+});
+
+test("a claim listed before its grace ends is kept, and stop cancels its grace", async () => {
+  let now = 0;
+  const scheduler = fakeScheduler(() => now);
+  const sweeps: unknown[] = [];
+  const watch = new CollegeWatch({
+    scheduler,
+    now: () => now,
+    watching: () => false,
+    read: async () => college("alpha"),
+    publish: () => {},
+    connections: async () => [connection({ terminals: ["t1", "t2"] })],
+    sweep: async (target) => {
+      sweeps.push(target);
+    },
+  });
+  watch.published([connection({ terminals: ["t1"] })]);
+  await scheduler.fire();
+  watch.claimed("host-a", "t2");
+  watch.claimed("host-a", "t3");
+  now = 60_000;
+  await scheduler.fire();
+  await scheduler.fire();
+  await scheduler.fire();
+  // t2 is listed and stays; t3 never was, so its file goes.
+  expect(sweeps).toMatchObject([{ gone: ["t3"] }]);
+  watch.claimed("host-a", "t4");
+  expect(scheduler.delays()).toContain(60_000);
+  watch.stop();
+  expect(scheduler.delays()).not.toContain(60_000);
 });
