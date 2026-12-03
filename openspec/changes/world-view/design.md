@@ -542,6 +542,18 @@ The *Places that open in place* rules apply, drawn in 3D:
     nothing to say has no label, only its list entry.
   - The command box is a popover that gives focus back to its trigger as it
     closes; when it was opened from the stage, the stage takes focus back.
+  - A press on the map gives the stage focus, so its keys work at once.
+  - The list tree is one Tab stop (the keyboard's target, or the first
+    entry): the arrow keys, Home and End move through it, so the visible
+    controls come within two Tab presses at any size.
+  - A pin shows the agent's own mark in its colour: **!** needs you, **?**
+    asks, **✓** finished, a pump out of fuel.
+  - The peek's buttons follow Town's press rules (`spatial/press.ts`): a
+    stale agent's terminal never opens, and opening a finished one marks
+    its work reviewed.
+  - Next follows the Hosts filter in both views: its order comes from the
+    presented World (`spatial/next.ts`), so a hidden host's items are not
+    in it.
   - Pressing a place flies the camera to it until places open in place
     (6.1); focus then moves into the place and back out with it.
   - With the Hosts filter set to pinned only, agents and their window

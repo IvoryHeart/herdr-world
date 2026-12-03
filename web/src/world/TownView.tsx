@@ -4,9 +4,10 @@ import { TownStepStore } from "./town/townStepStore";
 import { useTownStepReads } from "./town/useTownStepReads";
 import { townScaleSceneRequested } from "./scale/scaleScene";
 import { askingKeysForWorld } from "./worldAskTargets";
-import { publishedNeedsYou, useWorldNeedsYou } from "./useWorldNeedsYou";
+import { useWorldNeedsYou } from "./useWorldNeedsYou";
 import {
   inspectTownTerminal,
+  openPeekTerminal,
   townDeskEmptyReason,
   townDeskOpenKey,
   townTargetActionable,
@@ -88,18 +89,14 @@ import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
 import { useTownSearch } from "./town/useTownSearch";
 import { officeRoomKeyForSelection } from "./officeRoomActions";
-import { awaitsReviewNow, useReviewedWork } from "./useReviewedWork";
+import { useReviewedWork } from "./useReviewedWork";
+import { spatialNextOrder } from "./spatial/next";
 import {
   peekDeskColor,
   sendPeekReply,
   useAgentPeek,
 } from "./spatial/peek/useAgentPeek";
-import {
-  needsYouItems,
-  needsYouLeafKey,
-  offerNeedsYouOutbox,
-  openNeedsYou,
-} from "./needsYou";
+import { needsYouLeafKey, offerNeedsYouOutbox, openNeedsYou } from "./needsYou";
 import { preferredOfficeConnectorAnchor } from "./worldConnectorGeometry";
 import { officeCreationInputsEqual } from "./officeCreationInputs";
 
@@ -668,16 +665,13 @@ export default function TownView({
    * the service's stop notices do not re-render Town.
    */
   const needsYouOrder = () =>
-    needsYouItems(
-      latestWorld.current,
-      townSummary.summary.asks,
-      awaitsReviewNow(),
-      publishedNeedsYou(),
-    ).map((item) => ({
-      itemKey: item.key,
-      leafId: item.leaf?.id ?? null,
-      mark: item.kind,
-    }));
+    spatialNextOrder(latestWorld.current, townSummary.summary.asks).map(
+      (item) => ({
+        itemKey: item.key,
+        leafId: item.leaf?.id ?? null,
+        mark: item.kind,
+      }),
+    );
   const search = useTownSearch(world, office, onSelect);
 
   if (!world.hosts.length) return <TownNoHosts />;
@@ -758,8 +752,12 @@ export default function TownView({
             onChat={() => openChat(peekAgent.key)}
             onTerminal={() => {
               setPeek(null);
-              if (!peekAgent.viewOnly?.watch) openOfficeTerminal(peekAgent.key);
-              else void onOpenTerminal(peekAgent.nodeId).catch(() => undefined);
+              void openPeekTerminal(
+                office,
+                peekAgent,
+                onOpenTerminal,
+                markCompletionSeen,
+              ).catch(() => undefined);
             }}
             leaf={peekLeaf}
             artefacts={peekLeaf && deskReads.artefacts.get(peekLeaf.id)}

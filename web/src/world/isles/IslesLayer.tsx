@@ -5,29 +5,29 @@ import { formatShortcut } from "../../shortcutBindings";
 import { getShortcutSnapshot } from "../../shortcutPreferences";
 import type { AgentDeskReads } from "../agentQuests";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
-import { needsYouItems, openNeedsYou } from "../needsYou";
+import { openNeedsYou } from "../needsYou";
 import { officePresentationKey } from "../officeSelection";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import {
+  spatialNextOrder,
   type TownNextCursor,
   townNextLabel,
   townNextStep,
 } from "../spatial/next";
 import { TownPeek } from "../spatial/peek/TownPeek";
-import { townPaneIdentity } from "../spatial/peek/townChat";
+import { townLeaf, townPaneIdentity } from "../spatial/peek/townChat";
 import {
   peekDeskColor,
   sendPeekReply,
   useAgentPeek,
 } from "../spatial/peek/useAgentPeek";
-import { townTargetActionable } from "../spatial/press";
+import { openPeekTerminal, townTargetActionable } from "../spatial/press";
 import { townQuietText } from "../spatial/quietWork";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import "../town/town.css";
 import "../town/townLens.css";
 import type { TerminalColors } from "../terminalColor";
-import { awaitsReviewNow, type useReviewedWork } from "../useReviewedWork";
-import { publishedNeedsYou } from "../useWorldNeedsYou";
+import type { useReviewedWork } from "../useReviewedWork";
 import type { WorldAsk } from "../worldAsks";
 import { useWorldFinderSearch, worldFinder } from "../worldFinder";
 import type { WorldObject } from "../worldObject";
@@ -294,12 +294,9 @@ export function IslesLayer(props: Props) {
     statusTimer.current = clock.setTimeout(() => setStatus(""), 2_200);
   };
   const next = (direction: 1 | -1) => {
-    const order = needsYouItems(
-      props.source,
-      props.asks,
-      awaitsReviewNow(),
-      publishedNeedsYou(),
-    );
+    // The presented World, as Town's Next: the Hosts filter's hidden
+    // islands are left out.
+    const order = spatialNextOrder(props.world, props.asks);
     const step = townNextStep(
       order.map((item) => item.key),
       cursor.current,
@@ -459,9 +456,14 @@ export function IslesLayer(props: Props) {
               onChat={() => openChat(peekAgent.key)}
               onTerminal={() => {
                 setPeek(null);
-                void props
-                  .onOpenTerminal?.(peekAgent.nodeId)
-                  .catch(() => undefined);
+                const open = props.onOpenTerminal;
+                // Town's rule (SC4): a stale agent never opens, and a
+                // finished one's work is marked reviewed.
+                if (open)
+                  void openPeekTerminal(office, peekAgent, open, (agent) => {
+                    const leaf = townLeaf(props.source, agent.nodeId);
+                    if (leaf) void props.work.mark(leaf);
+                  }).catch(() => undefined);
               }}
               leaf={leaf}
               artefacts={leaf && props.deskReads.artefacts.get(leaf.id)}

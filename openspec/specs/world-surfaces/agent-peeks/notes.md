@@ -13,6 +13,7 @@
 **Code:**
 
 - `web/src/world/spatial/peek/TownPeek.tsx`
+- `web/src/world/spatial/press.ts` (`openPeekTerminal`: the peek's Terminal in Town and the World view; a stale agent never opens, a finished one's work is marked reviewed, one Town only watches opens as it is)
 - `web/src/world/spatial/peek/usePeekPlacement.ts` (where a card stands beside its anchor, inside the window and its own layer, re-placed when it grows; Town's peek and the World view's cards, `web/src/world/isles/IslesCard.tsx`)
 - `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesLayer.tsx`, show the same peek)
 - `web/src/world/board/BoardPeek.tsx`

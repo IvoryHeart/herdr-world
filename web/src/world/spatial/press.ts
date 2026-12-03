@@ -164,6 +164,25 @@ export async function inspectTownTerminal(
 }
 
 /**
+ * The peek's Terminal button, in every spatial view: an agent Town only
+ * watches opens its terminal as it is; any other goes through
+ * `inspectTownTerminal`, so a stale agent never opens and opening a
+ * finished one marks its work reviewed (`reviewed`).
+ */
+export async function openPeekTerminal(
+  office: HerdrOfficeProjection,
+  agent: OfficeAgent,
+  open: (nodeId: string) => unknown,
+  reviewed?: (agent: OfficeAgent) => void,
+) {
+  if (agent.viewOnly?.watch) {
+    await open(agent.nodeId);
+    return;
+  }
+  await inspectTownTerminal(office, agent.key, open, reviewed);
+}
+
+/**
  * The agent a table stands for: one that needs you (waiting, then finished)
  * even while it is away at reception, else the one seated there.
  */

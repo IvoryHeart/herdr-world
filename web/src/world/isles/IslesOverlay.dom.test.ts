@@ -78,6 +78,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       agent: "a1",
       name: "a1, waiting for you, in r1",
       priority: 0,
+      mark: "blocked",
     }),
     target("agent:a2", "agent", "home", 130, {
       plot: "r1",
@@ -93,7 +94,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     }),
   ];
 
-  function mount() {
+  function mount(list: Target[] = targets) {
     const calls: string[] = [];
     const view = new Set<() => void>();
     const stage = {
@@ -124,10 +125,13 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const root = createRoot(host);
     const render = () =>
       act(() =>
-        root.render(
+        root.render([
+          // The stage beside the overlay, as IslesView draws it.
+          createElement("div", { key: "stage", className: "isles-stage" }),
           createElement(IslesOverlay, {
+            key: "overlay",
             stage,
-            targets,
+            targets: list,
             focused: null,
             onFocus: (key) => calls.push(`focused ${key}`),
             onActivate: (t) => calls.push(`activate ${t.key}`),
@@ -140,7 +144,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
               render();
             },
           }),
-        ),
+        ]),
       );
     render();
     const overlay = host.querySelector(".isles-overlay") as HTMLElement;
@@ -303,6 +307,127 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
         ).length,
       ),
     );
+    done();
+  });
+
+  test("pins carry the agent's own mark: ! needs you, ? asks, ✓ finished, the pump out of fuel", () => {
+    const marks = ["blocked", "ask", "done", "fuel"] as const;
+    const { host, done } = mount(
+      marks.map((mark, n) =>
+        target(`agent:${mark}`, "agent", "home", 100 + n * 120, {
+          agent: mark,
+          mark,
+          priority: 0,
+        }),
+      ),
+    );
+    const pin = (mark: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".isles-label")].find(
+        (element) => element.textContent?.includes(`agent:${mark}`),
+      )!;
+    const glyph = (mark: string) =>
+      pin(mark).querySelector('[aria-hidden="true"]')?.textContent;
+    expect(glyph("blocked")).toBe("!");
+    expect(glyph("ask")).toBe("?");
+    expect(glyph("done")).toBe("✓");
+    expect(glyph("fuel")).toBe("\u26fd\ufe0e");
+    // Each in its mark's colour, never one amber for all.
+    const colours = new Set(marks.map((mark) => pin(mark).style.background));
+    expect(colours.size).toBe(marks.length);
+    done();
+  });
+
+  test("a press on the map gives the stage focus, so its keys work at once", () => {
+    const { host, overlay, calls, done } = mount();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const stage = host.querySelector(".isles-stage")!;
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      stage.dispatchEvent(press);
+    });
+    expect(document.activeElement).toBe(overlay);
+    // The press's mousedown does not take focus back to the page.
+    expect(press.defaultPrevented).toBe(true);
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "2",
+          code: "Digit2",
+          bubbles: true,
+        }),
+      );
+    });
+    expect(calls).toContain("island far");
+    done();
+  });
+
+  test("the list is one Tab stop before the controls, even at thirty hosts; the arrow keys move through it", () => {
+    // Thirty islands, each with a gate, a reception, two houses and ten agents.
+    const many: Target[] = [];
+    for (let n = 0; n < 30; n++) {
+      many.push(target(`island:i${n}`, "island", `i${n}`, 900));
+      many.push(target(`gate:i${n}`, "gate", `i${n}`, 900));
+      many.push(target(`reception:i${n}`, "reception", `i${n}`, 900));
+      for (const r of [0, 1]) {
+        many.push(
+          target(`house:i${n}r${r}`, "house", `i${n}`, 900, {
+            plot: `i${n}r${r}`,
+          }),
+        );
+        for (let a = 0; a < 5; a++)
+          many.push(
+            target(`agent:i${n}r${r}a${a}`, "agent", `i${n}`, 900, {
+              plot: `i${n}r${r}`,
+              agent: `i${n}r${r}a${a}`,
+            }),
+          );
+      }
+    }
+    const { host, calls, done } = mount(many);
+    const tabbable = [
+      ...host.querySelectorAll<HTMLElement>("button, [tabindex]"),
+    ].filter((element) => element.tabIndex >= 0 && !element.hidden);
+    const controls = tabbable.findIndex((element) =>
+      element.closest(".isles-controls"),
+    );
+    // The overlay itself and the list's one stop come first.
+    expect(controls).toBeLessThanOrEqual(2);
+    const tree = host.querySelector(".isles-tree")!;
+    expect(
+      [...tree.querySelectorAll<HTMLElement>("button")].filter(
+        (element) => element.tabIndex === 0,
+      ),
+    ).toHaveLength(1);
+    const first = tree.querySelector<HTMLButtonElement>("button")!;
+    act(() => first.focus());
+    const arrow = (key: string) =>
+      act(() => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    arrow("ArrowDown");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "gate:i0",
+    );
+    arrow("End");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "agent:i29r1a4",
+    );
+    arrow("Home");
+    expect((document.activeElement as HTMLElement).dataset.target).toBe(
+      "island:i0",
+    );
+    // Each step reaches its target, as a Tab used to.
+    expect(calls).toContain("focused gate:i0");
     done();
   });
 }

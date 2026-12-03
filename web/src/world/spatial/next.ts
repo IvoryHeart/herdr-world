@@ -1,9 +1,27 @@
 /**
  * Next, in every spatial view (Town, the World view): N moves the camera to
  * the next thing that needs you, in Needs you's order, and Shift+N goes
- * back, as strategy games step through their units. Pure: the view keeps the
+ * back, as strategy games step through their units. The view keeps the
  * cursor and moves the camera.
  */
+
+import { needsYouItems } from "../needsYou";
+import { awaitsReviewNow } from "../useReviewedWork";
+import { publishedNeedsYou } from "../useWorldNeedsYou";
+import type { WorldAsk } from "../worldAsks";
+import type { WorldObject } from "../worldObject";
+
+/**
+ * What Next steps through, in every spatial view: Needs you's items in its
+ * order, from the World as presented, so the Hosts filter leaves out what
+ * it hides in Town and the World view alike (#1638 checkpoint 4, SC5).
+ */
+export function spatialNextOrder(
+  presented: WorldObject,
+  asks: readonly WorldAsk[],
+) {
+  return needsYouItems(presented, asks, awaitsReviewNow(), publishedNeedsYou());
+}
 
 /** The item Next showed last, and where it stood in the list then. */
 export type TownNextCursor = { key: string; index: number } | null;

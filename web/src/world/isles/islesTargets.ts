@@ -62,7 +62,12 @@ export type IslesTarget = {
   detail?: string;
   /** A truck's work item key; a pier's repository. */
   item?: string;
+  /** An agent's pin: Town's mark over its head, when it has one. */
+  mark?: IslesPinMark;
 };
+
+/** The marks that raise a pin: an agent needs you, asks, is out of fuel or finished. */
+export type IslesPinMark = "blocked" | "ask" | "fuel" | "done";
 
 const PRIORITY: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -251,6 +256,7 @@ export function islesTargets(input: {
         agent: figure.agent.key,
         plot: figure.agent.plot,
         detail: where,
+        ...(mark ? { mark: figure.agent.mark as IslesPinMark } : {}),
       });
     }
   }

@@ -1,3 +1,5 @@
+import { AGENT_MARKS } from "../agentMarks";
+import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import {
   Map as MapIcon,
   Maximize,
@@ -27,7 +29,7 @@ import { type IslesLabelSpot, islesVisibleLabels } from "./islesLabels";
 import { TOWN_LENS_HINTS, TOWN_LENS_NAMES } from "../spatial/lens";
 import { ISLES_LENSES, type IslesLensId, islesLensStep } from "./islesLens";
 import type { IslesStageHandle } from "./islesStage";
-import type { IslesTarget } from "./islesTargets";
+import type { IslesPinMark, IslesTarget } from "./islesTargets";
 
 /** A client point beside a target, where its card stands. */
 export type IslesAnchor = { x: number; y: number };
@@ -48,6 +50,24 @@ type Props = {
   lens: IslesLensId;
   onLens(lens: IslesLensId): void;
   children?: ReactNode;
+};
+
+/**
+ * A pin's glyph and ink for Town's mark: the shared marks' glyphs
+ * (agentMarks.ts) and colours (spatial/stateColors.ts), and Town's fuel can
+ * as a pump.
+ */
+const PIN_GLYPHS: Record<IslesPinMark, string> = {
+  blocked: AGENT_MARKS.needs.glyph,
+  ask: AGENT_MARKS.asks.glyph,
+  done: AGENT_MARKS.done.glyph,
+  fuel: "\u26fd\ufe0e",
+};
+const PIN_INK: Record<IslesPinMark, string> = {
+  blocked: "#2a1a04",
+  ask: "#ffffff",
+  fuel: "#ffffff",
+  done: "#0d2a14",
 };
 
 /**
@@ -170,12 +190,48 @@ export function IslesOverlay({
   };
 
   useStageFocusReturn(root);
+  usePressFocus(root);
+
+  // The list is one Tab stop: the keyboard's target, or the first entry.
+  // The arrow keys, Home and End move through it (SC3, design D11).
+  const treeKeys = new Set(targets.map((target) => target.key));
+  const stop =
+    focused && treeKeys.has(focused) ? focused : (targets[0]?.key ?? null);
+  const treeKeydown = (event: KeyboardEvent<HTMLElement>) => {
+    const step =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : event.key === "Home"
+            ? -Infinity
+            : event.key === "End"
+              ? Infinity
+              : 0;
+    if (!step) return;
+    const items = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        "button[data-target]",
+      ),
+    ];
+    const at = items.indexOf(event.target as HTMLButtonElement);
+    const next =
+      step === -Infinity
+        ? 0
+        : step === Infinity
+          ? items.length - 1
+          : Math.min(items.length - 1, Math.max(0, at + step));
+    event.preventDefault();
+    event.stopPropagation();
+    items[next]?.focus({ preventScroll: true });
+  };
 
   const treeItem = (target: IslesTarget, nested?: ReactNode) => (
     <li key={target.key}>
       <button
         type="button"
         data-target={target.key}
+        tabIndex={target.key === stop ? 0 : -1}
         aria-label={target.name}
         aria-current={target.key === focused ? "true" : undefined}
         onFocus={() => reach(target)}
@@ -227,11 +283,6 @@ export function IslesOverlay({
       ref={root}
       className="isles-overlay"
       onKeyDown={keydown}
-      onPointerDown={(event) => {
-        // A press on the map gives the stage focus, so its keys work.
-        if (event.target === event.currentTarget)
-          root.current?.focus({ preventScroll: true });
-      }}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the stage takes focus for its keys
       tabIndex={0}
       aria-label="World map: use the list of islands, or the controls"
@@ -248,17 +299,31 @@ export function IslesOverlay({
               else labels.current.delete(target.key);
             }}
             className={`isles-label isles-label-${target.kind}`}
+            style={
+              target.kind === "agent" && target.mark
+                ? {
+                    background: AGENT_MARK_COLORS[target.mark],
+                    color: PIN_INK[target.mark],
+                  }
+                : undefined
+            }
             data-focused={target.key === focused ? "true" : undefined}
             onClick={() => onActivate(target, anchorOf(target))}
           >
-            {target.kind === "agent" ? <span aria-hidden="true">!</span> : null}
+            {target.kind === "agent" && target.mark ? (
+              <span aria-hidden="true">{PIN_GLYPHS[target.mark]}</span>
+            ) : null}
             <span className={target.kind === "agent" ? "world-sr-only" : ""}>
               {target.text}
             </span>
           </button>
         ))}
       </div>
-      <nav className="isles-tree world-sr-only" aria-label="Islands">
+      <nav
+        className="isles-tree world-sr-only"
+        aria-label="Islands: the arrow keys move through the list"
+        onKeyDown={treeKeydown}
+      >
         <ul>
           {tree}
           {places.length ? (
@@ -442,6 +507,27 @@ function IslesControls({
  * (design D11). The box (a Radix popover) gives focus back to its trigger
  * as it closes; when the box was opened from the stage, the stage takes it.
  */
+/**
+ * A press on the map (the stage beside the overlay, which takes no presses
+ * itself) gives the overlay focus, so the stage's keys work at once (SC1).
+ * The press's mousedown would move focus back to the page: it is held.
+ */
+function usePressFocus(root: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const stage =
+      root.current?.parentElement?.querySelector<HTMLElement>(".isles-stage");
+    if (!stage) return;
+    const take = () => root.current?.focus({ preventScroll: true });
+    const hold = (event: MouseEvent) => event.preventDefault();
+    stage.addEventListener("pointerdown", take);
+    stage.addEventListener("mousedown", hold);
+    return () => {
+      stage.removeEventListener("pointerdown", take);
+      stage.removeEventListener("mousedown", hold);
+    };
+  }, [root]);
+}
+
 function useStageFocusReturn(root: { current: HTMLElement | null }) {
   useEffect(() => {
     let fromStage = false;
