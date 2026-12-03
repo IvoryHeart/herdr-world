@@ -17,10 +17,9 @@ import {
   usageDuration,
   usageFlagText,
   usagePaceAt,
-  usagePaceShort,
   usagePaceText,
+  usagePaceVerdict,
   usagePaces,
-  usagePeakAtOnce,
   usageReach,
   usageReachLine,
   usageReachText,
@@ -32,6 +31,7 @@ import {
   usageWindowPace,
 } from "./usageDerived";
 import { usageClipRows, usageRunTimes } from "./usageRunGroups";
+import { usagePeakAtOnce } from "./usageAtOnce";
 
 const now = Date.parse("2026-11-20T15:20:00Z");
 const HOUR = 3_600_000;
@@ -202,12 +202,15 @@ test("pace of each limit window: where even use is now, a verdict, and nothing c
   const five = paces[1]!;
   expect(Math.round(five.even_percent!)).toBe(48);
   expect(five.used_percent).toBe(62);
-  expect(usagePaceShort(five, now)).toMatch(/^Runs out around /);
+  expect(usagePaceVerdict(five, now)).toMatchObject({
+    tone: "bad",
+    text: expect.stringMatching(/^Too fast: runs out about /),
+  });
   expect(usagePaceText(five, now, time)).toMatch(
     /^Runs out around \d\d:\d\d, \d+ (h|min)/,
   );
   expect(usagePaceText(paces[0]!, now)).toBe("Pace unknown: no reset time");
-  expect(usagePaceShort(paces[2]!, now)).toBe("On track");
+  expect(usagePaceVerdict(paces[2]!, now).short).toBe("On pace");
   // A reading four hours old claims no pace; nor does one that ages there.
   const old = usagePaces([{ ...claude, observed_at: now - 4 * HOUR }], now);
   expect(old.every((p) => p.verdict === "unknown")).toBe(true);

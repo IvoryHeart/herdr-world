@@ -18,7 +18,7 @@ import { HARNESS_LABELS } from "./harnessLabels";
 /**
  * The groups of runs a run read publishes (change town-observatory-inside):
  * every grouping's runs joined to the service's group facts, so a view
- * shows a constellation's members and totals without deriving either.
+ * shows a group's runs and totals without deriving either.
  */
 
 /**
@@ -149,7 +149,7 @@ function usageShares(
  * The harnesses World supports (shared/harnessLabels.ts, the list
  * Integrations shows) that have no run and no limits reading in the window.
  */
-export function usageUnused(used: Iterable<string>): string[] {
+function usageUnused(used: Iterable<string>): string[] {
   const seen = new Set(used);
   return Object.keys(HARNESS_LABELS)
     .filter((harness) => !seen.has(harness))

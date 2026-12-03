@@ -238,7 +238,7 @@ export type UsageItemTotal = {
   live: boolean;
 };
 
-/** The groupings a run read also gives: the sky chart's constellations. */
+/** The groupings a run read also gives: This week's groups of runs. */
 export const USAGE_RUN_GROUPINGS = ["day", "agent", "project", "room"] as const;
 export type UsageRunGrouping = (typeof USAGE_RUN_GROUPINGS)[number];
 

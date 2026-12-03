@@ -24,8 +24,8 @@ export type AgentUsagePane = {
  * later round, many calls, a near-full context), as the service derives it.
  * It shares the observatory's one run read; while that read is not in it
  * says nothing, and a pane with no run read says "unknown", never a guess.
- * With `onOpen` it is a button to the observatory's sky chart, the run's
- * card open (#1591).
+ * With `onOpen` it is a button to the observatory's This week by agent,
+ * the run's card open (#1591).
  */
 export function AgentUsageLine({
   pane,

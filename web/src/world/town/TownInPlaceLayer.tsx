@@ -662,6 +662,7 @@ export function TownInPlaceStage({
             onPointerDown={(event) => event.stopPropagation()}
           >
             <TownInPlaceCard
+              key={card.id}
               card={card.card}
               onClose={() => controller.showCard(null)}
             />
@@ -679,11 +680,20 @@ function TownInPlaceCard({
   card: NonNullable<TownInPlaceControl["card"]>;
   onClose(): void;
 }) {
+  // A card opened from another card (a run from the Table) replaces the
+  // button that opened it: focus comes to this card instead of the page.
+  const close = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body)
+      close.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       <div className="town-in-place-card-head">
         <h3>{card.title}</h3>
         <button
+          ref={close}
           type="button"
           className="town-in-place-card-close"
           aria-label={`Close ${card.title}`}
@@ -829,6 +839,7 @@ export function TownInPlaceChrome({
             aria-label={card.title}
           >
             <TownInPlaceCard
+              key={open.card}
               card={card}
               onClose={() => controller.showCard(null)}
             />

@@ -3,19 +3,14 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
-  type ReactNode,
+  type CSSProperties,
 } from "react";
 import {
   usageHarnessName,
-  usagePaceShort,
-  usageReachText,
-  usageRoleLabel,
   usageRunForPane,
   usageRunList,
-  usageTime,
   type UsageRunRow,
 } from "../../../../shared/usageDerived";
-import type { UsageRunsSummary } from "../../../../shared/usageAnalytics";
 import { clock } from "../../clock";
 import { useMediaQuery } from "../deskMediaQuery";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
@@ -27,62 +22,63 @@ import {
   TOWN_IN_PLACE_PHONE,
   useTownInPlace,
   type TownInPlaceControl,
+  type TownInPlaceLabel,
   type TownInPlaceLayer,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
 import { townInPlaceUpper, type TownBox } from "./townInPlace";
 import type { TownLayout } from "./townLayout";
 import {
-  TOWN_DOME_AGENTS,
-  TOWN_SKY_GROUP_LABEL,
-  TOWN_SKY_GROUPS,
-  townDomeFixtures,
-  townDomeGauges,
-  townDomeSpots,
+  TOWN_LIMIT_FIGURES,
+  TOWN_WEEK_GROUP_LABEL,
+  townBoardFloor,
+  townLimitBoardBoxes,
+  townLimitsHall,
+  townObservatoryGeometry,
   townObservatoryInsideShape,
-  townSky,
-  townSkyAreas,
-  townSkyGroupOf,
-  townSkyKey,
-  townSkyUnread,
-  skyCount,
-  townSkyline,
-  townStarLabelled,
-  townStarTitle,
-  type TownDomeGauge,
-  type TownSky,
-  type TownSkyGroup,
-  type TownSkyNames,
-  type TownStar,
+  townWeekDays,
+  townWeekGroupOf,
+  townWeekPlaque,
+  townWeekRows,
+  townWeekSeries,
+  townWeekValue,
+  type TownLimitHarness,
+  type TownWeekMeasure,
+  type TownWeekNames,
 } from "./townObservatoryInsideModel";
-import {
-  paintDomeGauge,
-  paintDomePlate,
-  paintDomeRoom,
-  paintPlanetarium,
-} from "./townObservatoryInsidePaint";
-import { townObservatoryWorking } from "./townObservatoryModel";
+import { paintDomeRoom } from "./townObservatoryInsidePaint";
 import { townPlaceBoxes } from "./townPlaces";
 import type { TownLook } from "./townSprites";
 import {
+  AtWorkCard,
   BudgetCard,
-  cellText,
   GroupCard,
-  ReadCard,
-  RolesCard,
+  NotUsedCard,
+  OtherHarnessCard,
   RunCard,
+  RunsCard,
   TableCard,
+  townRunTitle,
 } from "./TownObservatoryCards";
-import { DomeReadouts, GaugeTag, leadRing } from "./TownObservatoryDome";
-import { SkySvg } from "./TownObservatorySky";
+import {
+  AllRowsCard,
+  harnessStyle,
+  LimitBoard,
+  OtherBoard,
+  Scaled,
+  WeekBoard,
+  WeekWaiting,
+} from "./TownObservatoryBoards";
 import "./townObservatoryInside.css";
 
 /**
- * The observatory inside (change town-observatory-inside): it opens in place
- * (TownInPlaceLayer.tsx) at the dome, a gauge per harness with its agents at
- * work, and grows into the sky chart, the week's runs as stars. Every fact
- * comes from the one usage read and World's agents and rooms; this file
- * places and words them, and writes nothing.
+ * The observatory inside (change town-observatory-inside, v2): it opens in
+ * place (TownInPlaceLayer.tsx) on Limits, a board per harness with a limits
+ * reading, the Other harnesses board and the agents at work on the floor in
+ * front of them, and grows into This week, the week's usage by harness, by
+ * day and by what used it. Every fact comes from the one usage read and
+ * World's agents and rooms; this file places them (the boards are drawn by
+ * TownObservatoryBoards.tsx), and writes nothing. The Tokens / Time at work switch is per-browser presentation.
  */
 
 type TownObservatoryInsideInput = {
@@ -91,20 +87,19 @@ type TownObservatoryInsideInput = {
   rooms: ReadonlyMap<string, OfficeRoom>;
   state: UsageReadState;
   now: number;
-  /** The sky chart's open grouping (the second level's target). */
+  /** What used the most's grouping (the second level's target). */
   target: string | null;
-  skyline: string | null;
-  setSkyline(harness: string | null): void;
+  measure: TownWeekMeasure;
+  setMeasure(measure: TownWeekMeasure): void;
   lookOf(agent: OfficeAgent): TownLook;
-  /** A phone's screen: the sky chart's chip rows wrap and centre. */
   phone?: boolean;
 };
 
 /** Town's names for what a run belongs to: World's agents and rooms. */
-function townSkyNames(
+function townWeekNames(
   agents: ReadonlyMap<string, OfficeAgent>,
   rooms: ReadonlyMap<string, OfficeRoom>,
-): TownSkyNames {
+): TownWeekNames {
   const byId = new Map<string, OfficeAgent>();
   const byPane = new Map<string, OfficeAgent>();
   for (const agent of agents.values()) {
@@ -136,112 +131,176 @@ function townSkyNames(
   };
 }
 
-function gaugeSpoken(gauge: TownDomeGauge, now: number) {
-  if (gauge.covered) return `${gauge.name}: no reading. ${gauge.why}`;
-  const [five, week] = gauge.rings;
-  const { pace: lead } = leadRing(gauge).ring;
-  const pace = lead ? `. ${usagePaceShort(lead, now)}` : "";
-  return `${gauge.name}: 5 h ${cellText(five)}, week ${cellText(week)}${pace}${gauge.stale ? ". Out of date" : ""}`;
-}
-
-/** @internal The observatory as a place that opens in place. */
-/**
- * The plaque's second line: the window's runs and their tokens as the service
- * summed them, the tokens World could not read left out by name, never
- * counted as zero.
- */
-function weekLine(summary: UsageRunsSummary | null) {
-  if (!summary?.count) return null;
-  const { count: n, total_tokens: tokens } = summary;
-  const count = `${n} run${n === 1 ? "" : "s"}`;
-  if (tokens.value === null) return `${count} this week, tokens unknown`;
-  return tokens.coverage === "observed"
-    ? `${skyCount(tokens.value)} tokens over ${count} this week`
-    : `${skyCount(tokens.value)} tokens read over ${count} this week`;
-}
-
 /** @internal The observatory as a place that opens in place. */
 export function townObservatoryPlace(
   input: TownObservatoryInsideInput,
 ): TownInPlacePlace {
   const { layout, agents, rooms, state, now } = input;
+  const phone = !!input.phone;
   const house = townPlaceBoxes(layout).find(
     ([key]) => key === "observatory",
   )![1];
-  const shape = townObservatoryInsideShape(house);
-  const wall = shape.wall!;
+  const shape = townObservatoryInsideShape(house, phone);
+  const g = townObservatoryGeometry(house, phone);
   const upper = townInPlaceUpper(shape)!;
   const data = state.status === "ready" ? state.data : null;
-  const working = townObservatoryWorking(agents.values());
-  const gauges = data ? townDomeGauges(data, working, now) : [];
-  const spots = townDomeSpots(shape, gauges.length);
-  const fixtures = townDomeFixtures(shape);
+  const names = townWeekNames(agents, rooms);
   const runs = data ? usageRunList(data.rows) : [];
-  const names = townSkyNames(agents, rooms);
-  const atWork = [...agents.values()].filter(
-    (agent) => agent.semanticStatus === "working" && agent.harness,
-  );
+  const rowOf = new Map(runs.map((row) => [row.key, row]));
   const runOf = (agent: OfficeAgent) =>
     usageRunForPane(runs, {
       connectionId: agent.currentPaneRef.connectionId,
       generation: agent.currentPaneRef.generation,
       paneId: agent.currentPaneRef.nativeId,
     });
-  const standing = gauges.map((gauge) =>
-    atWork.filter((agent) => agent.harness === gauge.harness),
-  );
+  const runCard = (row: UsageRunRow) => ({
+    title: townRunTitle(row),
+    body: <RunCard row={row} names={names} data={data!} />,
+  });
+
+  // ── Limits ──────────────────────────────────────────────────────────
+  const atWork = new Map<string, OfficeAgent[]>();
+  for (const agent of agents.values())
+    if (agent.semanticStatus === "working" && agent.harness)
+      atWork.set(agent.harness, [...(atWork.get(agent.harness) ?? []), agent]);
+  const hall = data ? townLimitsHall(data, atWork, now, phone) : null;
+  const boards: {
+    key: string;
+    box: TownBox;
+    harness: TownLimitHarness<OfficeAgent> | null;
+    agents: OfficeAgent[];
+  }[] = [];
+  if (hall) {
+    const count = hall.full.length + (hall.other ? 1 : 0);
+    const boxes = townLimitBoardBoxes(g, count);
+    hall.full.forEach((h, i) =>
+      boards.push({
+        key: h.harness,
+        box: boxes[i]!,
+        harness: h,
+        agents: h.agents,
+      }),
+    );
+    if (hall.other)
+      boards.push({
+        key: "other",
+        box: boxes[count - 1]!,
+        harness: null,
+        agents: hall.other.flatMap((h) => h.agents),
+      });
+  }
+  const figures = phone ? TOWN_LIMIT_FIGURES.phone : TOWN_LIMIT_FIGURES.desktop;
+  const floors = boards.map((board, i) => {
+    const shown = Math.min(board.agents.length, figures);
+    return townBoardFloor(
+      g,
+      board.box,
+      i,
+      boards.length,
+      shown,
+      board.agents.length > shown,
+    );
+  });
+  // A card opens beside its board, over the last one so it stays on screen.
+  const cardAt = (box: TownBox, last: boolean) =>
+    last ? { x0: box.x0, y0: box.y0, x1: box.x0 + 2, y1: box.y1 } : box;
   const waiting =
     state.status === "failed"
       ? "Usage unavailable"
       : !data
         ? "Reading usage…"
-        : gauges.length
+        : boards.length
           ? null
-          : "No harness at work and no budget reading yet";
+          : "No harness at work, no limits reading and no runs this week yet";
 
-  const runCard = (row: UsageRunRow) => ({
-    title: townStarTitle({ row } as TownStar),
-    body: <RunCard row={row} names={names} data={data!} />,
-  });
-
-  const level1: TownInPlaceControl[] = [
-    // The dome, its telescope, the gallery and the tower with its chart:
-    // a press anywhere on the building's upper part opens the sky chart.
-    {
-      id: "top",
-      label: "Open the sky chart",
-      box: fixtures.top,
-      up: { target: null },
-      tab: false,
-    },
-  ];
-  gauges.forEach((gauge, index) => {
-    const spot = spots[index]!;
-    const card = {
-      title: `${gauge.name} budget`,
-      body: (
-        <BudgetCard
-          gauge={gauge}
-          data={data!}
-          now={now}
-          agents={standing[index]!}
-          runOf={runOf}
-        />
+  const level1Labels: TownInPlaceLabel[] = [];
+  const level1: TownInPlaceControl[] = [];
+  boards.forEach((board, i) => {
+    const last = i === boards.length - 1;
+    const at = cardAt(board.box, last);
+    level1Labels.push({
+      id: `board:${board.key}`,
+      box: board.box,
+      content: (
+        <Scaled
+          box={board.box}
+          scale={g.scale}
+          className="town-limit-board"
+          style={harnessStyle(board.harness?.colour ?? null)}
+        >
+          {board.harness ? (
+            <LimitBoard harness={board.harness} />
+          ) : (
+            <OtherBoard rows={hall!.other!} unused={hall!.unused} />
+          )}
+        </Scaled>
       ),
+    });
+    const listCard = {
+      title: board.harness
+        ? `${board.harness.name}: at work`
+        : "Other harnesses: at work",
+      body: <AtWorkCard agents={board.agents} runOf={runOf} />,
     };
     level1.push({
-      id: `gauge:${gauge.harness}`,
-      label: gaugeSpoken(gauge, now),
-      box: spot.gauge,
-      card,
+      id: `atwork:${board.key}`,
+      label: listCard.title,
+      box: board.box,
+      cardAt: at,
+      card: listCard,
+      pinned: true,
     });
-    standing[index]!.slice(0, TOWN_DOME_AGENTS).forEach((agent, i) => {
-      const feet = spot.feet[i]!;
+    if (board.harness)
+      level1.push({
+        id: `limits:${board.key}`,
+        label: `${board.harness.name} limits`,
+        box: board.box,
+        cardAt: at,
+        card: {
+          title: `${board.harness.name} limits`,
+          body: (
+            <BudgetCard
+              harness={board.harness}
+              data={data!}
+              now={now}
+              runOf={runOf}
+            />
+          ),
+        },
+        pinned: true,
+      });
+    else
+      for (const h of hall!.other!)
+        level1.push({
+          id: `other:${h.harness}`,
+          label: h.name,
+          box: board.box,
+          cardAt: at,
+          card: {
+            title: h.name,
+            body: <OtherHarnessCard harness={h} runOf={runOf} />,
+          },
+          pinned: true,
+        });
+    const floor = floors[i]!;
+    // Every agent at work has its card: a figure's opens from it, the rest
+    // from the list ("+N more", "N at work ›"), pinned beside the board.
+    board.agents.forEach((agent, n) => {
+      const feet = floor.feet[n];
       const row = runOf(agent);
       level1.push({
         id: `agent:${agent.key}`,
-        label: `${agent.displayLabel}, at work: its current run`,
-        box: { x0: feet.x - 6, y0: feet.y - 20, x1: feet.x + 6, y1: feet.y },
+        label: `${agent.displayLabel}, at work on ${usageHarnessName(agent.harness!)}: its current run`,
+        ...(feet
+          ? {
+              box: {
+                x0: feet.x - 6,
+                y0: feet.y - 20,
+                x1: feet.x + 6,
+                y1: feet.y,
+              },
+            }
+          : { box: board.box, cardAt: at, pinned: true as const }),
         card: row
           ? runCard(row)
           : {
@@ -255,357 +314,307 @@ export function townObservatoryPlace(
             },
       });
     });
+    if (floor.plate) {
+      const more = board.agents.length - floor.feet.length;
+      level1.push({
+        id: `more:${board.key}`,
+        label: `${more} more at work`,
+        box: floor.plate,
+        content: <span className="town-limit-more">+{more} more</span>,
+        card: listCard,
+        cardAt: at,
+      });
+    }
+  });
+  if (hall?.unused.length)
     level1.push({
-      id: `tag:${gauge.harness}`,
-      label: gaugeSpoken(gauge, now),
-      box: spot.tag,
-      text: <GaugeTag gauge={gauge} now={now} />,
-      card,
-      tab: false,
+      id: "notused",
+      label: "Not used this week",
+      box: boards.at(-1)?.box ?? g.wall,
+      cardAt: cardAt(boards.at(-1)?.box ?? g.wall, true),
+      card: {
+        title: "Harnesses this week",
+        body: <NotUsedCard hall={hall} />,
+      },
+      pinned: true,
     });
-  });
-  const week = weekLine(data?.runs ?? null);
-  level1.push({
-    id: "sky",
-    label: week ? `Open the sky chart: ${week}` : "Open the sky chart",
-    box: fixtures.plaque,
-    text: (
-      <span className="town-dome-plaque">
-        <b>Open the sky chart</b>
-        {week ? <small>{week}</small> : null}
-      </span>
-    ),
-    up: { target: null },
-  });
-
-  const lookFacts = atWork
-    .map((agent) => `${agent.key}=${JSON.stringify(input.lookOf(agent))}`)
-    .join(",");
-  const layers: TownInPlaceLayer[] = [
+  const plaque = townWeekPlaque(data);
+  level1.push(
     {
-      id: "dome",
-      level: 1,
-      box: wall,
-      facts: "room",
-      paint: (context) =>
-        paintDomeRoom(context, { x0: wall.x0, y0: wall.y0 }, fixtures),
+      id: "week",
+      label: plaque.line
+        ? `This week's usage: ${plaque.line}`
+        : "This week's usage",
+      box: g.plaque,
+      content: (
+        <Scaled box={g.plaque} scale={g.scale} className="town-week-plaque">
+          <b>{phone ? "This week ›" : "This week's usage ›"}</b>
+          {plaque.line ? (
+            <small>{phone ? plaque.short : plaque.line}</small>
+          ) : null}
+        </Scaled>
+      ),
+      up: { target: null },
     },
     {
-      id: "gauges",
+      // The dome, its telescope and the tower: a press opens This week.
+      id: "top",
+      label: "Open This week",
+      box: g.top,
+      up: { target: null },
+      tab: false,
+    },
+  );
+  level1Labels.push({
+    id: "caption",
+    box: g.caption,
+    content: (
+      <Scaled box={g.caption} scale={g.scale} className="town-limit-caption">
+        {waiting ? (
+          <span>{waiting}</span>
+        ) : phone ? (
+          <span>
+            Bar: share used · <i className="town-limit-even-key" /> even use ·{" "}
+            <em data-tone="bad">red</em> runs out first
+          </span>
+        ) : (
+          <span>
+            <b>Will you hit a limit?</b> Bar: share of the limit used ·{" "}
+            <i className="town-limit-even-key" /> white line: even use up to the
+            reset · <em data-tone="good">green</em> on pace ·{" "}
+            <em data-tone="bad">red</em> runs out before the reset
+          </span>
+        )}
+      </Scaled>
+    ),
+  });
+
+  const looks = boards.flatMap((board, i) =>
+    board.agents
+      .slice(0, floors[i]!.feet.length)
+      .map((agent, n) => ({ agent, feet: floors[i]!.feet[n]! })),
+  );
+  const corner = { x0: house.x0, y0: shape.wall!.y0 };
+  const hallRel = {
+    x0: g.hall.x0 - house.x0,
+    y0: g.hall.y0 - corner.y0,
+    x1: g.hall.x1 - house.x0,
+    y1: g.hall.y1 - corner.y0,
+  };
+  const layers: TownInPlaceLayer[] = [
+    {
+      id: "hall",
       level: 1,
-      box: wall,
-      facts: JSON.stringify(
-        gauges.map((g, i) => [
-          spots[i]!.gauge,
-          g.harness,
-          g.covered,
-          g.stale,
-          g.rings.map((r) => [r.cell, r.tone, r.even]),
-        ]),
-      ),
-      paint(context) {
-        gauges.forEach((gauge, index) => {
-          const spot = spots[index]!;
-          context.save();
-          if (gauge.stale) context.globalAlpha = 0.45;
-          paintDomePlate(context, spot.plate);
-          paintDomeGauge(context, spot.gauge, gauge, spot.feet[0]!.y - 1);
-          context.restore();
-        });
-      },
+      box: shape.box,
+      facts: `hall:${phone}`,
+      paint: (context) =>
+        paintDomeRoom(
+          context,
+          corner,
+          { tube: g.tube },
+          hallRel,
+          g.floor - corner.y0,
+        ),
     },
     {
       id: "agents",
       level: 1,
-      box: wall,
-      facts: `${spots.map((s) => s.gauge.x0).join(",")}|${standing.map((s) => s.map((a) => a.key).join("+")).join("/")}|${lookFacts}`,
+      box: shape.box,
+      facts: looks
+        .map(
+          ({ agent, feet }) =>
+            `${feet.x},${feet.y}=${JSON.stringify(input.lookOf(agent))}`,
+        )
+        .join("|"),
       paint(context) {
-        standing.forEach((list, index) =>
-          list.slice(0, TOWN_DOME_AGENTS).forEach((agent, i) => {
-            const feet = spots[index]!.feet[i]!;
-            const frame = townCloseupFrame(
-              input.lookOf(agent),
-              "down",
-              0,
-              "stand",
-              false,
-            );
-            const w = frame.width / 4;
-            const h = frame.height / 4;
-            context.drawImage(frame, feet.x - w / 2, feet.y - h, w, h);
-          }),
-        );
+        for (const { agent, feet } of looks) {
+          const frame = townCloseupFrame(
+            input.lookOf(agent),
+            "down",
+            0,
+            "stand",
+            false,
+          );
+          const w = frame.width / 4;
+          const h = frame.height / 4;
+          context.drawImage(frame, feet.x - w / 2, feet.y - h, w, h);
+        }
       },
-    },
-    {
-      id: "readouts",
-      level: 1,
-      box: wall,
-      facts: "",
-      vector: (
-        <DomeReadouts
-          wall={wall}
-          gauges={gauges}
-          spots={spots}
-          standing={standing}
-          waiting={waiting}
-        />
-      ),
     },
   ];
 
-  // The second level: the sky chart.
-  const skies = new Map<TownSkyGroup, TownSky | null>();
-  const skyOf = (target: string | null) => {
-    const g = townSkyGroupOf(target);
-    if (!skies.has(g)) skies.set(g, data ? townSky(data, g, names) : null);
-    return skies.get(g)!;
-  };
-  const areas = townSkyAreas(upper);
-  const skylineHarnesses = data
-    ? [
-        ...new Set(
-          (data.runs?.at_once.hours ?? []).flatMap((h) =>
-            Object.keys(h.harnesses),
-          ),
-        ),
-      ].sort()
+  // ── This week ───────────────────────────────────────────────────────
+  const group = townWeekGroupOf(input.target);
+  const week = data?.runs?.week ?? null;
+  const { series, total, notRead } = week
+    ? townWeekSeries(week, input.measure)
+    : { series: [], total: null, notRead: [] };
+  const days = week ? townWeekDays(week, input.measure, series, now) : [];
+  const rows = data
+    ? townWeekRows(data, group, input.measure, series, names)
     : [];
-  const skyline = data ? townSkyline(data, input.skyline) : [];
-  const daySky = skyOf(input.target);
-  const unread = data && daySky ? townSkyUnread(data, daySky) : null;
-  layers.push(
+  const top = phone ? 5 : 7;
+  // Cards open over the board: a row's over the chart, a day's over the rows.
+  const W = upper.x1 - upper.x0;
+  const over = (at: number): TownBox => ({
+    x0: upper.x0 + W * at - 1,
+    y0: upper.y0 + (upper.y1 - upper.y0) * 0.12,
+    x1: upper.x0 + W * at,
+    y1: upper.y0 + (upper.y1 - upper.y0) * 0.12 + 1,
+  });
+  const left = over(0.03);
+  const right = over(0.5);
+  const level2Labels: TownInPlaceLabel[] = [
     {
-      id: "planetarium",
-      level: 2,
+      id: "this-week",
       box: upper,
-      facts: "planetarium",
-      paint: (context) => paintPlanetarium(context, upper, areas.disc),
-    },
-    {
-      id: "sky",
-      level: 2,
-      box: upper,
-      facts: "",
-      vector: (
-        <SkySvg
-          upper={upper}
-          areas={areas}
-          sky={daySky}
-          skyline={skyline}
-          unread={
-            unread && {
-              x1: unread.x1,
-              label: `${unread.harnesses.join(" and ")} logs before ${usageTime(unread.since)} not read`,
-            }
-          }
-          waiting={
-            state.status === "failed"
-              ? "Usage unavailable"
-              : data
-                ? null
-                : "Reading usage…"
-          }
-        />
+      content: (
+        <Scaled
+          box={upper}
+          scale={g.week.scale}
+          className="town-week-board"
+          style={{ "--week-w": `${g.week.w}px` } as CSSProperties}
+        >
+          {data && week ? (
+            <WeekBoard
+              data={data}
+              phone={phone}
+              measure={input.measure}
+              setMeasure={input.setMeasure}
+              group={group}
+              series={series}
+              total={total}
+              notRead={notRead}
+              days={days}
+              rows={rows}
+              top={top}
+            />
+          ) : (
+            <WeekWaiting
+              text={state.status === "failed" ? "Usage unavailable" : null}
+            />
+          )}
+        </Scaled>
       ),
     },
-  );
-
-  // The chart's buttons are chips that keep one size on screen: a row of
-  // them hangs from one point (`anchor`), laid out in screen pixels.
-  const disc = areas.disc;
-  const toolbar = { x: disc.cx, y: upper.y0 + 1 };
-  const below = { y: disc.base + 16 };
-  const level2 = (target: string | null): TownInPlaceControl[] => {
-    const sky = skyOf(target);
-    const current = townSkyGroupOf(target);
-    const point = (x: number, y: number): TownBox => ({
-      x0: x,
-      y0: y,
-      x1: x + 1,
-      y1: y + 1,
-    });
-    const cards: [string, string, ReactNode][] = data
-      ? [
-          ["table", "Table", <TableCard key="t" sky={sky!} data={data} />],
-          ["roles", "By role", <RolesCard key="r" data={data} />],
-          ["read", "What World can read", <ReadCard key="w" data={data} />],
-        ]
-      : [];
-    const switches = [null, ...skylineHarnesses];
-    const { bar, runs, back } = townSkyChartRows({
-      phone: !!input.phone,
-      cards: cards.map(([, title]) => title),
-      harnesses: switches,
-    });
-    // On a phone every row hangs centred under the disc (which the settled
-    // camera centres), so no chip leaves the screen.
-    const runsAt = input.phone ? disc.cx : shape.box.x0 - 4;
-    const backAt = input.phone ? disc.cx : shape.box.x1 + 4;
-    const chips = bar.slice(1).filter((chip) => !chip.gap);
-    const controls: TownInPlaceControl[] = TOWN_SKY_GROUPS.map((g, i) => ({
-      id: `by:${g}`,
-      label: `Stars by ${TOWN_SKY_GROUP_LABEL[g]}`,
-      box: point(toolbar.x, toolbar.y),
-      text: (
-        <>
-          {i === 0 ? <ChipBar row={bar} /> : null}
-          <Chip at={chips[i]!} />
-        </>
-      ),
-      up: { target: g === "day" ? null : g },
-      pressed: g === current,
-    }));
-    cards.forEach(([id, title, body], i) =>
-      controls.push({
-        id,
-        label: title,
-        box: point(toolbar.x, toolbar.y),
-        text: <Chip at={chips[TOWN_SKY_GROUPS.length + i]!} />,
-        card: { title, body },
-      }),
-    );
-    switches.forEach((harness, i) =>
-      controls.push({
-        id: `skyline:${harness ?? "all"}`,
-        label: `Runs at once: ${harness ? usageHarnessName(harness) : "every harness"}`,
-        box: point(runsAt, below.y),
-        text: (
-          <>
-            {i === 0 ? <ChipBar row={runs} /> : null}
-            <Chip at={runs[i + 1]!} />
-          </>
-        ),
-        run: () => input.setSkyline(harness),
-        pressed: input.skyline === harness,
-      }),
-    );
-    controls.push({
-      id: "dome",
-      label: "Back to the dome",
-      box: point(backAt, below.y),
-      text: <Chip at={back[0]!} />,
-      down: true,
-    });
-    // The chart's key under the toolbar (on a phone, whose disc fills the
-    // width, under Back to the dome): what a star is and how far back the
-    // logs were read; pressing it opens the same in a card.
-    if (data) {
-      const reach = (data.runs?.reach ?? []).map((r) =>
-        usageReachText(r, usageTime),
-      );
-      const key = townSkyKey(current);
-      controls.push({
-        id: "key",
-        label: `How to read the sky chart: ${key}`,
-        box: input.phone ? point(runsAt, below.y) : point(toolbar.x, toolbar.y),
-        text: (
-          <span
-            className="town-sky-key"
-            style={{ top: (input.phone ? back : bar).at(-1)!.y + CHIP_LINE }}
-          >
-            <span>{key}</span>
-            {reach.map((line) => (
-              <small key={line}>{line}</small>
-            ))}
-          </span>
-        ),
+  ];
+  const level2: TownInPlaceControl[] = [];
+  if (data) {
+    level2.push(
+      {
+        id: "table",
+        label: "Table of every run",
+        box: left,
         card: {
-          title: "How to read the sky chart",
-          body: <KeyCard sky={key} reach={reach} />,
+          title: "Every run this week",
+          body: <TableCard data={data} names={names} />,
         },
+        pinned: true,
+      },
+      {
+        id: "all",
+        label: `Every ${TOWN_WEEK_GROUP_LABEL[group].toLowerCase()}`,
+        box: left,
+        card: {
+          title: `What used the most, by ${TOWN_WEEK_GROUP_LABEL[group].toLowerCase()}`,
+          body: <AllRowsCard rows={rows} measure={input.measure} />,
+        },
+        pinned: true,
+      },
+    );
+    const other = series.find((s) => s.key === "other");
+    if (other)
+      level2.push({
+        id: "other-series",
+        label: other.name,
+        box: right,
+        card: {
+          title: other.name,
+          body: (
+            <ul className="town-week-card-list">
+              {week!.harnesses
+                .filter((h) => other.members.includes(h.harness))
+                .map((h) => (
+                  <li key={h.harness}>
+                    <i
+                      className="town-week-dot"
+                      style={harnessStyle(
+                        series.find((s) => s.members.includes(h.harness))
+                          ?.colour ?? null,
+                      )}
+                    />
+                    {usageHarnessName(h.harness)} ·{" "}
+                    {townWeekValue(
+                      input.measure === "tokens"
+                        ? h.tokens.value
+                        : h.time.value,
+                      input.measure,
+                    )}{" "}
+                    · {h.runs} run{h.runs === 1 ? "" : "s"}
+                  </li>
+                ))}
+            </ul>
+          ),
+        },
+        pinned: true,
       });
-    }
-    if (!sky) return controls;
-    const stars = areas.stars;
-    const sw = stars.x1 - stars.x0;
-    const sh = stars.y1 - stars.y0;
-    // Past seven groups a label keeps only its name so the two arcs stay
-    // legible; the caption stays in the card and the spoken label.
-    const crowded = sky.constellations.length > 7;
-    for (const c of sky.constellations) {
-      const day = current === "day";
-      const top = Math.min(...c.stars.map((star) => stars.y1 - star.y * sh));
-      const cx = day
-        ? stars.x0 + ((c.x0 + c.x1) / 2) * sw
-        : stars.x0 +
-          (c.stars.reduce((sum, star) => sum + star.x, 0) / c.stars.length) *
-            sw;
-      controls.push({
-        id: `group:${c.key}`,
-        label: `${c.label}: ${c.stars.length} run${c.stars.length === 1 ? "" : "s"}, ${c.caption}`,
-        box: day
-          ? { x0: cx - 1, y0: areas.days, x1: cx + 1, y1: areas.days + 1 }
-          : { x0: cx - 1, y0: top - 5, x1: cx + 1, y1: top - 4 },
-        text: (
-          <>
-            <span>{c.label}</span>
-            {crowded && !day ? null : <small>{c.caption}</small>}
-          </>
-        ),
-        card: { title: c.label, body: <GroupCard group={c} /> },
+    for (const day of days)
+      level2.push({
+        id: `day:${day.day}`,
+        label: `${day.label}: ${townWeekValue(day.total.value, input.measure)}`,
+        box: right,
+        card: {
+          title: `${day.label}${day.today ? ", today so far" : ""}`,
+          body: (
+            <RunsCard
+              runKeys={day.runs}
+              rowOf={rowOf}
+              names={names}
+              lead={`${townWeekValue(day.total.value, input.measure)} ${input.measure === "tokens" ? "tokens" : "at work"} · ${day.runs.length} run${day.runs.length === 1 ? "" : "s"}`}
+            />
+          ),
+        },
+        pinned: true,
       });
-    }
-    // A day's labels skip a star whose label would sit on one already
-    // written; the star keeps its card and its place in the tab order.
-    const written: { x: number; y: number }[] = [];
-    for (const star of sky.stars) {
-      const labelled = townStarLabelled(star);
-      const x = stars.x0 + star.x * sw;
-      const y = stars.y1 - star.y * sh;
-      const room =
-        labelled &&
-        current === "day" &&
-        !written.some(
-          (at) =>
-            Math.abs(at.x - x) < sw * 0.1 && Math.abs(at.y - y) < sh * 0.06,
-        );
-      if (room) written.push({ x, y });
-      const r = Math.max(2.5, star.r * sh + 1);
-      const { run } = star.row;
-      controls.push({
-        id: `run:${star.key}`,
-        label: `${townStarTitle(star)}, ${usageTime(run.first_at)}`,
-        box: { x0: x - r, y0: y - r, x1: x + r, y1: y + r },
-        text: room
-          ? run.live
-            ? `${usageRoleLabel(star.role)} · now`
-            : [
-                run.item.key === "none"
-                  ? usageRoleLabel(star.role)
-                  : run.item.label,
-                skyCount(star.row.total_tokens.value),
-              ].join(" · ")
-          : undefined,
-        card: runCard(star.row),
-        ...(labelled ? {} : { tab: false as const }),
+    for (const row of rows)
+      level2.push({
+        id: `group:${row.key}`,
+        label: row.label,
+        box: left,
+        card: {
+          title: row.label,
+          body: (
+            <GroupCard
+              row={row}
+              measure={input.measure}
+              rowOf={rowOf}
+              names={names}
+            />
+          ),
+        },
+        pinned: true,
       });
-    }
-    return controls;
-  };
+    for (const row of runs)
+      level2.push({
+        id: `run:${row.key}`,
+        label: townRunTitle(row),
+        box: left,
+        card: runCard(row),
+        pinned: true,
+      });
+  }
 
   return {
     key: "observatory",
     name: "Observatory",
     shape,
     layers,
-    controls: (level, target) => (level === 1 ? level1 : level2(target)),
-    steps: (level, target) => {
-      if (level === 1) return [{ label: "The dome", level: 1, target: null }];
-      const g = townSkyGroupOf(target);
-      return [
-        { label: "The sky chart", level: 2, target: null },
-        ...(g === "day"
-          ? []
-          : [
-              {
-                label: `By ${TOWN_SKY_GROUP_LABEL[g]}`,
-                level: 2 as const,
-                target: g,
-              },
-            ]),
-      ];
-    },
+    controls: (level) => (level === 1 ? level1 : level2),
+    labels: (level) => (level === 1 ? level1Labels : level2Labels),
+    steps: (level, target) =>
+      level === 1
+        ? [{ label: "Limits", level: 1, target: null }]
+        : [{ label: "This week", level: 2, target }],
   };
 }
 
@@ -627,9 +636,9 @@ export function useTownObservatoryInside({
   state: UsageReadState;
   enabled: boolean;
 }) {
-  const [skyline, setSkyline] = useState<string | null>(null);
+  const [measure, setMeasure] = useState<TownWeekMeasure>("tokens");
   const phone = useMediaQuery(TOWN_IN_PLACE_PHONE);
-  const target = useOpenSkyTarget();
+  const target = useOpenWeekTarget();
   const looks = usePublishedLooks();
   const resolveLook = useMemo(() => createTownLookResolver(), []);
   const place = useMemo(
@@ -642,8 +651,8 @@ export function useTownObservatoryInside({
             state,
             now: clock.now(),
             target,
-            skyline,
-            setSkyline,
+            measure,
+            setMeasure,
             lookOf: (agent) => resolveLook(agent, agent.key),
             phone,
           })
@@ -657,7 +666,7 @@ export function useTownObservatoryInside({
       rooms,
       state,
       target,
-      skyline,
+      measure,
       resolveLook,
       looks,
       phone,
@@ -666,10 +675,8 @@ export function useTownObservatoryInside({
   return useTownInPlace(place);
 }
 
-// ── The sky ────────────────────────────────────────────────────────────
-
-/** The sky chart's open grouping, from Town's in-place state. */
-function useOpenSkyTarget() {
+/** This week's open grouping, from Town's in-place state. */
+function useOpenWeekTarget() {
   const controller = useContext(TownInPlaceContext);
   const state = controller?.state;
   const read = () => {
@@ -681,180 +688,3 @@ function useOpenSkyTarget() {
   return useSyncExternalStore(state?.subscribe ?? noSubscribe, read, read);
 }
 const noSubscribe = () => () => {};
-
-/**
- * @internal The sky chart's rows of chips, in screen pixels from their
- * points: the "Stars by" toolbar with the cards, the runs-at-once harness
- * switch and Back to the dome. On a phone each wraps at
- * TOWN_CHART_PHONE_WIDTH and centres, and Back stands under the switch.
- */
-export function townSkyChartRows({
-  phone,
-  cards,
-  harnesses,
-}: {
-  phone: boolean;
-  cards: readonly string[];
-  harnesses: readonly (string | null)[];
-}) {
-  const max = phone ? TOWN_CHART_PHONE_WIDTH : Infinity;
-  const bar = chipRow(
-    [
-      { text: "Stars by", label: true },
-      ...TOWN_SKY_GROUPS.map((g) => ({ text: TOWN_SKY_GROUP_LABEL[g] })),
-      { text: "", gap: true },
-      ...cards.map((text) => ({ text })),
-    ],
-    "centre",
-    max,
-  );
-  const runs = chipRow(
-    [
-      {
-        text: phone ? "At once · 24 h" : "Runs at once · last 24 h",
-        label: true,
-      },
-      ...harnesses.map((h) => ({ text: h ? usageHarnessName(h) : "All" })),
-    ],
-    phone ? "centre" : "end",
-    max,
-  );
-  const below = phone ? runs[runs.length - 1]!.y + CHIP_LINE : 0;
-  const back = chipRow(
-    [{ text: "▼ Back to the dome" }],
-    phone ? "centre" : "start",
-    max,
-  ).map((chip) => ({ ...chip, y: chip.y + below }));
-  return { bar, runs, back };
-}
-
-type TownChartChip = {
-  text: string;
-  /** Screen pixels from the row's point. */
-  x: number;
-  /** Screen pixels below the row's point: its line times a line's height. */
-  y: number;
-  w: number;
-  label?: boolean;
-  gap?: boolean;
-};
-
-/** A line of chips, its panel included, in screen pixels. */
-const CHIP_LINE = 38;
-/**
- * The widest line of chips on a phone: a 390-pixel screen less a margin each
- * side, so every chip of the settled sky chart stays on the screen.
- */
-/** @internal */
-export const TOWN_CHART_PHONE_WIDTH = 360;
-
-/**
- * A row of chips laid out in screen pixels from its point: centred on it,
- * starting at it or ending at it. Widths follow the text's length in the
- * chart's pixel font. Given `max` (a phone), a gap starts a new line, and so
- * does a chip that would make its line wider than `max`; each line is
- * aligned on its own.
- */
-function chipRow(
-  items: readonly { text: string; label?: boolean; gap?: boolean }[],
-  align: "centre" | "start" | "end",
-  max = Infinity,
-): TownChartChip[] {
-  const wrap = max < Infinity;
-  const lines: TownChartChip[][] = [[]];
-  let x = 8;
-  for (const item of items) {
-    const w = item.gap
-      ? wrap
-        ? 0
-        : 6
-      : Math.round(item.text.length * (item.label ? 6.4 : 7.2) + 14);
-    const line = lines[lines.length - 1]!;
-    if (line.length && (item.gap ? wrap : x + w + 6 > max)) {
-      lines.push([]);
-      x = 8;
-    }
-    lines[lines.length - 1]!.push({
-      ...item,
-      x,
-      y: (lines.length - 1) * CHIP_LINE,
-      w,
-    });
-    if (w) x += w + 2;
-  }
-  return lines.flatMap((line) => {
-    const last = line[line.length - 1]!;
-    const total = last.x + last.w + 8;
-    const shift =
-      align === "centre" ? -total / 2 : align === "end" ? -total : 0;
-    return line.map((chip) => ({ ...chip, x: chip.x + shift }));
-  });
-}
-
-/** The panel behind each line of a row of chips, with the row's label. */
-function ChipBar({ row }: { row: readonly TownChartChip[] }) {
-  const lines = new Map<number, TownChartChip[]>();
-  for (const chip of row) {
-    if (chip.gap && !chip.w) continue;
-    lines.set(chip.y, [...(lines.get(chip.y) ?? []), chip]);
-  }
-  return (
-    <>
-      {[...lines.values()].map((line) => {
-        const first = line[0]!;
-        const last = line[line.length - 1]!;
-        return (
-          <i
-            key={first.y}
-            className="town-chart-bar"
-            style={{
-              left: first.x - 8,
-              top: first.y - 4,
-              width: last.x + last.w - first.x + 16,
-            }}
-          >
-            {first.label ? (
-              <span style={{ left: 8, width: first.w }}>{first.text}</span>
-            ) : null}
-          </i>
-        );
-      })}
-    </>
-  );
-}
-
-function KeyCard({ sky, reach }: { sky: string; reach: readonly string[] }) {
-  return (
-    <div className="town-chart-card">
-      <p>{sky}.</p>
-      <p>
-        A hollow star is a run whose tokens World cannot read. A ring marks a
-        run with a flag (many calls or a nearly full context); an outer ring, a
-        run going now. A dashed line joins one item&apos;s fixer rounds.
-      </p>
-      <h4>How far back the logs were read</h4>
-      <ul>
-        {reach.length ? (
-          reach.map((line) => <li key={line}>{line}</li>)
-        ) : (
-          <li>Not known: this host does not say.</li>
-        )}
-      </ul>
-      <p>
-        World reads a bounded number of each harness&apos;s logs, newest first.
-        Runs in logs it did not read are not on the chart.
-      </p>
-    </div>
-  );
-}
-
-function Chip({ at }: { at: TownChartChip }) {
-  return (
-    <span
-      className="town-chart-chip"
-      style={{ left: at.x, top: at.y, width: at.w }}
-    >
-      {at.text}
-    </span>
-  );
-}

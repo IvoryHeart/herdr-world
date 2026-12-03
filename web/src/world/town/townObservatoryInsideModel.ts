@@ -1,23 +1,22 @@
-import type { UsageRunRole } from "../../../../shared/usage";
+import { harnessColour } from "../../../../shared/harnessLabels";
 import type {
   UsageAnalyticsIdentity,
-  UsageAnalyticsMetrics,
+  UsageHarnessTokens,
+  UsageMetric,
   UsagePace,
-  UsageRunGroup,
+  UsageWeek,
   WorldUsageAnalytics,
 } from "../../../../shared/usageAnalytics";
 import {
-  usageCostText,
   usageEvenPercent,
   usageHarnessName,
   usagePaceAt,
-  usageRunList,
-  type UsageRunRow,
+  usagePaceVerdict,
+  usageResetText,
+  usageTokenText,
 } from "../../../../shared/usageDerived";
-import {
-  usageReader,
-  usageReadsTokens,
-} from "../../../../shared/usageHarnesses";
+import { usageReader } from "../../../../shared/usageHarnesses";
+import { usageHarnessOrder } from "../../../../shared/usageRunGroups";
 import {
   TOWN_IN_PLACE_DENSITY as D,
   type TownBox,
@@ -31,13 +30,14 @@ import {
 } from "./townObservatoryModel";
 
 /**
- * The observatory inside (change town-observatory-inside): what its dome and
- * its sky chart show, from the one usage read and Town's agents. Every fact
- * here (pace, item, round, flags, runs at once, totals) comes derived from
- * the service (shared/usageDerived.ts), the constellations too (which runs
- * join a group and the group's facts); this file only places them: which
- * gauges stand in the dome and where each star and constellation sits.
- * Unknown stays unknown: a covered gauge, a hollow star, never 0.
+ * The observatory inside (change town-observatory-inside, v2): what its two
+ * levels show, from the one usage read and Town's agents. Limits: a board
+ * per harness with a limits reading, the Other harnesses board and the
+ * agents at work in front of them. This week: the week's tokens or time at
+ * work by harness, by day and by what used them. Every fact (pace, verdict,
+ * reset, the week's days and harness shares, items and groups) comes derived
+ * from the service (shared/usageDerived.ts, shared/usageRunGroups.ts); this
+ * file only chooses and places them. Unknown stays unknown, never 0.
  *
  * Pure: geometry and the read model for TownObservatoryInside.tsx and tests.
  */
@@ -46,7 +46,7 @@ import {
 const LOW_LEFT = 15;
 
 /** One ring of a gauge: the 5-hour window inside, the week outside. */
-export type TownDomeRing = {
+type TownDomeRing = {
   label: "5 h" | "week";
   cell: TownObservatoryCell;
   /** Its pace as it stands now; null without a reading. */
@@ -57,7 +57,7 @@ export type TownDomeRing = {
   tone: "normal" | "early" | "low" | "reached" | "none";
 };
 
-export type TownDomeGauge = {
+type TownDomeGauge = {
   harness: string;
   name: string;
   /** No reading of either window: a covered gauge. */
@@ -117,7 +117,7 @@ function ring(
   return { label, cell, pace, even, tone };
 }
 
-/** The dome's gauges: one per harness with agents at work or a reading. */
+/** @internal Each harness's limit readings, with agents at work or a reading. */
 export function townDomeGauges(
   data: WorldUsageAnalytics,
   working: ReadonlyMap<string, number>,
@@ -175,491 +175,659 @@ const TOWN_DOME_OUTLINE: readonly TownBox[] = [
   { x0: 0, y0: 116, x1: 160, y1: 128 },
 ];
 
-/** The observatory's in-place shape over its building's box (townPlaces). */
-export function townObservatoryInsideShape(house: TownBox): TownInPlaceShape {
+// ── Where things stand ─────────────────────────────────────────────────
+
+/**
+ * The observatory's geometry in world pixels: the hall widened as a cutaway
+ * past both wings (on a phone only a little, its boards stacked), the board
+ * places on its back wall, the floor the agents stand on, the caption under
+ * it, the plaque right of the tower and This week's board. Boards and the
+ * week are laid out in design pixels and drawn at `scale` world pixels each,
+ * so their text keeps one size on screen at the zoom the place opens at.
+ */
+export function townObservatoryGeometry(house: TownBox, phone: boolean) {
+  const X = house.x0;
+  const Y = house.y0 + T;
+  const hall = phone
+    ? { x0: X - 10, y0: Y + 116, x1: X + 170, y1: Y + 404 }
+    : { x0: X - 80, y0: Y + 116, x1: X + 240, y1: Y + 256 };
+  const caption = phone
+    ? { x0: hall.x0, y0: hall.y1 + 2, x1: hall.x1, y1: hall.y1 + 18 }
+    : { x0: hall.x0, y0: hall.y1 + 2, x1: hall.x1, y1: hall.y1 + 16 };
+  // This week's board: design pixels and world pixels per design pixel,
+  // so its text reads at about its design size once the camera frames it.
+  const week = phone
+    ? { w: 340, h: 780, scale: 0.5 }
+    : { w: 1150, h: 680, scale: 0.3 };
   return {
-    // The tags under the building are part of what the first level frames.
-    box: { ...house, y1: house.y1 + TAGS },
+    phone,
+    /** World pixels per design pixel on the Limits level. */
+    scale: phone ? 0.5 : 1 / 3,
+    hall,
+    /** Where the plank floor starts, under the boards. */
+    floor: phone ? Y + 378 : Y + 232,
+    /** Where the agents' feet stand. */
+    feet: phone ? Y + 400 : Y + 252,
+    /** The band the boards hang in. */
+    wall: phone
+      ? { x0: X - 4, y0: Y + 134, x1: X + 164, y1: Y + 376 }
+      : { x0: X - 74, y0: Y + 134, x1: X + 234, y1: Y + 230 },
+    caption,
+    plaque: phone
+      ? { x0: X + 122, y0: Y + 24, x1: X + 172, y1: Y + 52 }
+      : { x0: X + 124, y0: Y + 38, x1: X + 234, y1: Y + 66 },
+    /** The dome, its telescope and the tower: pressing it opens This week. */
+    top: { x0: X + 34, y0: Y + 12, x1: X + 126, y1: Y + 116 },
+    /** The tube from the pier's cradle up to the shutter. */
+    tube: { from: { x: X + 82, y: Y + 118 }, to: { x: X + 102, y: Y + 66 } },
+    week,
+  };
+}
+export type TownObservatoryGeometry = ReturnType<
+  typeof townObservatoryGeometry
+>;
+
+/** The observatory's in-place shape over its building's box (townPlaces). */
+export function townObservatoryInsideShape(
+  house: TownBox,
+  phone = false,
+): TownInPlaceShape {
+  const g = townObservatoryGeometry(house, phone);
+  const box = {
+    x0: g.hall.x0,
+    y0: house.y0,
+    x1: Math.max(g.hall.x1, g.plaque.x1),
+    y1: g.caption.y1 + 2,
+  };
+  // This week's board stands on the floor's last strip, over the hall:
+  // the second level frames it and that strip, so its text reads.
+  const centre = (g.hall.x0 + g.hall.x1) / 2;
+  const half = (g.week.w * g.week.scale) / 2;
+  const strip = {
+    x0: centre - half,
+    y0: box.y1 - 30,
+    x1: centre + half,
+    y1: box.y1,
+  };
+  return {
+    box,
     wall: { ...house, y0: house.y0 + T },
     keep: null,
-    // The planetarium stands on the hall, in front of the tower, and reaches
-    // over the lots on both sides.
-    rise: 18 * T,
-    spread: 12 * T,
-    overlap: T + TOWN_DOME_CUTAWAY.hall.y0,
-    outline: TOWN_DOME_OUTLINE.map((part) => ({
-      x0: house.x0 + part.x0,
-      y0: house.y0 + T + part.y0,
-      x1: house.x0 + part.x1,
-      y1: house.y0 + T + part.y1,
-    })),
+    rise: g.week.h * g.week.scale,
+    spread: 0,
+    overlap: 6,
+    part: () => strip,
+    outline: [
+      ...TOWN_DOME_OUTLINE.map((part) => ({
+        x0: house.x0 + part.x0,
+        y0: house.y0 + T + part.y0,
+        x1: house.x0 + part.x1,
+        y1: house.y0 + T + part.y1,
+      })),
+      g.plaque,
+      g.hall,
+      g.caption,
+    ],
     artPixel: 1 / D,
     door: { x: (house.x0 + house.x1) / 2, y: house.y1 },
   };
 }
 
-/** How far below the building its gauge tags reach, in world pixels. */
-const TAGS = 24;
+/** @internal Board places in the hall: 3 on a desktop, 2 on a phone. */
+export const TOWN_LIMIT_PLACES = { desktop: 3, phone: 2 } as const;
+/** Figures in front of a board at most; the rest are a "+N more" plate. */
+export const TOWN_LIMIT_FIGURES = { desktop: 4, phone: 3 } as const;
+/** Rows the Other harnesses board shows; the rest are counted. */
+export const TOWN_OTHER_ROWS = 4;
 
-export type TownDomeSpot = {
-  gauge: TownBox;
-  plate: TownBox;
-  /** Where its tag hangs under the building (the tag hangs below it). */
-  tag: TownBox;
-  /** Where agents at work stand under it: their feet's x and y. */
-  feet: { x: number; y: number }[];
+/**
+ * The boards' boxes, in the hall's band: side by side on a desktop (no wider
+ * than 130 world pixels, centred), stacked on a phone (a full board above the
+ * Other harnesses board).
+ */
+export function townLimitBoardBoxes(
+  g: TownObservatoryGeometry,
+  count: number,
+): TownBox[] {
+  const { wall } = g;
+  if (!count) return [];
+  if (g.phone) {
+    const heights = count === 1 ? [122] : [122, 114];
+    let y = wall.y0;
+    return heights.slice(0, count).map((h) => {
+      const box = { x0: wall.x0, y0: y, x1: wall.x1, y1: y + h };
+      y += h + 6;
+      return box;
+    });
+  }
+  const gap = 4;
+  const width = Math.min(130, (wall.x1 - wall.x0 - gap * (count - 1)) / count);
+  const total = width * count + gap * (count - 1);
+  const x0 = (wall.x0 + wall.x1 - total) / 2;
+  return Array.from({ length: count }, (_, i) => ({
+    x0: x0 + i * (width + gap),
+    y0: wall.y0,
+    x1: x0 + i * (width + gap) + width,
+    y1: wall.y1,
+  }));
+}
+
+/**
+ * Where a board's agents stand on the floor: `shown` figures' feet and the
+ * "+N more" plate after them when `more`. On a desktop they stand in front
+ * of their board; on a phone, whose boards are stacked, each board has its
+ * share of the one floor, the first board's on the left.
+ */
+export function townBoardFloor(
+  g: TownObservatoryGeometry,
+  board: TownBox,
+  index: number,
+  count: number,
+  shown: number,
+  more: boolean,
+) {
+  const range = g.phone
+    ? {
+        x0: g.hall.x0 + 8 + ((g.hall.x1 - g.hall.x0 - 16) / count) * index,
+        x1:
+          g.hall.x0 + 8 + ((g.hall.x1 - g.hall.x0 - 16) / count) * (index + 1),
+      }
+    : { x0: board.x0, x1: board.x1 };
+  const plateW = g.phone ? 26 : 30;
+  const slot = Math.min(18, (range.x1 - range.x0 - (more ? plateW : 0)) / 4);
+  const width = shown * slot + (more ? plateW : 0);
+  const x0 = (range.x0 + range.x1 - width) / 2;
+  return {
+    feet: Array.from({ length: shown }, (_, i) => ({
+      x: x0 + slot * (i + 0.5),
+      y: g.feet,
+    })),
+    plate: more
+      ? {
+          x0: x0 + shown * slot + 2,
+          y0: g.feet - 13,
+          x1: x0 + shown * slot + plateW,
+          y1: g.feet - 4,
+        }
+      : null,
+  };
+}
+
+// ── Limits ─────────────────────────────────────────────────────────────
+
+/** One limit window on a board: its bar, reset and verdict. */
+export type TownLimitWindow = TownDomeRing & {
+  name: "5-hour limit" | "Week limit";
+  /** The bar's fill, 0–100. */
+  used: number;
+  verdict: ReturnType<typeof usagePaceVerdict>;
+  reset: string;
+  resetShort: string;
 };
 
-/** Close-up agents at most per gauge; the rest are a count. */
-export const TOWN_DOME_AGENTS = 3;
+/**
+ * A harness in the hall: with a limits reading (its windows), with tokens
+ * read this week but no limits, or with neither (World's time at work).
+ */
+type TownLimitKind = "limits" | "tokens" | "time";
+
+export type TownLimitHarness<A> = {
+  harness: string;
+  name: string;
+  colour: string;
+  kind: TownLimitKind;
+  /** The windows it reports; a week-only reading has only its week. */
+  windows: TownLimitWindow[];
+  /** "5-hour limit not reported" beside a reading of one window. */
+  missing: string | null;
+  stale: boolean;
+  /** Why it has no limits reading, in words. */
+  why: string | null;
+  hosts: UsagePace[];
+  /** Its agents at work in Town: the ones spending its budget. */
+  agents: A[];
+  /** Its tokens, time at work and runs this week; null without runs. */
+  week: UsageHarnessTokens | null;
+  /** 0 limit reached, 1 runs out early, 2 out of date, 3 on pace or unknown. */
+  urgency: number;
+};
+
+export type TownLimitsHall<A> = {
+  /** Full boards, most urgent first, then most at work. */
+  full: TownLimitHarness<A>[];
+  /** The Other harnesses board's rows, in order; null when no board. */
+  other: TownLimitHarness<A>[] | null;
+  /** Supported harnesses not used this week. */
+  unused: string[];
+};
+
+function limitWindow(
+  ring: TownDomeRing,
+  stale: boolean,
+  now: number,
+): TownLimitWindow {
+  const reached = ring.cell.kind === "reached";
+  const resetsAt =
+    ring.cell.kind === "none"
+      ? null
+      : (ring.cell.resetsAt ?? ring.pace?.resets_at ?? null);
+  return {
+    ...ring,
+    name: ring.label === "5 h" ? "5-hour limit" : "Week limit",
+    used: ring.cell.kind === "used" ? ring.cell.used : reached ? 100 : 0,
+    verdict:
+      reached && !stale
+        ? { tone: "bad", text: "Limit reached", short: "Limit reached" }
+        : usagePaceVerdict(ring.pace, now, stale),
+    reset: usageResetText(resetsAt, now),
+    resetShort: usageResetText(resetsAt, now, true),
+  };
+}
+
+const KIND_RANK: Record<TownLimitKind, number> = {
+  limits: 0,
+  tokens: 1,
+  time: 2,
+};
+
+/** A harness's week measure for ranking: its tokens, else its time. */
+const weekMeasure = (h: TownLimitHarness<unknown>) =>
+  (h.kind === "time" ? h.week?.time.value : h.week?.tokens.value) ?? -1;
 
 /**
- * Where the dome's gauges, plates, tags and agents stand: one row of gauges
- * along the hall's back wall under their name plates, agents on the floor
- * in front, tags hanging under the building.
+ * Who stands in the hall, from the one usage read and Town's agents at work
+ * by harness: every harness with agents at work, a limits reading or runs
+ * this week. Harnesses with a limits reading get full boards, most urgent
+ * first, then most at work; the hall's last place is the Other harnesses
+ * board when any harness shown has no reading or the places run out. Its
+ * rows: the limit harnesses without a full board, then those with tokens
+ * read, then the rest, each by agents at work, then the week's tokens or
+ * time.
  */
-export function townDomeSpots(
-  shape: TownInPlaceShape,
-  count: number,
-): TownDomeSpot[] {
-  if (!count) return [];
-  const wall = shape.wall!;
-  const house = { x: wall.x0, y: wall.y0 };
-  const { hall } = TOWN_DOME_CUTAWAY;
-  const x0 = house.x + hall.x0 + 6;
-  const x1 = house.x + hall.x1 - 6;
-  const step = (x1 - x0) / count;
-  // As large as its share of the hall allows, up to 36: its rings and the
-  // reset pill end above the heads of the agents standing in front of it,
-  // which cover only the gap at its foot.
-  const size = Math.min(36, Math.floor(step * 0.92));
-  const top = house.y + hall.y0 + 8;
-  const under = {
-    x0: shape.box.x0 - T,
-    x1: shape.box.x1 + T,
-    y: house.y + hall.y1 + 1,
-  };
-  const tag = (under.x1 - under.x0) / count;
-  return Array.from({ length: count }, (_, index) => {
-    const cx = Math.round(x0 + step * (index + 0.5));
-    const gx = cx - Math.floor(size / 2);
-    const plate = Math.min(30, size - 4);
+export function townLimitsHall<A>(
+  data: WorldUsageAnalytics,
+  atWork: ReadonlyMap<string, readonly A[]>,
+  now: number,
+  phone = false,
+): TownLimitsHall<A> {
+  const working = new Map([...atWork].map(([h, list]) => [h, list.length]));
+  const gauges = new Map(
+    townDomeGauges(data, working, now).map((g) => [g.harness, g]),
+  );
+  const week = data.runs?.week ?? null;
+  const weekOf = new Map(
+    (week?.harnesses ?? []).map((h) => [h.harness, h] as const),
+  );
+  const names = new Set<string>();
+  for (const [harness, gauge] of gauges) if (!gauge.covered) names.add(harness);
+  for (const [harness, list] of atWork) if (list.length) names.add(harness);
+  for (const h of week?.harnesses ?? []) if (h.runs) names.add(h.harness);
+  const harnesses = [...names].map((harness): TownLimitHarness<A> => {
+    const gauge = gauges.get(harness);
+    const stale = gauge?.stale ?? false;
+    const read = gauge && !gauge.covered ? gauge : null;
+    const windows = read
+      ? read.rings
+          .filter((r) => r.cell.kind !== "none")
+          .map((r) => limitWindow(r, stale, now))
+      : [];
+    const tokens = weekOf.get(harness)?.tokens.value ?? null;
     return {
-      gauge: { x0: gx, y0: top, x1: gx + size, y1: top + size },
-      plate: {
-        x0: cx - plate / 2,
-        y0: top - 7,
-        x1: cx + plate / 2,
-        y1: top - 1,
-      },
-      tag: {
-        x0: under.x0 + index * tag + 2,
-        y0: under.y,
-        x1: under.x0 + (index + 1) * tag - 2,
-        y1: under.y + 1,
-      },
-      feet: Array.from({ length: TOWN_DOME_AGENTS }, (_, i) => ({
-        x: cx + (i - 1) * Math.min(11, step / 3),
-        y: house.y + hall.y1 - 1,
-      })),
+      harness,
+      name: usageHarnessName(harness),
+      colour: harnessColour(harness),
+      kind: read ? "limits" : tokens !== null ? "tokens" : "time",
+      windows,
+      missing:
+        read && windows.length === 1
+          ? windows[0]!.label === "week"
+            ? "5-hour limit not reported"
+            : "Week limit not reported"
+          : null,
+      stale,
+      why: read
+        ? null
+        : (gauge?.why ??
+          (usageReader(harness).limits
+            ? "No reading seen on this host yet."
+            : `World has no limits reader for ${usageHarnessName(harness)}.`)),
+      hosts: gauge?.hosts ?? [],
+      agents: [...(atWork.get(harness) ?? [])],
+      week: weekOf.get(harness) ?? null,
+      urgency: windows.some((w) => w.cell.kind === "reached")
+        ? 0
+        : windows.some((w) => w.verdict.tone === "bad")
+          ? 1
+          : stale
+            ? 2
+            : 3,
     };
   });
-}
-
-/**
- * The tower chamber's fixtures, in world pixels: the telescope from its pier
- * up to the shutter, and the plaque beside the
- * dome that opens the sky chart (its tag stands beside the dome's top).
- * `top` is the building's whole upper part, the dome with its telescope, the
- * gallery and the tower chamber with its chart: pressing anywhere on it
- * opens the sky chart.
- */
-export function townDomeFixtures(shape: TownInPlaceShape) {
-  const wall = shape.wall!;
-  const x = wall.x0;
-  const y = wall.y0;
-  const { tower } = TOWN_DOME_CUTAWAY;
+  const byUrgency = (a: TownLimitHarness<A>, b: TownLimitHarness<A>) =>
+    a.urgency - b.urgency ||
+    b.agents.length - a.agents.length ||
+    usageHarnessOrder(a.harness, b.harness);
+  const limited = harnesses.filter((h) => h.kind === "limits").sort(byUrgency);
+  const others = harnesses.filter((h) => h.kind !== "limits");
+  const places = phone ? TOWN_LIMIT_PLACES.phone : TOWN_LIMIT_PLACES.desktop;
+  const needOther = others.length > 0 || limited.length > places;
+  const fullCount = needOther ? places - 1 : limited.length;
+  const rows = [...limited.slice(fullCount), ...others].sort(
+    (a, b) =>
+      KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
+      (a.kind === "limits" ? a.urgency - b.urgency : 0) ||
+      b.agents.length - a.agents.length ||
+      weekMeasure(b) - weekMeasure(a) ||
+      usageHarnessOrder(a.harness, b.harness),
+  );
   return {
-    plaque: { x0: x + 36, y0: y + 18, x1: x + 124, y1: y + 19 },
-    top: { x0: x + 34, y0: y + 12, x1: x + 126, y1: y + tower.y1 },
-    /** The tube from the pier's cradle up to the shutter. */
-    tube: { from: { x: x + 82, y: y + 118 }, to: { x: x + 102, y: y + 66 } },
+    full: limited.slice(0, fullCount),
+    other: needOther ? rows : null,
+    unused: week?.unused ?? [],
   };
 }
 
+/** A harness row's line on the Other harnesses board. */
+export function townOtherLine(h: TownLimitHarness<unknown>) {
+  if (h.kind === "tokens")
+    return `${usageTokenText(h.week!.tokens.value)} tokens this week · no limits reader`;
+  if (h.kind === "time")
+    return h.week?.time.value != null
+      ? `${townHours(h.week.time.value)} at work · tokens not read`
+      : "At work now · tokens not read";
+  return "";
+}
+
+/** "12 h", "40 min", "142 h": time at work at a glance. */
+export function townHours(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = ms / 3_600_000;
+  return hours < 10
+    ? `${hours.toFixed(1).replace(/\.0$/, "")} h`
+    : `${Math.round(hours)} h`;
+}
+
 /**
- * The planetarium in the second level `upper`: its half-disc (centre on the
- * base, radius), the stars inside it, the day labels under them and the
- * horizon skyline along the base.
+ * The plaque's line: the week's tokens, then its runs and busiest item, or
+ * with more harnesses used than This week colours, how many were used. Unknown tokens are
+ * "tokens not read", never 0.
  */
-export function townSkyAreas(upper: TownBox) {
-  const w = upper.x1 - upper.x0;
-  const h = upper.y1 - upper.y0;
-  const base = upper.y0 + h - 2;
-  const r = Math.min(w / 2 - 2, h - 16);
-  const cx = upper.x0 + w / 2;
+export function townWeekPlaque(data: WorldUsageAnalytics | null) {
+  const runs = data?.runs;
+  if (!runs) return { line: null, short: null };
+  const value = runs.total_tokens.value;
+  const tokens =
+    value === null ? "tokens not read" : `${usageTokenText(value)} tokens`;
+  const used = runs.week.harnesses.length;
+  const busiest = runs.by_item[0];
+  const line =
+    used > TOWN_WEEK_TOP
+      ? `${tokens} · ${used} harnesses used`
+      : [
+          tokens,
+          `${runs.count} run${runs.count === 1 ? "" : "s"}`,
+          busiest && busiest.tokens !== null
+            ? `busiest: ${townWorkLabel(busiest.item)}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  return { line, short: tokens };
+}
+
+// ── This week ──────────────────────────────────────────────────────────
+
+export type TownWeekMeasure = "tokens" | "time";
+
+/** One harness of the week's charts, or Other with its members. */
+export type TownWeekSeries = {
+  /** The harness, or "other". */
+  key: string;
+  name: string;
+  /** Its colour; null is Other's hatched grey. */
+  colour: string | null;
+  value: number;
+  share: number | null;
+  members: string[];
+};
+
+/** @internal The harnesses that keep their colour; the rest join Other. */
+export const TOWN_WEEK_TOP = 4;
+
+const measureOf = (h: UsageHarnessTokens, measure: TownWeekMeasure) =>
+  measure === "tokens" ? h.tokens.value : h.time.value;
+
+/**
+ * The week's series for a measure: the harnesses whose measure was read,
+ * the 4 largest with their colour and the rest as Other (N), and for tokens
+ * the harnesses whose tokens were not read, by name.
+ */
+export function townWeekSeries(
+  week: UsageWeek,
+  measure: TownWeekMeasure,
+): { series: TownWeekSeries[]; total: number | null; notRead: string[] } {
+  const read = week.harnesses
+    .filter((h) => measureOf(h, measure) !== null)
+    .sort(
+      (a, b) =>
+        measureOf(b, measure)! - measureOf(a, measure)! ||
+        usageHarnessOrder(a.harness, b.harness),
+    );
+  const share = (h: (typeof week.harnesses)[number]) =>
+    measure === "tokens" ? h.share : h.time_share;
+  const top = read.length > TOWN_WEEK_TOP ? read.slice(0, TOWN_WEEK_TOP) : read;
+  const rest = read.slice(top.length);
+  const series: TownWeekSeries[] = top.map((h) => ({
+    key: h.harness,
+    name: usageHarnessName(h.harness),
+    colour: harnessColour(h.harness),
+    value: measureOf(h, measure)!,
+    share: share(h),
+    members: [h.harness],
+  }));
+  if (rest.length)
+    series.push({
+      key: "other",
+      name: `Other (${rest.length})`,
+      colour: null,
+      value: rest.reduce((t, h) => t + measureOf(h, measure)!, 0),
+      share: rest.every((h) => share(h) !== null)
+        ? rest.reduce((t, h) => t + share(h)!, 0)
+        : null,
+      members: rest.map((h) => h.harness),
+    });
   return {
-    disc: { cx, base, r },
-    stars: {
-      x0: cx - r * 0.74,
-      y0: base - r * 0.72,
-      x1: cx + r * 0.74,
-      y1: base - 58,
-    },
-    days: base - 50,
-    skyline: {
-      x0: cx - r * 0.92,
-      y0: base - 40,
-      x1: cx + r * 0.92,
-      y1: base,
-    },
+    series,
+    total: read.length ? series.reduce((t, s) => t + s.value, 0) : null,
+    notRead:
+      measure === "tokens"
+        ? week.harnesses
+            .filter((h) => h.tokens.value === null)
+            .map((h) => h.harness)
+        : [],
   };
 }
 
-// ── The sky chart ──────────────────────────────────────────────────────
+/** Some runs' split by harness, summed into the week's series, in order. */
+function townSeriesSplit(
+  split: readonly UsageHarnessTokens[],
+  measure: TownWeekMeasure,
+  series: readonly TownWeekSeries[],
+) {
+  return series
+    .map((s) => ({
+      key: s.key,
+      value: split
+        .filter((h) => s.members.includes(h.harness))
+        .reduce((t, h) => t + (measureOf(h, measure) ?? 0), 0),
+    }))
+    .filter((part) => part.value > 0);
+}
 
-export const TOWN_SKY_GROUPS = ["day", "agent", "project", "room"] as const;
-export type TownSkyGroup = (typeof TOWN_SKY_GROUPS)[number];
-export const TOWN_SKY_GROUP_LABEL: Record<TownSkyGroup, string> = {
-  day: "Day",
+const weekday = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  timeZone: "UTC",
+});
+const dayMonth = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const dayOfMonth = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** "Thu 26 Nov – Wed 2 Dec": the week's days (UTC days, as the service's). */
+export function townWeekRange(week: UsageWeek) {
+  const first = week.days[0];
+  const last = week.days.at(-1);
+  return first && last
+    ? `${dayMonth.format(first.from)} – ${dayMonth.format(last.from)}`
+    : "";
+}
+
+export type TownWeekDay = {
+  day: string;
+  /** "Thu 26"; on a phone "Thu". */
+  label: string;
+  short: string;
+  total: UsageMetric;
+  parts: { key: string; value: number }[];
+  runs: string[];
+  today: boolean;
+};
+
+/** The week's days for a measure, each split into the series. */
+export function townWeekDays(
+  week: UsageWeek,
+  measure: TownWeekMeasure,
+  series: readonly TownWeekSeries[],
+  now: number,
+): TownWeekDay[] {
+  const today = new Date(now).toISOString().slice(0, 10);
+  return week.days.map((d) => ({
+    day: d.day,
+    label: `${weekday.format(d.from)} ${dayOfMonth.format(d.from)}`,
+    short: weekday.format(d.from),
+    total: measure === "tokens" ? d.tokens : d.time,
+    parts: townSeriesSplit(d.harnesses, measure, series),
+    runs: d.runs,
+    today: d.day === today,
+  }));
+}
+
+/**
+ * A linear scale from 0 for the day bars: a round top (1, 2, 2.5 or 5 times
+ * a power of ten) at or above `max`, and its four steps.
+ */
+export function townWeekScale(max: number) {
+  if (!(max > 0)) return { top: 1, ticks: [0] };
+  const power = 10 ** Math.floor(Math.log10(max));
+  const top =
+    [1, 2, 2.5, 5, 10].map((m) => m * power).find((v) => v >= max) ??
+    10 * power;
+  return { top, ticks: [0, 1, 2, 3, 4].map((i) => (top * i) / 4) };
+}
+
+/** What used the most: by work (the default), agent, project or room. */
+export const TOWN_WEEK_GROUPS = ["work", "agent", "project", "room"] as const;
+export type TownWeekGroup = (typeof TOWN_WEEK_GROUPS)[number];
+export const TOWN_WEEK_GROUP_LABEL: Record<TownWeekGroup, string> = {
+  work: "Work",
   agent: "Agent",
   project: "Project",
   room: "Room",
 };
+export const townWeekGroupOf = (target: string | null): TownWeekGroup =>
+  (TOWN_WEEK_GROUPS as readonly string[]).includes(target ?? "")
+    ? (target as TownWeekGroup)
+    : "work";
 
-/** The level-2 target names the grouping; anything else is by day. */
-export const townSkyGroupOf = (target: string | null): TownSkyGroup =>
-  (TOWN_SKY_GROUPS as readonly string[]).includes(target ?? "")
-    ? (target as TownSkyGroup)
-    : "day";
-
-/** Names World gives the things a star belongs to (Town's own read of World). */
-export type TownSkyNames = {
-  agent(identity: UsageAnalyticsIdentity | null): string | null;
-  room(identity: UsageAnalyticsIdentity | null): string | null;
+/** Town's names for a run's agent and room (World's agents and rooms). */
+export type TownWeekNames = {
+  agent(id: UsageAnalyticsIdentity | null): string | null;
+  room(id: UsageAnalyticsIdentity | null): string | null;
 };
 
-export type TownStar = {
-  /** The run's row key: its card is `run:<key>`. */
-  key: string;
-  row: UsageRunRow;
-  group: string;
-  /** Position in the sky, 0–1 from the left and from the bottom. */
-  x: number;
-  y: number;
-  /** Radius, 0–1 of the sky's height. */
-  r: number;
-  role: UsageRunRole | null;
-  /** Tokens not read for its harness: a small hollow star. */
-  hollow: boolean;
-  /** A calls or context flag: ringed. */
-  ringed: boolean;
-  live: boolean;
-};
-
-export type TownConstellation = {
+export type TownWeekRow = {
+  /** The row's card is `group:<key>`. */
   key: string;
   label: string;
-  /** Its slot across the sky, 0–1. */
-  x0: number;
-  x1: number;
-  stars: TownStar[];
-  /** The service's facts for the whole group (pull requests included). */
-  metrics: UsageAnalyticsMetrics;
-  /** "1.2M tokens · est. $4.20". */
-  caption: string;
+  value: number | null;
+  runs: number;
+  parts: { key: string; value: number }[];
+  runKeys: string[];
 };
 
-export type TownSky = {
-  group: TownSkyGroup;
-  from: number;
-  until: number;
-  stars: TownStar[];
-  constellations: TownConstellation[];
-  /** Fixer rounds on one item, in order: a line joins them. */
-  lines: { item: string; keys: string[] }[];
-  /** Grid lines across the sky: a token count and its height, 0–1. */
-  ticks: { label: string; y: number }[];
-  /**
-   * By day: the window's seven days, each a slot across the sky, 0–1, with
-   * its weekday alone for a narrow sky.
-   */
-  days: {
-    key: string;
-    label: string;
-    weekday: string;
-    x0: number;
-    x1: number;
-  }[];
-};
+/** A pull request, a branch, or "Started by hand (no pull request)". */
+export function townWorkLabel(item: { key: string; label: string }) {
+  return item.key === "none" ? "Started by hand (no pull request)" : item.label;
+}
 
-const DAY_MS = 86_400_000;
-const dayLabel = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const weekdayLabel = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  timeZone: "UTC",
-});
+/**
+ * The week's rows by `group`, most of the measure first (unknown last):
+ * each with its runs and its split by the week's series.
+ */
+export function townWeekRows(
+  data: WorldUsageAnalytics,
+  group: TownWeekGroup,
+  measure: TownWeekMeasure,
+  series: readonly TownWeekSeries[],
+  names: TownWeekNames,
+): TownWeekRow[] {
+  const runs = data.runs;
+  if (!runs) return [];
+  const sum = (split: readonly UsageHarnessTokens[]) => {
+    const read = split
+      .map((h) => measureOf(h, measure))
+      .filter((v): v is number => v !== null);
+    return read.length ? read.reduce((t, v) => t + v, 0) : null;
+  };
+  const rows: TownWeekRow[] =
+    group === "work"
+      ? runs.by_item.map((item) => ({
+          key: `work:${item.item.key}`,
+          label: townWorkLabel(item.item),
+          value: measure === "tokens" ? item.tokens : item.time_ms,
+          runs: item.runs,
+          parts: townSeriesSplit(item.harnesses, measure, series),
+          runKeys: item.run_keys,
+        }))
+      : runs.groups[group].map((g) => {
+          const label =
+            group === "agent"
+              ? (names.agent(g.identity) ??
+                (g.dimension ? "Earlier agent" : "No agent"))
+              : group === "project"
+                ? (data.projects.find((p) => p.id === g.dimension)?.label ??
+                  (g.dimension ? "Earlier project" : "No project"))
+                : (names.room(g.identity) ??
+                  (g.dimension ? "Earlier room" : "No room"));
+          return {
+            key: `${group}:${g.dimension ?? "none"}`,
+            label,
+            value: sum(g.harnesses),
+            runs: g.runs.length,
+            parts: townSeriesSplit(g.harnesses, measure, series),
+            runKeys: g.runs,
+          };
+        });
+  return rows.sort(
+    (a, b) =>
+      (b.value ?? -1) - (a.value ?? -1) ||
+      b.runs - a.runs ||
+      a.label.localeCompare(b.label),
+  );
+}
 
-/** A group's card id after `group:`; a day is its index in the window. */
-function constellationKey(
-  group: TownSkyGroup,
-  facts: UsageRunGroup,
-  from: number,
+/** A measure's value at a glance: "2.51 B", "142 h", "unknown". */
+export function townWeekValue(
+  value: number | null | undefined,
+  measure: TownWeekMeasure,
 ) {
-  if (group === "day")
-    return `day:${Math.round((Date.parse(facts.dimension!) - from) / DAY_MS)}`;
-  return `${group}:${facts.dimension ?? "none"}`;
-}
-
-function groupLabel(
-  group: TownSkyGroup,
-  facts: UsageRunGroup,
-  data: WorldUsageAnalytics,
-  names: TownSkyNames,
-) {
-  if (group === "day") return dayLabel.format(Date.parse(facts.dimension!));
-  if (facts.dimension === null)
-    return group === "agent"
-      ? "No agent"
-      : group === "project"
-        ? "No project"
-        : "No room";
-  if (group === "project")
-    return (
-      data.projects.find((p) => p.id === facts.dimension)?.label ??
-      "Earlier project"
-    );
-  if (group === "agent") return names.agent(facts.identity) ?? "Earlier agent";
-  return names.room(facts.identity) ?? "Earlier room";
-}
-
-/** Log scale for tokens: 1k at the bottom, the week's heaviest at the top. */
-function heights(rows: readonly UsageRunRow[]) {
-  const known = rows.flatMap((r) =>
-    r.total_tokens.value === null ? [] : [r.total_tokens.value],
-  );
-  const lo = Math.log10(1_000);
-  const hi = Math.max(lo + 1, Math.log10(Math.max(1_000, ...known)));
-  return (tokens: number) =>
-    Math.min(
-      1,
-      Math.max(0, (Math.log10(Math.max(1, tokens)) - lo) / (hi - lo)),
-    );
-}
-
-/**
- * Where the `index`th of `count` groups clusters, in the sky's 0–1 box
- * (y up): spread along an arc under the dome, the outer arc first and an
- * inner one past seven groups; its width and height.
- */
-function townSkyCluster(index: number, count: number) {
-  const rings = count > 7 ? 2 : 1;
-  const outer = Math.ceil(count / rings);
-  const inner = index >= outer;
-  const along = inner ? index - outer : index;
-  const of = inner ? count - outer : outer;
-  const angle = (Math.PI * (along + 0.5)) / of;
-  const reach = inner ? { x: 0.22, y: 0.36 } : { x: 0.42, y: 0.66 };
-  const w = Math.min(0.14, 0.8 / outer);
-  return {
-    x: 0.5 - Math.cos(angle) * reach.x,
-    y: 0.16 + Math.sin(angle) * reach.y,
-    w,
-    h: 0.16,
-  };
-}
-
-/**
- * The week's runs as stars in the service's groups (`runs.groups`): which
- * runs join a constellation, its facts and their order all come from the
- * read; this places them.
- */
-export function townSky(
-  data: WorldUsageAnalytics,
-  group: TownSkyGroup,
-  names: TownSkyNames,
-): TownSky {
-  const runs = new Map(usageRunList(data.rows).map((row) => [row.key, row]));
-  const from = data.window.from;
-  const until = Math.max(data.window.until, from + 7 * DAY_MS);
-  const height = heights([...runs.values()]);
-  const groups = (data.runs?.groups[group] ?? []).flatMap((facts) => {
-    const rows = facts.runs.flatMap((key) => runs.get(key) ?? []);
-    return rows.length ? [{ facts, rows }] : [];
-  });
-  const stars: TownStar[] = [];
-  const constellations: TownConstellation[] = groups.map(
-    ({ facts, rows }, index) => {
-      const key = constellationKey(group, facts, from);
-      // By day: seven columns across the week. Any other grouping: one
-      // cluster per group on an arc under the dome (two arcs past seven).
-      const cluster =
-        group === "day" ? null : townSkyCluster(index, groups.length);
-      const slot = Number(key.slice(4));
-      const x0 = cluster
-        ? cluster.x - cluster.w / 2
-        : Math.max(0, Math.min(6, slot)) / 7;
-      const x1 = cluster ? cluster.x + cluster.w / 2 : x0 + 1 / 7;
-      const span = cluster
-        ? { from, length: until - from }
-        : { from: from + slot * DAY_MS, length: DAY_MS };
-      const mine = rows.map((row): TownStar => {
-        const t = Math.min(
-          1,
-          Math.max(0, (row.run.first_at - span.from) / span.length),
-        );
-        const tokens = row.total_tokens.value;
-        const hollow = tokens === null || !usageReadsTokens(row.run.harness);
-        const lift = hollow ? 0 : height(tokens!);
-        return {
-          key: row.key,
-          row,
-          group: key,
-          x: x0 + (0.08 + 0.84 * t) * (x1 - x0),
-          y: cluster
-            ? cluster.y + (hollow ? -0.55 : lift - 0.4) * cluster.h
-            : hollow
-              ? 0.05
-              : 0.12 + 0.8 * lift,
-          r: hollow ? 0.008 : 0.008 + 0.012 * lift,
-          role: row.run.role,
-          hollow,
-          ringed: row.run.flags.some((f) => f.kind !== "round"),
-          live: row.run.live,
-        };
-      });
-      stars.push(...mine);
-      return {
-        key,
-        label: groupLabel(group, facts, data, names),
-        x0,
-        x1,
-        stars: mine,
-        metrics: facts,
-        caption: `${skyCount(facts.total_tokens.value)} tokens · ${usageCostText(facts)}`,
-      };
-    },
-  );
-  const lines = new Map<string, UsageRunRow[]>();
-  for (const row of runs.values())
-    if (row.run.role === "fixer" && row.run.item.key !== "none")
-      lines.set(row.run.item.key, [
-        ...(lines.get(row.run.item.key) ?? []),
-        row,
-      ]);
-  const ticks: TownSky["ticks"] = [];
-  for (let t = 1_000; t <= 1e9; t *= 10) {
-    const y = 0.12 + 0.8 * height(t);
-    if (y > 0.93) break;
-    // A tick too close to the last one (where the scale tops out) is left out.
-    if (ticks.length && y - ticks.at(-1)!.y < 0.06) continue;
-    ticks.push({ label: skyCount(t), y });
-  }
-  return {
-    group,
-    from,
-    until,
-    stars,
-    constellations,
-    ticks,
-    days:
-      group === "day"
-        ? Array.from({ length: 7 }, (_, slot) => ({
-            key: `day:${slot}`,
-            label: dayLabel.format(from + slot * DAY_MS),
-            weekday: weekdayLabel.format(from + slot * DAY_MS),
-            x0: slot / 7,
-            x1: (slot + 1) / 7,
-          }))
-        : [],
-    lines: [...lines.values()]
-      .filter((list) => list.length > 1)
-      .map((list) => ({
-        item: list[0]!.run.item.label,
-        keys: list
-          .sort((a, b) => (a.run.round ?? 0) - (b.run.round ?? 0))
-          .map((r) => r.key),
-      })),
-  };
-}
-
-/** Where an instant falls across the sky by day, 0–1, as a star would. */
-function townSkyDayX(sky: Pick<TownSky, "from">, at: number) {
-  const days = Math.min(7, Math.max(0, (at - sky.from) / DAY_MS));
-  const slot = Math.min(6, Math.floor(days));
-  return (slot + 0.08 + 0.84 * Math.min(1, days - slot)) / 7;
-}
-
-/** The chart's key in one line: what a star is and what its place says. */
-export function townSkyKey(group: TownSkyGroup) {
-  return group === "day"
-    ? "Each star is one run (one harness session) · across: the day it began · up: its tokens, log scale · colour: its crew role"
-    : `Each star is one run (one harness session), grouped by ${TOWN_SKY_GROUP_LABEL[group].toLowerCase()} · higher: more tokens · colour: its crew role`;
-}
-
-/**
- * How far back the logs were read (the service's `runs.reach`), for the
- * chart: by day, the part of the week before the latest time after which
- * every log was read is marked unread, with the harnesses it concerns.
- */
-export function townSkyUnread(data: WorldUsageAnalytics, sky: TownSky) {
-  const partial = (data.runs?.reach ?? []).filter(
-    (reach) => reach.skipped > 0 && reach.since !== null,
-  );
-  if (sky.group !== "day" || !partial.length) return null;
-  const since = Math.max(...partial.map((reach) => reach.since!));
-  return {
-    since,
-    x1: townSkyDayX(sky, since),
-    harnesses: partial.map((reach) => usageHarnessName(reach.harness)),
-  };
-}
-
-/** "1.2M", "640k", "unknown": a token count in a label. */
-export function skyCount(value: number | null) {
-  if (value === null) return "unknown";
-  if (value >= 1e6) return `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1)}M`;
-  if (value >= 1e3) return `${Math.round(value / 1e3)}k`;
-  return String(value);
-}
-
-/** Stars that carry a label by day: running and flagged ones. */
-export const townStarLabelled = (star: TownStar) =>
-  star.live || star.row.run.flags.length > 0;
-
-/** The star's heading in its card and its accessible name. */
-export function townStarTitle(star: TownStar) {
-  const { run } = star.row;
-  const item = run.item.key === "none" ? null : run.item.label;
-  return [
-    usageHarnessName(run.harness),
-    run.role ? run.role : "no crew role",
-    item,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-/**
- * Hours of the horizon: per hour, the stack for one harness, or for every
- * harness together as the service counted it over all spans at once.
- */
-export function townSkyline(
-  data: WorldUsageAnalytics,
-  harness: string | null,
-): { start: number; building: number; checking: number; other: number }[] {
-  const hours = data.runs?.at_once.hours ?? [];
-  return hours.map((hour) => {
-    const counts = harness ? hour.harnesses[harness] : hour.all;
-    return {
-      start: hour.start,
-      building: counts?.building ?? 0,
-      checking: counts?.checking ?? 0,
-      other: counts?.other ?? 0,
-    };
-  });
+  if (value === null || value === undefined) return "unknown";
+  return measure === "tokens" ? usageTokenText(value) : townHours(value);
 }

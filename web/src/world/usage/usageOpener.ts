@@ -1,8 +1,8 @@
 import { requestTownPlace } from "../town/townPlaceRequest";
 
 /**
- * Opens the observatory in Town on its sky chart, stars by agent (#1591),
- * with `card` open: a run's (`run:<row key>`) or an agent's constellation
+ * Opens the observatory in Town on This week, what used the most by agent
+ * (#1591), with `card` open: a run's (`run:<row key>`) or an agent's group
  * (`group:agent:<agent ID>`). From another view, World shows Town first.
  */
 export function openUsage(card: string | null = null) {
@@ -14,8 +14,8 @@ export function openUsage(card: string | null = null) {
   });
 }
 
-/** The sky chart's card of one run. */
+/** This week's card of one run. */
 export const usageRunCard = (rowKey: string) => `run:${rowKey}`;
 
-/** The sky chart's card of one agent's constellation. */
+/** This week's card of one agent's runs. */
 export const usageAgentCard = (agentId: string) => `group:agent:${agentId}`;

@@ -42,7 +42,7 @@
 - Views: Town's observatory (`web/src/world/town/TownObservatoryInside.tsx`),
   agent cards and peeks (`web/src/world/usage/AgentUsageLine.tsx`) and
   Apartments residents (`web/src/world/usage/ResidentUsageLine.tsx`) only
-  lay these out; every usage line opens the observatory's sky chart
+  lay these out; every usage line opens the observatory's This week
   (`web/src/world/usage/usageOpener.ts`). The Usage lens is retired.
 - One read across views and the CLI: the usage case in
   `server/src/world/world-cross-view.test.ts`.

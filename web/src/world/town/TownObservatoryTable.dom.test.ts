@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 if (process.env.TOWN_OBSERVATORY_TABLE_DOM !== "1") {
-  test("the sky chart's Table card in an isolated React DOM", async () => {
+  test("This week's Table card in an isolated React DOM", async () => {
     const child = Bun.spawn(
       [
         process.execPath,
@@ -50,9 +50,7 @@ if (process.env.TOWN_OBSERVATORY_TABLE_DOM !== "1") {
     TownInPlaceStage,
     useTownInPlace,
   } = await import("./TownInPlaceLayer");
-  const { townSky, townStarLabelled } = await import(
-    "./townObservatoryInsideModel"
-  );
+  const { usageRunList } = await import("../../../../shared/usageDerived");
   type TownInPlacePlace = import("./TownInPlaceLayer").TownInPlacePlace;
   type TownLayout = import("./townLayout").TownLayout;
 
@@ -65,16 +63,13 @@ if (process.env.TOWN_OBSERVATORY_TABLE_DOM !== "1") {
 
   const NOW = Date.UTC(2026, 10, 18, 12);
 
-  test("every run opens its card from the Table by keyboard, and focus lands on its star", async () => {
+  test("every run opens its card from the Table by keyboard, and focus comes to that card", async () => {
     const data = usageFixture(NOW, "busy", { group_by: "run", window: "7d" });
-    const sky = townSky(data, "agent", {
-      agent: () => null,
-      room: () => null,
-    });
+    const runs = usageRunList(data.rows);
+    const names = { agent: () => null, room: () => null };
     const box = { x0: 0, y0: 100, x1: 100, y1: 200 };
     const point = { x0: 10, y0: 10, x1: 11, y1: 11 };
-    // The sky chart: its Table card, and a control per star; an unlabelled
-    // star is out of the Tab order.
+    // This week: its Table card, and a pinned card per run.
     const place: TownInPlacePlace = {
       key: "observatory",
       name: "Observatory",
@@ -96,15 +91,15 @@ if (process.env.TOWN_OBSERVATORY_TABLE_DOM !== "1") {
                 box: point,
                 card: {
                   title: "Table",
-                  body: createElement(TableCard, { sky, data }),
+                  body: createElement(TableCard, { data, names }),
                 },
               },
-              ...sky.stars.map((star) => ({
-                id: usageRunCard(star.key),
-                label: star.key,
+              ...runs.map((row) => ({
+                id: usageRunCard(row.key),
+                label: row.key,
                 box: point,
-                card: { title: star.key, body: star.key },
-                ...(townStarLabelled(star) ? {} : { tab: false as const }),
+                card: { title: `Run ${row.key}`, body: row.key },
+                pinned: true as const,
               })),
             ]
           : [],
@@ -143,24 +138,25 @@ if (process.env.TOWN_OBSERVATORY_TABLE_DOM !== "1") {
       controller.showCard("table");
     });
     const openers = [
-      ...host.querySelectorAll<HTMLButtonElement>("tr[data-run] button"),
+      ...host.querySelectorAll<HTMLButtonElement>("button[data-run]"),
     ];
-    // One opener per star, each a button in the Tab order.
-    expect(openers.map((b) => b.closest("tr")!.dataset.run).sort()).toEqual(
-      sky.stars.map((star) => star.key).sort(),
+    // One opener per run, each a button in the Tab order.
+    expect(openers.map((b) => b.dataset.run).sort()).toEqual(
+      runs.map((row) => row.key).sort(),
     );
     expect(openers.every((b) => b.tabIndex === 0)).toBe(true);
-    const quiet = sky.stars.find((star) => !townStarLabelled(star))!;
-    const opener = openers.find(
-      (b) => b.closest("tr")!.dataset.run === quiet.key,
-    )!;
+    const opener = openers.at(-1)!;
+    const key = opener.dataset.run!;
+    opener.focus();
     await act(async () => opener.click());
-    expect(controller.state.open?.card).toBe(usageRunCard(quiet.key));
-    const star = host.querySelector<HTMLElement>(
-      `[data-control="${usageRunCard(quiet.key)}"]`,
-    )!;
-    expect(star.tabIndex).toBe(-1);
-    expect(document.activeElement).toBe(star);
+    expect(controller.state.open?.card).toBe(usageRunCard(key));
+    // The pinned run has no button of its own; its card has the focus.
+    expect(
+      host.querySelector(`[data-control="${usageRunCard(key)}"]`),
+    ).toBeNull();
+    const card = host.querySelector<HTMLElement>(".town-in-place-card")!;
+    expect(card.getAttribute("aria-label")).toBe(`Run ${key}`);
+    expect(card.contains(document.activeElement)).toBe(true);
     await act(async () => root.unmount());
   });
 }

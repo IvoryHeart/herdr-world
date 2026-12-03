@@ -5018,19 +5018,23 @@ test("reads never write: a spawn is recorded by World's observation and by the l
   expect(replica.get().relations).toHaveLength(2);
 });
 
-test("one usage read: the observatory's gauges, stars and skyline and the CLI's usage say the same paces, run flags and runs at once", async () => {
+test("one usage read: the observatory's limit boards, This week and the CLI's usage say the same paces, harnesses, days and runs", async () => {
   const { usageFixture } = await import(
     "../../../web/src/world/usage/usageFixture"
   );
-  const { townDomeGauges, townSky, townSkyline } = await import(
-    "../../../web/src/world/town/townObservatoryInsideModel"
-  );
-  const { usageFlagText, usageHarnessName, usageRunList } = await import(
+  const {
+    townLimitsHall,
+    townWeekDays,
+    townWeekPlaque,
+    townWeekRows,
+    townWeekSeries,
+  } = await import("../../../web/src/world/town/townObservatoryInsideModel");
+  const { usageHarnessName, usageRunList } = await import(
     "../../../shared/usageDerived"
   );
   // The service's derived read, as the browser replica and the CLI get it.
   const now = Date.UTC(2026, 10, 18, 12);
-  const data = usageFixture(now, "busy", { group_by: "run", window: "7d" });
+  const data = usageFixture(now, "many", { group_by: "run", window: "7d" });
   const out: string[] = [];
   const context = {
     version: "0.0.0-test",
@@ -5046,77 +5050,90 @@ test("one usage read: the observatory's gauges, stars and skyline and the CLI's 
     true,
   );
   const printed = out.join("\n");
-  // Each gauge's pace is the CLI's pace line for that harness.
-  const gauges = townDomeGauges(data, new Map(), now);
-  expect(gauges.length).toBeGreaterThan(1);
-  for (const gauge of gauges)
-    for (const ring of gauge.rings) {
-      if (!ring.pace) continue;
-      const minutes = ring.label === "5 h" ? 300 : 10080;
-      expect(printed).toContain(
-        `Pace ${usageHarnessName(gauge.harness)} ${minutes} min on ${ring.pace.connection_id}: `,
-      );
+  const lines = printed.split("\n");
+  // Each limit board's windows carry the CLI's pace for that harness.
+  const hall = townLimitsHall(data, new Map(), now);
+  const boards = [
+    ...hall.full,
+    ...(hall.other ?? []).filter((h) => h.kind === "limits"),
+  ];
+  expect(boards.length).toBeGreaterThan(1);
+  for (const board of boards)
+    for (const w of board.windows) {
+      if (!w.pace) continue;
+      const minutes = w.label === "5 h" ? 300 : 10080;
       expect(printed).toMatch(
         new RegExp(
-          `Pace ${usageHarnessName(gauge.harness)} ${minutes} min on [^:]+: [^\\n]*, ${ring.pace.verdict}: `,
+          `Pace ${usageHarnessName(board.harness)} ${minutes} min on [^:]+: [^\\n]*, ${w.pace.verdict}: `,
         ),
       );
     }
-  // Every star is a run line, with the same flags in the same words.
-  const sky = townSky(data, "agent", {
+  // Every harness shown in the hall without a limits reading is a harness
+  // line of the CLI: tokens not read stay not read.
+  for (const h of (hall.other ?? []).filter((h) => h.kind !== "limits")) {
+    const line = lines.find((l) =>
+      l.startsWith(`Harness ${usageHarnessName(h.harness)} this window: `),
+    )!;
+    expect(line).toBeDefined();
+    if (h.kind === "time") expect(line).toContain("tokens not read");
+  }
+  expect(printed).toContain(
+    `Not used this window: ${hall.unused.map(usageHarnessName).join(", ") || "none"}`,
+  );
+  // This week's split: each harness's tokens and share are the CLI's.
+  const week = data.runs!.week;
+  const { series } = townWeekSeries(week, "tokens");
+  for (const s of series.filter((s) => s.key !== "other")) {
+    const h = week.harnesses.find((h) => h.harness === s.key)!;
+    expect(s.value).toBe(h.tokens.value!);
+    expect(
+      lines.some(
+        (l) =>
+          l.startsWith(
+            `Harness ${usageHarnessName(s.key)} this window: tokens ${s.value}`,
+          ) && l.includes(`share ${Math.round(s.share! * 100)}%`),
+      ),
+    ).toBe(true);
+  }
+  // Each day's bar is the CLI's day total, in tokens and in time at work.
+  for (const measure of ["tokens", "time"] as const) {
+    const days = townWeekDays(
+      week,
+      measure,
+      townWeekSeries(week, measure).series,
+      now,
+    );
+    const heading =
+      measure === "tokens"
+        ? "Tokens per day (UTC day, by the day each run began):"
+        : "Time at work per day (UTC day, ms):";
+    const at = lines.indexOf(heading);
+    expect(at).toBeGreaterThan(-1);
+    for (const [i, day] of days.entries())
+      expect(lines[at + 1 + i]).toStartWith(
+        `  ${day.day}: ${day.total.value ?? "unknown"}`,
+      );
+  }
+  // What used the most by work: each row is the CLI's work line.
+  const rows = townWeekRows(data, "work", "tokens", series, {
     agent: () => null,
     room: () => null,
   });
-  expect(sky.stars).toHaveLength(usageRunList(data.rows).length);
-  const flagged = sky.stars.filter((star) => star.row.run.flags.length);
-  expect(flagged.length).toBeGreaterThan(0);
-  for (const star of sky.stars) {
-    const line = printed
-      .split("\n")
-      .find((l) => l.startsWith(`${star.row.dimension}: `));
-    expect(line).toBeDefined();
-    for (const flag of star.row.run.flags)
-      expect(line).toContain(usageFlagText(flag));
-  }
-  // The skyline's last hours are the CLI's runs at once.
-  for (const hour of townSkyline(data, "claude").slice(-24)) {
-    const counts = data.runs!.at_once.hours.find((h) => h.start === hour.start)
-      ?.harnesses.claude;
-    if (!counts) continue;
-    expect([hour.building, hour.checking, hour.other]).toEqual([
-      counts.building,
-      counts.checking,
-      counts.other,
-    ]);
+  for (const item of data.runs!.by_item) {
+    const row = rows.find((r) => r.key === `work:${item.item.key}`)!;
+    expect(row.runs).toBe(item.runs);
     expect(printed).toContain(
-      `claude ${hour.building}/${hour.checking}/${hour.other}`,
+      `Work ${item.item.label}: ${item.runs} runs, tokens ${item.tokens ?? "unknown"}`,
     );
   }
-  // The All skyline is the CLI's every-harness overlap, hour by hour.
-  let all = 0;
-  for (const hour of townSkyline(data, null).slice(-24)) {
-    if (!hour.building && !hour.checking && !hour.other) continue;
-    all += 1;
-    expect(printed).toContain(
-      `all ${hour.building}/${hour.checking}/${hour.other}`,
-    );
-  }
-  expect(all).toBeGreaterThan(0);
-  expect(printed).toContain(
-    `Busiest hour this window, every harness: ${data.runs!.at_once.week_peak_all!.count} at once`,
+  expect(new Set(rows.flatMap((r) => r.runKeys))).toEqual(
+    new Set(usageRunList(data.rows).map((r) => r.key)),
   );
-  // The observatory's plaque and the CLI print the same runs and tokens.
+  // The plaque and the CLI print the same runs and tokens.
+  expect(townWeekPlaque(data).line).toContain("harnesses used");
   expect(printed).toContain(
     `Runs this window: ${data.runs!.count}, tokens ${data.runs!.total_tokens.value ?? "unknown"}`,
   );
-  // Each constellation's totals are the service's group facts, PRs too.
-  for (const c of sky.constellations) {
-    const group = data.runs!.groups.agent.find(
-      (g) => `agent:${g.dimension ?? "none"}` === c.key,
-    )!;
-    expect(c.metrics.prs_opened).toEqual(group.prs_opened);
-    expect(c.metrics.total_tokens).toEqual(group.total_tokens);
-  }
 });
 
 // The warehouse (town-warehouse-inside task 2.3): World sorts each open pull

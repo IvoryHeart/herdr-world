@@ -175,9 +175,9 @@ resident: an ending World sees replaces the found record of that session.
   usage.
   While the read is not in the line is empty. Clicking the line, from Town
   or from Board's hub, closes Apartments, shows Town and opens the
-  observatory's sky chart by Agent with that resident's constellation card
+  observatory's This week by Agent with that resident's card
   open (its agent with the most tokens this week); a resident with no row
-  this week opens the chart with no card (`web/src/world/usage/ResidentUsageLine.tsx`,
+  this week opens This week with no card (`web/src/world/usage/ResidentUsageLine.tsx`,
   `web/src/world/usage/usageOpener.ts`).
 - `?apartments-preview=avatars` in the page's address shows synthetic
   residents, one per avatar case and one OpenCode resident, for that load

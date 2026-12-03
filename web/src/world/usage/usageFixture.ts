@@ -28,6 +28,9 @@ type RunReadRow = Parameters<typeof usageRunDimension>[0];
  *   both gauges are out of date and claim no pace.
  * - `?usageFixture=reached`: Claude refused work; its limit resets soon.
  * - `?usageFixture=empty`: nothing observed, so every number is unknown.
+ * - `?usageFixture=many`: the busy week with five more harnesses used, one
+ *   whose tokens World reads (Gemini) and four it does not, so the hall's
+ *   Other harnesses board fills and This week groups the rest as Other.
  *
  * Only analytics reads change; `world.usage.get`, settings and transcripts are
  * untouched. Names, branches and pull requests are synthetic. The runs still
@@ -35,7 +38,7 @@ type RunReadRow = Parameters<typeof usageRunDimension>[0];
  * first, so a peek's usage line finds its run; with no such pane a run keeps
  * a synthetic one.
  */
-export type UsageFixtureMode = "busy" | "stale" | "reached" | "empty";
+export type UsageFixtureMode = "busy" | "stale" | "reached" | "empty" | "many";
 
 const PARAM = "usageFixture";
 let mode: UsageFixtureMode | null | undefined;
@@ -49,7 +52,10 @@ export function usageFixtureMode(): UsageFixtureMode | null {
   const value = url.searchParams.get(PARAM);
   if (value === null) return mode;
   mode =
-    value === "reached" || value === "empty" || value === "stale"
+    value === "reached" ||
+    value === "empty" ||
+    value === "stale" ||
+    value === "many"
       ? value
       : "busy";
   url.searchParams.delete(PARAM);
@@ -357,6 +363,39 @@ const RUNS: Run[] = [
   },
 ];
 
+/** The many-harness week's further runs, all finished. */
+const MANY_RUNS: Run[] = [
+  {
+    harness: "gemini",
+    role: "worker",
+    pr: 105,
+    from: 50,
+    to: 46,
+    tokens: 3_300_000,
+    calls: 52,
+    prompt: 90_000,
+  },
+  ...(
+    [
+      ["kimi", 70, 64],
+      ["grok", 40, 37],
+      ["omp", 100, 98],
+      ["antigravity-cli", 20, 19],
+    ] as const
+  ).map(
+    ([harness, from, to]): Run => ({
+      harness,
+      role: null,
+      from,
+      to,
+      tokens: 0,
+      calls: 0,
+      prompt: 0,
+      world: true,
+    }),
+  ),
+];
+
 function limits(now: number, mode: UsageFixtureMode): UsageLimit[] {
   if (mode === "empty") return [];
   const base = {
@@ -429,7 +468,8 @@ export function usageFixture(
   const until = now;
   const today = Math.floor(now / DAY) * DAY;
   const from = window === "7d" ? today - 6 * DAY : today;
-  const runs = mode === "empty" ? [] : RUNS;
+  const runs =
+    mode === "empty" ? [] : mode === "many" ? [...RUNS, ...MANY_RUNS] : RUNS;
   const onPage = livePanes(runs, panes);
   const runRows: UsageAnalyticsReadRow[] = runs.map((run, index) => {
     const first = now - run.from * HOUR - 7 * 60_000;

@@ -10,8 +10,10 @@ that agent. The town center's **Buildings** ring opens what the building
 opens.
 
 This change keeps those facts and their sources and moves the reading into
-the building, in Town. A prototype with synthetic data shaped the design;
-its screens are below. The prototype's exteriors are stand-ins: the real
+the building, in Town. A prototype with synthetic data shaped the first
+design; its screens are below. The dome and the sky chart were not
+understood when tried, so v2 (D9, `screens/v2/README.md`) replaces them
+with Limits and This week; D2, D3 and D7's stars are kept as history. The prototype's exteriors are stand-ins: the real
 exterior keeps today's art.
 
 | Screen | What it shows |
@@ -42,13 +44,12 @@ controls are the Town requirement *Places that open in place* (change
 `agent-university`). This design says only what its levels hold.
 
 - **Entry points.** The building, its sign and the town center's
-  Buildings → Observatory open it at the dome; an agent's usage line and a
-  resident's usage line open it at the sky chart (D4).
-- **First level: the dome** (D2), behind the faded front wall.
-- **Second level: the sky chart** (D3). **Open the sky chart** (a plaque
-  beside the dome, and the telescope) grows the dome upward into a
-  half-disc planetarium above the building, over the lots behind it.
-- **Location path:** Town › Observatory › Sky chart.
+  Buildings → Observatory open it on Limits; an agent's usage line and a
+  resident's usage line open it on This week by Agent (D4, D9).
+- **First level: Limits** (D9), behind the faded front wall.
+- **Second level: This week** (D9). The plaque right of the tower, or the
+  tower, grows it upward into one brass-framed board above the building.
+- **Location path:** Town › Observatory › Limits / This week.
 - The observatory leaves the place window frame of `town-place-windows`, and
   the Usage lens is retired once every entry point in D4 opens the
   observatory.
@@ -151,9 +152,9 @@ gets World's own measurement: time at work, waiting on you, and its runs.
 | --- | --- | --- | --- |
 | claude | session log | status line tap, and refusals in its session log | estimated |
 | codex | session log | session log | estimated |
-| pi | session log | none (covered gauge) | reported where its log records it, else estimated |
-| gemini | session log | none (covered gauge) | estimated |
-| any other (agy, kimi, grok, omp, muse and others Herdr detects) | not read: World's own time only | none (covered gauge) | unknown |
+| pi | session log | none (Other harnesses row) | reported where its log records it, else estimated |
+| gemini | session log | none (Other harnesses row) | estimated |
+| any other (agy, kimi, grok, omp, muse and others Herdr detects) | not read: World's own time only | none (Other harnesses row) | unknown |
 
 Estimated cost needs the model in the local price table; otherwise it is
 unknown, never zero.
@@ -177,17 +178,50 @@ counts, percents, times and actions are text over the art. Agents inside
 are close-up characters (`town-closeup-agents`), which this design may draw
 larger to suit the dome.
 
+### D9. v2: Limits and This week
+
+The design and its screens are `screens/v2/README.md`; it answers "Will you
+hit a limit?" on the first level and "What used it?" on the second.
+
+- **Limits.** One board per harness with a limits reading on the hall wall,
+  a row per window: "72% used", a straight bar with a white even-use line,
+  "Resets 01:30 (in 2 h 30 m)" and the verdict. Colour is pace only; the
+  harness colour is the name plate's dot. A stale board is dimmed.
+- **Who appears.** A harness with agents at work, a limits reading or runs
+  this week; the unused ones are counted. 3 board places on desktop and 2
+  on a phone, most urgent first; Other harnesses takes the last place when
+  a harness in use has no limits reading. Its rows: limit harnesses without
+  a board (verdict and two small bars), then tokens but no limits, then
+  time only. No gauge, bar or 0% without a limits reading.
+- **Agents** stand on the floor in front of their board, up to 4 (3 on a
+  phone) and a "+N more" plate; a board opens its budget card.
+- **This week.** A Tokens / Time at work split bar with the top 4 harnesses
+  and a hatched Other (N), the same everywhere on the level; seven stacked
+  day bars, linear from 0; What used the most by Work, Agent, Project or
+  Room, top 7 (5 on a phone); the logs-read footer. Day bars and rows open
+  runs-list cards; Table of every run is the keyboard and screen-reader
+  path.
+- **Facts.** Per-day tokens and time at work per harness, each harness's
+  week share and the unused harnesses are derived on the service
+  (`shared/usageRunGroups.ts`) and printed by the CLI.
+- **Text** is World's sans at 15 px or larger (13.5 px on a phone); pixel
+  lettering only on plates and the plaque title.
+- **Code.** `TownObservatoryInside.tsx` places the level's controls and
+  labels; `TownObservatoryBoards.tsx` draws the boards; the layout and
+  words are `townObservatoryInsideModel.ts`. The rare states are
+  `?usageFixture=busy|stale|reached|empty|many` (synthetic, testing only).
+
 ## Storage
 
-No new persisted data. The chosen grouping and harness switch are
-per-browser presentation and are not stored.
+No new persisted data. The chosen grouping and the Tokens / Time at work
+switch are per-browser presentation and are not stored.
 
 ## Risks / Trade-offs
 
-- A planetarium over the lots behind hides them while open; Town is dimmed
-  and the camera is on the sky, so this is accepted.
-- Stars are dense on a busy week; the Table card is the complete list, and
-  labels show only running and flagged stars by day.
+- This week's board over the lots behind hides them while open; Town is
+  dimmed and the camera is on the board, so this is accepted.
+- Only the top 4 harnesses keep their colour; the rest share Other (N),
+  whose legend entry lists them.
 - The active changes `town-place-windows` and `town-phone-civic-buildings`
   list the observatory among the places that open the place window; building
   this change updates them (task 3.1).

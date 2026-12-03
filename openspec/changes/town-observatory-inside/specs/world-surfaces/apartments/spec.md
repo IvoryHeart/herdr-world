@@ -4,16 +4,16 @@
 
 Activating any resident's usage line, from Town or from Board, including
 one whose usage is unknown, SHALL close Apartments, show Town and open the
-observatory's sky chart grouped by Agent. A resident with usage rows this
-week SHALL open with its agent's constellation card open; one without rows
-SHALL open the chart with no card.
+observatory's This week grouped by Agent. A resident with usage rows this
+week SHALL open with its agent's card open; one without rows SHALL open
+This week with no card.
 
 #### Scenario: Opening a resident from Board
 
 - **WHEN** Board is shown and the user activates a resident's usage line in
   Apartments
-- **THEN** Apartments closes, Town is shown and the observatory opens on the
-  sky chart by Agent with that resident's card open
+- **THEN** Apartments closes, Town is shown and the observatory opens on
+  This week by Agent with that resident's card open
 
 ### Requirement: Resident unknown usage names its reason
 

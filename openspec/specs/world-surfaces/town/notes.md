@@ -17,9 +17,9 @@
 - `web/src/world/useDeskPins.ts`
 - Names: `web/src/world/officeAgent.ts` (agents) and `web/src/world/officeRoom.ts` (desks, pane devices) show World's published `name` (`shared/worldNames.ts`); `web/src/world/worldSearch.ts` finds tables by it
 - `web/src/world/town/townLens.test.ts`
-- Observatory inside (#1591): `web/src/world/town/TownObservatoryInside.tsx` (the place: `townObservatoryPlace` gives its controls and cards per level; the dome's gauges, tags and agents, the sky chart's controls and constellations, their chip rows laid out by `townSkyChartRows` in screen pixels, which on a phone wrap at `TOWN_CHART_PHONE_WIDTH` and centre under the disc so every chip stays on screen; the plaque's week line prints the read's `runs.count` and `runs.total_tokens`; by Day the key line under the chip rows (`townSkyKey`) and the "key" card say how to read the chart and how far back each harness's logs were read (`runs.reach`, `townSkyUnread` shades the unread part of the week); the dome's text — plates, dials leading with the week when a reading has no 5-hour window, resets and tags — is `web/src/world/town/TownObservatoryDome.tsx`; the sky's picture — stars, scale, fixer lines and horizon skyline — is `web/src/world/town/TownObservatorySky.tsx`), `web/src/world/town/TownObservatoryCards.tsx` (the budget, run and constellation cards, Table with a run-card opener per run, By role and What World can read; `TownObservatoryTable.dom.test.ts`), `web/src/world/town/townObservatoryInsideModel.ts` (`townDomeGauges`, `townDomeSpots`, `townDomeFixtures`, `townSky`, `townSkyAreas`, `townSkyline`: layout only; constellations are the read's `runs.groups`, the All skyline its `all` overlap, each gauge's pace the one of its own host reading), `web/src/world/town/townObservatoryInsidePaint.ts` (the dome's close-up art, painted at the place's art pixel), `web/src/world/town/townObservatoryInside.css` (stars as SVG vectors; twinkle and pulse only without reduced motion; the chart's SVG text reads Town's zoom through `--t` so it stays legible at the zoom the place opens at, `.town-chart` and `.town-dome-waiting` being zoom readers in `townWorldTransform.ts`). Spec screens beside the build, before and after the art pass: `openspec/changes/town-observatory-inside/screens/compare/`; before and after the legibility pass, with the week-only reading and the phone: `screens/legibility/`. The exterior stays `townObservatoryPaint.ts`, the sign `TownObservatory.tsx`. Opening a place from another view: `web/src/world/town/townPlaceRequest.ts` (`requestTownPlace(key, entry)` keeps the request for the Town that takes it and sends `herdr-world:show-town`, on which `WorldFoundationApp.tsx` shows Town); `web/src/world/usage/usageOpener.ts` (`openUsage(card)`, card ids `run:<row key>` and `group:agent:<agent id>`), used by `AgentUsageLine.tsx` and `ResidentUsageLine.tsx`.
+- Observatory inside (#1591, v2): `web/src/world/town/TownObservatoryInside.tsx` (the place: `townObservatoryPlace` gives each level's controls, labels and cards: the limit boards, agents on the floor with their "+N more" plates, the plaque and caption on Limits; the week board's day bars, rows and runs on This week; `useTownObservatoryInside` opens it), `web/src/world/town/TownObservatoryBoards.tsx` (the boards drawn in design pixels into their boxes: `LimitBoard` with its bars, even-use line, resets and verdicts, `OtherBoard`, `WeekBoard` with the Tokens / Time at work split, legend, day bars and What used the most, `AllRowsCard`), `web/src/world/town/TownObservatoryCards.tsx` (budget, at-work, Other harness, not-used, runs-list, group, run and Table cards; `TownObservatoryTable.dom.test.ts`), `web/src/world/town/townObservatoryInsideModel.ts` (layout and words only: `townLimitsHall` picks the boards and the Other rows, `townLimitBoardBoxes` and `townBoardFloor` place them and the agents, `townOtherLine`, `townWeekPlaque`, `townWeekSeries` with `TOWN_WEEK_TOP` and Other, `townWeekDays`, `townWeekScale`, `townWeekRows`; every value is the read's: each board's pace one host's reading, the week's per-day tokens and time per harness, shares and unused harnesses from `shared/usageRunGroups.ts`), `web/src/world/town/townObservatoryInsidePaint.ts` (the hall's close-up art, painted at the place's art pixel), `web/src/world/town/townObservatoryInside.css` (the boards in World's sans, pixel lettering only on plates and the plaque title). Design and screens: `openspec/changes/town-observatory-inside/screens/v2/README.md`; the earlier dome and sky chart screens are history in `screens/compare/` and `screens/legibility/`. Synthetic states: `web/src/world/usage/usageFixture.ts` (`?usageFixture=busy|stale|reached|empty|many`). The exterior stays `townObservatoryPaint.ts`, the sign `TownObservatory.tsx`. Opening a place from another view: `web/src/world/town/townPlaceRequest.ts` (`requestTownPlace(key, entry)` keeps the request for the Town that takes it and sends `herdr-world:show-town`, on which `WorldFoundationApp.tsx` shows Town); `web/src/world/usage/usageOpener.ts` (`openUsage(card)` opens This week by Agent, card ids `run:<row key>` and `group:agent:<agent id>`), used by `AgentUsageLine.tsx` and `ResidentUsageLine.tsx`.
 - `web/src/world/town/TownObservatory.tsx`
-- Usage and observatory tests: `shared/usageDerived.test.ts`, `web/src/world/town/townObservatoryInside.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/apartments/ApartmentsDialog.dom.test.ts` (a resident's line opens the sky chart), the observatory in `web/src/world/town/townPlaces.browser.ts`, and the one usage read across the observatory and the CLI in `server/src/world/world-cross-view.test.ts`
+- Usage and observatory tests: `shared/usageDerived.test.ts`, `web/src/world/town/TownObservatoryTable.dom.test.ts`, `web/src/world/town/townObservatoryInside.test.ts`, `web/src/world/town/townObservatory.test.ts`, `web/src/world/apartments/ApartmentsDialog.dom.test.ts` (a resident's line opens This week), the observatory in `web/src/world/town/townPlaces.browser.ts`, and the one usage read across the observatory and the CLI in `server/src/world/world-cross-view.test.ts`
 - `web/src/world/TownView.tsx`; `web/src/features/setup/WorldStatus.tsx`, `web/src/features/setup/TownSetupOffer.tsx`, `web/src/features/setup/mount.tsx`, `web/src/features/setup/WorldStatus.test.ts` (existing setup panel through the Town slot; shared connection status and welcome markup); `web/src/features/town-master/` (Town-slot figure, shared greeting panel and tests); `web/src/features/FeatureHosts.tsx` (Town slot, no DOM wrapper); `web/src/world/TownMasterGreetingHost.tsx` (shared greeting placement and lifecycle)
 - `web/src/world/town/TownCanvas.tsx`; frames: `web/src/world/town/townWorldTransform.ts` (overlay, zoom readers), `web/src/world/town/townHostRect.ts`, `web/src/world/testing/frameTrace.ts`, `web/src/world/worldFrameScheduler.ts` (typing quiet); town center: `web/src/world/town/TownCenterMenu.tsx`, `web/src/world/town/townCenterBuildings.ts`
 - Room placement authority and Tidy/Undo: `web/src/world/town/townRoomMovability.ts`, `web/src/world/town/townMoveActions.tsx`, `web/src/world/town/townRoomPlace.ts`, `web/src/world/town/townRoomPins.ts`.
@@ -390,47 +390,50 @@
     first view). The building, its sign and **Buildings → Observatory**
     in the town center open it **in place** (the shared in-place frame:
     Escape or the path steps out one level, zooming out folds it):
-    - **The dome** (first level): a gauge per harness with agents at work
-      or a limits reading, the 5-hour window on the inner ring and the week
-      on the outer, a tick where even use would be now, the percent, the
-      next reset and the pace in words ("Runs out around Thu 09:00, 1 d 5 h
-      before it resets", orange; "On track to be used by the reset"; "On
-      pace to leave about 40% unused"; "Too early in the window to tell";
-      "Limit reached"). A harness at work without a reading (Pi, Cursor) is
-      a covered gauge saying "no reading" and why, never 0%; a reading too
-      old is dimmed "out of date" with no pace. Each gauge's tag opens its
-      **budget card** (windows, pace, at work, where and when it was read);
-      agents at work stand by their harness's gauge as close-up characters
-      and open their current run's card. A gauge's percent, "5 h", week,
-      reset and name plate keep a legible size on screen at any zoom, a
-      phone's too. A press anywhere on the building's upper part (the dome
-      and its telescope, the gallery, the tower chamber with its star
-      chart) or on **Open the sky chart** opens the second level.
-    - **The sky chart** (second level, wider than the building): each run of
-      the last seven UTC days is a star placed by time and tokens and
-      coloured by role; a run with a calls or context flag is ringed; a
-      fixer's rounds on one item are joined by a line; a running run
-      pulses (a still ring under reduced motion); a harness whose tokens
-      World does not read is a hollow star, never 0. **Stars by** Day,
-      Agent, Project or Room regroups them into labelled constellations,
-      each with a card (time at work, waiting on you, tokens, cost reported
-      or "est.", pull requests opened and merged, as the service counts the
-      group). A star opens its run
-      card: item, role, agent, harness, tokens, calls, context fill, cost
-      and its flags in words. The horizon's skyline shows the most runs at
-      once in each hour of the last 24, building against checking, for
-      every harness together (All: their overlap) or one (the harness
-      switch). A gauge's level, reset, pace and even-use mark are one
-      host's reading. **Table** lists every run shown as stars, each a
-      button that opens its run card (keyboard: Tab to it, Enter; focus
-      lands on its star); **By role** and **What World can read** are
-      cards.
-    An agent's usage line in its peek opens the sky chart by Agent with its
-    run card open; a resident's line in Apartments, from Town or Board,
-    shows Town and opens it with that agent's constellation card. Every
-    fact (pace, item, fixer round, flags, runs at once) comes from the one
-    usage read, derived on the service in `shared/usageDerived.ts`; the CLI
-    `usage` read prints the same words.
+    - **Limits** (first level): a board per harness with a limits reading
+      on the hall wall, a row per window: its name, a large "72% used", a
+      straight bar filled to the share used with a white line where even
+      use up to the reset would be now, "Resets 01:30 (in 2 h 30 m)" and
+      one verdict: "Too fast: runs out about 23:58" (red), "On pace: about
+      32% by the reset" (green), "Limit reached", "Too soon to tell" or
+      "Out of date" (grey, the board dimmed). Colour is pace only; the
+      harness colour is the name plate's dot. A reading of one window says
+      "5-hour limit not reported". A harness appears with agents at work, a
+      limits reading or runs this week; the boards take 3 places on a wide
+      Town and 2 on a phone, most urgent first, and when a harness in use
+      has no limits reading the last place is **Other harnesses**: limit
+      harnesses without a board (verdict and two small bars), then "170 M
+      tokens this week · no limits reader", then "12 h at work · tokens not
+      read"; 4 rows, then "+3 more used this week · 9 not used ›". No gauge,
+      bar or 0% without a limits reading. Agents at work stand on the floor
+      in front of their board, up to 4 (3 on a phone) then "+N more"; an
+      agent opens its current run, "N at work ›" lists them, and a board
+      opens its **budget card** (each host's reading and the agents at
+      work). The caption under the building says how to read the bars. The
+      **plaque** right of the tower ("This week's usage › 3.1 B tokens · 412
+      runs · busiest: #101"; with more harnesses than This week colours,
+      "N harnesses used"; "This week ›" on a phone) or the tower opens the
+      second level.
+    - **This week** (second level, one board over the building): the
+      range, harness count and tokens, **Table of every run** and **‹ Back
+      to limits**; a bar split by harness with a **Tokens / Time at work**
+      switch (per-browser), the top 4 harnesses in their colour and a
+      hatched **Other (N)**, the same on every bar of the level, with a
+      legend; "Tokens not read for …"; seven stacked day bars, linear from
+      0, today outlined; **What used the most** by Work, Agent, Project or
+      Room, top 7 rows (5 on a phone) then "N more items"; a footer of how
+      far back the logs were read. A day bar or row opens its runs as a
+      list card, each run its run card (item, role, agent, harness, tokens,
+      calls, context fill, cost reported, estimated or unknown, flags in
+      words). Table of every run lists every run, each a button that opens
+      its run card by keyboard (Tab, Enter; the run card takes the focus).
+    An agent's usage line in its peek opens This week by Agent with its run
+    card open; a resident's line in Apartments, from Town or Board, shows
+    Town and opens it with that agent's card. Every fact (pace, item, fixer
+    round, flags, per-day tokens and time per harness, shares, unused
+    harnesses) comes from the one usage read, derived on the service in
+    `shared/usageDerived.ts` and `shared/usageRunGroups.ts`; the CLI `usage`
+    read prints the same words.
     Every number comes from [usage analytics](../../../../docs/usage-analytics.md):
     each API response counts once, roles are read from a run's first prompt
     (unknown when it names none), and what the logs do not show says
@@ -441,7 +444,8 @@
     seconds; after five minutes of failed re-reads the sign says "Usage
     unavailable". For trying rare states, open World with `?usageFixture`
     (two harnesses at work), `?usageFixture=reached` (Claude's 5-hour limit
-    reached), `?usageFixture=stale` (an out-of-date reading) or
+    reached), `?usageFixture=stale` (an out-of-date reading),
+    `?usageFixture=many` (ten harnesses used, filling Other harnesses) or
     `?usageFixture=empty` (nothing observed); the page drops the
     parameter at once, and only the observatory and agent cards use
     synthetic runs until the next page load. The runs still going take
@@ -731,7 +735,7 @@
     this week: role, item, tokens, calls and largest prompt, such as
     "Fixer · #101 · 12M tokens · 228 calls · largest prompt 176k", with a
     warning line for what may be waste ("fixer round 3 on #101", "context
-    86% full"). In the peek the line opens the observatory's sky chart with its run card. A pane
+    86% full"). In the peek the line opens the observatory's This week with its run card. A pane
     with no run in the read says "This run: usage unknown". An agent of a
     harness World reads no log of shows its time instead, such as "at work
     40 min · tokens and cost not available for this harness".

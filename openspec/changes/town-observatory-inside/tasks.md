@@ -21,6 +21,9 @@
 - [x] 3.7 Phone layout, still stars under reduced motion, keyboard order, frame budget and web asset budget.
 - [x] 3.8 Labels legible at the zoom the place opens at; the chart's one-line key, all seven days and the unread part of the week; a week-only reading leads its dial with the week; the framed constellation removed.
 
+- [x] 3.9 Observatory v2 (`screens/v2/README.md`): Limits boards with the even-use line, verdicts and the Other harnesses board; agents on the floor; the plaque; This week with the Tokens / Time at work split, day bars, What used the most and runs-list cards; the dome gauges and sky chart (3.2, 3.4, 3.8's chart) removed; the `many` usage fixture.
+- [x] 3.10 The service derives each harness's week tokens and time at work per day, its share and the unused harnesses; the CLI prints them; the cross-view test checks Limits, This week and the CLI agree.
+
 ## 4. Docs
 
 - [x] 4.1 `town` and `world-usage` notes: code paths, controls and edge cases.

@@ -18,8 +18,7 @@ import "./agentUsageLine.css";
  * (residentUsageGap). Numbers other residents share (runs in one shell
  * terminal, residentUsageSharing) say so. While the read is not in it says
  * nothing. With `onOpen` every resident is a button to the observatory's
- * sky chart by agent (#1591), its constellation's card open when it ran
- * this week.
+ * This week by agent (#1591), its agent card open when it ran this week.
  */
 export function ResidentUsageLine({
   resident,
