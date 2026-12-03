@@ -414,11 +414,12 @@ export async function checkTownPlaces(
       "Up to the colleges did not open the colleges",
     );
     await settle("up to the colleges");
-    const plaques = controls().filter((id) => id.startsWith("plaque:"));
+    // Until one is chosen, each floor is its college's own control.
+    const colleges = controls().filter((id) => id.startsWith("college:"));
     check(
-      plaques.join(",") ===
-        "plaque:claude,plaque:codex,plaque:kimi,plaque:grok,plaque:pi,plaque:omp,plaque:muse,plaque:agy",
-      `the University's floors are not every college bottom up: ${plaques.join(", ")}`,
+      colleges.join(",") ===
+        "college:claude,college:codex,college:kimi,college:grok,college:pi,college:omp,college:muse,college:agy",
+      `the University's floors are not every college bottom up: ${colleges.join(", ")}`,
     );
     // Escape steps down to the hall first.
     (document.activeElement ?? document.body).dispatchEvent(
