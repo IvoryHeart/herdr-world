@@ -35,6 +35,7 @@ import {
 import { PROCESS_UNKNOWN_FIELD } from "../agent/process-transcript";
 import { hostReader } from "./host-read";
 import { PullRequestWatch } from "./pull-request-watch";
+import { CollegeWatch } from "./college-watch";
 import { createWorldCli } from "./world-cli";
 import { clearHistory, historyPage } from "./world-history";
 import { WorldLedger } from "./world-ledger";
@@ -249,6 +250,8 @@ type Fixture = {
    * three changed files; World looks up its pull request (10.2).
    */
   branches?: Record<string, string>;
+  /** World reads each host's colleges (agent-university D5). */
+  colleges?: boolean;
 };
 const sharedSocket: Fixture = { catalogue, core: [], rooms };
 
@@ -348,6 +351,7 @@ function service(
     codexThreads,
     hostRead,
     branches,
+    colleges,
   }: Fixture = sharedSocket,
   agents?: AgentsPort,
   /** Apartments' counts by harness, as the service publishes them. */
@@ -866,8 +870,43 @@ function service(
     },
     publish: () => world.publishWorld(),
   });
+  /** Each college read World made, by `connection generation terminals`. */
+  const collegeReads: string[] = [];
+  const collegeTimers: (() => unknown)[] = [];
+  const collegeWatch = new CollegeWatch({
+    scheduler: {
+      schedule(callback: () => unknown) {
+        collegeTimers.push(callback);
+        return { cancel: () => {} };
+      },
+    } as never,
+    now: () => now,
+    watching: () => true,
+    async read(target) {
+      collegeReads.push(
+        `${target.connection_id} ${target.generation} ${target.terminals?.length ?? "-"}`,
+      );
+      return [
+        {
+          harness: "claude",
+          readiness: null,
+          skills: [{ name: `review-${target.connection_id}`, source: "user" }],
+          servers: [
+            {
+              name: "docs",
+              transport: "http",
+              scope: "user",
+              state: "enabled",
+            },
+          ],
+        },
+      ];
+    },
+    publish: () => world.publishWorld(),
+  });
   const world = composeWorldPublication({
     ...(branches ? { pullRequests } : {}),
+    ...(colleges ? { colleges: collegeWatch } : {}),
     now: () => (now += 1),
     board: () => board,
     publishBoard: () => void deskPins.refresh(),
@@ -962,6 +1001,12 @@ function service(
     /** World's due pull request lookups run and land. */
     async lookUpPullRequests() {
       for (const timer of pullRequestTimers.splice(0)) await timer();
+    },
+    /** Every college read World made, in order. */
+    collegeReads,
+    /** World's due college reads run and land. */
+    async readColleges() {
+      for (const timer of collegeTimers.splice(0)) await timer();
     },
     /** The process reads World started have landed. */
     processesRead: () => records.processesRead(),
@@ -2994,6 +3039,79 @@ test("pull requests: World publishes each room's pull request and changed files 
   expect(world.pullRequestReads.at(-1)).toBe("tui 2 w1 feature/web");
 });
 
+// Colleges (agent-university D5): the service reads each host's skills and
+// MCP servers on that host's own connection and publishes them once; the
+// University, the diploma and `herdr-world colleges` all read the same.
+test("colleges: World publishes each host's skills and MCP servers once; every browser and the CLI read the same", async () => {
+  const world = service({ ...twoMachines, colleges: true });
+  const replicas = [browser(world.reply), browser(world.reply)];
+  const shown = () =>
+    replicas.map((replica) =>
+      Object.fromEntries(
+        (replica.get().colleges ?? []).map((host) => [
+          `${host.connection_id}#${host.generation}`,
+          host.colleges.flatMap((college) => [
+            ...college.skills.map(
+              (skill) => `${college.harness} ${skill.name}`,
+            ),
+            ...college.servers.map(
+              (server) =>
+                `${college.harness} mcp ${server.name} ${server.state}`,
+            ),
+          ]),
+        ]),
+      ),
+    );
+  for (const replica of replicas) await replica.refresh();
+  expect(shown()).toEqual([{}, {}]);
+  await world.readColleges();
+  // One read per host, on its own connection, with its own live terminals.
+  expect([...world.collegeReads].sort()).toEqual([
+    "box 1 1",
+    "core 1 1",
+    "tui 1 1",
+  ]);
+  for (const replica of replicas) await replica.refresh();
+  const want = Object.fromEntries(
+    ["tui", "box", "core"].map((id) => [
+      `${id}#1`,
+      [`claude review-${id}`, "claude mcp docs enabled"],
+    ]),
+  );
+  expect(shown()).toEqual([want, want]);
+  // The CLI prints the same published colleges.
+  const printed = JSON.parse(await world.cli(["colleges", "--json"]))
+    .result as {
+    hosts: {
+      connection_id: string;
+      colleges: { skills: { name: string }[] }[];
+    }[];
+  };
+  expect(
+    Object.fromEntries(
+      printed.hosts.map((host) => [
+        host.connection_id,
+        host.colleges[0]?.skills[0]?.name,
+      ]),
+    ),
+  ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
+  expect(await world.cli(["colleges", "--connection", "box"])).toContain(
+    "claude: skills review-box; MCP servers docs (http, enabled)",
+  );
+  // A new generation inherits nothing: its host is read afresh.
+  world.reconnect("tui", 2);
+  for (const replica of replicas) await replica.refresh();
+  expect(shown().map((hosts) => Object.keys(hosts).sort())).toEqual([
+    ["box#1", "core#1"],
+    ["box#1", "core#1"],
+  ]);
+  await world.readColleges();
+  for (const replica of replicas) await replica.refresh();
+  expect(world.collegeReads.at(-1)).toBe("tui 2 1");
+  expect(shown()[0]!["tui#2"]).toEqual(want["tui#1"]);
+  expect(shown()[0]).toEqual(shown()[1]);
+});
+
 // Fact 6. needs you (world-one-object task 7.2): the service derives one
 // set of who needs you, its questions placed on their asking panes and its
 // blocked agents, under the snapshot's revision; Needs you, Town (reception
@@ -4886,9 +5004,11 @@ test("profiles: World publishes each agent's profile and the Town master once; c
   expect(profileLinkFor(profiles!, "tui", "tui-w1")).toEqual({
     profileId: "designer",
     label: "Edit profile · Designer",
+    changed: "This profile may have changed since this agent started.",
   });
   expect(profileLinkFor(profiles!, "box", "box-w1")).toEqual({
     label: "Profile · Remote Builder",
+    changed: "This profile may have changed since this agent started.",
   });
   expect(profileOf(profiles, "tui", "tui-w1")?.offers_town_master).toBe(true);
   // Town and Board show the published holder.

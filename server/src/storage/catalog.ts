@@ -75,7 +75,7 @@ world.sqlite|board_interest board_group_interest|Agent/group mute and focus|inte
 world.sqlite|board_spawns|Retained parent/child spawn captures|groups|key (position)|source|RELATION_LIMITS|server/src/storage/world-board.ts
 world.sqlite|board_groups|Teams and groups|groups|key (group id)|source|RELATION_LIMITS|server/src/storage/world-board.ts
 world.sqlite|board_group_changes|Recent group edits and attribution|groups|key (position)|source|128|server/src/storage/world-board.ts
-world.sqlite|agent_profiles|Agent launch profiles|profiles|id|source|64|server/src/storage/world-profiles.ts
+world.sqlite|agent_profiles|Agent launch profiles; body names skills and mcp_servers (names only, never a server definition)|profiles|id|source|64; 32 names per list|server/src/storage/world-profiles.ts
 world.sqlite|profile_chimes profile_store_meta|Chime preferences and profile/master revisions|profiles|singleton|source|1 each|server/src/storage/world-profiles.ts
 world.sqlite|profile_legacy_assignments|Pending old terminal/profile assignments|profiles|position|source|none — user decides|server/src/storage/world-profiles.ts
 world.sqlite|profile_imported_connections|Completed runtime assignment imports|profiles|connection_id|source|none — user decides|server/src/storage/world-profiles.ts
@@ -172,6 +172,7 @@ memory|web/src/world/worldRoomCache.ts#roomInputCache|Immutable room-input proje
 memory|web/src/world/worldFrameScheduler.ts#WorldFrameScheduler|Page animation frame scheduling|presentation|page + frame callback|derived|active callbacks; page lifetime|web/src/world/worldFrameScheduler.ts
 memory|web/src/world/board/boardDrafts.ts#createDraftStore|Unsent Board drafts and in-flight saves across remounts|drafts|note key|source|none — user decides|web/src/world/board/boardDrafts.ts
 file|assistant/.invalid-state-*.json|Quarantined malformed Ranger state preserved on load|ranger|quarantine UUID|source|none — user decides|server/src/assistant/service.ts
+file|~/.cache/herdr-world/launch/*.json *.terminal|Private per-launch Claude MCP files on the agent's host (the named servers only; 0600 in a 0700 folder) and the terminal each belongs to|profiles|random launch id|derived|deleted with its terminal: swept at each college read and on service start; unclaimed after 10 minutes|server/src/agent/college-host.ts
 file|profiles/*|Opt-in service CPU profiles|diagnostics|capture id|derived|1–300 second capture; no automatic retention|server/src/config/server-config.ts
 file|.*.tmp .world-snapshot-*/snapshot.sqlite|Private atomic-write and snapshot staging files|storage|target + attempt id|derived|operation lifetime|server/src/config/data-paths.ts server/src/storage/world-schema.ts
 `;

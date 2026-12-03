@@ -18,6 +18,7 @@ import { BoardConflictError, clientBoardOps } from "../world/board-store";
 import type { BridgeRpcContext } from "./context";
 import { parseWorldCommand } from "../world/commands";
 import { parseSettingCommand } from "../world/setting-commands";
+import { parseSkillTeachCommand } from "../world/skill-teach";
 import { legacyTownMasterTarget } from "../../../shared/worldProfiles";
 import type { ObservedSnapshots } from "./context";
 import type { TerminalSettings } from "../agent/terminal-settings";
@@ -123,6 +124,13 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         const settings = rpc.services.settingCommands;
         if (!settings) throw new Error("World commands are unavailable");
         sendReply({ id, result: await settings.submit(setting) }, method);
+        return;
+      }
+      const teach = parseSkillTeachCommand(params);
+      if (teach) {
+        const skills = rpc.services.skillTeach;
+        if (!skills) throw new Error("World commands are unavailable");
+        sendReply({ id, result: await skills.submit(teach) }, method);
         return;
       }
       const commands = rpc.services.worldCommands;

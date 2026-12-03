@@ -23,6 +23,7 @@ import {
   TIMBRE_LABELS,
   type Timbre,
 } from "../../../shared/chimes";
+import { harnessAttach } from "../../../shared/harnessColleges";
 import { chimeDevice } from "../chimes/chimeCenter";
 import { previewChime } from "../chimes/player";
 import { ColorSwatches } from "../components/ColorSwatch";
@@ -193,10 +194,38 @@ export function ProfileEditor({
       : listed;
   }, [catalog, draft]);
   const choices = draft ? HARNESS_CHOICES[draft.harness] : undefined;
-  const skills = useMemo(
-    () => [...new Set([...(catalog?.skills ?? []), ...(draft?.skills ?? [])])],
-    [catalog, draft?.skills],
-  );
+  // The draft harness's own college on this host (agent-university D5);
+  // names the profile keeps but the host lacks stay listed, marked missing.
+  const college = catalog?.colleges.find((c) => c.harness === draft?.harness);
+  const attach = draft ? harnessAttach(draft.harness) : null;
+  const skills = useMemo(() => {
+    const found = new Map<string, string>(
+      (college?.skills ?? []).map((skill) => [skill.name, skill.source]),
+    );
+    return [...new Set([...found.keys(), ...(draft?.skills ?? [])])].map(
+      (name) => ({ name, note: found.get(name) ?? "missing here" }),
+    );
+  }, [college, draft?.skills]);
+  const servers = useMemo(() => {
+    const found = new Map(
+      (college?.servers ?? []).map((server) => [server.name, server]),
+    );
+    return [...new Set([...found.keys(), ...(draft?.mcp_servers ?? [])])].map(
+      (name) => {
+        const server = found.get(name);
+        return {
+          name,
+          note: server
+            ? `${server.scope}, ${server.transport}${server.state === "enabled" ? "" : `, ${server.state.replace(/-/g, " ")}`}`
+            : "missing here",
+          attachable:
+            !server ||
+            server.state === "enabled" ||
+            server.state === "disabled",
+        };
+      },
+    );
+  }, [college, draft?.mcp_servers]);
 
   return (
     <div className="modal-backdrop">
@@ -494,25 +523,85 @@ export function ProfileEditor({
                   <div className="agent-field">
                     <span>Skills</span>
                     <small>
-                      Skill folders (<code>SKILL.md</code>) found in the room's
-                      repository and the host's harness folders.
+                      Skill folders (<code>SKILL.md</code>) this harness reads
+                      on this host and in the room's repository. Only the ones
+                      chosen attach at launch.
                     </small>
+                    {attach && attach.skills.state !== "supported" ? (
+                      <p className="agent-launcher-note">
+                        {attach.skills.state === "planned"
+                          ? "Planned"
+                          : "Not built"}
+                        : {attach.skills.reason}
+                      </p>
+                    ) : null}
                     <div className="profile-chips">
                       {skills.length ? (
                         skills.map((skill) => (
                           <button
-                            key={skill}
+                            key={skill.name}
                             type="button"
-                            aria-pressed={draft.skills.includes(skill)}
+                            title={skill.note}
+                            aria-pressed={draft.skills.includes(skill.name)}
                             onClick={() =>
-                              update({ skills: toggle(draft.skills, skill) })
+                              update({
+                                skills: toggle(draft.skills, skill.name),
+                              })
                             }
                           >
-                            {skill}
+                            {skill.name}
+                            <small> {skill.note}</small>
                           </button>
                         ))
                       ) : (
                         <small>No skill folders found on this host.</small>
+                      )}
+                    </div>
+                  </div>
+                  <div className="agent-field">
+                    <span>MCP servers</span>
+                    <small>
+                      Servers this harness already has on this host. World
+                      attaches only the named ones and never adds or edits a
+                      server.
+                    </small>
+                    {attach && attach.mcp.state !== "supported" ? (
+                      <p className="agent-launcher-note">
+                        {attach.mcp.state === "planned"
+                          ? "Planned"
+                          : "Not built"}
+                        : {attach.mcp.reason}
+                      </p>
+                    ) : null}
+                    <div className="profile-chips">
+                      {servers.length ? (
+                        servers.map((server) => (
+                          <button
+                            key={server.name}
+                            type="button"
+                            title={server.note}
+                            disabled={
+                              !server.attachable &&
+                              !draft.mcp_servers.includes(server.name)
+                            }
+                            aria-pressed={draft.mcp_servers.includes(
+                              server.name,
+                            )}
+                            onClick={() =>
+                              update({
+                                mcp_servers: toggle(
+                                  draft.mcp_servers,
+                                  server.name,
+                                ),
+                              })
+                            }
+                          >
+                            {server.name}
+                            <small> {server.note}</small>
+                          </button>
+                        ))
+                      ) : (
+                        <small>No MCP servers found on this host.</small>
                       )}
                     </div>
                   </div>

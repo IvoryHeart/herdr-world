@@ -717,6 +717,20 @@ export const rpcVerbs = [
         expected: Type.Union([agentOrder, Type.Null()]),
         value: agentOrder,
       }),
+      // Teach a skill at another college (agent-university D12).
+      object({
+        id: text,
+        entity: object({
+          kind: Type.Literal("skill"),
+          connection_id: text,
+          generation: Type.Integer({ minimum: 0 }),
+          harness: text,
+          source: text,
+          name: text,
+        }),
+        field: Type.Literal("teach"),
+        value: text,
+      }),
     ]),
   ),
   rpc("world.snapshot", "read", "world"),

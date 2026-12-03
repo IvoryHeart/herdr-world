@@ -7,6 +7,7 @@ import {
   type WorldHostAuthority,
 } from "../../../shared/worldFacts";
 import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
+import { parseWorldColleges } from "../../../shared/harnessColleges";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
@@ -336,6 +337,7 @@ export function parseWorldSnapshotResult(
   const groups = parseWorldGroups(item.groups);
   const pullRequests = parseWorldPullRequests(item.pull_requests);
   const apartments = parseWorldApartmentCounts(item.apartments);
+  const colleges = parseWorldColleges(item.colleges);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -362,6 +364,7 @@ export function parseWorldSnapshotResult(
     ...(groups ? { groups } : {}),
     ...(pullRequests ? { pullRequests } : {}),
     ...(apartments ? { apartments } : {}),
+    ...(colleges ? { colleges } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -388,7 +391,8 @@ export function keepPublished(
       | "groups"
       | "profiles"
       | "pullRequests"
-      | "apartments",
+      | "apartments"
+      | "colleges",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -402,6 +406,7 @@ export function keepPublished(
     profiles: keep("profiles"),
     pullRequests: keep("pullRequests"),
     apartments: keep("apartments"),
+    colleges: keep("colleges"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -417,4 +422,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.groups === before.groups &&
   next.profiles === before.profiles &&
   next.pullRequests === before.pullRequests &&
-  next.apartments === before.apartments;
+  next.apartments === before.apartments &&
+  next.colleges === before.colleges;

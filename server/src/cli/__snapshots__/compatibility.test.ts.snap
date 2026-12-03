@@ -34,6 +34,7 @@ Commands:
   spawned-by   agents: record the pane that spawned this one
   whoami       agents: show who World thinks is calling
   ls           agents: list hosts, rooms, desks and agents
+  colleges     agents: list each host's harness skills and MCP servers
   history      agents: show recorded World changes
   undo         agents: undo a recorded World-side change
   completion   print a bash, zsh or fish completion script
@@ -445,6 +446,15 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
       "--json",
       "--connection",
     ],
+    "name": "colleges",
+    "summary": "agents: list each host's harness skills and MCP servers",
+  },
+  {
+    "actions": undefined,
+    "flags": [
+      "--json",
+      "--connection",
+    ],
     "name": "history",
     "summary": "agents: show recorded World changes",
   },
@@ -491,6 +501,7 @@ exports[`full help and ordered command inventory retain the pre-feature baseline
   "group import",
   "whoami",
   "ls",
+  "colleges",
   "usage",
   "history",
   "undo",
@@ -1108,6 +1119,10 @@ exports[`every command retains its full help bytes and help-topic route 19`] = `
   ],
   [
     "ls",
+    16,
+  ],
+  [
+    "colleges",
     16,
   ],
   [

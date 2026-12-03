@@ -25,6 +25,8 @@
 - `server/src/rpc/launcher.ts`
 - `server/src/agent/profile-launch.ts`
 - `server/src/rpc/launcher-probe.ts`
+- `server/src/agent/profile-attach.ts` (skills and servers as launch options; refusals), `server/src/agent/college-host.ts` (per-launch files on the host)
+- `web/src/world/AgentProfileLink.tsx`, `web/src/world/profileLink.ts` (the profile and its "may have changed" note)
 
 **Tests:**
 
@@ -36,6 +38,7 @@
 - `server/src/rpc/world-launch.test.ts`
 - `server/src/rpc/launcher-tap.test.ts`
 - `server/src/rpc/launcher-probe.test.ts`
+- `server/src/agent/profile-attach.test.ts`, `server/src/agent/college-host.test.ts`
 
 **Pitfalls:**
 
@@ -94,7 +97,9 @@
   - **Agent profiles** (Settings → Agent profiles, Actions → Agent profiles, or
     Edit profiles in the launcher and Board) set a name, home room, role,
     colour, brain (harness, model, Codex reasoning effort, permission mode),
-    skills (the room's and host's `SKILL.md` folders), tools, a starting brief
+    skills (the `SKILL.md` folders that harness reads on the host and in the
+    room's repository), MCP servers (the ones that harness already has on the
+    host; World never adds or edits one), tools, a starting brief
     with `{{name}}`, `{{task}}`, `{{room}}` and `{{spawned_by}}`, and a Town
     look: skin, hair, outfit (including a dress or a captain's jacket),
     colours and an accessory, with a live preview. Reviewer, Builder,
@@ -102,9 +107,17 @@
   - At launch a profile becomes the harness's own configuration: Claude Code
     gets an inline subagent definition (`--agents` and `--agent`, the fields of
     `.claude/agents/*.md`) and `--permission-mode`; Codex gets `-m`, `-a`,
-    `-s` and `-c` options with the role as developer instructions; other kinds
-    start plainly and get the role in their first prompt. The editor shows the
-    exact command. The new tab takes the profile's colour and its agent wears
+    `-s` and `-c` options with the role as developer instructions, and only
+    the named skills and servers turned on; Pi gets `--no-skills --skill` for
+    each named skill; other kinds start plainly and get the role in their
+    first prompt. Claude's servers come from a per-launch file on the host,
+    readable only by the user and deleted with its terminal. A profile that
+    names a skill or server the host lacks, one that needs sign-in or
+    approval, or one its harness cannot attach (planned, with the reason) is
+    refused before start, with the names, the host and the next step. The
+    editor shows the exact command. The agent's window and the Inspector show
+    the profile as it is now, with "This profile may have changed since this
+    agent started": World keeps no launch receipt yet. The new tab takes the profile's colour and its agent wears
     the profile's look in Town.
   - Profile assignments and the Town master travel with their terminal in Herdr
     and are shared by Worlds connected to that Herdr. Profiles and chimes stay

@@ -12,7 +12,7 @@ describe("Agent profiles in the browser", () => {
   test("readiness says what blocks a harness and when to log in", () => {
     const catalog = {
       kinds: ["claude", "codex", "pi"],
-      skills: [],
+      colleges: [],
       readiness: [
         {
           kind: "claude",
@@ -99,7 +99,7 @@ test("unknown and older readiness cannot block a supported kind or offer login",
   ]) {
     const catalog = parseLauncherCatalog({
       kinds: ["codex"],
-      skills: [],
+      colleges: [],
       readiness,
     });
     expect(catalog.readiness[0]?.installed).toBeNull();
@@ -111,7 +111,7 @@ test("unknown and older readiness cannot block a supported kind or offer login",
   }
   const windows = {
     kinds: ["codex"],
-    skills: [],
+    colleges: [],
     readiness: [unknownHarnessReadiness("codex", "windows-unsupported", 123)],
   };
   expect(readinessNote("codex", windows)).toMatchObject({

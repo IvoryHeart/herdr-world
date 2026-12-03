@@ -3,6 +3,12 @@ import type { PublishedConversations } from "../agent/published-conversation";
 import { apartmentResumeLaunch } from "../world/apartment-resume";
 import { isLocalCoreAddress } from "../../../shared/coreAddress";
 import { profileLaunch } from "../agent/profile-launch";
+import {
+  claimLaunchFile,
+  launchFileOwner,
+  resolveLaunchAttach,
+} from "../agent/profile-attach";
+import { coreCollegeRunner, readHostColleges } from "../agent/colleges";
 import { coreHarnessNames } from "../herdr-core/harness";
 import type { ConnectionManager } from "../connections/manager";
 import type { CoreHost } from "../herdr-core/host";
@@ -175,7 +181,20 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
           throw new CoreOperationRefused("World cannot reach that host");
         const kinds = coreHarnessNames();
         const readiness = await coreHarnessReadiness(host, kinds);
-        return reply({ kinds, readiness, skills: [] });
+        // The host's colleges; repository items are read again at launch.
+        const colleges = await readHostColleges(
+          coreCollegeRunner(host),
+          async () => readiness,
+        ).catch(() => []);
+        return reply({
+          kinds,
+          readiness,
+          colleges: colleges.map(({ harness, skills, servers }) => ({
+            harness,
+            skills,
+            servers,
+          })),
+        });
       }
       case "world.core.launch": {
         const profileId = typeof p.profile_id === "string" ? p.profile_id : "";
@@ -202,6 +221,8 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
                 text: String(p.text ?? "").slice(0, 16_000),
               });
         const host = core.host(connectionId);
+        const runner = host ? coreCollegeRunner(host) : null;
+        let launchFile: string | undefined;
         const result = await launchCore(
           lease,
           {
@@ -217,6 +238,29 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             ...(typeof p.parent_pane_id === "string"
               ? { spawnedBy: p.parent_pane_id }
               : {}),
+            // What the profile names, resolved on the core's host in the
+            // room's folder, or refused before start (agent-university D7).
+            ...(profile && launch && !resume
+              ? {
+                  prepare: async (cwd: string | undefined) => {
+                    if (!runner)
+                      throw new Error("World cannot reach that host");
+                    const prepared = await resolveLaunchAttach(profile, {
+                      runner,
+                      cwd: cwd ?? "",
+                      hostLabel: host?.destination ?? "this computer",
+                    });
+                    launchFile = prepared.file;
+                    return {
+                      args: profileLaunch(
+                        profile,
+                        { kind: "", label: "", text: "" },
+                        prepared.attach,
+                      ).args,
+                    };
+                  },
+                }
+              : {}),
           },
           {
             topology: core.topology,
@@ -226,6 +270,19 @@ export async function handleCoreRpc(rpc: BridgeRpcContext): Promise<void> {
             },
           },
         );
+        // The per-launch MCP file lives as long as its terminal.
+        if (runner && launchFile && "terminal_id" in result)
+          await claimLaunchFile(
+            runner,
+            launchFile,
+            result.terminal_id,
+            launchFileOwner(rpc.services.worldKey, connectionId),
+          ).catch((error: unknown) =>
+            rpc.services.logger?.warn(
+              "World could not tie a launch file to its agent",
+              { detail: String(error) },
+            ),
+          );
         invalidate();
         return reply(result);
       }

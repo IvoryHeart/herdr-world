@@ -10,6 +10,7 @@ import {
   createPublishedConversations,
 } from "./world-agents";
 import { AgentActivityCache } from "../world/agent-activity-cache";
+import { createSkillTeach } from "../world/skill-teach";
 import { watchWorld } from "../world/world-watches";
 import { createCoreInstall } from "../herdr-core/install";
 import { createSharedTerminalMarks } from "./terminal-mark-service";
@@ -86,6 +87,7 @@ import { listen } from "./listener";
 import type { WorldServiceDeps } from "./ports";
 import { createRpcDispatcher } from "./rpc-dispatch";
 import type { WorldStorage } from "./storage";
+import { launchWorldKey } from "../agent/profile-attach";
 
 export type { WorldServiceDeps } from "./ports";
 
@@ -458,6 +460,7 @@ async function compose(
     serviceIncarnation,
     deps.scheduler,
   );
+  const worldKey = launchWorldKey(paths.root);
   // Hosts re-read and each room's pull request (10.2) while a browser is open.
   watch.now = watchWorld({
     scheduler: deps.scheduler,
@@ -465,6 +468,7 @@ async function compose(
     watching: () => !stopping && clients.size > 0,
     hosts: connectionManager,
     core: () => coreRpc,
+    world: worldKey,
     activity: agentActivity,
     snapshots: worldSnapshots,
     broadcast,
@@ -473,6 +477,7 @@ async function compose(
   const publication = composeWorldPublication({
     agents: agentRecords,
     pullRequests: watch.now.pullRequests,
+    colleges: watch.now.colleges,
     asks: () => worldCli.openAsks(),
     settings,
     broadcast,
@@ -718,6 +723,15 @@ async function compose(
     bindings: storage.bindings,
     agents: () => storage.agents,
     serviceIncarnation,
+    worldKey,
+    skillTeach: createSkillTeach({
+      now: () => clock.now(),
+      ledger: () => storage.ledger(),
+      read: (id) => watch.now?.colleges.read(id) ?? null,
+      teach: (target, input) => watch.now!.teach(target, input),
+      refresh: (id) => watch.now?.colleges.refresh(id),
+      log: (message) => logger.warn(message),
+    }),
     bindBoardRecipients,
     board,
     clients,

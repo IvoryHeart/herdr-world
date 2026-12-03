@@ -1,0 +1,205 @@
+import { expect, test } from "bun:test";
+import type { College } from "../../../shared/harnessColleges";
+import {
+  COLLEGE_WATCH_MS,
+  CollegeWatch,
+  type CollegeTarget,
+  hostCollegeReader,
+} from "./college-watch";
+
+/** A scheduler the test fires by hand; firing awaits the reads it ran. */
+function fakeScheduler() {
+  const timers = new Set<{ delay: number; run(): unknown }>();
+  return {
+    delays: () => [...timers].map((timer) => timer.delay),
+    schedule(callback: () => void, delay: number) {
+      const timer = { delay, run: callback as () => unknown };
+      timers.add(timer);
+      return { cancel: () => timers.delete(timer) };
+    },
+    async fire() {
+      const due = [...timers];
+      timers.clear();
+      await Promise.all(due.map((timer) => timer.run()));
+    },
+  };
+}
+
+const college = (skill: string): College[] => [
+  {
+    harness: "claude",
+    readiness: null,
+    skills: [{ name: skill, source: "user" }],
+    servers: [
+      { name: "docs", transport: "http", scope: "user", state: "enabled" },
+    ],
+  },
+];
+
+const connection = ({
+  generation = 1,
+  stale = false,
+  id = "host-a",
+  terminals = ["t1"],
+} = {}) => ({
+  connection_id: id,
+  generation,
+  stale,
+  snapshot: { panes: terminals.map((terminal_id) => ({ terminal_id })) },
+});
+
+function harness(read: (target: CollegeTarget) => Promise<College[] | null>) {
+  const scheduler = fakeScheduler();
+  let now = 0;
+  let watching = false;
+  let publishes = 0;
+  const reads: CollegeTarget[] = [];
+  const watch = new CollegeWatch({
+    scheduler,
+    now: () => now,
+    watching: () => watching,
+    read: (target) => {
+      reads.push(target);
+      return read(target);
+    },
+    publish: () => {
+      publishes += 1;
+    },
+  });
+  return {
+    scheduler,
+    watch,
+    reads,
+    publishes: () => publishes,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    setWatching: (value: boolean) => {
+      watching = value;
+    },
+  };
+}
+
+test("a new host is read at once, without a browser, sweeping its own launch files", async () => {
+  let skill = "alpha";
+  const h = harness(async () => college(skill));
+  expect(h.watch.published([connection()])).toEqual([]);
+  await h.scheduler.fire();
+  expect(h.reads).toEqual([
+    { connection_id: "host-a", generation: 1, terminals: ["t1"] },
+  ]);
+  expect(h.publishes()).toBe(1);
+  expect(h.watch.published([connection()])).toEqual([
+    {
+      connection_id: "host-a",
+      generation: 1,
+      read_at: 0,
+      colleges: college("alpha"),
+    },
+  ]);
+  // No browser: nothing more is read.
+  expect(h.scheduler.delays()).toEqual([]);
+  // A browser: re-read every five minutes; an unchanged college is no change.
+  h.setWatching(true);
+  h.watch.reconcile();
+  expect(h.scheduler.delays()).toEqual([COLLEGE_WATCH_MS]);
+  h.advance(COLLEGE_WATCH_MS);
+  await h.scheduler.fire();
+  expect(h.reads.length).toBe(2);
+  expect(h.publishes()).toBe(1);
+  // A teach re-reads its host at once.
+  skill = "beta";
+  h.watch.refresh("host-a");
+  await h.scheduler.fire();
+  expect(h.publishes()).toBe(2);
+  expect(h.watch.published([connection()])[0]?.colleges).toEqual(
+    college("beta"),
+  );
+});
+
+test("a failed read keeps the last colleges, marked stale; a stale connection is not swept", async () => {
+  let fail = false;
+  const h = harness(async () => {
+    if (fail) throw new Error("ssh: connection refused");
+    return college("alpha");
+  });
+  h.watch.published([connection()]);
+  await h.scheduler.fire();
+  fail = true;
+  h.watch.refresh("host-a");
+  await h.scheduler.fire();
+  const [shown] = h.watch.published([connection()]);
+  expect(shown?.colleges).toEqual(college("alpha"));
+  expect(shown?.stale?.message).toContain("connection refused");
+  // A stale connection's listing is incomplete: no terminals, no sweep.
+  h.watch.published([connection({ stale: true })]);
+  h.watch.refresh("host-a");
+  await h.scheduler.fire();
+  expect(h.reads.at(-1)).toEqual({ connection_id: "host-a", generation: 1 });
+});
+
+test("a new generation reads again and a gone generation keeps no answer", async () => {
+  let current = 1;
+  const h = harness(async (target) =>
+    target.generation === current ? college(`g${target.generation}`) : null,
+  );
+  h.watch.published([connection()]);
+  await h.scheduler.fire();
+  current = 2;
+  // The old generation's college is not shown under the new one.
+  expect(h.watch.published([connection({ generation: 2 })])).toEqual([]);
+  await h.scheduler.fire();
+  expect(
+    h.watch.published([connection({ generation: 2 })])[0]?.colleges,
+  ).toEqual(college("g2"));
+  // A host that left is forgotten.
+  expect(h.watch.published([])).toEqual([]);
+  expect(h.scheduler.delays()).toEqual([]);
+});
+
+test("the reader runs on the connection's own host and generation, never another", async () => {
+  const runs: string[][] = [];
+  const lease = (generation: number, current = true) => ({
+    generation,
+    isCurrent: () => current,
+    runtime: {
+      sshHost: () => "example-host",
+      remotePlatform: "linux",
+      runProcessWithCodeTimeout: async (argv: string[]) => {
+        runs.push(argv);
+        return { code: 0, stdout: "{}", stderr: "" };
+      },
+    },
+  });
+  let current = lease(3);
+  const read = hostCollegeReader({
+    world: "w1",
+    tui: {
+      has: (id) => id === "host-a",
+      readyRuntimeLease: () => current,
+    },
+  });
+  expect(
+    await read({ connection_id: "host-b", generation: 3, terminals: [] }),
+  ).toBeNull();
+  expect(
+    await read({ connection_id: "host-a", generation: 2, terminals: [] }),
+  ).toBeNull();
+  expect(runs).toEqual([]);
+  const colleges = await read({
+    connection_id: "host-a",
+    generation: 3,
+    terminals: ["t9"],
+  });
+  expect(colleges?.map((row) => row.harness)).toContain("claude");
+  const program = runs.find((argv) => argv.join(" ").includes("--no-env-file"));
+  expect(program?.[0]).toBe("ssh");
+  // The sweep names this World's own connection and its live terminals.
+  expect(program?.join(" ")).toContain('"owner":"w1/host-a"');
+  expect(program?.join(" ")).toContain('"terminals":["t9"]');
+  // A generation replaced during the read answers nothing.
+  current = lease(3, false);
+  expect(
+    await read({ connection_id: "host-a", generation: 3, terminals: [] }),
+  ).toBeNull();
+});

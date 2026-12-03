@@ -1,6 +1,6 @@
 import { harnessReadiness } from "../agent/harness-readiness";
 import { agentKinds } from "../agent/launch";
-import { discoverSkills } from "../agent/skills";
+import { readHostColleges, tuiCollegeRunner } from "../agent/colleges";
 import { CONNECTION_CHANGED_DURING_REQUEST } from "../connections/protocol";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";
@@ -43,12 +43,27 @@ export async function probeLauncher(
     cwd = String(pane?.foreground_cwd || pane?.cwd || "");
   }
   current();
-  const [readiness, skills] = await Promise.all([
-    harnessReadiness({ kinds, ...options }),
-    includeSkills
-      ? discoverSkills({ cwd, ...options }).catch(() => [])
-      : Promise.resolve([]),
-  ]);
+  const readiness = await harnessReadiness({ kinds, ...options });
   current();
-  return { kinds, readiness, skills };
+  if (!includeSkills) return { kinds, readiness };
+  // Each harness's own skills and servers, in this room (agent-university D5).
+  const colleges = await readHostColleges(
+    tuiCollegeRunner({
+      ...(host ? { host } : {}),
+      windows: options.windows,
+      run,
+    }),
+    async () => readiness,
+    cwd.startsWith("/") ? { cwd } : {},
+  ).catch(() => []);
+  current();
+  return {
+    kinds,
+    readiness,
+    colleges: colleges.map(({ harness, skills, servers }) => ({
+      harness,
+      skills,
+      servers,
+    })),
+  };
 }

@@ -63,6 +63,7 @@ export const cliVerbs = [
   cli("board element read", { id: text }, "read"),
   cli("whoami", {}, "read"),
   cli("ls", {}, "read"),
+  cli("colleges", { connection: Type.Optional(text) }, "read"),
   cli("history", {}, "read"),
   cli("undo", { id: text }),
   cli("board card move", { ...target, x: Type.Number(), y: Type.Number() }),

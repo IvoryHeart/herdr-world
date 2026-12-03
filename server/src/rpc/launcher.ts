@@ -8,6 +8,14 @@ import { tabCardKey } from "../../../shared/terminalColor";
 import { openHarnessLogin } from "../agent/harness-readiness";
 import { launchAgent } from "../agent/launch";
 import { profileLaunch, withClaudeLimitsTap } from "../agent/profile-launch";
+import {
+  claimLaunchFile,
+  launchFileOwner,
+  LaunchRefused,
+  resolveLaunchAttach,
+  typedLaunchFits,
+} from "../agent/profile-attach";
+import { tuiCollegeRunner } from "../agent/colleges";
 import type { ConnectionRpcContext } from "./context";
 import { probeLauncher } from "./launcher-probe";
 import { claudeTapRuntime } from "../usage/claude-tap";
@@ -116,22 +124,51 @@ async function dispatchLauncherRpc(
         tui.call(rpc, rpcParams, 70_000);
       const resume =
         typeof p.resume_resident === "string" ? p.resume_resident : null;
+      const host = sshHost();
+      const windows = host
+        ? connection.remotePlatform === "windows"
+        : process.platform === "win32";
+      const runner = tuiCollegeRunner({
+        ...(host ? { host } : {}),
+        windows,
+        run: connection.runProcessWithCodeTimeout,
+      });
+      const label = String(p.label ?? "")
+        .trim()
+        .slice(0, 64);
+      // What the profile names, resolved on this host in this room, or
+      // refused before anything starts (agent-university D7).
+      let prepared: Awaited<ReturnType<typeof resolveLaunchAttach>> | null =
+        null;
+      if (profile && !resume)
+        try {
+          prepared = await resolveLaunchAttach(profile, {
+            runner,
+            cwd: await roomFolder(call, String(p.workspace_id ?? "")),
+            hostLabel: host ?? "this computer",
+          });
+        } catch (error) {
+          if (!(error instanceof LaunchRefused)) throw error;
+          sendReply(
+            { id, result: { status: "failed", message: error.message } },
+            method,
+          );
+          return;
+        }
       const launch = resume
         ? apartmentResumeLaunch(
             rpc.services.apartments?.apartments.get(resume),
             route.scope === "connection" ? route.connectionId : "",
           )
-        : profileLaunch(profile ?? null, {
-            kind: String(p.kind ?? ""),
-            label: String(p.label ?? "")
-              .trim()
-              .slice(0, 64),
-            text: String(p.text ?? "").slice(0, 16_000),
-          });
-      const host = sshHost();
-      const windows = host
-        ? connection.remotePlatform === "windows"
-        : process.platform === "win32";
+        : profileLaunch(
+            profile ?? null,
+            {
+              kind: String(p.kind ?? ""),
+              label,
+              text: String(p.text ?? "").slice(0, 16_000),
+            },
+            prepared?.attach,
+          );
       const tapRuntime =
         launch.kind === "claude"
           ? await claudeTapRuntime({
@@ -148,11 +185,48 @@ async function dispatchLauncherRpc(
             run: connection.runProcessWithCodeTimeout,
           })
         : undefined;
+      const started = withClaudeLimitsTap(launch, tapRuntime, tapArgs);
+      // Herdr types the launch into the pane's shell: a longer line than
+      // the terminal takes is refused rather than cut short.
+      if (
+        prepared &&
+        !typedLaunchFits(
+          started.kind,
+          typeof started.args === "function"
+            ? started.args(label || started.kind)
+            : (started.args ?? []),
+          prepared.platform,
+        )
+      ) {
+        sendReply(
+          {
+            id,
+            result: {
+              status: "failed",
+              message: `${profile?.name ?? "This agent"} was not started on ${host ?? "this computer"}: its launch is longer than this terminal takes. Next: Edit agent to name fewer skills or MCP servers, or start it on herdr-core.`,
+            },
+          },
+          method,
+        );
+        return;
+      }
       let result = await launchAgent(call, {
         workspace_id: String(p.workspace_id ?? ""),
-        ...withClaudeLimitsTap(launch, tapRuntime, tapArgs),
+        ...started,
         isCurrent: requestIsCurrent,
       });
+      // The per-launch MCP file lives as long as its terminal.
+      if (prepared?.file && result.terminal_id)
+        await claimLaunchFile(
+          runner,
+          prepared.file,
+          result.terminal_id,
+          launchFileOwner(rpc.services.worldKey, route.connectionId),
+        ).catch((error: unknown) =>
+          logger.warn("World could not tie a launch file to its agent", {
+            detail: String(error),
+          }),
+        );
       if (
         profile &&
         result.terminal_id &&
@@ -271,4 +345,23 @@ async function dispatchLauncherRpc(
     return;
   }
   return false;
+}
+
+/** The room's folder, as a new tab there starts in: its focused pane's. */
+async function roomFolder(
+  call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  workspaceId: string,
+): Promise<string> {
+  try {
+    const listed = (await call("pane.list", { workspace_id: workspaceId })) as {
+      panes?: { workspace_id?: unknown; focused?: unknown; cwd?: unknown }[];
+    };
+    const panes = (listed?.panes ?? []).filter(
+      (pane) => pane.workspace_id === workspaceId,
+    );
+    const cwd = (panes.find((pane) => pane.focused) ?? panes[0])?.cwd;
+    return typeof cwd === "string" && cwd.startsWith("/") ? cwd : "";
+  } catch {
+    return "";
+  }
 }

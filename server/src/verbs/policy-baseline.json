@@ -15,6 +15,7 @@
   "cli:board element put": "deny allow allow deny deny deny",
   "cli:board element read": "deny allow allow deny deny deny",
   "cli:board element types": "deny allow allow deny deny deny",
+  "cli:colleges": "deny allow allow deny deny deny",
   "cli:colour reset": "deny allow allow deny deny deny",
   "cli:colour set": "deny allow allow deny deny deny",
   "cli:group add": "deny acknowledge acknowledge deny deny deny",

@@ -142,9 +142,33 @@ describe("world.core.* answers only the core connection it names", () => {
     expect(result.invalidations).toEqual([generation]);
   });
 
-  test("a saved generic core profile delivers its role and brief through native send", async () => {
-    const w = await world({ runStatus: "idle", runForeground: "pi" });
-    const result = await call(
+  // The college program's reply on the host: Pi has one user skill.
+  const collegeHost = (skills: unknown[]) =>
+    host({
+      run: async (script) =>
+        script.includes("--no-env-file")
+          ? {
+              code: 0,
+              stdout: JSON.stringify({
+                platform: "linux",
+                pi: { skills, servers: [] },
+              }),
+            }
+          : { code: 0, stdout: "/opt/example/bin/pi\n" },
+    });
+  const scout = {
+    profiles: {
+      profile: () => ({
+        ...STARTER_PROFILES[0],
+        id: "scout",
+        harness: "pi",
+        role: "Review carefully",
+        skills: ["code-review"],
+      }),
+    },
+  };
+  const launchScout = (w: World, options: { host: CoreHost }) =>
+    call(
       w,
       "world.core.launch",
       {
@@ -155,28 +179,50 @@ describe("world.core.* answers only the core connection it names", () => {
         label: "Scout",
         text: "Check the tests",
       },
-      {
-        profiles: {
-          profile: () => ({
-            ...STARTER_PROFILES[0],
-            id: "scout",
-            harness: "pi",
-            role: "Review carefully",
-          }),
-        },
-      },
+      { ...scout, ...options },
     );
+
+  test("a saved generic core profile delivers its role and brief through native send, with only its skills", async () => {
+    const w = await world({ runStatus: "idle", runForeground: "pi" });
+    const result = await launchScout(w, {
+      host: collegeHost([
+        {
+          name: "code-review",
+          source: "user",
+          path: "/home/example/.pi/agent/skills/code-review",
+        },
+      ]),
+    });
     expect(result.reply?.result).toMatchObject({
       status: "sent",
       placed: true,
     });
+    // Skills attach through Pi's own options; the prompt never names them.
     expect(w.fake.deliveredInput).toEqual([
       expect.objectContaining({
-        input:
-          "Review carefully\n\nUse these skills when they apply: code-review.\n\nCheck the tests",
+        input: "Review carefully\n\nCheck the tests",
         foreground: "pi",
       }),
     ]);
+    const run = w.fake.calls.find((c) => c.method === "terminal.run");
+    const argv = (run!.params as { argv: string[] }).argv;
+    expect(argv.slice(argv.indexOf("/opt/example/bin/pi") + 1, -2)).toEqual([
+      "--no-skills",
+      "--skill",
+      "/home/example/.pi/agent/skills/code-review",
+    ]);
+  });
+
+  test("a profile naming a skill the host lacks starts nothing and says what is missing", async () => {
+    const w = await world({ runStatus: "idle", runForeground: "pi" });
+    const result = await launchScout(w, { host: collegeHost([]) });
+    expect(result.reply?.result).toMatchObject({ status: "failed" });
+    expect(
+      String(
+        (result.reply?.result as { message?: string } | undefined)?.message,
+      ),
+    ).toContain("missing skill code-review");
+    expect(w.fake.calls.some((c) => c.method === "terminal.run")).toBe(false);
   });
 
   test("an agent on a Windows core host starts with its Windows executable", async () => {
@@ -289,8 +335,12 @@ describe("world.core.* answers only the core connection it names", () => {
         }),
       ]),
     });
-    expect(scripts).toHaveLength(1);
+    // One readiness probe through the login shell, and one read of the
+    // host's colleges (an unreadable college lists none).
+    expect(scripts).toHaveLength(2);
     expect(scripts[0]).toContain("shell=${SHELL:-/bin/sh}");
+    expect(scripts[1]).toContain("--no-env-file");
+    expect(result.reply?.result).toMatchObject({ colleges: [] });
   });
 
   test.each([1, 20])(

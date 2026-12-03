@@ -151,6 +151,12 @@ export type CoreLaunchRequest = {
   /** The folder to start in, instead of the room's (an agent move's own). */
   cwd?: string;
   /**
+   * Resolve the arguments in the folder the launch starts in, or throw to
+   * refuse it with that message before anything starts
+   * (agent/profile-attach.ts).
+   */
+  prepare?(cwd: string | undefined): Promise<Pick<CoreLaunchRequest, "args">>;
+  /**
    * Give a plain shell its own desk in the room, kept as an agent is: a
    * desk World moves here from another runtime stays a desk (#1620).
    */
@@ -267,6 +273,13 @@ export async function launchCore(
     }
   }
   const cwd = request.cwd ?? folderOf(lease, room);
+  let launchArgs = request.args;
+  if (request.prepare)
+    try {
+      launchArgs = (await request.prepare(cwd)).args ?? launchArgs;
+    } catch (error) {
+      return { status: "failed", runtime, message: (error as Error).message };
+    }
   const taken = new Set(
     lease.runtime.core.mirror
       .terminals()
@@ -278,9 +291,9 @@ export async function launchCore(
   let record: CoreTerminalRecord | null = null;
   for (let attempt = 0; attempt < 8 && !record; attempt += 1) {
     const args =
-      typeof request.args === "function"
-        ? request.args(name ?? "")
-        : (request.args ?? []);
+      typeof launchArgs === "function"
+        ? launchArgs(name ?? "")
+        : (launchArgs ?? []);
     try {
       record = await lease.runtime.run(fence, {
         argv: executable
