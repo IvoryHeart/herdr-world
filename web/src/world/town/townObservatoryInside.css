@@ -1,0 +1,840 @@
+/*
+ * The observatory inside (TownObservatoryInside.tsx, v2). Its boards, the
+ * caption, the plaque and This week's board are laid out in design pixels
+ * and scaled into their world boxes, so their text keeps one size against
+ * the art at the zoom the place opens at: World's sans face, pixel lettering
+ * only on painted plates and the plaque's title. Colour on a board is pace
+ * only (green on pace, red runs out first, grey unknown); a harness's colour
+ * stays on its dot.
+ */
+
+.town-world .town-in-place[data-place="observatory"] {
+  --obs-ink: #eef0f8;
+  --obs-dim: #aab2cc;
+  --obs-navy: #111735;
+  --obs-panel: #0c1129;
+  --obs-brass: #d6a640;
+  --obs-brass-dark: #8a6420;
+  --obs-good: #8ee08f;
+  --obs-bad: #ff6b6b;
+  --obs-unknown: #9aa2ba;
+  /* The shared scroll bar (TownInPlaceScroll) in brass on the navy boards. */
+  --scroll-thumb: #d6a640;
+  --scroll-track: #1d2550;
+}
+
+.town-limit-board,
+.town-limit-caption,
+.town-week-plaque,
+.town-week-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  color: var(--obs-ink);
+  font-family: inherit;
+  line-height: 1.25;
+}
+
+.town-in-place[data-place="observatory"] [data-tone="good"] {
+  color: var(--obs-good);
+}
+
+.town-in-place[data-place="observatory"] [data-tone="bad"] {
+  color: var(--obs-bad);
+}
+
+.town-in-place[data-place="observatory"] [data-tone="unknown"] {
+  color: var(--obs-unknown);
+}
+
+.town-week-dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
+  vertical-align: 0.05em;
+  background: var(--harness, #8f9ab8);
+}
+
+.town-week-dot[data-other] {
+  background: repeating-linear-gradient(45deg, #6b7290 0 3px, #3a405a 3px 6px);
+}
+
+/* ── Limits ───────────────────────────────────────────────────────────── */
+
+.town-limit-board {
+  padding: 40px 16px 12px;
+  background: var(--obs-navy);
+  border: 4px solid var(--obs-brass);
+  box-shadow:
+    inset 0 0 0 3px var(--obs-brass-dark),
+    0 6px 0 rgb(0 0 0 / 0.35);
+}
+
+.town-limit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.town-limit-body[data-other] {
+  gap: 6px;
+  cursor: default;
+}
+
+.town-limit-body[data-stale],
+.town-limit-plate[data-stale] {
+  opacity: 0.55;
+}
+
+/*
+ * Boards and lists scroll inside the place (TownInPlaceScroll) when they
+ * hold more than their box: a full board's windows on a short board, Other
+ * harnesses' rows, What used the most. The bar is in design pixels, so it
+ * scales with the board.
+ */
+.town-limit-board,
+.town-week-board {
+  --scroll-bar: 12px;
+}
+
+.town-limit-scroll {
+  height: 100%;
+}
+
+.town-limit-scroll
+  > .town-in-place-scroll-view
+  > .town-in-place-scroll-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.town-limit-scroll .town-limit-body {
+  flex: 1 0 auto;
+  height: auto;
+}
+
+.town-other-rows {
+  flex: 1 1 auto;
+}
+
+.town-other-rows > .town-in-place-scroll-view > .town-in-place-scroll-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.town-week-rows-scroll {
+  flex: 1 1 auto;
+}
+
+.town-week-scroll {
+  height: 100%;
+}
+
+.town-week-scroll .town-week {
+  height: auto;
+}
+
+.town-limit-body:focus-visible,
+.town-limit-board button:focus-visible,
+.town-week-board button:focus-visible,
+.town-week-plaque:focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 2px;
+}
+
+/* The painted name plate on the board's top edge, in pixel lettering. */
+.town-limit-plate {
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  padding: 4px 18px;
+  color: #3a2614;
+  background: #e8b54e;
+  border: 3px solid #8a6420;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 20px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.town-limit-atwork {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  padding: 0;
+  color: var(--obs-dim);
+  font: inherit;
+  font-size: 17px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+button.town-limit-atwork:hover,
+.town-limit-board:has(.town-limit-body:hover) .town-limit-plate {
+  color: #fff4cf;
+}
+
+.town-limit-window {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.town-limit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 19px;
+}
+
+.town-limit-head > span {
+  flex: 1;
+}
+
+.town-limit-head > strong {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.town-limit-head > small {
+  color: var(--obs-dim);
+  font-size: 15px;
+}
+
+/* The bar: share used, coloured by pace; the white line is even use. */
+.town-limit-bar {
+  position: relative;
+  display: block;
+  height: 20px;
+  background: #1d2550;
+  border: 2px solid var(--obs-brass-dark);
+}
+
+.town-limit-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 14px,
+    rgb(0 0 0 / 0.35) 14px 16px
+  );
+}
+
+.town-limit-bar[data-tone="good"] {
+  color: #4fb85a;
+}
+
+.town-limit-bar[data-tone="bad"] {
+  color: #e0453f;
+}
+
+.town-limit-bar[data-tone="unknown"] {
+  color: #6b7290;
+}
+
+.town-limit-bar > b {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+
+.town-limit-bar[data-small] {
+  flex: 1;
+  height: 10px;
+  border-width: 1px;
+}
+
+.town-limit-bar[data-small] > b {
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+}
+
+.town-limit-reset,
+.town-limit-missing,
+.town-limit-sub {
+  color: var(--obs-dim);
+  font-size: 17px;
+}
+
+.town-limit-verdict {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* The Other harnesses board: a compact row per harness. */
+.town-other-row,
+.town-other-more {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 0 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #2c3660;
+  cursor: pointer;
+}
+
+.town-other-name {
+  display: flex;
+  align-items: baseline;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.town-other-name > small {
+  margin-left: auto;
+  color: var(--obs-dim);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.town-other-line,
+.town-other-limits {
+  color: var(--obs-dim);
+  font-size: 16px;
+}
+
+.town-other-limits {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.town-other-window {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+}
+
+.town-other-more {
+  border: 0;
+  color: #f0c96a;
+  font-size: 16px;
+}
+
+/* "+5 more" on the floor after a board's figures. */
+.town-world .town-in-place-control[data-control^="more:"] {
+  container-type: size;
+}
+
+.town-limit-more {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff4cf;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 32cqh;
+  white-space: nowrap;
+  background: #6b4a1c;
+  border: 1px solid #e8b54e;
+}
+
+.town-limit-caption {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  font-size: 19px;
+  white-space: nowrap;
+  background: var(--obs-navy);
+  border: 3px solid var(--obs-brass);
+}
+
+.town-limit-caption em {
+  font-style: normal;
+}
+
+.town-limit-even-key {
+  display: inline-block;
+  width: 4px;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: #fff;
+}
+
+/* The plaque right of the tower: This week's usage. */
+.town-week-plaque {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 16px;
+  color: #f0c96a;
+  text-align: left;
+  background: #3a2614;
+  border: 4px solid var(--obs-brass);
+  box-shadow: 0 4px 0 rgb(0 0 0 / 0.4);
+}
+
+.town-week-plaque > b {
+  color: #fff4cf;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.town-week-plaque > small {
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+/* ── This week ────────────────────────────────────────────────────────── */
+
+.town-week-board {
+  overflow: hidden;
+  background: var(--obs-navy);
+  border: 6px solid var(--obs-brass);
+  box-shadow:
+    inset 0 0 0 4px var(--obs-brass-dark),
+    0 8px 0 rgb(0 0 0 / 0.35);
+}
+
+.town-week,
+.town-week-waiting {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto 1fr auto;
+  column-gap: 48px;
+  row-gap: 14px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 26px 34px 18px;
+  font-size: 18px;
+}
+
+.town-week[data-phone] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 20px 14px;
+  font-size: 19px;
+}
+
+.town-week-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.town-week button,
+.town-week-waiting button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.town-week-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
+.town-week-head > h2 {
+  margin: 0;
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  font-size: 30px;
+  font-weight: 500;
+}
+
+.town-week-head > span {
+  color: var(--obs-dim);
+}
+
+.town-week-buttons {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.town-week-buttons > button,
+.town-week-waiting button,
+.town-week-switch > button {
+  padding: 6px 12px;
+  background: #1d2550;
+  border: 2px solid var(--obs-brass);
+}
+
+.town-week-switch {
+  display: flex;
+}
+
+.town-week-switch > button + button {
+  border-left: 0;
+}
+
+.town-week-switch > button[aria-pressed="true"] {
+  color: #2a1c0c;
+  background: #e8b54e;
+}
+
+.town-week h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.town-week-who {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.town-week-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* A split of some measure by the week's harnesses, Other hatched. */
+.town-week-split {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  background: #1d2550;
+}
+
+.town-week-who > .town-week-split {
+  height: 34px;
+  border: 3px solid var(--obs-brass-dark);
+}
+
+.town-week-split > i {
+  min-width: 0;
+  flex-basis: 0;
+  overflow: hidden;
+  padding-left: 12px;
+  color: #10142a;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 28px;
+  white-space: nowrap;
+  background: var(--harness);
+}
+
+.town-week-split > i[data-other],
+.town-week-stack > i[data-other] {
+  background: repeating-linear-gradient(45deg, #6b7290 0 4px, #3a405a 4px 8px);
+}
+
+.town-week-split > i.town-week-split-rest {
+  padding: 0;
+  background: transparent;
+}
+
+.town-week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-week-legend button {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.town-week-unread,
+.town-week-caption,
+.town-week-none {
+  margin: 0;
+  color: var(--obs-dim);
+}
+
+.town-week-unread > button {
+  padding: 0;
+  color: #f0c96a;
+  font-weight: 700;
+  background: none;
+  border: 0;
+}
+
+.town-week-days,
+.town-week-most {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The day bars: linear from 0, each day's total on top. */
+.town-week-chart {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+  margin: 26px 0 50px 70px;
+}
+
+.town-week-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid #2c3660;
+}
+
+.town-week-tick > small {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -0.7em;
+  color: var(--obs-dim);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.town-week-columns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 12px;
+}
+
+.town-week-day {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.town-week-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 2px;
+}
+
+.town-week-stack > i {
+  min-height: 0;
+  flex-basis: 0;
+  background: var(--harness);
+}
+
+.town-week-stack > small {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.town-week-day[data-today] > .town-week-stack {
+  outline: 3px dashed #fff;
+  outline-offset: 2px;
+}
+
+.town-week-day-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--obs-dim);
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.town-week-day[data-today] .town-week-day-label {
+  color: var(--obs-ink);
+  font-weight: 700;
+}
+
+.town-week-day-label > em {
+  color: #f0c96a;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.town-week-day:hover .town-week-stack,
+.town-week-rows button:hover {
+  filter: brightness(1.15);
+}
+
+/* What used the most: ranked rows with their harness split. */
+.town-week-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-week-rows button {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.town-week-row-head {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.town-week-rank {
+  width: 1.2em;
+  color: #f0c96a;
+  font-weight: 700;
+}
+
+.town-week-row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.town-week-row-head > small {
+  width: 5em;
+  color: var(--obs-dim);
+  font-size: 15px;
+  text-align: right;
+}
+
+.town-week-rows .town-week-split {
+  width: calc(100% - 1.2em - 12px);
+  margin-left: calc(1.2em + 12px);
+}
+
+.town-week-more {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--obs-dim);
+}
+
+.town-week-more > button {
+  padding: 0;
+  color: #f0c96a;
+  background: none;
+  border: 0;
+}
+
+.town-week-foot {
+  grid-column: 1 / -1;
+  color: var(--obs-dim);
+  font-size: 17px;
+}
+
+.town-week-foot > [data-tone="good"],
+.town-week-foot > [data-tone="bad"] {
+  font-weight: 700;
+}
+
+/* ── Cards ────────────────────────────────────────────────────────────── */
+
+.town-world .town-in-place[data-place="observatory"] .town-in-place-card {
+  width: 320px;
+  color: var(--obs-ink);
+  background: var(--obs-navy);
+  border: 2px solid #b8862f;
+  border-radius: 4px;
+  box-shadow:
+    0 4px 0 rgb(0 0 0 / 0.35),
+    0 10px 24px rgb(0 0 0 / 0.4);
+  font-size: 15px;
+}
+
+.town-week-card p,
+.town-week-card h4 {
+  margin: 4px 0;
+}
+
+.town-week-card h4 {
+  color: var(--obs-dim);
+  font-weight: 600;
+}
+
+.town-week-card-list {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.town-week-card-list > li {
+  margin: 2px 0;
+}
+
+.town-week-card-list button,
+.town-week-run-open {
+  padding: 2px 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.town-week-card-list button:hover,
+.town-week-run-open:hover {
+  text-decoration: underline;
+}
+
+.town-week-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+}
+
+.town-week-facts dt {
+  color: var(--obs-dim);
+}
+
+.town-week-facts dd {
+  margin: 0;
+}

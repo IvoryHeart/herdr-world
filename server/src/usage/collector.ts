@@ -5,7 +5,7 @@ import type {
   LimitObservation,
   NumericUsageRow,
 } from "./projection";
-import type { UsageState } from "../../../shared/usage";
+import type { UsageLogReach, UsageState } from "../../../shared/usage";
 
 export type HostUsage = {
   rows: (NumericUsageRow & {
@@ -14,7 +14,12 @@ export type HostUsage = {
     file_keys: string[];
     partial: boolean;
   })[];
-  sources: { harness: string; state: UsageState }[];
+  sources: {
+    harness: string;
+    state: UsageState;
+    /** How far back this read reached, when the harness has a log root. */
+    logs?: UsageLogReach;
+  }[];
   truncated: boolean;
   /** The newest subscription-limit observation per harness on this host. */
   limits?: (LimitObservation & { harness: string })[];
@@ -142,6 +147,9 @@ export async function collectHarnessUsage(
     states.set(h, "partial");
     if (h === "codex") identityComplete = false;
   };
+  // Harnesses whose logs could not all be listed (an unreadable root or
+  // folder): their reach is never claimed complete.
+  const unlisted = new Set<string>();
   for (const [harness, raw] of configuredRoots) {
     try {
       roots.push({
@@ -150,7 +158,10 @@ export async function collectHarnessUsage(
         path: await fs.realpath(raw!),
       });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") fail(harness!);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        unlisted.add(harness!);
+        fail(harness!);
+      }
     }
   }
   type Candidate = {
@@ -253,10 +264,12 @@ export async function collectHarnessUsage(
       roots.some((r) => r.harness === old.harness && inside(r.path, old.path))
     )
       await add(old.harness, old.path);
-  const visits = new Map<string, number>();
+  const visits = new Map<string, number>(),
+    cut = new Set<string>();
   const visit = (h: string) => {
     const n = (visits.get(h) ?? 0) + 1;
     visits.set(h, n);
+    if (n > 2048) cut.add(h);
     return n <= 2048;
   };
   async function walk(
@@ -285,6 +298,7 @@ export async function collectHarnessUsage(
       }
     }
     if (!visit(harness) || parts.length > 8 || workNow() > deadline) {
+      cut.add(harness);
       truncated = true;
       fail(harness);
       return;
@@ -314,6 +328,7 @@ export async function collectHarnessUsage(
           await add(harness, path, false, undefined, datedOld);
       }
     } catch {
+      unlisted.add(harness);
       fail(harness);
     }
   }
@@ -445,7 +460,8 @@ export async function collectHarnessUsage(
     session.files.clear();
     session.reader.refresh(options.now);
   }
-  const codexIdentities = new Map<string, Set<string>>();
+  const codexIdentities = new Map<string, Set<string>>(),
+    read = new Set<string>();
   const counts = new Map<string, number>();
   let numericFiles = 0;
   const attach = (
@@ -738,6 +754,7 @@ export async function collectHarnessUsage(
       const session = cache.sessions.get(cursor.session);
       if (!metadataOnly && session) attach(session, file);
       if (broken || cursor.partial) fail(file.harness);
+      else read.add(file.path);
     } catch {
       fail(file.harness);
     } finally {
@@ -865,17 +882,47 @@ export async function collectHarnessUsage(
         });
     }
   }
-  result.sources = [...states].map(([harness, state]) => ({ harness, state }));
+  // How far back each harness's logs were read this week: every log modified
+  // after `since` was read; older ones in the window were left unread.
+  const reach = new Map<string, UsageLogReach>();
+  for (const file of discovered.values()) {
+    if (
+      file.mtime < start ||
+      (file.path.endsWith(".zst") && discovered.has(file.path.slice(0, -4)))
+    )
+      continue;
+    const logs = reach.get(file.harness) ?? {
+      read: 0,
+      skipped: 0,
+      since: null,
+      listed: true,
+    };
+    if (read.has(file.path)) logs.read++;
+    else {
+      logs.skipped++;
+      logs.since = Math.max(logs.since ?? 0, file.mtime);
+    }
+    reach.set(file.harness, logs);
+  }
+  const sources = () =>
+    [...states].map(([harness, state]) => {
+      const logs =
+        reach.get(harness) ??
+        (state === "missing"
+          ? undefined
+          : { read: 0, skipped: 0, since: null, listed: true });
+      if (logs && (cut.has(harness) || unlisted.has(harness)))
+        logs.listed = false;
+      return logs ? { harness, state, logs } : { harness, state };
+    });
+  result.sources = sources();
   while (
     Buffer.byteLength(JSON.stringify(result)) > 512 * 1024 &&
     result.rows.length
   ) {
     fail(result.rows.pop()!.harness);
     result.truncated = true;
-    result.sources = [...states].map(([harness, state]) => ({
-      harness,
-      state,
-    }));
+    result.sources = sources();
   }
   // Account once by session group. Re-encoding the entire week after every
   // eviction would turn cache pressure into quadratic work on the host.
