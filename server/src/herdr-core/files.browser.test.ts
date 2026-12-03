@@ -287,48 +287,72 @@ async function coreSide(root: string) {
   };
 }
 
+type PageOutcome = { failures: string[]; calls: string[] };
+
+/** Serves the CoreFiles page, its snapshot and its requests from the core side. */
+async function pageServer(
+  dir: string,
+  side: Awaited<ReturnType<typeof coreSide>>,
+) {
+  const { assets } = await buildWorldBrowserBundle("CoreFiles", dir);
+  let result = Promise.withResolvers<PageOutcome>();
+  let requested = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/result") {
+        result.resolve(await request.json());
+        return new Response("ok");
+      }
+      if (path === "/snapshot") return Response.json(await side.snapshot());
+      if (path === "/rpc") {
+        try {
+          return Response.json({
+            result: await side.answer(await request.json()),
+          });
+        } catch (error) {
+          return Response.json({
+            error: { message: (error as Error).message },
+          });
+        }
+      }
+      if (path === "/") requested.resolve();
+      const asset =
+        path === "/"
+          ? Bun.file(join(dir, "CoreFiles/index.html"))
+          : assets.get(path);
+      return asset
+        ? new Response(asset)
+        : new Response("Not found", { status: 404 });
+    },
+  });
+  return {
+    server,
+    /** The outcome of the page's next load (call before navigating). */
+    next() {
+      result = Promise.withResolvers<PageOutcome>();
+      requested = Promise.withResolvers<void>();
+    },
+    outcome: (exited: Promise<never>) =>
+      waitForBrowserFixture(
+        requested.promise,
+        result.promise,
+        exited,
+        "Core files",
+        BROWSER_STARTUP_TIMEOUT_MS,
+      ),
+  };
+}
+
 test.skipIf(!chrome || !git || process.platform === "win32")(
   "a core agent's Files and its room's worktrees work end to end, under the core generation",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "core-files-"));
     const side = await coreSide(dir);
-    const { assets } = await buildWorldBrowserBundle("CoreFiles", dir);
-    let result = Promise.withResolvers<{
-      failures: string[];
-      calls: string[];
-    }>();
-    let requested = Promise.withResolvers<void>();
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      async fetch(request) {
-        const path = new URL(request.url).pathname;
-        if (path === "/result") {
-          result.resolve(await request.json());
-          return new Response("ok");
-        }
-        if (path === "/snapshot") return Response.json(await side.snapshot());
-        if (path === "/rpc") {
-          try {
-            return Response.json({
-              result: await side.answer(await request.json()),
-            });
-          } catch (error) {
-            return Response.json({
-              error: { message: (error as Error).message },
-            });
-          }
-        }
-        if (path === "/") requested.resolve();
-        const asset =
-          path === "/"
-            ? Bun.file(join(dir, "CoreFiles/index.html"))
-            : assets.get(path);
-        return asset
-          ? new Response(asset)
-          : new Response("Not found", { status: 404 });
-      },
-    });
+    const page = await pageServer(dir, side);
+    const server = page.server;
     let child: TestBrowser | undefined;
     let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
     try {
@@ -352,13 +376,7 @@ test.skipIf(!chrome || !git || process.platform === "win32")(
       const exited = child.exited.then(async (code) => {
         throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
       });
-      const outcome = await waitForBrowserFixture(
-        requested.promise,
-        result.promise,
-        exited,
-        "Core files",
-        BROWSER_STARTUP_TIMEOUT_MS,
-      );
+      const outcome = await page.outcome(exited);
       expect(outcome.failures).toEqual([]);
       // The page read the agent's checkout and drove every worktree step.
       for (const method of [
@@ -419,18 +437,11 @@ test.skipIf(!chrome || !git || process.platform === "win32")(
               viewport.width,
               viewport.height,
             );
-            result = Promise.withResolvers();
-            requested = Promise.withResolvers<void>();
+            page.next();
             await connection.command("Page.navigate", {
               url: `${server.url.href}?stage=${stage}&branch=capture-${run}`,
             });
-            const shot = await waitForBrowserFixture(
-              requested.promise,
-              result.promise,
-              exited,
-              "Core files",
-              BROWSER_STARTUP_TIMEOUT_MS,
-            );
+            const shot = await page.outcome(exited);
             expect(shot.failures).toEqual([]);
             await connection.command("Runtime.evaluate", {
               expression: `document.documentElement.dataset.theme = ${JSON.stringify(theme)}; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`,
@@ -473,4 +484,65 @@ test.skipIf(!chrome || !git || process.platform === "win32")(
     }
   },
   180000,
+);
+
+test.skipIf(!chrome || !git || process.platform === "win32")(
+  "a core agent's Terminal in Town's docked window shows every column or says to scroll to them (#1392)",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "core-docked-"));
+    const side = await coreSide(dir);
+    const page = await pageServer(dir, side);
+    let child: TestBrowser | undefined;
+    let connection: Awaited<ReturnType<typeof connectCapture>> | undefined;
+    try {
+      const profile = join(dir, "profile"),
+        log = join(dir, "chrome.log");
+      child = await launchTestBrowser(
+        [
+          chrome!,
+          "--headless=new",
+          "--disable-gpu",
+          "--remote-debugging-port=0",
+          "--window-size=1440,900",
+          "--no-first-run",
+          "--no-default-browser-check",
+          `--user-data-dir=${profile}`,
+          "about:blank",
+        ],
+        { stdout: "ignore", stderr: Bun.file(log) },
+      );
+      await child.start();
+      const exited = child.exited.then(async (code) => {
+        throw new Error(`Chrome exited ${code}: ${await Bun.file(log).text()}`);
+      });
+      connection = await connectCapture(
+        await waitForChromePort(child, profile, log),
+      );
+      // The reported laptop and a smaller one, where Town's dock is half.
+      for (const [width, height] of [
+        [1440, 900],
+        [1024, 768],
+      ] as const) {
+        await resizeCapture(connection.command, width, height);
+        page.next();
+        await connection.command("Page.navigate", {
+          url: `${page.server.url.href}?stage=docked`,
+        });
+        const outcome = await page.outcome(exited);
+        expect({ width, height, failures: outcome.failures }).toEqual({
+          width,
+          height,
+          failures: [],
+        });
+        expect(outcome.calls).toContain("world.core.hold");
+      }
+    } finally {
+      connection?.close();
+      await stopChrome(child);
+      page.server.stop(true);
+      await side.world.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  120000,
 );
