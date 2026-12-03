@@ -71,7 +71,7 @@
 - `server/src/world/agent-rehome.ts`
 - `server/src/rpc/agent-move.ts`
 - `shared/agentMove.ts`
-- `web/src/world/town/townRuntimeMove.ts` (handoff request and its toast outcome)
+- `web/src/world/spatial/move/townRuntimeMove.ts` (handoff request and its toast outcome)
 - `web/src/world/moveBoardRefuses.ts` (`?moveBoardRefuses=1` testing switch)
 - `server/src/herdr-core/shared-state.ts` (`waitsWithoutResult`: started-harness readiness)
 - `server/src/herdr-core/harness-start.test.ts`

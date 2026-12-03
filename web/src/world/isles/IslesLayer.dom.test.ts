@@ -1,0 +1,352 @@
+import { expect, test } from "bun:test";
+
+/*
+ * The World view's interaction layer (IslesLayer) in a real React DOM, on a
+ * scene from synthetic runtimes and a fake stage that records the camera's
+ * flights: Move from the peek and M in the list open Town's own chooser and
+ * send the move through World (world-view design D13); a search result or
+ * Next with a place open steps out of the place before the camera flies.
+ */
+if (process.env.ISLES_LAYER_DOM !== "1") {
+  test("the World view's interaction layer in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, ISLES_LAYER_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 30_000);
+} else {
+  const browser = globalThis.window as unknown as typeof globalThis;
+  for (const [key, value] of Object.entries({
+    matchMedia: browser.matchMedia.bind(browser),
+    HTMLButtonElement: browser.HTMLButtonElement,
+    KeyboardEvent: browser.KeyboardEvent,
+    MouseEvent: browser.MouseEvent,
+    PointerEvent: browser.PointerEvent ?? browser.MouseEvent,
+    FocusEvent: browser.FocusEvent,
+    ResizeObserver: browser.ResizeObserver,
+    localStorage: browser.localStorage,
+    sessionStorage: browser.sessionStorage,
+    getComputedStyle: browser.getComputedStyle.bind(browser),
+  }))
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  // The peek draws the agent's portrait on a 2D canvas, which happy-dom
+  // lacks: a context that draws nothing stands in.
+  const canvasProto = (
+    browser as unknown as { HTMLCanvasElement: typeof HTMLCanvasElement }
+  ).HTMLCanvasElement.prototype;
+  const pixels = () => ({
+    data: new Uint8ClampedArray(4),
+    width: 1,
+    height: 1,
+  });
+  const context = new Proxy({} as Record<string | symbol, unknown>, {
+    get: (target, key) => (key in target ? target[key] : pixels),
+    set: (target, key, value) => {
+      target[key] = value;
+      return true;
+    },
+  });
+  canvasProto.getContext = (() => context) as never;
+  canvasProto.toDataURL = () => "data:,";
+  const { spyOn } = await import("bun:test");
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { injectClock } = await import("../../clock");
+  const { bridge } = await import("../../api");
+  const { worldRuntimeStore } = await import("../runtimeStore");
+  const { worldSourcesStore } = await import("../worldSources");
+  const { worldFinder } = await import("../worldFinder");
+  const { openPlace } = await import("../spatial/openPlace");
+  const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
+    "../testing/apartmentsFixture"
+  );
+  const { setApartmentsClient } = await import(
+    "../places/apartments/useApartments"
+  );
+  const { sceneOf } = await import("../testing/isles-scale/islesSceneFixture");
+  const { createTownLookResolver } = await import("../spatial/look");
+  const { IslesLayer } = await import("./IslesLayer");
+  type IslesStageHandle = import("./islesStage").IslesStageHandle;
+  type IslesRect = import("./islesPlaceController").IslesRect;
+  type WorldRuntimeState = import("../runtimeStore").WorldRuntimeState;
+  type Props = Parameters<typeof IslesLayer>[0];
+
+  // Frames never run: the camera's motion is the stage's.
+  injectClock({
+    monotonic: () => 0,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+  });
+
+  const W = 1440;
+  const H = 900;
+  /** A stage that records the camera's flights and the place it holds. */
+  function fakeStage() {
+    const flights: string[] = [];
+    const views = new Set<() => void>();
+    let frame: IslesRect | null = null;
+    const handle = {
+      distance: 80,
+      flying: false,
+      size: { width: W, height: H },
+      onView(listener: () => void) {
+        views.add(listener);
+        return () => views.delete(listener);
+      },
+      onTap: () => () => {},
+      focus(x: number, z: number) {
+        flights.push(`focus ${Math.round(x)},${Math.round(z)}`);
+      },
+      frameIsland(key: string) {
+        flights.push(`island ${key}`);
+      },
+      frameAll() {
+        flights.push("all");
+      },
+      zoomStep() {},
+      turnStep() {},
+      setLens() {},
+      setDelivery() {},
+      truckAt: () => null,
+      setBus() {},
+      setPlace(drawing: { key: string } | null) {
+        flights.push(`place ${drawing?.key ?? "none"}`);
+      },
+      movePlace() {},
+      settlePlace(rect: IslesRect | null) {
+        frame = rect;
+        for (const listener of views) listener();
+      },
+      project: () => ({ x: W / 2, y: H / 2, front: true }),
+    };
+    return {
+      handle: handle as unknown as IslesStageHandle,
+      flights,
+      placed: () => frame,
+    };
+  }
+
+  // Two rooms of two desks on one machine, every agent working.
+  const fixture = sceneOf([
+    {
+      name: "local",
+      rooms: [
+        ["working", "working"],
+        ["working", "blocked"],
+      ],
+    },
+  ]);
+  const { office, layout, scene, connections, world } = fixture;
+  spyOn(worldRuntimeStore, "get").mockReturnValue({
+    status: "ready",
+    connections,
+  } as unknown as WorldRuntimeState);
+  const commands: Record<string, unknown>[] = [];
+  spyOn(bridge, "call").mockImplementation((async (
+    method: string,
+    params: Record<string, unknown>,
+  ) => {
+    if (method !== "world.command") return null;
+    commands.push(params);
+    return { ...params, state: "observed", observed: params.value };
+  }) as typeof bridge.call);
+  // No service: sources, the Shipyard and the rest never answer.
+  worldSourcesStore.useFetch(() => new Promise<Response>(() => {}));
+  setApartmentsClient(
+    fixtureApartmentsClient(Date.now(), [], [], {
+      residents: fixtureBlockResidents(Date.now()),
+    }),
+  );
+  const look = createTownLookResolver(() => ({}));
+
+  async function settle() {
+    for (let turn = 0; turn < 20; turn += 1)
+      await act(async () => {
+        await Promise.resolve();
+      });
+  }
+
+  async function mount() {
+    openPlace.set(null);
+    commands.length = 0;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const stage = fakeStage();
+    const props: Props = {
+      stage: stage.handle,
+      world,
+      source: world,
+      office,
+      layout,
+      visible: new Set(layout.islands.map((island) => island.key)),
+      scene,
+      colors: {},
+      work: {
+        reviewed: new Set(),
+        stopOf: () => null,
+        toReview: () => [],
+        stoppedAt: () => null,
+        mark: async () => {},
+        verified: new Set(),
+      } as unknown as Props["work"],
+      deskReads: {
+        quests: new Map(),
+        stops: new Map(),
+        artefacts: new Map(),
+      },
+      asks: [],
+      quiet: new Map(),
+      now: Date.now(),
+      look: (agent) => look(agent, agent.key),
+      deskPins: {},
+    };
+    await act(async () => root.render(createElement(IslesLayer, props)));
+    await settle();
+    const all = <T extends HTMLElement = HTMLElement>(selector: string) => [
+      ...document.querySelectorAll<T>(selector),
+    ];
+    const entry = (key: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("button[data-target]")].find(
+        (button) => button.dataset.target === key,
+      ) ?? null;
+    return {
+      host,
+      stage,
+      entry,
+      all,
+      chooser: () => document.querySelector<HTMLElement>(".town-chooser"),
+      chooserEntries: () =>
+        all(".town-chooser-list button").map((button) =>
+          button.textContent?.trim(),
+        ),
+      async press(element: HTMLElement | null | undefined) {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => element.click());
+        await settle();
+      },
+      async key(element: HTMLElement | null, key: string, init = {}) {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => {
+          element.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true, ...init }),
+          );
+        });
+        await settle();
+      },
+      async unmount() {
+        await act(async () => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  const desks = office.deskRoster.map(({ desk }) => desk);
+  const agents = office.roster.map(({ agent }) => agent);
+  const first = agents.find((agent) => agent.deskKey === desks[0]!.key)!;
+
+  test("the peek's Move opens Town's chooser for the agent's desk, and a room moves it through World", async () => {
+    const view = await mount();
+    await view.press(view.entry(`agent:${first.key}`));
+    const move = view
+      .all<HTMLButtonElement>(".town-peek button")
+      .find((button) =>
+        /^Move\b/.test(
+          button.getAttribute("aria-label") ?? button.textContent ?? "",
+        ),
+      );
+    expect(move).toBeDefined();
+    await view.press(move);
+    const chooser = view.chooser();
+    expect(chooser).not.toBeNull();
+    expect(chooser!.textContent).toContain(`Move ${desks[0]!.displayLabel}`);
+    // The other room is a choice, as in Town.
+    const other = office.rooms.find((room) => room.key !== desks[0]!.roomKey)!;
+    const choice = view
+      .all<HTMLButtonElement>(".town-chooser-list button")
+      .find((button) => button.textContent?.includes(other.displayLabel));
+    expect(choice).toBeDefined();
+    await view.press(choice);
+    expect(view.chooser()).toBeNull();
+    // The move went to World as a placement of the desk's tab.
+    expect(commands).toHaveLength(1);
+    expect(JSON.stringify(commands[0])).toContain(desks[0]!.tabRef.nativeId);
+    expect(JSON.stringify(commands[0])).toContain(other.workspaceRef.nativeId);
+    await view.unmount();
+  });
+
+  test("M on an agent in the list opens the chooser for the agent; M elsewhere or with a modifier does nothing", async () => {
+    const view = await mount();
+    const house = view.host.querySelector<HTMLButtonElement>(
+      'button[data-target^="house:"]',
+    );
+    await view.key(house, "m");
+    expect(view.chooser()).toBeNull();
+    const agent = view.entry(`agent:${first.key}`);
+    await view.key(agent, "m", { ctrlKey: true });
+    expect(view.chooser()).toBeNull();
+    await view.key(agent, "m");
+    expect(view.chooser()?.textContent).toContain(`Move ${first.displayLabel}`);
+    // The agent's other desks on its host are the choices.
+    const others = desks.filter((desk) => desk.key !== first.deskKey);
+    expect(view.chooserEntries().length).toBe(others.length);
+    // Escape closes it without a move.
+    await view.key(view.chooser(), "Escape");
+    expect(view.chooser()).toBeNull();
+    expect(commands).toHaveLength(0);
+    await view.unmount();
+  });
+
+  test("with a place open, a search result steps out of the place before the camera flies", async () => {
+    const view = await mount();
+    const result = {
+      kind: "agent",
+      id: first.key,
+      nodeId: first.nodeId,
+      label: first.displayLabel,
+    } as never;
+    // Control: with no place open the result flies, and nothing closes.
+    view.stage.flights.length = 0;
+    await act(async () => worldFinder.choose("world", "a", result));
+    await settle();
+    expect(view.stage.flights.some((f) => f.startsWith("focus"))).toBe(true);
+    expect(view.stage.flights).not.toContain("place none");
+    worldFinder.end("world");
+    await view.press(
+      view.host.querySelector<HTMLButtonElement>(
+        'button[data-target="place:apartments"]',
+      ),
+    );
+    expect(view.stage.flights).toContain("place apartments");
+    view.stage.flights.length = 0;
+    await act(async () => worldFinder.choose("world", "b", result));
+    await settle();
+    const closed = view.stage.flights.indexOf("place none");
+    const flown = view.stage.flights.findIndex((f) => f.startsWith("focus"));
+    expect(closed).toBeGreaterThanOrEqual(0);
+    expect(flown).toBeGreaterThan(closed);
+    worldFinder.end("world");
+    await view.unmount();
+  });
+}

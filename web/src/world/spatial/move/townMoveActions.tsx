@@ -1,53 +1,50 @@
 /**
- * Town's desk, agent and room moves: dropping or choosing a room or desk, the
- * confirmation before a move closes its room, one move at a time, and the
- * move and group menus (townMoveMenu.ts, townTeamActions.ts).
+ * Desk and agent moves for every spatial view (Town and the World view):
+ * dropping or choosing a room or desk, the confirmation before a move closes
+ * its room, one move at a time, and the move and group menus
+ * (townMoveMenu.ts, townTeamActions.ts). Moving rooms within a building is
+ * Town's (town/townRoomPlaceActions.ts), since only Town lays rooms out.
  */
 
-import { ConfirmDialog } from "../../components/ModalDialogs";
-import { inheritedColorKey } from "../../../../shared/terminalColor";
-import type { ViewTrace } from "../devtools/flag";
-import { DEVTOOLS } from "../devtools/flag";
+import { ConfirmDialog } from "../../../components/ModalDialogs";
+import { inheritedColorKey } from "../../../../../shared/terminalColor";
+import type { ViewTrace } from "../../devtools/flag";
+import { DEVTOOLS } from "../../devtools/flag";
 import type {
   HerdrOfficeProjection,
   OfficeAgent,
   OfficeDesk,
   OfficeRoom,
-} from "../herdrOfficeProjection";
-import type { Relation } from "../../../../shared/relations";
-import { terminalColorKey, type TerminalColor } from "../terminalColor";
-import { townRoomMoveReason } from "./townRoomMovability";
-import type { WorldObject } from "../worldObject";
-import type { DeskPins } from "../deskPins";
-import { saveDeskPinOrder } from "../useDeskPins";
+} from "../../herdrOfficeProjection";
+import type { Relation } from "../../../../../shared/relations";
+import { terminalColorKey, type TerminalColor } from "../../terminalColor";
+import type { WorldObject } from "../../worldObject";
+import type { DeskPins } from "../../deskPins";
+import { saveDeskPinOrder } from "../../useDeskPins";
 import { TownChooser } from "./TownChooser";
 import type { TownToast } from "./TownToasts";
-import { townDeskColorTarget } from "../spatial/placeKeys";
-import { roomSpotsByRuntime, saveRoomSpots } from "./townRoomPins";
-import type { TownRoomPlacement } from "./townRoomPlace";
+import { townDeskColorTarget } from "../placeKeys";
 import { townMoveMenu, type TownMoveFlow } from "./townMoveMenu";
-import { townPinnedReorder, townRoomPinnedSeats } from "../spatial/pinOrder";
+import { townPinnedReorder, townRoomPinnedSeats } from "../pinOrder";
 import {
   requestAgentMove,
   requestDeskMove,
   requestDeskReorder,
-  requestBuildingRoomOrder,
   townMoveNotice,
   townMoveResult,
   type TownMoveOutcome,
   type TownMoveResult,
 } from "./townMoves";
-import { townTeamActions } from "./townTeamActions";
+import { townTeamActions, type TownJoinRequest } from "./townTeamActions";
 import { needsAgentHandoff } from "./townMoveEligibility";
 import { deskAgentAddress, requestAgentHandoff } from "./townRuntimeMove";
-import { sharedTownJoinSeats, type TownJoinSeats } from "./townJoinSeats";
 
 /** The confirmation asked before a move closes its room. */
 export type TownMoveConfirm = { message: string; run(): void };
 
 /**
- * Town's move state lives in TownView, where its hooks have always been
- * called; these are the actions on it.
+ * The move state lives in the view (TownView, IslesLayer) that shows the
+ * chooser; these are the actions on it.
  */
 export function townMoveActions({
   moveFlow,
@@ -65,7 +62,7 @@ export function townMoveActions({
   roomForKey,
   toast,
   trace,
-  joinSeats = sharedTownJoinSeats(),
+  seatJoin = () => undefined,
 }: {
   /** A desk or agent move being chosen: what to move, then where. */
   moveFlow: TownMoveFlow | null;
@@ -84,8 +81,11 @@ export function townMoveActions({
   roomForKey(roomKey: string | null): OfficeRoom | null;
   toast: TownToast;
   trace: ViewTrace;
-  /** Where Town seats a desk that joins a team. */
-  joinSeats?: TownJoinSeats;
+  /**
+   * Seat a desk that joined a team beside its teammate: Town holds the cell
+   * (town/townJoinSeats.ts); a view that draws no desks has none to hold.
+   */
+  seatJoin?(request: TownJoinRequest): void;
 }) {
   const deskForKey = (key: string) =>
     office.deskRoster.find(({ desk }) => desk.key === key)?.desk ?? null;
@@ -125,7 +125,7 @@ export function townMoveActions({
       runDeskMove(deskKey, roomKey, allowCloseRoom, then),
     closeMenu: () => setMoveFlow(null),
     openGroupMenu: (deskKey) => setMoveFlow({ step: "group", deskKey }),
-    seatJoin: (request) => joinSeats.request(request),
+    seatJoin,
   });
   const runDeskMove = async (
     deskKey: string,
@@ -301,83 +301,6 @@ export function townMoveActions({
       setMovingKey(null);
     }
   };
-  const moveReason = (roomKey: string) =>
-    townRoomMoveReason(world, roomForKey(roomKey));
-  const canMoveRoom = (roomKey: string) => moveReason(roomKey) === null;
-  /**
-   * Save where a building's rooms stand (World keeps the spots, so a reload
-   * and every device show them), then put Herdr's workspace order in their
-   * reading order, so Spaces matches.
-   */
-  const runRoomPlace = async (
-    roomKey: string,
-    placement: TownRoomPlacement,
-    what?: string,
-  ): Promise<TownMoveResult> => {
-    const room = roomForKey(roomKey);
-    if (!room || movingKey) return "returned";
-    const label = what ?? room.displayLabel;
-    const rooms = placement.order.map(roomForKey);
-    if (rooms.some((other) => !other)) {
-      toast("error", `${label} not moved: the building changed.`);
-      return "returned";
-    }
-    // The first room can be fixed, or a core app space. Check every changed
-    // spot instead; collision placement must never displace a fixed room.
-    const refused = [...placement.spots].find(([key, spot]) => {
-      const before = placement.before.get(key);
-      return (
-        (!before || before.x !== spot.x || before.y !== spot.y) &&
-        !canMoveRoom(key)
-      );
-    });
-    if (refused) {
-      const key = refused[0];
-      toast(
-        "error",
-        `${label} not moved: ${roomForKey(key)!.displayLabel}: ${moveReason(key)}.`,
-      );
-      return "returned";
-    }
-    // A building per host can hold several runtimes' rooms: each runtime
-    // keeps its own spots and workspace order.
-    const spots = roomSpotsByRuntime(
-      [...placement.spots].map(([key, spot]) => [roomForKey(key)!, spot]),
-    );
-    setMovingKey(room.key);
-    try {
-      const conflict = await saveRoomSpots(spots);
-      if (conflict) {
-        toast("error", `${label} not moved: ${conflict}`);
-        return "returned";
-      }
-      // herdr-core keeps no workspace order: its rooms keep their spots.
-      const outcome = await requestBuildingRoomOrder(
-        rooms as OfficeRoom[],
-        (each) =>
-          canMoveRoom(each.key) &&
-          world.hosts.find(
-            (host) => host.connectionId === each.workspaceRef.connectionId,
-          )?.connection.runtime !== "herdr-core",
-      ).catch((cause: unknown) => ({
-        status: "refused" as const,
-        reason: "failed",
-        message: String(cause),
-      }));
-      if (DEVTOOLS) trace.record("move", { label, status: outcome.status });
-      if (outcome.status !== "moved")
-        toast(
-          "error",
-          `${label} moved, but Spaces may show the old order: ${outcome.message}`,
-        );
-      return "moved";
-    } catch (cause) {
-      toast("error", `${label} may not have moved: ${String(cause)}`);
-      return "uncertain";
-    } finally {
-      setMovingKey(null);
-    }
-  };
   /** The choices for each step of a move (townMoveMenu.ts). */
   const moveChooser = (flow: NonNullable<typeof moveFlow>) =>
     townMoveMenu(flow, {
@@ -421,36 +344,6 @@ export function townMoveActions({
     runDeskMove,
     runDeskReorder,
     runAgentMove,
-    /** Town's room move actions (TownRoomActions). */
-    roomMoves: {
-      onPlaceRooms: runRoomPlace,
-      canMoveRoom,
-      onRoomsStayed: (keys: readonly string[]) => {
-        toast(
-          "ok",
-          `Stayed in place: ${keys
-            .map(
-              (key) =>
-                `“${roomForKey(key)?.displayLabel ?? "Room"}” (${moveReason(key) ?? "the room cannot move now"})`,
-            )
-            .join("; ")}.`,
-        );
-      },
-      onRoomsTidied: (
-        hostLabel: string,
-        undo: (() => Promise<TownMoveResult>) | null,
-      ) => {
-        if (!undo) toast("ok", `${hostLabel}'s rooms are already tidy`);
-        else
-          toast("ok", `Tidied ${hostLabel}'s rooms`, {
-            label: "Undo",
-            run: () =>
-              void undo().then((result) => {
-                if (result === "moved") toast("ok", "Restored");
-              }),
-          });
-      },
-    },
     teams,
     dialogs,
   };

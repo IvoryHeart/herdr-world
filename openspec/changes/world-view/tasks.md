@@ -76,7 +76,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 ## 8. Merge readiness (checkpoint 8, owner)
 
 - [ ] 8.1 Parity checklist (design D13) passes, including frame time on the owner's GPU machine; places not yet adopted and the D17 follow-ups do not block it.
-  - Checked at checkpoint 8 prep in [parity.md](parity.md): every check passes but one gap, Move from the peek, which needs Town's move flow moved to `spatial/`.
+  - Checked in [parity.md](parity.md): every D13 check passes; Move from the peek and M closed the last gap (the move flow is in `spatial/move/`). Frame time on the owner's machine and Town's room actions without a World view path wait for checkpoint 8.
 - [x] 8.2 Desktop default: root, unknown and invalid paths open the World view on the desktop layout when the probe passes, Town on phones; routing tests with an injected probe; PWA `start_url` follows the root rule; re-check the `shell-navigation` delta against main.
   - A view feature claims the default (`opensFirst`, `features/world/mount.tsx`); `worldViewRouting.ts` asks once per load. The PWA's `start_url` is the root, so it follows. The delta matches main (2026-12-03).
 - [ ] 8.3 Startup budget (`STARTUP_SOURCES`) and the web asset budget reviewed with the owner.

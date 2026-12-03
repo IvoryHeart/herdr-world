@@ -6,22 +6,22 @@
  * publication. herdr-core moves stay its runtime's own (`world.core.move`).
  */
 
-import { bridge } from "../../api";
+import { bridge } from "../../../api";
 import {
   placeThroughWorld,
   type PlacedEntity,
   type PlacementOutcome,
-} from "../worldCommands";
+} from "../../worldCommands";
 import {
   requestTabReorder,
   requestWorkspaceOrder,
   type HerdrOrderOutcome,
-} from "../herdrOrder";
+} from "../../herdrOrder";
 import type {
   OfficeDesk,
   OfficePaneDevice,
   OfficeRoom,
-} from "../herdrOfficeProjection";
+} from "../../herdrOfficeProjection";
 
 export type TownMoveOutcome =
   | {

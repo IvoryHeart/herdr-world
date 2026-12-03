@@ -8,9 +8,9 @@ import {
 import type { WorldRuntimeConnection } from "../runtimeStore";
 import { publishedWorldObject as readWorldObject } from "../testing/publishedNames";
 import { townDragFor, townDropTarget } from "./townDrag";
-import { canHandoffDesk } from "./townMoveEligibility";
+import { canHandoffDesk } from "../spatial/move/townMoveEligibility";
 import { townModelFromProjection } from "./townModel";
-import { townMoveActions } from "./townMoveActions";
+import { townMoveActions } from "../spatial/move/townMoveActions";
 import { sharedBoardStore, type BoardOp } from "../board/boardDocument";
 import type { DeskPins } from "../deskPins";
 import { townDeskColorTarget } from "../spatial/placeKeys";

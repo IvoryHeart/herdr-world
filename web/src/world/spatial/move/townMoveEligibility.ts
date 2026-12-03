@@ -1,4 +1,4 @@
-import type { OfficeDesk, OfficeRoom } from "../herdrOfficeProjection";
+import type { OfficeDesk, OfficeRoom } from "../../herdrOfficeProjection";
 
 /**
  * A desk moving to another runtime (Herdr TUI ↔ herdr-core) is handed over:

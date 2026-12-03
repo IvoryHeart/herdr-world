@@ -13,6 +13,7 @@ import {
 import type { WorldObject } from "../worldObject";
 import { useIslesCalm } from "./islesCalm";
 import { islesHardwareGl, retryIslesHardwareGl } from "./probe";
+import { inDefaultOpening } from "../defaultOpening";
 import type { SpatialViewProps } from "../spatial/spatialView";
 import "./isles.css";
 
@@ -20,12 +21,13 @@ import "./isles.css";
 export type IslesViewProps = Partial<SpatialViewProps> & {
   world: WorldObject;
   aggregate?: WorldObject;
-  onGoToTown?: () => void;
+  /** Town instead; `replace` takes the World view's address out of history. */
+  onGoToTown?: (replace?: boolean) => void;
   /** The shell's view-neutral stage slot (FeatureHosts slot "stage"). */
   stage?: ReactNode;
 };
 type Props = IslesViewProps;
-type Scene = ComponentType<Props & { onLost(): void }>;
+type Scene = ComponentType<Props & { onLost(early: boolean): void }>;
 
 /**
  * The World view's gate (world-view design D13, D15). Before three.js loads
@@ -35,6 +37,12 @@ type Scene = ComponentType<Props & { onLost(): void }>;
  * while this page was open (its old files are gone), it says so and offers
  * a reload; otherwise Town and Retry. A context that cannot be made, or is
  * lost and not restored, returns here as an unavailable GPU.
+ *
+ * Opened by default (the root, not `/world`), the view never shows these:
+ * without hardware graphics, a context lost before the first frame, or a
+ * chunk that does not arrive, the page opens Town in its place, its address
+ * replaced (world-view D13). Only someone who asked for the World view by
+ * name sees why it cannot draw.
  */
 let loaded: Scene | null = null;
 
@@ -81,6 +89,18 @@ function IslesGateState(props: Props) {
   const [state, setState] = useState<State>(() =>
     !islesHardwareGl() ? "no-gpu" : loaded ? "ready" : "loading",
   );
+  const byDefault = inDefaultOpening("world");
+  const [early, setEarly] = useState(false);
+  const fallBack =
+    byDefault &&
+    (state === "no-gpu" ||
+      state === "failed" ||
+      state === "updated" ||
+      (state === "lost" && early));
+  const goToTown = props.onGoToTown;
+  useEffect(() => {
+    if (fallBack) goToTown?.(true);
+  }, [fallBack, goToTown]);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (state !== "loading") return;
@@ -105,12 +125,15 @@ function IslesGateState(props: Props) {
     setState(loaded ? "ready" : "loading");
     setAttempt((n) => n + 1);
   }, []);
-  const onLost = useCallback(() => setState("lost"), []);
+  const onLost = useCallback((before: boolean) => {
+    setEarly(before);
+    setState("lost");
+  }, []);
   if (state === "ready" && loaded) {
     const View = loaded;
     return <View key={attempt} {...props} onLost={onLost} />;
   }
-  if (state === "loading")
+  if (state === "loading" || (fallBack && goToTown))
     return (
       <div className="world-view-loading" role="status">
         Loading the World view…
@@ -126,7 +149,7 @@ function IslesGateState(props: Props) {
         </p>
         <div className="isles-gate-actions">
           {props.onGoToTown ? (
-            <button type="button" onClick={props.onGoToTown}>
+            <button type="button" onClick={() => props.onGoToTown?.()}>
               Open Town
             </button>
           ) : null}
@@ -157,7 +180,7 @@ function IslesGateState(props: Props) {
       <p>{body}</p>
       <div className="isles-gate-actions">
         {props.onGoToTown ? (
-          <button type="button" onClick={props.onGoToTown}>
+          <button type="button" onClick={() => props.onGoToTown?.()}>
             Open Town
           </button>
         ) : null}

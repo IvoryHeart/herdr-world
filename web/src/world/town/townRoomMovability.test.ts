@@ -17,14 +17,17 @@ import { townRoomDrag, townRoomDropTarget } from "./townDrag";
 import { layoutTown, TOWN_TILE } from "./townLayout";
 import { townModelFromProjection } from "./townModel";
 import { townPlaceConnectionOf, townRoomColorKey } from "../spatial/placeKeys";
-import { townMoveActions } from "./townMoveActions";
+import { townRoomPlaceActions } from "./townRoomPlaceActions";
 import { townRoomMoves } from "./townRoomPins";
 import {
   townBuildingSpots,
   townReadingOrder,
   type TownRoomPlacement,
 } from "./townRoomPlace";
-import { requestBuildingRoomOrder, type TownMoveResult } from "./townMoves";
+import {
+  requestBuildingRoomOrder,
+  type TownMoveResult,
+} from "../spatial/move/townMoves";
 import type { TownRoomActions } from "./townRoomActions";
 import {
   townRoomPlacement,
@@ -32,7 +35,7 @@ import {
   townRoomTidy,
 } from "./townRoomPlace";
 import { townRoomMoveReason } from "./townRoomMovability";
-import type { TownToastAction } from "./TownToasts";
+import type { TownToastAction } from "../spatial/move/TownToasts";
 
 const board = sharedBoardStore();
 const originalPatch = board.patch;
@@ -174,23 +177,14 @@ function setup(mode: "machine" | "runtime") {
     }) as typeof bridge.call),
   );
   const toasts: { kind: string; text: string; action?: TownToastAction }[] = [];
-  const base = townMoveActions({
-    moveFlow: null,
-    setMoveFlow() {},
+  const base = townRoomPlaceActions({
+    world,
     movingKey: null,
     setMovingKey() {},
-    moveConfirm: null,
-    setMoveConfirm() {},
-    world,
-    office,
-    deskPins: {},
-    relations: [],
-    terminalColors: {},
-    agentByKey: new Map(),
     roomForKey: (key) => model.rooms.get(key ?? "") ?? null,
     toast: (kind, text, action) => toasts.push({ kind, text, action }),
     trace: NO_TRACE,
-  }).roomMoves;
+  });
   const latest = {
     current: { roomActions: base as unknown as TownRoomActions, layout },
   };

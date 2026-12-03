@@ -59,6 +59,7 @@ import {
   worldViewFromPath,
   worldPathNeedsCanonical,
   initialView,
+  leaveDefaultOpening,
   isSpatialView,
   parseWorldView,
 } from "./worldViewRouting";
@@ -306,6 +307,7 @@ export default function WorldFoundationApp() {
       window.history.replaceState(window.history.state, "", url);
     }
     const onPopState = () => {
+      leaveDefaultOpening();
       const next = worldViewFromPath(window.location.pathname);
       setViewState(next);
       if (next !== "spaces") setVisualView(next);
@@ -315,6 +317,7 @@ export default function WorldFoundationApp() {
   }, [view]);
 
   const setView = (next: WorldView, replace = false) => {
+    leaveDefaultOpening();
     setViewState(next);
     if (next !== "spaces") setVisualView(next);
     // While our own Back traverses, the location is stale: always record the
@@ -766,7 +769,7 @@ export default function WorldFoundationApp() {
                 onVisualActionExtensionReady={setVisualActionExtension}
                 viewToolbarPortal={viewToolbarPortal}
                 onGoToSpaces={() => setView("spaces")}
-                onGoToTown={() => setView("town")}
+                onGoToTown={(replace) => setView("town", replace)}
                 onPresentedWorldChange={setPresentedStatusWorld}
               />
             </WorldPanelsContext.Provider>

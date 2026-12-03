@@ -47,7 +47,7 @@ import {
   otherRuntimeRooms,
   requestAgentHandoff,
   workspaceRoom,
-} from "../town/townRuntimeMove";
+} from "../spatial/move/townRuntimeMove";
 
 type Notify = (kind: "ok" | "error", text: string) => void;
 

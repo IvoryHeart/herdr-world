@@ -52,6 +52,8 @@ import {
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
 import { useIslesBus } from "./useIslesBus";
+import { useIslesMoves } from "./useIslesMoves";
+import type { DeskPins } from "../deskPins";
 import { islesStopSpot } from "./islesBus";
 import { worldBinStore } from "../bin/useWorldBin";
 import type { OfficeAgent } from "../officeProjectionTypes";
@@ -81,6 +83,8 @@ type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   now: number;
   /** An agent's look, as the islands draw it: the bin's riders wear it. */
   look: (agent: OfficeAgent) => TownLook;
+  /** World's desk pins: a move among pinned desks keeps their order. */
+  deskPins: DeskPins;
 };
 
 /** A notice the World view shows for a moment, such as a sent answer. */
@@ -217,6 +221,13 @@ export function IslesLayer(props: Props) {
   );
   const { notice, show } = useNotice();
   const toast = (_kind: "ok" | "error", text: string) => show(text);
+  const moves = useIslesMoves({
+    world: props.world,
+    office,
+    deskPins: props.deskPins,
+    colors: props.colors,
+    toast,
+  });
 
   /* ---------- Peek ---------- */
   const [peek, setPeek] = useState<{ key: string; anchor: IslesAnchor } | null>(
@@ -443,6 +454,11 @@ export function IslesLayer(props: Props) {
         lens={lens}
         onLens={setLens}
         placeOpen={places.controller.state.open !== null}
+        onMove={(target) => {
+          if (!target.agent) return;
+          setPeek(null);
+          moves.moveAgent(target.agent);
+        }}
       >
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />
@@ -513,6 +529,7 @@ export function IslesLayer(props: Props) {
                   toast,
                 )
               }
+              onMove={moves.moveDesk}
               onChat={() => openChat(peekAgent.key)}
               onTerminal={() => {
                 setPeek(null);
@@ -552,6 +569,7 @@ export function IslesLayer(props: Props) {
             />
           </div>
         ) : null}
+        <div className="town-view-shell isles-peek-layer">{moves.dialogs}</div>
       </IslesOverlay>
     </TownOpenUsageContext.Provider>
   );

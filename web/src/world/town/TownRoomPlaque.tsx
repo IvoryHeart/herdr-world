@@ -26,7 +26,7 @@ import {
   useTownCurrentUsage,
   type TownUsagePlace,
 } from "../places/usage";
-import { TownRuntimeIcon } from "./TownRuntimeIcon";
+import { TownRuntimeIcon } from "../spatial/TownRuntimeIcon";
 import { townPlaqueCard, useTownPlaqueCardOpen } from "./townPlaqueCard";
 import { useCardInView } from "./townCardInView";
 import "./townRoomPlaque.css";

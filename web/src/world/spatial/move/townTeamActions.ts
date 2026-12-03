@@ -2,20 +2,30 @@ import type {
   HerdrOfficeProjection,
   OfficeDesk,
   OfficeRoom,
-} from "../herdrOfficeProjection";
-import type { WorldObject } from "../worldObject";
-import type { DeskPins } from "../deskPins";
-import { groupTerminals, ungroupTerminals } from "../relations";
-import { terminalColorKey } from "../terminalColor";
+} from "../../herdrOfficeProjection";
+import type { WorldObject } from "../../worldObject";
+import type { DeskPins } from "../../deskPins";
+import { groupTerminals, ungroupTerminals } from "../../relations";
+import { terminalColorKey } from "../../terminalColor";
 import {
   terminalKey,
   type Relation,
   type TerminalRef,
-} from "../../../../shared/relations";
-import { officeDeskKey } from "../officeRoom";
-import { townDeskColorTarget } from "../spatial/placeKeys";
+} from "../../../../../shared/relations";
+import { officeDeskKey } from "../../officeRoom";
+import { townDeskColorTarget } from "../placeKeys";
 import type { TownMoveResult } from "./townMoves";
-import type { TownJoinRequest } from "./townJoinSeats";
+
+/** A desk that joined a team, to seat beside its teammate (town/townJoinSeats.ts). */
+export type TownJoinRequest = {
+  /** The joining desk, by its key in the team's room (a moved tab's new key). */
+  deskKey: string;
+  /** The desk it was dropped on. */
+  targetKey: string;
+  /** The desk's key and room before it joined: the side it came from. */
+  fromDeskKey: string;
+  fromRoomKey: string;
+};
 
 /** What Town's team actions need from the view (TownView.tsx). */
 export type TownTeamDeps = {

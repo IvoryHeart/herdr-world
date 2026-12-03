@@ -1,13 +1,13 @@
-import { clock } from "../../clock";
-import { bridge } from "../../api";
+import { clock } from "../../../clock";
+import { bridge } from "../../../api";
 import type {
   AgentAddress,
   AgentMoveOutcome,
-} from "../../../../shared/agentMove";
-import { tabCardKey } from "../../../../shared/terminalColor";
-import { moveBoardRefuses } from "../moveBoardRefuses";
-import type { BoardTab, BoardWorkspace } from "../board/boardModel";
-import type { OfficeDesk } from "../herdrOfficeProjection";
+} from "../../../../../shared/agentMove";
+import { tabCardKey } from "../../../../../shared/terminalColor";
+import { moveBoardRefuses } from "../../moveBoardRefuses";
+import type { BoardTab, BoardWorkspace } from "../../board/boardModel";
+import type { OfficeDesk } from "../../herdrOfficeProjection";
 import { canHandoffDesk } from "./townMoveEligibility";
 import type { TownMoveOutcome } from "./townMoves";
 

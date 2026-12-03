@@ -60,7 +60,7 @@ import {
 import { publishBoardCardPins } from "./board/boardCardPins";
 import { useWorldPins, worldPins } from "./worldPins";
 import { colourThroughWorld, pinThroughWorld } from "./worldCommands";
-import { requestPlacement } from "./town/townMoves";
+import { requestPlacement } from "./spatial/move/townMoves";
 import { createBoardCardRefs } from "./board/boardCardRefs";
 import { useBoardSketch } from "./board/BoardSketch";
 import type { BoardShape } from "../../../shared/boardShapes";

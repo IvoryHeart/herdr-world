@@ -58,6 +58,8 @@ type Props = {
   onLens(lens: IslesLensId): void;
   /** A place is open in place: the world's keys wait (design D7). */
   placeOpen?: boolean;
+  /** M on an agent in the list moves it, as in Town (useIslesMoves.tsx). */
+  onMove?: (target: IslesTarget) => void;
   children?: ReactNode;
 };
 
@@ -97,6 +99,7 @@ export function IslesOverlay({
   lens,
   onLens,
   placeOpen = false,
+  onMove,
   children,
 }: Props) {
   useShortcutPreferences();
@@ -212,6 +215,22 @@ export function IslesOverlay({
   const stop =
     focused && treeKeys.has(focused) ? focused : (targets[0]?.key ?? null);
   const treeKeydown = (event: KeyboardEvent<HTMLElement>) => {
+    // M moves the agent in focus, as on Town's targets.
+    if (
+      (event.key === "m" || event.key === "M") &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      const key = (event.target as HTMLElement).dataset.target;
+      const target = key ? byKey.get(key) : undefined;
+      if (onMove && target?.kind === "agent") {
+        event.preventDefault();
+        event.stopPropagation();
+        onMove(target);
+      }
+      return;
+    }
     const step =
       event.key === "ArrowDown" || event.key === "ArrowRight"
         ? 1

@@ -137,5 +137,5 @@ export function sceneOf(
     look: (agent) => look(agent, agent.key),
     ...options,
   });
-  return { scene, office, layout, connections };
+  return { scene, office, layout, connections, world, grouping };
 }

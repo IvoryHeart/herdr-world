@@ -3,8 +3,8 @@ import type {
   OfficeAgent,
   OfficeDesk,
   OfficeRoom,
-} from "../herdrOfficeProjection";
-import { TOWN_PINNED_HINT } from "./townDrag";
+} from "../../herdrOfficeProjection";
+import { TOWN_PINNED_HINT } from "../pinOrder";
 import { canMoveDeskToRoom } from "./townMoveEligibility";
 import type { TownMoveResult } from "./townMoves";
 import type { townTeamActions, TownMenuEntry } from "./townTeamActions";

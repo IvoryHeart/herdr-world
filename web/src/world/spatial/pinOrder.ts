@@ -14,6 +14,13 @@ import type {
 import type { DeskPins } from "../deskPins";
 import { deskPinKey, placeWorkspaceIdsOf, townDeskPinKey } from "./placeKeys";
 
+/**
+ * What a carried or moved pinned desk says anywhere but another pinned seat
+ * of its room: it goes back to its seat. It is never unpinned by a move, as
+ * its pin is shared with Herdr's apps.
+ */
+export const TOWN_PINNED_HINT = "Unpin to move it out of the front row";
+
 /** A pinned desk: its desk key and the key its pin is saved under. */
 export type TownPinnedSeat = { deskKey: string; pinKey: string };
 

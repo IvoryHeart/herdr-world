@@ -32,7 +32,7 @@ import { WORLD_OBSERVABILITY_UPDATED_EVENT } from "../workspaceResource";
 import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
 import { useTownOffice } from "./town/useTownOffice";
-import { useTownToasts } from "./town/TownToasts";
+import { useTownToasts } from "./spatial/move/TownToasts";
 import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
@@ -43,7 +43,7 @@ import { usePlaceColorChoices, useTerminalColors } from "./useTerminalColors";
 import { useRelations } from "./relations";
 import { townLeaf, townPaneIdentity } from "./spatial/peek/townChat";
 import { requestTerminalComposer } from "./terminalComposerRequest";
-import { TownChooser } from "./town/TownChooser";
+import { TownChooser } from "./spatial/move/TownChooser";
 import { TownPeek, townStatusText } from "./spatial/peek/TownPeek";
 import { useTownQuiet } from "./town/useTownQuiet";
 import { useTownSummoned } from "./town/useTownSummoned";
@@ -82,8 +82,13 @@ import {
   useTownRoomActions,
   type TownRoomDialog,
 } from "./town/useTownRoomActions";
-import { townMoveActions, type TownMoveConfirm } from "./town/townMoveActions";
-import type { TownMoveFlow } from "./town/townMoveMenu";
+import {
+  townMoveActions,
+  type TownMoveConfirm,
+} from "./spatial/move/townMoveActions";
+import type { TownMoveFlow } from "./spatial/move/townMoveMenu";
+import { townRoomPlaceActions } from "./town/townRoomPlaceActions";
+import { sharedTownJoinSeats } from "./town/townJoinSeats";
 import { useTownReception } from "./town/useTownReception";
 import type { WorldObject } from "./worldObject";
 import { WorldViewToolbar } from "./WorldViewToolbar";
@@ -507,7 +512,6 @@ export default function TownView({
     runDeskMove,
     runDeskReorder,
     runAgentMove,
-    roomMoves,
     teams,
     dialogs: moveDialogs,
   } = townMoveActions({
@@ -523,6 +527,15 @@ export default function TownView({
     relations: relations.relations,
     terminalColors,
     agentByKey,
+    roomForKey,
+    toast,
+    trace,
+    seatJoin: (request) => sharedTownJoinSeats().request(request),
+  });
+  const roomMoves = townRoomPlaceActions({
+    world,
+    movingKey,
+    setMovingKey,
     roomForKey,
     toast,
     trace,

@@ -1,4 +1,4 @@
-import { clock } from "../../clock";
+import { clock } from "../../../clock";
 /**
  * Town's toasts: short notes at the top of the town, at most three at once.
  * A note may offer one action (Tidy rooms' Undo), and then stays a little
@@ -6,8 +6,8 @@ import { clock } from "../../clock";
  */
 
 import { useCallback, useRef, useState } from "react";
-import { DEVTOOLS, type ViewTrace } from "../devtools/flag";
-import "./townOverlay.css";
+import { DEVTOOLS, type ViewTrace } from "../../devtools/flag";
+import "../../town/townOverlay.css";
 import "./townToasts.css";
 
 export type TownToastAction = { label: string; run(): void };

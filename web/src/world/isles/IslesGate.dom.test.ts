@@ -42,6 +42,8 @@ if (process.env.ISLES_GATE_DOM !== "1") {
   );
   const { IslesGate, setIslesGateSeams } = await import("./IslesGate");
   const { setIslesProbe } = await import("./probe");
+  const { initialView, leaveDefaultOpening, resetDefaultWorldView } =
+    await import("../worldViewRouting");
 
   // Frames never run: nothing here draws.
   injectClock({
@@ -58,12 +60,14 @@ if (process.env.ISLES_GATE_DOM !== "1") {
     document.body.append(host);
     const root = createRoot(host);
     let townOpened = 0;
+    const replaced: boolean[] = [];
     await act(async () => {
       root.render(
         createElement(IslesGate, {
           world,
-          onGoToTown: () => {
+          onGoToTown: (replace?: boolean) => {
             townOpened++;
+            replaced.push(replace === true);
           },
         }),
       );
@@ -88,8 +92,18 @@ if (process.env.ISLES_GATE_DOM !== "1") {
       buttons,
       press,
       townOpened: () => townOpened,
+      replaced,
       unmount: () => act(async () => root.unmount()),
     };
+  }
+
+  /** The page opened at `path`: the shell reads its first view. */
+  function openedAt(path: string, probe = true) {
+    window.history.replaceState(null, "", path);
+    setIslesProbe(() => probe);
+    resetDefaultWorldView();
+    leaveDefaultOpening();
+    return initialView();
   }
 
   test("a scene chunk gone after a World update says so and reloads", async () => {
@@ -152,6 +166,62 @@ if (process.env.ISLES_GATE_DOM !== "1") {
     expect(view.gate()?.querySelector("h2")?.textContent).toBe(
       "The World view stopped drawing",
     );
+    await view.unmount();
+  });
+
+  test("opened at the root, a view that cannot draw hands the page to Town, its address replaced, with no error", async () => {
+    // The chunk does not arrive.
+    expect(openedAt("/")).toBe("world");
+    setIslesGateSeams({
+      load: () => Promise.reject(new TypeError("Failed to fetch")),
+      updated: async () => false,
+    });
+    let view = await mount();
+    expect(view.gate()).toBeNull();
+    expect(view.replaced).toEqual([true]);
+    await view.unmount();
+    // The stage's context cannot be made: lost before its first frame.
+    openedAt("/");
+    setIslesGateSeams(null);
+    view = await mount();
+    expect(view.gate()).toBeNull();
+    expect(view.replaced).toEqual([true]);
+    await view.unmount();
+    // A World update while the page was open.
+    openedAt("/");
+    setIslesGateSeams({
+      load: () => Promise.reject(new TypeError("Failed to fetch")),
+      updated: async () => true,
+    });
+    view = await mount();
+    expect(view.gate()).toBeNull();
+    expect(view.replaced).toEqual([true]);
+    await view.unmount();
+  });
+
+  test("asked for by name, or switched to, the same failure shows why and offers Town", async () => {
+    setIslesGateSeams({
+      load: () => Promise.reject(new TypeError("Failed to fetch")),
+      updated: async () => false,
+    });
+    expect(openedAt("/world")).toBe("world");
+    let view = await mount();
+    expect(view.gate()?.querySelector("h2")?.textContent).toBe(
+      "The World view could not load",
+    );
+    expect(view.townOpened()).toBe(0);
+    await view.unmount();
+    // Opened at the root, then the shell switched views and back.
+    openedAt("/");
+    leaveDefaultOpening();
+    view = await mount();
+    expect(view.gate()?.querySelector("h2")?.textContent).toBe(
+      "The World view could not load",
+    );
+    expect(view.townOpened()).toBe(0);
+    // Its Open Town adds to history as any switch does.
+    await view.press("Open Town");
+    expect(view.replaced).toEqual([false]);
     await view.unmount();
   });
 }

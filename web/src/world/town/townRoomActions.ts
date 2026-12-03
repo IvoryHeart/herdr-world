@@ -4,7 +4,7 @@
  */
 
 import type { BinStop } from "../../../../shared/bin";
-import type { TownMoveResult } from "./townMoves";
+import type { TownMoveResult } from "../spatial/move/townMoves";
 import type { TownRoomPlacement } from "./townRoomPlace";
 
 /** A place's colour in the shared picker (ColorSwatch.tsx). */

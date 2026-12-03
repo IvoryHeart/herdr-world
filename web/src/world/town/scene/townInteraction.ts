@@ -36,7 +36,7 @@ import {
 import { townHitKey, townHitTest, type TownHit } from "../townHitTest";
 import type { TownLayout } from "../townLayout";
 import type { TownModel } from "../townModel";
-import type { TownMoveResult } from "../townMoves";
+import type { TownMoveResult } from "../../spatial/move/townMoves";
 import type { TownPlaceKey } from "../townPlaces";
 import type { TownTeams } from "../townTeams";
 import type { TownClock, TownFrames } from "./ports";

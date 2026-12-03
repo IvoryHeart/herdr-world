@@ -1,4 +1,7 @@
 import { featuresIn } from "../features/FeatureHosts";
+import { leaveDefaultOpening, openDefaultView } from "./defaultOpening";
+
+export { leaveDefaultOpening };
 
 /**
  * View features in their order: one with a negative order sits before Town
@@ -70,6 +73,7 @@ function defaultWorldView(): WorldView {
 /** @internal Tests: decide the default view again on next use. */
 export function resetDefaultWorldView() {
   firstView = null;
+  leaveDefaultOpening();
 }
 
 /**
@@ -97,5 +101,9 @@ export function worldPathNeedsCanonical(pathname: string) {
 }
 
 export function initialView() {
-  return worldViewFromPath(window.location.pathname);
+  const view = worldViewFromPath(window.location.pathname);
+  const name = window.location.pathname.replace(/^\//, "");
+  if (!WORLD_VIEWS.includes(name as WorldView) && !RETIRED_VIEWS.has(name))
+    openDefaultView(view);
+  return view;
 }

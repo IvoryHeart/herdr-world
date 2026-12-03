@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { townTeamActions } from "./townTeamActions";
-import { terminalColorKey } from "../terminalColor";
-import type { TownJoinRequest } from "./townJoinSeats";
+import { terminalColorKey } from "../../terminalColor";
+import type { TownJoinRequest } from "./townTeamActions";
 
 const grouped: unknown[][] = [];
 const seated: TownJoinRequest[] = [];

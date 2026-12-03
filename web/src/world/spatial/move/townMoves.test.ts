@@ -1,11 +1,11 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { bridge } from "../../api";
-import type { OfficeDesk, OfficeRoom } from "../herdrOfficeProjection";
+import { bridge } from "../../../api";
+import type { OfficeDesk, OfficeRoom } from "../../herdrOfficeProjection";
 import {
   worldRuntimeStore,
   type WorldRuntimeConnection,
   type WorldRuntimeState,
-} from "../runtimeStore";
+} from "../../runtimeStore";
 import {
   requestBuildingRoomOrder,
   requestDeskReorder,

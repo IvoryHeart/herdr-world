@@ -38,7 +38,8 @@ export type WorldControlPlaneProps = {
   onVisualActionExtensionReady(extension: CommandExtension): void;
   viewToolbarPortal: HTMLDivElement | null;
   onGoToSpaces(): void;
-  onGoToTown(): void;
+  /** Town; `replace` replaces the address rather than adding to history. */
+  onGoToTown(replace?: boolean): void;
   onPresentedWorldChange(world: WorldObject): void;
 };
 

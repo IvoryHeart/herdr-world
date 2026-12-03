@@ -60,8 +60,8 @@ import { type IslesScene, islesScene, islesSceneKey } from "./islesModel";
 import "./isles.css";
 
 type Props = IslesViewProps & {
-  /** The context was lost and did not come back. */
-  onLost(): void;
+  /** The context was lost and did not come back; `early`: before a frame. */
+  onLost(early: boolean): void;
 };
 
 /** A clock read that moves on every `ms`, through the injected clock. */
@@ -273,6 +273,7 @@ export default function IslesView({
         quiet={quietSince}
         now={now}
         look={lookOf}
+        deskPins={deskPins}
       />
     </IslesStageView>
   );
@@ -296,7 +297,8 @@ export function IslesStageView({
   visible: ReadonlySet<string>;
   scene: IslesScene;
   phone: boolean;
-  onLost(): void;
+  /** No stage, or its context lost for good; `early`: before its first frame. */
+  onLost(early: boolean): void;
   /** The stage once attached, and null when it goes. */
   onStage?: (stage: IslesStageHandle | null) => void;
   /** The view's DOM over the stage: labels, list tree and controls. */
@@ -312,8 +314,11 @@ export function IslesStageView({
     if (!element) return;
     const stage = islesStage();
     // No context after all: the gate's fallback, not the view's error.
-    if (!stage) return lost.current();
-    stage.attach(element, { phone, onLost: () => lost.current() });
+    if (!stage) return lost.current(true);
+    stage.attach(element, {
+      phone,
+      onLost: () => lost.current(stage.stats.frames === 0),
+    });
     staged.current?.(stage);
     return () => {
       staged.current?.(null);
