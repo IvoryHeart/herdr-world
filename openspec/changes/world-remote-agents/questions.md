@@ -1,80 +1,91 @@
 # Questions for the owner
 
-Each has a suggested answer. The design follows the suggestion until you decide
-otherwise.
+Q1–Q14 are answered in the PR review. Their answers are recorded below. Q14 and
+Q15–Q20 are open. Each open question has a suggested answer, and the design
+follows the suggestion until you decide otherwise.
 
-**Q1. Agent URI form.** Use `agent://w-<id>.world.internal/a-<id>`: the home
-World's node as a private `.internal` authority and the World agent ID as the
-path?
-*Suggested: yes.* It follows draft -04's grammar and survives renames and moves
-inside a World.
+## Answered
 
-**Q2. Old Pod addresses.** Rewrite `agent://<connection-id>/<name>` to the new
-form when a Pod is saved, and keep reading the old form for one release?
-*Suggested: yes.* Members that don't resolve uniquely stay as they are and show
-as away.
+**Q1. Agent URI form.** *Answer:* `agent://<connection-id>/<name>` if connection
+IDs are unique, otherwise `agent://w-<id>.world.internal/a-<id>`. Connection IDs
+are labels you pick (`mac`, `local`), unique only inside one World, and two
+synced Worlds would both have a `local`. So the design uses
+`agent://w-<id>.world.internal/a-<id>` (design section 1).
 
-**Q3. World node ID.** Give each World a permanent `w-` ID, stored once,
-separate from its display name and data folder?
-*Suggested: yes.* A copied data folder keeps the ID. Starting fresh makes a new
-one.
+**Q2. Old Pod addresses.** *Answer:* yes. They are rewritten on save when they
+resolve uniquely and read for one release.
 
-**Q4. Parent of owner-started remote agents.** World's line terminal on the
-Linux core, with the agent outliving it and kept?
-*Suggested: yes.* The agent survives World restarts. hc shows it as World's
-child.
+**Q3. World node ID.** *Answer:* yes. Each World has a permanent `w-` ID.
 
-**Q5. Agent-started children.** The native parent is the calling agent, and the
-child ends when its parent ends (hc's default)?
-*Suggested: yes, with `--outlive` later if needed.* This matches hc's skill:
-helpers are cleaned up with their lead.
+**Q4. Parent of owner-started remote agents.** *Answer:* yes. The parent is
+World's line terminal, and the agent outlives it and is kept.
 
-**Q6. Linking hosts.** When Linux's hc isn't linked to the Mac's core, should
-World refuse and tell you the `hc machine add` command, or run `machine.add`
-itself with the saved SSH alias?
-*Suggested: refuse in v1.* Adding machines is security-sensitive. Also: use only
-the relay route, with no second route through World's direct Mac connection?
-*Suggested: one route.*
+**Q5. Agent-started children.** *Answer:* yes. The native parent is the calling
+agent, and the child ends with it.
 
-**Q7. Who may start where.** You can start anywhere. Verified agents can start
-on their own computer, and on another computer only where **Agents may start
-agents here** is on (off by default). Remote agents can't start agents through
-World in v1.
-*Suggested: yes.*
+**Q6. Linking hosts.** *Answer:* when a connection is added to World, World runs
+`hc machine add` itself (design section 2.3). One route stays.
 
-**Q8. New data on the remote computer.** Two small hc documents per launched
-agent on the agent's computer (`out`: up to 32 entries or 64 KiB, `in`: the same
-bound), deleted when the agent's record ends. This is new persisted data outside
-World's data folder, and it needs your approval.
-*Suggested: approve.* No new table in `world.sqlite`. Projects and launches are
-entities and facts there.
+**Q7. Who may start where.** *Answer:* yes, as suggested.
 
-**Q9. Projects with several git remotes.** Use `origin`, or the only remote if
-there's one. With several and no origin, ask which. A fork with a different
-remote is a different project.
-*Suggested: yes.*
+**Q8. New data on the remote computer.** *Superseded* by the data decision:
+step 1 stores nothing new on the remote computer. The hc `out`/`in` documents
+are dropped. Entries wait only in the memory of the agent's own command (design
+section 4).
 
-**Q10. hc versions.** Detect by capability (protocol generation 1 plus the API
-parameters used), show versions against a tested range (`>=0.1.22 <0.2`), and
-never refuse a release that has the capabilities. This is the existing
-"no pins" rule.
-*Suggested: yes.* The daily smoke adds a two-core case so drift shows up early.
+**Q9. Projects with several git remotes.** *Answer:* yes. Use `origin`, or the
+only remote, and ask otherwise.
 
-**Q11. Answers with attachments to remote agents.** Refuse in v1 and say why?
-*Suggested: yes.* Remote file transfer has its own security rules. It can come
-later through `terminal.put_*` (0.1.23).
+**Q10. hc versions.** *Answer:* yes. Detect by capability, show versions against
+a tested range, never refuse a capable release. The range is now
+`>=0.1.23 <0.2`, because the line relies on 0.1.23's behaviour.
 
-**Q12. Upstream asks for hc.** File U1 (stamped sender for plain programs), U2
-(machine line events) and U3 (`parent` with `on`) on herdr-core's tracker?
-*Suggested: yes, all three.* None blocks v1.
+**Q11. Answers with attachments to remote agents.** *Answer:* include them. They
+go with `terminal.put` next to the agent's terminal, and the answer names them
+(design section 4).
 
-**Q13. hw on the remote computer.** Remote agents need the `herdr-world` CLI on
-their computer to ask and report, but not a running World. If it is missing,
-World still starts the agent and warns "this agent can't ask World; it can only
-report to its parent". OK?
-*Suggested: yes.* World never installs anything remotely.
+**Q12. Upstream asks for hc.** *Answer:* yes. File U1–U3, plus U4 (document the
+reverse-reach rule), which is new.
 
-**Q14. Lessons for the draft.** Section 10 of the design lists eight. Which do
+**Q13. hw on the remote computer.** *Answer:* yes. The `herdr-world` CLI is
+needed there, but not a running World. Without it, the agent can only report to
+its parent.
+
+## Open
+
+**Q14. Lessons for the draft.** Section 11 of the design now lists nine. Which do
 you want written up as draft text, and should World's `.internal` profile become
 the draft's example for private deployments?
-*Suggested: 1, 2, 3 and 5 first.*
+*Suggested: 1, 2, 3, 7 and 9 first.* They are the ones World's line and sync
+depend on.
+
+**Q15. The ledger as the sync log.** In step 2, should every replicated write
+become a history entry with an origin node, a sequence, a hybrid clock and a
+signature, kept until every paired World has it?
+*Suggested: yes.* No new table is needed. History becomes complete, and it is
+the only log. Compacting it is your choice, never automatic.
+
+**Q16. Secrets under sync.** Should Vault secrets (Jira token and the like) copy
+to your other Worlds?
+*Suggested: no by default, with "on all my Worlds" per secret.* A copied secret
+is harder to revoke, and most secrets belong to one computer.
+
+**Q17. Pairing.** Offer **Pair with <World>** in the Add connection dialog when
+the other computer runs a World, as the one confirmation, with SSH from one side
+enough?
+*Suggested: yes.*
+
+**Q18. Connections under sync.** Copy connection profiles to other Worlds as
+read-only records of the World that owns them?
+*Suggested: yes.* An SSH alias means something only on its own computer.
+
+**Q19. Same fact changed on two Worlds at once.** The later change wins, and
+history shows the replaced value with **Restore**. OK, rather than asking you
+each time?
+*Suggested: yes.* That keeps friction out of everyday work, and nothing is lost.
+
+**Q20. How long a remote command holds an unacknowledged report.** Step 1 keeps
+it only in memory. Up to one hour, then it is dropped with a message on the
+agent's screen?
+*Suggested: one hour.* Longer holds keep a process alive, and a restart loses
+the report anyway.

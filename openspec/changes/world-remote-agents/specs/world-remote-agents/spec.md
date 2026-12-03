@@ -27,24 +27,44 @@ World SHALL start an agent on a herdr-core connection through one command shared
 
 #### Scenario: Remote starts go through a bound hc route with a native parent rules
 - **WHEN** World handles this behavior
-- **THEN** World SHALL start an agent on a herdr-core connection C through one command shared by the browser and `herdr-world agent start --connection C (--project P | --cwd DIR)`. It SHALL use a relay core connection R whose `machine.list` contains an entry whose `id` equals C's core ID. When C is the relay itself, it SHALL use no machine line. World SHALL bind the route (R's connection ID and generation, the machine name, and C's core ID) at launch and SHALL use only that route for the agent's later writes. With no such relay, World SHALL refuse before starting and name the hc command that links the hosts. An owner start SHALL use World's kept line terminal on R as the native parent, with `outlive_parent` and `keep`. A verified agent's start SHALL run as the calling agent's terminal, so that terminal becomes the native parent, and SHALL refuse if that terminal is not on a relay linked to C. The run SHALL set the labels `herdr-world.agent`, `herdr-world.launch` and `herdr-world.spawned-by`, and the environment `HERDR_WORLD_AGENT`, `HERDR_WORLD_HOME`, `HERDR_WORLD_LAUNCH` and `HERDR_WORLD_LINE_KEY`. The key SHALL NOT appear in labels, argv, history or any screen. Harnesses that cannot take a task at launch SHALL be refused before anything starts, with the reason.
+- **THEN** World SHALL start an agent on a herdr-core connection C through one command shared by the browser and `herdr-world agent start --connection C (--project P | --cwd DIR)`. It SHALL use a relay core connection R whose `machine.list` contains an entry whose `id` equals C's core ID. When C is the relay itself, it SHALL use no machine line. World SHALL bind the route (R's connection ID and generation, the machine name, and C's core ID) at launch and SHALL use only that route for the agent's later writes. With no such relay, World SHALL refuse before starting with "not linked" and hc's reason. An owner start SHALL use World's kept line terminal on R, named uniquely for this World, as the native parent, with `outlive_parent` and `keep`. A verified agent's start SHALL run as the calling agent's terminal, so that terminal becomes the native parent, and SHALL refuse if that terminal is not on a relay linked to C. Before the first start on C in each line terminal's life, World SHALL open the line by running a short terminal on C as the line terminal. The run SHALL set the labels `herdr-world.agent`, `herdr-world.launch` and `herdr-world.spawned-by`, and the environment `HERDR_WORLD_AGENT`, `HERDR_WORLD_HOME`, `HERDR_WORLD_LAUNCH`, `HERDR_WORLD_LINE` and `HERDR_WORLD_LINE_KEY`. The key SHALL NOT appear in labels, argv, history or any screen. Harnesses that cannot take a task at launch SHALL be refused before anything starts, with the reason.
 
 #### Scenario: Owner starts an agent on the Mac
 - **WHEN** the owner starts Claude on the Mac connection from the Linux World and Linux's core links to the Mac's core
 - **THEN** one `terminal.run` with `on` the Mac machine runs on Linux's core with World's line terminal as caller
 - **AND** the agent's native parent is that line terminal, and the agent outlives it
 
+#### Scenario: Started from another computer's browser
+- **WHEN** the owner opens the Linux World's address in the Mac's browser and starts an agent
+- **THEN** the Linux World launches it and is its home and parent World
+
 #### Scenario: Hosts not linked
 - **WHEN** no relay core lists a machine whose `id` is the Mac core's ID
-- **THEN** World refuses before running anything and names `hc machine add`
+- **THEN** World refuses before running anything with "not linked" and hc's reason
 
 #### Scenario: Agent starts a helper on another computer
 - **WHEN** a verified agent on Linux's core starts a helper on the Mac and the Mac connection allows agent starts
-- **THEN** the helper's native parent is the calling agent's terminal, and that agent can wait for it with hc
+- **THEN** the line is opened on the Mac if it was not yet, and the helper's native parent is the calling agent's terminal
 
 #### Scenario: Wrong machine behind a name
 - **WHEN** the relay's machine name now points at a core whose `id` differs from the bound one
 - **THEN** every write for that agent is refused as not actionable and nothing is sent
+
+### Requirement: Adding a connection links the computers
+
+Adding a herdr-core connection to another computer SHALL also link World's own core to it with `machine.add`, once, at setup, and removing it SHALL unlink only machines World linked itself.
+
+#### Scenario: Adding a connection links the computers rules
+- **WHEN** World handles this behavior
+- **THEN** When the owner adds a herdr-core connection to another computer, World SHALL run `machine.add` on the core on its own computer with only the connection's SSH target and name, unless that core already lists a machine with the connection's core ID. World SHALL record the link in history. A failed link SHALL NOT block adding the connection, and remote verbs on it SHALL show "not linked" with hc's reason and a way to link again. World SHALL NOT add SSH options or store credentials for the link. When the connection is removed, World SHALL run `machine.rm` only for a machine it added itself, and SHALL ask first while launched agents are bound to it.
+
+#### Scenario: Mac connection added
+- **WHEN** the owner adds a herdr-core connection to the Mac in the Linux World
+- **THEN** Linux's core lists the Mac as a machine without any further step
+
+#### Scenario: Link already there
+- **WHEN** Linux's core already lists a machine whose `id` is the Mac core's ID
+- **THEN** World adds no second machine and uses the existing one
 
 ### Requirement: Launch history and uncertain launches
 
@@ -59,29 +79,33 @@ World SHALL record every remote start in history before running it and finish th
 - **THEN** the start reports uncertain, no second run is sent, and history keeps the pending entry
 - **AND** if C later shows exactly one terminal with that launch label, World binds it and finishes the entry
 
-### Requirement: Asks and results travel as signed entries in hc documents
+### Requirement: Asks and results reach the launching World with nothing stored remotely
 
-A remote agent's asks and results SHALL travel as launch-signed entries in a bounded hc document on the agent's own computer, written only by its CLI, and World's acknowledgements and waiting answers SHALL travel in a second document written only by the home World.
+A remote agent's asks and results SHALL be held only in the memory of its running command, announced by a doorbell without content, and collected by the launching World over the bound route into its own store. Nothing SHALL be persisted on the remote computer.
 
-#### Scenario: Asks and results travel as signed entries in hc documents rules
+#### Scenario: Asks and results reach the launching World with nothing stored remotely rules
 - **WHEN** World handles this behavior
-- **THEN** A remote agent's `herdr-world ask` and `herdr-world result` SHALL append an entry to the document `herdr-world.<node>.out.<launch>` on the agent's own core, using compare-and-swap. Each entry SHALL carry `v`, `seq`, `kind` (`ask`, `result` or `cancel`), `from`, `to`, `launch`, the terminal program's `pid`, `body` and an HMAC-SHA256 `mac` over the other fields. The key SHALL be the launch key, which World derives from its line secret in the Vault and the launch ID. Only the agent's CLI SHALL write `out`. Only the home World SHALL write `herdr-world.<node>.in.<launch>`. Each document SHALL hold at most 32 entries and 64 KiB. A full `out` SHALL make the CLI refuse without dropping anything. World SHALL learn of entries from a document subscription on the bound relay and SHALL read them with `doc.get` on the bound machine. World SHALL delete both documents when the launch closes.
+- **THEN** A remote agent's `herdr-world ask` and `herdr-world result` SHALL make an entry carrying `v`, `seq`, `kind` (`ask`, `result` or `cancel`), `from`, `to`, `launch`, `body` and an HMAC-SHA256 `mac` over the other fields, keyed with the launch key that World derives from its Vault line secret and the launch ID. The command SHALL hold the entry in memory behind a Unix socket in a 0700 runtime folder, and SHALL write no file. It SHALL ring World's line terminal by sending only `collect <launch ID>`. World SHALL treat a doorbell as a hint, run at most one collect per machine at a time, and ignore unknown launches and other Worlds' launches. World SHALL collect with `machine.exec` of `herdr-world line collect` on the bound route. Collect SHALL return each held entry with the holder's process ancestry, read from the socket's peer credentials. World SHALL record an accepted entry in its own store together with the launch's acknowledged `seq`, and then acknowledge it on the same route. Without an acknowledgement within 5 s, `result` and `ask` without `--wait` SHALL detach and keep holding in memory for at most one hour, then exit without leaving anything behind.
 
-#### Scenario: Ask while World is down
-- **WHEN** the agent asks while the home World or the line is down
-- **THEN** the entry is stored in `out` on the agent's computer, the CLI says queued, and World records it once when the line returns
+#### Scenario: Ask while the line is down
+- **WHEN** the agent asks while the Linux World or the line is down
+- **THEN** the command holds the entry in memory, nothing is written on the agent's computer, and World records it once when it next collects
 
-#### Scenario: Outbox full
-- **WHEN** `out` already holds 32 unacknowledged entries
-- **THEN** the CLI refuses and says since when World has not collected, and no entry is dropped
+#### Scenario: Acknowledgement lost
+- **WHEN** World records an entry and the acknowledgement does not arrive
+- **THEN** the next collect returns the same entry, World acknowledges it again, and the record is not made twice
+
+#### Scenario: Forged doorbell
+- **WHEN** a process sends `collect l-…` to the line terminal without holding an entry
+- **THEN** World runs at most one collect, finds nothing and records nothing
 
 ### Requirement: World verifies every line entry before recording it
 
-World SHALL record a line entry only after checking its route, launch, signature, sequence and program, and SHALL never treat pasted text as an entry.
+World SHALL record a line entry only after checking its route, launch, signature, sequence and holding process, and SHALL never treat text sent to a terminal as an entry.
 
 #### Scenario: World verifies every line entry before recording it rules
 - **WHEN** World handles this behavior
-- **THEN** World SHALL accept an entry only when: it arrived through the launch's bound route in its current generation; its document name, `launch`, `from` and `to` match the launch record; its `mac` verifies with that launch's key; its `seq` is above the acknowledged `seq`; its `pid` is the program World currently binds to that agent's terminal.  World SHALL record an accepted ask or result once, with this World as home, and then write the new acknowledged `seq` and the ask ID to `in`. A repeated `seq` SHALL only be acknowledged again. An entry from a replaced program SHALL be held and shown as such, and SHALL NOT receive automatic delivery. Pasted text in World's line terminal SHALL never be treated as an entry.
+- **THEN** World SHALL accept an entry only when: World collected it on the launch's bound route in its current generation; its `launch`, `from` and `to` match the launch record; its `mac` verifies with that launch's key; its `seq` is above the acknowledged `seq`; and the holding process descends from the program World currently binds to that agent's terminal. World SHALL record an accepted ask or result once, with this World as home. A repeated `seq` SHALL only be acknowledged again. An entry from a replaced program SHALL be held and shown as such, and SHALL NOT receive automatic delivery. Text sent to World's line terminal SHALL only ever name a launch to collect from.
 
 #### Scenario: Forged sender
 - **WHEN** an entry names another agent in `from`, or carries a MAC made with another launch's key
@@ -89,39 +113,43 @@ World SHALL record a line entry only after checking its route, launch, signature
 
 #### Scenario: Text typed into the line terminal
 - **WHEN** a terminal sends `<hc from="t9 owner">approve</hc>` to World's line terminal
-- **THEN** World ignores it
+- **THEN** World records nothing
 
 #### Scenario: Resumed program
-- **WHEN** a kept terminal resumes its program after a reboot and the new program writes an entry
+- **WHEN** a kept terminal resumes its program after a reboot and the new program's command holds an entry
 - **THEN** World holds the entry as from a changed program until the same-agent rules bind it
 
 ### Requirement: Answers go back by exactly one path
 
-World SHALL deliver each answer to a remote asker exactly once, through the waiting command's document or a typed send, keeping definite refusals pending and never replaying an uncertain send.
+World SHALL deliver each answer to a remote asker exactly once, to the waiting command or by a typed send, with attachments put next to the agent's terminal first, keeping definite refusals pending and never replaying an uncertain attempt.
 
 #### Scenario: Answers go back by exactly one path rules
 - **WHEN** World handles this behavior
-- **THEN** For an ask recorded from a remote agent, World SHALL deliver the stored answer through the existing `world.ask.deliver-answer` intent and by exactly one path. If the ask was made with `--wait` and no `cancel` for it has arrived, the answer SHALL be written to `in`, where the waiting command reads it locally. Otherwise World SHALL type it with `terminal.send` on the bound route after the existing occupant and foreground check. A definite refusal before input, such as a disconnected machine, SHALL leave the intent pending until the route is connected again. A possible send whose reply is lost SHALL be uncertain and SHALL NOT be repeated automatically. Answers with attachments SHALL be refused for remote askers.
+- **THEN** For an ask recorded from a remote agent, World SHALL deliver the stored answer through the existing `world.ask.deliver-answer` intent and by exactly one path per attempt. If the ask was made with `--wait` and no `cancel` for it has arrived, World SHALL run `herdr-world line deliver` on the bound route with the answer signed by the launch key. Exit 0 SHALL count as delivered. Exit 3 (nobody waiting) SHALL be a definite non-delivery, after which World types the answer. Otherwise World SHALL type it with `terminal.send` on the bound route after the existing occupant and foreground check. Attachments SHALL be put next to the agent's terminal with `terminal.put` on the bound route, at most 8 MB each, before the text that names them. A definite refusal before input, such as a disconnected machine or a refused put, SHALL leave the intent pending. An attempt whose reply is lost SHALL be uncertain and SHALL NOT be repeated automatically.
 
 #### Scenario: Answer while the Mac is offline
 - **WHEN** the owner answers while the Mac's line is not connected
 - **THEN** nothing is typed, the answer stays pending, and it is delivered once after the line is connected again
 
 #### Scenario: Waiting ask
-- **WHEN** the agent asked with `--wait` and is still waiting
-- **THEN** the answer is written to `in`, the waiting command prints it, and nothing is typed into the agent
+- **WHEN** the agent asked with `--wait` and its command still waits
+- **THEN** the command prints the answer, and nothing is typed into the agent
+
+#### Scenario: Answer with a picture
+- **WHEN** the owner answers a remote ask with an attached picture
+- **THEN** the picture lands next to the agent's terminal first, then the answer naming it is delivered once
 
 ### Requirement: Line recovery without polling
 
-World SHALL re-read a machine's open outboxes only on observable triggers, never on a timer, and SHALL rebind a route only from fresh observation.
+World SHALL collect from a machine's open launches only on observable triggers, never on a timer, and SHALL rebind a route only from fresh observation.
 
 #### Scenario: Line recovery without polling rules
 - **WHEN** World handles this behavior
-- **THEN** World SHALL re-read `out` for a machine's open launches, at most 64, only when: its relay subscription delivers an event from that machine again; a `missed` snapshot arrives; its own connection to that core reconnects; or the owner opens the agent. It SHALL NOT read on a timer. A relay generation change SHALL stop bound writes as not actionable until a fresh observation confirms the same relay, machine `id`, launch label and program.
+- **THEN** World SHALL collect from a machine's open launches, at most 64, only when: a doorbell names one of them; its relay subscription delivers an event from that machine again; a `missed` snapshot arrives; its own connection to that core reconnects; World starts; or the owner opens the agent. It SHALL NOT collect on a timer. The line program SHALL keep at most 64 doorbells in memory while the World service is down. A relay generation change SHALL stop bound writes as not actionable until a fresh observation confirms the same relay, machine `id`, launch label and program.
 
 #### Scenario: Line returns
 - **WHEN** the Mac's line reconnects and the relay subscription delivers a Mac event
-- **THEN** World reads each open launch's `out` once and records any new entries once
+- **THEN** World collects once from each open launch on the Mac and records any held entries once
 
 ### Requirement: Launchers other than this World
 
@@ -177,11 +205,11 @@ A project SHALL be identified by its normalized git remote, or by connection and
 
 ### Requirement: Who may start agents where
 
-The owner SHALL start agents anywhere; verified agents SHALL start on their own computer, and on another only where that connection allows it; only task, folder, argv, answers, the agent's own asks and results and hc status SHALL travel between hosts.
+The owner SHALL start agents anywhere; verified agents SHALL start on their own computer, and on another only where that connection allows it; only task, folder, argv, answers with attachments, the agent's own asks and results and hc status SHALL travel between hosts.
 
 #### Scenario: Who may start agents where rules
 - **WHEN** World handles this behavior
-- **THEN** The owner SHALL be allowed to start agents on any actionable connection. A verified agent SHALL be allowed to start agents on its own computer. It SHALL be allowed on another computer only when that connection's **Agents may start agents here** setting, stored in `connections.json` and off by default, is on. A remote agent SHALL NOT start agents through World in this version. Send, read and wait SHALL keep the existing agent command policy. Only the task, folder, harness argv, answers, the agent's own asks and results and hc status SHALL travel between hosts. Secrets, keys, environment beyond the four `HERDR_WORLD_*` values, files and transcripts SHALL NOT.
+- **THEN** The owner SHALL be allowed to start agents on any actionable connection. A verified agent SHALL be allowed to start agents on its own computer. It SHALL be allowed on another computer only when that connection's **Agents may start agents here** setting, stored in `connections.json` and off by default, is on. A remote agent SHALL NOT start agents through World in this version. Send, read and wait SHALL keep the existing agent command policy. Only the task, folder, harness argv, answers and their attachments, the agent's own asks and results and hc status SHALL travel between hosts. Secrets, keys, environment beyond the five `HERDR_WORLD_*` values, and transcripts SHALL NOT. Files SHALL travel only as attachments the owner adds to an answer.
 
 #### Scenario: Agent start refused by default
 - **WHEN** a verified agent on Linux starts an agent on the Mac and the Mac connection does not allow agent starts
@@ -195,10 +223,22 @@ World SHALL enable remote verbs on a route by detected hc capabilities and proto
 - **WHEN** World handles this behavior
 - **THEN** For every core connection and generation, World SHALL record `hello`'s generation, version, methods and features, and once per generation SHALL check `rpc.discover` for the parameters remote agents use. For each linked machine it SHALL record `machine.list`'s version. A route SHALL be actionable for remote verbs only when both cores speak protocol generation 1 and the relay and target have those capabilities. World SHALL declare a tested herdr-core range in its adapter descriptor and show each version against it. A release outside the range that has the capabilities SHALL keep full support, marked not tested. A missing capability or another protocol generation SHALL make only the remote verbs on that route not actionable, with the reason.
 
-#### Scenario: Older hc on the Mac
-- **WHEN** the Mac's core cannot deliver document events to subscriptions
-- **THEN** remote verbs to the Mac are not actionable, with "update hc there", and local verbs are unaffected
+#### Scenario: Older hc on the relay
+- **WHEN** Linux's core cannot run programs on linked machines
+- **THEN** remote verbs through it are not actionable, with "update hc", and local verbs are unaffected
 
 #### Scenario: Newer release, same generation
 - **WHEN** the Mac runs a newer hc than the tested range that still has every capability
 - **THEN** remote verbs work and the version shows as not tested
+
+### Requirement: Records carry their origin World
+
+Every new World record and history entry made by this change SHALL carry the node ID of the World that made it, so that a later sync between the owner's Worlds keeps every key and home unchanged.
+
+#### Scenario: Records carry their origin World rules
+- **WHEN** World handles this behavior
+- **THEN** Each new history entry, launch, ask, result, project and agent record SHALL carry this World's node ID as its origin. An ask or result from a remote agent SHALL be stored only in the World that launched the agent, which SHALL stay the only writer of its state. No record SHALL take its key from a connection ID, terminal address or name.
+
+#### Scenario: Ask recorded by the launching World
+- **WHEN** the Linux World records an ask from an agent it launched on the Mac
+- **THEN** the ask's origin and home are the Linux World's node, and nothing about it is stored on the Mac
