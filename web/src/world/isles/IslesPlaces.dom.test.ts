@@ -1,0 +1,430 @@
+import { expect, test } from "bun:test";
+
+/*
+ * The World view's places in a real React DOM (task 6.2): Apartments, the
+ * Warehouse and the Shipyard open in place through the view's own hooks
+ * (useIslesPlaces, useIslesDelivery), controller and overlay, on the shared
+ * place models Town runs its scenarios on. A fake stage stands in for
+ * three.js: it records what the controller asks of it and projects the
+ * settled frame onto a 1440 × 900 screen, square to the camera, so every
+ * control is placed where a reader could press it. The motion and the
+ * drawing are covered by islesPlaceController.test.ts and the placement
+ * tests (islesApartments, islesWarehouse, islesShipyard).
+ */
+
+if (process.env.ISLES_PLACES_DOM !== "1") {
+  test("the World view's places in an isolated React DOM", async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "test",
+        "--preload",
+        new URL("../../testing/reactDomPreload.ts", import.meta.url).pathname,
+        import.meta.path,
+      ],
+      {
+        env: { ...process.env, ISLES_PLACES_DOM: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (code !== 0) throw new Error(`${out}\n${err}`);
+    expect(code).toBe(0);
+  }, 30_000);
+} else {
+  const browser = globalThis.window as unknown as typeof globalThis;
+  for (const [key, value] of Object.entries({
+    matchMedia: browser.matchMedia.bind(browser),
+    HTMLButtonElement: browser.HTMLButtonElement,
+    KeyboardEvent: browser.KeyboardEvent,
+    CustomEvent: browser.CustomEvent,
+    MouseEvent: browser.MouseEvent,
+    PointerEvent: browser.PointerEvent ?? browser.MouseEvent,
+    FocusEvent: browser.FocusEvent,
+    ResizeObserver: browser.ResizeObserver,
+    localStorage: browser.localStorage,
+    sessionStorage: browser.sessionStorage,
+    getComputedStyle: browser.getComputedStyle.bind(browser),
+  }))
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { injectClock } = await import("../../clock");
+  const { openPlace } = await import("../spatial/openPlace");
+  const { layoutIslands } = await import("../spatial/islands");
+  const { worldSourcesStore } = await import("../worldSources");
+  const { withPullRequestBays } = await import(
+    "../../../../shared/worldSources"
+  );
+  const { fixturePullRequest } = await import("../testing/pullRequestFixture");
+  const { fixtureApartmentsClient, fixtureBlockResidents } = await import(
+    "../testing/apartmentsFixture"
+  );
+  const { setApartmentsClient } = await import(
+    "../places/apartments/useApartments"
+  );
+  const { SHIPYARD_REPO_KEY, shipyardStore } = await import(
+    "../shipyard/shipyardStore"
+  );
+  const { shipyardFixtureCatalog, shipyardFixtureSnapshot } = await import(
+    "../shipyard/shipyardFixture"
+  );
+  const { worldLocalStorage } = await import("../../browserStorage");
+  const { useIslesDelivery } = await import("./useIslesDelivery");
+  const { useIslesPlaces } = await import("./useIslesPlaces");
+  const { IslesInPlaceChrome, IslesInPlaceStage } = await import(
+    "./IslesInPlace"
+  );
+  type IslesRect = import("./islesPlaceController").IslesRect;
+  type IslesStageHandle = import("./islesStage").IslesStageHandle;
+  type WorldObject = import("../worldObject").WorldObject;
+  type Places = ReturnType<typeof useIslesPlaces>;
+
+  // Frames never run: the motion is the controller test's.
+  injectClock({
+    monotonic: () => 0,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+  });
+
+  const W = 1440;
+  const H = 900;
+  /** A camera settled square in front of the frame the controller asks for. */
+  function fakeStage() {
+    let frame: IslesRect | null = null;
+    const listeners = new Set<() => void>();
+    const asked: string[] = [];
+    const handle = {
+      distance: 10,
+      flying: false,
+      size: { width: W, height: H },
+      onView(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      setDelivery() {},
+      setPlace(drawing: { key: string } | null) {
+        asked.push(`draw ${drawing?.key ?? "none"}`);
+      },
+      movePlace() {},
+      settlePlace(rect: IslesRect | null) {
+        frame = rect;
+        asked.push(rect ? "settle" : "back");
+        for (const listener of listeners) listener();
+      },
+      project(x: number, y: number, z: number) {
+        if (!frame) return { x: 0, y: 0, front: false };
+        const turn = frame.turn ?? 0;
+        const across =
+          (x - frame.x) * Math.cos(turn) - (z - frame.z) * Math.sin(turn);
+        const scale = Math.min(W / (frame.w * 1.2), H / (frame.h * 1.2));
+        return {
+          x: W / 2 + across * scale,
+          y: H / 2 - (y - frame.y) * scale,
+          front: true,
+        };
+      },
+    };
+    return { handle: handle as unknown as IslesStageHandle, asked };
+  }
+
+  const layout = layoutIslands([
+    {
+      key: "local",
+      label: "Local",
+      local: true,
+      rooms: [{ key: "a", desks: 2 }],
+    },
+  ]);
+  const world = { spaces: [], hosts: [] } as unknown as WorldObject;
+
+  // Apartments: synthetic residents in block mode.
+  const NOW = Date.now();
+  setApartmentsClient(
+    fixtureApartmentsClient(NOW, [], [], {
+      residents: fixtureBlockResidents(NOW),
+    }),
+  );
+  // The Warehouse: World publishes what the store read; no service here.
+  worldSourcesStore.useFetch(() => new Promise<Response>(() => {}));
+  const publish = (items: ReturnType<typeof fixturePullRequest>[]) =>
+    act(async () => {
+      const now = Date.now();
+      worldSourcesStore.publishSettled({
+        observedAt: now,
+        refreshing: false,
+        sources: [
+          {
+            id: "github" as const,
+            label: "GitHub",
+            enabled: true,
+            state: "connected",
+            detail: "Up to date",
+            checkedAt: now,
+            lastSuccessAt: now,
+            itemCount: items.length,
+            config: { kind: "github" as const, mergedDays: 7 },
+          },
+        ],
+        items: withPullRequestBays(items, now, false),
+        links: [],
+        actions: [],
+      });
+    });
+  // The Shipyard: its service answers from the testing fixture.
+  worldLocalStorage.removeItem(SHIPYARD_REPO_KEY);
+  shipyardStore.reset();
+  shipyardStore.useFetch(async (input) => {
+    const url = new URL(String(input), "http://fixture.invalid");
+    const repo = url.searchParams.get("repo");
+    const now = Date.now();
+    return Response.json(
+      repo
+        ? shipyardFixtureSnapshot("ready", now, repo)
+        : shipyardFixtureCatalog("ready", now),
+    );
+  });
+
+  /** The World view's places over a fake stage. */
+  async function mount() {
+    openPlace.set(null);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const stage = fakeStage();
+    const got: { places: Places | null; connects: number } = {
+      places: null,
+      connects: 0,
+    };
+    function View() {
+      const delivery = useIslesDelivery(stage.handle, layout);
+      const places = useIslesPlaces(
+        stage.handle,
+        layout,
+        world,
+        delivery,
+        () => got.connects++,
+      );
+      got.places = places;
+      return [
+        createElement(IslesInPlaceStage, {
+          key: "stage",
+          controller: places.controller,
+          stage: stage.handle,
+        }),
+        createElement(IslesInPlaceChrome, {
+          key: "chrome",
+          controller: places.controller,
+        }),
+      ];
+    }
+    await act(async () => root.render(createElement(View)));
+    await settle();
+    const all = (selector: string) => [
+      ...host.querySelectorAll<HTMLElement>(selector),
+    ];
+    return {
+      host,
+      stage,
+      got,
+      places: () => got.places!,
+      level: () =>
+        host.querySelector<HTMLElement>(".isles-in-place")?.dataset.level ??
+        "0",
+      place: () =>
+        host.querySelector<HTMLElement>(".isles-in-place")?.dataset.place ??
+        null,
+      control: (id: string) =>
+        (all(".isles-in-place-control").find(
+          (control) => control.dataset.control === id,
+        ) as HTMLButtonElement | undefined) ?? null,
+      controls: () =>
+        all(".isles-in-place-control").map((c) => c.dataset.control!),
+      boxes: () =>
+        all(".isles-in-place-control").map((c) => ({
+          id: c.dataset.control!,
+          left: Number.parseFloat(c.style.left),
+          top: Number.parseFloat(c.style.top),
+          width: Number.parseFloat(c.style.width),
+          height: Number.parseFloat(c.style.height),
+        })),
+      card: () =>
+        host.querySelector<HTMLElement>('.isles-in-place-card[role="dialog"]'),
+      path: () => all(".town-in-place-path li").map((step) => step.textContent),
+      /** A step of the location path: "World" closes the place. */
+      async step(label: string) {
+        const button = all(".town-in-place-path li button").find(
+          (step) => step.textContent === label,
+        );
+        if (!button) throw new Error(`no step ${label}`);
+        await act(async () => button.click());
+        await settle();
+      },
+      async press(element: HTMLElement | null) {
+        if (!element) throw new Error("nothing to press");
+        await act(async () => element.click());
+        await settle();
+      },
+      async unmount() {
+        await act(async () => root.unmount());
+        host.remove();
+      },
+    };
+  }
+  async function settle() {
+    for (let turn = 0; turn < 20; turn += 1)
+      await act(async () => {
+        await Promise.resolve();
+      });
+  }
+  type View = Awaited<ReturnType<typeof mount>>;
+  /** Every control stands on the stage where a reader can press it. */
+  function onStage(view: View) {
+    const boxes = view.boxes();
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) {
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.height).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(-1e-6);
+      expect(box.top).toBeGreaterThanOrEqual(-1e-6);
+      expect(box.left + box.width).toBeLessThanOrEqual(W + 1e-6);
+      expect(box.top + box.height).toBeLessThanOrEqual(H + 1e-6);
+    }
+  }
+
+  test("Apartments opens in place, a block's older floors grow above, a floor's card opens beside it, and World closes it", async () => {
+    const view = await mount();
+    let opened = false;
+    await act(async () => {
+      opened = view.places().open("apartments");
+    });
+    await settle();
+    expect(opened).toBe(true);
+    expect(view.place()).toBe("apartments");
+    expect(view.level()).toBe("1");
+    expect(view.path()).toEqual(["World", "Apartments"]);
+    expect(view.stage.asked).toContain("draw apartments");
+    onStage(view);
+    const plate = view.controls().find((id) => id.startsWith("plate:"));
+    expect(plate).toBeDefined();
+    await view.press(view.control(plate!));
+    expect(view.level()).toBe("2");
+    expect(view.path().length).toBe(3);
+    onStage(view);
+    const day = view.controls().find((id) => id.startsWith("day:"));
+    expect(day).toBeDefined();
+    await view.press(view.control(day!));
+    expect(view.card()).not.toBeNull();
+    expect(view.control(day!)!.getAttribute("aria-expanded")).toBe("true");
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    // The camera goes back, then the building is drawn closed again.
+    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    await view.unmount();
+  });
+
+  test("the Warehouse opens in place: a crate's card, Merged this week above, and a pull request's card there", async () => {
+    const merged = [0, 1].map((index) =>
+      fixturePullRequest(100 + index, {
+        lane: "merged",
+        status: "merged",
+        finishedAt: Date.now() - index * 24 * 60 * 60 * 1000,
+      }),
+    );
+    await publish([
+      fixturePullRequest(1, { title: "Synthetic ready change" }),
+      fixturePullRequest(2, { checks: "fail", lane: "fixing" }),
+      fixturePullRequest(3, { checks: "pending" }),
+      ...merged,
+    ]);
+    const view = await mount();
+    await act(async () => {
+      view.places().open("warehouse");
+    });
+    await settle();
+    expect(view.place()).toBe("warehouse");
+    expect(view.level()).toBe("1");
+    onStage(view);
+    const crates = view.controls().filter((id) => id.startsWith("row:"));
+    expect(crates.length).toBe(3);
+    await view.press(view.control(crates[0]!));
+    expect(view.card()?.textContent).toContain("Synthetic");
+    await view.press(view.control("up"));
+    expect(view.level()).toBe("2");
+    const days = view.controls().filter((id) => id.startsWith("day:"));
+    expect(days.length).toBeGreaterThan(0);
+    onStage(view);
+    // The newest day is open: its merged pull request opens its card.
+    const shown = view.controls().find((id) => id.startsWith("merged:"));
+    expect(shown).toBeDefined();
+    await view.press(view.control(shown!));
+    expect(view.card()).not.toBeNull();
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    await view.unmount();
+  });
+
+  test("the Shipyard opens at its notice wall; a board walks its pier, whose crates open the Warehouse; a pier pressed in the harbour is walked at once", async () => {
+    await publish([fixturePullRequest(1)]);
+    const view = await mount();
+    await act(async () => shipyardStore.read());
+    await settle();
+    await act(async () => {
+      view.places().open("shipyard");
+    });
+    await settle();
+    expect(view.place()).toBe("shipyard");
+    expect(view.level()).toBe("1");
+    expect(view.path()).toEqual(["World", "Shipyard"]);
+    onStage(view);
+    const boards = view.controls().filter((id) => id.startsWith("board:"));
+    expect(boards.length).toBeGreaterThan(0);
+    expect(view.controls()).toContain("hut");
+    expect(view.controls()).toContain("another");
+    // The wall's boards stand apart from one another.
+    const walls = view.boxes();
+    for (const a of walls)
+      for (const b of walls)
+        if (a.id !== b.id)
+          expect(
+            a.left < b.left + b.width - 1e-6 &&
+              b.left < a.left + a.width - 1e-6 &&
+              a.top < b.top + b.height - 1e-6 &&
+              b.top < a.top + a.height - 1e-6,
+          ).toBe(false);
+    const repo = boards[0]!.slice("board:".length);
+    await view.press(view.control(boards[0]!));
+    expect(view.level()).toBe("2");
+    expect(view.path()).toEqual(["World", "Shipyard", repo]);
+    for (const station of ["board", "checks", "lighthouse", "mast", "crates"])
+      expect(view.controls()).toContain(station);
+    expect(view.controls().some((id) => id.startsWith("ship:"))).toBe(true);
+    onStage(view);
+    await view.press(view.control("lighthouse"));
+    expect(view.card()).not.toBeNull();
+    await view.press(view.control("crates"));
+    expect(view.place()).toBe("warehouse");
+    await view.step("World");
+    expect(view.place()).toBeNull();
+    // Pressing a pier in the harbour walks it directly.
+    let walked = false;
+    await act(async () => {
+      walked = view.places().walk(repo);
+    });
+    await settle();
+    expect(walked).toBe(true);
+    expect(view.place()).toBe("shipyard");
+    expect(view.level()).toBe("2");
+    expect(view.path().at(-1)).toBe(repo);
+    await view.unmount();
+  });
+}
