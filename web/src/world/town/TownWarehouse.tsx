@@ -24,9 +24,9 @@ import {
   type TownWarehouse as Office,
   type TownWarehouseParcel,
 } from "../places/warehouse/model";
-import { useTownWarehouseSources } from "./townWarehouseFixture";
+import { useTownWarehouseSources } from "../places/warehouse/fixture";
 import type { TownRendererHandle } from "./townRenderer";
-import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
+import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import { useTownWarehouseInside } from "./TownWarehouseInside";
 import { useTownPlace } from "./useTownPlace";
 import { townCrateUrl, type TownCrateState } from "./townHarbourArt";
@@ -293,7 +293,7 @@ export const TownWarehouse = memo(function TownWarehouse({
         </span>
       </div>
       {connecting ? (
-        <TownIntegrationsWindow onClose={() => setConnecting(false)} />
+        <IntegrationsWindow onClose={() => setConnecting(false)} />
       ) : null}
     </>
   );

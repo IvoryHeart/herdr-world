@@ -1,4 +1,6 @@
+import { projectColor } from "../../shipyard/shipyardLanes";
 import {
+  openPullRequestsByRepo,
   PULL_REQUEST_BAY_LABELS,
   PULL_REQUEST_BAYS,
   type PullRequestBay,
@@ -466,4 +468,34 @@ export function townWarehouseMerged(
     days.set(day, entry);
   }
   return [...days.values()];
+}
+
+/** Each bay's colour (Town's boards and stripes, the World view's lanes). */
+export const WAREHOUSE_BAY_COLORS: Record<PullRequestBay, string> = {
+  ready: "#3fae5c",
+  your_review: "#3d7fd0",
+  failing: "#d4252b",
+  waiting: "#e3aa3a",
+  changes: "#e07a28",
+  draft: "#9aa0a8",
+};
+
+/** A repository with no open pull request: the palette's quiet slate. */
+const NO_REPO_COLOR = "#6b7a8f";
+
+/**
+ * Each repository's colour in the warehouse, for every view (Town's floor
+ * stripes, the World view's trucks): the Shipyard's palette by its place
+ * among the repositories with open pull requests, in name order.
+ */
+export function warehouseRepoColors(
+  snapshot: WorldSourcesSnapshot,
+): (repo: string) => string {
+  const repos = [...openPullRequestsByRepo(snapshot.items).keys()].sort(
+    (a, b) => a.localeCompare(b),
+  );
+  return (repo) => {
+    const index = repos.indexOf(repo);
+    return index < 0 ? NO_REPO_COLOR : projectColor(index);
+  };
 }

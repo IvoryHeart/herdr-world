@@ -81,6 +81,30 @@ describe("lenses", () => {
     expect(drawing.pillars).toHaveLength(rooms.length - hidden.length);
   });
 
+  test("Pull requests lights the harbour's quay too while it stands", () => {
+    const quay = { root: { x: 10, z: 2 }, end: { x: 14, z: 2 } };
+    const drawing = islesLensDrawing(
+      "pulls",
+      layout,
+      everywhere,
+      undefined,
+      undefined,
+      quay,
+    );
+    expect(drawing.beacons.map((beacon) => beacon.key)).toEqual([
+      "warehouse",
+      "harbour",
+    ]);
+    expect(drawing.beacons[1]).toEqual(
+      expect.objectContaining({ x: 12, z: 2 }),
+    );
+    // Attention and Spend never light it.
+    expect(
+      islesLensDrawing("spend", layout, everywhere, undefined, undefined, quay)
+        .beacons,
+    ).toEqual([]);
+  });
+
   test("Pull requests lights the Warehouse on the home island", () => {
     const drawing = islesLensDrawing("pulls", layout, everywhere);
     const home = layout.islands.find((island) => island.home)!;

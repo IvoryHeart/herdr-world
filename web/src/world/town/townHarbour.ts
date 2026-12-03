@@ -91,25 +91,6 @@ export const TOWN_LIGHTHOUSE = {
 } as const;
 
 /**
- * The project colours, in lane order: Town's shirt palette (townSprites.ts),
- * so ships and flags read as Town's. Eight lanes at most show, one colour
- * each.
- */
-export const TOWN_PROJECT_COLORS = [
-  "#4f7cc9",
-  "#d9644a",
-  "#59a86b",
-  "#e0b33c",
-  "#9b6ad6",
-  "#3fa7a3",
-  "#d65c8e",
-  "#6b7a8f",
-] as const;
-
-export const townProjectColor = (lane: number) =>
-  TOWN_PROJECT_COLORS[lane % TOWN_PROJECT_COLORS.length]!;
-
-/**
  * Lane `lane`'s pier in world pixels: from the promenade's water edge out
  * to its head, `y` its deck's top edge.
  */

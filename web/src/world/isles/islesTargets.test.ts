@@ -7,7 +7,15 @@ import {
   islesVisibleLabels,
 } from "./islesLabels";
 import { islesBeaches } from "./islesPlaces";
-import { type IslesTarget, islesPick, islesTargets } from "./islesTargets";
+import { islesHarbour } from "./islesHarbour";
+import { shipyardLane } from "./islesHarbour.fixture";
+import {
+  type IslesTarget,
+  islesDeliveryTargets,
+  islesPick,
+  islesTargets,
+} from "./islesTargets";
+import { islesYard } from "./islesYard";
 
 /*
  * What the World view lets you reach (design D2, D11): the targets every
@@ -155,6 +163,51 @@ function visible(
     cap,
   );
 }
+
+describe("delivery", () => {
+  test("trucks and piers follow the places; their names carry the bay, its reason and main's failing runs", () => {
+    const { layout } = sceneOf([{ name: "home", rooms: [["a1"]] }]);
+    const yard = islesYard(
+      layout,
+      {
+        status: "open",
+        parcels: [
+          {
+            key: "github:example-org/project-1#7",
+            number: 7,
+            title: "Change 7",
+            repo: "example-org/project-1",
+            bay: "failing",
+            why: "Build failed",
+            unknown: true,
+            state: "failing",
+            author: null,
+            roles: [],
+            checks: null as never,
+            updatedAt: 0,
+            createdAt: null,
+          },
+        ],
+        counts: { ready: 0, failing: 1, waiting: 0, unknown: 1, draft: 0 },
+        stale: false,
+      },
+      () => "#4f7cc9",
+    );
+    const harbour = islesHarbour(layout, [shipyardLane(1, "fail", 2)]);
+    const [truck, pier] = islesDeliveryTargets("home", yard, harbour);
+    expect(truck!.kind).toBe("truck");
+    expect(truck!.name).toContain("Build failed");
+    // A truck's label shows only while the keyboard is on it.
+    expect(truck!.priority).toBe(Number.POSITIVE_INFINITY);
+    expect(pier!.kind).toBe("pier");
+    expect(pier!.name).toContain("main failing: Build");
+    expect(pier!.name).toContain("2 waiting");
+    // Signed out or GitHub off: no harbour, no piers.
+    expect(
+      islesDeliveryTargets("home", yard, null).map((one) => one.kind),
+    ).toEqual(["truck"]);
+  });
+});
 
 describe("labels", () => {
   test("a pin outranks a name it would overlap, and off-screen or behind labels never show", () => {

@@ -1,3 +1,4 @@
+import type { IslesHarbour } from "./islesHarbour";
 import { useEffect, useMemo } from "react";
 import { clock } from "../../clock";
 import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
@@ -45,10 +46,13 @@ export function useIslesLens(
     layout,
     visible,
     element,
+    quay,
   }: {
     office: HerdrOfficeProjection;
     layout: ArchipelagoLayout;
     visible: ReadonlySet<string>;
+    /** The harbour's quay while it stands, lit under Pull requests. */
+    quay: IslesHarbour | null;
     /** An element inside the view, where the lens tokens are set. */
     element: () => Element | null;
   },
@@ -104,8 +108,9 @@ export function useIslesLens(
         (island) => visible.has(island),
         spend?.view.rooms,
         spend?.amounts,
+        quay,
       ),
-    [lens, layout, visible, spend],
+    [lens, layout, visible, spend, quay],
   );
   useEffect(() => {
     const at = element();

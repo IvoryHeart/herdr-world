@@ -1,0 +1,615 @@
+/**
+ * The World view's delivery, drawn (world-view design D6, D7, D10; tasks
+ * 5.1 and 5.2): the Warehouse yard's lanes and trucks, and the harbour's
+ * quay, piers, lighthouses, ships and slipway hulls.
+ *
+ * - The yard and harbour are one merged mesh, their lamps a second and
+ *   failing lamps a third; trucks are two instanced meshes. Five draw calls
+ *   at most, whatever the number of pull requests or projects.
+ * - A truck moves only when its published bay changes (to its new slot) or
+ *   when the Shipyard lists it as merged (by the alleys to its pier, where
+ *   it becomes a plank). A pull request that closes fades. Under calm or
+ *   reduced motion trucks arrive and leave at once.
+ * - A failing lighthouse flashes while ambient motion runs, and stays
+ *   steady red under calm.
+ */
+
+import {
+  BoxGeometry,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  DynamicDrawUsage,
+  Group,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Quaternion,
+  Vector3,
+} from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { ShipyardBeacon } from "../shipyard/shipyardModel";
+import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
+import type { ArchipelagoLayout } from "../spatial/islands";
+import { part } from "./islesGeometry";
+import {
+  type IslesHarbour,
+  type IslesPier,
+  ISLES_PIER_LENGTH,
+  islesTruckRoute,
+} from "./islesHarbour";
+import { ISLES_PALETTE } from "./islesPalette";
+import { type IslesTruck, type IslesYard, ISLES_YARD_TOP } from "./islesYard";
+
+/** What the stage is given: the yard, the harbour and the layout they stand on. */
+export type IslesDeliveryDrawing = {
+  layout: ArchipelagoLayout;
+  yard: IslesYard;
+  harbour: IslesHarbour | null;
+};
+
+type Point = { x: number; z: number };
+
+const TRUCK = { w: 0.3, h: 0.2, l: 0.4 } as const;
+const CAB = { w: 0.28, h: 0.14, l: 0.12 } as const;
+/** Metres a second, and the shortest drive. */
+const DRIVE_SPEED = 3;
+const DRIVE_MIN_MS = 600;
+const FADE_MS = 600;
+/** A failing lamp's half period while ambient motion runs. */
+const FLASH_S = 0.5;
+
+const DECK_Y = 0.55;
+const SEA_FLOOR = -0.6;
+const DECK = 0xb89b77;
+const HULL = 0x3c4656;
+const PLANK = 0xc9a06a;
+const TOWER = 0xf3efe6;
+const YARD = 0x6f6a63;
+
+const LAMP_COLOURS: Record<ShipyardBeacon, number> = {
+  pass: 0x5fd17a,
+  fail: 0xff4a3d,
+  pending: 0xf2b640,
+  unknown: 0x9aa0a8,
+};
+
+type Move = {
+  points: Point[];
+  lengths: number[];
+  total: number;
+  t0: number;
+  ms: number;
+  /** A merged truck becomes a plank at the end of its drive. */
+  vanish: boolean;
+};
+
+type TruckState = {
+  key: string;
+  ref: string;
+  color: Color;
+  at: Point;
+  face: number;
+  move: Move | null;
+  fadeFrom: number | null;
+};
+
+function moveAlong(points: Point[], now: number, vanish: boolean): Move {
+  const lengths = points
+    .slice(1)
+    .map((point, n) =>
+      Math.hypot(point.x - points[n]!.x, point.z - points[n]!.z),
+    );
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  return {
+    points,
+    lengths,
+    total,
+    t0: now,
+    ms: Math.max(DRIVE_MIN_MS, (total / DRIVE_SPEED) * 1000),
+    vanish,
+  };
+}
+
+/** Where a move is at `now`, and the way it faces. */
+function moveAt(move: Move, now: number) {
+  const k = Math.min(1, (now - move.t0) / move.ms);
+  let left = k * move.total;
+  for (let n = 0; n < move.lengths.length; n++) {
+    const length = move.lengths[n]!;
+    if (left <= length || n === move.lengths.length - 1) {
+      const a = move.points[n]!;
+      const b = move.points[n + 1]!;
+      const t = length ? Math.min(1, left / length) : 1;
+      return {
+        at: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t },
+        face: Math.atan2(b.x - a.x, b.z - a.z),
+        done: k >= 1,
+      };
+    }
+    left -= length;
+  }
+  const last = move.points.at(-1)!;
+  return { at: last, face: 0, done: true };
+}
+
+/** A parked truck faces the building's loading dock (-z). */
+const PARKED_FACE = Math.PI;
+
+function staticParts(drawing: IslesDeliveryDrawing) {
+  const parts: BufferGeometry[] = [];
+  const lamps: BufferGeometry[] = [];
+  const flash: BufferGeometry[] = [];
+  const { yard, harbour } = drawing;
+  if (yard.lanes.length && yard.status === "open") {
+    const xs = yard.lanes.map((lane) => lane.x);
+    const pitch = xs.length > 1 ? xs[1]! - xs[0]! : 0.5;
+    const z0 = yard.lanes[0]!.z;
+    const cx = (xs[0]! + xs.at(-1)!) / 2;
+    const width = xs.at(-1)! - xs[0]! + pitch;
+    parts.push(
+      part(
+        new BoxGeometry(width, 0.02, 1.42),
+        YARD,
+        cx,
+        ISLES_YARD_TOP,
+        z0 + 0.71,
+      ),
+    );
+    // Each bay's lane: a stripe in its bay's colour at the loading dock.
+    for (const lane of yard.lanes)
+      parts.push(
+        part(
+          new BoxGeometry(pitch - 0.08, 0.025, 0.08),
+          WAREHOUSE_BAY_COLORS[lane.bay],
+          lane.x,
+          ISLES_YARD_TOP + 0.01,
+          lane.z + 0.06,
+        ),
+      );
+  }
+  if (harbour) {
+    const length = Math.hypot(
+      harbour.end.x - harbour.root.x,
+      harbour.end.z - harbour.root.z,
+    );
+    const turn = -harbour.angle;
+    parts.push(
+      part(
+        new BoxGeometry(length, 0.16, 0.9),
+        DECK,
+        (harbour.root.x + harbour.end.x) / 2,
+        DECK_Y,
+        (harbour.root.z + harbour.end.z) / 2,
+        false,
+        turn,
+      ),
+    );
+    for (const pier of harbour.piers) {
+      parts.push(...pierParts(pier));
+      const lamp = new CylinderGeometry(0.13, 0.13, 0.22, 8);
+      (pier.beacon === "fail" ? flash : lamps).push(
+        part(
+          lamp,
+          LAMP_COLOURS[pier.beacon],
+          pier.head.x,
+          DECK_Y + 1.5,
+          pier.head.z,
+        ),
+      );
+    }
+  }
+  return { parts, lamps, flash };
+}
+
+function pierParts(pier: IslesPier) {
+  const parts: BufferGeometry[] = [];
+  const mid = {
+    x: (pier.root.x + pier.head.x) / 2,
+    z: (pier.root.z + pier.head.z) / 2,
+  };
+  const turn = -pier.angle;
+  const dir = { x: Math.cos(pier.angle), z: Math.sin(pier.angle) };
+  // Across the pier: berths on one side, the slipway on the other.
+  const across = { x: -dir.z, z: dir.x };
+  parts.push(
+    part(
+      new BoxGeometry(ISLES_PIER_LENGTH, 0.14, 0.6),
+      DECK,
+      mid.x,
+      DECK_Y,
+      mid.z,
+      false,
+      turn,
+    ),
+    // Posts down to the sea floor at the head.
+    part(
+      new BoxGeometry(0.14, DECK_Y - SEA_FLOOR, 0.14),
+      0x7c6248,
+      pier.head.x,
+      (DECK_Y + SEA_FLOOR) / 2,
+      pier.head.z,
+    ),
+    // The lighthouse at its head, banded in the project's colour.
+    part(
+      new CylinderGeometry(0.16, 0.22, 1.3, 8),
+      TOWER,
+      pier.head.x,
+      DECK_Y + 0.72,
+      pier.head.z,
+    ),
+    part(
+      new CylinderGeometry(0.2, 0.2, 0.16, 8),
+      pier.color,
+      pier.head.x,
+      DECK_Y + 0.8,
+      pier.head.z,
+    ),
+  );
+  // The slipway hull at the root, on the far side; a plank per merged change.
+  const hull = {
+    x: pier.root.x + dir.x * 0.75 - across.x * 0.62,
+    z: pier.root.z + dir.z * 0.75 - across.z * 0.62,
+  };
+  parts.push(
+    part(
+      new BoxGeometry(1.0, 0.18, 0.42),
+      HULL,
+      hull.x,
+      DECK_Y - 0.02,
+      hull.z,
+      false,
+      turn,
+    ),
+  );
+  for (let plank = 0; plank < pier.planks; plank++)
+    parts.push(
+      part(
+        new BoxGeometry(0.1, 0.05, 0.4),
+        PLANK,
+        hull.x + dir.x * (plank - (pier.planks - 1) / 2) * 0.11,
+        DECK_Y + 0.1,
+        hull.z + dir.z * (plank - (pier.planks - 1) / 2) * 0.11,
+        false,
+        turn,
+      ),
+    );
+  // A ship at a berth for each release, newest nearest the head.
+  pier.ships.forEach((_, n) => {
+    const along = ISLES_PIER_LENGTH - 0.45 - n * 0.6;
+    const at = {
+      x: pier.root.x + dir.x * along + across.x * 0.6,
+      z: pier.root.z + dir.z * along + across.z * 0.6,
+    };
+    parts.push(
+      part(
+        new BoxGeometry(0.52, 0.2, 0.3),
+        pier.color,
+        at.x,
+        0.2,
+        at.z,
+        false,
+        turn,
+      ),
+      part(
+        new BoxGeometry(0.22, 0.16, 0.2),
+        TOWER,
+        at.x,
+        0.38,
+        at.z,
+        false,
+        turn,
+      ),
+    );
+  });
+  return parts;
+}
+
+const merge = (parts: BufferGeometry[]) => {
+  if (!parts.length) return new BufferGeometry();
+  const geometry = mergeGeometries(parts) ?? new BufferGeometry();
+  for (const piece of parts) piece.dispose();
+  return geometry;
+};
+
+/** A stable key for the static meshes: the yard's lanes and the harbour. */
+function staticKey(drawing: IslesDeliveryDrawing) {
+  return JSON.stringify([
+    drawing.yard.status,
+    drawing.yard.lanes.map((lane) => [lane.bay, lane.x, lane.z]),
+    drawing.harbour && [
+      drawing.harbour.root,
+      drawing.harbour.end,
+      drawing.harbour.piers.map((pier) => [
+        pier.repo,
+        pier.color,
+        pier.root,
+        pier.head,
+        pier.beacon,
+        pier.ships.length,
+        pier.planks,
+      ]),
+    ],
+  ]);
+}
+
+export class IslesDelivery {
+  readonly group = new Group();
+  private readonly structure: Mesh;
+  private readonly lamps: Mesh;
+  private readonly flash: Mesh;
+  private readonly flashMaterial = new MeshBasicMaterial({
+    vertexColors: true,
+    toneMapped: false,
+  });
+  private readonly truckMaterial = new MeshStandardMaterial({
+    flatShading: true,
+    roughness: 0.8,
+    metalness: 0,
+  });
+  private bodies: InstancedMesh;
+  private cabs: InstancedMesh;
+  private key = "";
+  private drawing: IslesDeliveryDrawing | null = null;
+  private trucks = new Map<string, TruckState>();
+  private readonly matrix = new Matrix4();
+  private readonly rotation = new Quaternion();
+  private readonly up = new Vector3(0, 1, 0);
+  private readonly scale = new Vector3();
+  private readonly position = new Vector3();
+  private readonly grey = new Color(ISLES_PALETTE.stale);
+
+  constructor(structure: Material, lamps: Material) {
+    this.group.name = "isles-delivery";
+    this.structure = new Mesh(undefined, structure);
+    this.structure.name = "isles-delivery";
+    this.structure.castShadow = true;
+    this.structure.receiveShadow = true;
+    this.lamps = new Mesh(undefined, lamps);
+    this.lamps.name = "isles-delivery-lamps";
+    this.flash = new Mesh(undefined, this.flashMaterial);
+    this.flash.name = "isles-delivery-flash";
+    this.bodies = this.instanced(16, "isles-trucks");
+    this.cabs = this.instanced(16, "isles-truck-cabs");
+    this.group.add(
+      this.structure,
+      this.lamps,
+      this.flash,
+      this.bodies,
+      this.cabs,
+    );
+  }
+
+  private instanced(count: number, name: string) {
+    const mesh = new InstancedMesh(
+      name === "isles-trucks"
+        ? new BoxGeometry(TRUCK.w, TRUCK.h, TRUCK.l)
+        : new BoxGeometry(CAB.w, CAB.h, CAB.l),
+      this.truckMaterial,
+      count,
+    );
+    mesh.name = name;
+    mesh.count = 0;
+    mesh.castShadow = true;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    return mesh;
+  }
+
+  /** How many trucks are drawn. */
+  get truckCount() {
+    return this.bodies.count;
+  }
+
+  /**
+   * Shows `drawing` at `now`. A truck whose bay changed drives to its new
+   * slot; one gone from the yard drives to its pier when the Shipyard lists
+   * it as waiting, or else fades. `calm` moves nothing.
+   */
+  set(drawing: IslesDeliveryDrawing, now: number, calm: boolean) {
+    this.drawing = drawing;
+    const key = staticKey(drawing);
+    if (key !== this.key) {
+      this.key = key;
+      const { parts, lamps, flash } = staticParts(drawing);
+      for (const [mesh, list] of [
+        [this.structure, parts],
+        [this.lamps, lamps],
+        [this.flash, flash],
+      ] as const) {
+        mesh.geometry.dispose();
+        mesh.geometry = merge(list);
+        mesh.visible = list.length > 0;
+      }
+    }
+    const shown = drawing.yard.trucks.filter((truck) => truck.slot !== null);
+    const listed = new Set(drawing.yard.trucks.map((truck) => truck.key));
+    const next = new Map<string, TruckState>();
+    for (const truck of shown) {
+      const was = this.trucks.get(truck.key);
+      const color = this.colorOf(truck);
+      if (!was) {
+        next.set(truck.key, this.parked(truck, color));
+        continue;
+      }
+      const here = this.where(was, now);
+      // Where it is going (or stands): a new slot means its bay changed.
+      const bound = was.move ? was.move.points.at(-1)! : was.at;
+      const slot = { x: truck.x, z: truck.z };
+      const moved = Math.hypot(bound.x - slot.x, bound.z - slot.z) > 1e-6;
+      if (!moved) {
+        next.set(truck.key, { ...was, color, fadeFrom: null });
+        continue;
+      }
+      next.set(
+        truck.key,
+        calm
+          ? { ...this.parked(truck, color), key: was.key }
+          : {
+              ...was,
+              color,
+              at: here.at,
+              face: here.face,
+              fadeFrom: null,
+              move: moveAlong([here.at, slot], now, false),
+            },
+      );
+    }
+    const piers = new Map<string, IslesPier>();
+    for (const pier of drawing.harbour?.piers ?? [])
+      for (const ref of pier.waiting) piers.set(ref, pier);
+    for (const [key, was] of this.trucks) {
+      if (next.has(key) || listed.has(key) || calm) continue;
+      if (was.move?.vanish || was.fadeFrom !== null) {
+        next.set(key, was);
+        continue;
+      }
+      const pier = piers.get(was.ref);
+      const here = this.where(was, now);
+      next.set(
+        key,
+        pier && drawing.harbour
+          ? {
+              ...was,
+              at: here.at,
+              move: moveAlong(
+                islesTruckRoute(drawing.layout, drawing.harbour, here.at, pier),
+                now,
+                true,
+              ),
+            }
+          : { ...was, at: here.at, move: null, fadeFrom: now },
+      );
+    }
+    this.trucks = next;
+    this.frame(now, 0, !calm);
+  }
+
+  /** The road's height under `at`: the yard and alleys, or the quay's deck past the grass. */
+  private groundAt(at: Point) {
+    const home = this.drawing?.layout.islands.find((island) => island.home);
+    if (!home) return ISLES_YARD_TOP;
+    const r = Math.hypot(at.x - home.x, at.z - home.z);
+    return r < home.radius - 1 ? ISLES_YARD_TOP + 0.02 : DECK_Y + 0.08;
+  }
+
+  private colorOf(truck: IslesTruck) {
+    return truck.color === null ? this.grey.clone() : new Color(truck.color);
+  }
+
+  private parked(truck: IslesTruck, color: Color): TruckState {
+    return {
+      key: truck.key,
+      ref: truck.ref,
+      color,
+      at: { x: truck.x, z: truck.z },
+      face: PARKED_FACE,
+      move: null,
+      fadeFrom: null,
+    };
+  }
+
+  private where(state: TruckState, now: number) {
+    if (!state.move) return { at: state.at, face: state.face, done: true };
+    return moveAt(state.move, now);
+  }
+
+  /**
+   * Places every truck for `now` and sets the lamps' flash; returns whether
+   * anything is still moving (a truck driving or fading).
+   */
+  frame(now: number, ambient: number, animated: boolean) {
+    this.flash.visible =
+      this.flash.geometry.getAttribute("position") !== undefined &&
+      (!animated || Math.floor(ambient / FLASH_S) % 2 === 0);
+    let moving = false;
+    const states = [...this.trucks.values()];
+    this.ensure(states.length);
+    let n = 0;
+    for (const state of states) {
+      const here = this.where(state, now);
+      let size = 1;
+      if (state.move && here.done) {
+        if (state.move.vanish) {
+          this.trucks.delete(state.key);
+          continue;
+        }
+        state.at = here.at;
+        state.face = PARKED_FACE;
+        state.move = null;
+      } else if (state.move) moving = true;
+      if (state.fadeFrom !== null) {
+        const k = (now - state.fadeFrom) / FADE_MS;
+        if (k >= 1) {
+          this.trucks.delete(state.key);
+          continue;
+        }
+        size = 1 - k;
+        moving = true;
+      }
+      const face = state.move ? here.face : state.face;
+      this.rotation.setFromAxisAngle(this.up, face);
+      this.scale.setScalar(size);
+      this.position.set(
+        here.at.x,
+        this.groundAt(here.at) + (TRUCK.h / 2) * size,
+        here.at.z,
+      );
+      this.matrix.compose(this.position, this.rotation, this.scale);
+      this.bodies.setMatrixAt(n, this.matrix);
+      this.bodies.setColorAt(n, state.color);
+      // The cab at the front, a little lower.
+      const front = (TRUCK.l / 2 - CAB.l / 2) * size;
+      this.position.x += Math.sin(face) * front;
+      this.position.z += Math.cos(face) * front;
+      this.position.y += (TRUCK.h / 2 + CAB.h / 2 - 0.02) * size;
+      this.matrix.compose(this.position, this.rotation, this.scale);
+      this.cabs.setMatrixAt(n, this.matrix);
+      this.cabs.setColorAt(n, state.color);
+      n++;
+    }
+    for (const mesh of [this.bodies, this.cabs]) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    return moving;
+  }
+
+  /** Room for `count` trucks: the instanced meshes double when they must. */
+  private ensure(count: number) {
+    if (count <= this.bodies.instanceMatrix.count) return;
+    const size = Math.max(count, this.bodies.instanceMatrix.count * 2);
+    for (const [name, old] of [
+      ["isles-trucks", this.bodies],
+      ["isles-truck-cabs", this.cabs],
+    ] as const) {
+      this.group.remove(old);
+      old.geometry.dispose();
+      old.dispose();
+      const mesh = this.instanced(size, name);
+      this.group.add(mesh);
+      if (name === "isles-trucks") this.bodies = mesh;
+      else this.cabs = mesh;
+    }
+  }
+
+  /** Where a truck stands now, for its label; null when it is gone. */
+  truckAt(key: string, now: number) {
+    const state = this.trucks.get(key);
+    return state ? this.where(state, now).at : null;
+  }
+
+  dispose() {
+    for (const mesh of [this.structure, this.lamps, this.flash])
+      mesh.geometry.dispose();
+    for (const mesh of [this.bodies, this.cabs]) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.flashMaterial.dispose();
+    this.truckMaterial.dispose();
+  }
+}

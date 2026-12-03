@@ -54,7 +54,7 @@ import {
   type TownInPlaceLayer,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
-import { TownIntegrationsWindow } from "./TownIntegrationsWindow";
+import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import type { TownShipyardLane } from "./TownShipyard";
 import {
   paintTownHarbourHut,
@@ -868,7 +868,7 @@ export function useTownShipyardPier({
       return !!box && covers(box);
     },
     window: connecting ? (
-      <TownIntegrationsWindow onClose={() => setConnecting(false)} />
+      <IntegrationsWindow onClose={() => setConnecting(false)} />
     ) : null,
   };
 }

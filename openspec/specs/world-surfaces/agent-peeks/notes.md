@@ -13,6 +13,7 @@
 **Code:**
 
 - `web/src/world/spatial/peek/TownPeek.tsx`
+- `web/src/world/spatial/peek/usePeekPlacement.ts` (where a card stands beside its anchor, inside the window and its own layer, re-placed when it grows; Town's peek and the World view's cards, `web/src/world/isles/IslesCard.tsx`)
 - `web/src/world/spatial/peek/useAgentPeek.ts` (the peek's pane, message, report, question and answers, the reply and the desk colour: Town and the World view, `web/src/world/isles/IslesLayer.tsx`, show the same peek)
 - `web/src/world/board/BoardPeek.tsx`
 - `web/src/world/WorldInspectorConversation.tsx`
@@ -41,8 +42,10 @@
   Shell, Move to…) leave the name under 96 px, they move to a second line, and
   close stays at the top right. Content that arrives after the card opens (a
   report, a question, the usage line) re-places it through a ResizeObserver,
-  so it stays inside the window. Town and the World view share both
-  (`spatial/peek/TownPeek.tsx`, `town/town.css`); Town's header layout is
+  so it stays inside the window and its own layer (the stage), top edge
+  first when it is taller. Town and the World view share both
+  (`spatial/peek/TownPeek.tsx`, `spatial/peek/usePeekPlacement.ts`,
+  `spatial/peek/townPeek.css`); Town's header layout is
   checked in `town/TownCanvas.browser.tsx`.
 
 ## Usage reference

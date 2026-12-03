@@ -1,14 +1,14 @@
-import { clock } from "../../clock";
+import { clock } from "../../../clock";
 import { useEffect, useState } from "react";
-import { PULL_REQUEST_DETAIL_MAX_AGE_MS } from "../../../../shared/pullRequestFreshness";
+import { PULL_REQUEST_DETAIL_MAX_AGE_MS } from "../../../../../shared/pullRequestFreshness";
 import {
   pullRequestBaysChangeAt,
   withPullRequestBays,
   type WorkItem,
   type WorldSourcesSnapshot,
   type WorldSourceStatus,
-} from "../../../../shared/worldSources";
-import { useWorldSources } from "../worldSources";
+} from "../../../../../shared/worldSources";
+import { useWorldSources } from "../../worldSources";
 
 /**
  * A testing-only switch for the warehouse (#760): open World with

@@ -6,12 +6,12 @@ const IntegrationsPage = lazy(
 );
 
 /**
- * Integrations at the GitHub row, in Town's one window (#1170): the
+ * Integrations at the GitHub row, in the place window every view uses (#1170): the
  * warehouse opens it while GitHub is off or signed out, so its building and
  * sign open the same frame as every other place. The content is Settings →
  * Integrations itself.
  */
-export function TownIntegrationsWindow({ onClose }: { onClose(): void }) {
+export function IntegrationsWindow({ onClose }: { onClose(): void }) {
   return (
     <PlaceWindow name="integrations" label="Integrations" onClose={onClose}>
       <Suspense

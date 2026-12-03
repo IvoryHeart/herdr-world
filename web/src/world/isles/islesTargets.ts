@@ -14,6 +14,8 @@ import {
   type IslandLayout,
 } from "../spatial/islands";
 import type { PlacedFigure } from "./islesActors";
+import type { IslesHarbour } from "./islesHarbour";
+import { type IslesYard, ISLES_YARD_TOP, islesTruckWords } from "./islesYard";
 import type { IslesBridge, IslesScene } from "./islesModel";
 import {
   gateSpot,
@@ -28,7 +30,9 @@ export type IslesTargetKind =
   | "reception"
   | "house"
   | "agent"
-  | "place";
+  | "place"
+  | "truck"
+  | "pier";
 
 export type IslesTarget = {
   /** Unique: `<kind>:<island, room, agent or place key>`. */
@@ -54,8 +58,10 @@ export type IslesTarget = {
   agent?: string;
   /** A house's room key, a place's id, or an agent's room. */
   plot?: string;
-  /** Where an agent is, as its peek says it. */
+  /** Where an agent is, as its peek says it; a truck's lane and reason. */
   detail?: string;
+  /** A truck's work item key; a pier's repository. */
+  item?: string;
 };
 
 const PRIORITY: Record<IslesTargetKind, number> = {
@@ -65,6 +71,8 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   reception: 3,
   house: 4,
   place: 5,
+  pier: 5,
+  truck: 6,
 };
 
 /** An agent's mark as words; null when its pin is not shown. */
@@ -249,6 +257,53 @@ export function islesTargets(input: {
   return [...islands, ...places];
 }
 
+/**
+ * The Warehouse yard's trucks and the harbour's piers, after the places in
+ * the keyboard order (D11): every open pull request, a folded one too, and
+ * every pier. A truck's label shows only while it has the keyboard's focus.
+ */
+export function islesDeliveryTargets(
+  home: string,
+  yard: IslesYard,
+  harbour: IslesHarbour | null,
+): IslesTarget[] {
+  const trucks = yard.trucks.map((truck): IslesTarget => {
+    const words = islesTruckWords(truck);
+    return {
+      key: `truck:${truck.key}`,
+      kind: "truck",
+      island: home,
+      name: `${words.name}, ${words.detail}`,
+      text: words.name,
+      x: truck.x,
+      y: ISLES_YARD_TOP + 0.5,
+      z: truck.z,
+      // The camera comes close: a truck is half a metre long.
+      radius: 0.8,
+      priority: Number.POSITIVE_INFINITY,
+      detail: words.detail,
+      item: truck.key,
+    };
+  });
+  const piers = (harbour?.piers ?? []).map(
+    (pier): IslesTarget => ({
+      key: `pier:${pier.repo}`,
+      kind: "pier",
+      island: home,
+      name: `${pier.name} pier: ${pier.detail}`,
+      text: pier.name,
+      x: pier.head.x,
+      y: 2.6,
+      z: pier.head.z,
+      radius: 1.4,
+      priority: PRIORITY.pier,
+      detail: pier.detail,
+      item: pier.repo,
+    }),
+  );
+  return [...trucks, ...piers];
+}
+
 /** Which target a press means when several are within reach. */
 const PICK_ORDER: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -256,6 +311,8 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
   reception: 1,
   house: 2,
   place: 2,
+  pier: 2,
+  truck: 0,
   island: 3,
 };
 
@@ -266,6 +323,8 @@ const REACH: Record<IslesTargetKind, number> = {
   reception: 26,
   house: 34,
   place: 40,
+  pier: 34,
+  truck: 18,
   island: 56,
 };
 

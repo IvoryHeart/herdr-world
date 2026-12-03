@@ -1,8 +1,8 @@
+import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
 import {
   PULL_REQUEST_BAYS,
   type PullRequestBay,
 } from "../../../../shared/worldSources";
-import { townProjectColor } from "./townHarbour";
 import {
   TOWN_WAREHOUSE_HOUSE_ROWS,
   TOWN_WAREHOUSE_YARD_ROWS,
@@ -481,18 +481,7 @@ export function townWarehouseDown(inside: TownWarehouseInside): TownBox {
 /* ---------- close-up art ---------- */
 
 /** Each bay's colour, for its board's stripe and its list's edge. */
-const TOWN_WAREHOUSE_BAY_COLORS: Record<PullRequestBay, string> = {
-  ready: "#3fae5c",
-  your_review: "#3d7fd0",
-  failing: "#d4252b",
-  waiting: "#e3aa3a",
-  changes: "#e07a28",
-  draft: "#9aa0a8",
-};
-
-/** A repository's stripe: the Shipyard's colour by its place in the list. */
-export const townWarehouseRepoColor = (index: number) =>
-  townProjectColor(index);
+const TOWN_WAREHOUSE_BAY_COLORS = WAREHOUSE_BAY_COLORS;
 
 const OUTLINE = "#2a1c12";
 /**

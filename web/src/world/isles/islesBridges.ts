@@ -1,8 +1,12 @@
 import {
   BoxGeometry,
   type BufferGeometry,
+  type Camera,
   Color,
   Float32BufferAttribute,
+  type Material,
+  Mesh,
+  Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
@@ -292,7 +296,7 @@ function merged(pieces: Piece[]): BufferGeometry | null {
 }
 
 /** Every bridge's structure and lamps, each merged into one geometry. */
-export function bridgesGeometry(bridges: readonly DrawnBridge[]) {
+function bridgesGeometry(bridges: readonly DrawnBridge[]) {
   const structure: Piece[] = [];
   const lamps: Piece[] = [];
   for (const bridge of bridges) {
@@ -304,7 +308,7 @@ export function bridgesGeometry(bridges: readonly DrawnBridge[]) {
 }
 
 /** What the bridges' geometry depends on. */
-export function bridgesSignature(bridges: readonly DrawnBridge[]) {
+function bridgesSignature(bridges: readonly DrawnBridge[]) {
   return JSON.stringify(
     bridges.map(({ bridge, start, end, split, causeway }) =>
       causeway
@@ -312,4 +316,87 @@ export function bridgesSignature(bridges: readonly DrawnBridge[]) {
         : [bridge.island, start, end, bridge.gate, drawnLanes(bridge, split)],
     ),
   );
+}
+
+/** How long a bridge must be on screen, in pixels, to show its lanes. */
+const BRIDGE_CLOSE_PX = 240;
+
+/**
+ * The bridges' two meshes (structure and lamps), rebuilt only when what
+ * they show changes: the published roads, and which bridges are close
+ * enough on screen to split into their runtime lanes.
+ */
+export class IslesBridgeMeshes {
+  readonly structure: Mesh;
+  readonly lamps: Mesh;
+  private drawn: DrawnBridge[] = [];
+  private key = "";
+  private close = new Set<string>();
+
+  constructor(structure: Material, lamps: Material) {
+    this.structure = new Mesh(undefined, structure);
+    this.lamps = new Mesh(undefined, lamps);
+    this.structure.name = "isles-bridges";
+    this.structure.castShadow = true;
+    this.structure.receiveShadow = true;
+    this.lamps.name = "isles-bridge-lamps";
+  }
+
+  /** The bridges drawn; returns how many. */
+  set(roads: readonly Omit<DrawnBridge, "split">[]) {
+    this.drawn = roads.map((road) => ({
+      ...road,
+      split:
+        !road.causeway &&
+        (road.bridge.disagree || this.close.has(road.bridge.island)),
+    }));
+    this.build();
+    return this.drawn.length;
+  }
+
+  /** Bridges long on screen split into their lanes; judged once per pose. */
+  judge(camera: Camera, width: number, height: number) {
+    const a = new Vector3();
+    const b = new Vector3();
+    const close = new Set<string>();
+    for (const drawn of this.drawn) {
+      a.set(drawn.start.x, 0.6, drawn.start.z).project(camera);
+      b.set(drawn.end.x, 0.6, drawn.end.z).project(camera);
+      const px = Math.hypot(
+        ((a.x - b.x) * width) / 2,
+        ((a.y - b.y) * height) / 2,
+      );
+      if (px > BRIDGE_CLOSE_PX && a.z < 1 && b.z < 1)
+        close.add(drawn.bridge.island);
+    }
+    if (
+      close.size === this.close.size &&
+      [...close].every((key) => this.close.has(key))
+    )
+      return;
+    this.close = close;
+    for (const drawn of this.drawn)
+      drawn.split =
+        !drawn.causeway &&
+        (drawn.bridge.disagree || close.has(drawn.bridge.island));
+    this.build();
+  }
+
+  private build() {
+    const key = bridgesSignature(this.drawn);
+    if (key === this.key) return;
+    this.key = key;
+    const { structure, lamps } = bridgesGeometry(this.drawn);
+    this.structure.geometry.dispose();
+    this.lamps.geometry.dispose();
+    if (structure) this.structure.geometry = structure;
+    if (lamps) this.lamps.geometry = lamps;
+    this.structure.visible = structure !== null;
+    this.lamps.visible = lamps !== null;
+  }
+
+  dispose() {
+    this.structure.geometry.dispose();
+    this.lamps.geometry.dispose();
+  }
 }

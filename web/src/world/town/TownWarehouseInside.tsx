@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  openPullRequestsByRepo,
   PULL_REQUEST_BAY_LABELS,
   PULL_REQUEST_BAYS,
   type WorldSourcesSnapshot,
@@ -39,7 +38,6 @@ import {
   townWarehouseFloorPager,
   townWarehouseInside,
   townWarehouseLaneHeads,
-  townWarehouseRepoColor,
   townWarehouseStoreyBoxes,
   townWarehouseStoreysAtOnce,
   townWarehouseUp,
@@ -59,6 +57,7 @@ import {
   townWarehouseName,
   townWarehousePage,
   townWarehouseStoreys,
+  warehouseRepoColors,
   type TownWarehouse as Office,
   type TownWarehouseFilter,
   type TownWarehouseParcel,
@@ -155,13 +154,7 @@ export function useTownWarehouseInside({
   const storeys = townWarehouseStoreys(parcels, filter);
   const atOnce = townWarehouseStoreysAtOnce(inside);
   const merged = townWarehouseMerged(snapshot);
-  const repos = [...openPullRequestsByRepo(snapshot.items).keys()].sort(
-    (a, b) => a.localeCompare(b),
-  );
-  const stripe = (repo: string) => {
-    const index = repos.indexOf(repo);
-    return index < 0 ? "#6b7a8f" : townWarehouseRepoColor(index);
-  };
+  const stripe = warehouseRepoColors(snapshot);
   // The docked card shows the pull request pressed last while GitHub still
   // lists it; else (and after the filter changes) the first that matches.
   const dockedKey =

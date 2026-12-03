@@ -48,7 +48,7 @@ import {
   townWarehouseFixtureMerged,
   townWarehouseFixturePublished,
   townWarehouseFixtureSnapshot,
-} from "./townWarehouseFixture";
+} from "../places/warehouse/fixture";
 
 // A minute ahead: after every fixture read below, well inside its freshness.
 const NOW = Date.now() + 60_000;

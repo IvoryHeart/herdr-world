@@ -3,7 +3,6 @@ import {
   DirectionalLight,
   Fog,
   HemisphereLight,
-  Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PCFShadowMap,
@@ -44,12 +43,9 @@ import {
   zoomIslesPose,
 } from "./islesCamera";
 import { IslesActors, placeFigures } from "./islesActors";
-import {
-  bridgesGeometry,
-  bridgesSignature,
-  type DrawnBridge,
-} from "./islesBridges";
+import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
+import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
 import { IslesIslands } from "./islesIslands";
 import {
   type IslesLensColors,
@@ -99,8 +95,6 @@ const AMBIENT_AWAKE_MS = 30_000;
 const SKY_RADIUS = 1500;
 /** Roofs lift when the camera is closer than this, to show desks (D7). */
 const ROOF_LIFT = 42;
-/** A bridge longer than this on screen shows its runtime lanes (D4). */
-const BRIDGE_CLOSE_PX = 240;
 
 type IslesStats = {
   ready: boolean;
@@ -118,6 +112,7 @@ type IslesStats = {
   bridges: number;
   figures: number;
   closeups: number;
+  trucks: number;
   quality: "high" | "low";
   attached: boolean;
   lost: boolean;
@@ -159,6 +154,8 @@ export type IslesStageHandle = Pick<
   | "onView"
   | "onTap"
   | "setLens"
+  | "setDelivery"
+  | "truckAt"
 >;
 
 class IslesStage {
@@ -186,19 +183,21 @@ class IslesStage {
     vertexColors: true,
     toneMapped: false,
   });
-  private readonly bridgeStructure = new Mesh(undefined, this.islandMaterial);
-  private readonly bridgeLamps = new Mesh(undefined, this.lampMaterial);
+  private readonly bridges = new IslesBridgeMeshes(
+    this.islandMaterial,
+    this.lampMaterial,
+  );
   private readonly actors = new IslesActors();
   private readonly islandMeshes = new IslesIslands(
     this.scene,
     this.islandMaterial,
   );
   private readonly lens = new IslesLensMeshes();
+  private readonly delivery = new IslesDelivery(
+    this.islandMaterial,
+    this.lampMaterial,
+  );
   private shownScene: IslesScene | null = null;
-  private drawnBridges: DrawnBridge[] = [];
-  private bridgeKey = "";
-  /** Bridges long enough on screen to show their lanes. */
-  private closeBridges = new Set<string>();
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
   private layout: ArchipelagoLayout | null = null;
@@ -263,6 +262,7 @@ class IslesStage {
     bridges: 0,
     figures: 0,
     closeups: 0,
+    trucks: 0,
     quality: "high",
     attached: false,
     lost: false,
@@ -291,15 +291,12 @@ class IslesStage {
       this.sea.mesh,
       this.sky.mesh,
       this.weather.points,
-      this.bridgeStructure,
-      this.bridgeLamps,
+      this.bridges.structure,
+      this.bridges.lamps,
       this.actors.group,
+      this.delivery.group,
       this.lens.group,
     );
-    this.bridgeStructure.name = "isles-bridges";
-    this.bridgeStructure.castShadow = true;
-    this.bridgeStructure.receiveShadow = true;
-    this.bridgeLamps.name = "isles-bridge-lamps";
     this.canvas.addEventListener("webglcontextlost", this.onLost);
     this.canvas.addEventListener("webglcontextrestored", this.onRestored);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
@@ -401,15 +398,9 @@ class IslesStage {
       this.islandMeshes.set(island, dress, islandShown(island));
     }
     this.islandMeshes.keepOnly(keys);
-    this.drawnBridges = islesRoads(layout, scene.bridges, islandShown).map(
-      (road) => ({
-        ...road,
-        split:
-          !road.causeway &&
-          (road.bridge.disagree || this.closeBridges.has(road.bridge.island)),
-      }),
+    this.stats.bridges = this.bridges.set(
+      islesRoads(layout, scene.bridges, islandShown),
     );
-    this.buildBridges();
     const lights = [];
     for (const island of layout.islands) {
       if (!roomsShown(island)) continue;
@@ -464,20 +455,6 @@ class IslesStage {
     } else this.request("state");
   }
 
-  private buildBridges() {
-    const key = bridgesSignature(this.drawnBridges);
-    if (key === this.bridgeKey) return;
-    this.bridgeKey = key;
-    const { structure, lamps } = bridgesGeometry(this.drawnBridges);
-    this.bridgeStructure.geometry.dispose();
-    this.bridgeLamps.geometry.dispose();
-    if (structure) this.bridgeStructure.geometry = structure;
-    if (lamps) this.bridgeLamps.geometry = lamps;
-    this.bridgeStructure.visible = structure !== null;
-    this.bridgeLamps.visible = lamps !== null;
-    this.stats.bridges = this.drawnBridges.length;
-  }
-
   /**
    * What depends on the camera: roofs lift when it is close, bridges long
    * on screen show their lanes, and near figures become close-ups. Judged
@@ -491,30 +468,7 @@ class IslesStage {
     this.islandMeshes.showRoofs(roofs);
     const height = this.canvas.clientHeight || 1;
     const width = this.canvas.clientWidth || 1;
-    const a = new Vector3();
-    const b = new Vector3();
-    const close = new Set<string>();
-    for (const drawn of this.drawnBridges) {
-      a.set(drawn.start.x, 0.6, drawn.start.z).project(this.camera);
-      b.set(drawn.end.x, 0.6, drawn.end.z).project(this.camera);
-      const px = Math.hypot(
-        ((a.x - b.x) * width) / 2,
-        ((a.y - b.y) * height) / 2,
-      );
-      if (px > BRIDGE_CLOSE_PX && a.z < 1 && b.z < 1)
-        close.add(drawn.bridge.island);
-    }
-    if (
-      close.size !== this.closeBridges.size ||
-      [...close].some((key) => !this.closeBridges.has(key))
-    ) {
-      this.closeBridges = close;
-      for (const drawn of this.drawnBridges)
-        drawn.split =
-          !drawn.causeway &&
-          (drawn.bridge.disagree || close.has(drawn.bridge.island));
-      this.buildBridges();
-    }
+    this.bridges.judge(this.camera, width, height);
     this.actors.frame(this.camera, height, this.camera.fov);
     this.stats.closeups = this.actors.closeupCount;
   }
@@ -631,6 +585,23 @@ class IslesStage {
     };
   }
 
+  /**
+   * The Warehouse yard's trucks and the harbour (islesDelivery.ts): a truck
+   * drives only because its bay changed or it merged; at once under calm.
+   */
+  setDelivery(drawing: IslesDeliveryDrawing) {
+    if (this.disposed) return;
+    const still = this.calm || this.frames?.motionAllowed === false;
+    this.delivery.set(drawing, clock.monotonic(), still);
+    this.stats.trucks = this.delivery.truckCount;
+    this.request("state");
+  }
+
+  /** Where a truck stands now, for its label. */
+  truckAt(key: string) {
+    return this.delivery.truckAt(key, clock.monotonic());
+  }
+
   /** Eases the camera to `to`; at once under calm or reduced motion. */
   private fly(to: IslesCameraPose) {
     if (!this.pose || this.calm || this.frames?.motionAllowed === false) {
@@ -656,8 +627,8 @@ class IslesStage {
     );
     this.islandMeshes.dispose();
     this.lens.dispose();
-    this.bridgeStructure.geometry.dispose();
-    this.bridgeLamps.geometry.dispose();
+    this.delivery.dispose();
+    this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
     this.islandMaterial.dispose();
@@ -783,6 +754,11 @@ class IslesStage {
       if (t >= 1) this.flight = null;
     }
     this.weather.update(sky, this.pose, animated ? dt : 0);
+    const driving = this.delivery.frame(
+      clock.monotonic(),
+      this.ambientTime,
+      animated,
+    );
     if (this.pose) applyIslesPose(this.camera, this.pose);
     this.camera.updateMatrixWorld();
     this.judge();
@@ -804,7 +780,7 @@ class IslesStage {
     // weather draws back to back; ambient motion every 33 ms while awake;
     // a sky that follows the clock looks again later.
     this.stopAmbient();
-    if (this.flight) {
+    if (this.flight || driving) {
       this.asked();
       this.request("state");
     } else if (moving) {

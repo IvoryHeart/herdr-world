@@ -73,7 +73,7 @@ function wobble(geometry: BufferGeometry, shore: (angle: number) => number) {
 const GREY = new Color(ISLES_PALETTE.stale);
 
 /** Non-indexed, one colour throughout, turned and moved into place. */
-function part(
+export function part(
   geometry: BufferGeometry,
   colour: number | string,
   x = 0,
@@ -233,14 +233,19 @@ function tower(
   return parts;
 }
 
+/** The Warehouse's building ends here, leaving the front of its pad as its yard (islesYard.ts). */
+const WAREHOUSE_DEPTH = 1.5;
+
 function civic(plot: IslandPlot) {
+  const depth = plot.key === "warehouse" ? WAREHOUSE_DEPTH : 2.8;
   return [
     part(
-      box(2.8, 2.2, 2.8),
+      box(2.8, 2.2, depth),
       ISLES_PALETTE.civicMassing,
       plot.x,
       ISLES_GROUND + 0.12 + 1.1,
-      plot.z,
+      // A shallower building stands at the back of its pad.
+      plot.z - (2.8 - depth) / 2,
     ),
   ];
 }

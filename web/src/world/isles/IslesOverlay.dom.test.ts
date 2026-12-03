@@ -86,6 +86,11 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     }),
     target("island:far", "island", "far", 400),
     target("place:library", "place", "home", 700, { text: "Library" }),
+    target("place:warehouse", "place", "home", 720, { plot: "warehouse" }),
+    target("pier:example-org/widgets", "pier", "home", 740),
+    target("truck:example-org/widgets#7", "truck", "home", 730, {
+      priority: Number.POSITIVE_INFINITY,
+    }),
   ];
 
   function mount() {
@@ -110,6 +115,8 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       },
       onTap: () => () => undefined,
       setLens: () => {},
+      setDelivery: () => {},
+      truckAt: () => null,
     };
     let lens: Lens = "attention";
     const host = document.createElement("div");
@@ -161,7 +168,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     return { host, overlay, calls, key, click, done };
   }
 
-  test("the list tree: islands, then within each its houses and their agents, then places; names carry state", () => {
+  test("the list tree: islands, then within each its houses and their agents, then places with the Warehouse's trucks, then piers; names carry state", () => {
     const { host, done } = mount();
     const tree = host.querySelector(".isles-tree")!;
     const names = [...tree.querySelectorAll("button")].map((b) =>
@@ -174,7 +181,18 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       "a2, Working, in r1",
       "island:far name",
       "place:library name",
+      "place:warehouse name",
+      "truck:example-org/widgets#7 name",
+      "pier:example-org/widgets name",
     ]);
+    // A truck sits inside the Warehouse's list.
+    expect(
+      tree
+        .querySelector('[data-target="place:warehouse"]')!
+        .parentElement!.querySelector(
+          '[data-target="truck:example-org/widgets#7"]',
+        ),
+    ).not.toBeNull();
     // An agent sits inside its house's list.
     const house = tree.querySelector('[data-target="house:r1"]')!
       .parentElement!;

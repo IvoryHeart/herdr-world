@@ -2,8 +2,8 @@
  * The World view's lenses (world-view design D7): Attention, the default,
  * draws the world as it is. Spend raises a glass pillar from each room's
  * roof to today's spend and dims the land; Pull requests lights the
- * Warehouse (and the harbour, once its piers stand: task 5.2) and dims the
- * rest. A lens only changes how the world is drawn: it reads the marks
+ * Warehouse and the harbour (while its piers stand: GitHub on and signed
+ * in) and dims the rest. A lens only changes how the world is drawn: it reads the marks
  * Town's and Board's lenses read (spatial/lens.ts) and never moves anything.
  *
  * `islesLensDrawing` is pure, for the unit tests; `IslesLensMeshes` turns it
@@ -80,6 +80,8 @@ export const ISLES_ATTENTION: IslesLensDrawing = {
   beacons: [],
 };
 
+type Point = { x: number; z: number };
+
 /**
  * What a lens draws over `layout`. `rooms` holds Spend's room marks;
  * `amounts` each room's spend in the lens's one unit (cost or tokens), so a
@@ -92,6 +94,8 @@ export function islesLensDrawing(
   shown: (island: string) => boolean,
   rooms: ReadonlyMap<string, TownLensMark> = new Map(),
   amounts: ReadonlyMap<string, number> = new Map(),
+  /** The harbour's quay (islesHarbour.ts), lit under Pull requests. */
+  quay: { root: Point; end: Point } | null = null,
 ): IslesLensDrawing {
   if (lens === "attention") return ISLES_ATTENTION;
   const pillars: IslesPillar[] = [];
@@ -135,6 +139,19 @@ export function islesLensDrawing(
         z: home.z + warehouse.z,
         radius: 2.6,
       });
+    if (quay) {
+      // Over the quay's middle, wide enough for its piers.
+      const length = Math.hypot(
+        quay.end.x - quay.root.x,
+        quay.end.z - quay.root.z,
+      );
+      beacons.push({
+        key: "harbour",
+        x: (quay.root.x + quay.end.x) / 2,
+        z: (quay.root.z + quay.end.z) / 2,
+        radius: Math.min(4.2, Math.max(2.6, length / 2 + 1.6)),
+      });
+    }
   }
   return { lens, dim: true, pillars, beacons };
 }

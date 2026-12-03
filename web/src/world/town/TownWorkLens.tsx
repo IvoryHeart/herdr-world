@@ -12,7 +12,7 @@ import type { WorldObject } from "../worldObject";
 import { AnswerOutboxContext } from "./answerOutbox";
 import { TownOpenUsageContext, useTownUsage } from "../spatial/TownUsageLens";
 import { TownPostProvider } from "./TownPostOffice";
-import { useTownWarehouseSources } from "./townWarehouseFixture";
+import { useTownWarehouseSources } from "../places/warehouse/fixture";
 
 /**
  * Opens Board's Work lens over Town (#887), on its first tab or on `tab`.

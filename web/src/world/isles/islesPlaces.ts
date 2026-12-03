@@ -273,11 +273,21 @@ export function islesBeaches(
       islesBeach(
         island,
         gateAngle(island, byKey.get(fromOf.get(island.key) ?? "") ?? null),
-        landings.get(island.key) ?? [],
+        [
+          ...(landings.get(island.key) ?? []),
+          ...(island.home ? [ISLES_HARBOUR_ANGLE] : []),
+        ],
       ),
     ]),
   );
 }
+
+/**
+ * The harbour quay's angle from the home island's centre (islesHarbour.ts):
+ * on the gate's clockwise side, halfway between two first-ring bridge
+ * directions. The home beach keeps it clear, as a bridge's landing.
+ */
+export const ISLES_HARBOUR_ANGLE = (3 * Math.PI) / 8;
 
 /** Where the gate stands on the beach. */
 export function gateSpot(beachOf: IslesBeach): IslesSpot {

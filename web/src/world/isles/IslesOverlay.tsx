@@ -217,6 +217,9 @@ export function IslesOverlay({
     );
   });
   const places = targets.filter((target) => target.kind === "place");
+  // The Warehouse holds its trucks; the harbour's piers follow the places.
+  const trucks = targets.filter((target) => target.kind === "truck");
+  const piers = targets.filter((target) => target.kind === "pier");
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the stage's keys
@@ -261,7 +264,17 @@ export function IslesOverlay({
           {places.length ? (
             <li>
               <span>Places</span>
-              <ul>{places.map((place) => treeItem(place))}</ul>
+              <ul>
+                {places.map((place) =>
+                  treeItem(
+                    place,
+                    place.plot === "warehouse" && trucks.length
+                      ? trucks.map((truck) => treeItem(truck))
+                      : undefined,
+                  ),
+                )}
+                {piers.map((pier) => treeItem(pier))}
+              </ul>
             </li>
           ) : null}
         </ul>

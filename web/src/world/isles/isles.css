@@ -269,3 +269,17 @@
     min-height: 48px;
   }
 }
+
+/* A truck's pull request or a pier's Shipyard stations, in the peek's frame:
+   never taller than the stage; its body scrolls. */
+.isles-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+}
+
+.isles-card-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

@@ -416,8 +416,45 @@ The *Places that open in place* rules apply, drawn in 3D:
   hold a lens chooser, and each visit starts at Attention: the lens is not
   stored. Spend reads the same room marks as Town's and Board's Spend lens
   (`spatial/lens.ts`), and a room with no reading stands a short pale
-  pillar, never a zero. Until the harbour's piers stand (5.2), Pull
-  requests lights the Warehouse alone.
+  pillar, never a zero. Pull requests lights the Warehouse and, while the
+  harbour stands, its quay.
+- **As built (checkpoint 5: yard and harbour).**
+  - **The yard** is the front of the Warehouse plot: a lane per bay in the
+    published bay order, at most three trucks each and the rest in the
+    lane's "+N" (they stay in the list tree). A truck is in its repository's
+    colour, the Warehouse's stripe colour (`warehouseRepoColors`), and grey
+    when its bay is unknown.
+  - **The harbour** leaves the home beach at 3π/8, on the gate's clockwise
+    side between first-ring bridge directions; the beach keeps its landing
+    clear. A quay runs out to sea with a pier per Shipyard project, two per
+    row on alternate sides, at most six and the rest in its "+N". Tests
+    prove the quay and piers clear every other island, bridge and beach
+    spot for 1 to 31 groups. Each pier has a lighthouse banded in its
+    project's colour (its lamp: main's checks), a ship per release (the
+    newest three) and a slipway hull with a plank per merged change waiting
+    to ship. This differs from Town's ground plan, where the harbour is the
+    sea along the town's edge.
+  - **Motion.** A truck moves only when its bay changes (to its new slot)
+    or when it merges: it leaves by the alleys, down the quay to its pier,
+    and becomes a plank there. A closed pull request's truck fades where it
+    stands. Calm and reduced motion move and remove at once. A failing
+    lighthouse flashes under ambient motion and is steady red otherwise.
+  - **Cards.** Pressing a truck or pier flies the camera to it and opens a
+    card beside it in the peek's frame: a truck's shared `PullRequestCard`,
+    or a pier's Shipyard stations (Main, Waiting to ship, its newest three
+    ships). Escape and × close it.
+  - **GitHub off or signed out.** No trucks and no piers; the Warehouse's
+    label carries its sign, and pressing it opens Integrations in the place
+    window. A failed read keeps the last yard, and the sign says it is stale.
+  - **Reach.** Trucks sit under the Warehouse in the list tree and piers
+    follow the places. A truck's label shows only while the keyboard is on
+    it; a pier's names main's failing runs and what waits to ship.
+  - **Colour, a known difference.** Town colours a repository's warehouse
+    stripes by its place among repositories with open pull requests, and
+    its harbour lanes by lane order. The World view uses each rule where
+    Town does (trucks and piers), so one repository's truck and pier can
+    differ in colour, as they can in Town today. One repository colour for
+    both is a follow-up for Town and the World view together.
 
 ### D8. Art direction
 

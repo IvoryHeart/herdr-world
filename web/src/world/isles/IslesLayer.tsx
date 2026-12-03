@@ -39,8 +39,19 @@ import { type IslesAnchor, IslesOverlay } from "./IslesOverlay";
 import { islesBeaches } from "./islesPlaces";
 import type { IslesStageHandle } from "./islesStage";
 import type { IslesLensId } from "./islesLens";
-import { type IslesTarget, islesPick, islesTargets } from "./islesTargets";
+import {
+  type IslesTarget,
+  islesDeliveryTargets,
+  islesPick,
+  islesTargets,
+} from "./islesTargets";
 import { useIslesLens } from "./useIslesLens";
+import { useIslesDelivery } from "./useIslesDelivery";
+import { IslesCard } from "./IslesCard";
+import { PullRequestCard } from "../PullRequestCard";
+import { CargoStage, MainStage, ShipRow } from "../shipyard/ShipyardPipeline";
+import { IntegrationsWindow } from "../places/IntegrationsWindow";
+import { townWarehouseSignText } from "../places/warehouse/model";
 import type { TownLensView } from "../spatial/lens";
 
 type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
@@ -92,18 +103,33 @@ export function IslesLayer(props: Props) {
     () => islesBeaches(layout, scene.bridges),
     [layout, scene.bridges],
   );
+  const delivery = useIslesDelivery(stage, layout);
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
-    return islesTargets({
-      layout,
-      scene,
-      office,
-      beaches,
-      figures: placeFigures(shown, byKey, beaches, scene.plots),
-      shown: (island) => visible.has(island.key),
-    });
-  }, [layout, scene, office, beaches, visible]);
+    const home = layout.islands.find((island) => island.home)?.key ?? "";
+    const sign = townWarehouseSignText(delivery.warehouse);
+    return [
+      ...islesTargets({
+        layout,
+        scene,
+        office,
+        beaches,
+        figures: placeFigures(shown, byKey, beaches, scene.plots),
+        shown: (island) => visible.has(island.key),
+      }).map((target) =>
+        // The Warehouse's label carries its sign (Town's counts, or closed).
+        target.key === "place:warehouse"
+          ? {
+              ...target,
+              name: `${target.name}: ${sign}`,
+              text: `${target.text} · ${sign}`,
+            }
+          : target,
+      ),
+      ...islesDeliveryTargets(home, delivery.yard, delivery.harbour),
+    ];
+  }, [layout, scene, office, beaches, visible, delivery]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
@@ -118,6 +144,7 @@ export function IslesLayer(props: Props) {
     layout,
     visible,
     element: overlay,
+    quay: delivery.harbour,
   });
   // Under Spend a room's label says its spend, in words for screen readers.
   const labelled = useMemo(
@@ -168,11 +195,54 @@ export function IslesLayer(props: Props) {
     else void props.onSelect?.(agent.nodeId);
   };
 
+  /* ---------- Delivery cards ---------- */
+  const [card, setCard] = useState<{
+    target: IslesTarget;
+    anchor: IslesAnchor;
+  } | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const cardItem =
+    card?.target.kind === "truck"
+      ? delivery.sources.items.find((item) => item.key === card.target.item)
+      : undefined;
+  const cardLane =
+    card?.target.kind === "pier"
+      ? delivery.lanes.find((lane) => lane.repo === card.target.item)
+      : undefined;
+  // A card whose pull request or project is gone closes.
+  useEffect(() => {
+    if (card && !cardItem && !cardLane) setCard(null);
+  }, [card, cardItem, cardLane]);
+
   /* ---------- Pressing a target ---------- */
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
     setFocused(target.key);
+    setCard(null);
     if (target.kind === "agent" && target.agent) {
       setPeek({ key: target.agent, anchor });
+      return;
+    }
+    setPeek(null);
+    if (target.kind === "truck" || target.kind === "pier") {
+      // The camera flies to it and the card stands beside where it lands:
+      // the stage's centre.
+      stage?.focus(target.x, target.z, target.radius * 4);
+      const box = overlay()?.getBoundingClientRect();
+      setCard({
+        target,
+        anchor: box
+          ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+          : anchor,
+      });
+      return;
+    }
+    // GitHub off or signed out: the Warehouse opens Integrations (D15).
+    if (
+      target.key === "place:warehouse" &&
+      (delivery.warehouse.status === "off" ||
+        delivery.warehouse.status === "closed")
+    ) {
+      setConnecting(true);
       return;
     }
     if (target.kind === "island") stage?.frameIsland(target.island);
@@ -194,7 +264,10 @@ export function IslesLayer(props: Props) {
         x,
         y,
       );
-      if (!hit) return setPeek(null);
+      if (!hit) {
+        setCard(null);
+        return setPeek(null);
+      }
       const box = (
         document.querySelector(".isles-overlay") as HTMLElement | null
       )?.getBoundingClientRect();
@@ -320,9 +393,39 @@ export function IslesLayer(props: Props) {
           <div className="isles-legend" role="note">
             <strong>Pull requests</strong>
             <span>
-              The Warehouse holds open pull requests and their checks.
+              The Warehouse holds open pull requests and their checks; the
+              harbour, main's checks and what waits to ship.
             </span>
           </div>
+        ) : null}
+        {card && (cardItem || cardLane) ? (
+          <div className="town-view-shell isles-peek-layer">
+            <IslesCard
+              title={card.target.text}
+              detail={card.target.detail}
+              label={card.target.name}
+              anchor={card.anchor}
+              onClose={() => setCard(null)}
+            >
+              {cardItem ? <PullRequestCard item={cardItem} compact /> : null}
+              {cardLane?.view.status === "open" ? (
+                <>
+                  <MainStage view={cardLane.view} />
+                  <CargoStage view={cardLane.view} />
+                  {cardLane.view.ships.slice(0, 3).map((ship) => (
+                    <ShipRow
+                      key={ship.release.id}
+                      ship={ship}
+                      now={props.now}
+                    />
+                  ))}
+                </>
+              ) : null}
+            </IslesCard>
+          </div>
+        ) : null}
+        {connecting ? (
+          <IntegrationsWindow onClose={() => setConnecting(false)} />
         ) : null}
         {peekAgent ? (
           <div className="town-view-shell isles-peek-layer">

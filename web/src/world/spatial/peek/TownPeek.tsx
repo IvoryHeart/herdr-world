@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { AgentArtefact } from "../../../../../shared/agentArtefacts";
 import { MadeSummary } from "../../MadeSummary";
 import {
@@ -17,6 +17,7 @@ import { useTownPortraits } from "../portrait";
 import { TownPortraitImage } from "./TownPortraitImage";
 import "../../town/townOverlay.css";
 import "./townPeek.css";
+import { usePeekPlacement } from "./usePeekPlacement";
 import { store } from "../../../store";
 import { canOpenRoomShell, openRoomShell } from "../../floatShell";
 import type { WorldLeafObject } from "../../worldObject";
@@ -146,42 +147,11 @@ export function TownPeek({
     if (follow.current && screen.current)
       screen.current.scrollTop = screen.current.scrollHeight;
   }, [text]);
-  const [placed, setPlaced] = useState<{ left: number; top: number } | null>(
-    null,
-  );
-
-  useEffect(() => {
-    const element = card.current;
-    if (!element) return;
-    const place = () => {
-      const box = element.getBoundingClientRect();
-      const parent = element.offsetParent?.getBoundingClientRect();
-      const originX = parent?.left ?? 0;
-      const originY = parent?.top ?? 0;
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      let left = anchor.x + 18;
-      if (left + box.width > width - 12) left = anchor.x - box.width - 18;
-      left = Math.max(12, left);
-      const top = Math.min(
-        Math.max(12, anchor.y - box.height / 2),
-        height - box.height - 12,
-      );
-      const next = { left: left - originX, top: top - originY };
-      // The same place again is no change: no commit, no loop.
-      setPlaced((at) =>
-        at && at.left === next.left && at.top === next.top ? at : next,
-      );
-    };
-    place();
-    // Content that arrives later (a report, a question, the usage line)
-    // grows the card after it was placed: place it again on every resize.
-    if (typeof ResizeObserver === "undefined") return;
-    const resized = new ResizeObserver(place);
-    resized.observe(element);
-    return () => resized.disconnect();
-    // The card is re-placed when its anchor point or content size changes.
-  }, [anchor.x, anchor.y, agent.key, text, choices.length]);
+  const placed = usePeekPlacement(card, anchor, [
+    agent.key,
+    text,
+    choices.length,
+  ]);
 
   return (
     <div
