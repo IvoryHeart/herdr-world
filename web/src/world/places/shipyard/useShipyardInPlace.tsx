@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { clock } from "../../../clock";
+import { type TownWarehouse, warehouseRepoCrates } from "../warehouse/model";
 import {
   CargoStage,
   Link,
@@ -306,7 +307,7 @@ export function useShipyardInPlace({
   rest,
   chosen,
   now,
-  crates,
+  warehouse,
   hold,
   connect,
   openWarehouse,
@@ -320,8 +321,8 @@ export function useShipyardInPlace({
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
   now: number;
-  /** The Warehouse's open pull requests in `repo`. */
-  crates: (repo: string) => number;
+  /** The Warehouse: its crates for the walked pier's repository. */
+  warehouse: TownWarehouse;
   /** How much a walked pier shows: ships at its berths, planks, lamps. */
   hold: { ships: number; planks: number; lamps: number };
   /** The hut while GitHub is off or signed out: opens Integrations. */
@@ -369,7 +370,7 @@ export function useShipyardInPlace({
       ? {
           colour: lane.color,
           planks: Math.min(hold.planks, view.cargo.pullRequests.length),
-          crates: crates(view.repo),
+          crates: warehouseRepoCrates(warehouse, view.repo),
           lamps: view.main.workflows
             .slice(0, hold.lamps)
             .map((run) => (view.stale ? "unknown" : workflowWords(run).tone)),
@@ -531,7 +532,7 @@ export function useShipyardInPlace({
     if (!view || !lane) return [];
     const waiting = shipyardWaitingLabel(view);
     const worlds = shipyardWorldsLabel(view.running);
-    const count = crates(view.repo);
+    const count = warehouseRepoCrates(warehouse, view.repo);
     const readWords = shipyardReadWords(view, now);
     const signText = shipyardSignText(view);
     const main: ShipyardControl["card"] = {
@@ -684,7 +685,7 @@ export function useShipyardInPlace({
     if (!view) return [];
     const waiting = shipyardWaitingLabel(view);
     const worlds = shipyardWorldsLabel(view.running);
-    const count = crates(view.repo);
+    const count = warehouseRepoCrates(warehouse, view.repo);
     const fresh = view.ships
       .slice(0, hold.ships)
       .filter((ship) => arriving.has(ship.release.id));
@@ -771,7 +772,7 @@ export function useShipyardInPlace({
       rest,
       chosen,
       now,
-      crates,
+      warehouse,
       hold.ships,
       level,
       grown,

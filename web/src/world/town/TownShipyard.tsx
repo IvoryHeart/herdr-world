@@ -133,10 +133,7 @@ export const TownShipyard = memo(function TownShipyard({
     rest,
     chosen,
     now,
-    crates: (repo) =>
-      office.status === "open"
-        ? office.parcels.filter((parcel) => parcel.repo === repo).length
-        : 0,
+    warehouse: office,
   });
   /** Keyboard focus on an off-screen ship or sign pans it into view. */
   const reveal: Reveal = (event) => {

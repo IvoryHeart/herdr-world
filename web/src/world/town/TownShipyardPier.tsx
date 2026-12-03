@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { TownWarehouse } from "../places/warehouse/model";
 import { IntegrationsWindow } from "../places/IntegrationsWindow";
 import {
   Plate,
@@ -124,7 +125,7 @@ export function useTownShipyardPier({
   rest,
   chosen,
   now,
-  crates,
+  warehouse,
 }: {
   /** The harbour placed for its drawn lanes (townHarbourPlaced). */
   lot: TownHarbourLot;
@@ -135,8 +136,8 @@ export function useTownShipyardPier({
   /** The chosen repository's pipeline, for the hut. */
   chosen: ShipyardView;
   now: number;
-  /** The Warehouse's open pull requests in `repo`. */
-  crates: (repo: string) => number;
+  /** The Warehouse, for a walked pier's crates. */
+  warehouse: TownWarehouse;
 }) {
   const controller = useContext(TownInPlaceContext);
   const places = useContext(TownPlacesContext);
@@ -162,7 +163,7 @@ export function useTownShipyardPier({
     rest,
     chosen,
     now,
-    crates,
+    warehouse,
     hold: {
       ships: TOWN_PIER_SHIPS,
       planks: TOWN_PIER_PLANKS,

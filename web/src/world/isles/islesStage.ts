@@ -556,12 +556,12 @@ class IslesStage {
     this.request("state");
   }
 
-  /** How far the camera stands from what it looks at, in metres. */
   /** The camera is on one of its own flights. */
   get flying() {
     return this.flight !== null;
   }
 
+  /** How far the camera stands from what it looks at, in metres. */
   get distance() {
     return this.pose?.distance ?? Number.POSITIVE_INFINITY;
   }

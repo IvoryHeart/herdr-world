@@ -1,18 +1,37 @@
 import {
+  type CSSProperties,
   type DependencyList,
   type RefObject,
   useEffect,
   useState,
 } from "react";
+import { useMediaQuery } from "../../deskMediaQuery";
+import { IN_PLACE_PHONE } from "../InPlaceChrome";
+import { useStageSheet } from "../StageMoreButton";
 
-/** Where a card stands, in its offset parent's pixels; null until measured. */
-export type PeekPlace = { left: number; top: number } | null;
+/**
+ * Where a card stands, in its offset parent's pixels; on a phone, a bottom
+ * sheet above the dock (townPeek.css `.town-peek-sheet`); null until
+ * measured.
+ */
+export type PeekPlace = { left: number; top: number } | { sheet: true } | null;
+
+/** The card's class suffix and style for where it stands. */
+export function peekPlaced(placed: PeekPlace): {
+  sheet: string;
+  style: CSSProperties;
+} {
+  if (!placed) return { sheet: "", style: { visibility: "hidden" } };
+  if ("sheet" in placed) return { sheet: " town-peek-sheet", style: {} };
+  return { sheet: "", style: { left: placed.left, top: placed.top } };
+}
 
 /**
  * Places a card beside `anchor` (a point in the page's pixels): right of
  * it, or left when there is no room, and vertically centred on it, kept
  * inside the window. Content that arrives after the card opens (a report, a
  * question, a usage line) grows it, so it is placed again on every resize.
+ * On a phone it is a bottom sheet above the dock instead (design D14).
  * Shared by every spatial view's cards (Town's peek, the World view's).
  */
 export function usePeekPlacement(
@@ -21,11 +40,16 @@ export function usePeekPlacement(
   deps: DependencyList,
 ): PeekPlace {
   const [placed, setPlaced] = useState<PeekPlace>(null);
+  const phone = useMediaQuery(IN_PLACE_PHONE);
   // The caller names what re-places the card.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const element = card.current;
     if (!element) return;
+    if (phone) {
+      setPlaced((at) => (at && "sheet" in at ? at : { sheet: true }));
+      return;
+    }
     const place = () => {
       const box = element.getBoundingClientRect();
       const parent = element.offsetParent?.getBoundingClientRect();
@@ -48,7 +72,9 @@ export function usePeekPlacement(
       const next = { left: left - originX, top: top - originY };
       // The same place again is no change: no commit, no loop.
       setPlaced((at) =>
-        at && at.left === next.left && at.top === next.top ? at : next,
+        at && "left" in at && at.left === next.left && at.top === next.top
+          ? at
+          : next,
       );
     };
     place();
@@ -56,6 +82,7 @@ export function usePeekPlacement(
     const resized = new ResizeObserver(place);
     resized.observe(element);
     return () => resized.disconnect();
-  }, [anchor.x, anchor.y, ...deps]);
+  }, [phone, anchor.x, anchor.y, ...deps]);
+  useStageSheet(placed !== null && "sheet" in placed);
   return placed;
 }

@@ -134,4 +134,31 @@ if (process.env.ISLES_CARD_DOM !== "1") {
     outside.remove();
     page.done();
   });
+
+  for (const phone of [false, true])
+    test(`${phone ? "on a phone the card is a bottom sheet above the dock" : "on a desktop the card stands beside its object"}`, () => {
+      const real = window.matchMedia;
+      window.matchMedia = ((query: string) => ({
+        ...real.call(window, query),
+        matches: phone && query.includes("max-width: 640px"),
+        addEventListener() {},
+        removeEventListener() {},
+      })) as typeof window.matchMedia;
+      try {
+        const page = mount();
+        page.open();
+        const card = page.host.querySelector<HTMLElement>(".isles-card")!;
+        expect(card.classList.contains("town-peek-sheet")).toBe(phone);
+        // A sheet stands by its class; a card beside its anchor by its place.
+        expect(card.style.left === "").toBe(phone);
+        expect(card.style.visibility).toBe("");
+        // A sheet asks the bin's chip to step aside, until it closes.
+        expect("stageSheet" in document.documentElement.dataset).toBe(phone);
+        page.close();
+        expect("stageSheet" in document.documentElement.dataset).toBe(false);
+        page.done();
+      } finally {
+        window.matchMedia = real;
+      }
+    });
 }

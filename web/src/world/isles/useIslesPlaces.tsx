@@ -11,7 +11,6 @@ import { useShipyardInPlace } from "../places/shipyard/useShipyardInPlace";
 import type { ShipyardLane } from "../shipyard/shipyardLanes";
 import { shipyardView } from "../shipyard/shipyardModel";
 import { useShipyard } from "../shipyard/shipyardStore";
-import { clock } from "../../clock";
 import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { IN_PLACE_PHONE } from "../spatial/InPlaceChrome";
@@ -31,12 +30,11 @@ import { useIslesInPlaceController, useIslesPlace } from "./IslesInPlace";
 import type { IslesStageHandle } from "./islesStage";
 
 /**
- * The time a place's words read ("2m ago"), to the minute: a place's
- * description holds between renders, so redrawing it never loops.
+ * The time a place's words read ("2m ago"): the view's clock, to the minute,
+ * so a place's description holds between the view's ticks and redrawing it
+ * never loops.
  */
-function useMinute() {
-  return Math.floor(clock.now() / 60_000) * 60_000;
-}
+const toMinute = (now: number) => Math.floor(now / 60_000) * 60_000;
 
 /** Where a civic place's building stands: its floor's centre and size. */
 function civicSpot(layout: ArchipelagoLayout, key: string) {
@@ -91,6 +89,7 @@ function useIslesWarehouse(
   layout: ArchipelagoLayout,
   delivery: { sources: WorldSourcesSnapshot; warehouse: TownWarehouse },
   phone: boolean,
+  now: number,
 ) {
   const spot = useMemo(() => civicSpot(layout, "warehouse"), [layout]);
   const building = spot?.building ?? civicBuilding("warehouse");
@@ -102,7 +101,7 @@ function useIslesWarehouse(
     driver: controller,
     snapshot: delivery.sources,
     office: delivery.warehouse,
-    now: useMinute(),
+    now,
     phone,
     fit,
   });
@@ -131,28 +130,21 @@ function useIslesShipyard(
   open: (plot: string) => boolean,
   connect: () => void,
   phone: boolean,
+  now: number,
 ) {
   const state = useShipyard();
-  const now = useMinute();
   const piers = delivery.harbour?.piers.length ?? 0;
   const { lanes, warehouse } = delivery;
   const drawn = useMemo(() => lanes.slice(0, piers), [lanes, piers]);
   const rest = useMemo(() => lanes.slice(piers), [lanes, piers]);
   const chosen = useMemo(() => shipyardView(state, now), [state, now]);
-  const crates = useCallback(
-    (repo: string) =>
-      warehouse.status === "open"
-        ? warehouse.parcels.filter((parcel) => parcel.repo === repo).length
-        : 0,
-    [warehouse],
-  );
   const shared = useShipyardInPlace({
     driver: controller,
     drawn,
     rest,
     chosen,
     now,
-    crates,
+    warehouse,
     hold: ISLES_SHIPYARD_HOLD,
     connect,
     openWarehouse: () => open("warehouse"),
@@ -190,11 +182,14 @@ export function useIslesPlaces(
   world: WorldObject,
   delivery: IslesDeliveryData,
   connect: () => void,
+  /** The view's clock (IslesView's tick), read to the minute. */
+  viewNow: number,
 ) {
+  const now = toMinute(viewNow);
   const controller = useIslesInPlaceController(stage);
   const phone = useMediaQuery(IN_PLACE_PHONE);
   useIslesApartments(controller, layout, world, phone);
-  const warehouse = useIslesWarehouse(controller, layout, delivery, phone);
+  const warehouse = useIslesWarehouse(controller, layout, delivery, phone, now);
   const usage = useTownUsage(world);
   const opener = useRef<(plot: string) => boolean>(() => false);
   const harbour = useIslesShipyard(
@@ -203,6 +198,7 @@ export function useIslesPlaces(
     (plot) => opener.current(plot),
     connect,
     phone,
+    now,
   );
   const open = useCallback(
     (plot: string) => {

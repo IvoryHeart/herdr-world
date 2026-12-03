@@ -213,6 +213,7 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
         world,
         delivery,
         () => got.connects++,
+        Date.now(),
       );
       got.places = places;
       return [
@@ -287,13 +288,14 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
       });
   }
   type View = Awaited<ReturnType<typeof mount>>;
-  /** Every control stands on the stage where a reader can press it. */
+  /** Every control stands on the stage where a finger can press it. */
   function onStage(view: View) {
     const boxes = view.boxes();
     expect(boxes.length).toBeGreaterThan(0);
     for (const box of boxes) {
-      expect(box.width).toBeGreaterThan(0);
-      expect(box.height).toBeGreaterThan(0);
+      // At least Town's compact target.
+      expect(box.width).toBeGreaterThanOrEqual(24);
+      expect(box.height).toBeGreaterThanOrEqual(24);
       expect(box.left).toBeGreaterThanOrEqual(-1e-6);
       expect(box.top).toBeGreaterThanOrEqual(-1e-6);
       expect(box.left + box.width).toBeLessThanOrEqual(W + 1e-6);

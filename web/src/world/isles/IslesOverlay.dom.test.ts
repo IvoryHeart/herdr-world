@@ -48,6 +48,9 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { IslesOverlay } = await import("./IslesOverlay");
+  const { usePublishMobileControls } = await import(
+    "../../components/MobileControls"
+  );
   type Target = import("./islesTargets").IslesTarget;
   type Lens = import("./islesLens").IslesLensId;
 
@@ -94,7 +97,24 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     }),
   ];
 
-  function mount(list: Target[] = targets) {
+  /** The shell on the phone layout: it publishes its floating controls. */
+  let more = 0;
+  function PhoneShell() {
+    usePublishMobileControls({
+      tabCount: 1,
+      attention: false,
+      tabsDisabled: false,
+      tabsOpen: false,
+      showTabs: () => {},
+      moreOpen: false,
+      toggleMore: () => void more++,
+      workspacesOpen: false,
+      toggleWorkspaces: () => {},
+    });
+    return null;
+  }
+
+  function mount(list: Target[] = targets, phone = false, placeOpen = false) {
     const calls: string[] = [];
     const view = new Set<() => void>();
     const stage = {
@@ -131,6 +151,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     const render = () =>
       act(() =>
         root.render([
+          phone ? createElement(PhoneShell, { key: "shell" }) : null,
           // The stage beside the overlay, as IslesView draws it.
           createElement("div", { key: "stage", className: "isles-stage" }),
           createElement(IslesOverlay, {
@@ -143,6 +164,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
             onNext: (n) => calls.push(`next ${n}`),
             status: "",
             lens,
+            placeOpen,
             onLens: (next) => {
               lens = next;
               calls.push(`lens ${next}`);
@@ -243,6 +265,33 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     home.done();
   });
 
+  test("a place open on the phone fills the screen: the rail keeps only More", () => {
+    const { host, done } = mount(targets, true, true);
+    expect(
+      [...host.querySelectorAll(".isles-controls button")].map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["More options"]);
+    done();
+    const desk = mount(targets, false, true);
+    expect(
+      desk.host.querySelector('.isles-controls [aria-label="Zoom in"]'),
+    ).not.toBeNull();
+    desk.done();
+  });
+
+  test("while a place is open only the camera keys act: no island flight, Next or lens leaves it open behind", () => {
+    const { calls, key, overlay, done } = mount(targets, false, true);
+    key("KeyQ", "q");
+    key("Minus", "-");
+    key("Digit2", "2");
+    key("KeyN", "n");
+    key("KeyN", "N", overlay, true);
+    key("KeyL", "l");
+    expect(calls).toEqual(["turn 1", "zoom -1"]);
+    done();
+  });
+
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {
     const { host, overlay, calls, key, done } = mount();
     key("KeyQ", "q");
@@ -319,6 +368,52 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
     expect(calls).toEqual(["focused island:far", "island far"]);
     done();
   });
+
+  for (const phone of [false, true])
+    test(`${phone ? "on the phone the controls are Town's rail: lenses in a menu, the shell's More button with them" : "off the phone the lenses are a row and the shell keeps its own controls"}`, () => {
+      more = 0;
+      const { host, calls, click, done } = mount(targets, phone);
+      const controls = host.querySelector<HTMLElement>(".isles-controls")!;
+      expect(controls.dataset.phone).toBe(phone ? "true" : undefined);
+      expect(host.querySelector(".isles-lenses") === null).toBe(phone);
+      expect("stageControls" in document.documentElement.dataset).toBe(phone);
+      const moreButton = host.querySelector<HTMLElement>(
+        '.isles-controls [aria-label="More options"]',
+      );
+      expect(moreButton === null).toBe(!phone);
+      if (phone) {
+        // The lens menu: one radio item per lens, the shown one checked.
+        click('.isles-controls [aria-label="Lens"]');
+        const items = [
+          ...host.querySelectorAll('[role="menu"][aria-label="Lens"] button'),
+        ];
+        expect(items.map((item) => item.textContent)).toEqual([
+          "Attention",
+          "Spend",
+          "Pull requests",
+        ]);
+        expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual([
+          "true",
+          "false",
+          "false",
+        ]);
+        expect(
+          items.every((i) => i.getAttribute("role") === "menuitemradio"),
+        ).toBe(true);
+        act(() =>
+          (items[1] as HTMLElement).dispatchEvent(
+            new MouseEvent("click", { bubbles: true }),
+          ),
+        );
+        expect(calls).toEqual(["lens spend"]);
+        expect(host.querySelector('[role="menu"]')).toBeNull();
+        click('.isles-controls [aria-label="More options"]');
+        expect(more).toBe(1);
+      }
+      done();
+      // Gone, it gives the shell its controls back.
+      expect("stageControls" in document.documentElement.dataset).toBe(false);
+    });
 
   test("labels: names and pins that fit show; a hidden label is inert; an agent with nothing to say has none", () => {
     const { host, done } = mount();

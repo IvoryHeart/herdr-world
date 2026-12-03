@@ -697,14 +697,6 @@
   justify-content: center;
 }
 
-/* On the phone, Town's camera group carries the shell's More button, so the
-   shell's own floating controls stay hidden until More opens its sheet. */
-:root[data-town-controls]
-  .app:not([data-mobile-more="open"])
-  .mobile-controls-stack {
-  display: none !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .town-building-sign,
   .town-reception,

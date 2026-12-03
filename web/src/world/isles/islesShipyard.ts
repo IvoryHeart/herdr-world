@@ -4,7 +4,12 @@ import type {
   ShipyardSpot,
   ShipyardStation,
 } from "../places/shipyard/useShipyardInPlace";
-import type { IslesHarbour, IslesPier } from "./islesHarbour";
+import {
+  type IslesHarbour,
+  type IslesPier,
+  ISLES_PIER_PLANKS,
+  ISLES_PIER_SHIPS,
+} from "./islesHarbour";
 import { ISLES_BEACH } from "./islesPlaces";
 import type { IslesInPlaceDrawing, IslesPiece } from "./islesInPlaceMeshes";
 import type {
@@ -30,8 +35,12 @@ import type {
 type Point = { x: number; z: number };
 type Local = { x: number; y: number; w: number; h: number };
 
-/** Releases a pier shows (islesHarbour.ts's ISLES_PIER_SHIPS). */
-export const ISLES_SHIPYARD_HOLD = { ships: 3, planks: 8, lamps: 4 };
+/** What a walked pier shows: the harbour's ships and planks, four lamps. */
+export const ISLES_SHIPYARD_HOLD = {
+  ships: ISLES_PIER_SHIPS,
+  planks: ISLES_PIER_PLANKS,
+  lamps: 4,
+};
 
 const DECK_Y = 0.55;
 /** The beach the notice wall stands on (islesPlaces.ts's ISLES_BEACH). */

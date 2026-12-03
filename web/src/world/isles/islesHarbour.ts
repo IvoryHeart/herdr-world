@@ -28,9 +28,9 @@ import { ISLES_HARBOUR_ANGLE, shoreWobble } from "./islesPlaces";
 /** @internal */
 export const ISLES_PIERS = 6;
 /** Ships a pier shows; older releases are in the Shipyard's cards. */
-const ISLES_PIER_SHIPS = 3;
+export const ISLES_PIER_SHIPS = 3;
 /** Planks a slipway hull shows; its label counts the rest. */
-const ISLES_PIER_PLANKS = 8;
+export const ISLES_PIER_PLANKS = 8;
 /** The quay: from the beach, this far out before its first pier. */
 const QUAY_START = 1.2;
 /** Piers stand this far apart along the quay, alternately on each side. */

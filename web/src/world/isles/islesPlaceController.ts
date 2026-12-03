@@ -89,6 +89,8 @@ export class IslesInPlaceController implements InPlaceDriver {
   /** The distance the open level settled at: zooming out past it steps out. */
   private settled: number | null = null;
   private frame: number | null = null;
+  /** A place is drawn on the stage, open or fading. */
+  private drawn = false;
 
   /** The stage it draws on; returns the undo. */
   use(handle: IslesStageHandle | null) {
@@ -101,6 +103,14 @@ export class IslesInPlaceController implements InPlaceDriver {
     return () => {
       stop();
       if (this.handle === handle) this.handle = null;
+      // The stage is kept for the view's next show: it goes back to the
+      // world, with no place drawn, none open and the camera where it stood
+      // before the place opened, whatever the next view does with it.
+      if (!this.drawn) return;
+      this.drawn = false;
+      handle.setPlace(null);
+      handle.movePlace(0, 0);
+      handle.settlePlace(null);
     };
   }
 
@@ -184,7 +194,9 @@ export class IslesInPlaceController implements InPlaceDriver {
   private draw() {
     const shown = this.state.shown;
     const place = shown ? (this.places.get(shown.key) ?? shown) : null;
-    this.handle?.setPlace(place ? place.drawing : null);
+    if (!this.handle) return;
+    this.drawn = place !== null;
+    this.handle.setPlace(place ? place.drawing : null);
   }
 
   private aim() {
@@ -192,7 +204,12 @@ export class IslesInPlaceController implements InPlaceDriver {
     if (!open) return "";
     const place = this.places.get(open.place.key) ?? open.place;
     const rect = place.frame(open.level, open.target);
-    return JSON.stringify([open.place.key, open.level, rect]);
+    // The screen's shape frames it too: a phone turned frames it again.
+    const size = this.handle?.size;
+    const aspect = size?.height
+      ? Math.round((size.width / size.height) * 100)
+      : 0;
+    return JSON.stringify([open.place.key, open.level, rect, aspect]);
   }
 
   /** Settle the camera on the open level, or back when none is open. */
@@ -222,6 +239,11 @@ export class IslesInPlaceController implements InPlaceDriver {
     const handle = this.handle;
     const open = this.state.open;
     if (!handle || !open || handle.flying) return;
+    // The screen changed shape (a phone turned): frame the level again.
+    if (this.aim() !== this.aimed) {
+      this.settle();
+      return;
+    }
     if (this.settled === null) {
       this.settled = handle.distance;
       return;

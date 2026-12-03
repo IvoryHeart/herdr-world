@@ -109,6 +109,7 @@ function stage() {
   const handle = {
     distance: 10,
     flying: false,
+    size: { width: 1440, height: 900 },
     onView: (listener: () => void) => {
       view = listener;
       return () => undefined;
@@ -134,10 +135,10 @@ function stage() {
 function opened() {
   const controller = new IslesInPlaceController();
   const fake = stage();
-  controller.use(fake.handle as unknown as IslesStageHandle);
+  const release = controller.use(fake.handle as unknown as IslesStageHandle);
   const detach = controller.attach();
   controller.define(place());
-  return { controller, ...fake, detach };
+  return { controller, ...fake, detach, release };
 }
 
 test("pressing a place draws it open and settles the camera in front of its first level", () => {
@@ -238,3 +239,51 @@ for (const still of [false, true])
     if (still) expect(between).toEqual([]);
     else expect(between.length).toBeGreaterThan(0);
   });
+
+test("leaving the view with a place open gives the kept stage back to the world, so the view shows again unfogged, the camera back", () => {
+  const { controller, calls, handle, detach, release } = opened();
+  controller.enter("apartments", { from: "building" });
+  rest();
+  controller.stepTo(2, "older");
+  rest();
+  calls.length = 0;
+  // The view unmounts as React runs it: the attach, the stage, the places.
+  detach();
+  release();
+  controller.forget("apartments");
+  rest();
+  expect(calls).toEqual(["draw none", "move 0 0", "back"]);
+  // Another view closed the place meanwhile; the World view shows again.
+  openPlace.set(null);
+  calls.length = 0;
+  const again = new IslesInPlaceController();
+  again.use(handle as unknown as IslesStageHandle);
+  again.attach();
+  again.define(place());
+  rest();
+  expect(calls.filter((call) => call !== "draw none")).toEqual([]);
+});
+
+test("leaving the view with nothing open leaves the stage alone", () => {
+  const { calls, detach, release } = opened();
+  calls.length = 0;
+  detach();
+  release();
+  expect(calls).toEqual([]);
+});
+
+test("a phone turned with a place open frames the open level again", () => {
+  const { controller, calls, handle, view } = opened();
+  controller.enter("apartments", { from: "building" });
+  rest();
+  view(10);
+  calls.length = 0;
+  // The same shape again is no change.
+  view(10);
+  expect(calls).toEqual([]);
+  handle.size = { width: 900, height: 1440 };
+  view(10);
+  expect(calls).toEqual(["settle 2"]);
+  // Still open at its level: turning is not zooming out.
+  expect(controller.state.open?.level).toBe(1);
+});

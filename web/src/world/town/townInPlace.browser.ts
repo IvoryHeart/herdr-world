@@ -209,9 +209,12 @@ export async function checkTownInPlace(
       "a phone's card is not a bottom sheet",
     );
     if (sheet) {
+      // At the foot of the screen, clear of the phone's dock, whose
+      // buttons stand 64 px tall.
+      const foot = window.innerHeight - sheet.bottom;
       check(
-        Math.abs(sheet.bottom - window.innerHeight) < 1,
-        `the sheet is not at the bottom: ${sheet.bottom}`,
+        foot >= 64 && foot <= 96,
+        `the sheet does not stand just above the dock: ${foot} px up`,
       );
       await settle("above the sheet");
       const above = rectOf('[data-layer="hall"]')!;

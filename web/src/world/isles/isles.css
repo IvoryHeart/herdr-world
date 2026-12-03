@@ -421,6 +421,50 @@
   pointer-events: auto;
 }
 
+/* The phone layout (design D14): the stage fills the screen, and the
+   controls are Town's rail, centred on the right edge with Town's 40 px
+   targets; its menus open to its left. A lens's legend takes the top, clear
+   of the phone's dock. */
+:root[data-layout="mobile"] .world-view-stage:has(> .isles-view) {
+  overflow: hidden;
+  padding: 0;
+}
+
+.isles-controls[data-phone="true"] {
+  right: 16px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+}
+
+.isles-controls[data-phone="true"] button {
+  width: 40px;
+  height: 40px;
+}
+
+.isles-controls[data-phone="true"] .isles-chooser ul {
+  right: calc(100% + 12px);
+  top: 0;
+  bottom: auto;
+  max-height: min(360px, 70dvh);
+}
+
+.isles-controls[data-phone="true"] .isles-chooser ul button {
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+}
+
+.isles-controls[data-phone="true"] ~ .isles-legend,
+.isles-view:has(.isles-controls[data-phone="true"]) .isles-legend {
+  top: 12px;
+  bottom: auto;
+  max-width: calc(100% - 24px - 72px);
+}
+
 /* Calm and reduced motion (design D10): nothing in the World view loops or
    eases, the shared places' CSS included. Every animation and transition
    jumps to its end, so one that holds its end state still does. The newest

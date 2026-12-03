@@ -91,6 +91,17 @@ export type TownWarehouse =
     };
 
 /**
+ * The crates on the Warehouse's shelves for `repo`: its open pull requests,
+ * none while the Warehouse is not open. The Shipyard's crates station counts
+ * them so in every view (useShipyardInPlace).
+ */
+export function warehouseRepoCrates(warehouse: TownWarehouse, repo: string) {
+  return warehouse.status === "open"
+    ? warehouse.parcels.filter((parcel) => parcel.repo === repo).length
+    : 0;
+}
+
+/**
  * An open pull request World's GitHub source publishes: yours and everyone
  * else's in the repositories World follows (the filter's role and author
  * narrow them).

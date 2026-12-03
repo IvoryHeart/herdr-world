@@ -11,6 +11,7 @@ import {
   type InPlaceDriver,
   townInPlacePath,
 } from "./inPlace";
+import { useStageSheet } from "./StageMoreButton";
 import "./inPlaceChrome.css";
 
 /** A phone's screen: cards open as a bottom sheet. */
@@ -72,8 +73,16 @@ export function InPlaceChrome({
   useLayer(!!open?.card, () => driver.showCard(null), { element, anchors });
   useLayoutEffect(() => {
     driver.chrome = ref.current;
-    driver.cover(sheet.current?.offsetHeight ?? 0);
+    // From the sheet's top to the stage's foot: the sheet stands above the
+    // phone's dock, which covers the rest.
+    const covering = sheet.current;
+    driver.cover(
+      covering
+        ? (covering.offsetParent?.clientHeight ?? 0) - covering.offsetTop
+        : 0,
+    );
   });
+  useStageSheet(phone && !!open?.card);
   const level = open ? `${open.place.key}:${open.level}` : "";
   useEffect(() => {
     if (!level) return;

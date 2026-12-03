@@ -35,6 +35,7 @@ import {
   townWarehouseSignText,
   townWarehouseStoreys,
   type TownWarehouseFilter,
+  warehouseRepoCrates,
 } from "../places/warehouse/model";
 import { townHarbourLot } from "./townHarbour";
 import {
@@ -538,4 +539,23 @@ test("a lane turned past its first page still shows crates when its room grows",
   expect(townWarehousePage(2, 3, 2)).toBe(0);
   expect(townWarehousePage(2 + 1, 3, 2)).toBe(1);
   expect(townWarehousePage(0, 0, 2)).toBe(0);
+});
+
+test("a repository's crates are its open pull requests on the shelves; none while the Warehouse is shut", () => {
+  const open = townWarehouse(
+    snapshot([
+      fixturePullRequest(1, { repo: "example-org/widgets" }),
+      fixturePullRequest(2, { repo: "example-org/widgets", checks: "fail" }),
+      fixturePullRequest(3, { repo: "example-org/service" }),
+    ]),
+  );
+  expect(warehouseRepoCrates(open, "example-org/widgets")).toBe(2);
+  expect(warehouseRepoCrates(open, "example-org/service")).toBe(1);
+  expect(warehouseRepoCrates(open, "example-org/elsewhere")).toBe(0);
+  for (const shut of [
+    { status: "loading" },
+    { status: "off" },
+    { status: "closed", detail: "Sign in" },
+  ] as const)
+    expect(warehouseRepoCrates(shut, "example-org/widgets")).toBe(0);
 });

@@ -28,6 +28,7 @@ import { placeFigures } from "../../isles/islesActors";
 import { IslesOverlay } from "../../isles/IslesOverlay";
 import { islesBeaches } from "../../isles/islesPlaces";
 import type { IslesStageHandle } from "../../isles/islesStage";
+import type { IslesInPlaceDrawing } from "../../isles/islesInPlaceMeshes";
 import { islesTargets } from "../../isles/islesTargets";
 import { type IslesLensId, islesLensDrawing } from "../../isles/islesLens";
 import type { TownLensMark } from "../../spatial/lens";
@@ -160,6 +161,45 @@ const targets = islesTargets({
 });
 
 let toggle: (shown: boolean) => void = () => {};
+let shownStage: IslesStageHandle | null = null;
+
+/**
+ * Places opened in place on the home island (world-view design D7), as the
+ * controller draws them: a building with an inside and a second level, and
+ * the harbour's bare one. Synthetic pieces; only the renderer's resources
+ * are under test here.
+ */
+function placeDrawings(): IslesInPlaceDrawing[] {
+  const home = layout.islands.find((island) => island.home)!;
+  const pieces = (n: number, y: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      x: (i % 4) * 0.5 - 0.75,
+      y,
+      z: Math.floor(i / 4) * 0.5 - 0.5,
+      w: 0.3,
+      h: 0.2,
+      d: 0.4,
+      color: i % 2 ? 0x8a6a4a : 0x4f7cc9,
+    }));
+  return ["apartments", "warehouse", "shipyard"].map((key, n) => {
+    const plot = home.plots.find((one) => one.key === key);
+    return {
+      key,
+      at: {
+        x: home.x + (plot?.x ?? n * 3),
+        y: 0.9,
+        z: home.z + (plot?.z ?? 0),
+      },
+      size: { w: 3, h: 2.2, d: 3 },
+      bare: key === "shipyard",
+      rise: key === "shipyard" ? 1.5 : 2.4,
+      walls: 0xe8dcc6,
+      facts: key,
+      inside: pieces(12, 0.1),
+      upper: pieces(8, 0.3),
+    };
+  });
+}
 
 /** The World view, or another view in front of it, as the shell switches. */
 function Scene() {
@@ -169,6 +209,9 @@ function Scene() {
     toggle = setShown;
   }, []);
   useEffect(() => stage?.setLens(lensDrawing, lensColors), [stage]);
+  useEffect(() => {
+    shownStage = stage;
+  }, [stage]);
   return shown ? (
     <IslesStageView
       layout={layout}
@@ -305,6 +348,27 @@ const scale = {
    * Switches to another view and back `times` times, as the shell does,
    * returning the counts after the first switch and after the last.
    */
+  async places(times: number) {
+    const stage = shownStage;
+    if (!stage) throw new Error("No stage to open places on");
+    const drawings = placeDrawings();
+    await drawn(1);
+    const rest = counts();
+    const open: ReturnType<typeof counts>[] = [];
+    const closed: ReturnType<typeof counts>[] = [];
+    for (let n = 0; n < times; n++)
+      for (const drawing of drawings) {
+        stage.setPlace(drawing);
+        stage.movePlace(1, 1);
+        await drawn(2);
+        open.push(counts());
+        stage.movePlace(0, 0);
+        stage.setPlace(null);
+        await drawn(2);
+        closed.push(counts());
+      }
+    return { rest, open, closed };
+  },
   async switches(times: number) {
     let first: ReturnType<typeof counts> | null = null;
     for (let n = 0; n < times; n++) {

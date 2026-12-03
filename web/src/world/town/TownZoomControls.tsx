@@ -1,6 +1,7 @@
-import { useEffect } from "react";
-import { EllipsisVertical } from "lucide-react";
-import { useMobileControls } from "../../components/MobileControls";
+import {
+  StageMoreButton,
+  useStageShellControls,
+} from "../spatial/StageMoreButton";
 import { TownSkyControl } from "../spatial/TownSkyControl";
 
 /**
@@ -18,15 +19,7 @@ export function TownZoomControls({
   onStep(direction: 1 | -1): void;
   onAll(): void;
 }) {
-  const shellControls = useMobileControls();
-  const ownsShellControls = shellControls !== null;
-  useEffect(() => {
-    if (!ownsShellControls) return;
-    document.documentElement.dataset.townControls = "";
-    return () => {
-      delete document.documentElement.dataset.townControls;
-    };
-  }, [ownsShellControls]);
+  const shellControls = useStageShellControls();
   return (
     <div
       className="town-zoom"
@@ -52,16 +45,7 @@ export function TownZoomControls({
       {shellControls ? (
         // The shell's More menu joins the camera group on the phone, so
         // Town has one set of floating controls.
-        <button
-          type="button"
-          className="town-zoom-more"
-          aria-label="More options"
-          aria-haspopup="menu"
-          aria-expanded={shellControls.moreOpen}
-          onClick={shellControls.toggleMore}
-        >
-          <EllipsisVertical size={18} aria-hidden="true" />
-        </button>
+        <StageMoreButton controls={shellControls} className="town-zoom-more" />
       ) : null}
     </div>
   );

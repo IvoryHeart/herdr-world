@@ -105,14 +105,15 @@
   align-items: center;
 }
 
-/* ...and a bottom sheet with the place above it on a phone. */
+/* ...and a bottom sheet with the place above it on a phone, standing
+   above the phone's dock as the peek's sheet does (townPeek.css). */
 .town-in-place-sheet {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 10px;
+  right: 10px;
+  bottom: 74px;
   max-height: 45%;
   overflow: auto;
-  border-radius: 12px 12px 0 0;
+  border-radius: 12px;
   pointer-events: auto;
 }

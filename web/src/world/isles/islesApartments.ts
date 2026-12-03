@@ -5,6 +5,7 @@ import type {
   ApartmentsSpot,
 } from "../places/apartments/useApartmentsInPlace";
 import { residentLook } from "../places/apartments/residentLook";
+import { apartmentsBlockKey } from "../places/apartments/useApartmentsInPlace";
 import { TERMINAL_COLOR_HEX } from "../terminalColor";
 import type { TownInPlaceLevel } from "../spatial/inPlace";
 import type {
@@ -216,7 +217,7 @@ export function islesApartmentsPlace(
       BLOCK_COLOURS[(shared.lobby.start + index) % BLOCK_COLOURS.length]!;
     const dim =
       shared.grown !== null &&
-      shared.grown !== JSON.stringify(shared.lobby.blocks[index]!.harness);
+      shared.grown !== apartmentsBlockKey(shared.lobby.blocks[index]!.harness);
     for (let floor = 0; floor < 2; floor++) {
       const f = place.spot({ at: "floor", level: 1, block: index, floor });
       const y = f.y - f.h / 2;

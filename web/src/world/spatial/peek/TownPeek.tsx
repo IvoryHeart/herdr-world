@@ -17,7 +17,7 @@ import { useTownPortraits } from "../portrait";
 import { TownPortraitImage } from "./TownPortraitImage";
 import "../../town/townOverlay.css";
 import "./townPeek.css";
-import { usePeekPlacement } from "./usePeekPlacement";
+import { peekPlaced, usePeekPlacement } from "./usePeekPlacement";
 import { store } from "../../../store";
 import { canOpenRoomShell, openRoomShell } from "../../floatShell";
 import type { WorldLeafObject } from "../../worldObject";
@@ -152,20 +152,17 @@ export function TownPeek({
     text,
     choices.length,
   ]);
+  const at = peekPlaced(placed);
 
   return (
     <div
       ref={card}
-      className={`town-peek${agent.semanticStatus === "blocked" ? " town-peek-blocked" : ""}`}
+      className={`town-peek${agent.semanticStatus === "blocked" ? " town-peek-blocked" : ""}${at.sheet}`}
       role="dialog"
       tabIndex={-1}
       data-agent-key={agent.key}
       aria-label={`${agent.displayLabel} peek`}
-      style={
-        placed
-          ? { left: placed.left, top: placed.top }
-          : { visibility: "hidden" }
-      }
+      style={at.style}
       onPointerEnter={() => onHold(true)}
       onPointerLeave={() => onHold(false)}
       onFocus={() => onHold(true)}

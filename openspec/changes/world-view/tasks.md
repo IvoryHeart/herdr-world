@@ -70,7 +70,8 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 - [x] 7.1 Calm and reduced motion: arrivals without walking, cut camera, levels without growth, no loops (including CSS).
   - Calm is Town's calm setting or the system's reduced motion (`isles/islesCalm.ts`). Figures in the World view are placed, never walked, under any setting.
-- [ ] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
+- [x] 7.2 Phone layout when reached by address: stage, bottom sheets, choosers, Town's target sizes, Auto picks Low.
+  - The rail, the More button and the sheets above the dock are shared with Town (`spatial/StageMoreButton.tsx`, `spatial/peek/usePeekPlacement.ts`, `spatial/inPlaceChrome.css`), so Town's phone sheets moved above the dock too. Checkpoint 6 review fixes folded in: SC1 to SC4 and N1 to N5; N6 (real-Chrome place scenarios) stays with 6.2.
 
 ## 8. Merge readiness (checkpoint 8, owner)
 

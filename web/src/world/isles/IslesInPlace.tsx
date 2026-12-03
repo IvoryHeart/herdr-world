@@ -58,6 +58,24 @@ export function useIslesPlace(
   }, [controller, key]);
 }
 
+/**
+ * Town's compact target (24 CSS pixels): a control projected smaller, a far
+ * floor or a bed, grows to it about its centre so a finger can press it.
+ */
+const TARGET = 24;
+
+/** A control's box: its rectangle's, at least a target wide and tall. */
+function targetBox(box: NonNullable<ReturnType<typeof screenBox>>) {
+  const width = Math.max(TARGET, box.width);
+  const height = Math.max(TARGET, box.height);
+  return {
+    left: box.left - (width - box.width) / 2,
+    top: box.top - (height - box.height) / 2,
+    width,
+    height,
+  };
+}
+
 /** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
 function screenBox(stage: IslesStageHandle, rect: IslesRect) {
   // Its width runs across the way it faces.
@@ -135,8 +153,9 @@ export function IslesInPlaceStage({
         })}
         {controls.map((control) => {
           if (control.pinned) return null;
-          const box = screenBox(stage, control.rect);
-          if (!box) return null;
+          const rect = screenBox(stage, control.rect);
+          if (!rect) return null;
+          const box = targetBox(rect);
           return (
             <button
               key={control.id}

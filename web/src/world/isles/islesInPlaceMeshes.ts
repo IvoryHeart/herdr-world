@@ -112,7 +112,9 @@ export class IslesInPlaceMeshes {
     this.inside = mesh("isles-in-place-inside", material);
     this.upper = mesh("isles-in-place-upper", material);
     this.shell.receiveShadow = this.inside.receiveShadow = true;
-    this.light.visible = false;
+    // The light stays in the scene, dark while closed: a light that came
+    // and went would change every lit shader's light count, compiling them
+    // all again the first time a place opened.
     this.group.add(this.shell, this.front, this.inside, this.upper, this.light);
   }
 
@@ -142,7 +144,7 @@ export class IslesInPlaceMeshes {
       mesh.geometry = new BoxGeometry(0, 0, 0);
       mesh.visible = false;
     }
-    this.light.visible = false;
+    this.light.intensity = 0;
     if (!drawing) return;
     const { size, at, walls } = drawing;
     this.group.position.set(at.x, at.y, at.z);
@@ -209,8 +211,7 @@ export class IslesInPlaceMeshes {
     this.front.visible = drawing !== null && !drawing.bare && open < 0.99;
     this.upper.visible = shown && drawing.rise > 0 && rise > 0;
     this.upper.scale.y = Math.max(0.001, rise);
-    this.light.visible = shown;
-    this.light.intensity = open * (1.2 + 2.4 * night);
+    this.light.intensity = shown ? open * (1.2 + 2.4 * night) : 0;
   }
 
   dispose() {

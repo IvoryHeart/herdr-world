@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePeekPlacement } from "../spatial/peek/usePeekPlacement";
+import { peekPlaced, usePeekPlacement } from "../spatial/peek/usePeekPlacement";
 
 /**
  * A card beside what was pressed in the World view (a truck's pull request,
@@ -61,21 +61,18 @@ export function IslesCard({
   const placed = usePeekPlacement(card, anchor, [title]);
   // Focus once it is placed: a hidden card cannot take focus.
   const shown = placed !== null;
+  const at = peekPlaced(placed);
   useEffect(() => {
     if (shown) card.current?.focus({ preventScroll: true });
   }, [shown]);
   return (
     <div
       ref={card}
-      className="town-peek isles-card"
+      className={`town-peek isles-card${at.sheet}`}
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      style={
-        placed
-          ? { left: placed.left, top: placed.top }
-          : { visibility: "hidden" }
-      }
+      style={at.style}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();

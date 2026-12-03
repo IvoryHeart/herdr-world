@@ -155,10 +155,15 @@ async function scaleCase(
   }
 }
 
+/** Times each place opens and closes in the places step. */
+const PLACE_CYCLES = 3;
+/** An open place's draw calls: shell, front, inside, second level (D7). */
+const PLACE_DRAW_CALLS = 4;
+
 /** One scale case: `fixture` at rest and after the switches. */
 export function islesScaleTest(fixture: IslesScaleFixture) {
   test.skipIf(!chrome)(
-    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches`,
+    `World view scale (${fixture}): draw calls and labels at rest, one context and steady memory after ${SWITCHES} switches and places opened and closed`,
     () =>
       scaleCase(`fixture=${fixture}`, async (evaluate) => {
         const ready = await evaluate("window.islesScale.ready");
@@ -186,6 +191,28 @@ export function islesScaleTest(fixture: IslesScaleFixture) {
         expect(last.textures).toBe(first.textures);
         expect(last.programs).toBe(first.programs);
         expect(last.calls).toBe(rest.calls);
+        // Places opened in place and closed again, PLACE_CYCLES times each.
+        const places = (await evaluate(
+          `window.islesScale.places(${PLACE_CYCLES})`,
+        )) as { rest: Counts; open: Counts[]; closed: Counts[] };
+        expect(places.open).toHaveLength(PLACE_CYCLES * 3);
+        for (const open of places.open) {
+          // At most the open place's own draw calls (design D7), and no
+          // shader compiled for it: the room light never changes the count.
+          expect(open.calls).toBeGreaterThan(places.rest.calls);
+          expect(open.calls).toBeLessThanOrEqual(
+            places.rest.calls + PLACE_DRAW_CALLS,
+          );
+          expect(open.programs).toBe(places.rest.programs);
+          expect(open.contexts).toBe(1);
+        }
+        // Closed again, everything is back as it was at rest.
+        for (const closed of places.closed) {
+          expect(closed.calls).toBe(places.rest.calls);
+          expect(closed.geometries).toBe(places.rest.geometries);
+          expect(closed.textures).toBe(places.rest.textures);
+          expect(closed.programs).toBe(places.rest.programs);
+        }
         // Recorded for the checkpoint report: the counts and the heap.
         console.log(
           `World view scale (${fixture}) ${JSON.stringify({ rest, first, last })}`,

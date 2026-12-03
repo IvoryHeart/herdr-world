@@ -115,8 +115,13 @@ export function IslesLayer(props: Props) {
   );
   const delivery = useIslesDelivery(stage, layout);
   const [connecting, setConnecting] = useState(false);
-  const places = useIslesPlaces(stage, layout, props.world, delivery, () =>
-    setConnecting(true),
+  const places = useIslesPlaces(
+    stage,
+    layout,
+    props.world,
+    delivery,
+    () => setConnecting(true),
+    props.now,
   );
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
@@ -428,6 +433,7 @@ export function IslesLayer(props: Props) {
         status={status || notice}
         lens={lens}
         onLens={setLens}
+        placeOpen={places.controller.state.open !== null}
       >
         <IslesInPlaceStage controller={places.controller} stage={stage} />
         <IslesInPlaceChrome controller={places.controller} />

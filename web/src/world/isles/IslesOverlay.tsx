@@ -1,7 +1,12 @@
 import { TownSkyControl } from "../spatial/TownSkyControl";
+import {
+  StageMoreButton,
+  useStageShellControls,
+} from "../spatial/StageMoreButton";
 import { AGENT_MARKS } from "../agentMarks";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import {
+  Layers,
   Map as MapIcon,
   Maximize,
   RotateCcw,
@@ -50,6 +55,8 @@ type Props = {
   /** The lens on (islesLens.ts) and how to change it. */
   lens: IslesLensId;
   onLens(lens: IslesLensId): void;
+  /** A place is open in place: the world's keys wait (design D7). */
+  placeOpen?: boolean;
   children?: ReactNode;
 };
 
@@ -88,6 +95,7 @@ export function IslesOverlay({
   status,
   lens,
   onLens,
+  placeOpen = false,
   children,
 }: Props) {
   useShortcutPreferences();
@@ -174,6 +182,10 @@ export function IslesOverlay({
     else if (is("stage.turnRight")) stage.turnStep(-1);
     else if (is("stage.zoomIn")) stage.zoomStep(1);
     else if (is("stage.zoomOut")) stage.zoomStep(-1);
+    // While a place is open the camera keys stay (its controls follow the
+    // camera, and zooming out steps out); the world's own keys wait, so the
+    // camera never flies off with the place left open behind it.
+    else if (placeOpen) handled = false;
     else if (!event.repeat && is("town.next")) onNext(1);
     else if (!event.repeat && is("town.previous")) onNext(-1);
     else if (!event.repeat && is("stage.lens")) onLens(islesLensStep(lens, 1));
@@ -367,6 +379,7 @@ export function IslesOverlay({
         onLens={onLens}
         islands={islands}
         onIsland={(island) => reach(byKey.get(island.key) ?? island)}
+        placeOpen={placeOpen}
       />
       <div className="world-sr-only" role="status" aria-live="polite">
         {status}
@@ -387,42 +400,70 @@ function IslesControls({
   onLens,
   islands,
   onIsland,
+  placeOpen,
 }: {
   stage: IslesStageHandle | null;
   lens: IslesLensId;
   onLens(lens: IslesLensId): void;
   islands: readonly IslesTarget[];
   onIsland(island: IslesTarget): void;
+  placeOpen: boolean;
 }) {
-  const [choosing, setChoosing] = useState(false);
-  const menu = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    if (choosing) menu.current?.querySelector("button")?.focus();
-  }, [choosing]);
+  // On the phone the controls are Town's rail, carrying the shell's More
+  // button, and the lenses fold into a menu (design D14).
+  const shell = useStageShellControls();
+  const phone = shell !== null;
+  // A place open on the phone fills the screen: the rail keeps only More
+  // (Back, the path and a pinch move the camera there).
+  if (shell && placeOpen)
+    return (
+      <div
+        className="isles-controls"
+        role="toolbar"
+        aria-label="World view controls"
+        data-phone="true"
+      >
+        <StageMoreButton controls={shell} />
+      </div>
+    );
   return (
     <div
       className="isles-controls"
       role="toolbar"
       aria-label="World view controls"
+      data-phone={phone ? "true" : undefined}
     >
-      <div
-        className="isles-lenses"
-        role="group"
-        aria-label="Lens"
-        title={shortcutTitle("Lens", "stage.lens")}
-      >
-        {ISLES_LENSES.map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={lens === id}
-            title={TOWN_LENS_HINTS[id]}
-            onClick={() => onLens(id)}
-          >
-            {TOWN_LENS_NAMES[id]}
-          </button>
-        ))}
-      </div>
+      {phone ? (
+        <IslesMenu
+          label="Lens"
+          icon={<Layers size={16} aria-hidden="true" />}
+          items={ISLES_LENSES.map((id) => ({
+            key: id,
+            label: TOWN_LENS_NAMES[id],
+            checked: lens === id,
+          }))}
+          onPick={(id) => onLens(id as IslesLensId)}
+        />
+      ) : (
+        <div
+          className="isles-lenses"
+          role="group"
+          aria-label="Lens"
+          title={shortcutTitle("Lens", "stage.lens")}
+        >
+          {ISLES_LENSES.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={lens === id}
+              title={TOWN_LENS_HINTS[id]}
+              onClick={() => onLens(id)}
+            >
+              {TOWN_LENS_NAMES[id]}
+            </button>
+          ))}
+        </div>
+      )}
       <button
         type="button"
         aria-label="Zoom in"
@@ -466,58 +507,108 @@ function IslesControls({
       <div className="isles-sky">
         <TownSkyControl />
       </div>
-      <div className="isles-chooser">
-        <button
-          type="button"
-          aria-label="Choose an island"
-          title="Choose an island"
-          aria-haspopup="menu"
-          aria-expanded={choosing}
-          onClick={() => setChoosing((open) => !open)}
-        >
-          <MapIcon size={16} aria-hidden="true" />
-        </button>
-        {choosing ? (
-          <ul
-            ref={menu}
-            role="menu"
-            aria-label="Islands"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setChoosing(false);
-              }
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      <IslesMenu
+        label="Choose an island"
+        menu="Islands"
+        icon={<MapIcon size={16} aria-hidden="true" />}
+        items={islands.map((island, n) => ({
+          key: island.key,
+          label: island.text,
+          name: island.name,
+          kbd: n < 9 ? String(n + 1) : undefined,
+        }))}
+        onPick={(key) => {
+          const island = islands.find((one) => one.key === key);
+          if (island) onIsland(island);
+        }}
+      />
+      {shell ? <StageMoreButton controls={shell} /> : null}
+    </div>
+  );
+}
+
+/**
+ * A control that opens a menu above it (to its left on the phone's rail):
+ * the island chooser, and the lenses on the phone. Arrow keys move through
+ * it and Escape closes it; an item with `checked` is a radio item.
+ */
+function IslesMenu({
+  label,
+  menu: menuLabel = label,
+  icon,
+  items,
+  onPick,
+}: {
+  label: string;
+  menu?: string;
+  icon: ReactNode;
+  items: readonly {
+    key: string;
+    label: string;
+    name?: string;
+    kbd?: string;
+    checked?: boolean;
+  }[];
+  onPick(key: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (open) menu.current?.querySelector("button")?.focus();
+  }, [open]);
+  return (
+    <div className="isles-chooser">
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        {icon}
+      </button>
+      {open ? (
+        <ul
+          ref={menu}
+          role="menu"
+          aria-label={menuLabel}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
               event.preventDefault();
-              const items = [
-                ...(menu.current?.querySelectorAll("button") ?? []),
-              ];
-              const at = items.indexOf(
-                document.activeElement as HTMLButtonElement,
-              );
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              items[(at + step + items.length) % items.length]?.focus();
-            }}
-          >
-            {islands.map((island, n) => (
-              <li key={island.key} role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label={island.name}
-                  onClick={() => {
-                    setChoosing(false);
-                    onIsland(island);
-                  }}
-                >
-                  {n < 9 ? <kbd>{n + 1}</kbd> : null}
-                  {island.text}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+              setOpen(false);
+            }
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            const buttons = [
+              ...(menu.current?.querySelectorAll("button") ?? []),
+            ];
+            const at = buttons.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            buttons[(at + step + buttons.length) % buttons.length]?.focus();
+          }}
+        >
+          {items.map((item) => (
+            <li key={item.key} role="none">
+              <button
+                type="button"
+                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={item.checked}
+                aria-label={item.name ?? item.label}
+                onClick={() => {
+                  setOpen(false);
+                  onPick(item.key);
+                }}
+              >
+                {item.kbd ? <kbd>{item.kbd}</kbd> : null}
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
