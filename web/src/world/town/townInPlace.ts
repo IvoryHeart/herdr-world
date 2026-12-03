@@ -345,9 +345,14 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
   /**
    * Go to `level` of the open place; 0 leaves it. `target` is what that level
    * opens on: undefined keeps what it opened on last (the first level's
-   * target comes back when the second folds).
+   * target comes back when the second folds). `card` opens with the level in
+   * the same change, so a card that stays open is never closed and reopened.
    */
-  stepTo(level: 0 | TownInPlaceLevel, target?: string | null) {
+  stepTo(
+    level: 0 | TownInPlaceLevel,
+    target?: string | null,
+    card: string | null = null,
+  ) {
     const open = this.open;
     if (!open) return;
     if (level === 0) this.open = null;
@@ -361,7 +366,7 @@ export class TownInPlaceState<P extends { key: TownPlaceKey }> {
         level,
         target: next,
         first: level === 1 ? next : open.first,
-        card: null,
+        card,
       };
       if (level === 2) this.grown = next;
     }

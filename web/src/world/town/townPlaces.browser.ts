@@ -360,9 +360,10 @@ export async function checkTownPlaces(
     leave();
   };
   /**
-   * In Town's own renderer, pressing an agent in the Library, by its tag's
-   * name and at its table, opens what it reads, and no error reaches the
-   * page. Its agent is a Herdr TUI pane, whose ID holds a colon (`w1:p1`).
+   * In Town's own renderer, pressing an agent at its table in the Library's
+   * reading room opens its floor with what it reads, and no error reaches
+   * the page. Its agent is a Herdr TUI pane, whose ID holds a colon
+   * (`w1:p1`).
    */
   const pressReaders = async (
     level: () => string,
@@ -387,7 +388,7 @@ export async function checkTownPlaces(
           errors.length > 0 ||
           (level() === "2" &&
             /web-builder: what it reads/.test(card()?.textContent ?? "") &&
-            card()!.querySelector(".memory-agent-load") !== null),
+            card()!.querySelector(".library-totals") !== null),
         `pressing web-builder ${how} did not open what it reads`,
       );
       check(
@@ -399,20 +400,14 @@ export async function checkTownPlaces(
         `pressing web-builder ${how} broke the view`,
       );
       await settle(`up to what web-builder reads (${how})`);
-      // Back to the Reading room: the card closes, then the level folds.
+      // Back to the reading room: the card closes, then the floor folds.
       escape();
       await waitFor(() => card() === null, `Escape left web-builder's card`);
       escape();
-      await waitFor(() => level() === "1", "Escape stayed on All shelves");
+      await waitFor(() => level() === "1", "Escape stayed on its floor");
       await settle("down to the Reading room");
     };
     try {
-      const tag = () =>
-        host.querySelector<HTMLButtonElement>(
-          '.town-library-tag-name[aria-label="web-builder: what it reads"]',
-        );
-      await waitFor(() => tag() !== null, "the Library showed no web-builder");
-      await opens("by its tag", () => tag()!.click());
       const seat = () =>
         host.querySelector<HTMLButtonElement>(
           '.town-in-place-control[data-control="seat-w1:p1"]',

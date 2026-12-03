@@ -125,13 +125,13 @@ Where: Town, the building beside the town center; also Apartments in the town ce
 
 ![The Library: what agents read](../web/public/help/town.library.desktop.light.webp)
 
-The Library opens inside Town: agents read at tables, each with a tag counting the instructions, rules and memory it reads, and the shelves hold every memory file and what agents made.
+The Library opens inside Town: a reading room with a bookcase for Yours and each project, agents reading at the tables and a board of what agents made. Each project has its own floor, with a bookcase per source.
 
 1. Press the library's sign, right of the town center; press ALL if it is out of view.
 2. Type in the search bar: after two letters the matching books glow and a card lists them.
-3. Press a count on an agent's tag to see those files, or its name for everything it reads.
-4. Press All shelves to see every shelf, floor by floor; press a book to read or edit it.
-5. Press Back or Escape to step out.
+3. Press a bookcase or its plaque to go up to that project's floor; press a book there to read or edit it.
+4. Press an agent at a table for what it reads, on its floor; + N more lists everyone, and To fix lists files to fix.
+5. Press Back, Escape or the path to step out one level.
 
 Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.3.8.
 

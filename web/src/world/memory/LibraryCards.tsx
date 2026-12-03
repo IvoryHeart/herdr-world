@@ -1,11 +1,12 @@
 import { useState } from "react";
-import type {
-  MemoryAgent,
-  MemoryCatalog,
-  MemoryEntry,
-  MemoryPastReader,
-  MemoryReadingList,
-  MemorySource,
+import {
+  type MemoryAgent,
+  type MemoryCatalog,
+  type MemoryEntry,
+  type MemoryFix,
+  type MemoryPastReader,
+  type MemoryReadingList,
+  type MemorySource,
 } from "../../../../shared/memory";
 import { clock } from "../../clock";
 import {
@@ -31,13 +32,16 @@ import {
   KIND_LABELS,
 } from "./memoryModel";
 import type { Library } from "./useLibrary";
+import { ToFix, WhatItReads } from "./LibraryReading";
 import "./memoryLibrary.css";
 
 /**
- * The cards of the Library opened in place (town-library-inside D4–D8),
- * loaded with the Library: Town's library (TownLibraryInPlace.tsx) decides
- * which card shows and where; these are their bodies. Every read and write
- * goes through the Library's chosen host (useLibrary.ts).
+ * The cards of the Library opened in place (town-library-inside), loaded
+ * with the Library: Town's library (TownLibraryInPlace.tsx) decides which
+ * card shows and where; these are their bodies. What it reads, To fix, a
+ * floor's files and the agents list are lists of what the service derived
+ * (the catalog's reading lists, things to fix and past readers); every read
+ * and write goes through the Library's chosen host (useLibrary.ts).
  */
 
 /** A card's ID: what it shows (see LibraryCard). */
@@ -51,6 +55,10 @@ export type LibraryCardProps = {
   show(id: LibraryCardId | null): void;
   /** Leave the book for the card it came from. */
   back(): void;
+  /** The sources on the framed floor (the `files` card). */
+  floor?: readonly MemorySource[];
+  /** Mark a thing to fix on its floor (a To fix row). */
+  mark?(fix: MemoryFix): void;
 };
 
 const NO_ROUTE: ArtefactRoute = {
@@ -95,7 +103,15 @@ function LibraryFoot({
 }
 
 /** One card's body, by ID. */
-export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
+export function LibraryCard({
+  id,
+  lib,
+  route,
+  show,
+  back,
+  floor = [],
+  mark,
+}: LibraryCardProps) {
   const { host, catalog } = lib;
   if (id === "host-gone" || !host)
     return (
@@ -285,8 +301,12 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
   const foot = <LibraryFoot catalog={catalog} host={host.label} />;
   const reader = libraryCardAgent(id);
   if (reader) {
-    return (
-      <>
+    const reading = catalog.readers.find(
+      (one) => one.agent_id === reader.agentId,
+    );
+    const agent = catalog.agents.find((one) => one.id === reader.agentId);
+    if (!reading || !agent)
+      return (
         <MemoryShelves
           catalog={catalog}
           names={names}
@@ -296,10 +316,61 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
           onOpen={(source, entry) => openEntry(source, entry)}
           onAdd={addEntry}
         />
+      );
+    return (
+      <>
+        <WhatItReads
+          catalog={catalog}
+          agent={agent}
+          reading={reading}
+          project={lib.project}
+          selected={selected}
+          onOpen={openEntry}
+          onAdd={addEntry}
+        />
         {foot}
       </>
     );
   }
+  if (id === "fix")
+    return (
+      <ToFix
+        catalog={catalog}
+        lib={lib}
+        onMark={mark}
+        onOpen={openEntry}
+        onAdd={addEntry}
+      />
+    );
+  if (id === "files")
+    return (
+      <>
+        <div className="library-card-list">
+          {floor.map((source, index) => {
+            const entries = libraryCaseEntries(catalog, source);
+            return (
+              <ShelfCard
+                key={source.id}
+                source={source}
+                entries={entries}
+                bytes={entries.reduce((sum, entry) => sum + entry.size, 0)}
+                catalog={catalog}
+                names={names}
+                harness={undefined}
+                spine={index * 3}
+                selected={selected}
+                onOpen={(chosen, entry) => openEntry(chosen, entry)}
+                onAdd={addEntry}
+              />
+            );
+          })}
+          <p className="memory-hint">
+            Press an agent at the table for what it reads.
+          </p>
+        </div>
+        {foot}
+      </>
+    );
   if (id.startsWith("case:")) {
     const source = catalog.sources.find((s) => s.id === id.slice(5));
     if (!source)
@@ -324,16 +395,19 @@ export function LibraryCard({ id, lib, route, show, back }: LibraryCardProps) {
       </>
     );
   }
-  if (id === "more")
+  if (id === "more" || id === "past")
     return (
       <LibraryReaders
         catalog={catalog}
         lib={lib}
         activity={libraryActivity(lib.host)}
         show={show}
+        selected={selected}
+        onOpen={openEntry}
+        onAdd={addEntry}
       />
     );
-  if (id === "past" || id.startsWith("past:"))
+  if (id.startsWith("past:"))
     return (
       <PastReaders
         catalog={catalog}
@@ -386,17 +460,26 @@ function ReaderRow({
   );
 }
 
-/** Every agent that reads here (the "+ N more" seat), and who can't. */
+/**
+ * Every agent that reads here (a table's "+ N more"), then the past readers
+ * of this host, then who can't be read.
+ */
 function LibraryReaders({
   catalog,
   lib,
   activity,
   show,
+  selected,
+  onOpen,
+  onAdd,
 }: {
   catalog: MemoryCatalog;
   lib: Library;
   activity: LibraryActivity;
-  show(id: string): void;
+  show(id: string | null): void;
+  selected: string | null;
+  onOpen(source: MemorySource, entry: MemoryEntry): void;
+  onAdd(source: MemorySource, path: string | null): void;
 }) {
   const names = lib.host?.names ?? {};
   const seats = librarySeats(catalog, activity);
@@ -416,6 +499,20 @@ function LibraryReaders({
           />
         ))}
       </ul>
+      <section className="memory-wing" aria-label="Past readers">
+        <h4>
+          Past readers <span>{catalog.past_readers.length}</span>
+        </h4>
+        <PastReaders
+          catalog={catalog}
+          chosen={null}
+          lib={lib}
+          show={show}
+          selected={selected}
+          onOpen={onOpen}
+          onAdd={onAdd}
+        />
+      </section>
       {catalog.unsupported.length ? (
         <section className="memory-wing" aria-label="Not read here">
           <h4>Not read here</h4>
@@ -481,9 +578,9 @@ function PastReaders({
         <button
           type="button"
           className="ghost memory-back"
-          onClick={() => show("past")}
+          onClick={() => show("more")}
         >
-          ‹ Past readers
+          ‹ Everyone reading here
         </button>
         <p className="memory-hint">
           {harnessLabel(one.harness)}
@@ -565,57 +662,5 @@ function PastReaders({
         </p>
       )}
     </div>
-  );
-}
-
-/**
- * A framed floor's shelf cards in a row below its bookcases (desktop), one
- * per source: what's on each shelf and how it is read.
- */
-export function LibraryFloorCards({
-  lib,
-  sources,
-  show,
-}: {
-  lib: Library;
-  sources: readonly MemorySource[];
-  show(id: string | null): void;
-}) {
-  const { catalog, host } = lib;
-  if (!catalog || !host) return null;
-  const selected = lib.book?.kind === "entry" ? entryKey(lib.book.entry) : null;
-  return (
-    <>
-      {sources.map((source, index) => {
-        const entries = libraryCaseEntries(catalog, source);
-        return (
-          <div
-            key={source.id}
-            className="library-floor-card"
-            data-library-shelf={source.id}
-            tabIndex={-1}
-          >
-            <ShelfCard
-              source={source}
-              entries={entries}
-              bytes={entries.reduce((sum, entry) => sum + entry.size, 0)}
-              catalog={catalog}
-              names={host.names}
-              harness={undefined}
-              spine={index * 3}
-              selected={selected}
-              onOpen={(chosen, entry) => {
-                lib.openEntry(chosen, entry);
-                show("book");
-              }}
-              onAdd={(chosen, path) => {
-                lib.addEntry(chosen, path);
-                show("book");
-              }}
-            />
-          </div>
-        );
-      })}
-    </>
   );
 }

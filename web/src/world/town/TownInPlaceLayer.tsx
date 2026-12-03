@@ -304,8 +304,12 @@ export class TownInPlaceController {
     return true;
   }
 
-  stepTo(level: 0 | TownInPlaceLevel, target?: string | null) {
-    this.state.stepTo(level, target);
+  stepTo(
+    level: 0 | TownInPlaceLevel,
+    target?: string | null,
+    card: string | null = null,
+  ) {
+    this.state.stepTo(level, target, card);
     this.moved();
   }
 

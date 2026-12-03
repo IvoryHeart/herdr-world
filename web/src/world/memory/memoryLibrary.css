@@ -163,7 +163,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Agents reading here (+ N more, Past readers, Agents found): one row each,
+/* Agents reading here (+ N more, past readers last; Agents found): one row each,
    its name, harness and project, then its three counts. */
 .library-readers {
   display: flex;

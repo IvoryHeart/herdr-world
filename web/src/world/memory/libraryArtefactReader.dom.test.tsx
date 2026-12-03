@@ -123,9 +123,8 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     const { setMemoryClientForTests, publishMemoryHosts } = await import(
       "./memoryClient"
     );
-    const { setArtefactShelfClientForTests } = await import(
-      "./artefactShelfClient"
-    );
+    const { setArtefactShelfClientForTests, requestArtefactShelf } =
+      await import("./artefactShelfClient");
     const { MEMORY_LIMITS } = await import("../../../../shared/memory");
     type Shelf = import("../../../../shared/agentArtefacts").ArtefactShelf;
     type Artefact = import("../../../../shared/agentArtefacts").ShelvedArtefact;
@@ -235,9 +234,12 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     expect(text()).toContain("Synthetic weekly notes");
     expect(text()).toContain("Open in Files");
 
-    // The file is deleted at its source; the person reads the host again.
+    // The file is deleted at its source, and the host is read again while
+    // the reader is open.
     exists = false;
-    await click('button[aria-label="Read again"]');
+    await act(async () => {
+      await requestArtefactShelf(host, { force: true });
+    });
     await flushTasks();
     expect(lists).toBeGreaterThanOrEqual(2);
     expect(text()).toContain("This file was deleted.");
@@ -355,16 +357,18 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
       root.render(library);
     });
     await flushTasks();
-    const pastReaders = () =>
-      [...page.querySelectorAll(".town-library-bar button")].some((button) =>
-        button.textContent?.startsWith("Past readers"),
-      );
+    // Memory's own controls: To fix in the bar, and the wider search.
+    const memoryShown = () =>
+      page.querySelector(".town-library-bar .town-library-fix") !== null &&
+      page.querySelector(
+        'input[aria-label="Search files, agents and what they made"]',
+      ) !== null;
     expect(catalogReads).toBe(0);
     // A host with only what agents made opens on its board.
     expect(
       page.querySelector('.town-in-place-card[data-card="made"]'),
     ).not.toBeNull();
-    expect(pastReaders()).toBe(false);
+    expect(memoryShown()).toBe(false);
     expect(text()).toContain("only what agents made is here");
     expect(text()).toContain("weekly-report.md");
     expect(text()).toContain("report-writer (gone)");
@@ -412,7 +416,7 @@ if (process.env.HERDR_WORLD_LIBRARY_DOM_TEST !== "1") {
     publishMemoryHosts([{ ...host, memory: true }]);
     await flushTasks();
     expect(catalogReads).toBe(1);
-    expect(pastReaders()).toBe(true);
+    expect(memoryShown()).toBe(true);
 
     await act(async () => root.unmount());
     time.restore();

@@ -34,7 +34,7 @@ import {
  * - a search reply arriving while a book is open keeps the book and its
  *   unsaved draft; going back from the book shows the results;
  * - a room World renames while the Library is open is renamed on the
- *   readers' tags and the bookcases (World's name, not the catalog's).
+ *   path and its bookcase (World's name, not the catalog's).
  * Limits: one desktop viewport, a scripted client rather than the service
  * (the service's own refusals are covered by server/src/memory tests).
  * Every name is invented.
@@ -227,8 +227,11 @@ const byText = (selector: string, text: string | RegExp) =>
 const content = () => $(".memory-content")?.textContent ?? "";
 /** The open card (one desktop viewport: beside the building). */
 const card = () => $(".town-in-place-card");
-const tag = (name: string) =>
-  $(`.town-library-tag-name[aria-label="${name}: what it reads"]`)!;
+/** An agent seated on the open floor: pressing it opens what it reads. */
+const seat = (name: string) =>
+  $(`.town-in-place-control[aria-label^="${name}, "][data-control^="seat-"]`)!;
+/** The floor the path is on (World's room name). */
+const here = () => $(".town-in-place-path [aria-current]")?.textContent ?? "";
 const tick = () => fixtureTime.advance(60);
 
 async function waitFor<T>(
@@ -277,13 +280,13 @@ async function open(request: MemoryLibraryRequest) {
   root = createRoot(mount);
   root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
   await waitFor(
-    () => card()?.querySelector(".memory-book-row"),
+    () => card()?.querySelector(".library-file"),
     "the shelves never showed",
   );
 }
 
 async function openNote() {
-  card()!.querySelector<HTMLElement>(".memory-book-row")!.click();
+  card()!.querySelector<HTMLElement>(".library-file-open")!.click();
   await waitFor(
     () => content() && !$(".memory-content[aria-busy=true]"),
     "the note never read",
@@ -366,7 +369,7 @@ async function hostGoes() {
     JSON.stringify(lists) === '["host-a"]',
     `losing host A listed ${JSON.stringify(lists)}`,
   );
-  check(!$(".memory-book-row"), "shelves still show for a lost host");
+  check(!$(".library-file"), "shelves still show for a lost host");
   check(
     !$("select.town-library-host"),
     "a host picker shows another host as chosen",
@@ -383,16 +386,16 @@ async function hostGoes() {
     !$(".town-library-reader"),
     "opening host B kept host A's agent as the reader",
   );
-  tag("alpha-agent").click();
+  seat("alpha-agent").click();
   await waitFor(
-    () => byText(".memory-book-row", "note.md"),
+    () => byText(".library-file", "note.md"),
     "host B's shelves never showed",
   );
 }
 
 /** Type into search; it starts by itself after a short pause. */
 async function search(words: string) {
-  type($<HTMLInputElement>('input[aria-label="Search memory"]')!, words);
+  type($<HTMLInputElement>(".town-library-bar input[type=search]")!, words);
   await waitFor(
     () => held.find((c) => c.action === "search"),
     "the search never started",
@@ -404,7 +407,7 @@ async function readerChangesMidSearch() {
   await open({ connectionId: "host-a", agentId: "p1" });
   hold.add("search");
   await search("note");
-  tag("beta-agent").click();
+  seat("beta-agent").click();
   await tick();
   const pending = searches()[0]!;
   check(pending.params.agent_id === "p1", "the search did not name p1");
@@ -456,9 +459,9 @@ async function searchReplyKeepsDraft() {
   hold.add("search");
   await search("note");
   // The same agent's reading list again: its search goes on.
-  tag("alpha-agent").click();
+  seat("alpha-agent").click();
   await waitFor(
-    () => card()?.dataset.card === "what:p1" && $(".memory-book-row"),
+    () => card()?.dataset.card === "what:p1" && $(".library-file"),
     "alpha-agent's reading list never showed",
   );
   await openNote();
@@ -491,25 +494,30 @@ async function searchReplyKeepsDraft() {
 
 async function roomRenamed() {
   await open({ connectionId: "host-a", agentId: "p1" });
-  const facts = () =>
-    tag("alpha-agent").parentElement!.querySelector(".town-library-tag-facts")
-      ?.textContent ?? "";
-  const shelf = () =>
-    byText(".town-library-case-label", "files")?.querySelector("b")
-      ?.textContent ?? "";
-  check(facts().includes("example-app"), `tag showed "${facts()}"`);
-  check(shelf() === "example-app", `bookcase showed "${shelf()}"`);
+  // The agent's floor is named by World's room on the path, and so is its
+  // bookcase's plaque in the reading room.
+  check(here() === "example-app", `the path showed "${here()}"`);
   publishMemoryHosts([
     { ...A, label: "Host A", names, rooms: { w1: "Renamed project" } },
     { ...B, label: "Host B", names },
   ]);
   await waitFor(
-    () => facts().includes("Renamed project"),
-    `a renamed room kept "${facts()}" on the tag`,
+    () => here() === "Renamed project",
+    `a renamed room kept "${here()}" on the path`,
+  );
+  byText(".town-in-place-path li button", /^Library$/)!.click();
+  const plaques = await waitFor(
+    () =>
+      (here() === "Library" &&
+        $$('.town-in-place-label[data-label^="plaque-"] b')
+          .map((name) => name.textContent)
+          .join("|")) ||
+      null,
+    "the reading room shows no plaques",
   );
   check(
-    shelf() === "Renamed project",
-    `a renamed room kept "${shelf()}" on the bookcase`,
+    plaques.includes("Renamed project") && !plaques.includes("example-app"),
+    `a renamed room kept "${plaques}" on its bookcase`,
   );
 }
 

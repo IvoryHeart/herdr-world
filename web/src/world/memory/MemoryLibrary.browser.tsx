@@ -1,4 +1,6 @@
 import { clock as fixtureTime } from "../testing/installTestClock";
+import { isBackPending } from "../../systemBack";
+import { observeCondition } from "../testing/browserEvents";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { TownLibrary } from "../town/TownLibrary";
@@ -16,9 +18,9 @@ import { memoryFixtureTouch, setMemoryFixtureForTests } from "./memoryFixture";
 /*
  * Town's Library opened in place (#1593) against its synthetic host (the
  * `?memoryFixture` switch): live search with its glow and results card, the
- * readers' tags and their counts, what an agent reads, a book's edit, save,
+ * reading room and a project floor, what an agent reads, a book's edit, save,
  * conflict and delete, a new note, the first note in a missing memory
- * folder, Made by agents, past readers, All shelves and stepping out, on a
+ * folder, Made by agents, To fix, past readers and stepping out, on a
  * laptop and a phone (with reduced motion: search and its still glow only).
  * Every path and name is invented.
  */
@@ -66,8 +68,18 @@ async function waitFor<T>(
     const value = read();
     if (value) return value as NonNullable<T>;
     if (performance.now() > until) throw new Error(message);
-    await fixtureTime.advance(25);
+    await tick(25);
   }
+}
+
+/**
+ * Move the fixture's clock. A layer closed on a phone steps history back in
+ * the real browser; time moves only once that step lands, or the step's own
+ * timeout would run first and its late landing would read as the user's Back.
+ */
+async function tick(ms: number) {
+  await observeCondition(() => !isBackPending(), "Back never landed");
+  await fixtureTime.advance(ms);
 }
 
 function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
@@ -84,14 +96,38 @@ const card = () => $(phone ? ".town-in-place-sheet" : ".town-in-place-card");
 const cardId = () => card()?.dataset.card ?? null;
 const inCard = (selector: string, text: string | RegExp) =>
   card() ? byText(selector, text, card()!) : undefined;
-const book = (name: string) => inCard(".memory-book-row", name);
+/** A file's row in What it reads, by the start of its name. */
+const file = (name: string, within: ParentNode | null = card()) =>
+  within
+    ? $$(".library-file", within).find((row) =>
+        row.querySelector(".library-file-name")?.textContent?.startsWith(name),
+      )
+    : undefined;
+const group = (title: string) =>
+  card()?.querySelector<HTMLElement>(`section[aria-label="${title}"]`) ?? null;
 const content = () =>
   card()?.querySelector(".memory-content")?.textContent ?? "";
 const action = (name: string | RegExp) =>
   inCard(".memory-book .memory-actions button", name);
 const search = () =>
-  $<HTMLInputElement>('.town-library-bar input[aria-label="Search memory"]')!;
+  $<HTMLInputElement>('.town-library-bar input[type="search"]')!;
 const level = () => $(".town-in-place-chrome")?.dataset.level ?? null;
+const here = () => $(".town-in-place-path [aria-current]")?.textContent ?? "";
+const control = (id: string) =>
+  $(`.town-in-place-control[data-control="${id}"]`);
+const totals = () =>
+  card()?.querySelector(".library-totals")?.textContent ?? "";
+
+/** Step down to the reading room by the path. */
+async function down() {
+  const step = byText(".town-in-place-path li button", /^Library$/);
+  if (!step)
+    throw new Error(
+      `the path has no Library: ${$(".town-in-place-path")?.textContent}`,
+    );
+  step.click();
+  await waitFor(() => level() === "1", "the path never came down");
+}
 
 /** The card stays on screen and nothing in it scrolls sideways. */
 async function fits(what: string) {
@@ -154,13 +190,13 @@ async function backFromBook(to: string | null) {
 }
 
 async function run() {
-  // Opening from another view lands in the reading room with search ready
-  // and the agent's reading list beside it.
-  await waitFor(() => level() === "1", "the Library never opened in place");
+  // Opening from another view goes to the agent's floor with what it reads
+  // beside, search ready.
   await waitFor(
-    () => cardId() === "what:w1:p1",
-    "web-builder's list never showed",
+    () => level() === "2" && cardId() === "what:w1:p1" && file("CLAUDE.md"),
+    "web-builder's floor and what it reads never showed",
   );
+  check(here() === "web-app", `web-builder's floor is "${here()}"`);
   check(
     document.activeElement === search(),
     `opening focused ${document.activeElement?.tagName}, not search`,
@@ -171,26 +207,35 @@ async function run() {
       : !$(".town-in-place-sheet") && shown($(".town-in-place-card")),
     "the card is not a sheet on a phone and beside the building on a laptop",
   );
+  check(
+    search().placeholder ===
+      (phone
+        ? "Search files, agents, made things"
+        : "Search files, agents and what they made"),
+    `search says "${search().placeholder}"`,
+  );
+  const toFix = byText(".town-library-bar button", "To fix");
+  check(
+    toFix && /To fix\s*\d+/.test(toFix.textContent ?? ""),
+    "the bar has no To fix with its count",
+  );
+  check(
+    Boolean(byText(".town-library-bar button", "Made by agents")) === phone,
+    "Made by agents is in the bar on a laptop, or missing on a phone",
+  );
 
-  // The readers' tags: three counts each, short on a phone; agents that
-  // can't read here are a note, not a tag.
-  const chip = await waitFor(
-    () => $('.town-library-chip[aria-label^="web-builder: Memory "]'),
-    "web-builder's tag has no Memory count",
-  );
+  // The chosen agent: a lit nameplate (none on a phone) and dimmed cases.
   check(
-    (phone ? /^M \d+$/ : /^Memory \d+$/).test(chip.textContent?.trim() ?? ""),
-    `web-builder's Memory chip reads "${chip.textContent}"`,
+    phone
+      ? !$(".town-in-place-label[data-look^=plate]")
+      : $(".town-in-place-label[data-look='plate chosen']")?.textContent ===
+          "web-builder",
+    "the chosen agent's nameplate is not lit, or a phone has nameplates",
   );
+  check($(".town-library-dim"), "the other books are not dimmed");
   check(
-    $$(".town-library-tag:not(.is-note)").every(
-      (tag) => !/helper|no-memory-app/.test(tag.textContent ?? ""),
-    ),
-    "an agent that can't read here has a tag",
-  );
-  check(
-    byText(".town-library-tag.is-note", /\d+ not read here/),
-    "no note of the agents that can't read here",
+    $('.town-library-mark[data-mark="read"]'),
+    "the chosen agent's books are not marked",
   );
 
   // Live search: typing alone searches, the found books glow and the
@@ -220,42 +265,34 @@ async function run() {
   );
   if (reduced) return;
 
-  // A count chip shows only that kind; the name shows everything it reads.
-  chip.click();
+  // Pressing the agent at its table shows what it reads: totals, groups and
+  // each file's state.
+  control("seat-w1:p1")!.click();
   await waitFor(
-    () => cardId() === "kind:w1:p1:memory" && book("testing.md"),
-    "Memory 4 never showed web-builder's memory",
+    () => cardId() === "what:w1:p1" && file("CLAUDE.md"),
+    "web-builder at its table never showed what it reads",
   );
-  check(!book("CLAUDE.md"), "the Memory chip shows instructions too");
-  check(level() === "1", "a count chip left the reading room");
-  // Pressing an agent goes up to All shelves, with what it reads beside.
-  $('.town-library-tag-name[aria-label="web-builder: what it reads"]')!.click();
-  await waitFor(
-    () => cardId() === "what:w1:p1" && book("CLAUDE.md"),
-    "web-builder's name never showed what it reads",
-  );
-  check(level() === "2", "pressing an agent's name did not go up");
-  const load = card()!.querySelector(".memory-agent-load")?.textContent ?? "";
-  check(/5\s*at start/.test(load), `load card says "${load}"`);
-  check(/3\s*when needed/.test(load), `load card says "${load}"`);
+  check(/5\s*at start/.test(totals()), `totals say "${totals()}"`);
+  check(/3\s*when needed/.test(totals()), `totals say "${totals()}"`);
   check(
-    book("AGENTS.md")?.textContent?.includes("Hidden by another file"),
+    file("AGENTS.md")?.textContent?.includes("Hidden"),
     "AGENTS.md does not read as hidden for Claude",
   );
   check(
-    inCard(".memory-shelf", "reviewer")?.textContent?.includes(
-      "leaves its home",
-    ),
+    file("reviewer")
+      ?.querySelector<HTMLElement>(".library-file-name")
+      ?.title.includes("leaves its home"),
     "the refused shelf gives no reason",
   );
   check(
-    book("release.md")?.classList.contains("is-stale"),
-    "the 61-day-old note is not stale",
+    file("release.md")?.querySelector(".library-age[data-old]"),
+    "the 61-day-old note is not old",
   );
+  check(group("From Yours"), "What it reads has no From Yours");
   await fits("what it reads");
 
   // Read a book.
-  book("testing.md")!.click();
+  file("testing.md")!.querySelector<HTMLElement>(".library-file-open")!.click();
   await waitFor(
     () => cardId() === "book" && content().includes("Browser tests need"),
     "the book never read",
@@ -359,19 +396,15 @@ async function run() {
   await waitFor(() => $('[role="alertdialog"]'), "Delete did not ask again");
   byText('[role="alertdialog"] button', /^Delete$/)!.click();
   await waitFor(
-    () => cardId() === "what:w1:p1" && book("MEMORY.md") && !book("testing.md"),
+    () => cardId() === "what:w1:p1" && file("MEMORY.md") && !file("testing.md"),
     "the deleted book stayed, or its list never came back",
   );
 
   // A new note on Claude's memory shelf.
-  card()!
-    .querySelector<HTMLElement>(
-      'button[aria-label^="Add a note"][aria-label$="web-app/memory"]',
-    )!
-    .click();
+  group("Memory")!.querySelector<HTMLElement>("button.library-add")!.click();
   const name = await waitFor(
     () => $<HTMLInputElement>('input[aria-label="Note name"]'),
-    "+ opened no name",
+    "+ Add a note opened no name",
   );
   type(name, "choices");
   type($<HTMLTextAreaElement>(".memory-text")!, "# Choices\n\nShip small.\n");
@@ -385,7 +418,7 @@ async function run() {
     "the new note never opened",
   );
   await backFromBook("what:w1:p1");
-  await waitFor(() => book("choices.md"), "the new note is not on its shelf");
+  await waitFor(() => file("choices.md"), "the new note is not on its shelf");
 
   // Search what this agent reads (opening its list chose it as reader).
   check(
@@ -417,23 +450,33 @@ async function run() {
   inCard(".memory-search-head button", "Back to shelves")!.click();
   await waitFor(() => cardId() === null, "clearing the search left its card");
 
-  // Another agent, found by name in the search: a missing file to create,
-  // and a first note.
+  // Another agent, found by name in the search, on its own floor: a missing
+  // file to create, and a first note in a missing folder.
   await findAgent("docs-writer");
-  await waitFor(
-    () => inCard(".memory-create", "Create AGENTS.md"),
-    "no Create for a missing file",
+  check(here() === "docs-site", `docs-writer's floor is "${here()}"`);
+  const missing = await waitFor(
+    () => file("AGENTS.md", group("Instructions")),
+    "docs-writer has no AGENTS.md row",
   );
   check(
-    !book("style.md") && !book("MEMORY.md"),
+    missing.textContent?.includes("No file yet") &&
+      byText("button", "Create", missing),
+    "the missing AGENTS.md has no Create",
+  );
+  check(
+    !file("style.md") && !file("MEMORY.md"),
     "docs-writer sees web-app's shelves",
   );
+  check(
+    $$(".town-in-place-control[data-control^='shelf-']").length >= 2,
+    "docs-site's floor has no bookcase per source",
+  );
   await fits("another reader");
-  inCard(".memory-create", "Add the first note")!.click();
+  byText("button", "Create", group("Memory")!)!.click();
   type(
     await waitFor(
       () => $<HTMLInputElement>('input[aria-label="Note name"]'),
-      "Add the first note opened no name",
+      "Create in a missing folder opened no name",
     ),
     "first",
   );
@@ -444,38 +487,42 @@ async function run() {
     "the first note in a missing folder never opened",
   );
   await backFromBook("what:p3");
-  await waitFor(() => book("first.md"), "the first note is not on its shelf");
+  await waitFor(() => file("first.md"), "the first note is not on its shelf");
 
   // The new documented harness has its own project and user instructions.
   await findAgent("opencode");
   await waitFor(
-    () =>
-      card()
-        ?.querySelector(".memory-agent-load")
-        ?.textContent?.includes("opencode-builder"),
+    () => cardId() === "what:p5" && file("AGENTS.md"),
     "OpenCode reader never opened",
   );
   check(
-    /2\s*at start/.test(
-      card()!.querySelector(".memory-agent-load")!.textContent ?? "",
-    ),
-    "OpenCode instructions do not load at start",
+    /2\s*at start/.test(totals()),
+    `OpenCode instructions do not load at start: "${totals()}"`,
   );
   check(
-    $$(".memory-book-row", card()!).length === 2,
+    $$(".library-file", card()!).length === 2,
     "OpenCode lacks project and user AGENTS.md",
   );
   check(
-    inCard(".memory-shelf", "OpenCode project instructions") &&
-      inCard(".memory-shelf", "OpenCode user instructions"),
-    "OpenCode shelves lack descriptions",
+    group("From Yours")
+      ?.querySelector(".library-file")
+      ?.textContent?.includes("AGENTS.md") &&
+      file("AGENTS.md", group("Instructions")),
+    "OpenCode's user and project instructions are not grouped",
   );
   await fits("OpenCode reader");
-  byText(".town-library-level", "Reading room")!.click();
-  await waitFor(() => level() === "1", "Reading room never came back down");
+  await down();
 
-  // The board is what agents made, by the chosen reader until cleared.
-  $('.town-in-place-control[data-control="board"]')!.click();
+  // The board is what agents made, by the chosen reader until cleared; a
+  // phone has no board, only the bar's Made by agents.
+  if (phone) byText(".town-library-bar button", "Made by agents")!.click();
+  else {
+    check(
+      byText(".town-in-place-label", /^Made by agents\s*\d+ · newest/),
+      "the board's plaque does not say how many and how new",
+    );
+    control("board")!.click();
+  }
   await waitFor(
     () =>
       cardId() === "made" &&
@@ -489,116 +536,99 @@ async function run() {
   );
   await fits("made by agents");
 
-  // Past readers come from this host: one whose project is live, one
-  // whose project is gone.
-  byText(".town-library-bar button", "Past readers")!.click();
-  await waitFor(() => inCard(".library-reader", "porter"), "no past readers");
+  // The reading room: Yours and the projects, each a plaque over its case.
+  const plaques = $$(".town-in-place-label[data-look='plaque']")
+    .map((one) => one.querySelector("b")?.textContent)
+    .filter((one) => one !== "Made by agents");
   check(
-    inCard(".library-reader", "archivist")?.textContent?.includes("(gone)"),
-    "archivist's project does not read as gone",
-  );
-  check(
-    !inCard(".library-reader", "porter")?.textContent?.includes("(gone)"),
-    "porter's live project reads as gone",
-  );
-  inCard(".library-reader", "porter")!.click();
-  await waitFor(
-    () =>
-      cardId() === "past:r-porter" && card()!.querySelector(".memory-shelf"),
-    "porter's shelves never showed",
+    plaques[0] === "Yours" && plaques.includes("web-app"),
+    `the reading room's plaques read ${plaques.join(", ")}`,
   );
   check(
-    !card()!.querySelector(".library-past-gone"),
-    "porter's live project says it is gone",
+    !$(".town-library-tag, .town-library-level, .town-library-refresh"),
+    "the reading room still has v2's tags, level buttons or refresh",
   );
-  inCard(".memory-back", "Past readers")!.click();
-  await waitFor(() => inCard(".library-reader", "archivist"), "no way back");
-  inCard(".library-reader", "archivist")!.click();
-  await waitFor(
-    () => inCard(".library-past-gone", "Its project is gone"),
-    "archivist's gone project gives no reason",
-  );
-  await fits("past reader");
 
-  // A bookcase goes up to its floor; Reading room comes back down.
-  // Town's frame budget: the inside layers are cached pictures, painted when
-  // their facts change, never per frame as the camera flies between levels.
-  const paints = (layer: string) =>
-    Number($(`[data-layer="${layer}"]`)?.dataset.paints ?? 0);
-  const roomPaints = paints("room");
-  const floorPaints = paints("floors");
+  // A bookcase (or its plaque) goes up to its floor; the path comes back.
+  // Town's frame budget: the inside is a cached picture, painted when its
+  // facts change, never per frame as the camera flies between levels.
+  const paints = () => Number($('[data-layer="room"]')?.dataset.paints ?? 0);
+  const roomPaints = paints();
   check(roomPaints > 0, "the reading room was never painted");
-  const bookcase = $('.town-in-place-control[data-control^="case-"]')!;
+  const bookcase = control("case-project:w1")!;
+  const plaque = $(".town-in-place-label[data-label='plaque-project:w1']")!;
+  const caseBox = bookcase.getBoundingClientRect();
+  const plaqueBox = plaque.getBoundingClientRect();
+  check(
+    plaqueBox.top >= caseBox.top - 1 && plaqueBox.bottom <= caseBox.bottom + 1,
+    "a bookcase's plaque cannot be pressed",
+  );
   bookcase.click();
   await waitFor(() => level() === "2", "a bookcase never went up");
-  const here = $(".town-in-place-path [aria-current]")?.textContent ?? "";
+  check(here() === "web-app", `the bookcase went up to "${here()}"`);
+  await waitFor(() => cardId() === "files", "the floor's files never showed");
+  await fits("floor files");
   check(
-    bookcase.getAttribute("aria-label")?.includes(here) ||
-      bookcase.textContent?.includes(here),
-    `the bookcase went up to "${here}"`,
+    paints() - roomPaints <= 1,
+    `going up painted the inside ${paints() - roomPaints} times`,
   );
-  byText(".town-library-level", "Reading room")!.click();
-  await waitFor(() => level() === "1", "Reading room never came back down");
-  // So do a bookcase's label and an agent at its table.
-  const caseLabel = $(".town-library-case-label[data-up]")!;
-  check(
-    getComputedStyle(caseLabel).pointerEvents === "auto",
-    "a bookcase's label cannot be pressed",
-  );
-  caseLabel.click();
-  await waitFor(() => level() === "2", "a bookcase's label never went up");
-  byText(".town-library-level", "Reading room")!.click();
-  await waitFor(() => level() === "1", "Reading room never came back down");
-  $('.town-in-place-control[data-control="seat-w1:p1"]')!.click();
+  // One bookcase per source; pressing one shows its card.
+  const shelves = $$(".town-in-place-control[data-control^='shelf-']");
+  check(shelves.length >= 3, `web-app's floor has ${shelves.length} cases`);
+  shelves[0]!.click();
   await waitFor(
-    () => level() === "2" && cardId() === "what:w1:p1",
-    "web-builder at its table never went up to what it reads",
+    () =>
+      cardId()?.startsWith("case:") && card()!.querySelector(".memory-shelf"),
+    "a shelf never opened its card",
   );
-  byText(".town-library-level", "Reading room")!.click();
-  await waitFor(() => level() === "1", "Reading room never came back down");
-
-  // All shelves: every floor, and each shelf's card (inline on a laptop, a
-  // sheet on a phone).
-  byText(".town-library-level", "All shelves")!.click();
-  await waitFor(() => level() === "2", "All shelves never went up");
+  await fits("shelf");
+  // The path's menu switches floor.
+  const floors = $<HTMLSelectElement>(".town-library-floors")!;
+  const other = [...floors.options].find((one) => one.text === "docs-site")!;
+  floors.value = other.value;
+  floors.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitFor(() => here() === "docs-site", "the floor menu never switched");
+  await down();
   check(
-    paints("room") === roomPaints && paints("floors") === floorPaints,
-    `flying between levels painted the room ${paints("room") - roomPaints} and the floors ${paints("floors") - floorPaints} more times`,
+    paints() - roomPaints <= 3,
+    `three moves painted the inside ${paints() - roomPaints} times`,
   );
-  const floors = $$('.town-in-place-control[data-control^="floor-"]');
-  check(floors.length >= 2, `All shelves shows ${floors.length} floors`);
-  floors[0]!.click();
-  const shelf = await waitFor(
-    () => $('.town-in-place-control[data-control^="shelf-"]'),
-    "the framed floor has no shelves",
+
+  // To fix: what changes what the agents start with; a line marks its file
+  // on its floor.
+  byText(".town-library-bar button", "To fix")!.click();
+  await waitFor(() => cardId() === "fix", "To fix never opened");
+  const rows = $$(".library-fix-row", card()!);
+  check(
+    rows.length ===
+      Number(
+        byText(".town-library-bar button", "To fix")!.querySelector(
+          ".town-library-count",
+        )!.textContent,
+      ),
+    `To fix lists ${rows.length} lines, not its count`,
   );
-  if (phone) {
-    shelf.click();
-    await waitFor(
-      () =>
-        cardId()?.startsWith("case:") && card()!.querySelector(".memory-shelf"),
-      "a shelf never opened its sheet",
-    );
-    await fits("shelf");
-  } else {
-    await waitFor(
-      () => $(".town-library-cards .memory-shelf"),
-      "the floor's shelf cards never showed",
-    );
-    shelf.click();
-    const id = shelf.dataset.control!.slice("shelf-".length);
-    await waitFor(
-      () => document.activeElement?.getAttribute("data-library-shelf") === id,
-      "a shelf did not focus its card",
-    );
-  }
+  check(
+    inCard(".memory-hint", "Each line names the agents it affects"),
+    "To fix does not say what it lists",
+  );
+  await fits("to fix");
+  const hidden = rows.find((row) => row.dataset.fix === "hidden")!;
+  hidden.querySelector<HTMLElement>(".library-fix-open")!.click();
+  await waitFor(
+    () =>
+      level() === "2" &&
+      cardId() === "fix" &&
+      $('.town-library-mark[data-mark="fix"]'),
+    "a To fix line never marked its file on its floor",
+  );
 
   // Escape steps out one layer at a time until Town is back.
   for (let step = 0; step < 6 && $(".town-in-place-chrome"); step++) {
     (document.activeElement ?? document.body).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
-    await fixtureTime.advance(25);
+    await tick(25);
   }
   await waitFor(
     () => !$(".town-in-place-chrome"),
@@ -646,7 +676,7 @@ async function findAgent(name: string) {
     `choosing ${name} never went up to what it reads`,
   );
   // The search found the agent and ends; its card stays.
-  await fixtureTime.advance(500);
+  await tick(500);
   check(
     cardId()?.startsWith("what:") && search().value === "",
     `choosing ${name} left the search "${search().value}" on ${cardId()}`,
@@ -654,9 +684,9 @@ async function findAgent(name: string) {
 }
 
 /**
- * Many agents (the `=crowd` switch): the reading room seats what fits, the
- * tags stay below the house, and "+ N more" opens the search, where any
- * agent is found by name and opens what it reads.
+ * Many agents (the `=crowd` switch): each table seats two, "+N more" opens
+ * everyone reading here with search ready and the past readers last, and
+ * any agent is found by name and opens what it reads.
  */
 async function crowd() {
   flushSync(() => root.render(null));
@@ -664,37 +694,79 @@ async function crowd() {
   requestLibrary({ connectionId: "memory-fixture" });
   root.render(<LibraryInPlaceFixture layout={libraryFixtureLayout()} />);
   await waitFor(() => level() === "1", "the crowded Library never opened");
-  const more = await waitFor(
-    () => byText(".town-library-tag[data-more] button", /^\+ \d+ more$/),
-    "thirty-four readers have no + N more tag",
+  await waitFor(
+    () => $('.town-in-place-control[data-control^="more-"]'),
+    "thirty-four readers have no +N more",
   );
   const seats = $$('.town-in-place-control[data-control^="seat-"]');
-  const tags = $$(".town-library-tag:not(.is-note)");
-  check(
-    seats.length > 0 && seats.length <= 12 && tags.length === seats.length,
-    `${seats.length} seats and ${tags.length} tags`,
+  const plates = $$('.town-in-place-control[data-control^="more-"]');
+  const more = plates.reduce(
+    (sum, plate) => sum + Number(plate.textContent!.match(/\d+/)![0]),
+    0,
   );
-  const shownMore = Number(more.textContent!.match(/\d+/)![0]);
   check(
-    seats.length + shownMore === 34,
-    `${seats.length} seated and ${shownMore} more of 34 readers`,
+    plates.every((plate) => /^\+\d+ more$/.test(plate.textContent ?? "")),
+    `a plate reads "${plates[0]?.textContent}"`,
   );
-  const list = $(".town-library-tags")!;
   check(
-    list.getBoundingClientRect().height <=
-      parseFloat(getComputedStyle(list).maxHeight) + 1,
-    "the readers' tags grow past the room below the house",
+    seats.length + more === 34,
+    `${seats.length} seated and ${more} more of 34 readers`,
   );
-  $('.town-in-place-control[data-control="more"]')!.click();
-  await waitFor(() => cardId() === "more", "+ N more never opened the list");
+  plates[0]!.click();
+  await waitFor(() => cardId() === "more", "+N more never opened the list");
   check(
     document.activeElement === search(),
-    "+ N more did not ready the search",
+    "+N more did not ready the search",
   );
   check(
     inCard(".memory-hint", "find an agent"),
     "the full list does not say the search finds agents",
   );
+
+  // Past readers come last, from this host: one whose project is live, one
+  // whose project is gone.
+  const past = await waitFor(
+    () => card()?.querySelector('section[aria-label="Past readers"]'),
+    "the list has no past readers",
+  );
+  check(
+    !past.nextElementSibling ||
+      past.nextElementSibling.getAttribute("aria-label") === "Not read here",
+    "past readers are not at the end of the list",
+  );
+  check(
+    byText(".library-reader", "archivist", past)?.textContent?.includes(
+      "(gone)",
+    ),
+    "archivist's project does not read as gone",
+  );
+  check(
+    !byText(".library-reader", "porter", past)?.textContent?.includes("(gone)"),
+    "porter's live project reads as gone",
+  );
+  byText(".library-reader", "porter", past)!.click();
+  await waitFor(
+    () =>
+      cardId() === "past:r-porter" && card()!.querySelector(".memory-shelf"),
+    "porter's shelves never showed",
+  );
+  check(
+    !card()!.querySelector(".library-past-gone"),
+    "porter's live project says it is gone",
+  );
+  inCard(".memory-back", "Everyone reading here")!.click();
+  await waitFor(() => cardId() === "more", "no way back to the list");
+  byText(
+    ".library-reader",
+    "archivist",
+    card()!.querySelector('section[aria-label="Past readers"]')!,
+  )!.click();
+  await waitFor(
+    () => inCard(".library-past-gone", "Its project is gone"),
+    "archivist's gone project gives no reason",
+  );
+  await fits("past reader");
+
   await findAgent("reader-27");
   check(cardId() === "what:c27", `reader-27 opened ${cardId()}`);
 }

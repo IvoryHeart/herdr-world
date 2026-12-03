@@ -19,11 +19,7 @@ import {
   sharingText,
   shortPath,
 } from "./memoryModel";
-import {
-  libraryTables,
-  librarySeats,
-  libraryWallCases,
-} from "../town/townLibraryInside";
+import { libraryRoom, librarySeats } from "../town/townLibraryInside";
 
 let catalog: MemoryCatalog;
 beforeAll(async () => {
@@ -43,10 +39,16 @@ test("readers: each agent that reads memory sits at its project's table", () => 
     "p3",
     "p5",
   ]);
-  expect(libraryTables(seats).map((table) => table.project)).toEqual([
-    "w1",
-    "w2",
-    "w3",
+  expect(
+    libraryRoom(catalog, {}, {}, false).map((one) => [
+      one.id,
+      one.seated.map((seat) => seat.agent.id),
+    ]),
+  ).toEqual([
+    ["yours", []],
+    ["project:w1", ["w1:p1", "p2"]],
+    ["project:w2", ["p3"]],
+    ["project:w3", ["p5"]],
   ]);
   // Each reading list is the service's, not counted by the view.
   for (const seat of seats)
@@ -284,7 +286,7 @@ test("unsupported-only projects and unsupported agents have no seat or bookcase"
     false,
   );
   expect(
-    libraryWallCases(unsupported, activity).map((one) => one.id),
+    libraryRoom(unsupported, activity, {}, false).map((one) => one.id),
   ).not.toContain("project:no-memory");
 });
 

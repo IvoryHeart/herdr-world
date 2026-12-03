@@ -11,13 +11,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { RefreshCw } from "lucide-react";
-import type { MemoryCatalog } from "../../../../shared/memory";
+import type { MemoryFix } from "../../../../shared/memory";
+import { clock } from "../../clock";
 import { lazyWithReload } from "../../lazyWithReload";
 import { useMediaQuery } from "../deskMediaQuery";
 import type { MemoryLibraryRequest } from "../memory/memoryEvents";
 import {
   agentDisplayName,
+  formatAge,
   harnessLabel,
   KIND_LABELS,
   shortPath,
@@ -36,27 +37,30 @@ import {
   type TownInPlaceCardOpen,
   type TownInPlaceControl,
   type TownInPlaceController,
+  type TownInPlaceLabel,
   type TownInPlacePlace,
 } from "./TownInPlaceLayer";
-import { townInPlaceUpper, type TownBox } from "./townInPlace";
+import type { TownBox } from "./townInPlace";
 import {
   libraryActivity,
-  libraryBookSlots,
+  libraryBookBoxes,
   libraryCardAgent,
-  libraryCaseEntries,
-  libraryFloorBoxes,
-  libraryFloorCases,
-  libraryFloorFrame,
-  libraryFloors,
+  libraryFloor,
+  libraryFloorChoices,
+  libraryFloorLayout,
+  libraryFloorOf,
+  libraryRoom,
   libraryRoomLayout,
-  librarySeating,
-  librarySeats,
   libraryShape,
-  libraryWall,
-  libraryWallCases,
+  type LibraryBook,
+  type LibraryLayout,
+  type LibraryPlaque,
   type LibrarySeat,
 } from "./townLibraryInside";
-import { paintLibraryFloors, paintLibraryRoom } from "./townLibraryInsidePaint";
+import {
+  paintLibraryInside,
+  type LibraryInsideArt,
+} from "./townLibraryInsidePaint";
 import type { TownLayout } from "./townLayout";
 import { townPlaceBoxes } from "./townPlaces";
 import "./townLibraryInside.css";
@@ -65,24 +69,22 @@ import "./townLibraryInside.css";
  * Town's Library opened in place (town-library-inside): pressing the
  * building (or its sign, the town center's ring, or any entry point in
  * another view, which switch to Town first) fades its front wall to show the
- * reading room, and All shelves grows the house upward a floor at a time.
- * Shared mechanics (TownInPlaceLayer.tsx) do the camera, the path, the
- * cards and stepping out; this file says what the Library holds.
+ * reading room: the Made by agents board, a bookcase for Yours and for each
+ * busy project, and at each table the agents reading there. Pressing a
+ * bookcase opens its project's floor inside the same house, one bookcase per
+ * source; pressing an agent opens its floor with what it reads. Shared
+ * mechanics (TownInPlaceLayer.tsx) do the camera, the path, the cards and
+ * stepping out; this file says what the Library holds.
  *
  * Everything comes from the Library's chosen host as the service derived it
- * (useLibrary.ts): its sources and files, each agent's reading list and its
- * counts, its past readers. Names, rooms, looks and activity are World's,
- * as memoryTargets.ts publishes them. Nothing here counts files.
+ * (useLibrary.ts): its sources and files, each agent's reading list, the
+ * things to fix and the past readers. Names, rooms, looks and activity are
+ * World's, as memoryTargets.ts publishes them. Nothing here counts files.
  */
 
 const LibraryCard = lazyWithReload("town-library-card", () =>
   import("../memory/LibraryCards").then((module) => ({
     default: module.LibraryCard,
-  })),
-);
-const LibraryFloorCards = lazyWithReload("town-library-floor-cards", () =>
-  import("../memory/LibraryCards").then((module) => ({
-    default: module.LibraryFloorCards,
   })),
 );
 
@@ -94,23 +96,8 @@ const PHONE = "(max-width: 640px)";
  */
 const CARD_WIDTH = 340;
 const CARD_GAP = 4;
-/** World pixels below the building for the readers' tags. */
-const TAG_ROOM = 40;
-/** World pixels below a framed floor for its shelf cards. */
-const SHELF_CARD_ROOM = 80;
 
-const KINDS = ["instructions", "rules", "memory"] as const;
-const SHORT_KINDS: Record<(typeof KINDS)[number], string> = {
-  instructions: "I",
-  rules: "R",
-  memory: "M",
-};
-const CHIP_KINDS: Record<(typeof KINDS)[number], string> = {
-  instructions: "Instr.",
-  rules: "Rules",
-  memory: "Memory",
-};
-
+const NO_ROOMS: Readonly<Record<string, string>> = {};
 const noSubscribe = () => () => undefined;
 const notShown = () => false;
 
@@ -150,10 +137,19 @@ export function TownLibraryInside({ layout }: { layout: TownLayout }) {
   );
 }
 
+/** What the Library's picture depends on in the in-place state. */
+function openKey(controller: TownInPlaceController) {
+  const open = controller.state.open;
+  return open && open.place.key === "library"
+    ? `${open.level}\n${open.target ?? ""}\n${open.card ?? ""}`
+    : "";
+}
+
 /**
  * Memoized: the place it defines is new each render, and defining a shown
  * place refreshes the in-place state, which re-renders Town around it; only
- * its own reads (host, shelves, search, looks) render it again.
+ * its own reads (host, shelves, search, looks, the open level and card)
+ * render it again.
  */
 const LibraryInside = memo(function LibraryInside({
   layout,
@@ -171,12 +167,19 @@ const LibraryInside = memo(function LibraryInside({
   const route = useLibraryRoute();
   const phone = useMediaQuery(PHONE);
   usePublishedLooks();
+  useSyncExternalStore(
+    controller.state.subscribe,
+    () => openKey(controller),
+    () => openKey(controller),
+  );
   // The card an entry point asked for, shown once the Library is open.
   // "" asks for the default card: the board on a host with only what
   // agents made.
   const [wanted, setWanted] = useState<string | null>(
     () => (initial && cardFor(initial)) || "",
   );
+  // The thing to fix marked on its floor, from a To fix row.
+  const [mark, setMark] = useState<MemoryFix | null>(null);
   const apply = useRef(lib.apply);
   apply.current = lib.apply;
   useEffect(
@@ -196,20 +199,54 @@ const LibraryInside = memo(function LibraryInside({
   }, [initial]);
   const card = () => controller.state.open?.card ?? null;
   const prior = useRef<string | null>(null);
+  const catalog = lib.catalog;
+  /**
+   * Open a floor with `card`, or stay on it. The floor and its card change
+   * together, so the phone's Back guard never closes a card that stays open.
+   */
+  const toFloor = (floor: string, next: string | null) => {
+    const open = controller.state.open;
+    if (open?.level === 2 && open.target === floor) return;
+    controller.stepTo(2, floor, next);
+  };
   const show = (id: string | null) => {
-    // An agent's shelves scope search to what it reads, until cleared.
-    const agent = libraryCardAgent(id)?.agentId;
-    if (agent) lib.setReader({ kind: "agent", id: agent });
     const now = card();
     if ((id === "book" || id === "made") && now !== id) prior.current = now;
-    // Pressing an agent goes up to All shelves, where every shelf it reads
-    // is marked (a Library without floors stays); its counts (kind:) stay
-    // in the Reading room.
-    if (id?.startsWith("what:") && controller.state.open?.level === 1)
-      controller.stepTo(2, null);
+    if (id !== "fix") setMark(null);
+    // An agent's card scopes search to what it reads, until cleared, and
+    // opens on the agent's floor, where its table and books are.
+    const agent = libraryCardAgent(id)?.agentId;
+    if (agent) {
+      lib.setReader({ kind: "agent", id: agent });
+      const known = catalog?.agents.find((one) => one.id === agent);
+      if (catalog && known)
+        toFloor(libraryFloorOf(catalog, known.project_id), id);
+    }
     controller.showCard(id);
   };
-  // "+ N more" opens the search, where any agent can be found by name.
+  const goFloor = (floor: string) => {
+    setMark(null);
+    toFloor(floor, "files");
+    controller.showCard("files");
+  };
+  // A To fix row marks its file (or the source with no file) on its floor
+  // and keeps the list beside it.
+  const markFix = (fix: MemoryFix) => {
+    if (!catalog) return;
+    const entry = catalog.entries.find((one) => one.id === fix.entry_ids[0]);
+    const source = catalog.sources.find(
+      (one) => one.id === (entry?.source_id ?? fix.source_id),
+    );
+    const project = fix.project_id ?? source?.project_ids[0] ?? null;
+    setMark(fix);
+    toFloor(
+      source?.scope === "user" ? "yours" : libraryFloorOf(catalog, project),
+      "fix",
+    );
+    controller.showCard("fix");
+  };
+  // "+ N more" opens everyone reading here with the search focused, where
+  // any agent can be found by name.
   const search = useRef<HTMLInputElement | null>(null);
   const more = () => {
     show("more");
@@ -222,11 +259,14 @@ const LibraryInside = memo(function LibraryInside({
   };
   useEffect(() => {
     if (!active || wanted === null) return;
+    // An agent asked for waits for the shelves, to open on its floor.
+    if (wanted.startsWith("what:") && !catalog) return;
     // A host with nothing but what agents made opens on its board.
     const next = wanted || (!lib.hasMemory && lib.host ? "made" : null);
     setWanted(null);
-    if (next) controller.showCard(next);
-  }, [active, wanted, lib.hasMemory, lib.host, controller]);
+    if (next) show(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, wanted, lib.hasMemory, lib.host, catalog, controller]);
   useEffect(() => {
     if (active && !lib.host && lib.hostId !== null)
       controller.showCard("host-gone");
@@ -249,97 +289,202 @@ const LibraryInside = memo(function LibraryInside({
   }, [active, lib.madeFound, lib.search, controller]);
 
   const box = townPlaceBoxes(layout).find(([key]) => key === "library")?.[1];
-  const place = useLibraryPlace(
+  const place = useLibraryPlace({
     lib,
-    box ?? null,
+    box: box ?? null,
     phone,
     controller,
     show,
     back,
     route,
     more,
+    goFloor,
+    mark,
+    markFix,
     search,
-  );
+  });
   useTownInPlace(lib.hosts.length ? place : null);
   return null;
 });
 
+/** A box in world pixels as a style. */
+const place = (one: TownBox): CSSProperties => ({
+  left: one.x0,
+  top: one.y0,
+  width: one.x1 - one.x0,
+  height: one.y1 - one.y0,
+});
+
+/**
+ * Text over the art that keeps one size on screen as Town zooms, at most
+ * 14 px and never taller than its box (`--h`, its world height).
+ */
+function Text({
+  height,
+  children,
+  warn,
+}: {
+  height: number;
+  children: ReactNode;
+  warn?: boolean;
+}) {
+  return (
+    <span
+      className="town-library-text"
+      data-warn={warn || undefined}
+      style={{ "--h": height } as CSSProperties}
+    >
+      {children}
+    </span>
+  );
+}
+
+const height = (one: TownBox) => one.y1 - one.y0;
+const union = (a: TownBox, b: TownBox): TownBox => ({
+  x0: Math.min(a.x0, b.x0),
+  y0: Math.min(a.y0, b.y0),
+  x1: Math.max(a.x1, b.x1),
+  y1: Math.max(a.y1, b.y1),
+});
+
+type LibraryPlaceInput = {
+  lib: Library;
+  box: TownBox | null;
+  phone: boolean;
+  controller: TownInPlaceController;
+  show(id: string | null): void;
+  back(): void;
+  route: ReturnType<typeof useLibraryRoute>;
+  more(): void;
+  goFloor(floor: string): void;
+  mark: MemoryFix | null;
+  markFix(fix: MemoryFix): void;
+  search: RefObject<HTMLInputElement | null>;
+};
+
 /** The Library as a place that opens in place. */
-function useLibraryPlace(
-  lib: Library,
-  box: TownBox | null,
-  phone: boolean,
-  controller: TownInPlaceController,
-  show: (id: string | null) => void,
-  back: () => void,
-  route: ReturnType<typeof useLibraryRoute>,
-  more: () => void,
-  search: RefObject<HTMLInputElement | null>,
-): TownInPlacePlace | null {
+function useLibraryPlace({
+  lib,
+  box,
+  phone,
+  controller,
+  show,
+  back,
+  route,
+  more,
+  goFloor,
+  mark,
+  markFix,
+  search,
+}: LibraryPlaceInput): TownInPlacePlace | null {
   const { catalog, host } = lib;
   const agents = host?.agents;
-  const rooms = host?.rooms;
+  const rooms = host?.rooms ?? NO_ROOMS;
   const activity = useMemo(() => libraryActivity({ agents }), [agents]);
-  const model = useMemo(() => {
-    if (!catalog) return null;
-    return {
-      seats: librarySeats(catalog, activity),
-      floors: libraryFloors(catalog, activity, rooms),
-      cases: libraryWallCases(catalog, activity, rooms),
-    };
-  }, [catalog, activity, rooms]);
-  const width = box ? libraryWall(box).x1 - libraryWall(box).x0 : 0;
-  const seating = useMemo(
-    () => librarySeating(model?.seats ?? [], width),
-    [model, width],
+  const open = controller.state.open;
+  const level = open?.place.key === "library" ? open.level : 1;
+  const target = level === 2 ? (open?.target ?? null) : null;
+  const chosen = libraryCardAgent(open?.card)?.agentId ?? null;
+  const reading = chosen
+    ? (catalog?.readers.find((one) => one.agent_id === chosen) ?? null)
+    : null;
+  const room = useMemo(
+    () => (catalog ? libraryRoom(catalog, activity, rooms, phone) : []),
+    [catalog, activity, rooms, phone],
+  );
+  const choices = useMemo(
+    () => (catalog ? libraryFloorChoices(catalog, activity, rooms) : []),
+    [catalog, activity, rooms],
+  );
+  const floor = useMemo(
+    () =>
+      catalog && target
+        ? libraryFloor(
+            catalog,
+            activity,
+            rooms,
+            target,
+            phone,
+            harnessLabel,
+            reading,
+          )
+        : null,
+    [catalog, activity, rooms, target, phone, reading],
   );
   if (!box) return null;
-  const floors = model?.floors ?? [];
-  const shape = libraryShape(box, floors.length);
+  const shape = libraryShape(box);
   const wall = shape.wall!;
-  const upper = townInPlaceUpper(shape);
-  const room = libraryRoomLayout(
-    wall,
-    model?.cases.length ?? 0,
-    seating.seated.length,
-    seating.more > 0,
-    seating.tables,
-  );
-  const floorBoxes = libraryFloorBoxes(box, floors.length);
-  const floorCases = floors.map((floor, index) =>
-    libraryFloorCases(floorBoxes[index]!, floor.sources.length),
-  );
-  const made = lib.shelf?.artefacts.length ?? 0;
   const names = host?.names ?? {};
   const nameOf = (seat: LibrarySeat) => agentDisplayName(seat.agent, names);
-  const looks = seating.seated.map(({ agent }) => {
-    const known = host?.agents?.[agent.id];
+  const lookOf = (seat: LibrarySeat) => {
+    const known = host?.agents?.[seat.agent.id];
     return townTerminalLookNow(
       host?.connection_id ?? "",
       known?.terminal,
-      known?.node ?? agent.id,
+      known?.node ?? seat.agent.id,
     );
-  });
-  const roomCases = (model?.cases ?? []).map((one, index) => ({
-    box: room.cases[index]!,
-    books: Math.min(
-      one.entries.length,
-      libraryBookSlots(room.cases[index]!).length,
-    ),
-  }));
-  const floorArt = floors.map((floor, index) => ({
-    box: floorBoxes[index]!,
-    cases: floor.sources.map((source, at) => ({
-      box: floorCases[index]![at]!,
-      books: catalog ? libraryCaseEntries(catalog, source).length : 0,
-    })),
-  }));
+  };
+  const made = lib.shelf?.artefacts ?? [];
+  const newest = made[0]?.made_at ? Date.parse(made[0].made_at) : NaN;
 
-  // A bookcase's floor upstairs (All shelves when it has none of its own).
-  const floorFor = (id: string) =>
-    floors.some((floor) => floor.id === id) ? id : null;
-  const floorOf = (target: string | null) =>
-    target === null ? -1 : floors.findIndex((floor) => floor.id === target);
+  // What each level shows: its cases (each with plaque and books), its
+  // tables and the layout they stand in. Town may ask for a level before
+  // this description follows it, so each level's parts come from one view.
+  type View = {
+    floor: boolean;
+    layout: LibraryLayout;
+    tables: readonly { seated: readonly LibrarySeat[]; more: number }[];
+    cases: readonly {
+      id: string;
+      plaque: LibraryPlaque;
+      books: readonly LibraryBook[];
+      missing: boolean;
+    }[];
+  };
+  const roomView: View = {
+    floor: false,
+    layout: libraryRoomLayout(
+      wall,
+      room.map((one) => ({ seated: one.seated.length, more: one.more })),
+      phone,
+    ),
+    tables: room,
+    cases: room.map((one) => ({ ...one, missing: false })),
+  };
+  const floorView: View | null = floor
+    ? {
+        floor: true,
+        layout: libraryFloorLayout(
+          wall,
+          floor.cases.length,
+          floor.seated.length,
+          floor.more > 0,
+          phone,
+        ),
+        tables: [{ seated: floor.seated, more: floor.more }],
+        cases: floor.cases.map((one) => ({
+          id: one.source.id,
+          plaque: one.plaque,
+          books: one.books,
+          missing: one.source.state === "missing",
+        })),
+      }
+    : null;
+  const viewAt = (at: 1 | 2) => (at === 2 && floorView) || roomView;
+  const onFloor = level === 2 && floorView !== null;
+  const shownView = viewAt(level);
+  const view = shownView.layout;
+  const art: LibraryInsideArt = {
+    level: onFloor ? 2 : 1,
+    wall,
+    layout: view,
+    cases: shownView.cases.map((one) => ({
+      books: one.books.map((book) => ({ skipped: book.skipped })),
+      missing: one.missing,
+    })),
+    seats: shownView.tables.map((table) => table.seated.map(lookOf)),
+    made: made.length,
+  };
   const right = (y0: number): TownBox => ({
     x0: box.x1 - 1,
     y0,
@@ -347,79 +492,204 @@ function useLibraryPlace(
     y1: y0 + 1,
   });
 
-  const controls = (level: 1 | 2, target: string | null) => {
-    if (level === 1) {
-      const list: TownInPlaceControl[] = [
-        {
-          id: "board",
-          label: `Made by agents: ${made} things`,
-          box: room.board,
-          text: `Made by agents · ${made}`,
-          run: () => show("made"),
-        },
-      ];
-      (model?.cases ?? []).forEach((one, index) =>
-        list.push({
-          id: `case-${one.id}`,
-          label: `${one.label}: ${one.entries.length} files, read by ${one.readers}. Go up to its floor`,
-          box: room.cases[index]!,
-          up: { target: floorFor(one.id) },
-        }),
-      );
-      if (room.more)
-        list.push({
-          id: "more",
-          label: `${seating.more} more reading here: find them by name`,
-          box: room.more,
-          text: `+ ${seating.more} more`,
-          run: more,
-        });
-      seating.seated.forEach((seat, index) =>
+  const seatControls = (list: TownInPlaceControl[], { layout, tables }: View) =>
+    tables.forEach((table, at) => {
+      table.seated.forEach((seat, index) => {
+        const spot = layout.seats[at]?.[index];
+        if (!spot) return;
         list.push({
           id: `seat-${seat.agent.id}`,
-          label: `${nameOf(seat)}: what it reads`,
-          box: room.seats[index]!,
+          label: `${nameOf(seat)}, ${harnessLabel(seat.agent.harness)}: what it reads`,
+          box: phone ? spot.agent : union(spot.agent, spot.plate),
           run: () => show(`what:${seat.agent.id}`),
-        }),
-      );
-      return list;
-    }
-    const framed = floorOf(target);
-    const list: TownInPlaceControl[] = [];
-    floors.forEach((floor, index) => {
-      if (index === framed)
-        floor.sources.forEach((source, at) =>
-          list.push({
-            id: `shelf-${source.id}`,
-            label: `Shelf ${shortPath(source.path)}`,
-            box: floorCases[index]![at]!,
-            run: () => {
-              const card = phone
-                ? null
-                : document.querySelector<HTMLElement>(
-                    `[data-library-shelf="${CSS.escape(source.id)}"]`,
-                  );
-              if (card) card.focus({ preventScroll: true });
-              else show(`case:${source.id}`);
-            },
-          }),
-        );
-      else
+        });
+      });
+      const plate = layout.more[at];
+      if (plate && table.more)
         list.push({
-          id: `floor-${floor.id}`,
-          label: `${floor.label} floor: ${floor.sources.length} shelves`,
-          box: floorBoxes[index]!,
-          up: { target: floor.id },
+          id: `more-${at}`,
+          label: `${table.more} more reading here: find them by name`,
+          box: plate,
+          look: "more",
+          content: <Text height={height(plate)}>+{table.more} more</Text>,
+          run: more,
         });
     });
+
+  const controls = (at: 1 | 2): TownInPlaceControl[] => {
+    const list: TownInPlaceControl[] = [];
+    const shown = viewAt(at);
+    const { layout } = shown;
+    if (!shown.floor || !floor) {
+      if (layout.board)
+        list.push({
+          id: "board",
+          label: `Made by agents: ${made.length} things`,
+          box: layout.boardPlaque
+            ? union(layout.board, layout.boardPlaque)
+            : layout.board,
+          run: () => show("made"),
+        });
+      room.forEach((one, index) =>
+        list.push({
+          id: `case-${one.id}`,
+          label: `${one.plaque.name}: ${one.plaque.line}. Open its floor`,
+          box: union(layout.cases[index]!, layout.plaques[index]!),
+          run: () => goFloor(one.floor),
+        }),
+      );
+      seatControls(list, shown);
+      return list;
+    }
+    floor.cases.forEach((one, index) =>
+      list.push({
+        id: `shelf-${one.source.id}`,
+        label: `${one.plaque.name}: ${one.plaque.line}`,
+        box: union(layout.cases[index]!, layout.plaques[index]!),
+        run: () => show(`case:${one.source.id}`),
+      }),
+    );
+    seatControls(list, shown);
     return list;
   };
 
-  const cardBox = (level: 1 | 2, target: string | null): TownBox => {
-    if (level === 1) return right(wall.y0 - 8);
-    const framed = floorOf(target);
-    return right(framed >= 0 ? floorBoxes[framed]!.y0 : (upper?.y0 ?? box.y0));
+  const labels = (asked: 1 | 2): TownInPlaceLabel[] => {
+    const shown = viewAt(asked);
+    const { layout } = shown;
+    const list: TownInPlaceLabel[] = shown.cases.map((one, index) => {
+      const at = layout.plaques[index]!;
+      return {
+        id: `plaque-${one.id}`,
+        box: at,
+        look: "plaque",
+        content: (
+          <Text height={height(at)} warn={one.plaque.warn}>
+            <b>{one.plaque.name}</b>
+            <span>{phone ? one.plaque.short : one.plaque.line}</span>
+          </Text>
+        ),
+      };
+    });
+    if (!shown.floor && layout.boardPlaque)
+      list.push({
+        id: "board",
+        box: layout.boardPlaque,
+        look: "plaque",
+        content: (
+          <Text height={height(layout.boardPlaque)}>
+            <b>Made by agents</b>
+            <span>
+              {made.length}
+              {Number.isFinite(newest)
+                ? ` · newest ${formatAge(clock.now() - newest)}`
+                : ""}
+            </span>
+          </Text>
+        ),
+      });
+    if (!phone)
+      shown.tables.forEach((table, at) =>
+        table.seated.forEach((seat, index) => {
+          const plate = layout.seats[at]?.[index]?.plate;
+          if (!plate) return;
+          list.push({
+            id: `plate-${seat.agent.id}`,
+            box: plate,
+            look: seat.agent.id === chosen ? "plate chosen" : "plate",
+            content: <Text height={height(plate)}>{nameOf(seat)}</Text>,
+          });
+        }),
+      );
+    return list;
   };
+
+  const marks = (asked: 1 | 2): ReactNode => {
+    const shown = viewAt(asked);
+    const { layout } = shown;
+    const found = lib.search
+      ? new Set(lib.search.matches.map((one) => one.entry.id))
+      : null;
+    const modes = new Map(
+      reading?.files.map((file) => [file.entry_id, file.mode]),
+    );
+    const marked = new Set(mark?.entry_ids ?? []);
+    const out: ReactNode[] = [];
+    shown.cases.forEach((one, index) => {
+      const at = layout.cases[index]!;
+      if (reading && shown.floor)
+        out.push(
+          <div
+            key={`dim:${one.id}`}
+            className="town-library-dim"
+            style={place(at)}
+          />,
+        );
+      if (
+        one.missing &&
+        mark &&
+        mark.source_id === one.id &&
+        !mark.entry_ids.length
+      )
+        out.push(
+          <div
+            key={`fix:${one.id}`}
+            className="town-library-mark"
+            data-mark="fix"
+            style={place(at)}
+          />,
+        );
+      const { boxes } = libraryBookBoxes(at, one.books);
+      boxes.forEach((spot, n) => {
+        const entry = one.books[n]!.entry;
+        const mode = shown.floor ? modes.get(entry.id) : undefined;
+        const kind = marked.has(entry.id)
+          ? "fix"
+          : found?.has(entry.id)
+            ? "found"
+            : mode === "startup-candidate" || mode === "on-demand"
+              ? "read"
+              : null;
+        if (kind)
+          out.push(
+            <div
+              key={`${one.id}:${entry.id}`}
+              className="town-library-mark"
+              data-mark={kind}
+              style={place(spot)}
+            />,
+          );
+      });
+    });
+    if (!shown.floor && layout.board && lib.madeMatches.length)
+      out.push(
+        <div
+          key="board"
+          className="town-library-mark"
+          data-mark="found"
+          style={place(layout.board)}
+        />,
+      );
+    if (chosen)
+      shown.tables.forEach((table, at) =>
+        table.seated.forEach((seat, index) => {
+          const spot = layout.seats[at]?.[index];
+          if (spot && seat.agent.id === chosen)
+            out.push(
+              <div
+                key="seat"
+                className="town-library-seat-mark"
+                style={place(spot.agent)}
+              />,
+            );
+        }),
+      );
+    return (
+      <div className="town-library-marks" aria-hidden="true">
+        {out}
+      </div>
+    );
+  };
+
   const titleOf = (id: string) => {
     if (id === "results") return `Found for “${lib.query.trim()}”`;
     if (id === "made") return lib.made ? lib.made.title : "Made by agents";
@@ -429,8 +699,9 @@ function useLibraryPlace(
         : lib.book
           ? "New note"
           : "Book";
-    if (id === "more") return "Everyone reading here";
-    if (id === "past") return "Past readers";
+    if (id === "fix") return `To fix · ${catalog?.fixes.length ?? 0}`;
+    if (id === "files") return floor ? `${floor.label}: its files` : "Files";
+    if (id === "more" || id === "past") return "Everyone reading here";
     if (id === "host-gone") return "Host gone";
     if (id.startsWith("past:"))
       return (
@@ -449,189 +720,25 @@ function useLibraryPlace(
     if (kind) return `${name}: ${KIND_LABELS[kind]}`;
     return `${name}: what it reads`;
   };
-  const cardOf = (
-    id: string,
-    level: 1 | 2,
-    target: string | null,
-  ): TownInPlaceCardOpen => ({
+  const cardOf = (id: string): TownInPlaceCardOpen => ({
     title: titleOf(id),
-    box: cardBox(level, target),
+    box: right(box.y0),
     body: (
       <Suspense fallback={<p className="memory-hint">Opening…</p>}>
-        <LibraryCard id={id} lib={lib} route={route} show={show} back={back} />
+        <LibraryCard
+          id={id}
+          lib={lib}
+          route={route}
+          show={show}
+          back={back}
+          floor={floor?.cases.map((one) => one.source) ?? []}
+          mark={markFix}
+        />
       </Suspense>
     ),
   });
 
-  const overlay = (level: 1 | 2, target: string | null): ReactNode => {
-    const open = lib.search
-      ? new Set(lib.search.matches.map((m) => m.entry.id))
-      : null;
-    const card = controller.state.open?.card ?? null;
-    const chosen = libraryCardAgent(card)?.agentId ?? null;
-    const reading = chosen
-      ? catalog?.readers.find((one) => one.agent_id === chosen)
-      : undefined;
-    const modes = new Map(
-      reading?.files.map((file) => [file.entry_id, file.mode]),
-    );
-    const marks = (
-      caseBox: TownBox,
-      entries: readonly { id: string }[],
-      key: string,
-    ) => {
-      const slots = libraryBookSlots(caseBox);
-      return entries.slice(0, slots.length).flatMap((entry, index) => {
-        const mode = modes.get(entry.id);
-        const kind = open?.has(entry.id)
-          ? "found"
-          : mode === "startup-candidate"
-            ? "start"
-            : mode === "on-demand"
-              ? "needed"
-              : null;
-        if (!kind) return [];
-        return [
-          <div
-            key={`${key}:${entry.id}`}
-            className="town-library-mark"
-            data-mark={kind}
-            style={place(slots[index]!)}
-          />,
-        ];
-      });
-    };
-    const dims = (boxes: readonly TownBox[]) =>
-      reading
-        ? boxes.map((one, index) => (
-            <div
-              key={`dim${index}`}
-              className="town-library-dim"
-              style={place(one)}
-            />
-          ))
-        : null;
-    if (level === 1) {
-      return (
-        <>
-          <div className="town-library-marks" aria-hidden="true">
-            {dims(room.cases)}
-            {(model?.cases ?? []).map((one, index) =>
-              marks(room.cases[index]!, one.entries, one.id),
-            )}
-            {lib.madeMatches.length ? (
-              <div
-                className="town-library-mark"
-                data-mark="found"
-                style={place(room.board)}
-              />
-            ) : null}
-            {chosen
-              ? seating.seated.map((seat, index) =>
-                  seat.agent.id === chosen ? (
-                    <div
-                      key="seat"
-                      className="town-library-seat-mark"
-                      style={place(room.seats[index]!)}
-                    />
-                  ) : null,
-                )
-              : null}
-            {(model?.cases ?? []).map((one, index) => {
-              const at = room.cases[index]!;
-              return (
-                // Its bookcase's control is the keyboard's way up; the label
-                // goes up too when pressed.
-                <div
-                  key={`label:${one.id}`}
-                  className="town-library-case-label"
-                  data-up
-                  style={{ left: (at.x0 + at.x1) / 2, top: at.y0 }}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => controller.stepTo(2, floorFor(one.id))}
-                >
-                  <b>{one.label}</b>
-                  <span>
-                    {one.entries.length} files · read by {one.readers}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          {model ? (
-            <LibraryTags
-              lib={lib}
-              catalog={catalog!}
-              seated={seating.seated}
-              more={seating.more}
-              onMore={more}
-              chosen={chosen}
-              box={box}
-              phone={phone}
-              show={show}
-              nameOf={nameOf}
-            />
-          ) : null}
-        </>
-      );
-    }
-    const framed = floorOf(target);
-    return (
-      <>
-        <div className="town-library-marks" aria-hidden="true">
-          {floors.map((floor, index) => {
-            const at = floorBoxes[index]!;
-            return (
-              <div
-                key={`label:${floor.id}`}
-                className="town-library-floor-label"
-                data-framed={index === framed || undefined}
-                data-up={index === framed ? undefined : true}
-                style={{ left: box.x0, top: at.y0 + 4 }}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => controller.stepTo(2, floor.id)}
-              >
-                {floor.label}
-              </div>
-            );
-          })}
-          {floors.map((floor, index) =>
-            floor.sources.map((source, at) =>
-              catalog
-                ? marks(
-                    floorCases[index]![at]!,
-                    libraryCaseEntries(catalog, source),
-                    source.id,
-                  )
-                : null,
-            ),
-          )}
-        </div>
-        {framed >= 0 && !phone ? (
-          <div
-            className="town-library-cards"
-            style={
-              {
-                left: box.x0 + 4,
-                top: floorBoxes[framed]!.y1 + 1,
-                "--w": box.x1 - box.x0 - 8,
-              } as CSSProperties
-            }
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <Suspense fallback={null}>
-              <LibraryFloorCards
-                lib={lib}
-                sources={floors[framed]!.sources}
-                show={show}
-              />
-            </Suspense>
-          </div>
-        ) : null}
-      </>
-    );
-  };
-  const words = lib.query;
+  const fixes = catalog?.fixes.length ?? 0;
   const bar = (
     <div className="town-library-bar" role="search" data-help="town.library">
       <input
@@ -639,58 +746,40 @@ function useLibraryPlace(
         className="town-library-search"
         data-in-place-focus
         ref={search}
-        value={words}
+        value={lib.query}
         maxLength={200}
         placeholder={
+          !lib.hasMemory
+            ? "Search what agents made"
+            : phone
+              ? "Search files, agents, made things"
+              : "Search files, agents and what they made"
+        }
+        aria-label={
           lib.hasMemory
-            ? "Search memory and what agents made"
+            ? "Search files, agents and what they made"
             : "Search what agents made"
         }
-        aria-label={lib.hasMemory ? "Search memory" : "Search what agents made"}
         onChange={(event) => lib.setQuery(event.target.value)}
       />
       <span className="town-library-bar-buttons">
-        {lib.hasMemory && floors.length ? (
+        {lib.hasMemory ? (
           <button
             type="button"
-            className="town-library-level"
-            onClick={() => {
-              const up = controller.state.open?.level === 2;
-              controller.stepTo(up ? 1 : 2, null);
-            }}
+            className="town-library-fix"
+            data-warn={fixes > 0 || undefined}
+            onClick={() => show("fix")}
           >
-            <span className="town-library-level-up">All shelves</span>
-            <span className="town-library-level-down">Reading room</span>
+            To fix
+            <span className="town-library-count">{fixes}</span>
           </button>
         ) : null}
-        {lib.hasMemory ? (
-          <button type="button" onClick={() => show("past")}>
-            Past readers
-            {catalog?.past_readers.length ? (
-              <span className="town-library-count">
-                {catalog.past_readers.length}
-              </span>
-            ) : null}
+        {phone || !lib.hasMemory ? (
+          <button type="button" onClick={() => show("made")}>
+            Made by agents
+            <span className="town-library-count">{made.length}</span>
           </button>
         ) : null}
-        <button type="button" onClick={() => show("made")}>
-          Made by agents
-          <span className="town-library-count">{made}</span>
-        </button>
-        <button
-          type="button"
-          className="town-library-refresh"
-          onClick={lib.refresh}
-          disabled={lib.reading}
-          aria-label="Read again"
-          title="Read again from the host"
-        >
-          <RefreshCw
-            size={14}
-            aria-hidden="true"
-            className={lib.reading ? "is-spinning" : undefined}
-          />
-        </button>
       </span>
       {lib.reader.kind !== "all" ? (
         <span className="town-library-reader">
@@ -725,7 +814,7 @@ function useLibraryPlace(
       ) : null}
     </div>
   );
-  const slot =
+  const hostPicker =
     host && lib.hosts.length > 1 ? (
       <select
         className="town-library-host"
@@ -733,6 +822,7 @@ function useLibraryPlace(
         value={host.connection_id}
         onChange={(event) => {
           lib.chooseHost(event.target.value);
+          controller.stepTo(1);
           show(null);
         }}
       >
@@ -747,6 +837,27 @@ function useLibraryPlace(
         {host?.label ?? lib.hostLabel ?? "No host"}
       </span>
     );
+  const slot = (
+    <>
+      {onFloor && floor && choices.length > 1 ? (
+        <span className="town-library-floors-wrap">
+          <select
+            className="town-library-floors"
+            aria-label="Switch floor"
+            value={floor.id}
+            onChange={(event) => goFloor(event.target.value)}
+          >
+            {choices.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      ) : null}
+      {hostPicker}
+    </>
+  );
 
   return {
     key: "library",
@@ -758,191 +869,32 @@ function useLibraryPlace(
         level: 1,
         box: wall,
         facts: JSON.stringify([
-          roomCases,
-          room.seats,
-          made,
-          looks,
-          room.tables,
+          art.level,
+          target,
+          art.cases,
+          art.seats,
+          art.made,
+          view,
         ]),
-        paint: (context) =>
-          paintLibraryRoom(context, {
-            wall,
-            board: room.board,
-            cases: roomCases,
-            tables: room.tables,
-            seats: room.seats.map((seat, index) => ({
-              box: seat,
-              look: looks[index]!,
-            })),
-            more: room.more,
-            made,
-          }),
+        paint: (context) => paintLibraryInside(context, art),
       },
-      ...(upper && floors.length
-        ? [
-            {
-              id: "floors",
-              level: 2 as const,
-              box: upper,
-              facts: JSON.stringify(floorArt),
-              paint: (context: CanvasRenderingContext2D) =>
-                paintLibraryFloors(context, { upper, floors: floorArt }),
-            },
-          ]
-        : []),
     ],
-    controls,
-    steps: (level, target) => {
-      if (level === 1) return [];
-      const framed = floorOf(target);
-      return [
-        { label: "All shelves", level: 2, target: null },
-        ...(framed >= 0
-          ? [{ label: floors[framed]!.label, level: 2 as const, target }]
-          : []),
-      ];
-    },
+    controls: (at) => controls(at),
+    labels: (at) => labels(at),
+    steps: (at, on) =>
+      at === 2 && floor && on === floor.id
+        ? [{ label: floor.label, level: 2, target: on }]
+        : [],
     slot,
     bar,
-    card: cardOf,
+    card: (id) => cardOf(id),
     cardWidth: phone ? undefined : CARD_WIDTH,
-    marks: overlay,
-    frame: (level, target) => {
-      if (level === 1)
-        return {
-          x0: box.x0 - 4,
-          y0: box.y0,
-          x1: box.x1 + CARD_GAP,
-          y1: box.y1 + TAG_ROOM,
-        };
-      const framed = floorOf(target);
-      if (framed >= 0) {
-        const frame = libraryFloorFrame(floorBoxes[framed]!, box);
-        return {
-          ...frame,
-          x1: Math.max(frame.x1, box.x1 + CARD_GAP),
-          y1: frame.y1 + (phone ? 0 : SHELF_CARD_ROOM),
-        };
-      }
-      return {
-        x0: box.x0 - 4,
-        y0: upper?.y0 ?? box.y0,
-        x1: box.x1 + CARD_GAP,
-        y1: box.y1 + 8,
-      };
-    },
+    marks: (at) => marks(at),
+    frame: () => ({
+      x0: box.x0 - 4,
+      y0: box.y0,
+      x1: box.x1 + CARD_GAP,
+      y1: box.y1 + 2,
+    }),
   };
-}
-
-/** A box in world pixels as a style. */
-const place = (one: TownBox): CSSProperties => ({
-  left: one.x0,
-  top: one.y0,
-  width: one.x1 - one.x0,
-  height: one.y1 - one.y0,
-});
-
-/**
- * The readers' tags below the building: one for each seated agent, its name
- * (what it reads), its harness and project, and its counts by kind, which
- * open that kind's shelves for it; "+ N more" stands for the rest and opens
- * the search, where any agent can be found by name.
- */
-function LibraryTags({
-  lib,
-  catalog,
-  seated,
-  more,
-  onMore,
-  chosen,
-  box,
-  phone,
-  show,
-  nameOf,
-}: {
-  lib: Library;
-  catalog: MemoryCatalog;
-  seated: readonly LibrarySeat[];
-  more: number;
-  onMore(): void;
-  chosen: string | null;
-  box: TownBox;
-  phone: boolean;
-  show(id: string): void;
-  nameOf(seat: LibrarySeat): string;
-}) {
-  return (
-    <ul
-      className="town-library-tags"
-      aria-label="Agents reading here"
-      style={
-        {
-          left: box.x0,
-          top: box.y1 + 2,
-          "--w": box.x1 - box.x0,
-          "--h": TAG_ROOM - 2,
-        } as CSSProperties
-      }
-      onPointerDown={(event) => event.stopPropagation()}
-    >
-      {seated.map((seat) => {
-        const name = nameOf(seat);
-        return (
-          <li
-            key={seat.agent.id}
-            className="town-library-tag"
-            data-chosen={seat.agent.id === chosen || undefined}
-          >
-            <button
-              type="button"
-              className="town-library-tag-name"
-              aria-label={`${name}: what it reads`}
-              onClick={() => show(`what:${seat.agent.id}`)}
-            >
-              {name}
-            </button>
-            <span className="town-library-tag-facts">
-              {harnessLabel(seat.agent.harness)}
-              {seat.agent.project_id
-                ? ` · ${lib.project(seat.agent.project_id) ?? ""}`
-                : ""}
-            </span>
-            <span className="town-library-tag-chips">
-              {KINDS.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className="town-library-chip"
-                  data-kind={kind}
-                  aria-label={`${name}: ${KIND_LABELS[kind]} ${seat.reading.counts[kind]}`}
-                  onClick={() => show(`kind:${seat.agent.id}:${kind}`)}
-                >
-                  {phone ? SHORT_KINDS[kind] : CHIP_KINDS[kind]}{" "}
-                  {seat.reading.counts[kind]}
-                </button>
-              ))}
-            </span>
-          </li>
-        );
-      })}
-      {more ? (
-        <li className="town-library-tag is-note" data-more>
-          <button
-            type="button"
-            aria-label={`${more} more reading here: find them by name`}
-            onClick={onMore}
-          >
-            + {more} more
-          </button>
-        </li>
-      ) : null}
-      {catalog.unsupported.length ? (
-        <li className="town-library-tag is-note">
-          <button type="button" onClick={() => show("more")}>
-            {catalog.unsupported.length} not read here
-          </button>
-        </li>
-      ) : null}
-    </ul>
-  );
 }

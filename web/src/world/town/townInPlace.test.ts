@@ -247,6 +247,11 @@ test("a first-level entry keeps its target and card, and gets it back when the s
   expect(state.open?.target).toBeNull();
   state.stepTo(2);
   expect(state.open?.target).toBeNull();
+  // A step can open its level with a card in the same change.
+  const before = state.snapshot();
+  state.stepTo(2, "c", "files");
+  expect(state.open).toMatchObject({ level: 2, target: "c", card: "files" });
+  expect(state.snapshot()).toBe(before + 1);
 });
 
 test("the camera settles crisp on the place, above the town if it must, and comes back", () => {

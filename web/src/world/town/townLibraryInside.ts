@@ -1,18 +1,18 @@
 /**
- * The Library opened in place (town-library-inside D1–D6): what its reading
- * room and its floors hold, and where each thing stands in world pixels.
+ * The Library opened in place (town-library-inside): what its reading room
+ * and its project floors hold, and where each thing stands in world pixels.
  * Pure: the catalog the service derived goes in (its sources, each agent's
- * reading list and counts) and boxes come out; nothing here counts files for
- * a count the service gives. TownLibraryInPlace.tsx shows it and
+ * reading list, the things to fix) and boxes come out; nothing here counts
+ * a file for a count the service gives. TownLibraryInPlace.tsx shows it and
  * townLibraryInsidePaint.ts paints it.
  *
- * The reading room is the house's front room: shelves on the back wall (one
- * bookcase for Yours, one per project with active agents), the Made by
- * agents board left of them, and agents at reading tables, one table per
- * project in the order of the project's latest activity. The second level,
- * All shelves, grows the house upward a floor at a time: Yours at the
- * bottom, then projects (at most six floors, the rest on More projects),
- * then Agents, the named subagent memory.
+ * Both levels stand inside the same house, behind its faded front wall. The
+ * reading room has a beam of plaques over its bookcases: Yours, the projects
+ * by activity (at most three, two on a phone) and More, with the Made by
+ * agents board left of them on a desktop; agents sit at the table in front
+ * of their project's bookcase, two at most, "+N more" below for the rest. A
+ * project floor (the second level, opened inside the house) has one bookcase
+ * per source, a missing one as an outline, and one table of its agents.
  */
 
 import {
@@ -20,6 +20,7 @@ import {
   type MemoryAgent,
   type MemoryCatalog,
   type MemoryEntry,
+  type MemoryFix,
   type MemoryReadingList,
   type MemorySource,
 } from "../../../../shared/memory";
@@ -29,14 +30,15 @@ import {
   type TownInPlaceShape,
 } from "./townInPlace";
 
-/** Agents seated at most; past that, the last seat is "+ N more". @internal */
-export const LIBRARY_SEATS = 12;
-/** Project floors at most; past that, the last one is More projects. @internal */
-export const LIBRARY_PROJECT_FLOORS = 6;
-/** Bookcases on the back wall at most (Yours and projects, else More). */
-const WALL_CASES = 5;
-/** One floor of All shelves, in world pixels. @internal */
-export const LIBRARY_FLOOR_HEIGHT = 48;
+/**
+ * Agents at one reading-room table at most; "+N more" stands for the rest.
+ * @internal Exported for its unit test.
+ */
+export const LIBRARY_TABLE_SEATS = 2;
+/** Agents at a project floor's table at most, on a desktop and a phone. */
+const FLOOR_SEATS = { desktop: 6, phone: 4 };
+/** Projects with their own bookcase in the reading room at most. */
+const ROOM_PROJECTS = { desktop: 3, phone: 2 };
 
 /** When each agent (pane ID) was last active, from World. */
 export type LibraryActivity = Readonly<Record<string, number>>;
@@ -51,38 +53,52 @@ export function libraryActivity(
   return activity;
 }
 
-/** A floor of All shelves, and the back-wall case that leads up to it. */
-export type LibraryFloor = {
-  /** "yours", "project:<id>", "more" or "agents". */
-  id: string;
-  label: string;
-  /** Its sources, one bookcase each, in shelf order. */
-  sources: readonly MemorySource[];
-};
-
-/** A bookcase on the reading room's back wall. */
-export type LibraryWallCase = {
-  /** The floor it leads up to; "all" for More projects. */
-  id: string;
-  label: string;
-  /** Its files: the books on it. */
-  entries: readonly MemoryEntry[];
-  /** Live agents reading any of its sources. */
-  readers: number;
-};
-
-/** An agent at a reading table, with its reading list. */
+/** An agent that reads here, with its reading list. */
 export type LibrarySeat = {
   agent: MemoryAgent;
   reading: MemoryReadingList;
 };
 
-/** A reading table: one project's run of seats. */
-export type LibraryTable = {
-  project: string | null;
-  /** Its seats, as indexes into the seat list (to exclusive). */
-  from: number;
-  to: number;
+/** A plaque on the beam: a name and one line, amber when there is a fix. */
+export type LibraryPlaque = {
+  name: string;
+  /** Its line on a desktop, and the shorter one a phone shows. */
+  line: string;
+  short: string;
+  warn: boolean;
+};
+
+/** A book on a case: its file, and whether its readers skip it. */
+export type LibraryBook = { entry: MemoryEntry; skipped: boolean };
+
+/** A reading-room bookcase and the table in front of it. */
+export type LibraryRoomCase = {
+  /** "yours", "project:<id>" or "more". */
+  id: string;
+  /** The floor pressing it opens. */
+  floor: string;
+  plaque: LibraryPlaque;
+  books: readonly LibraryBook[];
+  /** The agents at its table, in seat order, and how many more read here. */
+  seated: readonly LibrarySeat[];
+  more: number;
+};
+
+/** A project floor's bookcase: one source. */
+type LibrarySourceCase = {
+  source: MemorySource;
+  plaque: LibraryPlaque;
+  books: readonly LibraryBook[];
+};
+
+/** A floor: Yours or one project, its sources and its readers. */
+export type LibraryFloor = {
+  /** "yours" or "project:<id>". */
+  id: string;
+  label: string;
+  cases: readonly LibrarySourceCase[];
+  seated: readonly LibrarySeat[];
+  more: number;
 };
 
 const KIND_ORDER: Record<MemorySource["kind"], number> = {
@@ -90,9 +106,16 @@ const KIND_ORDER: Record<MemorySource["kind"], number> = {
   rules: 1,
   memory: 2,
 };
+const SCOPE_ORDER: Record<MemorySource["scope"], number> = {
+  user: 0,
+  project: 1,
+  agent: 2,
+};
 
 const bySourceOrder = (a: MemorySource, b: MemorySource) =>
-  KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.path.localeCompare(b.path);
+  SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope] ||
+  KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+  a.path.localeCompare(b.path);
 
 /** Entries by source, each source's in shelf order (MEMORY.md first). */
 function entriesBySource(catalog: MemoryCatalog) {
@@ -152,87 +175,6 @@ export function librarySeats(
 }
 
 /**
- * The seats shown: at most `capacity` (LIBRARY_SEATS by default), the last
- * "+ N more" past that.
- * @internal librarySeating's step, exported for its tests.
- */
-export function librarySeated(
-  seats: readonly LibrarySeat[],
-  capacity = LIBRARY_SEATS,
-) {
-  if (seats.length <= capacity) return { seated: seats, more: 0 };
-  const seated = seats.slice(0, Math.max(0, capacity - 1));
-  return { seated, more: seats.length - seated.length };
-}
-
-/**
- * The seats that fit the reading room's one row along a wall `width` world
- * pixels wide: at most LIBRARY_SEATS, fewer when the tables' gaps leave less
- * room, so however many agents read here none sits outside the house;
- * "+ N more" (which opens the search) stands for the rest.
- */
-export function librarySeating(seats: readonly LibrarySeat[], width: number) {
-  const span = width - 8;
-  for (
-    let capacity = Math.min(LIBRARY_SEATS, seats.length);
-    capacity > 0;
-    capacity -= 1
-  ) {
-    const { seated, more } = librarySeated(seats, capacity);
-    const tables = libraryTables(seated);
-    const slots = seated.length + (more ? 1 : 0);
-    const gaps = Math.max(0, tables.length - (more ? 0 : 1)) * TABLE_GAP;
-    if (slots * AGENT.w + gaps <= span) return { seated, more, tables };
-  }
-  return { seated: [], more: seats.length, tables: [] };
-}
-
-/**
- * Consecutive seats of one project make its table.
- * @internal librarySeating's step, exported for its tests.
- */
-export function libraryTables(seated: readonly LibrarySeat[]): LibraryTable[] {
-  const tables: LibraryTable[] = [];
-  seated.forEach(({ agent }, index) => {
-    const last = tables.at(-1);
-    if (last && last.project === agent.project_id) last.to = index + 1;
-    else tables.push({ project: agent.project_id, from: index, to: index + 1 });
-  });
-  return tables;
-}
-
-/**
- * The projects in floor order: those with active agents first (by latest
- * activity, as their tables), then the rest by their files' latest change.
- */
-function projectOrder(catalog: MemoryCatalog, activity: LibraryActivity) {
-  const seated = librarySeats(catalog, activity);
-  const active: string[] = [];
-  for (const { agent } of seated)
-    if (agent.project_id && !active.includes(agent.project_id))
-      active.push(agent.project_id);
-  const changed = new Map<string, number>();
-  const sources = new Map(catalog.sources.map((s) => [s.id, s]));
-  for (const entry of catalog.entries)
-    for (const id of sources.get(entry.source_id)?.project_ids ?? [])
-      changed.set(id, Math.max(changed.get(id) ?? 0, entry.modified_at));
-  const rest = catalog.projects
-    .map((project) => project.id)
-    .filter((id) => !active.includes(id))
-    .sort((a, b) => (changed.get(b) ?? 0) - (changed.get(a) ?? 0));
-  return { active, all: [...active, ...rest] };
-}
-
-const projectSources = (catalog: MemoryCatalog, ids: readonly string[]) =>
-  catalog.sources
-    .filter(
-      (source) =>
-        source.scope === "project" &&
-        source.project_ids.some((id) => ids.includes(id)),
-    )
-    .sort(bySourceOrder);
-
-/**
  * Room names as World publishes them (memoryTargets.ts), by workspace ID.
  * A project's label is World's room name; the catalog's label stands only
  * for a project World no longer has.
@@ -248,112 +190,297 @@ const projectLabel = (
   catalog.projects.find((project) => project.id === id)?.label ??
   id;
 
-/**
- * All shelves' floors from the bottom: Yours, each project (at most
- * LIBRARY_PROJECT_FLOORS, the last More projects past that), then Agents.
- * A floor with no source is left out.
- */
-export function libraryFloors(
-  catalog: MemoryCatalog,
-  activity: LibraryActivity,
-  rooms: LibraryRooms = {},
-): LibraryFloor[] {
-  const floors: LibraryFloor[] = [];
-  const yours = catalog.sources
+/** A project's sources: its own and its subagents', in shelf order. */
+const projectSources = (catalog: MemoryCatalog, id: string) =>
+  catalog.sources
+    .filter(
+      (source) => source.scope !== "user" && source.project_ids.includes(id),
+    )
+    .sort(bySourceOrder);
+
+const userSources = (catalog: MemoryCatalog) =>
+  catalog.sources
     .filter((source) => source.scope === "user")
     .sort(bySourceOrder);
-  if (yours.length)
-    floors.push({ id: "yours", label: "Yours", sources: yours });
-  const projects = projectOrder(catalog, activity).all.filter(
-    (id) => projectSources(catalog, [id]).length,
+
+/**
+ * The projects with sources, in floor order: those with agents reading
+ * first (by latest activity, as their agents sit), then the rest by their
+ * files' latest change.
+ */
+function projectOrder(
+  catalog: MemoryCatalog,
+  seats: readonly LibrarySeat[],
+): string[] {
+  const active: string[] = [];
+  for (const { agent } of seats)
+    if (agent.project_id && !active.includes(agent.project_id))
+      active.push(agent.project_id);
+  const changed = new Map<string, number>();
+  const sources = new Map(catalog.sources.map((s) => [s.id, s]));
+  for (const entry of catalog.entries)
+    for (const id of sources.get(entry.source_id)?.project_ids ?? [])
+      changed.set(id, Math.max(changed.get(id) ?? 0, entry.modified_at));
+  const rest = catalog.projects
+    .map((project) => project.id)
+    .filter((id) => !active.includes(id))
+    .sort((a, b) => (changed.get(b) ?? 0) - (changed.get(a) ?? 0));
+  return [...active, ...rest].filter(
+    (id) => projectSources(catalog, id).length,
   );
-  const own =
-    projects.length > LIBRARY_PROJECT_FLOORS
-      ? projects.slice(0, LIBRARY_PROJECT_FLOORS - 1)
-      : projects;
-  for (const id of own)
-    floors.push({
-      id: `project:${id}`,
-      label: projectLabel(catalog, id, rooms),
-      sources: projectSources(catalog, [id]),
-    });
-  const rest = projects.slice(own.length);
-  if (rest.length)
-    floors.push({
-      id: "more",
-      label: "More projects",
-      sources: projectSources(catalog, rest),
-    });
-  const agents = catalog.sources
-    .filter((source) => source.scope === "agent")
-    .sort(bySourceOrder);
-  if (agents.length)
-    floors.push({ id: "agents", label: "Agents", sources: agents });
-  return floors;
+}
+
+/** Whether a file is skipped by everyone reading it: empty, refused or hidden. */
+function skippedByAll(entry: MemoryEntry) {
+  if (entry.state !== "available" || entry.size === 0) return true;
+  const loads = Object.values(entry.harness_loads);
+  return loads.length > 0 && loads.every((load) => load?.mode === "shadowed");
+}
+
+/** Books in shelf order, the skipped ones lying flat at the end. */
+function shelve(
+  entries: readonly MemoryEntry[],
+  skipped: (entry: MemoryEntry) => boolean,
+): LibraryBook[] {
+  const books = entries.map((entry) => ({ entry, skipped: skipped(entry) }));
+  return [
+    ...books.filter((book) => !book.skipped),
+    ...books.filter((book) => book.skipped),
+  ];
+}
+
+const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
+
+/** The seats shown at a table of `capacity`, and how many more read there. */
+function seat(seats: readonly LibrarySeat[], capacity: number) {
+  return {
+    seated: seats.slice(0, capacity),
+    more: Math.max(0, seats.length - capacity),
+  };
+}
+
+/** The floor a project's agents and files are on: its own, else Yours. */
+export function libraryFloorOf(
+  catalog: MemoryCatalog,
+  projectId: string | null,
+): string {
+  return projectId && projectSources(catalog, projectId).length
+    ? `project:${projectId}`
+    : "yours";
 }
 
 /**
- * The back wall's bookcases: Yours and one per project with active agents,
- * at most WALL_CASES; past that the last is More projects, which leads to
- * All shelves. Each holds its scope's files.
+ * The reading room's bookcases: Yours, then the projects by activity (at
+ * most ROOM_PROJECTS, More past that, which opens the first project it
+ * holds). Each has its plaque and the agents at its table: a project's
+ * agents at its own, More's at More's, and agents of no project with a
+ * source at Yours'.
  */
-export function libraryWallCases(
+export function libraryRoom(
   catalog: MemoryCatalog,
   activity: LibraryActivity,
-  rooms: LibraryRooms = {},
-): LibraryWallCase[] {
+  rooms: LibraryRooms,
+  phone: boolean,
+): LibraryRoomCase[] {
   const entries = entriesBySource(catalog);
-  const caseOf = (
-    id: string,
-    label: string,
-    sources: readonly MemorySource[],
-  ): LibraryWallCase => {
-    const readers = new Set(sources.flatMap((source) => source.agent_ids));
-    return {
-      id,
-      label,
-      entries: sources.flatMap((source) => entries.get(source.id) ?? []),
-      readers: readers.size,
-    };
-  };
-  const cases: LibraryWallCase[] = [];
-  const yours = catalog.sources.filter((source) => source.scope === "user");
-  if (yours.length)
-    cases.push(caseOf("yours", "Yours", [...yours].sort(bySourceOrder)));
-  const active = projectOrder(catalog, activity).active.filter(
-    (id) => projectSources(catalog, [id]).length,
+  const seats = librarySeats(catalog, activity);
+  const projects = projectOrder(catalog, seats);
+  const room = ROOM_PROJECTS[phone ? "phone" : "desktop"];
+  const own = projects.length > room ? projects.slice(0, room) : projects;
+  const rest = projects.slice(own.length);
+  const fixes = (id: string) =>
+    catalog.fixes.filter((fix) => fix.project_id === id);
+  const at = (ids: readonly (string | null)[]) =>
+    seat(
+      seats.filter(({ agent }) => ids.includes(agent.project_id)),
+      LIBRARY_TABLE_SEATS,
+    );
+  const cases: LibraryRoomCase[] = [];
+  const yours = userSources(catalog).flatMap(
+    (source) => entries.get(source.id) ?? [],
   );
-  const room = WALL_CASES - cases.length;
-  const own = active.length > room ? active.slice(0, room - 1) : active;
-  for (const id of own)
-    cases.push(
-      caseOf(
-        `project:${id}`,
-        projectLabel(catalog, id, rooms),
-        projectSources(catalog, [id]),
+  if (yours.length || userSources(catalog).length)
+    cases.push({
+      id: "yours",
+      floor: "yours",
+      plaque: {
+        name: "Yours",
+        line: `${files(yours.length)} · all projects`,
+        short: files(yours.length),
+        warn: false,
+      },
+      books: shelve(yours, skippedByAll),
+      ...seat(
+        seats.filter(
+          ({ agent }) =>
+            !agent.project_id || !projects.includes(agent.project_id),
+        ),
+        LIBRARY_TABLE_SEATS,
+      ),
+    });
+  for (const id of own) {
+    const books = projectSources(catalog, id).flatMap(
+      (source) => entries.get(source.id) ?? [],
+    );
+    const mine = fixes(id);
+    const bare = mine.some((fix) => fix.kind === "no-instructions");
+    const count = mine.filter((fix) => fix.kind !== "no-instructions").length;
+    cases.push({
+      id: `project:${id}`,
+      floor: `project:${id}`,
+      plaque: {
+        name: projectLabel(catalog, id, rooms),
+        line: bare
+          ? "No instructions"
+          : count
+            ? `${files(books.length)} · ${count} to fix`
+            : files(books.length),
+        short: bare
+          ? "No instr."
+          : count
+            ? `${count} to fix`
+            : files(books.length),
+        warn: bare || count > 0,
+      },
+      books: shelve(books, skippedByAll),
+      ...at([id]),
+    });
+  }
+  if (rest.length) {
+    const books = rest.flatMap((id) =>
+      projectSources(catalog, id).flatMap(
+        (source) => entries.get(source.id) ?? [],
       ),
     );
-  const rest = active.slice(own.length);
-  if (rest.length)
-    cases.push(caseOf("all", "More projects", projectSources(catalog, rest)));
+    const line = `${rest.length} ${rest.length === 1 ? "project" : "projects"}`;
+    cases.push({
+      id: "more",
+      floor: `project:${rest[0]}`,
+      plaque: { name: "More", line, short: line, warn: false },
+      books: shelve(books, skippedByAll),
+      ...at(rest),
+    });
+  }
   return cases;
 }
 
-/** Where the reading room's things stand, in world pixels. */
-export type LibraryRoomLayout = {
-  board: TownBox;
-  cases: readonly TownBox[];
-  /** Each seat's agent box (a close-up character, 14 × 20). */
-  seats: readonly TownBox[];
-  /** The "+ N more" seat, if any. */
-  more: TownBox | null;
-  tables: readonly TownBox[];
+/** The floors the path's menu switches between: Yours, then each project. */
+export function libraryFloorChoices(
+  catalog: MemoryCatalog,
+  activity: LibraryActivity,
+  rooms: LibraryRooms,
+): { id: string; label: string }[] {
+  const seats = librarySeats(catalog, activity);
+  return [
+    ...(userSources(catalog).length ? [{ id: "yours", label: "Yours" }] : []),
+    ...projectOrder(catalog, seats).map((id) => ({
+      id: `project:${id}`,
+      label: projectLabel(catalog, id, rooms),
+    })),
+  ];
+}
+
+/** The last part of a path; a dot folder keeps its parent (".claude/rules"). */
+export function librarySourceName(source: MemorySource) {
+  const parts = source.path.split("/").filter(Boolean);
+  const last = parts.at(-1) ?? source.path;
+  const parent = parts.at(-2);
+  return source.shape === "directory" &&
+    source.scope !== "agent" &&
+    parent?.startsWith(".")
+    ? `${parent}/${last}`
+    : last;
+}
+
+const KIND_WORDS: Record<MemorySource["kind"], string> = {
+  instructions: "Instructions",
+  rules: "Rules",
+  memory: "Memory",
 };
 
-/** A close-up character's size in world pixels (56 × 80 art pixels). */
-const AGENT = { w: 56 / D, h: 80 / D };
-/** World pixels between two reading tables. */
-const TABLE_GAP = 6;
+/** A source's plaque: its name, and its count or what to fix in it. */
+function sourcePlaque(
+  source: MemorySource,
+  count: number,
+  fixes: readonly MemoryFix[],
+  harnessName: (harness: string) => string,
+): LibraryPlaque {
+  const name = librarySourceName(source);
+  const plaque = (line: string, warn = false) => ({
+    name,
+    line,
+    short: line,
+    warn,
+  });
+  if (source.state === "missing") return plaque("No file yet");
+  if (source.state === "refused") return plaque("Can't read", true);
+  const hidden = fixes.find(
+    (fix) => fix.kind === "hidden" && fix.source_id === source.id,
+  );
+  if (hidden?.harness)
+    return plaque(`Hidden for ${harnessName(hidden.harness)}`, true);
+  const empty = fixes.filter(
+    (fix) => fix.kind === "empty" && fix.source_id === source.id,
+  ).length;
+  const kind = source.scope === "agent" ? "Subagent" : KIND_WORDS[source.kind];
+  if (empty) return plaque(`${KIND_WORDS[source.kind]} · ${empty} empty`, true);
+  return plaque(`${kind} · ${count}`);
+}
+
+/**
+ * One floor: Yours (every user-scope source) or a project (its sources and
+ * its subagents'), one bookcase per source, missing ones included; and its
+ * table, the agents reading there (FLOOR_SEATS, "+N more" past that). With
+ * `chosen`, the books that agent skips lie flat; otherwise those everyone
+ * skips do. Null for a floor the catalog no longer has.
+ */
+export function libraryFloor(
+  catalog: MemoryCatalog,
+  activity: LibraryActivity,
+  rooms: LibraryRooms,
+  floor: string,
+  phone: boolean,
+  harnessName: (harness: string) => string,
+  chosen: MemoryReadingList | null = null,
+): LibraryFloor | null {
+  const project = floor.startsWith("project:") ? floor.slice(8) : null;
+  if (floor !== "yours" && !project) return null;
+  const sources = project
+    ? projectSources(catalog, project)
+    : userSources(catalog);
+  if (!sources.length) return null;
+  const entries = entriesBySource(catalog);
+  const modes = chosen
+    ? new Map(chosen.files.map((file) => [file.entry_id, file.mode]))
+    : null;
+  const skipped = (entry: MemoryEntry) => {
+    const mode = modes?.get(entry.id);
+    return mode
+      ? mode !== "startup-candidate" && mode !== "on-demand"
+      : skippedByAll(entry);
+  };
+  const seats = librarySeats(catalog, activity).filter(({ agent }) =>
+    project
+      ? agent.project_id === project
+      : sources.some((source) => source.agent_ids.includes(agent.id)),
+  );
+  return {
+    id: floor,
+    label: project ? projectLabel(catalog, project, rooms) : "Yours",
+    cases: sources.map((source) => {
+      const mine = entries.get(source.id) ?? [];
+      return {
+        source,
+        plaque: sourcePlaque(source, mine.length, catalog.fixes, harnessName),
+        books: shelve(mine, skipped),
+      };
+    }),
+    ...seat(seats, FLOOR_SEATS[phone ? "phone" : "desktop"]),
+  };
+}
+
+/** A close-up character at half size, in world pixels (28 × 40 art pixels). */
+const AGENT = { w: 28 / D, h: 40 / D };
 
 /** The house's art: its eave and plinth rows, below a tile of roof. */
 const ROOF = 16;
@@ -371,118 +498,187 @@ export function libraryWall(box: TownBox): TownBox {
   };
 }
 
-/** The Library's shape over its building's box, grown by `floors` floors. */
-export function libraryShape(box: TownBox, floors: number): TownInPlaceShape {
+/**
+ * The Library's shape over its building's box: both levels open inside
+ * the house, which keeps its size.
+ */
+export function libraryShape(box: TownBox): TownInPlaceShape {
   return {
     box,
     wall: libraryWall(box),
     keep: null,
-    rise: floors * LIBRARY_FLOOR_HEIGHT + (floors ? ROOF : 0),
+    rise: 0,
+    inside: true,
     artPixel: 1 / D,
     door: { x: (box.x0 + box.x1) / 2, y: box.y1 },
   };
 }
 
+/** Where a level's things stand inside the wall, in world pixels. */
+export type LibraryLayout = {
+  /** The beam the plaques sit on. */
+  beam: TownBox;
+  /** The Made by agents board and its plaque (a desktop reading room). */
+  board: TownBox | null;
+  boardPlaque: TownBox | null;
+  cases: readonly TownBox[];
+  /** Each case's plaque on the beam. */
+  plaques: readonly TownBox[];
+  /** The table the agents sit at, across the room. */
+  table: TownBox;
+  /** Each table's seats: the agent's box and its nameplate. */
+  seats: readonly (readonly { agent: TownBox; plate: TownBox }[])[];
+  /** Each table's "+N more" plate, if it has more. */
+  more: readonly (TownBox | null)[];
+};
+
+/** World pixels: the beam (taller on a phone, whose text is larger). */
+const BEAM = { desktop: 9, phone: 15 };
+/** The table's top, from the wall's foot, and its front's height. */
+const TABLE_FROM_FOOT = 11;
+const TABLE_FRONT = 4;
+
+function spread(x0: number, x1: number, count: number, max: number, gap = 2) {
+  const n = Math.max(1, count);
+  const width = Math.min(max, (x1 - x0 - gap * (n - 1)) / n);
+  const start = x0 + (x1 - x0 - (width * n + gap * (n - 1))) / 2;
+  return Array.from({ length: count }, (_, index) => ({
+    x0: start + index * (width + gap),
+    x1: start + index * (width + gap) + width,
+  }));
+}
+
+/** An agent standing behind the table at `cx`, and its nameplate. */
+function seatAt(cx: number, table: TownBox, plate: number) {
+  return {
+    agent: {
+      x0: cx - AGENT.w / 2,
+      y0: table.y0 + 3 - AGENT.h,
+      x1: cx + AGENT.w / 2,
+      y1: table.y0 + 3,
+    },
+    plate: {
+      x0: cx - plate / 2,
+      y0: table.y0 + 1,
+      x1: cx + plate / 2,
+      y1: table.y1,
+    },
+  };
+}
+
 /**
- * The reading room in the wall: the board at the left of the back wall, the
- * cases right of it, and one row of seats at tables along the front.
+ * The reading room in the wall: the beam with a plaque per case, the board
+ * left of the cases on a desktop, and the table along the front with each
+ * case's agents in front of it and its "+N more" plate on the floor below.
  */
 export function libraryRoomLayout(
   wall: TownBox,
-  cases: number,
-  seats: number,
-  more: boolean,
-  tables: readonly LibraryTable[],
-): LibraryRoomLayout {
-  const board = {
-    x0: wall.x0 + 3,
-    y0: wall.y0 + 4,
-    x1: wall.x0 + 41,
-    y1: wall.y0 + 28,
+  tables: readonly { seated: number; more: number }[],
+  phone: boolean,
+): LibraryLayout {
+  const beam = { ...wall, y1: wall.y0 + BEAM[phone ? "phone" : "desktop"] };
+  const table = {
+    x0: wall.x0 + 2,
+    y0: wall.y1 - TABLE_FROM_FOOT,
+    x1: wall.x1 - 2,
+    y1: wall.y1 - TABLE_FROM_FOOT + TABLE_FRONT,
   };
-  const left = board.x1 + 5;
-  const right = wall.x1 - 3;
-  const gap = 3;
-  const n = Math.max(1, cases);
-  const width = Math.min(34, (right - left - gap * (n - 1)) / n);
-  const start = left + (right - left - (width * n + gap * (n - 1))) / 2;
-  const caseBoxes = Array.from({ length: cases }, (_, index) => ({
-    x0: start + index * (width + gap),
-    y0: wall.y0 + 2,
-    x1: start + index * (width + gap) + width,
-    y1: wall.y0 + 30,
-  }));
-  // One row of seats; a gap between tables; "+ N more" takes the last seat.
-  const slots = seats + (more ? 1 : 0);
-  const tableGap = TABLE_GAP;
-  const gaps = Math.max(0, tables.length - 1) * tableGap;
-  const span = wall.x1 - wall.x0 - 8;
-  const pitch = Math.min(
-    36,
-    Math.max(AGENT.w, (span - gaps) / Math.max(1, slots)),
-  );
-  const used = pitch * slots + gaps;
-  let x = wall.x0 + 4 + (span - used) / 2;
-  const top = wall.y1 - 8 - AGENT.h;
-  const seatBoxes: TownBox[] = [];
-  const tableBoxes: TownBox[] = [];
-  for (const [index, table] of tables.entries()) {
-    if (index) x += tableGap;
-    const x0 = x;
-    for (let seat = table.from; seat < table.to; seat += 1) {
-      const cx = x + pitch / 2;
-      seatBoxes.push({
-        x0: cx - AGENT.w / 2,
-        y0: top,
-        x1: cx + AGENT.w / 2,
-        y1: top + AGENT.h,
-      });
-      x += pitch;
-    }
-    tableBoxes.push({ x0: x0 + 1, y0: top + 12, x1: x - 1, y1: top + 18 });
-  }
-  const moreBox = more
-    ? {
-        x0: x + (tables.length ? tableGap : 0),
-        y0: top,
-        x1: x + pitch,
-        y1: top + AGENT.h,
-      }
+  const board = phone
+    ? null
+    : { x0: wall.x0 + 3, y0: beam.y1 + 3, x1: wall.x0 + 35, y1: beam.y1 + 19 };
+  const boardPlaque = board
+    ? { x0: board.x0, y0: board.y1 + 1, x1: board.x1, y1: table.y0 - 1 }
     : null;
-  return {
-    board,
-    cases: caseBoxes,
-    seats: seatBoxes,
-    more: moreBox,
-    tables: tableBoxes,
-  };
-}
-
-/** Each floor's box in the grown part above the house, from the bottom. */
-export function libraryFloorBoxes(box: TownBox, floors: number): TownBox[] {
-  return Array.from({ length: floors }, (_, index) => ({
-    x0: box.x0 + SIDE,
-    y0: box.y0 - (index + 1) * LIBRARY_FLOOR_HEIGHT,
-    x1: box.x1 - SIDE,
-    y1: box.y0 - index * LIBRARY_FLOOR_HEIGHT,
+  const left = board ? board.x1 + 4 : wall.x0 + 3;
+  const columns = spread(left, wall.x1 - 3, tables.length, 40);
+  const cases = columns.map((column) => ({
+    ...column,
+    y0: beam.y1 + 1,
+    y1: table.y0 + 1,
   }));
+  const plaques = columns.map((column) => ({
+    ...column,
+    y0: beam.y0 + 0.5,
+    y1: beam.y1 - 0.5,
+  }));
+  const seats = columns.map((column, index) => {
+    const n = tables[index]!.seated;
+    const w = column.x1 - column.x0;
+    return Array.from({ length: n }, (_, at) =>
+      seatAt(
+        column.x0 + (n === 1 ? w / 2 : (w * (at * 2 + 1)) / (n * 2)),
+        table,
+        Math.min(w / Math.max(1, n) - 1, 16),
+      ),
+    );
+  });
+  const more = columns.map((column, index) =>
+    tables[index]!.more
+      ? {
+          x0: (column.x0 + column.x1) / 2 - 7,
+          y0: table.y1 + 1.5,
+          x1: (column.x0 + column.x1) / 2 + 7,
+          y1: Math.min(wall.y1 - 0.5, table.y1 + 5.5),
+        }
+      : null,
+  );
+  return { beam, board, boardPlaque, cases, plaques, table, seats, more };
 }
 
-/** A floor's bookcases, one per source, spread along it. */
-export function libraryFloorCases(floor: TownBox, count: number): TownBox[] {
-  const gap = 4;
-  const n = Math.max(1, count);
-  const width = Math.min(30, (floor.x1 - floor.x0 - 8 - gap * (n - 1)) / n);
-  const pitch = (floor.x1 - floor.x0 - 8) / n;
-  return Array.from({ length: count }, (_, index) => {
-    const cx = floor.x0 + 4 + pitch * (index + 0.5);
-    return {
-      x0: cx - width / 2,
-      y0: floor.y0 + 8,
-      x1: cx + width / 2,
-      y1: floor.y0 + 36,
-    };
-  });
+/**
+ * A project floor in the wall: the beam with a plaque per source, one
+ * bookcase per source across the room, and one table of its agents with
+ * "+N more" after the last.
+ */
+export function libraryFloorLayout(
+  wall: TownBox,
+  sources: number,
+  seated: number,
+  more: boolean,
+  phone: boolean,
+): LibraryLayout {
+  const beam = { ...wall, y1: wall.y0 + BEAM[phone ? "phone" : "desktop"] };
+  const table = {
+    x0: wall.x0 + 2,
+    y0: wall.y1 - TABLE_FROM_FOOT,
+    x1: wall.x1 - 2,
+    y1: wall.y1 - TABLE_FROM_FOOT + TABLE_FRONT,
+  };
+  const columns = spread(wall.x0 + 3, wall.x1 - 3, sources, 30);
+  const pitch = phone ? 12 : 16;
+  const slots = seated + (more ? 1 : 0);
+  const start = (wall.x0 + wall.x1) / 2 - (slots * pitch) / 2;
+  const seats = Array.from({ length: seated }, (_, at) =>
+    seatAt(start + pitch * (at + 0.5), table, pitch - 1),
+  );
+  const cx = start + pitch * (seated + 0.5);
+  return {
+    beam,
+    board: null,
+    boardPlaque: null,
+    cases: columns.map((column) => ({
+      ...column,
+      y0: beam.y1 + 1,
+      y1: table.y0 + 1,
+    })),
+    plaques: columns.map((column) => ({
+      ...column,
+      y0: beam.y0 + 0.5,
+      y1: beam.y1 - 0.5,
+    })),
+    table,
+    seats: [seats],
+    more: [
+      more
+        ? {
+            x0: cx - pitch / 2 + 0.5,
+            y0: table.y0 + 1,
+            x1: cx + pitch / 2 - 0.5,
+            y1: table.y1,
+          }
+        : null,
+    ],
+  };
 }
 
 /** Rows of books a case holds, and how wide one book is (world pixels). */
@@ -497,7 +693,7 @@ export function libraryBookSlots(caseBox: TownBox): TownBox[] {
   const inner = {
     x0: caseBox.x0 + 2,
     x1: caseBox.x1 - 2,
-    y0: caseBox.y0 + 3,
+    y0: caseBox.y0 + 2,
     y1: caseBox.y1 - 2,
   };
   const row = (inner.y1 - inner.y0) / SHELF_ROWS;
@@ -508,7 +704,7 @@ export function libraryBookSlots(caseBox: TownBox): TownBox[] {
     for (let c = 0; c < perRow; c += 1)
       slots.push({
         x0: inner.x0 + c * BOOK_WIDTH,
-        y0: base - Math.max(3, row - 3),
+        y0: base - Math.max(2, row - 2.5),
         x1: inner.x0 + (c + 1) * BOOK_WIDTH - 0.5,
         y1: base,
       });
@@ -516,12 +712,40 @@ export function libraryBookSlots(caseBox: TownBox): TownBox[] {
   return slots;
 }
 
-/** A floor's frame for the camera: the floor and a little of its neighbours. */
-export function libraryFloorFrame(floor: TownBox, house: TownBox): TownBox {
-  return { x0: house.x0, y0: floor.y0 - 8, x1: house.x1, y1: floor.y1 + 8 };
+/**
+ * Where each of a case's books stands, in order, as many as fit: a real
+ * book in its slot, a skipped one lying flat across two slots of its row.
+ * `used` is how many slots they take; filler stands in the rest.
+ */
+export function libraryBookBoxes(
+  caseBox: TownBox,
+  books: readonly { skipped: boolean }[],
+): { boxes: TownBox[]; used: number } {
+  const slots = libraryBookSlots(caseBox);
+  const boxes: TownBox[] = [];
+  let at = 0;
+  for (const book of books) {
+    const slot = slots[at];
+    if (!slot) break;
+    if (!book.skipped) {
+      boxes.push(slot);
+      at += 1;
+      continue;
+    }
+    const next = slots[at + 1];
+    const pair = next !== undefined && next.y1 === slot.y1;
+    boxes.push({
+      x0: slot.x0,
+      y0: slot.y1 - 0.75,
+      x1: pair ? next.x1 : slot.x1,
+      y1: slot.y1,
+    });
+    at += pair ? 2 : 1;
+  }
+  return { boxes, used: at };
 }
 
-/** The files a case's sources hold (a floor's bookcase). */
+/** The files a source holds (a floor's bookcase). */
 export function libraryCaseEntries(
   catalog: MemoryCatalog,
   source: MemorySource,
@@ -537,9 +761,9 @@ const SOURCE_KINDS: readonly MemorySource["kind"][] = [
 
 /**
  * The agent (and kind) a Library card is for: `what:<agent>` (what it
- * reads) or `kind:<agent>:<kind>` (a count chip's shelves). Agent IDs are
- * pane IDs and may hold colons themselves (a Herdr TUI pane is `w1:p1`), so
- * the agent is everything between the prefix and, for a kind card, its last
+ * reads) or `kind:<agent>:<kind>` (one kind of it). Agent IDs are pane IDs
+ * and may hold colons themselves (a Herdr TUI pane is `w1:p1`), so the
+ * agent is everything between the prefix and, for a kind card, its last
  * colon; null for any other card.
  */
 export function libraryCardAgent(
