@@ -374,8 +374,11 @@ test("fixture", ${phase === "test" ? "hang" : "() => {}"});
 ${phase === "afterAll" ? "afterAll(hang);" : ""}
 `,
       );
-      // Exercise the real loader and watchdog without another full repository
-      // inventory scan inside the unrelated 1.5 s supervisor.
+      // Each real loader/watchdog batch has the same 100 ms deadline. Await
+      // the healthy batch's exit before starting the hung one: parallel file
+      // discovery never promised that "a-passing" would finish first. Calling
+      // the batch directly also avoids another full repository inventory scan
+      // inside the 1.5 s supervisor, which is unrelated to this boundary.
       const driver = join(directory, "driver.ts");
       await writeFile(
         driver,
@@ -383,8 +386,11 @@ ${phase === "afterAll" ? "afterAll(hang);" : ""}
 import { spawnTestBatch } from ${JSON.stringify(join(import.meta.dir, "file-deadline.ts"))};
 let active: ReturnType<typeof spawnTestBatch> | undefined;
 process.on("SIGTERM", () => active?.kill("SIGKILL"));
-active = spawnTestBatch([process.execPath, "test", "--preload", ${JSON.stringify(join(import.meta.dir, "../test-temp-preload.ts"))}, ${JSON.stringify(passing)}, ${JSON.stringify(file)}, ${JSON.stringify(`--parallel=${parallel}`)}, "--max-concurrency=2"], { env: process.env, stdout: "inherit", stderr: "inherit" });
-process.exit(await active.exited);
+for (const file of ${JSON.stringify([passing, file])}) {
+  active = spawnTestBatch([process.execPath, "test", "--preload", ${JSON.stringify(join(import.meta.dir, "../test-temp-preload.ts"))}, file, ${JSON.stringify(`--parallel=${parallel}`)}, "--max-concurrency=2"], { env: process.env, stdout: "inherit", stderr: "inherit" });
+  const code = await active.exited;
+  if (code) process.exit(code);
+}
 `,
       );
       const child = Bun.spawn([process.execPath, driver], {
