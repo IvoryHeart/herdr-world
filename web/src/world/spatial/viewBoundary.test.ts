@@ -74,24 +74,26 @@ test("shared spatial rules, place models and the World view reach neither Pixi n
   const entries = SHARED.flatMap(sources);
   // Sanity: the extracted rules are there to check.
   expect(entries).toContain("web/src/world/spatial/inPlace.ts");
+  // One build of them all; its metafile's import graph says what each
+  // entry reaches on its own.
   const build = await Bun.build({
     entrypoints: entries.map((entry) => join(root, entry)),
     root,
     target: "browser",
-    sourcemap: "external",
+    metafile: true,
     // Assets are not modules: only the code graph matters here.
     external: ["*.css", "*?raw", "*?url", "*.svg", "*.png", "*.webp"],
   });
   expect(build.success).toBe(true);
-  const reached = new Set<string>();
-  for (const output of build.outputs)
-    if (output.path.endsWith(".map"))
-      for (const source of (
-        JSON.parse(await output.text()) as {
-          sources: string[];
-        }
-      ).sources)
-        reached.add(relative(root, join(root, source)));
+  const inputs = build.metafile!.inputs;
+  const at = (path: string) => relative(root, join(root, path));
+  const graph = new Map(
+    Object.entries(inputs).map(([path, input]) => [
+      at(path),
+      input.imports.map((entry) => at(entry.path)),
+    ]),
+  );
+  const reached = new Set(graph.keys());
   expect(reached.size).toBeGreaterThan(entries.length - 1);
   const crossing = [...reached].filter(
     (file) =>
@@ -101,27 +103,29 @@ test("shared spatial rules, place models and the World view reach neither Pixi n
   );
   expect(crossing).toEqual([]);
   // three.js belongs to the World view alone: the shared code Town reaches
-  // never pulls it in (checked per entry, as one build shares its graph).
-  const three: string[] = [];
-  for (const entry of entries.filter((path) =>
-    TOWN_REACHES.some((prefix) => path.startsWith(prefix)),
-  )) {
-    const own = await Bun.build({
-      entrypoints: [join(root, entry)],
-      root,
-      target: "browser",
-      sourcemap: "external",
-      external: ["*.css", "*?raw", "*?url", "*.svg", "*.png", "*.webp"],
-    });
-    for (const output of own.outputs)
-      if (output.path.endsWith(".map"))
-        for (const source of (
-          JSON.parse(await output.text()) as {
-            sources: string[];
-          }
-        ).sources)
-          if (/node_modules\/three\//.test(source)) three.push(entry);
-  }
+  // never pulls it in, followed from each entry through what was bundled.
+  const reaches = (entry: string) => {
+    const seen = new Set([entry]);
+    const queue = [entry];
+    for (let file = queue.pop(); file !== undefined; file = queue.pop())
+      for (const next of graph.get(file) ?? [])
+        if (graph.has(next) && !seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+    return seen;
+  };
+  const three = entries
+    .filter((path) => TOWN_REACHES.some((prefix) => path.startsWith(prefix)))
+    .filter((entry) =>
+      [...reaches(entry)].some((file) => /node_modules\/three\//.test(file)),
+    );
+  // Control: the World view's stage does reach three.js through the graph.
+  expect(
+    [...reaches("web/src/world/isles/islesStage.ts")].some((file) =>
+      /node_modules\/three\//.test(file),
+    ),
+  ).toBe(true);
   expect([...new Set(three)]).toEqual([]);
 });
 
