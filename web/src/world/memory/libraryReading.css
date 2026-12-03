@@ -1,0 +1,187 @@
+/* What it reads and To fix (LibraryReading.tsx): rows with a name, the
+   state in words and the age or one action. */
+
+.library-what,
+.library-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.library-what-who,
+.library-totals {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.library-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--text);
+}
+
+.library-totals b {
+  color: var(--text-strong);
+}
+
+.library-group h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.library-group h4 > span:not(.memory-kind) {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.library-files,
+.library-fixes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-fixes {
+  gap: 8px;
+}
+
+.library-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.library-file-open {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.library-file-open:hover {
+  background: var(--panel-2);
+}
+
+.library-file-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-file-name small {
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  white-space: normal;
+}
+
+.library-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.library-state[data-state="startup-candidate"] {
+  color: var(--success-text);
+}
+
+.library-state:is(
+  [data-state="shadowed"],
+  [data-state="empty"],
+  [data-state="missing"],
+  [data-state="old"]
+) {
+  color: var(--warning-text);
+}
+
+.library-state[data-state="refused"] {
+  color: var(--danger-text);
+}
+
+.library-age {
+  flex: none;
+  min-width: 3.5em;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.library-age[data-old] {
+  color: var(--warning-text);
+}
+
+.library-act,
+.library-add {
+  flex: none;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.library-fix-row {
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+}
+
+.library-fix-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.library-fix-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.library-fix-open b {
+  color: var(--text-strong);
+  font-size: 13px;
+}
+
+.library-fix-open span,
+.library-fix-open small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.library-fix-row .library-files {
+  margin-top: 6px;
+}

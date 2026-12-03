@@ -22,6 +22,7 @@ import {
   KIND_LABELS,
   shortPath,
 } from "./memoryModel";
+import "./libraryReading.css";
 import type { Library } from "./useLibrary";
 
 /**
