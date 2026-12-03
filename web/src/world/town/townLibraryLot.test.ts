@@ -15,7 +15,11 @@ import {
   townLibraryLot,
   townLibraryReserve,
 } from "./townLibraryLot";
-import { townCivicSigns, TOWN_CIVIC_SIGN_GAP } from "./townCivicSigns";
+import {
+  townCivicSigns,
+  TOWN_CIVIC_SIGN_GAP,
+  TOWN_UNIVERSITY_SIGN_INSET,
+} from "./townCivicSigns";
 import { townObservatoryLot } from "./townObservatoryLot";
 import { townPlaceBoxes } from "./townPlaces";
 import { townPostLotBeside, townPostReserve } from "./townPostLot";
@@ -234,5 +238,36 @@ test.each(towns)(
     // over the library's house, not its garden or the street.
     expect(signs.library.y).toBeGreaterThanOrEqual((library.y - 2) * T);
     expect(signs.library.y + 30 * 2.4).toBeLessThanOrEqual(library.yardY * T);
+  },
+);
+
+test.each(towns)(
+  "the University's sign never reaches the observatory's at any zoom (%s)",
+  (_, input, shape) => {
+    const { layout } = layoutTown(input, shape);
+    const signs = townCivicSigns(layout, T);
+    const university = townUniversityLot(layout);
+    const y = university.y * T + 34;
+    if (layout.formFactor === "wide") {
+      // A wide town centres it on its eave under the clock tower.
+      expect(signs.university).toEqual({
+        x: (university.x + university.w / 2) * T,
+        y,
+        fromRight: false,
+      });
+      return;
+    }
+    // On a phone the observatory's filled-in sign reaches left over the
+    // library's lot onto the University's (CI: 9 screen pixels at home,
+    // about 37 world pixels at every zoom), so the University's stands by
+    // its bottom-right corner, short of its lot's east end, growing left.
+    expect(signs.university).toEqual({
+      x: (university.x + university.w - TOWN_UNIVERSITY_SIGN_INSET) * T,
+      y,
+      fromRight: true,
+    });
+    expect(TOWN_UNIVERSITY_SIGN_INSET * T).toBeGreaterThan(37);
+    // Its corner stays on the University's own house.
+    expect(signs.university.x).toBeGreaterThan(university.x * T);
   },
 );

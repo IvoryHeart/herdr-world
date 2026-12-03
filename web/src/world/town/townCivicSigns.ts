@@ -12,6 +12,7 @@
  * (`x`, `y`) over its roof, just below the observatory sign's foot, and grows
  * only right and down: never up into the observatory's sign nor left over
  * the town center's plaque, at any zoom and whatever the signs say (#1351).
+ * A phone's University sign stands right-anchored for the same reason.
  */
 
 import type { TownLayout } from "./townLayout";
@@ -24,6 +25,13 @@ import { townUniversityLot } from "./townUniversityLot";
  * @internal
  */
 export const TOWN_CIVIC_SIGN_GAP = 4;
+
+/**
+ * Tiles between a phone's University sign and its lot's east end: room for
+ * the observatory's sign, which reaches over the library's lot.
+ * @internal
+ */
+export const TOWN_UNIVERSITY_SIGN_INSET = 4;
 
 export function townCivicSigns(layout: TownLayout, tile: number) {
   const library = townLibraryLot(layout);
@@ -44,14 +52,26 @@ export function townCivicSigns(layout: TownLayout, tile: number) {
           y: library.y * tile + 30,
           hangs: false,
         };
-  // The University's stands on its eave under the clock tower, centred on
-  // its lot, wide or narrow: its lot is wider than its sign at a phone's
-  // home zoom, so it reaches neither the center's plaque nor the library's.
+  // The University's stands on its eave under the clock tower. A wide town
+  // centres it on its lot. On a phone the observatory's filled-in sign is
+  // wider than the library's lot and reaches left onto the University's
+  // (agent-university D2), and hanging it lower would cover the whole
+  // building when zoomed out. So there it stands by its bottom-right corner,
+  // TOWN_UNIVERSITY_SIGN_INSET tiles short of the lot's east end, and grows
+  // only left and up, over the lawn toward the town center.
   const university = townUniversityLot(layout);
-  const universitySign = {
-    x: (university.x + university.w / 2) * tile,
-    y: university.y * tile + 34,
-  };
+  const universitySign =
+    layout.formFactor === "narrow"
+      ? {
+          x: (university.x + university.w - TOWN_UNIVERSITY_SIGN_INSET) * tile,
+          y: university.y * tile + 34,
+          fromRight: true,
+        }
+      : {
+          x: (university.x + university.w / 2) * tile,
+          y: university.y * tile + 34,
+          fromRight: false,
+        };
   return {
     library: librarySign,
     observatory: observatorySign,

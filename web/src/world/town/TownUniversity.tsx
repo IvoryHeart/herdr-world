@@ -40,6 +40,7 @@ export const TownUniversity = memo(function TownUniversity({
       data-town-place="university"
       data-help="town.university"
       data-empty={count ? undefined : true}
+      data-from-right={at.fromRight || undefined}
       style={{ left: at.x, top: at.y }}
       aria-label={`University: ${text}. Hire an agent or open the colleges`}
       disabled={!open}
