@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { EllipsisVertical } from "lucide-react";
 import { useMobileControls } from "../../components/MobileControls";
-import { TownSkyControl } from "./TownSkyControl";
+import { TownSkyControl } from "../spatial/TownSkyControl";
 
 /**
  * Town's camera buttons. The zoom buttons step between whole town, one

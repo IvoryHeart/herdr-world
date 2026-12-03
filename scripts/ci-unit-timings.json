@@ -1145,7 +1145,7 @@
     "web/src/world/town/townSearch.test.ts": 16,
     "web/src/world/town/TownShipyard.dom.test.ts": 458,
     "web/src/world/town/TownSinceYouLeft.test.ts": 75,
-    "web/src/world/town/TownSkyControl.dom.test.ts": 182,
+    "web/src/world/spatial/TownSkyControl.dom.test.ts": 182,
     "web/src/world/town/townStepReads.test.ts": 80,
     "web/src/world/town/townSteps.test.ts": 10,
     "web/src/world/town/townStepStore.test.ts": 9,

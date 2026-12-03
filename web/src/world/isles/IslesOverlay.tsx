@@ -1,3 +1,4 @@
+import { TownSkyControl } from "../spatial/TownSkyControl";
 import { AGENT_MARKS } from "../agentMarks";
 import { AGENT_MARK_COLORS } from "../spatial/stateColors";
 import {
@@ -242,6 +243,8 @@ export function IslesOverlay({
       {nested ? <ul>{nested}</ul> : null}
     </li>
   );
+  const riders = (own: readonly IslesTarget[]) =>
+    own.filter((target) => target.kind === "rider");
   const tree = islands.map((island) => {
     const own = targets.filter(
       (target) => target.island === island.island && target !== island,
@@ -249,6 +252,11 @@ export function IslesOverlay({
     const agentsOf = (plot: string | undefined) =>
       own.filter((target) => target.kind === "agent" && target.plot === plot);
     const houses = own.filter((target) => target.kind === "house");
+    // Those in the bin wait at the island's bus stop, by its gate; the
+    // home island has no gate (no road home), so there they follow the
+    // reception.
+    const waiting = riders(own);
+    const gated = own.some((target) => target.kind === "gate");
     const housed = new Set(houses.map((house) => house.plot));
     return treeItem(
       island,
@@ -257,7 +265,16 @@ export function IslesOverlay({
           .filter(
             (target) => target.kind === "gate" || target.kind === "reception",
           )
-          .map((target) => treeItem(target))}
+          .map((target) =>
+            treeItem(
+              target,
+              // The gate holds the bus stop: those in the bin waiting there.
+              target.kind === "gate" && waiting.length
+                ? waiting.map((rider) => treeItem(rider))
+                : undefined,
+            ),
+          )}
+        {gated ? null : waiting.map((rider) => treeItem(rider))}
         {houses.map((house) =>
           treeItem(
             house,
@@ -446,6 +463,9 @@ function IslesControls({
       >
         <Maximize size={16} aria-hidden="true" />
       </button>
+      <div className="isles-sky">
+        <TownSkyControl />
+      </div>
       <div className="isles-chooser">
         <button
           type="button"

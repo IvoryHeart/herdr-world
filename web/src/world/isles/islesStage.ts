@@ -45,6 +45,8 @@ import {
 import { IslesActors, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
+import { type IslesBusDrawing, IslesBusMeshes } from "./islesBusMeshes";
+import { islesLighting } from "./islesLighting";
 import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
 import { IslesIslands } from "./islesIslands";
 import {
@@ -113,6 +115,7 @@ type IslesStats = {
   figures: number;
   closeups: number;
   trucks: number;
+  riders: number;
   quality: "high" | "low";
   attached: boolean;
   lost: boolean;
@@ -156,6 +159,7 @@ export type IslesStageHandle = Pick<
   | "setLens"
   | "setDelivery"
   | "truckAt"
+  | "setBus"
 >;
 
 class IslesStage {
@@ -197,6 +201,7 @@ class IslesStage {
     this.islandMaterial,
     this.lampMaterial,
   );
+  private readonly bus = new IslesBusMeshes(this.islandMaterial);
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
@@ -263,6 +268,7 @@ class IslesStage {
     figures: 0,
     closeups: 0,
     trucks: 0,
+    riders: 0,
     quality: "high",
     attached: false,
     lost: false,
@@ -295,6 +301,7 @@ class IslesStage {
       this.bridges.lamps,
       this.actors.group,
       this.delivery.group,
+      this.bus.group,
       this.lens.group,
     );
     this.canvas.addEventListener("webglcontextlost", this.onLost);
@@ -597,6 +604,17 @@ class IslesStage {
     this.request("state");
   }
 
+  /**
+   * The bin bus and those waiting at the stops (islesBusMeshes.ts): drawn
+   * every frame while the bus drives; under calm the caller sets it again
+   * once a second, so the bus moves on in steps.
+   */
+  setBus(drawing: IslesBusDrawing) {
+    if (this.disposed) return;
+    this.bus.set(drawing);
+    this.request("state");
+  }
+
   /** Where a truck stands now, for its label. */
   truckAt(key: string) {
     return this.delivery.truckAt(key, clock.monotonic());
@@ -628,6 +646,7 @@ class IslesStage {
     this.islandMeshes.dispose();
     this.lens.dispose();
     this.delivery.dispose();
+    this.bus.dispose();
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
@@ -754,11 +773,11 @@ class IslesStage {
       if (t >= 1) this.flight = null;
     }
     this.weather.update(sky, this.pose, animated ? dt : 0);
-    const driving = this.delivery.frame(
-      clock.monotonic(),
-      this.ambientTime,
-      animated,
-    );
+    const bus = this.bus.frame();
+    this.stats.riders = this.bus.waiting;
+    const driving =
+      this.delivery.frame(clock.monotonic(), this.ambientTime, animated) ||
+      (bus && !this.calm && this.frames?.motionAllowed !== false);
     if (this.pose) applyIslesPose(this.camera, this.pose);
     this.camera.updateMatrixWorld();
     this.judge();
@@ -807,12 +826,14 @@ class IslesStage {
     const haze = 1 - 0.75 * sky.fog;
     this.fog.near = (distance * 0.9 + reach * 0.5) * haze;
     this.fog.far = (distance * 2.2 + reach * 2) * haze;
-    this.hemisphere.color.copy(this.sky.horizon);
-    this.hemisphere.intensity = 0.55 + 0.9 * (1 - sky.lights * 0.6);
+    // The sky's light, held above the moonlit floor (islesLighting.ts).
+    const lighting = islesLighting(sky, this.sky.horizon);
+    this.hemisphere.color.copy(lighting.ambient);
+    this.hemisphere.intensity = lighting.ambientIntensity;
+    this.sun.color.copy(lighting.sun);
+    this.sun.intensity = lighting.sunIntensity;
     // The sun's arc from the hour, as Town's shadows fall (spatial/daylight.ts).
     const strength = Math.max(0.06, sky.sun);
-    this.sun.intensity = 0.25 + 2.4 * strength * (1 - 0.6 * sky.fog);
-    this.sun.color.set(sky.sun > 0.05 ? ISLES_PALETTE.sun : ISLES_PALETTE.moon);
     const angle = Math.atan2(sky.shadowY || 1, sky.shadowX || -1);
     const height = 40 + 160 * strength;
     const across = 160;

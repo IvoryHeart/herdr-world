@@ -1231,7 +1231,7 @@
       "web/src/world/town/TownShipyard.tsx#TOWN_HARBOUR_ARRIVE_MS",
       "web/src/world/town/TownShipyard.tsx#townHarbourSignText",
       "web/src/world/town/TownShipyard.tsx#townShipyardLanes",
-      "web/src/world/town/TownSkyControl.tsx#townRealWeatherLine",
+      "web/src/world/spatial/TownSkyControl.tsx#townRealWeatherLine",
       "web/src/world/town/TownSummaryPanel.tsx#HostLimits",
       "web/src/world/town/TownSummaryPanel.tsx#TownSummaryPanel",
       "web/src/world/town/TownWarehouse.tsx#TOWN_WAREHOUSE_LEAVE_MS",

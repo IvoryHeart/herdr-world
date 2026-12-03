@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { BinEntry } from "../../../shared/bin";
+import type { BinEntry, BinView } from "../../../shared/bin";
 import {
   BinCloseNotRecorded,
   ENDED_BEFORE_BUS,
@@ -608,4 +608,24 @@ test("the next bus waits for the one out to come back", async () => {
   await advance(1);
   expect(p2().riding).toBe(true);
   expect(registry.list().bus.trip).toBe(2);
+});
+
+test("each view's name is kept on its entry, the World view's too; anything else is other", () => {
+  const { registry } = fixture();
+  // A name from outside (a client sends any string) is checked here.
+  for (const [pane, view] of [
+    ["p1", "world"],
+    ["p2", "town"],
+    ["p3", "board"],
+    ["p4", "desk"],
+    ["p5", "spaces"],
+  ] as const)
+    registry.add(agent(pane, { view: view as BinView }));
+  expect(registry.list().entries.map((entry) => entry.view)).toEqual([
+    "world",
+    "town",
+    "board",
+    "desk",
+    "other",
+  ]);
 });

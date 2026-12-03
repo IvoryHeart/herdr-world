@@ -1,0 +1,262 @@
+/**
+ * The bin bus in the World view (world-view design D9, task 5.3): its
+ * roads, its stops and where those waiting stand. Pure: a function of the
+ * published layout and the bridge tree, so two browsers at one revision
+ * draw the same route. The drive itself is the shared timeline
+ * (spatial/busDrive.ts) fitted into World's published trip, as Town's is.
+ *
+ * - **Roads.** Each island has a ring road inside its beach, between the
+ *   plots and the lounge, and each bridge joins the rings of the two
+ *   islands it links, from beach to beach. The bus never crosses a plot.
+ * - **Stops.** Every island's stop is on its ring at its gate: the bus
+ *   halts where the island's road home leaves it. Those waiting stand just
+ *   outside the ring, on the far side of the gate from the reception, in a
+ *   short line; the rest are in its "+N".
+ * - **The terminus** is on the home island's ring by Apartments.
+ *
+ * The timeline counts in Town's world pixels (its corner radius and speeds
+ * are in them), so the route is handed to it scaled by ISLES_BUS_SCALE.
+ */
+
+import type { BinEntry } from "../../../../shared/bin";
+import { binAgentKeys } from "../bin/binAgents";
+import type { TownRoadGraph } from "../spatial/busDrive";
+import type {
+  ArchipelagoLayout,
+  IslandBridge,
+  IslandLayout,
+} from "../spatial/islands";
+import { type IslesBeach, islesRoads } from "./islesPlaces";
+
+type Point = { x: number; z: number };
+
+/** The timeline's units (Town's world pixels) to a metre. */
+export const ISLES_BUS_SCALE = 16;
+/** The ring road: this far inside the island's radius. */
+const RING_INSET = 2.2;
+/** At least a node every eighth of a turn, so the ring reads as round. */
+const RING_STEP = Math.PI / 8;
+/** Those waiting stand this far outside the ring, this far apart. */
+const WAIT_OUT = 0.55;
+const WAIT_FIRST = 0.55;
+const WAIT_STEP = 0.45;
+/** At most this many stand at a stop; the rest are in its "+N". */
+export const ISLES_STOP_SHOWN = 4;
+/** Angles closer than this are one node. */
+const SAME = 1e-6;
+
+export type IslesBusStop = {
+  /** Its island's key. */
+  key: string;
+  island: IslandLayout;
+  /** Where the bus halts, in world metres. */
+  halt: Point;
+  /** Its gate's angle, and the side the line of those waiting runs. */
+  angle: number;
+  side: 1 | -1;
+};
+
+export type IslesBusRoute = {
+  /** The roads, in the timeline's units (metres × ISLES_BUS_SCALE). */
+  graph: TownRoadGraph;
+  /** Where the bus parks, in world metres; null without a home island. */
+  terminus: Point | null;
+  stops: ReadonlyMap<string, IslesBusStop>;
+};
+
+const ringRadius = (island: IslandLayout) => island.radius - RING_INSET;
+
+const ringPoint = (island: IslandLayout, angle: number): Point => ({
+  x: island.x + Math.cos(angle) * ringRadius(island),
+  z: island.z + Math.sin(angle) * ringRadius(island),
+});
+
+const norm = (angle: number) =>
+  ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+/** Metres to the timeline's units, and back. */
+export const toBus = (point: Point) => ({
+  x: point.x * ISLES_BUS_SCALE,
+  y: point.z * ISLES_BUS_SCALE,
+});
+export const fromBus = (point: { x: number; y: number }): Point => ({
+  x: point.x / ISLES_BUS_SCALE,
+  z: point.y / ISLES_BUS_SCALE,
+});
+
+/** The bus's roads and stops over `layout`, every island's (D3: the filter never moves them). */
+export function islesBusRoute(
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+  beaches: ReadonlyMap<string, IslesBeach>,
+): IslesBusRoute {
+  const byKey = new Map(layout.islands.map((island) => [island.key, island]));
+  const home = layout.islands.find((island) => island.home) ?? null;
+  const apartments = home?.plots.find((plot) => plot.key === "apartments");
+  const terminusAngle = apartments
+    ? Math.atan2(apartments.z, apartments.x)
+    : null;
+  // Every angle each ring needs a node at: its gate, each bridge's landing
+  // and the terminus.
+  const angles = new Map<string, number[]>();
+  const need = (key: string, angle: number) => {
+    const list = angles.get(key) ?? [];
+    list.push(norm(angle));
+    angles.set(key, list);
+  };
+  for (const [key, beach] of beaches) need(key, beach.gate);
+  if (home && terminusAngle !== null) need(home.key, terminusAngle);
+  const roads = islesRoads(layout, bridges, () => true).flatMap((road) => {
+    const inner = byKey.get(road.bridge.from);
+    const outer = byKey.get(road.bridge.island);
+    if (!inner || !outer) return [];
+    const a = Math.atan2(road.start.z - inner.z, road.start.x - inner.x);
+    const b = Math.atan2(road.end.z - outer.z, road.end.x - outer.x);
+    need(inner.key, a);
+    need(outer.key, b);
+    return [{ inner, outer, a, b, start: road.start, end: road.end }];
+  });
+
+  const nodes: { x: number; y: number }[] = [];
+  const next: number[][] = [];
+  const index = new Map<string, number>();
+  const node = (point: Point) => {
+    const at = toBus(point);
+    const key = `${at.x},${at.y}`;
+    let n = index.get(key);
+    if (n === undefined) {
+      n = nodes.length;
+      nodes.push(at);
+      next.push([]);
+      index.set(key, n);
+    }
+    return n;
+  };
+  const join = (a: number, b: number) => {
+    if (a === b) return;
+    if (!next[a]!.includes(b)) next[a]!.push(b);
+    if (!next[b]!.includes(a)) next[b]!.push(a);
+  };
+  /** Each ring's node at each angle it was given. */
+  const ringNode = new Map<string, Map<number, number>>();
+  const onRing = (island: IslandLayout, angle: number) => {
+    const ring = ringNode.get(island.key)!;
+    const wanted = norm(angle);
+    for (const [at, n] of ring) if (Math.abs(at - wanted) < SAME) return n;
+    throw new Error("isles bus: no ring node at a needed angle");
+  };
+  for (const island of layout.islands) {
+    const list = [...(angles.get(island.key) ?? [])];
+    for (let k = 0; k * RING_STEP < 2 * Math.PI - SAME; k++)
+      list.push(k * RING_STEP);
+    list.sort((a, b) => a - b);
+    const unique = list.filter(
+      (angle, n) => n === 0 || angle - list[n - 1]! >= SAME,
+    );
+    if (unique.length > 1 && 2 * Math.PI - unique.at(-1)! + unique[0]! < SAME)
+      unique.pop();
+    const ring = new Map<number, number>();
+    const ids = unique.map((angle) => {
+      const n = node(ringPoint(island, angle));
+      ring.set(angle, n);
+      return n;
+    });
+    ringNode.set(island.key, ring);
+    ids.forEach((n, k) => join(n, ids[(k + 1) % ids.length]!));
+  }
+  // Each bridge: from its landing on one ring, across, to the other ring.
+  for (const road of roads) {
+    const start = node(road.start);
+    const end = node(road.end);
+    join(onRing(road.inner, road.a), start);
+    join(start, end);
+    join(end, onRing(road.outer, road.b));
+  }
+  const stops = new Map<string, IslesBusStop>();
+  for (const island of layout.islands) {
+    const beach = beaches.get(island.key);
+    if (!beach) continue;
+    stops.set(island.key, {
+      key: island.key,
+      island,
+      // The ring node itself, so the timeline finds it exactly.
+      halt: fromBus(nodes[onRing(island, beach.gate)]!),
+      angle: beach.gate,
+      // The far side of the gate from the reception.
+      side: beach.side === 1 ? -1 : 1,
+    });
+  }
+  return {
+    graph: { nodes, next },
+    terminus:
+      home && terminusAngle !== null
+        ? fromBus(nodes[onRing(home, terminusAngle)]!)
+        : null,
+    stops,
+  };
+}
+
+/** Where the `slot`th of those waiting at `stop` stands, in world metres. */
+export function islesStopSpot(stop: IslesBusStop, slot: number) {
+  const { island } = stop;
+  const r = ringRadius(island) + WAIT_OUT;
+  const angle =
+    stop.angle +
+    (stop.side *
+      (WAIT_FIRST + Math.min(slot, ISLES_STOP_SHOWN - 1) * WAIT_STEP)) /
+      r;
+  return {
+    x: island.x + Math.cos(angle) * r,
+    z: island.z + Math.sin(angle) * r,
+    // Facing along the line, towards the gate.
+    face: angle - (stop.side * Math.PI) / 2,
+  };
+}
+
+/** An agent in the bin, at its island's stop or riding. */
+export type IslesBinRider<A extends PanedAgent> = {
+  entry: BinEntry;
+  agent: A;
+  stop: IslesBusStop;
+  /** Its place in its stop's line; ISLES_STOP_SHOWN and past: in its "+N". */
+  slot: number;
+};
+
+type PanedAgent = {
+  key: string;
+  roomKey: string;
+  currentPaneRef: {
+    connectionId: string;
+    generation: number;
+    nativeId: string;
+  };
+};
+
+/**
+ * Those in the bin (not yet closing), each at the stop of the island its
+ * room is on, in the bin's order: the agents the shared matcher
+ * (bin/binAgents.ts) finds, as Town's riders are.
+ */
+export function islesBinRiders<A extends PanedAgent>(
+  entries: readonly BinEntry[],
+  agents: readonly A[],
+  layout: ArchipelagoLayout,
+  stops: ReadonlyMap<string, IslesBusStop>,
+): IslesBinRider<A>[] {
+  const held = binAgentKeys(entries, agents);
+  const byKey = new Map(agents.map((agent) => [agent.key, agent]));
+  const islandOf = new Map<string, string>();
+  for (const island of layout.islands)
+    for (const plot of island.plots) islandOf.set(plot.key, island.key);
+  const lines = new Map<string, number>();
+  const riders: IslesBinRider<A>[] = [];
+  for (const entry of entries) {
+    const agent = byKey.get(held.get(entry.id) ?? "");
+    const stop = agent && stops.get(islandOf.get(agent.roomKey) ?? "");
+    if (!agent || !stop) continue;
+    const slot = lines.get(stop.key) ?? 0;
+    lines.set(stop.key, slot + 1);
+    riders.push({ entry, agent, stop, slot });
+  }
+  return riders;
+}

@@ -1,0 +1,223 @@
+/**
+ * The bin bus and those waiting for it, drawn (world-view design D9, task
+ * 5.3; the route is islesBus.ts). The bus drives the shared timeline
+ * (spatial/busDrive.ts) fitted into World's published trip: parked at the
+ * terminus by Apartments until its trip, then out past every stop where
+ * someone rides and back. Those waiting stand at their island's stop until
+ * the bus halts there for them.
+ *
+ * Three draw calls at most: the bus's body, its roof and windows, and the
+ * riders (instanced).
+ */
+
+import {
+  BoxGeometry,
+  Color,
+  CylinderGeometry,
+  DynamicDrawUsage,
+  Group,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  Vector3,
+} from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import {
+  type TownBusTimeline,
+  townBusParked,
+  townBusPose,
+} from "../spatial/busDrive";
+import type { ArchipelagoLayout } from "../spatial/islands";
+import { fromBus, toBus } from "./islesBus";
+import { part } from "./islesGeometry";
+import { ISLES_GROUND } from "./islesPlaces";
+
+type Point = { x: number; z: number };
+
+/** One of those waiting: where it stands and when it boards. */
+export type IslesRider = {
+  /** Its bin entry's ID. */
+  key: string;
+  at: Point & { face: number };
+  color: string;
+  /** Seconds into the trip it boards (its stop's halt), or null: not on this trip. */
+  boards: number | null;
+};
+
+export type IslesBusDrawing = {
+  layout: ArchipelagoLayout;
+  /** Where the bus parks; null: no bus (no home island). */
+  terminus: Point | null;
+  timeline: TownBusTimeline | null;
+  /** How far into its trip the bus is, in ms, or null while it is home. */
+  elapsed(): number | null;
+  /** The trip is out and not stopped: the bus is driving. */
+  running: boolean;
+  riders: readonly IslesRider[];
+};
+
+const BUS = { length: 1.15, width: 0.52, height: 0.42 } as const;
+const BUS_YELLOW = 0xe8b730;
+const ROOF = 0xf3efe6;
+const GLASS = 0x2b3544;
+/** A bridge's deck, where the bus drives off the islands. */
+const DECK_TOP = 0.68;
+
+function busGeometry() {
+  const body = part(
+    new BoxGeometry(BUS.length, BUS.height, BUS.width),
+    BUS_YELLOW,
+    0,
+    BUS.height / 2,
+    0,
+  );
+  const roof = part(
+    new BoxGeometry(BUS.length * 0.96, 0.06, BUS.width * 0.92),
+    ROOF,
+    0,
+    BUS.height + 0.03,
+    0,
+  );
+  const glass = part(
+    new BoxGeometry(BUS.length * 0.86, 0.14, BUS.width * 1.02),
+    GLASS,
+    0.02,
+    BUS.height * 0.7,
+    0,
+  );
+  const geometry = mergeGeometries([body, roof, glass]) ?? body;
+  for (const piece of [body, roof, glass])
+    if (piece !== geometry) piece.dispose();
+  return geometry;
+}
+
+export class IslesBusMeshes {
+  readonly group = new Group();
+  private readonly bus: Mesh;
+  private riders: InstancedMesh;
+  private drawing: IslesBusDrawing | null = null;
+  private heading = 0;
+  private last: Point | null = null;
+  private readonly matrix = new Matrix4();
+  private readonly rotation = new Quaternion();
+  private readonly up = new Vector3(0, 1, 0);
+  private readonly one = new Vector3(1, 1, 1);
+  private readonly position = new Vector3();
+  private readonly colour = new Color();
+  /** Riders carry instance colours, not vertex colours. */
+  private readonly riderMaterial = new MeshStandardMaterial({
+    flatShading: true,
+    roughness: 0.8,
+    metalness: 0,
+  });
+
+  constructor(material: Material) {
+    this.group.name = "isles-bus";
+    this.bus = new Mesh(busGeometry(), material);
+    this.bus.name = "isles-bus";
+    this.bus.castShadow = true;
+    this.bus.visible = false;
+    this.riders = this.ridersMesh(8);
+    this.group.add(this.bus, this.riders);
+  }
+
+  private ridersMesh(count: number) {
+    const body = new CylinderGeometry(0.13, 0.17, 0.5, 6);
+    body.translate(0, 0.25, 0);
+    const head = new CylinderGeometry(0.11, 0.11, 0.18, 6);
+    head.translate(0, 0.62, 0);
+    const geometry = mergeGeometries([body, head]) ?? body;
+    body.dispose();
+    head.dispose();
+    const mesh = new InstancedMesh(geometry, this.riderMaterial, count);
+    mesh.name = "isles-bus-riders";
+    mesh.count = 0;
+    mesh.castShadow = true;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    return mesh;
+  }
+
+  /** How many wait at the stops now. */
+  get waiting() {
+    return this.riders.count;
+  }
+
+  set(drawing: IslesBusDrawing) {
+    this.drawing = drawing;
+    if (drawing.riders.length > this.riders.instanceMatrix.count) {
+      this.group.remove(this.riders);
+      this.riders.geometry.dispose();
+      this.riders.dispose();
+      this.riders = this.ridersMesh(
+        Math.max(drawing.riders.length, this.riders.instanceMatrix.count * 2),
+      );
+      this.group.add(this.riders);
+    }
+  }
+
+  /** The ground under `at`: an island's grass, or a bridge's deck. */
+  private groundAt(at: Point) {
+    for (const island of this.drawing?.layout.islands ?? [])
+      if (Math.hypot(at.x - island.x, at.z - island.z) < island.radius - 1.2)
+        return ISLES_GROUND;
+    return DECK_TOP;
+  }
+
+  /**
+   * Places the bus and those waiting for now; returns whether the bus is
+   * driving (so the stage draws the next frame).
+   */
+  frame() {
+    const drawing = this.drawing;
+    if (!drawing?.terminus) {
+      this.bus.visible = false;
+      this.riders.count = 0;
+      return false;
+    }
+    const terminus = toBus(drawing.terminus);
+    const elapsed = drawing.elapsed();
+    const pose =
+      elapsed === null || !drawing.timeline
+        ? townBusParked(terminus)
+        : townBusPose(drawing.timeline, terminus, elapsed);
+    const at = fromBus(pose);
+    // It faces the way it last moved; parked, the way it came in.
+    if (this.last) {
+      const dx = at.x - this.last.x;
+      const dz = at.z - this.last.z;
+      if (Math.hypot(dx, dz) > 1e-4) this.heading = Math.atan2(dx, dz);
+    }
+    this.last = at;
+    this.rotation.setFromAxisAngle(this.up, this.heading - Math.PI / 2);
+    this.bus.position.set(at.x, this.groundAt(at), at.z);
+    this.bus.quaternion.copy(this.rotation);
+    this.bus.visible = true;
+    // Those waiting, until the bus halts at their stop for them.
+    const seconds = elapsed === null ? null : elapsed / 1000;
+    let n = 0;
+    for (const rider of drawing.riders) {
+      if (rider.boards !== null && seconds !== null && seconds >= rider.boards)
+        continue;
+      this.rotation.setFromAxisAngle(this.up, Math.PI / 2 - rider.at.face);
+      this.position.set(rider.at.x, ISLES_GROUND, rider.at.z);
+      this.matrix.compose(this.position, this.rotation, this.one);
+      this.riders.setMatrixAt(n, this.matrix);
+      this.riders.setColorAt(n, this.colour.set(rider.color));
+      n++;
+    }
+    this.riders.count = n;
+    this.riders.instanceMatrix.needsUpdate = true;
+    if (this.riders.instanceColor) this.riders.instanceColor.needsUpdate = true;
+    return drawing.running && elapsed !== null;
+  }
+
+  dispose() {
+    this.bus.geometry.dispose();
+    this.riders.geometry.dispose();
+    this.riders.dispose();
+    this.riderMaterial.dispose();
+  }
+}

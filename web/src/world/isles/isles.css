@@ -283,3 +283,28 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+/* The sky menu (spatial/TownSkyControl.tsx): Town's time of day and
+   weather, which the World view follows. Its panel opens upward from the
+   controls, on Town's glass. */
+.isles-sky {
+  position: relative;
+  --town-glass: rgba(14, 17, 28, 0.88);
+  --town-glass-line: rgba(255, 255, 255, 0.14);
+  --town-glass-fill: rgba(255, 255, 255, 0.06);
+  --town-glass-fill-hover: rgba(255, 255, 255, 0.12);
+  --town-glass-text: #f1efe6;
+  --town-glass-muted: #b6bec9;
+  --town-glass-radius: 12px;
+  --town-glass-shadow: 0 10px 30px rgba(4, 6, 14, 0.42);
+  --town-glass-label:
+    700 10px "Silkscreen", "Pixelify Sans", ui-monospace, monospace;
+}
+
+.isles-sky .town-sky {
+  top: auto;
+  right: -4px;
+  bottom: calc(100% + 12px);
+  transform: none;
+  max-height: calc(100dvh - 120px);
+}

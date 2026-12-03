@@ -6,7 +6,11 @@
  * the bus is, which way it faces, when it slows, when its doors open, and
  * when its riders step off at the terminus. Pure: the service owns the
  * schedule (shared/bin.ts). Each view builds its own road graph (Town:
- * townRoads.ts) and draws what this says (TownBusLayer).
+ * townRoads.ts, its streets on the axes; the World view: isles/islesBus.ts,
+ * its bridges at any angle) and draws what this says (TownBusLayer,
+ * isles/IslesBus.ts). Lengths are straight-line and corners turn through
+ * any angle, so on Town's axis-aligned streets every result is the
+ * Manhattan one it always was.
  */
 
 import { BIN_BUS_DWELL_MS } from "../../../../shared/bin";
@@ -30,7 +34,9 @@ export type TownRoadGraph = {
 export const keyOf = (point: TownPoint) => `${point.x},${point.y}`;
 
 const span = (a: TownPoint, b: TownPoint) =>
-  Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  a.x === b.x || a.y === b.y
+    ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+    : Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * The shortest way along the roads from `from`, as each node's distance and
@@ -170,24 +176,35 @@ const CORNER_R = 14;
 type Line = { kind: "line"; a: TownPoint; b: TownPoint; length: number };
 type Arc = {
   kind: "arc";
-  /** Where the arc begins, the way in and the way out (unit, on the axes). */
+  /**
+   * Where the arc begins, the way in (unit), the way it bends (unit, at a
+   * right angle to the way in: the way out for a quarter turn) and the
+   * angle it turns through.
+   */
   a: TownPoint;
   d1: TownPoint;
   d2: TownPoint;
   r: number;
+  turn: number;
   length: number;
 };
 
-/** A leg of the drive: straight runs joined by quarter turns at corners. */
+/** A leg of the drive: straight runs joined by turns at corners. */
 export type TownBusPath = {
   parts: readonly (Line | Arc)[];
   length: number;
 };
 
-const unit = (a: TownPoint, b: TownPoint) => ({
-  x: Math.sign(b.x - a.x),
-  y: Math.sign(b.y - a.y),
-});
+const unit = (a: TownPoint, b: TownPoint) => {
+  // On the axes: exactly ±1 and 0, as Town's streets always were.
+  if (a.x === b.x || a.y === b.y)
+    return { x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) };
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+};
+
+/** `d`'s cross product with `e`: positive when `e` turns left of `d`. */
+const cross = (d: TownPoint, e: TownPoint) => d.x * e.y - d.y * e.x;
 
 /** The leg through `points`, its corners rounded. */
 export function townBusPath(points: readonly TownPoint[]): TownBusPath {
@@ -201,7 +218,8 @@ export function townBusPath(points: readonly TownPoint[]): TownBusPath {
       last &&
       before &&
       ((before.x === last.x && last.x === point.x) ||
-        (before.y === last.y && last.y === point.y))
+        (before.y === last.y && last.y === point.y) ||
+        Math.abs(cross(unit(before, last), unit(last, point))) < 1e-9)
     )
       way.pop();
     way.push(point);
@@ -221,16 +239,27 @@ export function townBusPath(points: readonly TownPoint[]): TownBusPath {
       });
       break;
     }
-    const d2 = unit(corner, after);
+    const out = unit(corner, after);
+    // The turn's angle, and how far before and after the corner it starts
+    // and ends for radius 1 (tan of half the turn): exactly 1 for a
+    // quarter turn.
+    const sin = cross(d1, out);
+    const cos = d1.x * out.x + d1.y * out.y;
+    const turn = Math.atan2(Math.abs(sin), cos);
+    const tangent = Math.abs(sin) / (1 + cos);
     const r = Math.min(
       CORNER_R,
-      span(way[i - 1]!, corner) / 2,
-      span(corner, after) / 2,
+      span(way[i - 1]!, corner) / 2 / tangent,
+      span(corner, after) / 2 / tangent,
     );
-    const a = { x: corner.x - d1.x * r, y: corner.y - d1.y * r };
+    const cut = r * tangent;
+    // The way it bends: the way in turned a quarter towards the way out.
+    // (0 - n, never -n: a straight street's 0 stays +0.)
+    const d2 = sin >= 0 ? { x: 0 - d1.y, y: d1.x } : { x: d1.y, y: 0 - d1.x };
+    const a = { x: corner.x - d1.x * cut, y: corner.y - d1.y * cut };
     parts.push({ kind: "line", a: from!, b: a, length: span(from!, a) });
-    parts.push({ kind: "arc", a, d1, d2, r, length: (Math.PI / 2) * r });
-    from = { x: corner.x + d2.x * r, y: corner.y + d2.y * r };
+    parts.push({ kind: "arc", a, d1, d2, r, turn, length: turn * r });
+    from = { x: corner.x + out.x * cut, y: corner.y + out.y * cut };
   }
   return {
     parts: parts.filter((part) => part.length > 0),
@@ -257,7 +286,8 @@ export function townBusPathAt(path: TownBusPath, s: number) {
         turning: false,
       };
     }
-    const angle = (k * Math.PI) / 2;
+    // A quarter turn's angle exactly as Town has always reckoned it.
+    const angle = part.turn === Math.PI / 2 ? (k * Math.PI) / 2 : k * part.turn;
     const { a, d1, d2, r } = part;
     return {
       x: a.x + d2.x * r * (1 - Math.cos(angle)) + d1.x * r * Math.sin(angle),

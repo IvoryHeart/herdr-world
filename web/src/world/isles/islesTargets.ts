@@ -32,7 +32,8 @@ export type IslesTargetKind =
   | "agent"
   | "place"
   | "truck"
-  | "pier";
+  | "pier"
+  | "rider";
 
 export type IslesTarget = {
   /** Unique: `<kind>:<island, room, agent or place key>`. */
@@ -60,7 +61,7 @@ export type IslesTarget = {
   plot?: string;
   /** Where an agent is, as its peek says it; a truck's lane and reason. */
   detail?: string;
-  /** A truck's work item key; a pier's repository. */
+  /** A truck's work item key; a pier's repository; a rider's bin entry. */
   item?: string;
   /** An agent's pin: Town's mark over its head, when it has one. */
   mark?: IslesPinMark;
@@ -78,6 +79,7 @@ const PRIORITY: Record<IslesTargetKind, number> = {
   place: 5,
   pier: 5,
   truck: 6,
+  rider: 6,
 };
 
 /** An agent's mark as words; null when its pin is not shown. */
@@ -310,6 +312,42 @@ export function islesDeliveryTargets(
   return [...trucks, ...piers];
 }
 
+/**
+ * Those in the bin at the stops (task 5.3), after the islands' own
+ * targets: each by its name, waiting at its island's stop or riding the
+ * bus. One folded into a stop's "+N" stands where the last shown one does.
+ */
+export function islesRiderTargets(
+  riders: readonly {
+    entry: { id: string; label: string; riding: boolean };
+    agent: { key: string; displayLabel: string };
+    stop: { key: string };
+    at: { x: number; z: number };
+  }[],
+): IslesTarget[] {
+  return riders.map(({ entry, agent, stop, at }) => {
+    const label = agent.displayLabel || entry.label;
+    const detail = entry.riding
+      ? "in the bin, riding the bus"
+      : "in the bin, waiting at the stop";
+    return {
+      key: `rider:${entry.id}`,
+      kind: "rider",
+      island: stop.key,
+      name: `${label}, ${detail}`,
+      text: label,
+      x: at.x,
+      y: 1.1,
+      z: at.z,
+      radius: 0.8,
+      priority: Number.POSITIVE_INFINITY,
+      agent: agent.key,
+      detail,
+      item: entry.id,
+    };
+  });
+}
+
 /** Which target a press means when several are within reach. */
 const PICK_ORDER: Record<IslesTargetKind, number> = {
   agent: 0,
@@ -319,6 +357,7 @@ const PICK_ORDER: Record<IslesTargetKind, number> = {
   place: 2,
   pier: 2,
   truck: 0,
+  rider: 0,
   island: 3,
 };
 
@@ -331,6 +370,7 @@ const REACH: Record<IslesTargetKind, number> = {
   place: 40,
   pier: 34,
   truck: 18,
+  rider: 22,
   island: 56,
 };
 

@@ -118,6 +118,7 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       setLens: () => {},
       setDelivery: () => {},
       truckAt: () => null,
+      setBus: () => {},
     };
     let lens: Lens = "attention";
     const host = document.createElement("div");
@@ -202,6 +203,40 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       .parentElement!;
     expect(house.querySelector('[data-target="agent:a1"]')).not.toBeNull();
     done();
+  });
+
+  test("those in the bin are listed at their island's gate, its bus stop", () => {
+    const { host, done } = mount([
+      ...targets,
+      target("gate:far", "gate", "far", 410),
+      target("rider:e1", "rider", "far", 415, {
+        name: "a3, in the bin, waiting at the stop",
+        item: "e1",
+        priority: Number.POSITIVE_INFINITY,
+      }),
+    ]);
+    const tree = host.querySelector(".isles-tree")!;
+    const gate = tree.querySelector('[data-target="gate:far"]')!.parentElement!;
+    expect(
+      gate
+        .querySelector('[data-target="rider:e1"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("a3, in the bin, waiting at the stop");
+    done();
+    // The home island has no gate: its riders are listed on the island.
+    const home = mount([
+      ...targets,
+      target("rider:e2", "rider", "home", 105, {
+        name: "a4, in the bin, waiting at the stop",
+        item: "e2",
+        priority: Number.POSITIVE_INFINITY,
+      }),
+    ]);
+    const island = home.host.querySelector(
+      '.isles-tree [data-target="island:home"]',
+    )!.parentElement!;
+    expect(island.querySelector('[data-target="rider:e2"]')).not.toBeNull();
+    home.done();
   });
 
   test("the stage's keys turn, zoom, frame islands, step Next and lenses; never while typing", () => {

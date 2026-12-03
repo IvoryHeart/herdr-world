@@ -27,6 +27,7 @@ const READS_TO: Record<IslesTargetKind, number> = {
   house: 120,
   pier: 160,
   truck: 60,
+  rider: 60,
 };
 
 /** A label's size on screen, in CSS pixels, from its text. */

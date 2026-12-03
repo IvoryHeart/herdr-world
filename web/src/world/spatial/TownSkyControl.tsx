@@ -23,7 +23,7 @@ import {
   TOWN_DAYLIGHT_MODES,
   townDaylightMode,
   type TownDaylightMode,
-} from "../spatial/daylight";
+} from "./daylight";
 import {
   setTownWeatherMode,
   subscribeTownWeather,
@@ -33,7 +33,7 @@ import {
   townWeatherMode,
   townWeatherShown,
   type TownWeatherMode,
-} from "../spatial/weather";
+} from "./weather";
 import "./townDaylight.css";
 
 const TIME_ICON = { clock: Clock, day: Sun, dusk: Sunset, night: Moon };

@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useRef } from "react";
+import { clock } from "../../clock";
+import { binBusClock } from "../bin/binStore";
+import { useBinSecondClock } from "../bin/binSecondClock";
+import { useWorldBin } from "../bin/useWorldBin";
+import type { HerdrOfficeProjection } from "../herdrOfficeProjection";
+import type { OfficeAgent } from "../officeProjectionTypes";
+import { townBusTimeline } from "../spatial/busDrive";
+import type { ArchipelagoLayout, IslandBridge } from "../spatial/islands";
+import type { TownLook } from "../spatial/look";
+import {
+  ISLES_STOP_SHOWN,
+  islesBinRiders,
+  islesBusRoute,
+  islesStopSpot,
+  toBus,
+} from "./islesBus";
+import type { IslesBeach } from "./islesPlaces";
+import type { IslesStageHandle } from "./islesStage";
+
+/** Seconds a rider takes from the door to its seat (the timeline's walk). */
+const BOARD_WALK_S = 1;
+
+/**
+ * The bin bus in the World view (task 5.3): World's bin, its riders at
+ * their islands' stops, and the bus driving the shared timeline fitted into
+ * the published trip, handed to the stage. Returns the riders, for the list
+ * tree and their Put back cards.
+ */
+export function useIslesBus(
+  stage: IslesStageHandle | null,
+  layout: ArchipelagoLayout,
+  bridges: readonly IslandBridge[],
+  beaches: ReadonlyMap<string, IslesBeach>,
+  office: HerdrOfficeProjection,
+  look: (agent: OfficeAgent) => TownLook,
+) {
+  const bin = useWorldBin();
+  const route = useMemo(
+    () => islesBusRoute(layout, bridges, beaches),
+    [layout, bridges, beaches],
+  );
+  const riders = useMemo(
+    () =>
+      islesBinRiders(
+        bin.entries,
+        office.roster.map(({ agent }) => agent),
+        layout,
+        route.stops,
+      ),
+    [bin.entries, office, layout, route],
+  );
+  // The stops this trip halts at, and its seats: kept for the whole trip,
+  // so a rider put back moves no one (as Town's TownBusLayer keeps them).
+  const plan = useRef<{
+    trip: number | null;
+    stops: Set<string>;
+    seats: Set<string>;
+  }>({
+    trip: null,
+    stops: new Set(),
+    seats: new Set(),
+  });
+  if (plan.current.trip !== bin.bus.trip)
+    plan.current = { trip: bin.bus.trip, stops: new Set(), seats: new Set() };
+  for (const rider of riders)
+    if (rider.entry.riding) {
+      plan.current.stops.add(rider.stop.key);
+      plan.current.seats.add(rider.entry.id);
+    }
+  const haltKey = [...plan.current.stops].sort().join("\n");
+  const seated = plan.current.seats.size;
+  // The trip out, or, parked, the next one for those waiting now.
+  const tripMs = bin.bus.trip_ms || bin.bus.next_trip_ms;
+  const timeline = useMemo(() => {
+    if (!route.terminus || tripMs <= 0) return null;
+    const halts = (haltKey ? haltKey.split("\n") : []).flatMap((key) => {
+      const stop = route.stops.get(key);
+      return stop ? [{ key, at: toBus(stop.halt) }] : [];
+    });
+    return townBusTimeline(
+      route.graph,
+      toBus(route.terminus),
+      halts,
+      seated,
+      BOARD_WALK_S,
+      tripMs,
+    );
+  }, [route, haltKey, seated, tripMs]);
+  // Under calm the bus moves on once a second (the bin's own clock).
+  const second = useBinSecondClock(bin.bus.elapsed_ms !== null);
+  useEffect(() => {
+    if (!stage) return;
+    stage.setBus({
+      layout,
+      terminus: route.terminus,
+      timeline,
+      elapsed: () => binBusClock(bin, clock.monotonic()).elapsed,
+      running: bin.bus.elapsed_ms !== null && !bin.bus.stopped,
+      riders: riders
+        .filter((rider) => rider.slot < ISLES_STOP_SHOWN)
+        .map((rider) => ({
+          key: rider.entry.id,
+          at: islesStopSpot(rider.stop, rider.slot),
+          color: look(rider.agent).shirt,
+          boards: rider.entry.riding
+            ? (timeline?.halts.get(rider.stop.key)?.at ?? null)
+            : null,
+        })),
+    });
+  }, [stage, layout, route, timeline, bin, riders, look, second]);
+  return { route, riders };
+}

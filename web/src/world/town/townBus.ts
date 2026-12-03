@@ -5,6 +5,7 @@
  * rides; this places them, and spatial/busDrive.ts times the drive.
  */
 
+import { binAgentKeys } from "../bin/binAgents";
 import {
   BIN_STOP_CORNERS,
   type BinEntry,
@@ -329,18 +330,8 @@ export function townBinRiders(
   layout: TownLayout,
   route: TownBusRoute,
 ) {
-  const byPane = new Map<string, string>();
-  for (const agent of model.agents.values()) {
-    const pane = agent.currentPaneRef;
-    byPane.set(
-      `${pane.connectionId}\0${pane.generation}\0${pane.nativeId}`,
-      agent.key,
-    );
-  }
-  const agentOf = (entry: BinEntry) =>
-    byPane.get(
-      `${entry.connection_id}\0${entry.connection_generation}\0${entry.pane_id}`,
-    );
+  const held = binAgentKeys([...entries, ...closing], model.agents.values());
+  const agentOf = (entry: BinEntry) => held.get(entry.id);
   const away = new Set<string>();
   for (const entry of closing) {
     const key = agentOf(entry);

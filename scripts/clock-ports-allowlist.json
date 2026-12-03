@@ -1590,7 +1590,7 @@
       },
       "reason": "Legacy native time; migrate this owner to the injected clock/scheduler port."
     },
-    "web/src/world/town/TownSkyControl.tsx": {
+    "web/src/world/spatial/TownSkyControl.tsx": {
       "counts": {
         "Date.now": 1
       },

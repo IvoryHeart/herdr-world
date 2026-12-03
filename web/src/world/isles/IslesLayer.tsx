@@ -42,11 +42,17 @@ import type { IslesLensId } from "./islesLens";
 import {
   type IslesTarget,
   islesDeliveryTargets,
+  islesRiderTargets,
   islesPick,
   islesTargets,
 } from "./islesTargets";
 import { useIslesLens } from "./useIslesLens";
 import { useIslesDelivery } from "./useIslesDelivery";
+import { useIslesBus } from "./useIslesBus";
+import { islesStopSpot } from "./islesBus";
+import { worldBinStore } from "../bin/useWorldBin";
+import type { OfficeAgent } from "../officeProjectionTypes";
+import type { TownLook } from "../spatial/look";
 import { IslesCard } from "./IslesCard";
 import { PullRequestCard } from "../PullRequestCard";
 import { CargoStage, MainStage, ShipRow } from "../shipyard/ShipyardPipeline";
@@ -71,6 +77,8 @@ type Props = Omit<Partial<SpatialViewProps>, "stage"> & {
   /** Quiet working agents, by key: since when (spatial/quietWork.ts). */
   quiet: ReadonlyMap<string, number>;
   now: number;
+  /** An agent's look, as the islands draw it: the bin's riders wear it. */
+  look: (agent: OfficeAgent) => TownLook;
 };
 
 /** A notice the World view shows for a moment, such as a sent answer. */
@@ -104,6 +112,14 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges],
   );
   const delivery = useIslesDelivery(stage, layout);
+  const bus = useIslesBus(
+    stage,
+    layout,
+    scene.bridges,
+    beaches,
+    office,
+    props.look,
+  );
   const targets = useMemo(() => {
     const byKey = new Map(layout.islands.map((island) => [island.key, island]));
     const shown = scene.agents.filter((agent) => visible.has(agent.island));
@@ -128,8 +144,16 @@ export function IslesLayer(props: Props) {
           : target,
       ),
       ...islesDeliveryTargets(home, delivery.yard, delivery.harbour),
+      ...islesRiderTargets(
+        bus.riders
+          .filter((rider) => visible.has(rider.stop.key))
+          .map((rider) => ({
+            ...rider,
+            at: islesStopSpot(rider.stop, rider.slot),
+          })),
+      ),
     ];
-  }, [layout, scene, office, beaches, visible, delivery]);
+  }, [layout, scene, office, beaches, visible, delivery, bus.riders]);
   const byKey = useMemo(
     () => new Map(targets.map((target) => [target.key, target])),
     [targets],
@@ -209,10 +233,18 @@ export function IslesLayer(props: Props) {
     card?.target.kind === "pier"
       ? delivery.lanes.find((lane) => lane.repo === card.target.item)
       : undefined;
-  // A card whose pull request or project is gone closes.
+  const cardRider =
+    card?.target.kind === "rider"
+      ? bus.riders.find((rider) => rider.entry.id === card.target.item)
+      : undefined;
+  // A card whose pull request, project or rider is gone closes.
   useEffect(() => {
-    if (card && !cardItem && !cardLane) setCard(null);
-  }, [card, cardItem, cardLane]);
+    if (card && !cardItem && !cardLane && !cardRider) setCard(null);
+  }, [card, cardItem, cardLane, cardRider]);
+  const putBack = (id: string) =>
+    void worldBinStore()
+      .restore(id)
+      .then((failed) => show(failed ?? "Put back"));
 
   /* ---------- Pressing a target ---------- */
   const activate = (target: IslesTarget, anchor: IslesAnchor) => {
@@ -223,7 +255,11 @@ export function IslesLayer(props: Props) {
       return;
     }
     setPeek(null);
-    if (target.kind === "truck" || target.kind === "pier") {
+    if (
+      target.kind === "truck" ||
+      target.kind === "pier" ||
+      target.kind === "rider"
+    ) {
       // The camera flies to it and the card stands beside where it lands:
       // the stage's centre.
       stage?.focus(target.x, target.z, target.radius * 4);
@@ -395,7 +431,7 @@ export function IslesLayer(props: Props) {
             </span>
           </div>
         ) : null}
-        {card && (cardItem || cardLane) ? (
+        {card && (cardItem || cardLane || cardRider) ? (
           <div className="town-view-shell isles-peek-layer">
             <IslesCard
               title={card.target.text}
@@ -405,6 +441,16 @@ export function IslesLayer(props: Props) {
               onClose={() => setCard(null)}
             >
               {cardItem ? <PullRequestCard item={cardItem} compact /> : null}
+              {cardRider ? (
+                <div className="isles-card-actions">
+                  <button
+                    type="button"
+                    onClick={() => putBack(cardRider.entry.id)}
+                  >
+                    Put back
+                  </button>
+                </div>
+              ) : null}
               {cardLane?.view.status === "open" ? (
                 <>
                   <MainStage view={cardLane.view} />

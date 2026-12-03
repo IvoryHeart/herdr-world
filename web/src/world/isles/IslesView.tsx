@@ -1,4 +1,14 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { binAgentKeys } from "../bin/binAgents";
+import { useWorldBin } from "../bin/useWorldBin";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { OfficeAgent } from "../officeProjectionTypes";
 import { worldLocalStorage } from "../../browserStorage";
 import { clock } from "../../clock";
 import { useLayoutPreferences } from "../../layoutPreferences";
@@ -179,8 +189,27 @@ export default function IslesView({
   // New published looks need a new resolver: its cache keeps the old ones.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => createTownLookResolver(), [looks]);
+  const lookOf = useCallback(
+    (agent: OfficeAgent) => look(agent, agent.key),
+    [look],
+  );
+  // Agents in the bin wait at their island's stop or ride the bus
+  // (IslesBus.ts), not at their desks; so do those being closed.
+  const bin = useWorldBin();
+  const binned = useMemo(
+    () =>
+      new Set(
+        binAgentKeys(
+          [...bin.entries, ...bin.closing],
+          office.roster.map(({ agent }) => agent),
+        ).values(),
+      ),
+    [bin.entries, bin.closing, office],
+  );
+  const binnedKey = [...binned].sort().join("\n");
   const scene = useMemo(() => {
     const since = pageWaitingSince();
+    const away = new Set(binnedKey ? binnedKey.split("\n") : []);
     return islesScene({
       office,
       layout,
@@ -192,12 +221,16 @@ export default function IslesView({
       pinnedDesks: townDeskPins(office, deskPins),
       quiet,
       since,
-      look: (agent) => look(agent, agent.key),
+      look: lookOf,
       // The pinned-only watch filter, as Town honours it: only agents the
       // presented World has stand on the islands.
-      ...(world === source
+      ...(world === source && !away.size
         ? {}
-        : { shown: (nodeId: string) => world.nodeById.has(nodeId) }),
+        : {
+            shown: (nodeId: string) =>
+              !away.has(nodeId) &&
+              (world === source || world.nodeById.has(nodeId)),
+          }),
     });
   }, [
     world,
@@ -211,7 +244,8 @@ export default function IslesView({
     held,
     deskPins,
     quiet,
-    look,
+    lookOf,
+    binnedKey,
   ]);
   const [stage, setStage] = useState<IslesStageHandle | null>(null);
   return (
@@ -238,6 +272,7 @@ export default function IslesView({
         asks={asks}
         quiet={quietSince}
         now={now}
+        look={lookOf}
       />
     </IslesStageView>
   );
