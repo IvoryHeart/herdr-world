@@ -3,54 +3,66 @@
 ### Requirement: Town Library
 
 Town's library SHALL open in place, as Places that open in place requires,
-with the Reading room as its first level and All shelves as its second. Its
-exterior, lot, sign and Town entry points SHALL stay as they are. Inside art
-SHALL be drawn for its zoom, and agents in it SHALL be close-up characters, as
-Town close-up agents requires.
+with the reading room as its first level and one project's floor as its
+second; its exterior, lot, sign and entry points SHALL stay as they are.
+Inside art SHALL use the spec stage's parquet floor and close-up agents.
+Labels SHALL be real text on solid plaques or cards, inside the building.
+Long lists and shelves SHALL scroll in the shared in-place scroll area.
 
 #### Scenario: Town Library acceptance rules
 
 - **WHEN** the user presses the library, its sign or Library in the town center ring
-- **THEN** the Library SHALL open in place at the Reading room.
+- **THEN** the Library SHALL open in place at the reading room with the search field focused.
 
-  The Reading room SHALL show at once the search field, the shared shelves
-  (Yours and one per project, each with file and reader counts), the Made by
-  agents board, and the active agents at one table per project (at most 12,
-  fewer when their tables do not fit inside the house, then + N more). Only
-  seated agents SHALL have a name tag, and the tags SHALL stay in the room
-  below the house however many agents read there. + N more SHALL open the
-  full list with the search field ready, and the search SHALL find any agent
-  reading there by its name, harness or project. Each agent's name tag SHALL
-  offer its Instructions, Rules and Memory counts, each opening that list in
-  the Reading room. Pressing an agent (its name, its seat, or its line in a
-  list or in search results) SHALL go up to All shelves with What it reads
-  beside them, and a bookcase's label SHALL go up as its bookcase does.
+  The reading room SHALL keep the composition of this change's screens: the
+  Made by agents board with its plaque (count and newest age), one bookcase
+  for Yours and one per project (at most 3, then More; 2 and no board on a
+  phone), and agents at tables in front of their project's bookcase. Plaques
+  SHALL sit on a beam, each with a name and one line. Bright books SHALL be
+  real files, muted books filler, and a grey flat book a skipped file. A
+  table SHALL seat at most 2 agents, each with a nameplate (none on a phone),
+  and a + N more plate SHALL open the agents list with the search field
+  focused, past readers at its end. The bar SHALL hold the search field and
+  To fix with its count (and Made by agents on a phone); nothing SHALL be
+  drawn below the house.
 
-  All shelves SHALL grow the building upward with floors for Yours, each
-  project (at most 6, then More projects) and Agents, the named subagent
-  memory. Every source SHALL have a readable shelf card listing its files with
-  load badges, each row opening the book, and offering + Create for a missing
-  file or + Add a note for a memory folder.
+  The second level SHALL show one project's floor at a time, framed whole:
+  one bookcase per source holding only its files, a source with no file yet
+  as a dashed outline, and one table of at most 6 agents (4 on a phone), then
+  + N more. The path SHALL read Town › Library › the floor and its host, and
+  the floor's name SHALL switch floors. File details SHALL be in a card beside
+  the house (a bottom sheet on a phone), never on the floor.
+
+  Pressing a bookcase or its plaque SHALL open its floor; an agent (its seat,
+  its nameplate, or its line in a list or search results) SHALL open its
+  floor with What it reads, the agent outlined in gold, its nameplate lit,
+  its books gold and the rest dimmed; the board SHALL open Made by agents; a
+  To fix line SHALL mark its file on its floor. Back, Escape or the path SHALL
+  go one level out.
 
 #### Scenario: Search with no press
 - **WHEN** the user opens the Library and types "privacy"
 - **THEN** matching books glow, a results card lists privacy.md:1, and pressing that line opens the book
 
 #### Scenario: Many agents
-- **WHEN** thirty-four agents read on the host and the user presses + 23 more
-- **THEN** no agent or tag stands outside the house or its tag room, the full list opens with the search field focused, and typing reader-27 lists that agent; pressing it goes up to All shelves with What it reads
+- **WHEN** thirty-four agents read on the host and the user presses a + N more plate
+- **THEN** no agent or nameplate stands outside the house, the agents list opens with the search field focused and past readers at its end, and typing reader-27 lists that agent; pressing it opens its floor with What it reads
 
-#### Scenario: An agent goes up
-- **WHEN** the user presses an agent at its table, or its name on its tag
-- **THEN** the building grows up to All shelves, with what the agent reads marked on the shelves and What it reads beside them
+#### Scenario: An agent's floor
+- **WHEN** the user presses web-builder at its table in the reading room
+- **THEN** web-app's floor opens with web-builder outlined in gold and What it reads beside the house: its totals and every file it loads, grouped by where each comes from, with its state in words
 
-#### Scenario: An agent's memory in one press
-- **WHEN** the user presses Memory 4 on Builder's name tag
-- **THEN** a card lists MEMORY.md, decisions.md, release-line.md and flaky-tests.md with their load badges
+#### Scenario: A source with no file yet
+- **WHEN** docs-site has no AGENTS.md and the user opens its floor
+- **THEN** that source is a dashed outline, and What it reads for docs-writer shows AGENTS.md as No file yet with Create
 
-#### Scenario: Edit a file from a shelf card
-- **WHEN** the user goes up to All shelves, presses decisions.md on world's Memory card, edits it and saves
+#### Scenario: Edit a file from a floor
+- **WHEN** the user opens web-app's floor, presses decisions.md in its Memory bookcase's card, edits it and saves
 - **THEN** the file changes on its host with the read revision, and a stale revision refuses as today
+
+#### Scenario: To fix
+- **WHEN** the user presses To fix and then the hidden-file line
+- **THEN** the card lists each thing to fix with the agents it affects, and that file's floor opens with the file marked and the list beside it
 
 #### Scenario: Reduced motion
 - **WHEN** reduced motion is on and the user searches the Library
@@ -58,7 +70,7 @@ Town close-up agents requires.
 
 #### Scenario: Phone
 - **WHEN** the Library is open on a phone
-- **THEN** the reading room fills the width, name tags show the name and three short counts, and cards are bottom sheets
+- **THEN** the house fits the width with Yours and two projects, no board or nameplates, the bar holds search, To fix and Made by agents, and cards are bottom sheets
 
 ## MODIFIED Requirements
 

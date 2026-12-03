@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- The Library is the home: its **Made by agents** board in the Reading room (and the search bar's **Made by agents** button) opens a card listing one host's artefacts, newest first, filtered by the Library's reader (everything, a project, an agent). Each row shows kind, title, maker, project and age, with "deleted" and "guess" marks; a gone maker reads "name (gone)".
+- The Library is the home: its **Made by agents** board in the Reading room (on a phone, which draws no board, the bar's **Made by agents** button) opens a card listing one host's artefacts, newest first, filtered by the Library's reader (everything, a project, an agent). Each row shows kind, title, maker, project and age, with "deleted" and "guess" marks; a gone maker reads "name (gone)".
 - The Library's search bar finds artefacts as you type by title, kind, maker, project and path or link ("Made by agents N found", above memory results).
 - Picking one opens it in the Library's card: Markdown, text, images and PDFs; **Open in Files** (a file, opened in a live agent's Inspector, Files view) and **Open link** (a new tab).
 - Town's Library sign adds "N made". Settings and Cmd+K find the Library by "made", "artefacts" or "reports".

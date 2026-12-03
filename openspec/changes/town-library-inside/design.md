@@ -40,6 +40,23 @@ with a past agent's carrel dimmed, which D6 replaces.
 | [Agents floor](screens/6-agents-notes.webp) | The floor's art and shelf cards (its carrel layout is superseded by D6) |
 | [Phone](screens/7-phone.webp) | The reading room on a 390 × 844 screen |
 
+**v3 (2026-12-03).** The build of the first design was hard to read, so v3
+([screens/v3](screens/v3/README.md)) keeps the spec stage's composition and
+art and changes what made it hard to read and use. It replaces D3, D5, D6
+and D11 (and the Many agents rule) below; the rest stands. Two further
+choices were approved with it: the floor of every level is the spec stage's
+parquet (the screens above, "Spec stage (PR #1540)"), and every list or
+shelf that can grow long scrolls in the shared scroll area of places that
+open in place (`TownInPlaceScroll`, shared with the Observatory), never in a
+second one.
+
+| v3 screen | What it shows |
+| --- | --- |
+| [Reading room](screens/v3/1-reading-room.png) | Plaques on a beam, Yours and up to 3 project bookcases, the Made by agents board, 2 agents per table with nameplates |
+| [A project floor](screens/v3/2-project-floor.png) | One bookcase per source, the chosen agent in gold, What it reads beside the house |
+| [Phone](screens/v3/3-phone.png) | Two projects, no board or nameplates, cards as bottom sheets |
+| [To fix](screens/v3/4-to-fix.png) | The service's things to fix, each with its agents and one action |
+
 ## Goals / Non-goals
 
 Goals: reach search with no press, an agent's reading list in one, a file in
@@ -55,69 +72,58 @@ fields, new stores, a new exterior.
 ### D1. In place, two levels
 
 The Library opens in place as the Town requirement *Places that open in
-place* (change `agent-university`) describes, and adds nothing to those
-mechanics. Its first level is the **Reading room**; its second, **All
-shelves**, grows the building upward and never down onto the street or the
-lots below. The location path reads Town › Library › All shelves › the floor.
+place* (change `agent-university`) describes. Its first level is the
+**Reading room**; its second is **one project's floor** (or Yours), framed
+whole in the same house. The location path reads Town › Library › web-app ▾
+and the host; the floor's name switches floors. The lot and the exterior do
+not move.
 The Library no longer uses the place window frame and leaves the place-window
 list of `town-place-windows` (see Synchronization).
 
 ### D2. The search bar
 
-A bar above the building holds the search field, **All shelves** (or **Reading
-room** upstairs), **Past readers** and **Made by agents**. When the camera is
-close it stays pinned below the location path. Typing searches after two
+A bar above the building holds the search field ("Search files, agents and
+what they made"; on a phone "Search files, agents, made things") and **To
+fix N**; a phone also has **Made by agents N**, since it draws no board. All
+shelves, Past readers, New arrivals and the refresh button are gone: a
+bookcase goes up to its floor, the board is Made by agents, past readers end
+the agents list, and the Library reads its host whenever it opens. When the
+camera is close the bar stays pinned below the location path. Typing searches after two
 characters and a short pause, with today's literal search and limits; a new
 query retires the one in flight (existing requirement). Matching books glow on
 every visible shelf, matching rows are marked on shelf cards, and a results
 card lists lines (`path:line` and excerpt) and matching made things. The
 field's clear button empties it.
 
-### D3. Agents first
+### D3. Agents first (v3)
 
-Active agents sit at reading tables, one table per project, in the order of
-the project's most recent activity; within a table, the agent most recently
-active first. They are close-up characters in the **read** pose (Town
-requirement *Town close-up agents*), drawn at the size this scene needs. At
-most 12 agents sit (see Many agents); a **+ N more** seat opens the full
-list. Each agent's name
-tag shows name, harness and project, and three counts:
+Active agents sit at reading tables in front of their project's bookcase, in
+the order of the project's most recent activity; within a table, the agent
+most recently active first. They are close-up characters in the **read**
+pose (Town requirement *Town close-up agents*). A reading-room table seats at
+most **2** agents, each with a **nameplate** on the table front (no
+nameplates on a phone); a **+ N more** plate opens the agents list with the
+search field focused. The search finds any agent reading there by name,
+harness or project (literal, as search is); choosing one ends the search.
 
-| Count | What it counts |
-| --- | --- |
-| Instructions | instruction files the agent's harness would load next, at start or when needed |
-| Rules | rule files it would load, at start or when needed |
-| Memory | memory entries it would load: project memory and the subagent memory its project's sources hold |
-
-A file hidden by another file, empty or refused is listed with that badge and
-not counted. A count opens that list for the agent (one press). The name opens
-**What it reads**: totals at start, when needed and skipped, and every file
-grouped by source. Pressing an agent highlights its books on the shelves (gold
-at start, pale when needed, others dimmed). The counts come from the existing
-catalog (source kind, the source's agents and each entry's load for the
-agent's harness), derived on the service; no view counts files itself.
-
-**Many agents.** The seats stand in one row along the back wall, so the
-reading room seats at most 12 and fewer when the tables' gaps leave less room:
-no seat stands outside the house however many agents read there. Only seated
-agents have a name tag; the tags keep to the room below the house and scroll
-there. **+ N more** (its seat and its tag) opens the full list and readies the
-search field: the search finds any agent reading there by name, harness or
-project (literal, as search is), listed above the matching books; choosing one
-ends the search and opens What it reads.
-
-**Going up.** Pressing an agent (its seat, its name, or its line in a list or
-in search results) goes up to All shelves: its books are marked on every
-floor and What it reads stands beside them. A count stays in the Reading
-room. A bookcase's label goes up to its floor as the bookcase does; an
-unframed floor's label frames that floor.
+Pressing an agent (its seat, its nameplate, or its line in a list or in
+search results) opens **its project's floor** with **What it reads** beside
+the house: totals (at start, when needed, skipped, missing) and every file it
+loads grouped as From Yours, Instructions, Rules, Memory and Subagents, each
+row with its state in words and its age, Create or Add a note in their rows.
+On the floor the chosen agent has a gold outline and a lit nameplate; its
+books are gold and the rest dimmed. The reading list and its missing sources
+come from the catalog's per-agent reading lists, derived on the service; no
+view counts files itself. A floor's table seats at most 6 agents (4 on a
+phone), then + N more.
 
 Unsupported harnesses never appear with zero counts; they are listed under
 **Not read here** (existing rule).
 
 ### D4. Past readers
 
-**Past readers** lists the Apartments residents of the chosen host whose
+**Past readers** end the agents list (+ N more). They are the Apartments
+residents of the chosen connected host whose
 harness has a memory adapter and that no longer run, newest first, with
 Apartments' search. A past reader never adds sources: the catalog still
 comes only from observed agents. Choosing one shows the shelves of its
@@ -127,33 +133,33 @@ load badges. Otherwise the card says its project's shelves show again when an
 agent with memory runs there. The list is derived on the service from the
 Apartments residents and the catalog.
 
-### D5. Shelves on the back wall
+### D5. Bookcases in the reading room (v3)
 
 One bookcase for **Yours** (user-scope sources on this host) and one per
-project with active agents, each with a label: name, file count and "read by
-N agents". Pressing a bookcase goes up to its floor. Books on these cases are
-the files of that scope; filler books are drawn muted.
+project with active agents, at most 3 (2 on a phone), then **More**. Each has
+a solid plaque on a plain beam above it: its name and one line ("13 files · 2
+to fix" in amber when something needs fixing, or "No instructions"), at
+14 px. The bright books are the case's real files, the rest muted filler; a
+grey book lying flat is a skipped file. No text is drawn on the art or
+outside the building. Pressing a bookcase or its plaque goes up to its floor.
 
-### D6. All shelves (level 2)
+### D6. A project's floor (level 2, v3)
 
-Floors from the bottom: **Yours**, each project (projects with active agents
-first, then by latest change, at most 6 floors; the rest under **More
-projects** on the top floor), then **Agents**, the named subagent memory
-(today's "Agents" shelves). Each source is a bookcase with a **shelf card**
-above it:
+One floor at a time, framed whole in the same house: one bookcase per source
+(CLAUDE.md, AGENTS.md, rules, memory, subagent memory and the rest the
+catalog lists for any harness), holding only its real files, under a plaque.
+A source with no file yet is a dashed outline. Pressing a bookcase opens its
+card (files, load states and who reads them); with no agent chosen, the
+floor's card lists its files. File details live in the card beside the house
+(a bottom sheet on a phone), never on the floor.
 
-- kind (Instructions, Rules, Memory) and short path;
-- who reads it ("Shared by 3 agents in 2 projects", "Only Builder", "No agent
-  reads it now") and harnesses;
-- one row per file: name, load badge (at start, when needed, hidden, empty,
-  refused), stale mark, index mark; each row opens the book;
-- **+ Create AGENTS.md** for a missing file source and **+ Add a note** for a
-  memory folder (existing creation rules).
+### D6a. To fix
 
-On the Agents floor each subagent memory folder (project, local or user) is a
-bookcase whose card groups its files by subagent name; its readers are the
-live Claude agents of its project, as the catalog associates them. The floor
-draws no agent of its own.
+**To fix** lists the problems the service derives from the catalog: a
+project with no instructions, a file hidden by another or empty, and a file
+unchanged for 30 days. Each line says the problem in one sentence, the agents
+it affects and one action (Create or Open). Pressing a line opens the file's
+floor with its file marked, and keeps the list beside it.
 
 ### D7. Books
 
@@ -189,16 +195,16 @@ memory as unavailable and never substitutes another (existing requirement).
 
 ### D11. Phone, keyboard, reduced motion
 
-On a phone the reading room fills the width, tags show the name and the
-three counts as short chips, and cards are bottom sheets. Tab order is search,
-bar buttons, agents, shelves. Under reduced motion nothing glows in a loop;
+On a phone the house fits the width with Yours and 2 projects, no board and
+no nameplates; cards are bottom sheets, and the bar adds Made by agents. Tab
+order is search, bar buttons, agents, bookcases. Under reduced motion nothing glows in a loop;
 the levels follow *Places that open in place*.
 
 ### D12. One World object
 
-Per-agent counts by kind and Past readers are derived on the service from the
-memory catalog and the Apartments residents, and every view reads them from
-the same reply. The camera, the open level and the chosen reader are
+Per-agent counts by kind, reading lists with their missing sources, things
+to fix and Past readers are derived on the service from the memory catalog
+and the Apartments residents, and every view reads them from the same reply. The camera, the open level and the chosen reader are
 per-browser presentation. No new store; contents are still never persisted.
 
 ## Storage
@@ -216,14 +222,12 @@ that moves the Library out of the place window.
 
 ## Risks / Trade-offs
 
-- Showing 12 agents and 8 floors draws more close-up art; frame budget is
-  checked in the Town frame test.
+- Close-up agents and full bookcases draw more art; frame budget is checked
+  in the Town frame test.
 - Opening Town from Board or Settings changes the view; the alternative (keep
   a window outside Town) would give the Library two presentations.
 
 ## Open Questions
 
-- Should entry points outside Town (Board, Settings, Desk, Chat) keep a
-  compact window instead of switching to Town?
-- Should Past readers list the agents of a disconnected host by name, with
-  their shelves shown as unavailable?
+None. Entry points outside Town switch to Town (D9), and Past readers come
+only from the chosen connected host (D4).
