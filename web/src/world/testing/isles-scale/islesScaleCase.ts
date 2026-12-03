@@ -117,8 +117,7 @@ async function scaleCase(
         `${server.url.href}?${query}`,
       ],
       { stdout: "ignore", stderr: Bun.file(log) },
-      // It measures only its own page (its contexts, its heap), so it
-      // shares Chrome with other cases instead of waiting for all of them.
+      { exclusive: true },
     );
     await child.start();
     await waitForBrowserFixture(
