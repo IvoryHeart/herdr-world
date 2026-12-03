@@ -8,7 +8,12 @@
  * top. Pure: the stage applies what this returns (islesStage.ts).
  */
 
-import { Color } from "three";
+import {
+  Color,
+  type DirectionalLight,
+  type Fog,
+  type HemisphereLight,
+} from "three";
 import type { TownSky } from "../spatial/daylight";
 import { ISLES_PALETTE } from "./islesPalette";
 
@@ -43,7 +48,10 @@ export function islesLightLevel(lighting: IslesLighting) {
   );
 }
 
-/** The lights for `sky`, whose dome's horizon colour is `horizon`. */
+/**
+ * The lights for `sky`, whose dome's horizon colour is `horizon`.
+ * @internal
+ */
 export function islesLighting(sky: TownSky, horizon: Color): IslesLighting {
   const strength = Math.max(0.06, sky.sun);
   const lighting: IslesLighting = {
@@ -64,4 +72,44 @@ export function islesLighting(sky: TownSky, horizon: Color): IslesLighting {
   lighting.ambient.lerp(MOONLIGHT, t);
   if (t >= 1) lighting.ambientIntensity = (ISLES_LIGHT_FLOOR - sun) / to;
   return lighting;
+}
+
+/**
+ * The stage's light for `sky`: fog that thickens with the weather and, while
+ * a place is open (`place`, 0–1), closes in on it; the sky's light held
+ * above the moonlit floor; and the sun on its arc from the hour, as Town's
+ * shadows fall (spatial/daylight.ts).
+ */
+export function applyIslesLight(
+  sky: TownSky,
+  stage: {
+    horizon: Color;
+    fog: Fog;
+    hemisphere: HemisphereLight;
+    sun: DirectionalLight;
+    /** The archipelago's reach and the camera's distance, in metres. */
+    reach: number;
+    distance: number;
+    place: number;
+  },
+) {
+  const { fog, hemisphere, sun, reach, distance } = stage;
+  fog.color.copy(stage.horizon);
+  const haze = 1 - 0.75 * sky.fog;
+  fog.near = (distance * 0.9 + reach * 0.5) * haze * (1 - 0.7 * stage.place);
+  fog.far = (distance * 2.2 + reach * 2) * haze * (1 - 0.5 * stage.place);
+  const lighting = islesLighting(sky, stage.horizon);
+  hemisphere.color.copy(lighting.ambient);
+  hemisphere.intensity = lighting.ambientIntensity;
+  sun.color.copy(lighting.sun);
+  sun.intensity = lighting.sunIntensity;
+  const strength = Math.max(0.06, sky.sun);
+  const angle = Math.atan2(sky.shadowY || 1, sky.shadowX || -1);
+  const across = 160;
+  sun.position.set(
+    -Math.cos(angle) * across,
+    40 + 160 * strength,
+    -Math.sin(angle) * across,
+  );
+  sun.target.position.set(0, 0, 0);
 }

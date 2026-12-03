@@ -308,3 +308,100 @@
   transform: none;
   max-height: calc(100dvh - 120px);
 }
+
+/* A place opened in place (IslesInPlace.tsx): a soft vignette over the rest
+   of the world as the front fades (`--open`, written by islesPlaceController.ts),
+   and the open level's controls pinned over their objects. */
+.isles-in-place {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.isles-in-place-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 38%,
+    rgb(8 12 24 / 0.55) 100%
+  );
+  opacity: var(--open, 0);
+}
+
+.isles-in-place-control {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.isles-in-place-control:hover,
+.isles-in-place-control[aria-expanded="true"] {
+  background: rgb(255 209 102 / 0.16);
+}
+
+.isles-in-place-control:focus-visible {
+  outline: 2px solid #ffd166;
+  outline-offset: 1px;
+}
+
+.isles-in-place-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  padding: 1px 5px;
+  color: #f3ecd8;
+  background: #1d2440;
+  border: 1px solid #8a6420;
+  border-radius: 3px;
+  transform: translate(-50%, -2px);
+  font:
+    500 11px ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A flat's name shows while it is pointed at or focused; a plate carries
+   its tag on itself. */
+.isles-in-place-control[data-control^="flat:"] .isles-in-place-tag {
+  display: none;
+}
+
+.isles-in-place-control[data-control^="flat:"]:is(:hover, :focus-visible)
+  .isles-in-place-tag {
+  display: block;
+}
+
+.isles-in-place-control:is(
+    [data-control^="plate:"],
+    [data-control^="day:"],
+    [data-control="directory"],
+    [data-control="empty"],
+    [data-control="reading"]
+  )
+  .isles-in-place-tag {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.isles-in-place-card {
+  position: absolute;
+  width: 320px;
+  max-height: 60%;
+  overflow: auto;
+  pointer-events: auto;
+}
+
+/* While a place is open, the world's labels give way to its own. */
+.isles-overlay:has(.isles-in-place) .isles-labels {
+  visibility: hidden;
+}

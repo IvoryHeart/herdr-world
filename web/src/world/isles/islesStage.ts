@@ -38,24 +38,32 @@ import {
   blendIslesPose,
   ISLES_FOV,
   islesFrame,
+  islesPlacePose,
+  ISLES_PLACE_MIN,
+  islesWorldPose,
   panIslesPose,
   turnIslesPose,
   zoomIslesPose,
 } from "./islesCamera";
-import { IslesActors, placeFigures } from "./islesActors";
+import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
 import { type IslesBusDrawing, IslesBusMeshes } from "./islesBusMeshes";
-import { islesLighting } from "./islesLighting";
+import { applyIslesLight } from "./islesLighting";
 import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
-import { IslesIslands } from "./islesIslands";
+import { hasRooms, IslesIslands } from "./islesIslands";
 import {
   type IslesLensColors,
   type IslesLensDrawing,
   IslesLensMeshes,
 } from "./islesLens";
 import type { IslesScene } from "./islesModel";
-import { deskSpot, islesBeaches, islesRoads } from "./islesPlaces";
+import type { IslesRect } from "./islesPlaceController";
+import {
+  type IslesInPlaceDrawing,
+  IslesInPlaceMeshes,
+} from "./islesInPlaceMeshes";
+import { islesBeaches, islesRoads } from "./islesPlaces";
 import { ISLES_PALETTE } from "./islesPalette";
 import { createIslesSea } from "./islesSea";
 import { createIslesSky } from "./islesSky";
@@ -149,6 +157,7 @@ export type IslesStageHandle = Pick<
   | "project"
   | "size"
   | "distance"
+  | "flying"
   | "focus"
   | "frameIsland"
   | "frameAll"
@@ -160,6 +169,9 @@ export type IslesStageHandle = Pick<
   | "setDelivery"
   | "truckAt"
   | "setBus"
+  | "setPlace"
+  | "movePlace"
+  | "settlePlace"
 >;
 
 class IslesStage {
@@ -202,6 +214,11 @@ class IslesStage {
     this.lampMaterial,
   );
   private readonly bus = new IslesBusMeshes(this.islandMaterial);
+  private readonly place = new IslesInPlaceMeshes(this.islandMaterial);
+  private placeMotion = { open: 0, rise: 0 };
+  /** Where the camera was when a place opened, to settle back to. */
+  private beforePlace: IslesCameraPose | null = null;
+  private shownArgs: Parameters<IslesStage["show"]> | null = null;
   private shownScene: IslesScene | null = null;
   /** The pose the last close-ups, roofs and bridges were judged for. */
   private judgedPose: IslesCameraPose | null = null;
@@ -291,6 +308,7 @@ class IslesStage {
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0005;
     this.scene.add(
+      this.place.group,
       this.hemisphere,
       this.sun,
       this.sun.target,
@@ -369,6 +387,7 @@ class IslesStage {
     scene: IslesScene,
   ) {
     if (this.disposed) return;
+    this.shownArgs = [layout, visible, scene];
     const key = archipelagoKey(layout, visible);
     const moved = key !== this.shownKey;
     if (!moved && scene === this.shownScene) return;
@@ -401,6 +420,7 @@ class IslesStage {
           : 0,
         grey: scene.greyIslands.has(island.key),
         rooms: roomsShown(island),
+        open: island.home ? this.place.key : null,
       };
       this.islandMeshes.set(island, dress, islandShown(island));
     }
@@ -408,33 +428,7 @@ class IslesStage {
     this.stats.bridges = this.bridges.set(
       islesRoads(layout, scene.bridges, islandShown),
     );
-    const lights = [];
-    for (const island of layout.islands) {
-      if (!roomsShown(island)) continue;
-      for (const plot of island.plots) {
-        const look = scene.plots.get(plot.key);
-        if (!look) continue;
-        const desks = look.windows.length;
-        for (let desk = 0; desk < desks; desk++) {
-          const spot = deskSpot(plot, desk, desks);
-          lights.push({
-            window: {
-              ...spot.window,
-              x: spot.window.x + island.x,
-              z: spot.window.z + island.z,
-            },
-            seat: {
-              ...spot.seat,
-              x: spot.seat.x + island.x,
-              z: spot.seat.z + island.z,
-            },
-            light: look.windows[desk]!,
-            grey: look.grey || Boolean(look.greyDesks[desk]),
-          });
-        }
-      }
-    }
-    this.actors.setLights(lights);
+    this.actors.setLights(islesDeskLights(layout, scene.plots, roomsShown));
     const figures = scene.agents.filter((agent) => {
       const island = byKey.get(agent.island);
       return island ? roomsShown(island) : false;
@@ -523,6 +517,7 @@ class IslesStage {
         pose,
         direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP,
         this.layout.extent,
+        this.place.key ? ISLES_PLACE_MIN : undefined,
       ),
     );
   }
@@ -565,6 +560,11 @@ class IslesStage {
   }
 
   /** How far the camera stands from what it looks at, in metres. */
+  /** The camera is on one of its own flights. */
+  get flying() {
+    return this.flight !== null;
+  }
+
   get distance() {
     return this.pose?.distance ?? Number.POSITIVE_INFINITY;
   }
@@ -615,6 +615,40 @@ class IslesStage {
     this.request("state");
   }
 
+  /** A place opened in place (islesPlaceController.ts), drawn instead of its massing. */
+  setPlace(drawing: IslesInPlaceDrawing | null) {
+    const was = this.place.key;
+    this.place.set(drawing);
+    if (this.place.key !== was && this.shownArgs) {
+      this.shownScene = null;
+      this.show(...this.shownArgs);
+    }
+    this.request("state");
+  }
+
+  /** The open place's motion: the front's fade and the dimming, the growth. */
+  movePlace(open: number, rise: number) {
+    this.placeMotion = { open, rise };
+    this.request("state");
+  }
+
+  /**
+   * Settle in front of an open level's rectangle; with null, back where the
+   * camera was before, or (`stay`: the user's zoom stepped out) where it is.
+   */
+  settlePlace(rect: IslesRect | null, stay = false) {
+    const pose = this.flight?.to ?? this.pose;
+    if (!pose) return;
+    if (rect) {
+      this.beforePlace ??= pose;
+      this.fly(islesPlacePose(rect, this.camera.aspect));
+      return;
+    }
+    const back = stay ? islesWorldPose(pose) : this.beforePlace;
+    this.beforePlace = null;
+    if (back) this.fly(back);
+  }
+
   /** Where a truck stands now, for its label. */
   truckAt(key: string) {
     return this.delivery.truckAt(key, clock.monotonic());
@@ -647,6 +681,7 @@ class IslesStage {
     this.lens.dispose();
     this.delivery.dispose();
     this.bus.dispose();
+    this.place.dispose();
     this.bridges.dispose();
     this.actors.dispose();
     this.lampMaterial.dispose();
@@ -765,6 +800,8 @@ class IslesStage {
       animated,
     );
     this.light(sky);
+    const { open, rise } = this.placeMotion;
+    this.place.frame(open, rise, 1 - sky.sun);
     this.sea.time = this.ambientTime;
     const flight = this.flight;
     if (flight) {
@@ -789,7 +826,7 @@ class IslesStage {
     // The labels follow the camera, never the sea's motion.
     const pose = this.pose;
     const view = pose
-      ? `${pose.x},${pose.z},${pose.distance},${pose.azimuth},${this.camera.aspect},${this.container.clientWidth}`
+      ? `${pose.x},${pose.y},${pose.z},${pose.distance},${pose.azimuth},${pose.elevation},${this.camera.aspect},${this.container.clientWidth}`
       : "";
     if (view !== this.viewKey) {
       this.viewKey = view;
@@ -820,29 +857,15 @@ class IslesStage {
 
   private light(sky: TownSky) {
     this.sky.apply(sky);
-    this.fog.color.copy(this.sky.horizon);
-    const reach = (this.layout?.extent ?? 100) + 40;
-    const distance = this.pose?.distance ?? 200;
-    const haze = 1 - 0.75 * sky.fog;
-    this.fog.near = (distance * 0.9 + reach * 0.5) * haze;
-    this.fog.far = (distance * 2.2 + reach * 2) * haze;
-    // The sky's light, held above the moonlit floor (islesLighting.ts).
-    const lighting = islesLighting(sky, this.sky.horizon);
-    this.hemisphere.color.copy(lighting.ambient);
-    this.hemisphere.intensity = lighting.ambientIntensity;
-    this.sun.color.copy(lighting.sun);
-    this.sun.intensity = lighting.sunIntensity;
-    // The sun's arc from the hour, as Town's shadows fall (spatial/daylight.ts).
-    const strength = Math.max(0.06, sky.sun);
-    const angle = Math.atan2(sky.shadowY || 1, sky.shadowX || -1);
-    const height = 40 + 160 * strength;
-    const across = 160;
-    this.sun.position.set(
-      -Math.cos(angle) * across,
-      height,
-      -Math.sin(angle) * across,
-    );
-    this.sun.target.position.set(0, 0, 0);
+    applyIslesLight(sky, {
+      horizon: this.sky.horizon,
+      fog: this.fog,
+      hemisphere: this.hemisphere,
+      sun: this.sun,
+      reach: (this.layout?.extent ?? 100) + 40,
+      distance: this.pose?.distance ?? 200,
+      place: this.placeMotion.open,
+    });
   }
 
   private count() {
@@ -938,6 +961,7 @@ class IslesStage {
       this.pose,
       Math.exp(event.deltaY * 0.0015),
       this.layout.extent,
+      this.place.key ? ISLES_PLACE_MIN : undefined,
     );
     this.asked();
     this.wake();
@@ -953,12 +977,6 @@ function calmPreference() {
 }
 
 let stage: IslesStage | null = null;
-
-/** Whether any island has a room (a non-civic plot). */
-const hasRooms = (layout: ArchipelagoLayout) =>
-  layout.islands.some((island) =>
-    island.plots.some((plot) => plot.kind !== "civic"),
-  );
 
 /**
  * The page's stage, made on first use and again after one was disposed; or

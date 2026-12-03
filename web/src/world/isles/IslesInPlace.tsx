@@ -1,0 +1,192 @@
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useMediaQuery } from "../deskMediaQuery";
+import {
+  IN_PLACE_PHONE,
+  InPlaceCardBody,
+  InPlaceChrome,
+} from "../spatial/InPlaceChrome";
+import {
+  type IslesInPlacePlace,
+  IslesInPlaceController,
+  type IslesRect,
+} from "./islesPlaceController";
+import type { IslesStageHandle } from "./islesStage";
+
+/**
+ * The open place's DOM in the World view (task 6.1): its open level's
+ * controls pinned over their objects as the camera sees them, the card
+ * beside its object on a desktop (a bottom sheet on a phone, in the shared
+ * chrome), a soft vignette over the rest of the world, and the location
+ * path rooted at "World" (spatial/InPlaceChrome.tsx).
+ */
+
+/** The card's width (isles.css .isles-in-place-card). */
+const CARD_WIDTH = 320;
+
+/** The World view's controller, made once and attached while the view shows. */
+export function useIslesInPlaceController(stage: IslesStageHandle | null) {
+  const [controller] = useState(() => new IslesInPlaceController());
+  // As in Town: the attach's cleanup runs before the places' own, so they
+  // fold without clearing the open place the next view opens.
+  useLayoutEffect(() => controller.attach(), [controller]);
+  useEffect(() => controller.settledPlaces(), [controller]);
+  useEffect(() => controller.use(stage), [controller, stage]);
+  const { state } = controller;
+  useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
+  return controller;
+}
+
+/** A place that opens in place in the World view: kept current while shown. */
+export function useIslesPlace(
+  controller: IslesInPlaceController,
+  place: IslesInPlacePlace | null,
+) {
+  useLayoutEffect(() => {
+    if (place) controller.define(place);
+  });
+  const key = place?.key ?? null;
+  useLayoutEffect(() => {
+    if (!key) return;
+    return () => controller.forget(key);
+  }, [controller, key]);
+}
+
+/** A rectangle's box on the stage, in CSS pixels; null when behind the camera. */
+function screenBox(stage: IslesStageHandle, rect: IslesRect) {
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].map(([sx, sy]) =>
+    stage.project(
+      rect.x + (sx! * rect.w) / 2,
+      rect.y + (sy! * rect.h) / 2,
+      rect.z,
+    ),
+  );
+  if (corners.some((corner) => !corner.front)) return null;
+  const xs = corners.map((corner) => corner.x);
+  const ys = corners.map((corner) => corner.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return {
+    left,
+    top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
+  };
+}
+
+export function IslesInPlaceStage({
+  controller,
+  stage,
+}: {
+  controller: IslesInPlaceController;
+  stage: IslesStageHandle | null;
+}) {
+  const { state } = controller;
+  useSyncExternalStore(state.subscribe, state.snapshot, state.snapshot);
+  const phone = useMediaQuery(IN_PLACE_PHONE);
+  // The controls follow the camera.
+  const [, viewed] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => stage?.onView(viewed), [stage]);
+  const open = state.open;
+  const place = open ? controller.place(open.place.key) : null;
+  if (!open || !place || !stage) return null;
+  const controls = place.controls(open.level, open.target);
+  const card = open.card
+    ? controls.find((control) => control.id === open.card)
+    : undefined;
+  const cardBox = card ? screenBox(stage, card.rect) : null;
+  return (
+    <div
+      className="isles-in-place"
+      data-place={place.key}
+      data-level={open.level}
+    >
+      <div className="isles-in-place-dim" aria-hidden="true" />
+      <div className="isles-in-place-controls">
+        {controls.map((control) => {
+          if (control.pinned) return null;
+          const box = screenBox(stage, control.rect);
+          if (!box) return null;
+          return (
+            <button
+              key={control.id}
+              type="button"
+              className="town-in-place-control isles-in-place-control"
+              data-control={control.id}
+              data-look={control.look}
+              aria-label={control.label}
+              tabIndex={control.pointerOnly ? -1 : undefined}
+              aria-hidden={control.pointerOnly ? true : undefined}
+              aria-expanded={
+                control.card ? open.card === control.id : undefined
+              }
+              style={box}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => {
+                if (control.card)
+                  controller.showCard(
+                    open.card === control.id ? null : control.id,
+                  );
+                else if (control.up) controller.stepTo(2, control.up.target);
+                else control.run?.();
+              }}
+            >
+              {control.text ? (
+                <span className="isles-in-place-tag">{control.text}</span>
+              ) : null}
+              {control.content as ReactNode}
+            </button>
+          );
+        })}
+      </div>
+      {card?.card && cardBox && !phone ? (
+        <div
+          className="town-in-place-card isles-in-place-card"
+          role="dialog"
+          aria-label={card.card.title}
+          // Beside its object, kept on the stage.
+          style={{
+            left: Math.max(
+              8,
+              Math.min(
+                cardBox.left + cardBox.width + 8,
+                stage.size.width - CARD_WIDTH - 8,
+              ),
+            ),
+            // Its max-height is 60% of the stage (isles.css).
+            top: Math.max(
+              8,
+              Math.min(cardBox.top, stage.size.height * 0.4 - 8),
+            ),
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <InPlaceCardBody
+            card={card.card}
+            onClose={() => controller.showCard(null)}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The location path, rooted at "World". */
+export function IslesInPlaceChrome({
+  controller,
+}: {
+  controller: IslesInPlaceController;
+}) {
+  return <InPlaceChrome driver={controller} root="World" />;
+}

@@ -1,0 +1,201 @@
+/**
+ * A place opened in place, drawn (world-view design D7; the shared rules are
+ * spatial/inPlace.ts, the controller islesPlaceController.ts). Its building stands
+ * in place of its massing: the floor, back and side walls stay, the front
+ * wall and roof fade with `open` to show the first level inside, and the
+ * second level grows upward from the roof with `rise` and folds back. A
+ * warm light comes on inside, stronger at night.
+ *
+ * Four draw calls while open: the shell, the front, the inside and the
+ * second level (its walls and contents merged); none while closed.
+ */
+
+import {
+  BoxGeometry,
+  type BufferGeometry,
+  Group,
+  type Material,
+  Mesh,
+  MeshStandardMaterial,
+  PointLight,
+} from "three";
+import { merge, part } from "./islesGeometry";
+
+/** A box inside a place: its centre's foot and size, in place metres. */
+export type IslesPiece = {
+  /** Across the front, from the building's centre. */
+  x: number;
+  /** Up from its level's floor. */
+  y: number;
+  /** Toward the front (+) from the building's centre. */
+  z: number;
+  w: number;
+  h: number;
+  d: number;
+  color: number | string;
+};
+
+export type IslesInPlaceDrawing = {
+  /** The plot whose massing this replaces. */
+  key: string;
+  /** Its floor's centre, in world metres. */
+  at: { x: number; y: number; z: number };
+  size: { w: number; h: number; d: number };
+  /** The second level's height; 0: none. */
+  rise: number;
+  walls: number | string;
+  /** Everything the pieces depend on: they are built again when it changes. */
+  facts: string;
+  inside: readonly IslesPiece[];
+  upper: readonly IslesPiece[];
+};
+
+const WALL = 0.06;
+const WARM = 0xffc98a;
+
+const piece = (p: IslesPiece) =>
+  part(new BoxGeometry(p.w, p.h, p.d), p.color, p.x, p.y + p.h / 2, p.z);
+
+/** The floor, back and side walls of a box `w` × `h` × `d`. */
+function shell(w: number, h: number, d: number, color: number | string) {
+  return [
+    piece({ x: 0, y: -WALL, z: 0, w, h: WALL, d, color }),
+    piece({ x: 0, y: 0, z: -d / 2 + WALL / 2, w, h, d: WALL, color }),
+    piece({ x: -w / 2 + WALL / 2, y: 0, z: 0, w: WALL, h, d, color }),
+    piece({ x: w / 2 - WALL / 2, y: 0, z: 0, w: WALL, h, d, color }),
+  ];
+}
+
+const build = (parts: BufferGeometry[]) => (parts.length ? merge(parts) : null);
+
+export class IslesInPlaceMeshes {
+  readonly group = new Group();
+  private readonly shell: Mesh;
+  private readonly front: Mesh;
+  private readonly inside: Mesh;
+  private readonly upper: Mesh;
+  private readonly frontMaterial = new MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.9,
+    metalness: 0,
+    transparent: true,
+  });
+  private readonly light = new PointLight(WARM, 0, 7, 1.6);
+  private drawing: IslesInPlaceDrawing | null = null;
+  private built = "";
+
+  constructor(material: Material) {
+    this.group.name = "isles-in-place";
+    const mesh = (name: string, with_: Material) => {
+      const one = new Mesh(undefined, with_);
+      one.name = name;
+      one.visible = false;
+      return one;
+    };
+    this.shell = mesh("isles-in-place-shell", material);
+    this.front = mesh("isles-in-place-front", this.frontMaterial);
+    this.inside = mesh("isles-in-place-inside", material);
+    this.upper = mesh("isles-in-place-upper", material);
+    this.shell.receiveShadow = this.inside.receiveShadow = true;
+    this.light.visible = false;
+    this.group.add(this.shell, this.front, this.inside, this.upper, this.light);
+  }
+
+  /** The plot whose massing the open place replaces, or null. */
+  get key() {
+    return this.drawing?.key ?? null;
+  }
+
+  set(drawing: IslesInPlaceDrawing | null) {
+    this.drawing = drawing;
+    const key = drawing
+      ? JSON.stringify([
+          drawing.key,
+          drawing.at,
+          drawing.size,
+          drawing.rise,
+          drawing.walls,
+          drawing.facts,
+        ])
+      : "";
+    if (key === this.built) return;
+    this.built = key;
+    for (const mesh of [this.shell, this.front, this.inside, this.upper]) {
+      mesh.geometry.dispose();
+      mesh.geometry = new BoxGeometry(0, 0, 0);
+      mesh.visible = false;
+    }
+    this.light.visible = false;
+    if (!drawing) return;
+    const { size, at, walls } = drawing;
+    this.group.position.set(at.x, at.y, at.z);
+    const geometry = (parts: BufferGeometry[], mesh: Mesh) => {
+      const built = build(parts);
+      if (built) {
+        mesh.geometry.dispose();
+        mesh.geometry = built;
+      }
+    };
+    geometry(shell(size.w, size.h, size.d, walls), this.shell);
+    geometry(
+      [
+        piece({
+          x: 0,
+          y: 0,
+          z: size.d / 2 - WALL / 2,
+          w: size.w,
+          h: size.h,
+          d: WALL,
+          color: walls,
+        }),
+        piece({
+          x: 0,
+          y: size.h,
+          z: 0,
+          w: size.w + 0.1,
+          h: 0.12,
+          d: size.d + 0.1,
+          color: walls,
+        }),
+      ],
+      this.front,
+    );
+    geometry(drawing.inside.map(piece), this.inside);
+    if (drawing.rise > 0) {
+      geometry(
+        [
+          ...shell(size.w, drawing.rise, size.d, walls),
+          ...drawing.upper.map(piece),
+        ],
+        this.upper,
+      );
+      this.upper.position.y = size.h;
+    }
+    this.light.position.set(0, size.h * 0.7, size.d * 0.2);
+  }
+
+  /**
+   * The motion now: `open` fades the front and lights the inside, `rise`
+   * grows the second level; `night` (0–1) strengthens the light.
+   */
+  frame(open: number, rise: number, night: number) {
+    const drawing = this.drawing;
+    const shown = drawing !== null && open > 0;
+    // The building stands whole while the place shows; its inside, once open.
+    this.shell.visible = drawing !== null;
+    this.inside.visible = shown;
+    this.frontMaterial.opacity = 1 - open;
+    this.front.visible = drawing !== null && open < 0.99;
+    this.upper.visible = shown && drawing.rise > 0 && rise > 0;
+    this.upper.scale.y = Math.max(0.001, rise);
+    this.light.visible = shown;
+    this.light.intensity = open * (1.2 + 2.4 * night);
+  }
+
+  dispose() {
+    for (const mesh of [this.shell, this.front, this.inside, this.upper])
+      mesh.geometry.dispose();
+    this.frontMaterial.dispose();
+  }
+}

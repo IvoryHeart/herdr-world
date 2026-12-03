@@ -15,6 +15,9 @@ import {
   townNextStep,
 } from "../spatial/next";
 import { TownPeek } from "../spatial/peek/TownPeek";
+import { TownOpenUsageContext } from "../spatial/TownUsageLens";
+import { IslesInPlaceChrome, IslesInPlaceStage } from "./IslesInPlace";
+import { useIslesPlaces } from "./useIslesPlaces";
 import { townLeaf, townPaneIdentity } from "../spatial/peek/townChat";
 import {
   peekDeskColor,
@@ -112,6 +115,11 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges],
   );
   const delivery = useIslesDelivery(stage, layout);
+  const places = useIslesPlaces(stage, layout, props.world);
+  // The open place's world part: presses on it never close the place.
+  useEffect(() => {
+    places.controller.stage = document.querySelector(".isles-overlay");
+  });
   const bus = useIslesBus(
     stage,
     layout,
@@ -280,6 +288,9 @@ export function IslesLayer(props: Props) {
       setConnecting(true);
       return;
     }
+    // An adopted place opens in place; the rest open what Town opens.
+    if (target.kind === "place" && target.plot && places.open(target.plot))
+      return;
     if (target.kind === "island") stage?.frameIsland(target.island);
     else stage?.focus(target.x, target.z, target.radius * 4);
     // A room is selected as Town selects it; World shows its Inspector.
@@ -407,7 +418,7 @@ export function IslesLayer(props: Props) {
 
   const leaf = data.leaf;
   return (
-    <>
+    <TownOpenUsageContext.Provider value={places.openUsage}>
       {props.toolbarPortal ? createPortal(toolbar, props.toolbarPortal) : null}
       <IslesOverlay
         stage={stage}
@@ -420,6 +431,9 @@ export function IslesLayer(props: Props) {
         lens={lens}
         onLens={setLens}
       >
+        <IslesInPlaceStage controller={places.controller} stage={stage} />
+        <IslesInPlaceChrome controller={places.controller} />
+        {places.usageLens}
         {lensMarks ? <IslesLegend view={lensMarks} /> : null}
         {lens === "pulls" ? (
           <div className="isles-legend" role="note">
@@ -539,7 +553,7 @@ export function IslesLayer(props: Props) {
           </div>
         ) : null}
       </IslesOverlay>
-    </>
+    </TownOpenUsageContext.Provider>
   );
 }
 

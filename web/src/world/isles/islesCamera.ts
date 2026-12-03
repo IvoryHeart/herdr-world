@@ -13,11 +13,17 @@ export type IslesCameraPose = {
   azimuth: number;
   /** Radians above the horizon. */
   elevation: number;
+  /** The height it looks at; the sea (0) when left out. */
+  y?: number;
 };
 
 export const ISLES_FOV = 35;
 const MIN_DISTANCE = 14;
 const ELEVATION = MathUtils.degToRad(48);
+/** A place opened in place is seen nearly from the front (design D7). */
+const PLACE_ELEVATION = MathUtils.degToRad(16);
+/** How close the camera may come while a place is open. */
+export const ISLES_PLACE_MIN = 2.5;
 
 function islesCameraLimits(extent: number) {
   return { min: MIN_DISTANCE, max: Math.max(80, extent * 5) };
@@ -49,12 +55,13 @@ export function applyIslesPose(
   pose: IslesCameraPose,
 ) {
   const flat = Math.cos(pose.elevation) * pose.distance;
+  const y = pose.y ?? 0;
   camera.position.set(
     pose.x + Math.sin(pose.azimuth) * flat,
-    Math.sin(pose.elevation) * pose.distance,
+    y + Math.sin(pose.elevation) * pose.distance,
     pose.z + Math.cos(pose.azimuth) * flat,
   );
-  camera.lookAt(pose.x, 0, pose.z);
+  camera.lookAt(pose.x, y, pose.z);
   camera.near = Math.max(0.5, pose.distance / 50);
   camera.far = pose.distance * 12 + 2000;
   camera.updateProjectionMatrix();
@@ -85,8 +92,11 @@ export function zoomIslesPose(
   pose: IslesCameraPose,
   factor: number,
   extent: number,
+  /** The nearest it may come: closer while a place is open. */
+  nearest = MIN_DISTANCE,
 ): IslesCameraPose {
-  const { min, max } = islesCameraLimits(extent);
+  const { max } = islesCameraLimits(extent);
+  const min = Math.min(nearest, MIN_DISTANCE);
   return {
     ...pose,
     distance: MathUtils.clamp(pose.distance * factor, min, max),
@@ -122,5 +132,44 @@ export function blendIslesPose(
     distance: Math.exp(mix(Math.log(from.distance), Math.log(to.distance))),
     azimuth: from.azimuth + turn * k,
     elevation: mix(from.elevation, to.elevation),
+    ...(from.y !== undefined || to.y !== undefined
+      ? { y: mix(from.y ?? 0, to.y ?? 0) }
+      : {}),
+  };
+}
+
+/** `pose` as the world is seen: from above, looking at the sea. */
+export function islesWorldPose(pose: IslesCameraPose): IslesCameraPose {
+  return {
+    x: pose.x,
+    z: pose.z,
+    distance: pose.distance,
+    azimuth: pose.azimuth,
+    elevation: ELEVATION,
+  };
+}
+
+/**
+ * A pose in front of a place's open level: the rectangle `w` wide and `h`
+ * tall, centred at (x, y, z) and facing the camera at `azimuth`, filling
+ * the view with a margin (design D7: the camera settles in front of it).
+ */
+export function islesPlacePose(
+  rect: { x: number; y: number; z: number; w: number; h: number },
+  aspect: number,
+  azimuth = 0,
+): IslesCameraPose {
+  const tan = Math.tan(MathUtils.degToRad(ISLES_FOV / 2));
+  const fit = Math.max(
+    rect.h / 2 / tan,
+    rect.w / 2 / (tan * Math.max(0.2, aspect)),
+  );
+  return {
+    x: rect.x,
+    y: rect.y,
+    z: rect.z,
+    distance: Math.max(ISLES_PLACE_MIN, fit * 1.45),
+    azimuth,
+    elevation: PLACE_ELEVATION,
   };
 }

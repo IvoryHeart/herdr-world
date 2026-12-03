@@ -19,8 +19,8 @@ describe("the camera's flight", () => {
     const start = blendIslesPose(from, to, 0);
     const end = blendIslesPose(from, to, 1);
     for (const key of Object.keys(to) as (keyof IslesCameraPose)[]) {
-      expect(start[key]).toBeCloseTo(from[key], 9);
-      expect(end[key]).toBeCloseTo(to[key], 9);
+      expect(start[key]).toBeCloseTo(from[key]!, 9);
+      expect(end[key]).toBeCloseTo(to[key]!, 9);
     }
   });
 

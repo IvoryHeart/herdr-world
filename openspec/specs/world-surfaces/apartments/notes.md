@@ -17,7 +17,9 @@
 - `shared/apartmentBlocks.ts` (counts by harness for `world.snapshot`, the floors/directory/day/away query, block order and names)
 - `server/src/features/apartments/service.ts` (`counts()` cached by list revision and the service's day; `blocks(query)`), `server/src/service/world-commands.ts` (`apartments` in the published values), `server/src/service/world-service.ts` (an Apartments change republishes World)
 - `web/src/world/places/apartments/ResidentCard.tsx` (the resident card the dialog and Town share), `web/src/world/places/apartments/residentLook.ts`, `web/src/world/places/apartments/useApartmentBlocks.ts` (published counts; a query's floors, fetched only while shown)
-- Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (layers, controls, cards, slot, walk-out), `web/src/world/town/TownApartmentsCards.tsx` (card bodies, loaded on first open), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
+- In place, shared by Town and the World view: `web/src/world/places/apartments/useApartmentsInPlace.tsx` (levels, controls by spot, cards, slot, path, resume) and `apartmentsInPlace.css`, `web/src/world/places/apartments/ApartmentsCards.tsx` (card bodies, loaded on first open)
+- Town in place: `web/src/world/town/TownApartments.tsx` (sign and entry), `web/src/world/town/TownApartmentsInPlace.tsx` (Town's layers: spots to boxes, painting, walk-out), `web/src/world/town/townApartmentsInside.ts` (geometry and close-up art), `web/src/world/town/townApartmentsInside.css`
+- World view in place: `web/src/world/isles/islesApartments.ts` (spots to rectangles on the building's front, beds, older floors), `web/src/world/isles/useIslesPlaces.tsx` (pressing the place opens it)
 - `server/src/features/apartments/` (construction, RPC declarations/handlers and close lifecycle)
 - `server/src/world/apartments.ts`
 - `server/src/world/apartment-census.ts` (`reading()`: a host's first census longer than one pass; `world.snapshot` counts carry `reading: true` until its last pass or a disconnect)

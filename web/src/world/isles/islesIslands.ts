@@ -1,5 +1,5 @@
 import { type Material, Mesh, type Object3D } from "three";
-import type { IslandLayout } from "../spatial/islands";
+import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import {
   type IslandDress,
   islandGeometry,
@@ -15,6 +15,12 @@ type Entry = { mesh: Mesh; roof: Mesh | null; signature: string };
  * changes and freed when it leaves the layout. Roofs lift when the camera
  * comes close (D7).
  */
+/** Whether any island has a room (a non-civic plot). */
+export const hasRooms = (layout: ArchipelagoLayout) =>
+  layout.islands.some((island) =>
+    island.plots.some((plot) => plot.kind !== "civic"),
+  );
+
 export class IslesIslands {
   private readonly entries = new Map<string, Entry>();
   private roofsShown = true;

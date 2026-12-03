@@ -54,6 +54,8 @@ export type IslandDress = {
    * when the Hosts filter leaves out its group, only its rooms go (D3).
    */
   rooms: boolean;
+  /** The civic place open in place: its building is drawn open instead. */
+  open?: string | null;
 };
 
 /** Pushes rim vertices out or in by the wobble, keeping the centre. */
@@ -236,16 +238,24 @@ function tower(
 /** The Warehouse's building ends here, leaving the front of its pad as its yard (islesYard.ts). */
 const WAREHOUSE_DEPTH = 1.5;
 
+/**
+ * A civic place's building on its plot: its size and where its floor's
+ * centre stands relative to the plot (a shallower one at the back).
+ */
+export function civicBuilding(key: string) {
+  const d = key === "warehouse" ? WAREHOUSE_DEPTH : 2.8;
+  return { w: 2.8, h: 2.2, d, y: ISLES_GROUND + 0.12, dz: -(2.8 - d) / 2 };
+}
+
 function civic(plot: IslandPlot) {
-  const depth = plot.key === "warehouse" ? WAREHOUSE_DEPTH : 2.8;
+  const building = civicBuilding(plot.key);
   return [
     part(
-      box(2.8, 2.2, depth),
+      box(building.w, building.h, building.d),
       ISLES_PALETTE.civicMassing,
       plot.x,
-      ISLES_GROUND + 0.12 + 1.1,
-      // A shallower building stands at the back of its pad.
-      plot.z - (2.8 - depth) / 2,
+      building.y + building.h / 2,
+      plot.z + building.dz,
     ),
   ];
 }
@@ -253,8 +263,10 @@ function civic(plot: IslandPlot) {
 function plotParts(plot: IslandPlot, dress: IslandDress) {
   const look = dress.looks.get(plot.key);
   const parts = [pad(plot, dress.grey || Boolean(look?.grey))];
-  if (plot.kind === "civic") parts.push(...civic(plot));
-  else if (plot.kind === "tower") parts.push(...tower(plot, look, dress.grey));
+  if (plot.kind === "civic") {
+    if (plot.key !== dress.open) parts.push(...civic(plot));
+  } else if (plot.kind === "tower")
+    parts.push(...tower(plot, look, dress.grey));
   else parts.push(...house(plot, look, dress.grey));
   return parts;
 }
@@ -418,7 +430,7 @@ export function roofGeometry(
   return parts.length ? merge(parts) : null;
 }
 
-function merge(parts: BufferGeometry[]) {
+export function merge(parts: BufferGeometry[]) {
   const merged = mergeGeometries(parts, false);
   for (const each of parts) each.dispose();
   merged.computeVertexNormals();
@@ -438,6 +450,7 @@ export function islandSignature(island: IslandLayout, dress: IslandDress) {
     dress.lounge,
     dress.grey,
     dress.rooms,
+    dress.open ?? null,
     island.plots.map((plot) => {
       const look = dress.looks.get(plot.key);
       return look ? [look.colour, look.grey, look.windows.length] : null;

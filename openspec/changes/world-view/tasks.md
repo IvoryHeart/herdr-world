@@ -62,7 +62,7 @@ Tasks are ordered to build in sequence, not to be cut into separate PRs.
 
 ## 6. Places (checkpoint 6, one review per place)
 
-- [ ] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out and zoom-out fold, room lights, path rooted at World, focus in and out.
+- [x] 6.1 Open in place in 3D from the shared mechanism: shell fade, dimming, level 2 growth (the Shipyard's pier rule), stepping out and zoom-out fold, room lights, path rooted at World, focus in and out.
 - [ ] 6.2 Each place, after its Town change ships its shared model: Apartments, Warehouse, Library, Observatory, Shipyard, Post office, University. Each runs its place scenarios in both views. Until a place is adopted, pressing it opens what Town opens. Adopting a place moves its cards and panels into `places/<place>/` (D6), off Town's renderer and layout.
 
 ## 7. Calm and phone layout (checkpoint 7)

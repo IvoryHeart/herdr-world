@@ -119,6 +119,10 @@ if (process.env.ISLES_OVERLAY_DOM !== "1") {
       setDelivery: () => {},
       truckAt: () => null,
       setBus: () => {},
+      setPlace: () => undefined,
+      flying: false,
+      movePlace: () => undefined,
+      settlePlace: () => undefined,
     };
     let lens: Lens = "attention";
     const host = document.createElement("div");

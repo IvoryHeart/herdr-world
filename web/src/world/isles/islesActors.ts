@@ -18,7 +18,7 @@ import {
   SpriteMaterial,
   Vector3,
 } from "three";
-import type { IslandLayout } from "../spatial/islands";
+import type { ArchipelagoLayout, IslandLayout } from "../spatial/islands";
 import type { TownLook } from "../spatial/look";
 import { AGENT_MARK_COLORS, TOWN_STATE_COLORS } from "../spatial/stateColors";
 import {
@@ -441,4 +441,39 @@ export class IslesActors {
     this.textures.clear();
     this.closeups.clear();
   }
+}
+
+/** Every shown room's desks: its screen and its window, in world metres. */
+export function islesDeskLights(
+  layout: ArchipelagoLayout,
+  plots: ReadonlyMap<string, IslesPlotLook>,
+  roomsShown: (island: IslandLayout) => boolean,
+) {
+  const lights = [];
+  for (const island of layout.islands) {
+    if (!roomsShown(island)) continue;
+    for (const plot of island.plots) {
+      const look = plots.get(plot.key);
+      if (!look) continue;
+      const desks = look.windows.length;
+      for (let desk = 0; desk < desks; desk++) {
+        const spot = deskSpot(plot, desk, desks);
+        lights.push({
+          window: {
+            ...spot.window,
+            x: spot.window.x + island.x,
+            z: spot.window.z + island.z,
+          },
+          seat: {
+            ...spot.seat,
+            x: spot.seat.x + island.x,
+            z: spot.seat.z + island.z,
+          },
+          light: look.windows[desk]!,
+          grey: look.grey || Boolean(look.greyDesks[desk]),
+        });
+      }
+    }
+  }
+  return lights;
 }
