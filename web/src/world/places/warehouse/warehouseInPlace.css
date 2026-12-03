@@ -1,8 +1,9 @@
 /*
- * The warehouse inside (TownWarehouseInside.tsx): text and the filter board
- * over its close-up art. Each piece fills its box in world pixels and keeps
- * screen-sized text as Town zooms (`.town-warehouse-in` reads --iz), so it
- * stays readable at the settled zoom and never enlarges Town's pixels.
+ * The warehouse inside (useWarehouseInPlace.tsx), in Town and the World
+ * view: text and the filter board over its art. Each piece fills its box and
+ * keeps screen-sized text as Town zooms (`.town-warehouse-in` reads --iz,
+ * which the World view sets to 1), so it stays readable at the settled zoom
+ * and never enlarges Town's pixels.
  */
 
 /*
@@ -11,7 +12,7 @@
  * (the unreadable headings of the first build). A piece rule that reads --iz
  * names .town-warehouse-in too, since only that zoom reader carries it.
  */
-.town-world .town-warehouse-in {
+:is(.town-world, .isles-in-place) .town-warehouse-in {
   position: absolute;
   left: 0;
   top: 0;
@@ -28,7 +29,7 @@
 }
 
 /* A crate's paper label: "#n title" over "author · age", clear of its post. */
-.town-world .town-warehouse-in.town-warehouse-in-row {
+:is(.town-world, .isles-in-place) .town-warehouse-in.town-warehouse-in-row {
   display: grid;
   align-content: center;
   padding: 0 calc(2.5px / var(--iz)) 0 calc(4px / var(--iz));
@@ -42,7 +43,7 @@
   text-overflow: ellipsis;
 }
 
-.town-world .town-warehouse-in-row span {
+:is(.town-world, .isles-in-place) .town-warehouse-in-row span {
   color: #5c5140;
   font-size: 11px;
 }
@@ -53,12 +54,13 @@
 }
 
 /* Merged rows lie on the upper floor's card, without a post. */
-.town-world .town-warehouse-in.town-warehouse-in-row[data-state="merged"] {
+:is(.town-world, .isles-in-place)
+  .town-warehouse-in.town-warehouse-in-row[data-state="merged"] {
   padding-left: 4px;
   border-bottom: 1px solid rgb(42 33 22 / 0.18);
 }
 
-.town-world .town-warehouse-in-more {
+:is(.town-world, .isles-in-place) .town-warehouse-in-more {
   display: grid;
   place-items: center;
   color: #f3ecd8;
@@ -67,7 +69,7 @@
   font-weight: 700;
 }
 
-.town-world .town-warehouse-in-up {
+:is(.town-world, .isles-in-place) .town-warehouse-in-up {
   display: grid;
   place-items: center;
   color: #f3ecd8;
@@ -78,8 +80,8 @@
 }
 
 /* A storey's sign: light on its dark plank, clear of the repository colour. */
-.town-world .town-warehouse-in.town-warehouse-in-sign,
-.town-world .town-warehouse-in.town-warehouse-in-title {
+:is(.town-world, .isles-in-place) .town-warehouse-in.town-warehouse-in-sign,
+:is(.town-world, .isles-in-place) .town-warehouse-in.town-warehouse-in-title {
   display: grid;
   align-items: center;
   padding: 0 4px 0 calc(3.5px / var(--iz));
@@ -90,14 +92,14 @@
   text-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
 }
 
-.town-world .town-warehouse-in-title i,
-.town-world .town-warehouse-in-head i {
+:is(.town-world, .isles-in-place) .town-warehouse-in-title i,
+:is(.town-world, .isles-in-place) .town-warehouse-in-head i {
   font-weight: 400;
   opacity: 0.8;
 }
 
 /* A lane's head board: dark on cream, clear of its bay's colour. */
-.town-world .town-warehouse-in.town-warehouse-in-head {
+:is(.town-world, .isles-in-place) .town-warehouse-in.town-warehouse-in-head {
   display: grid;
   align-items: center;
   padding: 0 3px 0 calc(3px / var(--iz));
@@ -108,7 +110,7 @@
 }
 
 /* A day board: its date over how many merged, light on dark. */
-.town-world .town-warehouse-in-day {
+:is(.town-world, .isles-in-place) .town-warehouse-in-day {
   display: grid;
   align-content: center;
   justify-items: center;
@@ -123,12 +125,13 @@
   text-overflow: ellipsis;
 }
 
-.town-world .town-warehouse-in-day span {
+:is(.town-world, .isles-in-place) .town-warehouse-in-day span {
   color: #c9c2ae;
   font-size: 11px;
 }
 
-.town-in-place[data-place="warehouse"] [data-look="day-open"] {
+:is(.town-in-place, .isles-in-place)[data-place="warehouse"]
+  [data-look="day-open"] {
   outline: 2px solid #ffd166;
 }
 
@@ -220,14 +223,15 @@
 }
 
 /* The docked card is today's pull request card, a little wider. */
-.town-world .town-in-place[data-place="warehouse"] .town-in-place-card {
+.town-world .town-in-place[data-place="warehouse"] .town-in-place-card,
+.isles-in-place[data-place="warehouse"] .town-in-place-card {
   width: 320px;
   max-height: 70vh;
   overflow: auto;
 }
 
 /* From the second level the loading floor's crates show their titles only. */
-.town-in-place[data-place="warehouse"][data-level="2"]
+:is(.town-in-place, .isles-in-place)[data-place="warehouse"][data-level="2"]
   .town-warehouse-in-row:not([data-state="merged"])
   span {
   display: none;

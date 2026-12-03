@@ -405,3 +405,18 @@
 .isles-overlay:has(.isles-in-place) .isles-labels {
   visibility: hidden;
 }
+
+/* Text and boards over an open place (IslesInPlaceLabel): only their own
+   controls take the pointer. A place's text reads --iz, Town's zoom, as 1. */
+.isles-in-place {
+  --iz: 1;
+}
+
+.isles-in-place-label {
+  position: absolute;
+  pointer-events: none;
+}
+
+.isles-in-place-label :is(button, select, input, a, label) {
+  pointer-events: auto;
+}

@@ -114,6 +114,22 @@ export function IslesInPlaceStage({
     >
       <div className="isles-in-place-dim" aria-hidden="true" />
       <div className="isles-in-place-controls">
+        {place.labels?.(open.level, open.target).map((label) => {
+          const box = screenBox(stage, label.rect);
+          if (!box) return null;
+          return (
+            <div
+              key={label.id}
+              className="isles-in-place-label"
+              data-label={label.id}
+              data-look={label.look}
+              style={box}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {label.content}
+            </div>
+          );
+        })}
         {controls.map((control) => {
           if (control.pinned) return null;
           const box = screenBox(stage, control.rect);

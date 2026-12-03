@@ -115,7 +115,7 @@ export function IslesLayer(props: Props) {
     [layout, scene.bridges],
   );
   const delivery = useIslesDelivery(stage, layout);
-  const places = useIslesPlaces(stage, layout, props.world);
+  const places = useIslesPlaces(stage, layout, props.world, delivery);
   // The open place's world part: presses on it never close the place.
   useEffect(() => {
     places.controller.stage = document.querySelector(".isles-overlay");
@@ -304,6 +304,8 @@ export function IslesLayer(props: Props) {
   useEffect(() => {
     if (!stage) return;
     return stage.onTap((x, y) => {
+      // While a place is open the world around it is inert.
+      if (places.controller.state.open) return;
       const hit = islesPick(
         targetsRef.current,
         (target) => stage.project(target.x, target.y, target.z),

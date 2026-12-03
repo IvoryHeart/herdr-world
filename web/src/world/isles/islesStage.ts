@@ -619,6 +619,7 @@ class IslesStage {
   setPlace(drawing: IslesInPlaceDrawing | null) {
     const was = this.place.key;
     this.place.set(drawing);
+    this.delivery.showTrucks(this.place.key !== "warehouse");
     if (this.place.key !== was && this.shownArgs) {
       this.shownScene = null;
       this.show(...this.shownArgs);

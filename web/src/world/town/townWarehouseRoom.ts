@@ -1,4 +1,5 @@
 import { WAREHOUSE_BAY_COLORS } from "../places/warehouse/model";
+import { WAREHOUSE_DAYS } from "../places/warehouse/useWarehouseInPlace";
 import {
   PULL_REQUEST_BAYS,
   type PullRequestBay,
@@ -409,7 +410,7 @@ const upperMeasures = (inside: TownWarehouseInside) =>
   inside.phone ? UPPER.phone : UPPER.wide;
 
 /** Day boards Merged this week shows, newest first; past them one pages. */
-export const TOWN_WAREHOUSE_DAYS = 7;
+const TOWN_WAREHOUSE_DAYS = WAREHOUSE_DAYS;
 /** Rows the open day shows: four on a desktop, two on a phone. */
 export const townWarehouseDayRows = (inside: TownWarehouseInside) =>
   upperMeasures(inside).rows;

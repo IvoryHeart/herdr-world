@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { clock } from "../../clock";
 import {
   type InPlaceControl,
@@ -37,6 +38,14 @@ export type IslesRect = {
 /** A control pinned over its object's rectangle. */
 export type IslesInPlaceControl = InPlaceControl & { rect: IslesRect };
 
+/** Text or a board over its object: only its own controls take the pointer. */
+export type IslesInPlaceLabel = {
+  id: string;
+  look?: string;
+  rect: IslesRect;
+  content: ReactNode;
+};
+
 /** What a place that opens in place supplies in the World view. */
 export type IslesInPlacePlace = Omit<InPlaceNav, "controls"> & {
   key: string;
@@ -45,6 +54,11 @@ export type IslesInPlacePlace = Omit<InPlaceNav, "controls"> & {
     level: TownInPlaceLevel,
     target: string | null,
   ): readonly IslesInPlaceControl[];
+  /** Text and boards over the open level, if it has any. */
+  labels?(
+    level: TownInPlaceLevel,
+    target: string | null,
+  ): readonly IslesInPlaceLabel[];
   /** Its building, drawn open. */
   drawing: IslesInPlaceDrawing;
   /** What the camera frames at `level`. */

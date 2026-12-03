@@ -5,6 +5,10 @@ import { openMemoryLibrary } from "../memory/memoryEvents";
 import { openNeedsYou } from "../needsYou";
 import { useApartmentCounts } from "../places/apartments/useApartmentBlocks";
 import { useApartmentsInPlace } from "../places/apartments/useApartmentsInPlace";
+import type { TownWarehouse } from "../places/warehouse/model";
+import { useWarehouseInPlace } from "../places/warehouse/useWarehouseInPlace";
+import { clock } from "../../clock";
+import type { WorldSourcesSnapshot } from "../../../../shared/worldSources";
 import type { ArchipelagoLayout } from "../spatial/islands";
 import { IN_PLACE_PHONE } from "../spatial/InPlaceChrome";
 import { useTownUsage } from "../spatial/TownUsageLens";
@@ -15,6 +19,7 @@ import {
   islesApartmentsPlace,
 } from "./islesApartments";
 import { civicBuilding } from "./islesGeometry";
+import { islesWarehouseFit, islesWarehousePlace } from "./islesWarehouse";
 import type { IslesInPlaceController } from "./islesPlaceController";
 import { useIslesInPlaceController, useIslesPlace } from "./IslesInPlace";
 import type { IslesStageHandle } from "./islesStage";
@@ -66,10 +71,43 @@ function useIslesApartments(
   useIslesPlace(controller, place);
 }
 
+/** The Warehouse opened in place in the World view (task 6.2). */
+function useIslesWarehouse(
+  controller: IslesInPlaceController,
+  layout: ArchipelagoLayout,
+  delivery: { sources: WorldSourcesSnapshot; warehouse: TownWarehouse },
+  phone: boolean,
+) {
+  const spot = useMemo(() => civicSpot(layout, "warehouse"), [layout]);
+  const building = spot?.building ?? civicBuilding("warehouse");
+  const fit = useMemo(
+    () => islesWarehouseFit(building, phone),
+    [building.w, building.h, building.d, phone],
+  );
+  const { place: shared, choose } = useWarehouseInPlace({
+    driver: controller,
+    snapshot: delivery.sources,
+    office: delivery.warehouse,
+    now: clock.now(),
+    phone,
+    fit,
+  });
+  const place = useMemo(
+    () =>
+      spot && shared
+        ? islesWarehousePlace(shared, spot.at, spot.building, phone)
+        : null,
+    [shared, spot, phone],
+  );
+  useIslesPlace(controller, place);
+  return place ? choose : null;
+}
+
 /**
  * The World view's places (world-view design D6, D7; tasks 6.1, 6.2): those
  * adopted open in place, the rest open what Town opens (the Library, the
- * Post office's Needs you and the Observatory's Usage). Returns the opener
+ * Post office's Needs you and the Observatory's Usage; the Warehouse opens
+ * in place once GitHub has answered). Returns the opener
  * by plot key (false: nothing to open), the controller and the Usage
  * window while open.
  */
@@ -77,16 +115,22 @@ export function useIslesPlaces(
   stage: IslesStageHandle | null,
   layout: ArchipelagoLayout,
   world: WorldObject,
+  delivery: { sources: WorldSourcesSnapshot; warehouse: TownWarehouse },
 ) {
   const controller = useIslesInPlaceController(stage);
   const phone = useMediaQuery(IN_PLACE_PHONE);
   useIslesApartments(controller, layout, world, phone);
+  const warehouse = useIslesWarehouse(controller, layout, delivery, phone);
   const usage = useTownUsage(world);
   const open = useCallback(
     (plot: string) => {
       switch (plot) {
         case "apartments":
           return controller.enter("apartments", { from: "building" });
+        case "warehouse":
+          if (!warehouse) return false;
+          warehouse(null);
+          return controller.enter("warehouse", { from: "building" });
         case "library":
           openMemoryLibrary();
           return true;
@@ -100,7 +144,7 @@ export function useIslesPlaces(
           return false;
       }
     },
-    [controller, usage.open],
+    [controller, usage.open, warehouse],
   );
   return { controller, open, openUsage: usage.open, usageLens: usage.lens };
 }

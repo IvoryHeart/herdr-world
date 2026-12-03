@@ -580,11 +580,20 @@ export class IslesDelivery {
       mesh.count = n;
       // Hidden while empty: three.js would still compile and bind its
       // program (and its shadow's) for an instanced mesh of no instances.
-      mesh.visible = n > 0;
+      mesh.visible = n > 0 && this.trucksShown;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     return moving;
+  }
+
+  /** False while the Warehouse stands open: its yard's trucks would hide its floor. */
+  private trucksShown = true;
+
+  showTrucks(shown: boolean) {
+    this.trucksShown = shown;
+    for (const mesh of [this.bodies, this.cabs])
+      mesh.visible = shown && mesh.count > 0;
   }
 
   /** Room for `count` trucks: the instanced meshes double when they must. */

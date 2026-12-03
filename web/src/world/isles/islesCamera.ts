@@ -168,7 +168,8 @@ export function islesPlacePose(
     x: rect.x,
     y: rect.y,
     z: rect.z,
-    distance: Math.max(ISLES_PLACE_MIN, fit * 1.45),
+    // A narrow screen fits the width: its margin is the height left over.
+    distance: Math.max(ISLES_PLACE_MIN, fit * (aspect < 0.8 ? 1.12 : 1.45)),
     azimuth,
     elevation: PLACE_ELEVATION,
   };
