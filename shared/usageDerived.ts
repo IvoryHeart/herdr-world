@@ -32,6 +32,7 @@ import {
   type UsageRunTime,
   usageRunGroups,
   usageSumMetric,
+  usageTokensRead,
   usageWeek,
 } from "./usageRunGroups";
 
@@ -848,6 +849,7 @@ export function usageDerive(
             ? [limit.harness]
             : [],
         ),
+        usageTokensRead(read.sources),
       ),
       at_once: usageRunsAtOnce(
         list.map((row) => row.run),

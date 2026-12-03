@@ -13,6 +13,7 @@ import type {
 } from "./usageAnalytics";
 import { USAGE_RUN_GROUPINGS } from "./usageAnalytics";
 import type { UsageRunRow } from "./usageDerived";
+import type { UsageSource } from "./usage";
 import { HARNESS_LABELS } from "./harnessLabels";
 
 /**
@@ -157,11 +158,27 @@ function usageUnused(used: Iterable<string>): string[] {
 }
 
 /**
+ * Whether this read's token logs were read on every host: some token
+ * harness was read (a source that is not `unsupported`) and none of its
+ * sources is unavailable or stale (a host that did not answer, or answered
+ * only earlier). `missing` is a harness with no logs on that host, which
+ * reads as none.
+ */
+export function usageTokensRead(sources: readonly UsageSource[]) {
+  const token = sources.filter((s) => s.state !== "unsupported");
+  return (
+    token.length > 0 &&
+    token.every((s) => s.state !== "unavailable" && s.state !== "stale")
+  );
+}
+
+/**
  * The week's tokens per UTC day per harness, by the day each run began (a
  * run begun before the window counts on its first day), and each harness's
  * tokens and share of the tokens read. A day without runs is 0 only when
- * every harness's logs after its start were read and listed; otherwise it is
- * unknown.
+ * every host's token logs were read (`tokensRead`, usageTokensRead) and
+ * every harness's logs after the day's start were read and listed;
+ * otherwise it is unknown.
  */
 export function usageWeek(
   runs: readonly UsageRunRow[],
@@ -169,6 +186,7 @@ export function usageWeek(
   reach: readonly UsageReach[],
   timeOf: UsageRunTime = noTime,
   limited: Iterable<string> = [],
+  tokensRead = true,
 ): UsageWeek {
   const first = Math.floor(window.from / DAY_MS) * DAY_MS;
   const last = Math.floor(Math.max(window.from, window.until - 1) / DAY_MS);
@@ -178,6 +196,7 @@ export function usageWeek(
     byDay.set(day, [...(byDay.get(day) ?? []), row]);
   }
   const unread = (from: number) =>
+    !tokensRead ||
     reach.some(
       (r) =>
         !r.listed || r.unreported > 0 || (r.since !== null && r.since >= from),
@@ -200,6 +219,7 @@ export function usageWeek(
         ? usageSumMetric(list.map(timeOf))
         : { value: 0, coverage: "observed" },
       harnesses: usageHarnessSplit(list, timeOf),
+      count: list.length,
       runs: [...list]
         .sort((a, b) => b.run.first_at - a.run.first_at)
         .map((row) => row.key),
@@ -260,6 +280,9 @@ export function usageRunGroups(
           estimated_cost_usd: row?.estimated_cost_usd ?? UNKNOWN_METRIC,
           prs_opened: row?.prs_opened ?? UNKNOWN_METRIC,
           prs_merged: row?.prs_merged ?? UNKNOWN_METRIC,
+          count: 0,
+          run_tokens: UNKNOWN_METRIC,
+          run_time: UNKNOWN_METRIC,
           runs: [],
           harnesses: [],
         };
@@ -268,16 +291,18 @@ export function usageRunGroups(
       group.runs.push(run.key);
     }
     const byKey = new Map(runs.map((run) => [run.key, run]));
-    for (const group of joined.values())
-      group.harnesses = usageHarnessSplit(
-        group.runs.map((key) => byKey.get(key)!),
-        timeOf,
-      );
+    for (const group of joined.values()) {
+      const list = group.runs.map((key) => byKey.get(key)!);
+      group.count = list.length;
+      group.run_tokens = usageSumMetric(list.map((row) => row.total_tokens));
+      group.run_time = usageSumMetric(list.map(timeOf));
+      group.harnesses = usageHarnessSplit(list, timeOf);
+    }
     out[grouping] = [...joined.values()].sort((a, b) =>
       grouping === "day"
         ? a.key.localeCompare(b.key)
         : (b.total_tokens.value ?? -1) - (a.total_tokens.value ?? -1) ||
-          b.runs.length - a.runs.length ||
+          b.count - a.count ||
           a.key.localeCompare(b.key),
     );
   }

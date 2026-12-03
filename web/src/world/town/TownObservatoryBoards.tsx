@@ -477,7 +477,7 @@ export function WeekBoard({
                 type="button"
                 className="town-week-day"
                 data-today={day.today ? "" : undefined}
-                aria-label={`${day.label}${day.today ? ", today so far" : ""}: ${townWeekValue(day.total.value, measure)}, ${day.runs.length} runs`}
+                aria-label={`${day.label}${day.today ? ", today so far" : ""}: ${townWeekValue(day.total.value, measure)}, ${day.count} run${day.count === 1 ? "" : "s"}`}
                 onClick={() => show(`day:${day.day}`)}
               >
                 <span

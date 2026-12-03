@@ -80,12 +80,16 @@ export function RunsCard({
   rowOf,
   names,
   lead,
+  count = runKeys.length,
 }: {
   runKeys: readonly string[];
   rowOf: ReadonlyMap<string, UsageRunRow>;
   names: TownWeekNames;
   lead?: ReactNode;
+  /** How many runs there are; the read may list fewer. */
+  count?: number;
 }) {
+  const unlisted = (rows: number) => Math.max(count, runKeys.length) - rows;
   const rows = runKeys
     .map((key) => rowOf.get(key))
     .filter((row): row is UsageRunRow => !!row)
@@ -104,8 +108,11 @@ export function RunsCard({
       ) : (
         <p>No run listed.</p>
       )}
-      {rows.length < runKeys.length ? (
-        <p>{runKeys.length - rows.length} more runs are not listed here.</p>
+      {unlisted(rows.length) > 0 ? (
+        <p>
+          {unlisted(rows.length)} more run
+          {unlisted(rows.length) === 1 ? " is" : "s are"} not listed here.
+        </p>
       ) : null}
     </div>
   );
@@ -128,6 +135,7 @@ export function GroupCard({
       runKeys={row.runKeys}
       rowOf={rowOf}
       names={names}
+      count={row.runs}
       lead={`${townWeekValue(row.value, measure)} ${measure === "tokens" ? "tokens" : "at work"} · ${row.runs} run${row.runs === 1 ? "" : "s"}`}
     />
   );
@@ -327,6 +335,8 @@ export function OtherHarnessCard({
 
 /** The harnesses used this week and the supported ones not used. */
 export function NotUsedCard({ hall }: { hall: TownLimitsHall<unknown> }) {
+  const controller = useContext(TownInPlaceContext);
+  const full = new Set(hall.full.map((h) => h.harness));
   const shown = [...hall.full, ...(hall.other ?? [])];
   return (
     <div className="town-week-card">
@@ -334,10 +344,22 @@ export function NotUsedCard({ hall }: { hall: TownLimitsHall<unknown> }) {
       <ul className="town-week-card-list">
         {shown.map((h) => (
           <li key={h.harness}>
-            <i className="town-week-dot" style={harnessStyle(h.harness)} />
-            {h.name}
-            {h.agents.length ? ` · ${h.agents.length} at work` : ""}
-            {h.week ? ` · ${h.week.runs} runs` : ""}
+            {/* A full board's limits card, or its Other harnesses row's card. */}
+            <button
+              type="button"
+              onClick={() =>
+                controller?.showCard(
+                  full.has(h.harness)
+                    ? `limits:${h.harness}`
+                    : `other:${h.harness}`,
+                )
+              }
+            >
+              <i className="town-week-dot" style={harnessStyle(h.harness)} />
+              {h.name}
+              {h.agents.length ? ` · ${h.agents.length} at work` : ""}
+              {h.week ? ` · ${h.week.runs} runs` : ""}
+            </button>
           </li>
         ))}
       </ul>

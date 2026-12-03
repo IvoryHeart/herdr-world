@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { UsageLimit } from "../../../../shared/usage";
 import { usagePaces, usageRunList } from "../../../../shared/usageDerived";
+import { usageClipRows } from "../../../../shared/usageRunGroups";
 import type { OfficeAgent, OfficeRoom } from "../officeProjectionTypes";
 import { usageFixture } from "../usage/usageFixture";
 import { usageAgentCard, usageRunCard } from "../usage/usageOpener";
@@ -344,6 +345,28 @@ test("What used the most: by work, agent, project or room, most first; unknown l
     expect(
       townWeekRows(data, group, "time", series, NO_NAMES).length,
     ).toBeGreaterThan(0);
+  // The rows say the service's totals and counts, also when the read lists
+  // fewer runs (its transport limit).
+  const clipped = structuredClone(data);
+  usageClipRows(clipped, 1);
+  for (const group of ["agent", "project", "room"] as const)
+    for (const measure of ["tokens", "time"] as const) {
+      const rows = (d: typeof data) =>
+        townWeekRows(d, group, measure, series, NO_NAMES).map((r) => [
+          r.key,
+          r.value,
+          r.runs,
+        ]);
+      expect(rows(clipped)).toEqual(rows(data));
+    }
+  const days = (d: typeof data) =>
+    townWeekDays(d.runs!.week, "tokens", series, NOW).map((day) => day.count);
+  expect(days(clipped)).toEqual(days(data));
+  expect(
+    townWeekDays(clipped.runs!.week, "tokens", series, NOW).flatMap(
+      (day) => day.runs,
+    ).length,
+  ).toBeLessThan(days(data).reduce((t, n) => t + n, 0));
 });
 
 test("the place: boards, agents and the plaque at level 1; This week's days, rows and runs at level 2, as usage lines open them", () => {
@@ -419,4 +442,45 @@ test("the place: boards, agents and the plaque at level 1; This week's days, row
       .map((s) => s.label),
   ).toEqual(["This week"]);
   expect(first.steps(1, null).map((s) => s.label)).toEqual(["Limits"]);
+});
+
+test("Other harnesses' +N more opens the full list, also when every harness was used", () => {
+  const { layout } = town();
+  const data = read("many");
+  const controls = (unused: string[]) =>
+    townObservatoryPlace({
+      layout,
+      agents: new Map(),
+      rooms: new Map<string, OfficeRoom>(),
+      state: {
+        status: "ready",
+        data: {
+          ...data,
+          runs: { ...data.runs!, week: { ...data.runs!.week, unused } },
+        },
+        receivedAt: NOW,
+      } as UsageReadState,
+      now: NOW,
+      target: null,
+      measure: "tokens",
+      setMeasure: () => {},
+      lookOf: () => ({}) as TownLook,
+      phone: false,
+    }).controls(1, null);
+  for (const unused of [data.runs!.week.unused, []]) {
+    const list = controls(unused);
+    const hall = townLimitsHall(
+      {
+        ...data,
+        runs: { ...data.runs!, week: { ...data.runs!.week, unused } },
+      },
+      new Map(),
+      NOW,
+    );
+    expect(hall.other!.length).toBeGreaterThan(4);
+    expect(list.map((c) => c.id)).toContain("notused");
+    // Every row past the ones that fit still opens its own card.
+    for (const h of hall.other!)
+      expect(list.map((c) => c.id)).toContain(`other:${h.harness}`);
+  }
 });

@@ -769,11 +769,44 @@ test("the week: tokens per day per harness, each harness's share, and splits per
   ]).runs!.week;
   expect(cut.days[0]!.tokens).toEqual({ value: null, coverage: "unknown" });
   expect(cut.days[5]!.tokens).toEqual({ value: 0, coverage: "observed" });
-  // Clipping the rows keeps the sums and prunes the lists of runs.
+  // A host whose token logs were not read (unavailable or stale, which say
+  // no reach), or no token source at all: a day without runs is unknown.
+  for (const state of ["unavailable", "stale"] as const) {
+    const unread = usageDerive({
+      ...read([]),
+      window,
+      sources: [{ ...reachAll, harness: "claude", state }],
+    }).runs!.week;
+    expect(unread.days.map((d) => d.tokens.value)).toEqual(Array(7).fill(null));
+  }
+  expect(
+    usageDerive({ ...read([]), window }).runs!.week.days[0]!.tokens,
+  ).toEqual({ value: null, coverage: "unknown" });
+  // A harness with no logs on a host (missing) reads as none: a real 0.
+  expect(
+    usageDerive({
+      ...read([]),
+      window,
+      sources: [{ ...reachAll, harness: "pi", state: "missing" }],
+    }).runs!.week.days[0]!.tokens,
+  ).toEqual({ value: 0, coverage: "observed" });
+  // Each day and group counts its runs and adds up their tokens and time.
+  const project = derived.runs!.groups.project[0]!;
+  expect([
+    project.count,
+    project.run_tokens.value,
+    project.run_time.value,
+  ]).toEqual([4, 900, (days(0) + days(0) - 2 + 1) * HOUR]);
+  expect(week.days[4]!.count).toBe(2);
+  // Clipping the rows keeps the sums and counts and prunes the lists of runs.
   usageClipRows(derived, 1);
   const kept = new Set(derived.rows.map((r) => r.key));
   expect(
     derived.runs!.week.days.flatMap((d) => d.runs).every((k) => kept.has(k)),
   ).toBe(true);
   expect(derived.runs!.week.days[6]!.tokens.value).toBe(800);
+  expect(derived.runs!.week.days[4]!.count).toBe(2);
+  const clipped = derived.runs!.groups.project[0]!;
+  expect(clipped.runs.length).toBeLessThan(4);
+  expect([clipped.count, clipped.run_tokens.value]).toEqual([4, 900]);
 });

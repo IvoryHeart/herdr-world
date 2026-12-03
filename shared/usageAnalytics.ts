@@ -254,6 +254,11 @@ export type UsageRunGroup = UsageAnalyticsMetrics & {
   /** Null is the unattributed group. */
   dimension: string | null;
   identity: UsageAnalyticsIdentity | null;
+  /** How many runs join it; `runs` may list fewer (transport limit). */
+  count: number;
+  /** Its runs' tokens and time at work added up (unknown, never 0, when none was read). */
+  run_tokens: UsageMetric;
+  run_time: UsageMetric;
   runs: string[];
   /** Its runs' tokens and time at work split by harness. */
   harnesses: UsageHarnessTokens[];
@@ -302,6 +307,8 @@ export type UsageWeekDay = {
   /** Time at work of the day's runs (0 on a day without runs). */
   time: UsageMetric;
   harnesses: UsageHarnessTokens[];
+  /** How many runs began that day; `runs` may list fewer (transport limit). */
+  count: number;
   runs: string[];
 };
 

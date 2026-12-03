@@ -98,7 +98,7 @@ function usageHuman(result: unknown) {
           `Tokens per day (UTC day, by the day each run began):`,
           ...runs.week.days.map(
             (d) =>
-              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})` : ""}`,
+              `  ${d.day}: ${number(d.tokens.value)}${d.tokens.coverage === "partial" ? " (partly read)" : ""}${d.harnesses.length ? ` (${d.harnesses.map((h) => `${h.harness} ${number(h.tokens.value)}`).join(", ")})` : ""}, ${d.count} runs`,
           ),
           `Time at work per day (UTC day, ms):`,
           ...runs.week.days.map(

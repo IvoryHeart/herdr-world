@@ -30,6 +30,7 @@ import { townInPlaceUpper, type TownBox } from "./townInPlace";
 import type { TownLayout } from "./townLayout";
 import {
   TOWN_LIMIT_FIGURES,
+  TOWN_OTHER_ROWS,
   TOWN_WEEK_GROUP_LABEL,
   townBoardFloor,
   townLimitBoardBoxes,
@@ -326,10 +327,15 @@ export function townObservatoryPlace(
       });
     }
   });
-  if (hall?.unused.length)
+  // The full list: the harnesses not used, and the Other rows past the
+  // ones that fit ("+N more"), each of which opens its own card.
+  if (
+    hall &&
+    (hall.unused.length || (hall.other?.length ?? 0) > TOWN_OTHER_ROWS)
+  )
     level1.push({
       id: "notused",
-      label: "Not used this week",
+      label: "Harnesses this week",
       box: boards.at(-1)?.box ?? g.wall,
       cardAt: cardAt(boards.at(-1)?.box ?? g.wall, true),
       card: {
@@ -568,9 +574,10 @@ export function townObservatoryPlace(
           body: (
             <RunsCard
               runKeys={day.runs}
+              count={day.count}
               rowOf={rowOf}
               names={names}
-              lead={`${townWeekValue(day.total.value, input.measure)} ${input.measure === "tokens" ? "tokens" : "at work"} · ${day.runs.length} run${day.runs.length === 1 ? "" : "s"}`}
+              lead={`${townWeekValue(day.total.value, input.measure)} ${input.measure === "tokens" ? "tokens" : "at work"} · ${day.count} run${day.count === 1 ? "" : "s"}`}
             />
           ),
         },

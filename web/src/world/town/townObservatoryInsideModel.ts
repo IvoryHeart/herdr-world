@@ -696,6 +696,9 @@ export type TownWeekDay = {
   short: string;
   total: UsageMetric;
   parts: { key: string; value: number }[];
+  /** How many runs began that day (the service's count). */
+  count: number;
+  /** Their row keys, as many as the read carries. */
   runs: string[];
   today: boolean;
 };
@@ -714,6 +717,7 @@ export function townWeekDays(
     short: weekday.format(d.from),
     total: measure === "tokens" ? d.tokens : d.time,
     parts: townSeriesSplit(d.harnesses, measure, series),
+    count: d.count,
     runs: d.runs,
     today: d.day === today,
   }));
@@ -780,12 +784,6 @@ export function townWeekRows(
 ): TownWeekRow[] {
   const runs = data.runs;
   if (!runs) return [];
-  const sum = (split: readonly UsageHarnessTokens[]) => {
-    const read = split
-      .map((h) => measureOf(h, measure))
-      .filter((v): v is number => v !== null);
-    return read.length ? read.reduce((t, v) => t + v, 0) : null;
-  };
   const rows: TownWeekRow[] =
     group === "work"
       ? runs.by_item.map((item) => ({
@@ -809,8 +807,8 @@ export function townWeekRows(
           return {
             key: `${group}:${g.dimension ?? "none"}`,
             label,
-            value: sum(g.harnesses),
-            runs: g.runs.length,
+            value: (measure === "tokens" ? g.run_tokens : g.run_time).value,
+            runs: g.count,
             parts: townSeriesSplit(g.harnesses, measure, series),
             runKeys: g.runs,
           };

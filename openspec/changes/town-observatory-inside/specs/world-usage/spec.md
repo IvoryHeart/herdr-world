@@ -36,6 +36,14 @@ show the same words.
 - **WHEN** a read of runs has runs whose tokens were read and runs whose tokens were not
 - **THEN** the read itself gives the number of runs and their read tokens summed as partly read, and tokens unknown when no run's tokens were read, never zero
 
+#### Scenario: The week by day and harness
+
+- **WHEN** a read of runs covers the week
+- **THEN** it gives each day's tokens and time at work per harness and how many runs began that day, each harness's tokens, time at work and share, each group's run count and its runs' tokens and time at work added up, and the supported harnesses not used this week
+- **AND** `herdr-world usage` prints each day's tokens, time at work and runs, each harness's week and the harnesses not used
+- **AND** a day without runs is 0 tokens only when every host's token logs were read and every log after the day began was read and listed; with a host unavailable or stale, or no token source, that day's tokens are unknown, never 0
+- **AND** when the read lists fewer runs than it counts (its transport limit), the counts and totals stay those of every run
+
 #### Scenario: How far back the logs were read
 
 - **WHEN** a host has more of the week's Claude session logs than the bounded reader admits, and it reads the newest 64

@@ -99,7 +99,9 @@ test("usage CLI sends one qualified query, refuses unsafe selectors and offers a
       /Not used this window: Antigravity, GitHub Copilot, .*Grok.*Oh My Pi/,
     );
     expect(cli.output[0]).toContain("Tokens per day (UTC day");
-    expect(cli.output[0]).toContain("  2026-11-19: unknown (claude unknown)");
+    expect(cli.output[0]).toContain(
+      "  2026-11-19: unknown (claude unknown), 1 runs",
+    );
   } finally {
     cli.cleanup();
   }
