@@ -7,15 +7,18 @@
  * from the camera's distance. Pure: the stage applies it (islesStage.ts).
  */
 
-import type {
-  Color,
+import {
   DirectionalLight,
   Fog,
   HemisphereLight,
-  WebGLRenderer,
+  type WebGLRenderer,
 } from "three";
 import type { TownSky } from "../spatial/daylight";
-import type { IslesAtmosphere } from "./islesAtmosphere";
+import {
+  createIslesHour,
+  type IslesAtmosphere,
+  islesAtmosphere,
+} from "./islesAtmosphere";
 
 /** The prototype's 60 units of haze beyond the camera's reach, at half its scale. */
 const HAZE_REACH = 30;
@@ -33,7 +36,6 @@ export function applyIslesLight(
   look: IslesAtmosphere,
   sky: Pick<TownSky, "fog">,
   stage: {
-    horizon: Color;
     fog: Fog;
     hemisphere: HemisphereLight;
     sun: DirectionalLight;
@@ -46,7 +48,7 @@ export function applyIslesLight(
   },
 ) {
   const { fog, hemisphere, sun, distance } = stage;
-  fog.color.copy(stage.horizon);
+  fog.color.copy(look.horizon);
   // The prototype's haze, from the camera's distance: what it looks at is
   // clear, the far islands soften and the horizon is gone. An open place is
   // framed from a few metres, where that haze would fog the town around
@@ -77,4 +79,68 @@ export function applyIslesLight(
     box.updateProjectionMatrix();
   }
   if (stage.renderer) stage.renderer.toneMappingExposure = look.exposure;
+}
+
+/**
+ * The stage's lights and haze, and the hour they show: the prototype's sky
+ * light, its sun with a soft shadow and its fill, eased toward a newly chosen
+ * time of day.
+ */
+export class IslesLights {
+  readonly hemisphere = new HemisphereLight(0xdbe9ff, 0x6f7a55, 1.1);
+  readonly sun = new DirectionalLight(0xfff3df, 2.8);
+  /** The prototype's cool fill from the far side. */
+  readonly fill = new DirectionalLight(0xbcd2ff, 0.25);
+  readonly fog = new Fog(0xcfe0e6, 200, 1200);
+  private readonly hour = createIslesHour();
+
+  constructor() {
+    this.sun.castShadow = true;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius = 3;
+    this.fill.position.set(-30, 25, -20);
+  }
+
+  /** What the stage adds to its scene. */
+  get objects() {
+    return [this.hemisphere, this.sun, this.sun.target, this.fill];
+  }
+
+  /**
+   * This frame's look for Town's sky, applied to the lights and haze; and
+   * whether the hour still eases toward a new time of day.
+   */
+  frame(
+    dt: number,
+    animated: boolean,
+    sky: TownSky,
+    stage: Omit<
+      Parameters<typeof applyIslesLight>[2],
+      "fog" | "hemisphere" | "sun"
+    >,
+  ) {
+    const hour = this.hour.frame(dt, animated);
+    const look = islesAtmosphere(hour.hour, sky);
+    applyIslesLight(look, sky, {
+      ...stage,
+      fog: this.fog,
+      hemisphere: this.hemisphere,
+      sun: this.sun,
+    });
+    return { look, moving: hour.moving };
+  }
+
+  /** The shadow map's side, from the quality profile. */
+  shadows(size: number) {
+    if (size === this.sun.shadow.mapSize.x) return;
+    this.sun.shadow.mapSize.set(size, size);
+    this.forgetShadow();
+  }
+
+  /** Drops the shadow map, for three.js to make again (a restored context). */
+  forgetShadow() {
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
 }

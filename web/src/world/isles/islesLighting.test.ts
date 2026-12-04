@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Color, DirectionalLight, Fog, HemisphereLight } from "three";
+import { DirectionalLight, Fog, HemisphereLight } from "three";
 import { WEATHER_CONDITIONS } from "../../../../shared/weather";
 import { townSky } from "../spatial/daylight";
 import { townWeatherLook, townWeatherSky } from "../spatial/weather";
@@ -64,7 +64,6 @@ test("an open place and the town around it stand clear of the haze, in any weath
   const fogAt = (fog: Fog, depth: number) =>
     Math.min(1, Math.max(0, (depth - fog.near) / (fog.far - fog.near)));
   const stage = (place: number) => ({
-    horizon: new Color(0xd9eaf1),
     fog: new Fog(0xffffff, 1, 2),
     hemisphere: new HemisphereLight(),
     sun: new DirectionalLight(),

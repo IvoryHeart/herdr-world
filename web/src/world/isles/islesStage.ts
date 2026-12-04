@@ -1,8 +1,5 @@
 import {
   ACESFilmicToneMapping,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PCFSoftShadowMap,
@@ -15,12 +12,6 @@ import {
 import { clock } from "../../clock";
 import { worldRendererCountersEnabled } from "../devtools/renderer";
 import { WORLD_OFFICE_PREFERENCES_CHANGED_EVENT } from "../officePreferences";
-import type { TownSky } from "../spatial/daylight";
-import {
-  createIslesHour,
-  type IslesAtmosphere,
-  islesAtmosphere,
-} from "./islesAtmosphere";
 import {
   type ArchipelagoLayout,
   archipelagoKey,
@@ -52,7 +43,7 @@ import { IslesActors, islesDeskLights, placeFigures } from "./islesActors";
 import { IslesBridgeMeshes } from "./islesBridges";
 import type { IslandDress } from "./islesGeometry";
 import { type IslesBusDrawing, IslesBusMeshes } from "./islesBusMeshes";
-import { applyIslesLight } from "./islesLighting";
+import { IslesLights } from "./islesLighting";
 import { IslesCutaway } from "./islesCutaway";
 import { IslesDelivery, type IslesDeliveryDrawing } from "./islesDelivery";
 import { hasRooms, IslesIslands } from "./islesIslands";
@@ -187,10 +178,7 @@ class IslesStage {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(ISLES_FOV, 1, 0.5, 4000);
-  private readonly hemisphere = new HemisphereLight(0xdbe9ff, 0x6f7a55, 1.1);
-  private readonly sun = new DirectionalLight(0xfff3df, 2.8);
-  /** The prototype's cool fill from the far side. */
-  private readonly fill = new DirectionalLight(0xbcd2ff, 0.25);
+  private readonly lights = new IslesLights();
   private readonly islandMaterial = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -200,7 +188,6 @@ class IslesStage {
   private readonly sea = createIslesSea(600);
   private readonly sky = createIslesSky(SKY_RADIUS);
   private readonly weather = createIslesWeather();
-  private readonly fog = new Fog(0xcfe0e6, 200, 1200);
   private readonly lampMaterial = new MeshBasicMaterial({
     vertexColors: true,
     toneMapped: false,
@@ -250,8 +237,6 @@ class IslesStage {
   private resize: ResizeObserver | null = null;
   private readonly watch = new IslesFrameWatch();
   private skyClock = createTownSky(() => this.request("state"));
-  /** The hour on show, easing toward a newly chosen time of day. */
-  private hour = createIslesHour();
   private stopQuality: () => void;
   private calm = islesCalmSetting();
   private ambientTimer: ReturnType<typeof clock.setTimeout> | null = null;
@@ -311,18 +296,10 @@ class IslesStage {
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     // One frame's calls across every pass, reset by draw().
     this.renderer.info.autoReset = false;
-    this.scene.fog = this.fog;
-    this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.035;
-    this.sun.shadow.radius = 3;
-    this.fill.position.set(-30, 25, -20);
+    this.scene.fog = this.lights.fog;
     this.scene.add(
       this.place.group,
-      this.hemisphere,
-      this.sun,
-      this.sun.target,
-      this.fill,
+      ...this.lights.objects,
       this.sea.mesh,
       this.sky.mesh,
       this.weather.points,
@@ -710,7 +687,7 @@ class IslesStage {
     this.sea.dispose();
     this.sky.dispose();
     this.weather.dispose();
-    this.sun.shadow.map?.dispose();
+    this.lights.forgetShadow();
     this.bloom?.dispose();
     this.bloom = null;
     // Gone: its own forced context loss below must not reach onLost.
@@ -765,11 +742,7 @@ class IslesStage {
     const quality = islesQuality(this.options?.phone ?? false);
     const profile = ISLES_QUALITY_PROFILES[quality];
     this.stats.quality = quality;
-    if (profile.shadows !== this.sun.shadow.mapSize.x) {
-      this.sun.shadow.mapSize.set(profile.shadows, profile.shadows);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
+    this.lights.shadows(profile.shadows);
     this.profile = profile;
     if (profile.bloom && !this.bloom)
       this.bloom = new IslesBloom(this.renderer, this.scene, this.camera);
@@ -810,9 +783,16 @@ class IslesStage {
       this.ambientTime,
       animated,
     );
-    const hour = this.hour.frame(dt, animated);
-    const look = islesAtmosphere(hour.hour, sky);
-    this.light(look, sky);
+    const { look, moving: hourMoving } = this.lights.frame(dt, animated, sky, {
+      renderer: this.renderer,
+      target: this.pose ?? undefined,
+      distance: this.pose?.distance ?? 200,
+      place: this.placeMotion.open,
+    });
+    this.sky.apply(look, this.ambientTime);
+    this.bloom?.night(look.night);
+    this.glow.night(look.night);
+    this.sea.light(look);
     const { open, rise } = this.placeMotion;
     this.place.frame(open, rise, look.night, this.pose?.azimuth ?? 0);
     this.sea.time = this.ambientTime;
@@ -852,7 +832,7 @@ class IslesStage {
     if (this.flight || driving) {
       this.asked();
       this.request("state");
-    } else if (moving || hour.moving) {
+    } else if (moving || hourMoving) {
       this.asked();
       this.request("state");
     } else if (animated && awake) {
@@ -866,23 +846,6 @@ class IslesStage {
         this.request("state");
       }, recheck * 1000);
     }
-  }
-
-  private light(look: IslesAtmosphere, sky: TownSky) {
-    this.sky.apply(look, this.ambientTime);
-    this.bloom?.night(look.night);
-    this.glow.night(look.night);
-    applyIslesLight(look, sky, {
-      horizon: this.sky.horizon,
-      fog: this.fog,
-      hemisphere: this.hemisphere,
-      sun: this.sun,
-      renderer: this.renderer,
-      target: this.pose ?? undefined,
-      distance: this.pose?.distance ?? 200,
-      place: this.placeMotion.open,
-    });
-    this.sea.light(look);
   }
 
   private count() {
@@ -917,7 +880,7 @@ class IslesStage {
     this.stats.lost = false;
     this.stats.contexts = 1;
     // three.js rebuilds its programs and uploads; draw again.
-    this.sun.shadow.map = null;
+    this.lights.forgetShadow();
     this.wake();
   };
 
