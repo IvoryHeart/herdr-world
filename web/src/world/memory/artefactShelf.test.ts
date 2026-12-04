@@ -66,14 +66,14 @@ test("readers pick an agent's or a room's artefacts, everything by default", () 
 
 test("the maker is World's name, a gone agent's name as it was, or the harness", () => {
   const [report, , guess, , gone] = shelf.artefacts;
-  expect(artefactMaker(report!, { p1: "builder" })).toBe("builder");
+  expect(artefactMaker(report!, { "w1:p1": "builder" })).toBe("builder");
   expect(artefactMaker(guess!, {})).toBe("Codex p3");
   expect(artefactMaker(gone!, { p9: "someone-new" })).toBe("old-designer");
 });
 
 test("search matches every word over title, kind, maker, project and place", () => {
   const list = shelf.artefacts;
-  const names = { p1: "builder" };
+  const names = { "w1:p1": "builder" };
   const project = (id: string | null) => (id === "w2" ? "docs-site" : null);
   const find = (query: string) =>
     titles(searchArtefacts(list, query, names, project));

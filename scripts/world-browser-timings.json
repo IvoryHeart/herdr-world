@@ -292,7 +292,8 @@
     },
     "web/src/world/memory/MemoryLibrary.quick.browser.test.ts": {
       "the Library browses, edits, conflicts, deletes, adds and searches on a laptop": 4.664785,
-      "the Library browses, edits, conflicts, deletes, adds and searches on a phone": 4.605816
+      "the Library browses, edits, conflicts, deletes, adds and searches on a phone": 4.605816,
+      "the Library browses, edits, conflicts, deletes, adds and searches on a laptop with reduced motion": 1.168
     },
     "web/src/world/memory/MemoryLibraryLifecycle.quick.browser.test.ts": {
       "the Library keeps drafts, hosts and searches to their owner": 1.607957
@@ -471,7 +472,7 @@
     "code/CodeView.browser": 2.567957,
     "code/KeptCodeView.browser": 2.107121,
     "groups/GroupsWindow": 19.857446,
-    "memory/MemoryLibrary.browser": 9.270601,
+    "memory/MemoryLibrary.browser": 10.438601,
     "memory/MemoryLibraryLifecycle.browser": 1.607957,
     "town/TownCanvas": 10.982028,
     "town/TownCanvas.bus": 16.264516,

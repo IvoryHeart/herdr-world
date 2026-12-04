@@ -13,6 +13,7 @@ Every World screen answers this too: press ? beside the views (on a phone, the v
 
 ## New in 0.3.8
 
+- [The Library: what agents read](#town-library)
 - [Shipyard: your projects' releases](#town-shipyard)
 
 ## Town
@@ -117,6 +118,22 @@ Agents that are not running live on in the apartment building beside the town ce
 5. After a runtime restart, press Resume agents at the top to bring every away agent back as the same agent.
 
 Where: Town, the building beside the town center; also Apartments in the town center ring, and Past sessions in Board's hub. Since 0.3.7.
+
+<a id="town-library"></a>
+
+### The Library: what agents read
+
+![The Library: what agents read](../web/public/help/town.library.desktop.light.webp)
+
+The Library opens inside Town as a lamplit reading hall: every agent reading at its project's table with its Instructions, Rules and Memory counts, the bookcases, and a notice board of what agents made.
+
+1. Press the library's sign, right of the town center; press ALL if it is out of view.
+2. Just type: search has focus, and results list readers, books, lines and made things.
+3. Press an agent's name to light the books it reads; press a count to list those files, or Compare with… to set two agents side by side.
+4. Press a book to read or edit it; its readers' lamps light up.
+5. Press Close or Escape to leave; Escape closes the top thing first.
+
+Where: Town, the library right of the town center; also Memory in Board's hub and in an agent window's settings. Since 0.3.8.
 
 <a id="town-quiet"></a>
 

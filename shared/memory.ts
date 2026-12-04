@@ -126,6 +126,65 @@ export type MemoryEntry = {
     >
   >;
 };
+/** A file's load for one harness, or refused. */
+export type MemoryLoadMode =
+  | MemorySource["load"]
+  | "shadowed"
+  | "empty"
+  | "refused";
+/**
+ * What one observed agent with a memory adapter would load next, by kind
+ * (shared/memoryReaders.ts). Hidden, empty and refused files are listed with
+ * their mode and not counted.
+ */
+export type MemoryReadingList = {
+  agent_id: string;
+  harness: MemoryHarness;
+  counts: Record<MemorySource["kind"], number>;
+  files: {
+    entry_id: string;
+    kind: MemorySource["kind"];
+    mode: MemoryLoadMode;
+  }[];
+  /** Sources it would read that hold no file yet (state "missing"). */
+  missing_source_ids: string[];
+};
+/**
+ * One thing that changes what agents start with (Library, To fix), derived
+ * from the catalog by shared/memoryReaders.ts. Each names the live agents it
+ * affects:
+ * - `no-instructions`: a project whose agents read no project instructions;
+ *   `source_id` is the missing file to create, when one is known.
+ * - `hidden`: a file `harness` does not load, because of `reason`.
+ * - `empty`: an empty file its readers skip.
+ * - `old`: available files unchanged in 30 days (by date only).
+ */
+export type MemoryFix = {
+  kind: "no-instructions" | "hidden" | "empty" | "old";
+  project_id: string | null;
+  source_id: string | null;
+  entry_ids: string[];
+  agent_ids: string[];
+  harness: MemoryHarness | null;
+  reason: string | null;
+};
+/**
+ * An Apartments resident of this host whose harness has a memory adapter.
+ * It adds no sources: `source_ids` are the user-scope ones of its harness the
+ * catalog holds and, while live agents keep its project in the catalog
+ * (`project_id`), that project's.
+ */
+export type MemoryPastReader = {
+  /** Its Apartments resident ID. */
+  id: string;
+  name: string;
+  harness: MemoryHarness;
+  project_id: string | null;
+  /** Its live project's label, else the room it sat in, when known. */
+  project_label: string | null;
+  moved_out_at: number;
+  source_ids: string[];
+};
 export type MemoryCatalog = MemoryTarget & {
   observed_at: number;
   projects: MemoryProject[];
@@ -133,6 +192,12 @@ export type MemoryCatalog = MemoryTarget & {
   sources: MemorySource[];
   entries: MemoryEntry[];
   unsupported: { agent_id: string; harness: string | null; reason: string }[];
+  /** Each supported agent's reading list by kind, in `agents` order. */
+  readers: MemoryReadingList[];
+  /** Past readers on this host, newest first and bounded. */
+  past_readers: MemoryPastReader[];
+  /** What to fix, most telling first and bounded. */
+  fixes: MemoryFix[];
   warnings: string[];
   truncated: boolean;
   limits: typeof MEMORY_LIMITS;

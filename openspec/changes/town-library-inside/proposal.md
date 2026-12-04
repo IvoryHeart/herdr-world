@@ -11,40 +11,40 @@ easy to read.
 
 ## What Changes
 
+The approved design is **Lamplight**
+([`docs/design/library/design.md`](../../../docs/design/library/design.md),
+approved 2026-12-04, replacing the earlier floors and v3): a lamplit reading
+hall where light shows who reads what.
+
 - **The Library opens in place.** Pressing the library (building, sign, town
-  center ring) opens it inside Town, as the Town requirement *Places that open
-  in place* (change `agent-university`) describes. Its first level is the
-  **Reading room**; its second, **All shelves**, grows the building upward. It
-  no longer uses the place window frame. The exterior, lot, sign and entry
-  points in Town stay as they are today.
-- **Search at once.** The Library's search field is showing as soon as the
-  Library opens. Typing searches memory and what agents made, lights matching
-  books on the shelves, and lists matching lines; pressing a line opens the
-  book.
-- **Agents first.** Active agents sit at reading tables, one table per project.
-  Each agent's name tag shows its name, harness and project and three counts,
-  **Instructions · Rules · Memory**, for what it would load next. A count
-  opens that list in one press; the name opens everything the agent reads.
-  Stopped agents of supported harnesses are listed as **Past readers**.
-- **Shared shelves on the back wall.** One bookcase for **Yours** (every
-  project on this host) and one per project, each labelled with its file count
-  and how many agents read it.
-- **Made by agents.** The Library's "Made by agents" wing (`agent-artefacts`)
-  hangs on a board in the reading room.
-- **All shelves upstairs.** One floor each for **Yours**, each project, and
-  **Agents** (named subagent memory, today's "Agents" shelves). Every source has a
-  readable shelf card listing its files with a load badge; each row opens the
-  book. Cards offer **+ Create …** for a missing file and **+ Add a note** for
-  a memory folder.
+  center ring) opens it inside Town as a hall over dimmed Town, as the Town
+  requirement *Places that open in place* (change `agent-university`)
+  describes, with its own header, host picker and Close. It no longer uses
+  the place window frame. The exterior, lot, sign and entry points in Town
+  stay as they are.
+- **Search at once.** The circulation desk's search field has focus as soon
+  as the Library opens; typing anywhere goes into it. Results list readers,
+  books, lines and made things; matching books are marked on the shelves.
+- **Readers first.** The Reading room seats every reader at its project's
+  table. Each name tag shows **Instructions · Rules · Memory** counts for what
+  it would load next. Pressing a name lights its books and opens its card;
+  a count opens that list; Compare with… sets two readers side by side.
+  Stopped agents of supported harnesses sign the **Visitors' book**.
+- **The Stacks.** One bookcase for **Yours**, one per project and **Agents**
+  (named subagent memory), each shelf listing its books with kind, load badge
+  and age, with **Create** and **Add a note** where a file is missing.
+- **Made by agents.** The "Made by agents" wing (`agent-artefacts`) is the
+  notice board on the desk.
 - **Books** keep today's reading and editing: Edit, Save, Delete with
   confirmation, Load latest after a conflict, read-only rules, refused files.
-- **The host picker** stays, in the location path.
-- Inside art follows the style guide's "Town art at every zoom" (PR #1534);
-  agents up close are the close-up characters of the Town requirement *Town
-  close-up agents* (change `town-closeup-agents`).
+  An open book lights its readers' lamps.
+- **Phone.** Readers, Shelves and Made tabs, bottom sheets and ‹ Town.
+- Art follows the design's rules and the style guide's "Town art at every
+  zoom"; readers up close are the close-up characters of *Town close-up
+  agents* (change `town-closeup-agents`).
 
-This change is design only. Data, limits, sources, refusals, CLI and API stay
-as they are. No new store.
+Data, limits, sources, refusals, CLI and API stay as they are, beyond the
+added read-only fields. No new store.
 
 ## Capabilities
 
@@ -56,8 +56,7 @@ None.
 
 - `world-memory`: the Library is presented in place in Town; agents' reading
   lists by kind and Past readers join the published memory model.
-- `world-surfaces/town`: the Town Library opens in place with a Reading room
-  and upward floors.
+- `world-surfaces/town`: the Town Library opens in place as a reading hall.
 
 ## Impact
 
