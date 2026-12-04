@@ -276,6 +276,10 @@ event metadata can retain a former stacked base after retargeting. Merge-queue
 checks use the queue's immutable base SHA. An unrelated file shrinking
 only reports size slack; it is not a reason to block publication. Use
 `check:dead --prune` explicitly to retire resolved allowances.
+World's automatic guards are oxlint's named derivation import restrictions,
+`check:world-reads` (shrinking raw-read baseline; retire entries with `--prune`),
+and `server/src/world/world-cross-view-coverage.test.ts` (publication keys named
+in cross-view cases or reasoned exemptions).
 Validation scope checks merge history and size before heavy CI fan-out. Unit
 scheduling changes add twenty paired serial/parallel runs once over selected
 deterministic boundaries; every ordinary unit shard still runs once. Full-pool

@@ -2682,6 +2682,9 @@ test("agent order: one World command reorders Spaces' agents; every browser and 
   await Promise.all([first.refresh(), second.refresh()]);
   expect(spaces(first)).toEqual(reversed);
   expect(spaces(second)).toEqual(reversed);
+  expect((await world.reply()).ui_settings).toMatchObject({
+    ui: { agentOrder: reversed.map((id) => `tui/${id}`) },
+  });
   expect(await listed()).toEqual(reversed);
 
   // An order based on the one shown before is refused; nothing changes.
@@ -2991,6 +2994,9 @@ test("pull requests: World publishes each room's pull request and changed files 
     box: { badges: {}, changed: [] as string[] },
   };
   expect(published()).toEqual([want, want]);
+  expect((await world.reply()).pull_requests).toEqual(
+    replicas[0]!.get().pullRequests,
+  );
 
   // Another read of the same rooms looks nothing up again.
   world.status("tui", "busy");
