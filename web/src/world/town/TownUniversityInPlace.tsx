@@ -560,10 +560,19 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         count(students, "agent"),
       ].join(" · ");
     };
-    const collegeTag = (harness: CollegeHarness, floorState: string) =>
+    // Beside the tower on the colleges; on its own floor's band once that
+    // floor is chosen, where the camera keeps it in view. A boarded floor's
+    // tag is one line, to fit its shorter floor.
+    const collegeTag = (
+      harness: CollegeHarness,
+      floorState: string,
+      on: "beside" | "band" = "beside",
+    ) =>
       phone ? undefined : (
         <span
           className="town-university-college"
+          data-on={on}
+          data-one-line={floorState === "missing" ? "" : undefined}
           style={
             {
               "--college": TOWN_COLLEGE_COLOURS[harness].main,
@@ -603,7 +612,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           box: floor.plaque,
           look: floorState,
           text: phone ? `College of ${name}` : undefined,
-          content: collegeTag(harness, floorState),
+          content: collegeTag(harness, floorState, "band"),
           card: {
             title: `College of ${name}`,
             body:

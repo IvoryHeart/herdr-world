@@ -40,7 +40,7 @@
 }
 
 .town-university-tag small {
-  font-size: 10px;
+  font-size: 11px;
   color: #6d5a43;
 }
 
@@ -87,13 +87,18 @@
   background: rgb(60 60 70 / 0.25);
 }
 
-/* A phone's college plaque sits on its floor's front edge (D10). */
+/* A phone's college plaque sits on its floor's front edge (D10), its name
+   in 14 px bold, the phone's label size. */
 .town-world
   .town-in-place[data-place="university"]
   :is([data-control^="plaque:"], [data-control^="college:"])
   .town-in-place-tag {
   top: auto;
   bottom: 0;
+  padding: 2px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
   transform: translate(-50%, 0) scale(var(--iz));
   transform-origin: 50% 100%;
 }
@@ -124,7 +129,7 @@
   :is([data-control^="seat:"], [data-control^="enrol:"])
   .town-in-place-tag {
   padding: 0 4px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* A student's name on a small cream card. */
@@ -160,7 +165,9 @@
 }
 
 /* A college's tag stands beside the tower, level with its floor: its
-   crest in the college's colour, its name and what it holds. */
+   crest in the college's colour, its name and what it holds. It keeps one
+   size on screen at every zoom the University opens at, its name in 16 px
+   bold cream on dark wood, as on the spec-stage colleges. */
 .town-world .town-university-college {
   position: absolute;
   top: 0;
@@ -171,44 +178,78 @@
   pointer-events: none;
 }
 
+/* On its chosen floor, the tag sits on the floor's band, inside the view. */
+.town-world .town-university-college[data-on="band"] {
+  right: 0;
+  left: 0;
+  justify-content: center;
+}
+
 .town-world .town-university-college-tag {
   display: grid;
   grid-template-columns: auto 1fr;
-  column-gap: 6px;
+  column-gap: 8px;
   align-items: center;
-  padding: 3px 8px 4px 6px;
+  padding: 4px 10px 5px 7px;
   color: #f3ead3;
   background: #3a2719;
   border: 1px solid #c39a50;
-  border-left: 3px solid var(--college, #8a6420);
+  border-left: 4px solid var(--college, #8a6420);
   border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(20 14 10 / 0.6);
   transform: scale(var(--iz));
   transform-origin: 100% 50%;
   font:
-    500 11px "Pixelify Sans",
+    500 12px "Pixelify Sans",
     ui-monospace,
     monospace;
-  line-height: 1.25;
+  line-height: 1.3;
   white-space: nowrap;
   text-align: left;
 }
 
+.town-world
+  .town-university-college[data-on="band"]
+  .town-university-college-tag {
+  transform-origin: 50% 50%;
+}
+
 .town-world .town-university-college i {
   grid-row: span 2;
-  width: 10px;
-  height: 12px;
+  width: 14px;
+  height: 17px;
   background: var(--college, #8a6420);
   border: 1px solid #c39a50;
-  border-radius: 1px 1px 5px 5px;
+  border-radius: 1px 1px 7px 7px;
 }
 
 .town-world .town-university-college b {
+  font-size: 16px;
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
 .town-world .town-university-college small {
-  font-size: 10px;
-  color: #d9cbad;
+  font-size: 12px;
+  color: #e3d6b8;
+}
+
+/* A boarded floor is shorter: its name and "not installed" on one line. */
+.town-world
+  .town-university-college[data-one-line]
+  .town-university-college-tag {
+  grid-template-columns: auto auto auto;
+  padding-block: 2px 3px;
+}
+
+.town-world .town-university-college[data-one-line] i {
+  grid-row: auto;
+  height: 14px;
+}
+
+.town-world .town-university-college[data-one-line] b {
+  font-size: 14px;
 }
 
 .town-world
