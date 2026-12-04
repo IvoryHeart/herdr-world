@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,7 +75,17 @@ test("imported record IDs are preserved and excluded from allocation across fami
     }),
   );
   let draw = 0;
-  const writer = open(target, () => new Uint8Array(8).fill(draw++));
+  const warnings = spyOn(console, "warn").mockImplementation(() => {});
+  let writer: ReturnType<typeof open>;
+  try {
+    writer = open(target, () => new Uint8Array(8).fill(draw++));
+    expect(warnings.mock.calls).toHaveLength(1);
+    expect(warnings.mock.calls[0]![0]).toContain(
+      "Imported missing legacy ledger records:",
+    );
+  } finally {
+    warnings.mockRestore();
+  }
   expect(writer.read().document.asks[0]?.id).toBe("q-00000000");
   expect(writer.read().document.results[0]?.id).toBe("q-11111111");
   expect(issue(writer, "q")).toMatchObject({ result: "q-22222222" });

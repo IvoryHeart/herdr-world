@@ -1,4 +1,5 @@
 import { parse } from "@babel/parser";
+import { unchangedRenames } from "./unchanged-renames";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inlineBrowserScripts } from "./testing/inline-browser-scripts";
@@ -217,6 +218,14 @@ export function checkClockPorts(
         if (source.exitCode === 0) previous.set(path, source.stdout.toString());
       }
       base = clockEntries(previous);
+    }
+  }
+  if (base && baseRef) {
+    for (const [from, to] of unchangedRenames(root, baseRef)) {
+      if (base[from]) {
+        base[to] = base[from]!;
+        delete base[from];
+      }
     }
   }
   if (update) {

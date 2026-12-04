@@ -3,8 +3,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BinReader, BinWriter, encodeFrame } from "../bridge/bincode";
-import { SshTunnelError } from "../bridge/ssh-tunnel";
+import { BinReader, BinWriter, encodeFrame } from "../terminal/bincode";
+import { SshTunnelError } from "../terminal/ssh-tunnel";
 import {
   ConnectionManager,
   type ConnectionRuntime,

@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { unchangedRenames } from "./unchanged-renames";
 import {
   checkSizes,
   LIMIT,
@@ -183,6 +184,10 @@ function withRatchetRepo(
     copyFileSync(
       new URL("./file-size-ratchet.ts", import.meta.url),
       join(root, "scripts/file-size-ratchet.ts"),
+    );
+    copyFileSync(
+      new URL("./unchanged-renames.ts", import.meta.url),
+      join(root, "scripts/unchanged-renames.ts"),
     );
     const policy = (limit: number) =>
       writeFileSync(
@@ -393,5 +398,73 @@ test("a conflict in the proposed merge blocks the ratchet", () => {
     const result = run();
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("resolve merge conflicts");
+  });
+});
+
+test("ratchet path migration admits identical moves and refuses changed or copied files", () => {
+  const root = mkdtempSync(join(tmpdir(), "ratchet-renames-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" });
+  try {
+    git("init", "--quiet");
+    git("config", "user.name", "github-actions[bot]");
+    git("config", "user.email", "fixture@example.invalid");
+    for (const name of ["same", "changed", "copy"])
+      writeFileSync(
+        join(root, `${name}.ts`),
+        Array.from(
+          { length: 20 },
+          (_, i) => `export const ${name}${i} = ${i};`,
+        ).join("\n"),
+      );
+    git("add", ".");
+    git("commit", "--quiet", "-m", "fixture base");
+    const base = git("rev-parse", "HEAD").trim();
+    git("mv", "same.ts", "moved.ts");
+    git("mv", "changed.ts", "edited.ts");
+    writeFileSync(join(root, "edited.ts"), "export const edited = true;\n");
+    copyFileSync(join(root, "copy.ts"), join(root, "duplicate.ts"));
+    git("add", ".");
+    expect([...unchangedRenames(root, base)]).toEqual([
+      ["same.ts", "moved.ts"],
+    ]);
+    git("commit", "--quiet", "-m", "fixture moves");
+    expect([...unchangedRenames(root, base, "HEAD")]).toEqual([
+      ["same.ts", "moved.ts"],
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the CLI carries an unchanged file's ceiling across a rename without raising it", () => {
+  withRatchetRepo(({ root, git, run }) => {
+    const base = git("rev-parse", "HEAD");
+    git("checkout", "-qb", "topic");
+    git("mv", "app.ts", "moved.ts");
+    const policyPath = join(root, "scripts/file-size-exceptions.json");
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ limits: { "moved.ts": 1100 }, unratcheted: {} }),
+    );
+    git("add", ".");
+    git("commit", "-qm", "move source and its ceiling");
+    const passing = run(base);
+    expect(passing.status, passing.stderr).toBe(0);
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ limits: { "moved.ts": 1101 }, unratcheted: {} }),
+    );
+    const raised = run(base);
+    expect(raised.status).toBe(1);
+    expect(raised.stderr).toContain("raised from 1100 to 1101");
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ limits: { "moved.ts": 1100 }, unratcheted: {} }),
+    );
+    writeFileSync(join(root, "moved.ts"), "// changed source\n".repeat(1050));
+    const edited = run(base);
+    expect(edited.status).toBe(1);
+    expect(edited.stderr).toContain("new exception");
   });
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import * as os from "node:os";
 import { join } from "node:path";
 import { createLegacyConnectionRuntime } from "./runtime";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { inspectRuntimeWorkspacePath } from "../workspace/path";
 import { createWorkspaceWorktree } from "../worktree/create";
 import { createGuiSettingsStore } from "../config/gui-settings";
@@ -19,7 +19,7 @@ import {
   registerSshMaster,
   unregisterSshMaster,
   SSH_SESSION_LIMIT,
-} from "../bridge/ssh-sessions";
+} from "../terminal/ssh-sessions";
 
 // Extends the independent second-repair-ignore-retirement reproduction: its
 // first read runs, then its transitive input helper must wait behind a reserve.

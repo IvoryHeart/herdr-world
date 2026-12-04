@@ -156,6 +156,7 @@ describe("task-summary", () => {
 
   test("uses one fixed-policy SSH tunnel and cleans it up after the one-shot report", async () => {
     const events: string[] = [];
+    const io = capture();
     const code = await runTaskSummaryCommand(
       [
         "task-summary",
@@ -167,8 +168,8 @@ describe("task-summary", () => {
       ],
       "0.0.0",
       {
+        ...io,
         loadConfig: () => fakeConfig("example.invalid"),
-        error: () => undefined,
         createTunnel: () => ({
           startAutoSshTunnel: async () => void events.push("start"),
           cleanupAutoSshTunnel: async () => void events.push("cleanup"),
@@ -183,6 +184,9 @@ describe("task-summary", () => {
     );
     expect(code).toBe(0);
     expect(events).toEqual(["start", "cleanup"]);
+    expect(io.out).toHaveLength(1);
+    expect(io.out[0]).toContain('"status":"reported"');
+    expect(io.err).toEqual([]);
   });
 
   test("contains cleanup failures and preserves a report failure", async () => {
@@ -254,12 +258,13 @@ describe("task-summary", () => {
     expect(bounded.endsWith("…")).toBe(true);
 
     const calls: Array<Record<string, unknown>> = [];
-    await runTaskSummaryCommand(
+    const io = capture();
+    const code = await runTaskSummaryCommand(
       ["task-summary", "--pane", "w1:p1", "--", "-not-an-option"],
       "0.0.0",
       {
+        ...io,
         loadConfig: () => fakeConfig(),
-        error: () => undefined,
         createClient: () => ({
           call: async (method, params = {}) => {
             calls.push({ method, ...params });
@@ -270,6 +275,10 @@ describe("task-summary", () => {
         }),
       },
     );
+    expect(code).toBe(0);
+    expect(io.out).toHaveLength(1);
+    expect(io.out[0]).toContain('"status":"reported"');
+    expect(io.err).toEqual([]);
     expect(calls[1]?.tokens).toMatchObject({ task_summary: "-not-an-option" });
   });
 });

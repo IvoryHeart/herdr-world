@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSshTunnelManager } from "../bridge/ssh-tunnel";
+import { createSshTunnelManager } from "../terminal/ssh-tunnel";
 import { runProcess } from "../utils/process-utils";
 import { ConnectionManager, type ConnectionRuntime } from "./manager";
 import {

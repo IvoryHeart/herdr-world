@@ -8,7 +8,7 @@ import type { LegacyConnectionRuntime } from "../connections/runtime";
 import type { ProfileStorePort } from "../agent/profile-store";
 import type { TerminalSettings } from "../agent/terminal-settings";
 import type { createAssistantService } from "../assistant/service";
-import type { WorldSnapshotAdmission } from "../bridge/world-snapshot-admission";
+import type { WorldSnapshotAdmission } from "../terminal/world-snapshot-admission";
 import type { ConnectionManager } from "../connections/manager";
 import type { ConnectionProfileService } from "../connections/profile-service";
 import type { Logger } from "../utils/logger";
@@ -107,7 +107,7 @@ export type RpcServices = {
   moveSettle?: import("../world/move-settle").MoveSettle;
   /** Server-wide interface preferences (bridge.ui_settings.*). */
   uiSettings: ReturnType<
-    typeof import("../bridge/settings-rpc").createUiSettingsRpcHandler
+    typeof import("../terminal/settings-rpc").createUiSettingsRpcHandler
   >;
   worldWatchlist: WorldWatchlistRegistry;
   /** The agent bin; absent without World storage's effect outbox. */

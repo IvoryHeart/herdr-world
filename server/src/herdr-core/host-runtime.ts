@@ -8,7 +8,7 @@ import type {
 import { createMemoryHost } from "../memory/host";
 import { createWorktreeGit } from "../agent/worktree-git";
 import { createAgentWorktree } from "../agent/worktree";
-import { bindSshCommand } from "../bridge/ssh-sessions";
+import { bindSshCommand } from "../terminal/ssh-sessions";
 import {
   type GuiSettings,
   repoWorktreeHooksEnabled,

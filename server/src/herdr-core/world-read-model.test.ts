@@ -454,7 +454,6 @@ describe("core agents in World's read model", () => {
     await until(async () => (await w.read("box-core")).snapshot !== null);
     // About 1 MiB of events: four credit windows' worth.
     const message = "x".repeat(200);
-    const started = performance.now();
     for (let i = 0; i < 4_000; i++)
       fake.report(builder, {
         state: i % 2 ? "working" : "blocked",
@@ -464,7 +463,6 @@ describe("core agents in World's read model", () => {
     const target = fake.currentSeq;
     const runtime = w.core.manager.readyRuntimeLease("box-core")!.runtime;
     await until(() => runtime.core.mirror.cursor === target, 10_000);
-    const elapsed = performance.now() - started;
     await until(async () => {
       const now = await w.read("box-core");
       return (
@@ -473,9 +471,5 @@ describe("core agents in World's read model", () => {
           ?.agent_status === "done"
       );
     });
-    // Throughput for the PR's evidence; ordering is what the test asserts.
-    console.info(
-      `core burst: ${target} events in ${elapsed.toFixed(0)} ms (${((target / elapsed) * 1000).toFixed(0)} events/s)`,
-    );
   });
 });

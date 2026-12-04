@@ -15,11 +15,16 @@
 - `server/src/sources/service.ts`
 - `server/src/sources/github.ts`
 - `server/src/sources/actions.ts`
+- `server/src/sources/links.ts` (pull request, ticket and GitHub issue links)
+- `server/src/sources/http.ts` (settings route; `custom.world_sources` in `settings.json`)
 - `web/src/world/worldSources.ts`
+- `web/src/world/SourceFields.tsx` (GitHub's merged window and issue repositories)
+- `web/src/world/board/WorkLens.tsx` (Board's and Town's Work lens; issue coverage words)
 
 **Tests:**
 
 - `server/src/sources/github.test.ts`
+- `server/src/sources/github-issues.test.ts` (listed repositories, paging to 200, coverage)
 - `server/src/sources/actions.test.ts`
 - `server/src/sources/pullRequestDetail.test.ts`
 - `server/src/sources/links.test.ts`
@@ -48,9 +53,19 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   (up to six repositories, most recently active first, the fifty most
   recently updated open pull requests each, one request per repository),
   pull requests you opened that were merged in the last 7 days
-  (change the window in **Settings → Integrations**, 1 to 90 days) and issues
-  assigned to you, each with review state, checks and mergeability. World
-  stores no GitHub credentials. Work's **Merged** and **Done** columns group
+  (change the window in **Settings → Integrations**, 1 to 90 days), issues
+  assigned to you and the open issues in the repositories you list under
+  **Issues from repositories** (one `owner/name` per line, up to 20, kept in
+  the order you enter; a wrong name or a repeat is refused), each pull
+  request with review state, checks and mergeability. Each issue search reads
+  50 at a time up to 200 issues; an issue in both is shown once (the
+  repository search leaves out your assigned issues, so the counts add up
+  without counting one twice). When GitHub
+  matched more than World read, or a page failed, the service publishes it
+  once and the Work lens's Tickets tab and Integrations say **Showing 200 of
+  260 GitHub issues.** (or that GitHub did not answer for the rest). A
+  repository you can't read simply adds nothing; removing one removes its
+  issues on the next refresh. World stores no GitHub credentials. Work's **Merged** and **Done** columns group
   cards by the day each was merged or resolved, newest day open; tap an older
   day to open it. GitHub history is bounded to 400 pull requests and one
   minute per refresh, after your open PR action details. If history is
@@ -63,9 +78,12 @@ The separate [Weather source](../../world-weather/notes.md#weather-source) is of
   The filter (JQL) defaults to tickets assigned to you or that you watch.
 - An agent is linked to the pull request whose branch its checkout is on (the
   branch's own repository, or fork, is a GitHub remote of that checkout), to a
-  pull request it reported with
-  `herdr-world agent-checkout --pr`, and to a ticket whose key its branch names
-  (for example `abc-12-fix-login` and `ABC-12`). Its Town desk shows the badge
+  pull request or GitHub issue it reported with
+  `herdr-world agent-checkout --pr URL`, to a ticket whose key its branch names
+  (for example `abc-12-fix-login` and `ABC-12`), and to a listed GitHub issue
+  whose number stands alone in its branch when the issue's repository is one
+  of the checkout's GitHub remotes (`fix-123-thing` → `#123`); the same
+  number in another repository never links. Its Town desk shows the badge
   on its nameplate (`#123 ✓`, `#123 ✗`, `#123 ●` or `ABC-12`), its Board tab
   card shows the same badge, and Board's Work lens names it on the card. Town's warehouse shows every open pull
   request World lists as a crate, including those whose agent has gone. A link holds only for the agent session and

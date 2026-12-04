@@ -25,7 +25,7 @@ Direct exhaustive execution avoids an additional adapter and abstraction for a
 synchronous pure transition system. This is the proposed reviewed alternative
 for Q21, not a general exemption for asynchronous ownership or authority.
 `windowManager.test.ts` retains targeted three-owner, viewport/divider, compact
-projection and later-admission regressions. `WindowFrame.test.ts` retains actual
+projection and later-admission regressions. `WindowFrame.quick.browser.test.ts` retains actual
 browser pointer/keyboard behavior. Floating-point geometry extremes, arbitrary
 owner counts and all DOM event schedules are outside this finite domain.
 
@@ -33,7 +33,7 @@ Run `bun run test web/src/world/windows/windowOrdering.test.ts` and the existing
 window/browser suites through `bun run check`.  Accepted within the documented bounds by [independent review 5516249164](https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164). Mandatory consumer tests and excluded claims remain unchanged. Final implementation/gate/resource acceptance is recorded in [review 5517420140](https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5517420140); accepted PR #188 merged as `481ca1e8`. Mandatory consumers and excluded claims remain binding.
 
 The shared panel launcher delivers a focus intent to this same reducer; it does
-not change window order itself. `WorldPanel.test.ts` exercises the actual React
+not change window order itself. `WorldPanel.quick.browser.test.ts` exercises the actual React
 registry and manager: a launcher restores a minimized panel and raises a covered
 one, waits for registration, retains only the newest request, consumes delivery
 once, and discards a request when its registration disappears. An obsolete

@@ -10,6 +10,12 @@
 - [x] 2.1 Run the focused collector, worker/SSH, host, service, limits and context consumers: 88 cases pass.
 - [x] 2.2 Validate the delta and all fourteen repository static checks; prepare the exact PR description for the delivery check.
 
+## 3. Whole week in one refresh (#1653)
+
+- [x] 3.1 Reproduce a log folder above the 2,048-entry walk bound: the walk was cut and the week unlisted; it is now listed whole.
+- [x] 3.2 Run bounded passes within one refresh while each reads further back; stop when complete, without progress, at eight passes or on close.
+- [x] 3.3 Update usage bounds and capability notes.
+
 ## Workflow follow-up
 
 - Push the committed candidate and open a ready PR on main for independent review and full CI.

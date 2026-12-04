@@ -4,7 +4,7 @@ import {
   sanitizeHostCollege,
 } from "../../../shared/harnessColleges";
 import type { HarnessReadiness } from "../../../shared/harnessReadiness";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import type { CoreHost } from "../herdr-core/host";
 import { shQuote } from "../utils/process-utils";
 import type { RunProcessWithCodeTimeout } from "../workspace/file-types";

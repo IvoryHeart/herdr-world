@@ -1,4 +1,4 @@
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import type { ServerConfig } from "../config/server-config";
 import type { ConnectionManager } from "../connections/manager";
 import type { ConnectionProfileService } from "../connections/profile-service";

@@ -120,7 +120,7 @@ This is a verification and documentation assignment under [issue #95](https://gi
 | Repeat representative selection/action/watch flows at phone width and keyboard/assistive navigation | Office, Tree, Graph | Controls are reachable and labels identify current target and unavailable reasons |
 | Search/filter with large topology, watched leaves and partial aggregate response | Office, Tree, Graph | Observed, displayed and omitted counts remain truthful |
 
-Capture focused desktop and phone screenshots only for new behavior, plus concise accessibility observations. Store synthetic fixtures and evidence under `docs/evidence/` with a short README containing commands, dimensions, scenario and result. Update `FEATURES.md`, the knowledge map/current specs when behavior lands, and the relevant Unreleased changelog entry. Do not mark a proposal complete based solely on a screenshot; each linked requirement needs behavioral evidence.
+Capture focused desktop and phone screenshots only for new behavior, plus concise accessibility observations. Keep synthetic fixtures beside their owning tests and attach evidence to the PR or CI artifacts with a short description containing commands, dimensions, scenario and result. Update `FEATURES.md`, the knowledge map/current specs when behavior lands, and the relevant Unreleased changelog entry. Do not mark a proposal complete based solely on a screenshot; each linked requirement needs behavioral evidence.
 
 ## Later decisions, not first-wave implementation tasks
 

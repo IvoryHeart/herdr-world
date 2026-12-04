@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { CoreConnectionProfile } from "../connections/profiles";
 import * as sshConfig from "../connections/ssh-profile-runtime";
 import * as processes from "../utils/process-utils";
-import * as tunnels from "../bridge/ssh-tunnel";
+import * as tunnels from "../terminal/ssh-tunnel";
 import {
   coreTransportForProfile,
   sshCoreTransport,

@@ -782,6 +782,13 @@ Jira or SSH lookup finishes in the background.
   be confirmed. That date describes an observation, not continuous coverage or
   a retention cutoff. Shorten the merged window in **Settings → Integrations** and
   refresh. A shortened refresh never replaces the list or authorizes actions.
+- **Issues** are those assigned to you and the open issues in up to 20
+  repositories listed in **Settings → Integrations** (saved as
+  `custom.world_sources.github.repos`). The first page of assigned issues
+  travels with the assigned pull requests; the rest, and one search over the
+  listed repositories, run after merged history, 50 at a time up to 200 per
+  search. When GitHub matched more, or a page failed or ran out of time, the
+  source keeps what it read and says **Showing X of Y GitHub issues.**
 - **Your open pull requests** are read in more detail: checks on the head,
   changed files, and the last 30 reviews and 50 comments, which stay in the
   service (the browser gets only reviewer results and an image count). World

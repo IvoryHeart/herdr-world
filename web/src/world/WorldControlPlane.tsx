@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { worldLocalStorage } from "../browserStorage";
 import { useChimeHost, WORLD_SOUNDS_EVENT } from "../chimes/chimeHost";
 import { FocusDialogHost } from "./FocusControls";
@@ -17,7 +17,7 @@ import {
 import type { AgentStartFrom } from "./agentStarts";
 import { useDeskReveal } from "./deskReveal";
 import { useStableCallback } from "./useStableCallback";
-import { KeptCodeView } from "./code/KeptCodeView";
+import { WorldViewStage } from "./WorldViewStage";
 import { GroupsWindow } from "./groups/GroupsWindow";
 import {
   floatingTerminalGeometryId,
@@ -73,13 +73,6 @@ import {
   coreInspectorTerminal,
   useCoreTerminalDrafts,
 } from "./coreInspectorTerminal";
-
-// Memoized: an agent window opening, moving or updating changes none of a
-// view's data, so the view must not re-render with the control plane.
-const TownView = memo(lazyWithReload("world-town", () => import("./TownView")));
-const BoardView = memo(
-  lazyWithReload("world-board", () => import("./BoardView")),
-);
 
 const AgentLauncherDialog = lazyWithReload("world-agent-launcher", () =>
   import("./AgentLauncherDialog").then((module) => ({
@@ -199,11 +192,6 @@ function ConversationConnector({
   ) : null;
 }
 
-const WorldViewErrorBoundary = lazyWithReload("world-view-boundary", () =>
-  import("./WorldViewErrorBoundary").then((module) => ({
-    default: module.WorldViewErrorBoundary,
-  })),
-);
 export function WorldControlPlane(props: WorldControlPlaneProps) {
   // Panel windows (not Inspectors) that a view opens with <WorldPanel>.
   const panelRegistry = useWorldPanels();
@@ -413,6 +401,14 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
       else openInBackground(id, view);
     },
   );
+  const stableOpenFiles = useStableCallback((id: string) =>
+    stableOpenInspectorView(id, "files"),
+  );
+  // Town's open agents, by id: a Chat update keeps this list (#634).
+  const townConversations = useMemo(
+    () => conversationNodeIds.map((nodeId) => ({ nodeId })),
+    [conversationNodeIds],
+  );
   const connectionRequired =
     controller.hosts.length === 0 && inspectorConversations.length === 0;
   const greetingWindowsOpen =
@@ -526,76 +522,32 @@ export function WorldControlPlane(props: WorldControlPlaneProps) {
             }
           />
         ) : null}
-        <section className="world-view-stage" aria-label={`${view} view`}>
-          {active && !connectionRequired ? (
-            <Suspense
-              fallback={<div className="world-view-loading">Loading view…</div>}
-            >
-              <WorldViewErrorBoundary key={view}>
-                {ViewHost ? (
-                  <ViewHost
-                    world={world}
-                    aggregate={aggregateWorld}
-                    onOpen={stableOpenNodeById}
-                    onReveal={stableRevealDeskAgent}
-                    reading={
-                      deskReadingPane && contextRailInspector
-                        ? contextRailInspector.nodeId
-                        : null
-                    }
-                    onPreview={
-                      deskReadingPane ? stablePreviewTerminalById : null
-                    }
-                    onCloseReading={stableCloseDeskReading}
-                  />
-                ) : view === "code" ? null : view === "town" ? (
-                  <Suspense
-                    fallback={
-                      <div className="world-view-loading">Loading Town…</div>
-                    }
-                  >
-                    <TownView
-                      world={presentedWorld}
-                      aggregate={aggregateWorld}
-                      onOpenInspectorView={stableOpenInspectorView}
-                      toolbarPortal={viewToolbarPortal}
-                      selectedId={selectedId}
-                      onSelect={stableSelectNode}
-                      floatingTerminals={inspectorConversations}
-                      onConversationNodeAnchorsChange={
-                        setVisualConversationAnchors
-                      }
-                      onOpenTerminal={stableOpenTerminalById}
-                    />
-                  </Suspense>
-                ) : (
-                  <Suspense
-                    fallback={
-                      <div className="world-view-loading">Loading Board…</div>
-                    }
-                  >
-                    <BoardView
-                      world={presentedWorld}
-                      toolbarPortal={viewToolbarPortal}
-                      selectedId={selectedId}
-                      conversationNodeIds={conversationNodeIds}
-                      onSelect={stableSelectNode}
-                      onOpen={stableOpenNodeById}
-                      onOpenFiles={(id) => stableOpenInspectorView(id, "files")}
-                      onNodeAnchorsChange={setVisualConversationAnchors}
-                    />
-                  </Suspense>
-                )}
-              </WorldViewErrorBoundary>
-            </Suspense>
-          ) : null}
-          <KeptCodeView
-            shown={active && view === "code" && !connectionRequired}
-            world={world}
-            onOpenAgent={stableOpenInspectorView}
-            onOpenTerminal={stableOpenTerminalById}
-          />
-        </section>
+        <WorldViewStage
+          view={view}
+          shown={active && !connectionRequired}
+          ViewHost={ViewHost}
+          world={world}
+          aggregate={aggregateWorld}
+          presentedWorld={presentedWorld}
+          selectedId={selectedId}
+          conversationNodeIds={conversationNodeIds}
+          townConversations={townConversations}
+          reading={
+            deskReadingPane && contextRailInspector
+              ? contextRailInspector.nodeId
+              : null
+          }
+          toolbarPortal={viewToolbarPortal}
+          onOpen={stableOpenNodeById}
+          onReveal={stableRevealDeskAgent}
+          onPreview={deskReadingPane ? stablePreviewTerminalById : null}
+          onCloseReading={stableCloseDeskReading}
+          onSelect={stableSelectNode}
+          onOpenInspectorView={stableOpenInspectorView}
+          onOpenFiles={stableOpenFiles}
+          onOpenTerminal={stableOpenTerminalById}
+          onNodeAnchorsChange={setVisualConversationAnchors}
+        />
         {connectionRequired ? null : (
           <>
             {showSelectionProfile && selected ? (

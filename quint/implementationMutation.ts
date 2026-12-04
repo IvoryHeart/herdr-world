@@ -139,7 +139,7 @@ export async function mutateImplementation(
     "browser-refresh": "web/src/world/runtimeStore.ts",
     "browser-preparation": "web/src/world/runtimeStore.ts",
     "space-admission": "web/src/world/spaceAdmission.ts",
-    "chunk-credits": "server/src/bridge/world-snapshot-admission.ts",
+    "chunk-credits": "server/src/terminal/world-snapshot-admission.ts",
     "chunk-assembly": "web/src/api.ts",
     "creation-flow": "web/src/creationRequests.ts",
     "ranger-authority": "server/src/assistant/actions.ts",

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { openStorage } from "../service/storage";
 import { resolveDataPaths } from "../config/data-paths";
 import { systemClock, systemScheduler } from "../service/ports";
-import { createSettingsRpcHandler } from "../bridge/settings-rpc";
+import { createSettingsRpcHandler } from "../terminal/settings-rpc";
 import { createWorkspaceAutoSync } from "./auto-sync";
 import { shQuote } from "../utils/process-utils";
 

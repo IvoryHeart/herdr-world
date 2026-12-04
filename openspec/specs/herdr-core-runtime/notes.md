@@ -28,7 +28,7 @@
   (committed room/tab references and pins; service-only op), wired in
   `server/src/service/board-element-sources.ts`
 - `web/src/world/CoreAppLayout.browser.tsx`,
-  `web/src/world/CoreAppLayout.browser.test.ts` (standalone Town/Board consumer
+  `web/src/world/CoreAppLayout.quick.browser.test.ts` (standalone Town/Board consumer
   checks and five-viewport captures, without a World server)
 - `server/src/herdr-core/fixture.ts`, `web/src/coreFixture.ts`,
   `web/src/components/CoreConnections.tsx` (core cards' **Publish legacy layout**; `?coreFixture` shared-layout and
@@ -305,7 +305,7 @@ synthetic before/after Town and Board PNGs plus draw/dimension receipts:
 for viewport in phone mac-laptop linux-half linux-wide portrait; do
   CORE_APP_LAYOUT_CAPTURE_VIEWPORT="$viewport" \
     CORE_APP_LAYOUT_CAPTURES="$PWD/.agents/captures/core-app-layout" \
-    CHROME_BIN=/path/to/chrome bun run test web/src/world/CoreAppLayout.browser.test.ts || exit 1
+    CHROME_BIN=/path/to/chrome bun run test web/src/world/CoreAppLayout.quick.browser.test.ts || exit 1
 done
 ```
 
@@ -495,7 +495,7 @@ real timers and draw/revision checks remain enabled.
   it holds to the view without the scrollbars a larger drawing shows, and
   rescales before the next paint. Town's docked window is covered by
   `?stage=docked` in `web/src/world/CoreFiles.browser.tsx`, run by
-  `server/src/herdr-core/files.browser.test.ts` at 1440×900 and 1024×768 (#1656).
+  `server/src/herdr-core/files.quick.browser.test.ts` at 1440×900 and 1024×768 (#1656).
 - **Core input and stopping:** World checks the original program before a send
   or kill. Core can still type queued input into a replacement shell, or end
   a new child created during a kill. World names any extra ended terminals.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { unchangedMovedImports, unchangedRenames } from "./unchanged-renames";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { webBrowserSuites, worldBrowserSuites } from "./world-browser-suites";
@@ -136,7 +137,31 @@ if (import.meta.main) {
     "--refresh requires --reports <downloaded CI artifacts>",
   );
   // A refresh records observations even when they expose an over-budget changed file.
-  problems.push(...timingProblems(changed, times, policy, browser));
+  // A rename or imports of byte-identical moved modules do not change a test's
+  // source identity. Apply that same scope to cached and current observations;
+  // current JUnit is still required above and every measured value is retained.
+  // New/modified test bodies and imports of changed modules retain their budgets.
+  const moves = unchangedRenames(process.cwd(), base);
+  const originals = new Map([...moves].map(([from, to]) => [to, from]));
+  const timedChanges = changed.filter((file) => {
+    if (times[file] === undefined || !existsSync(file)) return true;
+    const original = originals.get(file) ?? file;
+    const priorSource = Bun.spawnSync(["git", "show", `${base}:${original}`], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return (
+      priorSource.exitCode !== 0 ||
+      !unchangedMovedImports(
+        priorSource.stdout.toString(),
+        readFileSync(file, "utf8"),
+        original,
+        moves,
+        file,
+      )
+    );
+  });
+  problems.push(...timingProblems(timedChanges, times, policy, browser));
   if (problems.length) {
     for (const problem of problems) console.error(problem);
     process.exitCode = 1;

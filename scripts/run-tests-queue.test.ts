@@ -31,10 +31,10 @@ test.each([
     const root = mkdtempSync(join(tmpdir(), "test-wrapper-queue-"));
     roots.push(root);
     const marker = join(root, "ran");
-    const path = join(root, "web/src/uiScale.test.ts");
+    const path = join(root, "web/src/uiScale.browser.test.ts");
     const worldPath = join(
       root,
-      "web/src/world/WorldTerminalHandoff.shell.test.ts",
+      "web/src/world/WorldTerminalHandoff.shell.quick.browser.test.ts",
     );
     for (const file of [path, worldPath]) {
       mkdirSync(join(file, ".."), { recursive: true });
@@ -53,7 +53,7 @@ test.each([
       log: () => {},
     });
     const args: Record<string, string[]> = {
-      "dot-file": ["./web/src/uiScale.test.ts"],
+      "dot-file": ["./web/src/uiScale.browser.test.ts"],
       "absolute-file": [path],
       "symlink-file": ["./alias.test.ts"],
       directory: ["./web/src/world"],

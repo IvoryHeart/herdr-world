@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { win32 } from "node:path";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 
 type ShellOptions = {
   platform?: NodeJS.Platform;

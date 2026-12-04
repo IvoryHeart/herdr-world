@@ -23,7 +23,7 @@ import { basename, dirname, join } from "node:path";
  * so a replaced or tampered release asset fails verification instead of
  * installing. Bump the version, the package checksums and the Windows
  * installer checksum together after verifying a new Herdr release against
- * Herdr World's supported protocol range (server/src/bridge/protocol-compat.ts).
+ * Herdr World's supported protocol range (server/src/terminal/protocol-compat.ts).
  */
 export const VERIFIED_HERDR_VERSION = "0.9.5";
 export const VERIFIED_HERDR_PROTOCOL = 22;

@@ -1,4 +1,4 @@
-import { powershellCommand } from "../bridge/ssh-windows";
+import { powershellCommand } from "../terminal/ssh-windows";
 
 /**
  * Uploads staged on a Windows SSH host: the Windows form of the POSIX scripts

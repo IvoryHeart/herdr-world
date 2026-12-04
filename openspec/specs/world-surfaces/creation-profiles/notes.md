@@ -31,7 +31,7 @@
 
 **Tests:**
 
-- `web/src/world/SharedViewCreation.test.ts`
+- `web/src/world/SharedViewCreation.quick.browser.test.ts`
 - `web/src/world/useWorldCreatedTerminal.test.ts`, `web/src/world/createdTerminalAdmission.test.ts`
 - `web/src/worldCreation.test.ts`
 - `web/src/world/agentStarts.test.ts`, `web/src/components/AgentLaunch.browser.tsx` (launcher outcomes: created closes, failure stays)

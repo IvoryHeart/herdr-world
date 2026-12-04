@@ -23,10 +23,10 @@ Navigation guidance only; OpenSpec ignores this file.
 
 **Tests:**
 
-- `web/src/world/code/CodeView.browser.test.ts`
-- `web/src/world/code/KeptCodeView.browser.test.ts`: kept loaded behind Town and Spaces.
+- `web/src/world/code/CodeView.quick.browser.test.ts`
+- `web/src/world/code/KeptCodeView.quick.browser.test.ts`: kept loaded behind Town and Spaces.
 - `server/src/ide/ide-route.test.ts`
-- `server/src/ide/webview-origin.browser.test.ts`
+- `server/src/ide/webview-origin.quick.browser.test.ts`
 - `server/src/ide/remote.test.ts`
 - `server/src/ide/instances.test.ts`
 - `server/src/ide/workbench-theme.test.ts`

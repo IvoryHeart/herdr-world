@@ -13,7 +13,7 @@ import type {
   AssistantTaskInput,
   AssistantTaskNotification,
 } from "../../shared/assistant";
-import { BinReader, BinWriter, encodeFrame } from "./bridge/bincode";
+import { BinReader, BinWriter, encodeFrame } from "./terminal/bincode";
 import type { LocalConnectionProfile } from "./connections/profiles";
 
 const PASSWORD = "assistant-recovery-password";

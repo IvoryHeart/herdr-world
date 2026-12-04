@@ -1,5 +1,5 @@
-import { trackSshProcess } from "../bridge/ssh-metrics";
-import { runSshCommand } from "../bridge/ssh-sessions";
+import { trackSshProcess } from "../terminal/ssh-metrics";
+import { runSshCommand } from "../terminal/ssh-sessions";
 export class ProcessExitError extends Error {
   declare readonly exitCode: number;
   declare readonly stdout: string;

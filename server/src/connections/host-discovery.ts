@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { sshReadCommandArgv } from "../bridge/ssh-command";
-import { powershellCommand } from "../bridge/ssh-windows";
+import { sshReadCommandArgv } from "../terminal/ssh-command";
+import { powershellCommand } from "../terminal/ssh-windows";
 import { resolveHerdrSocketPaths } from "../config/server-config";
 import { findHerdrBinary } from "../herdr/bootstrap";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";

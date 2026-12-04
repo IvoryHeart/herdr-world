@@ -1,10 +1,10 @@
-import { HerdrClient } from "../bridge/herdr-client";
+import { HerdrClient } from "../terminal/herdr-client";
 import {
   assertSupportedHerdrProtocol,
   HerdrCompatibilityError,
-} from "../bridge/protocol-compat";
-import { createSshTunnelManager } from "../bridge/ssh-tunnel";
-import { ThinClient } from "../bridge/thin-client";
+} from "../terminal/protocol-compat";
+import { createSshTunnelManager } from "../terminal/ssh-tunnel";
+import { ThinClient } from "../terminal/thin-client";
 import { runProcess } from "../utils/process-utils";
 import { createSshProfileRuntimeConfig } from "./ssh-profile-runtime";
 import type { LocalConnectionProfile } from "./profiles";

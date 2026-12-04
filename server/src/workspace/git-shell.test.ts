@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { sshCommandArgv } from "../bridge/ssh-command";
+import { sshCommandArgv } from "../terminal/ssh-command";
 import { gitShellCommandArgv } from "./git-shell";
 
 const command = "git -C 'C:\\Users\\Jane Doe\\project' status --porcelain=v1";

@@ -14,7 +14,6 @@ if (process.env.HERDR_TOWN_SIGN_DOM_TEST !== "1") {
       child.exited,
     ]);
     if (code !== 0) throw new Error(`${stdout}\n${stderr}`);
-    console.info(stderr.trim());
     expect(code).toBe(0);
   }, 15_000);
 } else {
