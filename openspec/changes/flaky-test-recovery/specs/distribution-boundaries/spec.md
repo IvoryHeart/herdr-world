@@ -78,6 +78,12 @@ but pixel, animation and native performance checks SHALL retain their real rende
 - **THEN** a parent-owned real-time file deadline SHALL fail and name that file
 - **AND** the failure SHALL NOT depend on the stopped clock
 
+#### Scenario: A killed file leaves another World worker waiting
+- **WHEN** a World case batch reaches its hard file deadline while another worker is still pending, including before its loader starts
+- **THEN** the runner SHALL retain the killed file's named failure, cancel active sibling workers and stop admitting cases into the shared session
+- **AND** it SHALL close that session and exit without depending on the pending worker's own file marker
+- **AND** ordinary assertion failures SHALL still execute later cases
+
 #### Scenario: Concurrent aliases load the same file
 - **WHEN** parallel loader invocations resolve to the same test file
 - **THEN** each invocation SHALL publish its own atomic start marker and retain the unchanged file deadline
