@@ -10,6 +10,7 @@ import {
   store,
   connectionSnapshot,
   endpointCreationReason,
+  shallowEqual,
   useStoreSelector,
 } from "../store";
 import { useId, useMemo } from "react";
@@ -54,7 +55,16 @@ export function CreateWorkspaceDialog({
 }) {
   useCreationProgress();
   const inherited = useContext(OperationalContext);
-  const snapshot = useStoreSelector((state) => state);
+  // Only what the dialog reads: a closed dialog, or one whose answers did
+  // not change, does not render again with every store update (#634).
+  const lease = useStoreSelector(
+    (state) => ({
+      connectionGeneration: state.connectionGeneration,
+      status: state.status,
+      terminalAttachEpoch: state.terminalAttachEpoch,
+    }),
+    shallowEqual,
+  );
   const [destination, setDestination] = useState<{
     connectionId: string;
     runtimeGeneration: number;
@@ -72,19 +82,21 @@ export function CreateWorkspaceDialog({
       )) ||
     null;
   const inCore = current?.runtime === "herdr-core";
-  const createReason = !current
-    ? "Choose a current destination host."
-    : inCore
-      ? null
-      : endpointCreationReason(
-          connectionSnapshot(snapshot, destination!.connectionId),
-          "workspace.create",
-          destination!.connectionId === initialDestination?.connectionId &&
-            destination!.runtimeGeneration ===
-              initialDestination.runtimeGeneration
-            ? initialDestination.sourceWorkspaceId
-            : undefined,
-        );
+  const createReason = useStoreSelector((state) =>
+    !current
+      ? "Choose a current destination host."
+      : inCore
+        ? null
+        : endpointCreationReason(
+            connectionSnapshot(state, destination!.connectionId),
+            "workspace.create",
+            destination!.connectionId === initialDestination?.connectionId &&
+              destination!.runtimeGeneration ===
+                initialDestination.runtimeGeneration
+              ? initialDestination.sourceWorkspaceId
+              : undefined,
+          ),
+  );
   const labelRef = useRef<HTMLInputElement>(null);
   const [label, setLabel, namePending] = useSuggestedName(
     open,
@@ -127,9 +139,9 @@ export function CreateWorkspaceDialog({
     [
       destination?.connectionId,
       destination?.runtimeGeneration,
-      snapshot.connectionGeneration,
-      snapshot.status,
-      snapshot.terminalAttachEpoch,
+      lease.connectionGeneration,
+      lease.status,
+      lease.terminalAttachEpoch,
     ],
   );
   const [pathState, setPathState] = useState<{

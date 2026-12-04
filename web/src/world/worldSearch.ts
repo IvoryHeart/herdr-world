@@ -77,6 +77,11 @@ export function worldSearchMatches(world: WorldObject, rawQuery: string) {
   );
 }
 
+/**
+ * What search finds. `herdr-world open` (#1383) registers its kinds beside
+ * these, in shared/worldOpen.ts: an agent or terminal opens as `agent`, a
+ * room as `room`; a new open kind lands where choosing its find does.
+ */
 type WorldSearchKind =
   | "building"
   | "room"
