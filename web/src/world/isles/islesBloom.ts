@@ -12,6 +12,23 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
  * lights, so the sea's glints never bloom; toward night it falls below the
  * lamps and lit windows (islesGlow.ts), which glow.
  */
+/**
+ * The bloom `n` of the way to night (0–1): its threshold falls from above
+ * anything the sun lights to just under the night glow's brightness, so
+ * only the lamps and lit windows bloom, never moonlit walls; a modest
+ * strength and a small radius keep each halo tight rather than veiling
+ * the town.
+ *
+ * @internal exported for islesGlow.test.ts.
+ */
+export function islesBloomAt(n: number) {
+  return {
+    strength: 0.18 + 0.42 * n,
+    threshold: 3 - 2.3 * n,
+    radius: 0.4 - 0.1 * n,
+  };
+}
+
 export class IslesBloom {
   readonly composer: EffectComposer;
   /**
@@ -38,9 +55,7 @@ export class IslesBloom {
   night(lights: number) {
     const n = Math.min(1, Math.max(0, lights));
     this.shown = n > 0.05;
-    this.pass.strength = 0.18 + 0.77 * n;
-    this.pass.threshold = 3 - 2.25 * n;
-    this.pass.radius = 0.45 + 0.1 * n;
+    Object.assign(this.pass, islesBloomAt(n));
   }
 
   dispose() {
