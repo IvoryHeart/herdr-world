@@ -83,7 +83,16 @@ for (const view of ["town", "board", "desk"])
           deviceScaleFactor: 1,
           mobile: width < 600,
         });
-        await cdp.command("Page.navigate", { url: `${server.url}${view}` });
+        // Chrome's own startup about:blank can commit after this navigation
+        // on a loaded machine and replace the fixture page. Watch main-frame
+        // commits and navigate again when that startup page wins.
+        const url = `${server.url}${view}`;
+        await cdp.command("Page.enable");
+        cdp.on("Page.frameNavigated", ({ frame }) => {
+          if (!frame.parentId && frame.url === "about:blank")
+            void cdp!.command("Page.navigate", { url }).catch(result.reject);
+        });
+        await cdp.command("Page.navigate", { url });
         const deadline = setTimeout(
           () =>
             void cdp!
