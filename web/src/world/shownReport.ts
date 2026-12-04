@@ -18,6 +18,7 @@ import type { WorldLeafObject } from "./worldObject";
  * while the shared record is unverified. A finish Desk has no stop for
  * (herdr-core) is named by the stop World published with it, so a newer
  * finish is a new stop whose report is read afresh.
+ * @internal
  */
 export function currentReviewStop(
   leaf: WorldLeafObject,
