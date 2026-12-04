@@ -9,6 +9,7 @@ import {
   usageReachText,
   usageRoleLabel,
 } from "../../../../shared/usageDerived";
+import { usageLimitText } from "../../../../shared/usageLimitText";
 import { CliError } from "../../world/world-cli-errors";
 import type { FeatureCli } from "../cli-contract";
 import { usageKey } from "./register";
@@ -74,6 +75,7 @@ function usageHuman(result: unknown) {
     v === null ? "unknown" : `${Math.round(v * 100)}%`;
   return [
     `Usage ${usage.window.kind} by ${usage.group_by} (observed subtotals; gaps remain unknown)`,
+    ...(usage.limits ?? []).map((limit) => usageLimitText(limit, time)),
     ...(usage.paces ?? []).map(
       (p) =>
         `Pace ${usageHarnessName(p.harness)} ${p.window_minutes === null ? "limit" : `${p.window_minutes} min`} on ${p.connection_id}: ${p.used_percent === null ? "reached" : `${Math.round(p.used_percent)}% used`}, even use ${p.even_percent === null ? "unknown" : `${Math.round(p.even_percent)}%`}, ${p.verdict}: ${usagePaceText(p, at, time)}`,
