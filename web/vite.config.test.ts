@@ -52,3 +52,35 @@ test("startup modules that lazy views share land in one startup chunk", () => {
   expect(name("/src/Desk.tsx", ctx)).toBeNull();
   expect(name("/nm/node_modules/x.js", ctx)).toBeNull();
 });
+
+test.each([
+  "C:/project/web/src/world/WorldFoundationApp.tsx",
+  String.raw`C:\project\web\src\world\WorldFoundationApp.tsx`,
+])(
+  "startup chunk classification uses Vite module IDs for native root %s",
+  (nativeApp) => {
+    // Vite's graph uses forward slashes even when fileURLToPath returns backslashes.
+    const app = "C:/project/web/src/world/WorldFoundationApp.tsx";
+    const shared = "C:/project/web/src/shared.ts";
+    const startupOnly = "C:/project/web/src/startupOnly.ts";
+    const lazy = "C:/project/web/src/Desk.tsx";
+    const vendor = "C:/project/web/node_modules/package/index.js";
+    const graph: Record<
+      string,
+      { importers: string[]; importedIds: string[] }
+    > = {
+      [app]: { importers: [], importedIds: [shared, startupOnly, vendor] },
+      [shared]: { importers: [app, lazy], importedIds: [app] },
+      [startupOnly]: { importers: [app], importedIds: [] },
+      [lazy]: { importers: [], importedIds: [shared, vendor] },
+      [vendor]: { importers: [app, lazy], importedIds: [] },
+    };
+    const name = worldStartupSharedChunk(nativeApp);
+    const ctx = { getModuleInfo: (id: string) => graph[id] ?? null };
+
+    expect(name(shared, ctx)).toBe("world-startup");
+    expect(name(startupOnly, ctx)).toBeNull();
+    expect(name(lazy, ctx)).toBeNull();
+    expect(name(vendor, ctx)).toBeNull();
+  },
+);

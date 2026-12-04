@@ -10,6 +10,9 @@ import { useSystemBack } from "./systemBack";
  * - A press outside ALL layers (the xterm canvas, the scene) closes EVERY
  *   open layer, so one tap returns to the terminal.
  * - A press inside a lower layer closes only the layers above it.
+ * - A layer that `stays` (a place open in Town) is closed only by Escape,
+ *   Back or its own controls: a press outside closes the layers above it and
+ *   stops there, so the user can pan and zoom around it.
  *
  * The
  * stack listens in the capture phase on window, before the terminal or any
@@ -28,6 +31,8 @@ type Layer = {
   element: () => Element | null;
   anchors: () => Iterable<Element | null>;
   close: (reason: LayerCloseReason) => void;
+  /** A press outside does not close it, nor the layers below it. */
+  stays: boolean;
   restore: HTMLElement | null;
   /** Where focus goes if `restore` is gone, e.g. a menu item that closed. */
   fallback: HTMLElement | null;
@@ -136,11 +141,16 @@ function listen() {
       // The press rule (see the top of this file): close from the top every
       // layer the press is outside of and stop at the first layer that holds
       // it. Outside all layers, everything closes; inside a lower layer, only
-      // the layers above it close.
+      // the layers above it close. A layer that stays stops it as well.
       const target = event.target;
       if (isNode(target))
         for (let top = openTop(); top; top = openTop()) {
-          if (contains(top, target) || belowUnstackedModal(top, target)) break;
+          if (
+            top.stays ||
+            contains(top, target) ||
+            belowUnstackedModal(top, target)
+          )
+            break;
           closeTop("outside");
         }
       lastInput = "press";
@@ -199,7 +209,9 @@ export function openLayerCount() {
 /**
  * Keeps a transient layer on the stack while `open`. `element` is the layer's
  * content; presses inside it or on an anchor (its trigger) are not outside.
- * `close` must close the layer; the reason says why.
+ * `close` must close the layer; the reason says why. A layer that `stays`
+ * is not closed by a press outside (nor is any layer below it); Escape, Back
+ * and the layer's own controls still close it.
  */
 export function useLayer(
   open: boolean,
@@ -207,9 +219,11 @@ export function useLayer(
   {
     element,
     anchors = () => [],
+    stays = false,
   }: {
     element: () => Element | null;
     anchors?: () => Iterable<Element | null>;
+    stays?: boolean;
   },
 ) {
   listen();
@@ -252,6 +266,7 @@ export function useLayer(
       element: () => latest.current.element(),
       anchors: () => latest.current.anchors(),
       close: (reason) => latest.current.close(reason),
+      stays,
       restore: opener.current.restore,
       fallback: opener.current.fallback,
     };
