@@ -105,9 +105,8 @@
   box-sizing: border-box;
 }
 
-.lamp button,
-.lamp select,
-.lamp input {
+/* Element-level, as in the design, so a control's own class sets its colour. */
+:where(.lamp) :is(button, select, input) {
   font: inherit;
   color: inherit;
 }
@@ -325,7 +324,16 @@
   background: transparent;
   border: 0;
   outline: 0;
+  padding: 0;
+  box-shadow: none;
   font: 400 15px var(--ui);
+}
+
+/* The search box shows focus around the whole field (:focus-within). */
+.lamp-search input:focus,
+.lamp-search input:focus-visible {
+  outline: 0;
+  box-shadow: none;
 }
 
 .lamp-search input::-webkit-search-cancel-button {

@@ -151,11 +151,10 @@ export function useResults(
         node: (
           <>
             <b>
-              {match.entry.path}
-              <span className="lamp-ln">:{match.line}</span>
+              {match.entry.path}:{match.line}
             </b>
             <span className="lamp-scope-label">{scopeLabel(view, source)}</span>
-            <span>
+            <span className="lamp-ln">
               <Marked text={match.excerpt} query={query} />
             </span>
           </>

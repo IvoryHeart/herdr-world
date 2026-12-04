@@ -419,6 +419,11 @@
   white-space: nowrap;
 }
 
+.lamp-res .lamp-scope-label,
+.lamp-res .lamp-small-meta {
+  margin-left: 6px;
+}
+
 .lamp-res .lamp-scope-label {
   color: var(--muted);
   font-size: 11px;
@@ -552,6 +557,11 @@
 
 .lamp[data-phone] .lamp-pane-h {
   display: none;
+}
+
+/* On a phone the results take the Reading room's place, so they keep its inset. */
+.lamp[data-phone] .lamp-readers-pane .lamp-results {
+  padding: 10px 12px;
 }
 
 .lamp[data-phone] .lamp-stacks .lamp-pane-h {

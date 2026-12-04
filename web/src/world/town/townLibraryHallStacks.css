@@ -509,7 +509,7 @@
   margin: 3px 0;
 }
 
-.lamp kbd {
+.lamp-tips kbd {
   padding: 0 4px;
   color: var(--text);
   border: 1px solid var(--line);
