@@ -149,9 +149,7 @@ if (process.env.HERDR_WORLD_UNIVERSITY_DOM_TEST !== "1") {
       />,
     );
     expect(view.button("Hire and start in Alpha room")).toBeDefined();
-    expect(
-      view.button("Change this agent in the College of Codex"),
-    ).toBeDefined();
+    expect(view.button("Change this agent in Codex")).toBeDefined();
     const select = view.element.querySelector("select")!;
     await act(async () => {
       select.value = "two";

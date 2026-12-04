@@ -263,7 +263,7 @@ export function TownUniversityHire({
         className="town-university-link"
         onClick={() => onCollege(profile.harness)}
       >
-        Change this agent in the College of {label(profile.harness)}
+        Change this agent in {label(profile.harness)}
       </button>
     </form>
   );

@@ -102,7 +102,7 @@ a quarter of the hall's height, as `screens/2-hiring-hall.webp` stands them), on
 a light in its harness colour. Each name
 tag is a button: name, `harness · model`, **Hire**. Pressing the tag or the
 agent opens a hire card under the hall floor: first assignment, room, **Hire and
-start in <room>**, and **Change this agent in the College of <harness>**.
+start in <room>**, and **Change this agent in <harness>**.
 Profiles are in profile order; more than fit one row page with arrows at the
 row's ends. A dashed **+ New agent** spot ends the row; it asks for the harness
 and opens a new diploma in that college.

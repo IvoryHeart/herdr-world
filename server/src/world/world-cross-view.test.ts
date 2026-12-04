@@ -3175,7 +3175,7 @@ test("colleges: World publishes each host's skills and MCP servers once; every b
     ),
   ).toEqual({ tui: "review-tui", box: "review-box", core: "review-core" });
   expect(await world.cli(["colleges", "--connection", "box"])).toContain(
-    "claude (logged out): skills review-box; MCP servers docs (http, enabled)",
+    "Claude Code (logged out): skills review-box; MCP servers docs (http, enabled)",
   );
   // A new generation inherits nothing: its host is read afresh.
   world.reconnect("tui", 2);

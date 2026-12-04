@@ -613,7 +613,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         >
           <span className="town-university-college-tag">
             <i aria-hidden="true" />
-            <b>College of {label(harness)}</b>
+            <b>{label(harness)}</b>
             <small>{summaryOf(harness, floorState)}</small>
           </span>
         </span>
@@ -628,10 +628,10 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           return [
             {
               id: `college:${harness}`,
-              label: `College of ${name}: ${summaryOf(harness, floorState)}`,
+              label: `${name}: ${summaryOf(harness, floorState)}`,
               box: { ...floor.box, x1: floors.lift.x0 },
               look: floorState,
-              text: phone && !focused ? `College of ${name}` : undefined,
+              text: phone && !focused ? name : undefined,
               content: focused ? undefined : collegeTag(harness, floorState),
               up: { target: harness },
             },
@@ -640,13 +640,13 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
         const college = host?.colleges.find((c) => c.harness === harness);
         const plaque: TownInPlaceControl = {
           id: `plaque:${harness}`,
-          label: `College of ${name}: ${summaryOf(harness, floorState)}`,
+          label: `${name}: ${summaryOf(harness, floorState)}`,
           box: floor.plaque,
           look: floorState,
-          text: phone ? `College of ${name}` : undefined,
+          text: phone ? name : undefined,
           content: collegeTag(harness, floorState, "band"),
           card: {
-            title: `College of ${name}`,
+            title: name,
             body:
               floorState === "missing" ? (
                 <p>
@@ -700,7 +700,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
             ? [
                 {
                   id: `enrol:${harness}`,
-                  label: `Enrol a new agent in the College of ${name}`,
+                  label: `Enrol a new agent in ${name}`,
                   box: free,
                   look: "enrol",
                   text: "+ Enrol",
@@ -839,7 +839,7 @@ export function useTownUniversityInPlace(lot: TownUniversityLot) {
           ...(harness
             ? [
                 {
-                  label: `College of ${label(harness)}`,
+                  label: label(harness),
                   level: 2 as const,
                   target: harness,
                 },

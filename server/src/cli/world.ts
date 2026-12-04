@@ -1,4 +1,7 @@
-import type { WorldHostColleges } from "../../../shared/harnessColleges";
+import {
+  harnessAttach,
+  type WorldHostColleges,
+} from "../../../shared/harnessColleges";
 import { featureCli } from "../features/cli-catalog";
 import { parseBoardElementArgs } from "./world-elements";
 import {
@@ -639,7 +642,7 @@ function collegesHuman(hosts: WorldHostColleges[]) {
           (server) => `${server.name} (${server.transport}, ${server.state})`,
         )
         .join(", ");
-      return `  ${college.harness} (${college.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
+      return `  ${harnessAttach(college.harness)?.label ?? college.harness} (${college.state.replace(/-/g, " ")}): skills ${skills || "none"}; MCP servers ${servers || "none"}`;
     }),
   ]);
   return lines.join("\n") || "(none)";

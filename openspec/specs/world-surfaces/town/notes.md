@@ -399,7 +399,7 @@
       its card. Outside Town the same entries open the editor window.
     - **Hire** opens the hire card: a first assignment, a room on that
       host, **Hire and start in <room>** (`world.launch`, as every view
-      starts agents) and **Change this agent in the College of <harness>**.
+      starts agents) and **Change this agent in <harness>**.
       A start World already knows it would refuse (the harness logged out or
       not installed, a server that needs sign-in or approval, an item its
       harness cannot attach) reads **Can't hire** with why, **Log in** when
@@ -425,7 +425,7 @@
       efforts and permission modes World maps, or "Uses <harness>'s own
       model and settings", its students with **Diploma** and **Hire**, and
       **Enrol a new agent**). On a desktop each floor's tag stands left of
-      the tower: "College of <harness>" and its skills, MCP servers and
+      the tower: the harness's name (no "College of") and its skills, MCP servers and
       agents. Choosing a floor frames it: plates name its Library,
       Laboratory and Lecture hall; the harness's saved agents sit on the
       lecture hall's six seats, back bench first, each with its name tag;

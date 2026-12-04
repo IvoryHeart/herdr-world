@@ -118,7 +118,6 @@ export function ProfileDiploma({
         <span className="profile-diploma-crest" aria-hidden="true" />
         <h4>Herdr World University</h4>
         <label className="profile-diploma-college">
-          <span>The College of</span>
           <select
             aria-label="College"
             value={draft.harness}
