@@ -20,8 +20,10 @@ import type { IslesStageHandle } from "./islesStage";
  * state, motion, path and entry rules, and the open place kept across a
  * view switch). Pressing a place settles the camera in front of it, its
  * front wall and roof fade to show the first level while the rest of the
- * world dims under closer fog, a second level grows upward and folds back,
- * and Back, Escape, the path or zooming out step out one level at a time.
+ * world dims under closer fog, and a second level grows upward and folds
+ * back. Back, Escape and the path step out one level at a time and Close
+ * leaves at once; an open place stays open until the user closes it, so
+ * zooming, panning or turning the camera never closes it (#1665).
  *
  * The open level, the camera and the open card are per-browser presentation:
  * nothing here is stored or a World fact.
@@ -68,12 +70,6 @@ export type IslesInPlacePlace = Omit<InPlaceNav, "controls"> & {
   frame(level: TownInPlaceLevel, target: string | null): IslesRect;
 };
 
-/**
- * Zooming out past this share of the open level's distance steps out a
- * level (Town's TOWN_IN_PLACE_FOLD, as a distance).
- */
-const FOLD = 0.75;
-
 export class IslesInPlaceController implements InPlaceDriver {
   readonly state = new TownInPlaceState<IslesInPlacePlace>(
     (place) => place.hasUpper,
@@ -86,8 +82,6 @@ export class IslesInPlaceController implements InPlaceDriver {
   private handle: IslesStageHandle | null = null;
   /** The open level the camera last settled on. */
   private aimed = "";
-  /** The distance the open level settled at: zooming out past it steps out. */
-  private settled: number | null = null;
   private frame: number | null = null;
   /** A place is drawn on the stage, open or fading. */
   private drawn = false;
@@ -184,7 +178,6 @@ export class IslesInPlaceController implements InPlaceDriver {
     this.draw();
     if (stay) {
       this.aimed = this.aim();
-      this.settled = null;
       if (!this.state.open) this.handle?.settlePlace(null, true);
     } else this.settle();
     this.step();
@@ -220,37 +213,24 @@ export class IslesInPlaceController implements InPlaceDriver {
     this.aimed = aim;
     const open = this.state.open;
     if (!open) {
-      this.settled = null;
       handle.settlePlace(null);
       return;
     }
     const place = this.places.get(open.place.key) ?? open.place;
     handle.settlePlace(place.frame(open.level, open.target));
-    this.settled = null;
   }
 
   /**
-   * Each view change: once the camera has settled, remember its distance;
-   * zooming out past FOLD of it steps out one level, the camera staying
-   * where the zoom put it (design D7). The camera's own flights never step
-   * out.
+   * Each view change: a screen that changed shape (a phone turned) frames
+   * the open level again; the user's own zoom, pan and turn leave the place
+   * open (#1665).
    */
   private readonly viewed = () => {
     const handle = this.handle;
     const open = this.state.open;
     if (!handle || !open || handle.flying) return;
     // The screen changed shape (a phone turned): frame the level again.
-    if (this.aim() !== this.aimed) {
-      this.settle();
-      return;
-    }
-    if (this.settled === null) {
-      this.settled = handle.distance;
-      return;
-    }
-    if (handle.distance * FOLD <= this.settled) return;
-    this.state.stepTo(open.level === 2 ? 1 : 0);
-    this.moved(true);
+    if (this.aim() !== this.aimed) this.settle();
   };
 
   /** Advance the motion to now and show it; on until it rests. */

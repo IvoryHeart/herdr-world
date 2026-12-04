@@ -20,8 +20,8 @@ import {
  * (zooming and panning with their middle), and a short press is a tap. A
  * second finger joins the first as a pinch and never replaces its drag; when
  * one lifts, the other pans on from where it is. The stage carries out the
- * moves (islesStage.ts); the zoom-out fold follows from the camera's
- * distance, as for the wheel.
+ * moves (islesStage.ts); an open place stays open however far it zooms out,
+ * as for the wheel (#1665).
  */
 export type IslesCameraMove =
   | { type: "stop" }

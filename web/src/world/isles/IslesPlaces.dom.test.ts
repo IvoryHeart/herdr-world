@@ -429,4 +429,23 @@ if (process.env.ISLES_PLACES_DOM !== "1") {
     expect(view.path().at(-1)).toBe(repo);
     await view.unmount();
   });
+
+  test("an open place's Close leaves it at once, from either level", async () => {
+    const view = await mount();
+    await act(async () => {
+      view.places().open("apartments");
+    });
+    await settle();
+    const plate = view.controls().find((id) => id.startsWith("plate:"));
+    await view.press(view.control(plate!));
+    expect(view.level()).toBe("2");
+    const close = view.host.querySelector<HTMLButtonElement>(
+      ".town-in-place-close",
+    );
+    expect(close?.getAttribute("aria-label")).toBe("Close Apartments");
+    await view.press(close);
+    expect(view.place()).toBeNull();
+    expect(view.stage.asked.slice(-2)).toEqual(["back", "draw none"]);
+    await view.unmount();
+  });
 }

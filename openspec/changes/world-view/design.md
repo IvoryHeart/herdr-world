@@ -397,9 +397,11 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **Level 2** grows the building upward and folds back when left. The
   Shipyard follows its own contract: there is no building, and the walked
   pier grows from its lowest berth row out over the sea.
-- **Stepping out.** Back, Escape and the path step out one level. Zooming out
-  folds back one level where the camera is, without moving it in first. Two
-  zoom-outs return to the world with nothing dimmed.
+- **Stepping out.** Back, Escape and the path step out one level, and the
+  path's Close (**×**) leaves at once. An open place stays open until the
+  user closes it (owner decision 2026-12-03, as Town's #1665): zooming,
+  panning or turning the camera never closes it or steps it down a level,
+  and a press outside closes only an open card.
 - **The path** starts at "World" in the World view and at "Town" in Town,
   then continues with the same segments (`World › Library › All shelves`).
 - **Room lights.** Warm lights come on in the open place, stronger at night.

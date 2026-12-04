@@ -17,8 +17,8 @@ import type { IslesStageHandle } from "./islesStage";
  * A place opened in place in the World view (world-view design D7, task
  * 6.1), on the shared state and motion, against a fake stage: the building
  * drawn open while it shows, the camera settled in front of each level and
- * back, zooming out stepping out one level at a time with the camera left
- * where the zoom put it, and the open place another view left open.
+ * back, the place staying open however far the user zooms out, and the
+ * open place another view left open.
  */
 
 let now = 0;
@@ -171,7 +171,7 @@ test("the second level grows and the camera frames it; Back steps out one level,
   expect(controller.state.shown).toBeNull();
 });
 
-test("zooming out past the open level steps out one level at a time, the camera staying put", () => {
+test("zooming out never steps out: the place stays open at its level and the camera stays where the user put it", () => {
   const { controller, calls, view } = opened();
   controller.enter("apartments", {
     from: "building",
@@ -179,20 +179,18 @@ test("zooming out past the open level steps out one level at a time, the camera 
     target: "older",
   });
   rest();
-  // The camera settles at 10; its own flight never steps out.
   view(30, true);
   view(10);
-  expect(controller.state.open?.level).toBe(2);
-  view(12);
-  expect(controller.state.open?.level).toBe(2);
   calls.length = 0;
-  view(14);
+  for (const distance of [14, 19, 40, 400]) view(distance);
+  expect(controller.state.open?.level).toBe(2);
+  expect(controller.state.open?.target).toBe("older");
+  expect(calls).toEqual([]);
+  // Stepping out is the user's: the path to the first level, then World.
+  controller.stepTo(1);
   expect(controller.state.open?.level).toBe(1);
-  expect(calls.some((call) => call.startsWith("settle"))).toBe(false);
-  view(14);
-  view(19);
+  controller.stepTo(0);
   expect(controller.state.open).toBeNull();
-  expect(calls).toContain("back here");
 });
 
 test("a place another view left open opens at the same level when the World view shows", () => {

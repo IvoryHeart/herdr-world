@@ -255,7 +255,12 @@ world.
 #### Scenario: Zoom out from level 2
 
 - **WHEN** the user is on a place's level 2 and zooms out continuously
-- **THEN** level 2 folds away without the camera moving closer, and continuing to zoom out returns to the world with nothing dimmed
+- **THEN** the place stays open at level 2 and the camera stays where the zoom put it; only Close, Escape, Back or the path step out
+
+#### Scenario: Close an open place
+
+- **WHEN** the user presses the place's Close button at either level
+- **THEN** the place closes at once and the world shows with nothing dimmed
 
 #### Scenario: The Shipyard's second level
 
