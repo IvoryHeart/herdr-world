@@ -805,7 +805,7 @@ class IslesStage {
     this.judge();
     this.sky.mesh.position.copy(this.camera.position);
     this.renderer.info.reset();
-    if (this.bloom) this.bloom.composer.render(dt);
+    if (this.bloom?.shown) this.bloom.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.count();
     // The labels follow the camera, never the sea's motion.

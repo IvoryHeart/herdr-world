@@ -41,13 +41,9 @@ export function islesHash(text: string, salt = 0) {
 }
 
 /** A gentle wobble of an island's shore by angle, the same for every layer. */
-/** The shore's two phases for `seed` (the sea's shader draws the same shore). */
-export function shorePhases(seed: string): [number, number] {
-  return [islesHash(seed, 1) * Math.PI * 2, islesHash(seed, 2) * Math.PI * 2];
-}
-
 export function shoreWobble(seed: string) {
-  const [a, b] = shorePhases(seed);
+  const a = islesHash(seed, 1) * Math.PI * 2;
+  const b = islesHash(seed, 2) * Math.PI * 2;
   return (angle: number) =>
     0.35 * Math.sin(3 * angle + a) + 0.25 * Math.sin(5 * angle + b);
 }

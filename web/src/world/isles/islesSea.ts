@@ -1,41 +1,45 @@
 import {
   Color,
+  DataTexture,
+  LinearFilter,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
+  RedFormat,
   Vector4,
   type WebGLProgramParametersWithUniforms,
 } from "three";
 import type { IslandLayout } from "../spatial/islands";
 import { ISLES_PALETTE } from "./islesPalette";
-import { shorePhases } from "./islesPlaces";
-
-/** Islands whose shallows the sea draws; beyond this, open water. */
-const SHORES = 40;
+import { ISLES_SHALLOWS_REACH, islesShallowsField } from "./islesShallows";
 
 /**
  * Lighter shallows over the sand shelf around each island and a rim of foam
- * at its shore (D8), from the same wobbled shore as its beach
- * (islesPlaces.ts shoreWobble), so they cost no draw call.
+ * at its shore (D8), from the distance to the nearest shore the stage
+ * computes once per layout (islesShallows.ts): one texel a pixel, so they
+ * cost no draw call and nothing per island.
  */
 const SHALLOWS = `
-float islesShore = 1e5;
-for (int i = 0; i < ${SHORES}; i++) {
-  if (i >= uIslesShores) break;
-  vec4 island = uIslesShore[i];
-  vec2 d = vIslesWorld.xz - island.xy;
-  float angle = atan(d.y, d.x);
-  vec2 phase = uIslesPhase[i].xy;
-  float shore = island.z + 0.35 * sin(3.0 * angle + phase.x)
-    + 0.25 * sin(5.0 * angle + phase.y);
-  islesShore = min(islesShore, length(d) - shore);
-}
+vec2 islesUv = (vIslesWorld.xz - uIslesShallowBox.xy) * uIslesShallowBox.z;
+float islesShore = ${ISLES_SHALLOWS_REACH.toFixed(1)};
+if (uIslesShallowBox.w > 0.5 && all(greaterThanEqual(islesUv, vec2(0.0)))
+  && all(lessThanEqual(islesUv, vec2(1.0))))
+  islesShore = texture2D(uIslesShallowMap, islesUv).r * ${ISLES_SHALLOWS_REACH.toFixed(1)};
 float islesShallow = 1.0 - smoothstep(0.0, 4.5, islesShore);
 diffuseColor.rgb = mix(diffuseColor.rgb, uIslesShallow, 0.55 * islesShallow);
 float islesFoam = 1.0 - smoothstep(0.08, 0.6,
   abs(islesShore - 0.25 - 0.08 * sin(uIslesTime * 1.1 + islesShore * 6.0)));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.98, 0.97), 0.7 * islesFoam);
 `;
+
+/** A field's texture: its distances, filtered between texels. */
+function fieldTexture(data: Uint8Array, side: number) {
+  const texture = new DataTexture(data, side, side, RedFormat);
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /**
  * The stylised sea (design D8): one faceted plane whose gentle swell moves
@@ -46,13 +50,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.98, 0.97), 0.7 * islesFoam
 export function createIslesSea(size: number) {
   const time = { value: 0 };
   const swell = { value: 1 };
-  const shores = { value: 0 };
-  const shore = {
-    value: Array.from({ length: SHORES }, () => new Vector4()),
-  };
-  const phase = {
-    value: Array.from({ length: SHORES }, () => new Vector4()),
-  };
+  // No field yet: open water everywhere (w = 0).
+  const map = { value: fieldTexture(new Uint8Array([255]), 1) };
+  const box = { value: new Vector4(0, 0, 0, 0) };
   const shallow = new Color(0x7cc6c8);
   const material = new MeshStandardMaterial({
     color: ISLES_PALETTE.sea,
@@ -63,18 +63,16 @@ export function createIslesSea(size: number) {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uIslesTime = time;
     shader.uniforms.uIslesSwell = swell;
-    shader.uniforms.uIslesShores = shores;
-    shader.uniforms.uIslesShore = shore;
-    shader.uniforms.uIslesPhase = phase;
+    shader.uniforms.uIslesShallowMap = map;
+    shader.uniforms.uIslesShallowBox = box;
     shader.uniforms.uIslesShallow = { value: shallow };
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
 uniform float uIslesTime;
-uniform int uIslesShores;
-uniform vec4 uIslesShore[${SHORES}];
-uniform vec4 uIslesPhase[${SHORES}];
+uniform sampler2D uIslesShallowMap;
+uniform vec4 uIslesShallowBox;
 uniform vec3 uIslesShallow;
 varying vec3 vIslesWorld;`,
       )
@@ -114,12 +112,18 @@ vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     },
     /** The islands whose shallows and foam it draws. */
     setShores(islands: readonly IslandLayout[]) {
-      shores.value = Math.min(SHORES, islands.length);
-      islands.slice(0, SHORES).forEach((island, i) => {
-        const [a, b] = shorePhases(island.key);
-        shore.value[i]!.set(island.x, island.z, island.radius, 0);
-        phase.value[i]!.set(a, b, 0, 0);
-      });
+      const field = islesShallowsField(islands);
+      map.value.dispose();
+      map.value = fieldTexture(
+        field?.data ?? new Uint8Array([255]),
+        field?.side ?? 1,
+      );
+      box.value.set(
+        field?.x0 ?? 0,
+        field?.z0 ?? 0,
+        field ? 1 / field.span : 0,
+        field ? 1 : 0,
+      );
     },
     resize(next: number) {
       const current = (mesh.geometry as PlaneGeometry).parameters.width;
@@ -130,6 +134,7 @@ vIslesWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     dispose() {
       mesh.geometry.dispose();
       material.dispose();
+      map.value.dispose();
     },
   };
 }

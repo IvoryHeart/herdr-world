@@ -1,8 +1,4 @@
-import {
-  type BufferGeometry,
-  DodecahedronGeometry,
-  IcosahedronGeometry,
-} from "three";
+import { type BufferGeometry, IcosahedronGeometry, PlaneGeometry } from "three";
 import type { IslandLayout, IslandPlot } from "../spatial/islands";
 import { ISLES_PALETTE } from "./islesPalette";
 import { box, part } from "./islesParts";
@@ -183,12 +179,15 @@ export function islesDressing(
       const fx = x + Math.cos(turn) * (size + 0.18);
       const fz = z + Math.sin(turn) * (size + 0.18);
       if (!clear(fx, fz, 0.2)) continue;
+      // A flower is a flat dot of colour on the grass: two triangles.
+      const flower = new PlaneGeometry(0.12, 0.12);
+      flower.rotateX(-Math.PI / 2);
       dressing.lit.push(
         part(
-          box(0.09, 0.09, 0.09),
+          flower,
           FLOWERS[(tries + f) % FLOWERS.length]!,
           fx,
-          ISLES_GROUND + 0.06,
+          ISLES_GROUND + 0.04,
           fz,
           grey,
         ),
@@ -206,7 +205,7 @@ export function islesDressing(
     const size = 0.22 + 0.3 * islesHash(island.key, 2400 + tries);
     dressing.lit.push(
       part(
-        new DodecahedronGeometry(size, 0),
+        new IcosahedronGeometry(size, 0),
         tries % 3 ? ISLES_PALETTE.rock : ISLES_PALETTE.rockDeep,
         Math.cos(angle) * r,
         ISLES_BEACH - 0.15 + size * 0.3,

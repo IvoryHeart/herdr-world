@@ -14,6 +14,12 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
  */
 export class IslesBloom {
   readonly composer: EffectComposer;
+  /**
+   * The bloom adds something: from dusk on. By day its threshold is above
+   * anything lit, so the stage draws straight to the screen and skips the
+   * bloom's passes.
+   */
+  shown = false;
   private readonly pass = new UnrealBloomPass(
     new Vector2(256, 256),
     0.18,
@@ -31,6 +37,7 @@ export class IslesBloom {
   /** How far toward night the sky is (0–1, `TownSky.lights`). */
   night(lights: number) {
     const n = Math.min(1, Math.max(0, lights));
+    this.shown = n > 0.05;
     this.pass.strength = 0.18 + 0.77 * n;
     this.pass.threshold = 3 - 2.25 * n;
     this.pass.radius = 0.45 + 0.1 * n;

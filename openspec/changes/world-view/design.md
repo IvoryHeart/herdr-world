@@ -488,10 +488,13 @@ The *Places that open in place* rules apply, drawn in 3D:
 - **As built (fidelity 3: the prototype's exterior).** Civic places stand
   as the prototype's silhouettes and houses carry windows and doors; each
   island has paving, paths to its gate and landings, lamps, bushes, flowers
-  and shore rocks, and the sea draws shallows and foam round its shore.
+  and shore rocks, and the sea draws shallows and foam round its shore
+  from one distance-to-shore texture built per layout, one read a pixel
+  however many islands there are.
   Windows and lamps are unlit glow, glass by day and lit toward night, one
   more draw call per island. The haze is the prototype's fog at the
-  camera's distance; High adds its bloom, which only the night lights reach.
+  camera's distance; High adds its bloom, which only the night lights
+  reach, so by day the stage skips its passes.
 
 ### D9. The bin and its bus
 
