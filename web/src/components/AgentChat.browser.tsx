@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { bridge, type BridgeControlMsg } from "../api";
 import type { Pane } from "../types";
+import { agentStatus } from "../../../shared/agentStatus";
 import { AgentChat, type Conversation } from "./AgentChat";
 import { AgentHistoryChat } from "./AgentHistoryChat";
 import type { HistoryEntry } from "./agentHistory";
@@ -404,6 +405,8 @@ async function run() {
     focused: true,
     agent: "claude",
     agent_status,
+    // World's status for it (shared/agentStatus.ts), which Chat shows.
+    status: agentStatus(agent_status),
     state_change_seq,
     revision: 1,
   });
