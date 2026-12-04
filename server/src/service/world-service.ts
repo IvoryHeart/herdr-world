@@ -759,7 +759,12 @@ async function compose(
       storage,
       rpcServices,
       () => worldSources,
-      { observedConnections, worldSnapshots, officeObservability },
+      {
+        observedConnections,
+        worldSnapshots,
+        officeObservability,
+        conversations: conversations.port,
+      },
       composeWorldUsage,
       republishingApartmentsService(() => republishWorld()),
       desk,
