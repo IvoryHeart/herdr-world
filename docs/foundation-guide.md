@@ -1,5 +1,13 @@
 # Foundation source guide
 
+The cross-module data flow is World's one object: the service derives every fact
+from its source of record and publishes it in `world.snapshot`, every view and the
+CLI only read that publication, and every change goes back through `world.command`
+(or `world.act`, `world.launch`, `world.create`) to its source. Read
+[How World works](../AGENTS.md#how-world-works) and the
+[world-model notes](../openspec/specs/world-model/notes.md) first; this guide maps
+the modules around that flow.
+
 This guide maps the implemented service and browser foundation. Start with the
 [capability lookup](agent-development.md#find-a-feature) for a task-specific contract and test, then use
 this guide when a change crosses modules. [Architecture](ARCHITECTURE.md) records

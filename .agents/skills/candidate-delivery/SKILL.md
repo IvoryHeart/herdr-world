@@ -20,6 +20,11 @@ the helper's revision/dimension/sanity receipts. A deadline or stale revision fa
 without saving that image; fix the cause before delivery. This does not freeze
 animation or replace visual review, lifecycle checks, independent review or CI.
 
+Before finishing, check that no view derives or stores a World fact (a name, colour,
+room, grouping, count or status), and that a new fact is published by World, listed
+in `server/src/storage/catalog.ts` if stored, and covered by
+`server/src/world/world-cross-view.test.ts` ([How World works](../../../AGENTS.md#how-world-works)).
+
 When the candidate and focused regressions are complete, stage only intended
 files. Run `bun run format:staged` once, restage its changes, and inspect the
 final diff. The command rejects staged files that also have unstaged edits;

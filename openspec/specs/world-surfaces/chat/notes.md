@@ -1,6 +1,6 @@
 # Chat notes
 
-[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file.
+[Contract](spec.md). Navigation guidance only; OpenSpec ignores this file. **World facts:** this view only displays World's publication and derives no fact. Read each fact from the browser replica ([world-model notes](../../world-model/notes.md), [`web/src/world/worldObject.ts`](../../../../web/src/world/worldObject.ts)); send every change through [`web/src/world/worldCommands.ts`](../../../../web/src/world/worldCommands.ts) (`world.command`), `world.act`, `world.launch` or `world.create`. A missing fact joins World, not this view. Chat's window takes the agent's name from `shared/worldNames.ts`, its colour and look from `shared/worldAppearance.ts` and its target's facts from `shared/worldFacts.ts`. The conversation, its status badge and receipts are the service's reading of the harness transcript (`server/src/agent/`), never a browser copy; typed input travels on the terminal session tier, not as a World fact.
 
 **Surfaces:**
 
